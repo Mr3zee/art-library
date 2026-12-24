@@ -1,9 +1,13 @@
 import { defineConfig } from '@playwright/test'
 import { ENGINES } from './scale/engines.ts'
-import { CARD_ARGS, SOFTWARE_ARGS, SOFTWARE_DENSITY } from './scripts/browserArgs.ts'
+import { launchOptions, refuseWindows, SOFTWARE_DENSITY } from './scripts/browserArgs.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
 import { within } from './scripts/limits.ts'
 import { freePort, HOST } from './scripts/serveRoom.ts'
+import { grantedSlots } from './scripts/slots.ts'
+
+refuseWindows()
+grantedSlots()
 
 /** A server that runs already. `scripts/scale.ts` starts one for all parts of its run. Without it, the tests build the app. */
 const url = process.env['SCALE_URL']
@@ -46,10 +50,10 @@ export default defineConfig({
   // Without a limit, a click on a missing element waits until the time of the whole test ends.
   use: { actionTimeout: within(30_000, 40), baseURL: url ?? `http://${HOST}:${String(PORT)}`, viewport: { width: 1150, height: 650 }, trace: isSoftware ? { mode: 'retain-on-failure', screenshots: false } : 'off' },
   projects: [
-    // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
-    { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
-    // The engine of Safari. It has no option for the volume.
-    { name: 'webkit', ...subset, use: { browserName: 'webkit' } },
+    // The tests are silent, see `scale/silent.ts`. The options also mute the browsers themselves, and they open no window.
+    { name: 'firefox', use: { browserName: 'firefox', launchOptions: launchOptions('firefox') } },
+    // The engine of Safari.
+    { name: 'webkit', ...subset, use: { browserName: 'webkit', launchOptions: launchOptions('webkit') } },
     {
       name: 'chromium',
       ...subset,
@@ -57,8 +61,7 @@ export default defineConfig({
       use: {
         browserName: 'chromium',
         deviceScaleFactor: isSoftware ? SOFTWARE_DENSITY : 1,
-        ...(isSoftware ? {} : { channel: 'chromium' }),
-        launchOptions: { args: isSoftware ? SOFTWARE_ARGS : CARD_ARGS },
+        launchOptions: launchOptions('chromium', { software: isSoftware }),
       },
     },
   ],

@@ -1,11 +1,13 @@
-import { getDemoPassword, getDemoUserName, type FieldView, type ReaderCardView, type ReaderCardViewModel, type ReaderFormView } from 'art-library-client'
+import { getDemoPassword, getDemoUserName, type ReaderCardView, type ReaderCardViewModel, type ReaderFieldView, type ReaderFormView } from 'art-library-client'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type PointerEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { isDemo } from '../../gateway.ts'
 import { playSound } from '../../sound/player.ts'
+import { say, t, writeDay } from '../../texts/texts.ts'
 import { DESK, type DeskPlan } from '../deskPlan.ts'
 import type { Engine } from '../Engine.ts'
 import type { DeskControls } from '../useDesk.ts'
-import { hintOf, PRINTED, PRINTED_LEAVE } from './cardTexts.ts'
+import { localDay } from '../dates.ts'
+import { hintOf, LABELS, PRINTED } from './cardTexts.ts'
 import { DeskPaper } from './DeskPaper.tsx'
 
 interface ReaderCardProps {
@@ -21,18 +23,18 @@ interface ReaderCardProps {
 
 type Input = Pick<InputHTMLAttributes<HTMLInputElement>, 'type' | 'autoComplete' | 'autoCapitalize' | 'enterKeyHint' | 'maxLength'>
 
-/** The words on the card, and what a password manager needs to know. */
-const FIELDS: Record<string, { label: string; input: Input }> = {
-  USER_NAME: { label: 'User name', input: { type: 'text', autoComplete: 'username', autoCapitalize: 'none' } },
-  PASSWORD: { label: 'Password', input: { type: 'password', autoComplete: 'current-password' } },
-  DISPLAY_NAME: { label: 'Your name', input: { type: 'text', autoComplete: 'name' } },
-  INVITE_CODE: { label: 'Invite', input: { type: 'text', autoComplete: 'off', autoCapitalize: 'none' } },
-  CURRENT_PASSWORD: { label: 'Old password', input: { type: 'password', autoComplete: 'current-password' } },
-  NEW_PASSWORD: { label: 'New password', input: { type: 'password', autoComplete: 'new-password' } },
+/** The lines of the card, and what a password manager needs to know. */
+const FIELDS: Record<keyof typeof LABELS, Input> = {
+  USER_NAME: { type: 'text', autoComplete: 'username', autoCapitalize: 'none' },
+  PASSWORD: { type: 'password', autoComplete: 'current-password' },
+  DISPLAY_NAME: { type: 'text', autoComplete: 'name' },
+  INVITE_CODE: { type: 'text', autoComplete: 'off', autoCapitalize: 'none' },
+  CURRENT_PASSWORD: { type: 'password', autoComplete: 'current-password' },
+  NEW_PASSWORD: { type: 'password', autoComplete: 'new-password' },
 }
 
-const READER = 'Reader’s card'
-const NEW = 'New reader'
+const isField = (name: string): name is keyof typeof LABELS => name in LABELS
+const isKind = (name: string): name is keyof typeof PRINTED => name in PRINTED
 const DEMO = isDemo ? { userName: getDemoUserName(), password: getDemoPassword() } : null
 
 /** The hand must move the card so far that it goes into the slot or out of it, in millimeters. */
@@ -82,7 +84,7 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
       <Rules />
       <Blank title={title} library={library} lines={lines} userName={userName} />
       <button type="button" className="card-tab" onClick={() => { model.openForm(name === 'new' ? 'REGISTER' : 'SIGN_IN') }}>
-        {name === 'new' ? 'New reader: pull the blank card forward' : 'Reader’s card: pull it forward'}
+        {t(name === 'new' ? 'desk.card.behind.new.spoken' : 'desk.card.behind.reader.spoken')}
       </button>
     </DeskPaper>
   )
@@ -90,12 +92,12 @@ export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announ
   const form = shown.form
   const isShownOut = shown.account === null
   const hasOther = shown.phase === 'SIGNED_OUT' && !shown.registerRefusal
-  const newLines = ['Your name', 'Password', ...(shown.needsInvite ? ['Invite'] : [])]
+  const newLines = [t('desk.card.field.display-name'), t('desk.card.field.password'), ...(shown.needsInvite ? [t('desk.card.field.invite')] : [])]
   const own = form ? <Form key={form.kind} {...side} form={form} desk={desk} /> : <Account {...side} desk={desk} />
   return (
     <>
-      {isShownOut && (isNewFront && form ? front('new', own) : hasOther && behind('new', NEW, newLines))}
-      {isShownOut && isNewFront ? hasOther && behind('reader', READER, ['Password']) : front('reader', own)}
+      {isShownOut && (isNewFront && form ? front('new', own) : hasOther && behind('new', t('desk.card.title.new'), newLines))}
+      {isShownOut && isNewFront ? hasOther && behind('reader', t('desk.card.title'), [t('desk.card.field.password')]) : front('reader', own)}
     </>
   )
 }
@@ -151,7 +153,7 @@ function Form({ card, form, model, desk, isActive, announce }: SideProps & { for
   const root = useRef<HTMLFormElement>(null)
   const noteId = useId()
   const wrong = fields.find((field) => field.problem)
-  const note = form.problem?.text ?? wrong?.problem ?? card.problem?.text ?? null
+  const note = say(form.problem?.message ?? wrong?.problem ?? card.problem?.message)
   const hint = hintOf({ kind, isFirstRun: card.phase === 'FIRST_RUN', isExpired: card.isExpired, hasLostName: desk.hasLostName, demo: DEMO })
 
   // The pen goes to the first empty line. After a refusal, it goes to the line with the problem.
@@ -174,7 +176,7 @@ function Form({ card, form, model, desk, isActive, announce }: SideProps & { for
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note, isActive])
   useEffect(() => {
-    if (isSending) announce('The desk reads your card.')
+    if (isSending) announce(t('desk.card.reading.spoken'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSending])
 
@@ -184,19 +186,19 @@ function Form({ card, form, model, desk, isActive, announce }: SideProps & { for
     desk.handIn()
   }
   const [name, ...lines] = fields
-  const line = (field: FieldView) => (
+  const line = (field: ReaderFieldView) => (
     <Line key={field.field} field={field} isNew={kind === 'REGISTER'} isSending={isSending} noteId={noteId} model={model} />
   )
   const { account } = card
-  const title = kind === 'REGISTER' ? NEW : READER
+  const title = t(kind === 'REGISTER' ? 'desk.card.title.new' : 'desk.card.title')
   return (
     <form ref={root} aria-label={title} aria-busy={isSending} onSubmit={onSubmit} noValidate>
       <header>
-        {kind === 'PASSWORD' ? <Written label="Reader" text={account?.displayName ?? ''} /> : name && line(name)}
+        {kind === 'PASSWORD' ? <Written label={t('desk.card.field.reader')} text={account?.displayName ?? ''} /> : name && line(name)}
         <Title text={title} library={card.instance?.name ?? null} />
       </header>
       <div className="card-lines">
-        {kind === 'DISPLAY_NAME' && <Written label="User name" text={account?.userName ?? ''} />}
+        {kind === 'DISPLAY_NAME' && <Written label={t('desk.card.field.user-name')} text={account?.userName ?? ''} />}
         {kind === 'PASSWORD' && (
           // A password manager must know whose password changes.
           <input className="visually-hidden" type="text" name="USER_NAME" autoComplete="username" value={account?.userName ?? ''} readOnly tabIndex={-1} aria-hidden />
@@ -207,18 +209,18 @@ function Form({ card, form, model, desk, isActive, announce }: SideProps & { for
         {note ?? hint}
       </p>
       <footer>
-        {card.registerRefusal && kind === 'SIGN_IN' && <p>No new readers here.</p>}
-        <p>{PRINTED[kind]}</p>
+        {card.registerRefusal && kind === 'SIGN_IN' && <p>{t('desk.card.no-new-readers')}</p>}
+        <p>{isKind(kind) && t(PRINTED[kind])}</p>
       </footer>
       <button type="submit" className="visually-hidden" aria-disabled={isSending}>
-        Hand in the card
+        {t('desk.card.hand-in.spoken')}
       </button>
     </form>
   )
 }
 
 interface LineProps {
-  field: FieldView
+  field: ReaderFieldView
   /** A password manager offers a new password. */
   isNew: boolean
   isSending: boolean
@@ -227,8 +229,8 @@ interface LineProps {
 }
 
 function Line({ field, isNew, isSending, noteId, model }: LineProps) {
-  const spec = FIELDS[field.field]
-  const input = spec?.input ?? {}
+  const name = isField(field.field) ? field.field : null
+  const input = name ? FIELDS[name] : {}
   const isSecret = input.type === 'password'
   const element = useRef<HTMLInputElement>(null)
   // React copies a `value` into the markup of the page. A password must be only in its field.
@@ -237,7 +239,7 @@ function Line({ field, isNew, isSending, noteId, model }: LineProps) {
   }, [isSecret, field.text])
   return (
     <label className="card-line" data-problem={!!field.problem}>
-      <span>{spec?.label ?? ''}</span>
+      <span>{name && t(LABELS[name])}</span>
       <input
         ref={element}
         {...input}
@@ -279,7 +281,7 @@ function Blank({ title, library, lines, userName }: { title: string; library: st
   return (
     <div className="card-side" aria-hidden>
       <header>
-        <Written label="User name" text={userName} />
+        <Written label={t('desk.card.field.user-name')} text={userName} />
         <Title text={title} library={library} />
       </header>
       <div className="card-lines">
@@ -295,7 +297,7 @@ function Blank({ title, library, lines, userName }: { title: string; library: st
 function Account({ card, model, desk, isActive, announce }: SideProps) {
   const { account, invite, canInvite, isBusy } = card
   const root = useRef<HTMLDivElement>(null)
-  const note = card.problem?.text ?? card.note ?? null
+  const note = say(card.problem?.message ?? card.note)
   useEffect(() => {
     // The browser shows the focus only when the reader came with the keyboard.
     if (isActive && !isAtDrawer()) root.current?.querySelector('button')?.focus({ preventScroll: true })
@@ -307,7 +309,7 @@ function Account({ card, model, desk, isActive, announce }: SideProps) {
   const code = invite?.code
   useEffect(() => {
     if (!code) return
-    announce(`The invite code is ${code}.`)
+    announce(t('desk.card.invite.code.spoken', { code }))
     // The code doesn't stay on the page after the card is back in the desk.
     return () => {
       announce('')
@@ -316,39 +318,39 @@ function Account({ card, model, desk, isActive, announce }: SideProps) {
   }, [code])
   const displayName = account?.displayName ?? ''
   return (
-    <div ref={root} className="card-side" role="group" aria-label={READER}>
+    <div ref={root} className="card-side" role="group" aria-label={t('desk.card.title')}>
       <header>
         <div className="card-line">
-          <span>Your name</span>
-          <button type="button" className="card-ink" dir="auto" aria-label={`Your name: ${displayName}. Write another name.`} onClick={() => { model.openForm('DISPLAY_NAME') }}>
+          <span>{t('desk.card.field.display-name')}</span>
+          <button type="button" className="card-ink" dir="auto" aria-label={t('desk.card.name.spoken', { name: displayName })} onClick={() => { model.openForm('DISPLAY_NAME') }}>
             {displayName}
           </button>
         </div>
-        <Title text={READER} library={card.instance?.name ?? null} />
+        <Title text={t('desk.card.title')} library={card.instance?.name ?? null} />
       </header>
       <div className="card-lines">
         <div className="card-line">
-          <span>User name</span>
+          <span>{t('desk.card.field.user-name')}</span>
           <b dir="auto">{account?.userName ?? ''}</b>
-          {account?.role === 'ADMINISTRATOR' && <i className="card-stamp">Keeps the keys</i>}
+          {account?.role === 'ADMINISTRATOR' && <i className="card-stamp">{t('desk.card.stamp.keeper')}</i>}
         </div>
         <div className="card-line">
-          <span>Password</span>
-          <button type="button" className="card-ink" aria-label="Write a new password" onClick={() => { model.openForm('PASSWORD') }}>
+          <span>{t('desk.card.field.password')}</span>
+          <button type="button" className="card-ink" aria-label={t('desk.card.password.spoken')} onClick={() => { model.openForm('PASSWORD') }}>
             ••••••••
           </button>
         </div>
         {canInvite && (
           <div className="card-line">
-            <span>Invite</span>
+            <span>{t('desk.card.field.invite')}</span>
             {invite ? (
               <>
                 <b className="card-code">{invite.code}</b>
-                <span>until {new Date(invite.expiresAtMillis).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</span>
+                <span>{t('desk.card.invite.until', { day: writeDay(localDay(new Date(invite.expiresAtMillis))) })}</span>
               </>
             ) : (
-              <button type="button" className="card-ink card-pencil" aria-label="Write an invite for one new reader" onClick={() => { model.createInvite() }}>
-                a code for one new reader
+              <button type="button" className="card-ink card-pencil" aria-label={t('desk.card.invite.write.spoken')} onClick={() => { model.createInvite() }}>
+                {t('desk.card.invite.write')}
               </button>
             )}
           </div>
@@ -356,13 +358,13 @@ function Account({ card, model, desk, isActive, announce }: SideProps) {
       </div>
       <p className="card-note" data-problem={!!card.problem}>{note ?? ''}</p>
       <footer>
-        <p>{PRINTED['ACCOUNT']}</p>
+        <p>{t('desk.card.print.account')}</p>
         <button type="button" className="card-print" aria-disabled={isBusy} onClick={desk.takeCard}>
-          {PRINTED_LEAVE}
+          {t('desk.card.print.leave')}
         </button>
       </footer>
       <button type="button" className="visually-hidden" onClick={desk.leave}>
-        Put the card back into the desk
+        {t('desk.card.put-back.spoken')}
       </button>
     </div>
   )

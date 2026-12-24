@@ -29,10 +29,10 @@ test.describe('in a time zone that is a day ahead', () => {
     const book = await openBook(page, 'Foundation')
     const before = await labelsOf(page)
     await startLine(page)
-    await expect(field(page)).toHaveValue('1 January 2027')
+    await expect(field(page)).toHaveValue('January 1, 2027')
     await save(page)
     // The newest read is the first line below the free line.
-    expect(await labelsOf(page)).toEqual(['Change the line of 1 January 2027', ...before])
+    expect(await labelsOf(page)).toEqual(['Change the line of January 1, 2027', ...before])
 
     // The text is selected, so one key clears it.
     await startLine(page)
@@ -44,7 +44,7 @@ test.describe('in a time zone that is a day ahead', () => {
     await save(page)
     // A read without a date is the oldest one, so it is the last line.
     const undated = 'Change the line without a date'
-    expect(await labelsOf(page)).toEqual(['Change the line of 1 January 2027', ...before, undated])
+    expect(await labelsOf(page)).toEqual(['Change the line of January 1, 2027', ...before, undated])
     await expect(book.locator('.page-line').last()).toHaveText('No dateAs a child')
 
     // A saved read loses its date, and gets one again.
@@ -77,7 +77,7 @@ test.describe('in a time zone that is a day ahead', () => {
   })
 })
 
-for (const [locale, words] of [['en-GB', '3 April 2015'], ['en-US', '4 March 2015']] as const) {
+for (const [locale, words] of [['en-GB', '3 April 2015'], ['en-US', 'March 4, 2015']] as const) {
   test.describe(`with the locale ${locale}`, () => {
     test.use({ locale })
 
@@ -104,7 +104,7 @@ test('the longest date and the rating have a place on one line, also on the card
   for (const title of [smallest, 'Foundation']) {
     if (title === 'Foundation') await open(page, 0)
     await openBook(page, title)
-    for (const date of ['28 May 2024', '30 November 2020', '28 September 2026']) {
+    for (const date of ['May 28, 2024', 'November 30, 2020', 'September 28, 2026']) {
       await startLine(page)
       await field(page).fill(date)
       await page.getByRole('button', { name: '9 of 10', exact: true }).click()

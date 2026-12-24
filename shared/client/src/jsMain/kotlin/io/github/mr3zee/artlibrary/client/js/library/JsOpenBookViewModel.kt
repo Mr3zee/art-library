@@ -13,15 +13,24 @@ import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.clothPalette
+import io.github.mr3zee.artlibrary.domain.toWords
 
-/** @param dateOrder `DAY_FIRST` or `MONTH_FIRST`: the order of the locale of the user, for a date such as `3/4/2015` */
+/**
+ * @param dateOrder `DAY_FIRST` or `MONTH_FIRST`: the order of the region of the user, for a date such as `3/4/2015`
+ * @param writeDate the text of a date such as `2015-03-14`, `2015-03`, or `2015` in the region of the user. Without it, the day is first.
+ */
 @JsExport
 @JsName("createOpenBookViewModel")
-fun createJsOpenBookViewModel(gateway: JsGateway, dateOrder: String): JsOpenBookViewModel =
+fun createJsOpenBookViewModel(gateway: JsGateway, dateOrder: String, writeDate: ((String) -> String)? = null): JsOpenBookViewModel =
     JsOpenBookViewModel(
-        gateway.session.run { OpenBookViewModel(library, undo, drafts, DateOrder.valueOf(dateOrder), api.sharing) },
+        gateway.session.run { OpenBookViewModel(library, undo, drafts, DateOrder.valueOf(dateOrder), api.sharing, writeDate = writerOf(writeDate)) },
     )
+
+/** The written dates of the web app. Its function gets and returns a text: `2015-03-14` becomes `March 14, 2015`. */
+internal fun writerOf(writeDate: ((String) -> String)?): (PartialDate) -> String =
+    if (writeDate == null) PartialDate::toWords else { date -> writeDate(date.toString()) }
 
 /** The colors for the ribbons of the user, for [JsOpenBookViewModel.chooseStatusColor]. */
 @JsExport

@@ -54,7 +54,7 @@ internal class MemoryAccountAdminApi(
     override suspend fun createPasswordLink(accountId: String): NewPasswordLink = change(accountId) { account ->
         if (account.isOff) conflict(ApiErrorCode.CONFLICT, "This account is off. Turn it on first.")
         val code = CharArray(43) { CODE_CHARS[Random.nextInt(CODE_CHARS.length)] }.concatToString()
-        val expiresAt = state.clock.now().withoutNanos() + 24.hours
+        val expiresAt = state.clock.now().withoutNanos() + 1.hours
         account.passwordLink = code to expiresAt
         NewPasswordLink(PasswordLink(code).toText(PUBLIC_URL), expiresAt)
     }

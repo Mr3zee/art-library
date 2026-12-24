@@ -212,18 +212,22 @@ export class CollisionCheck {
     const ranges = { bookcase: (): Bounds => [opening.bottom, opening.top], cart: (): Bounds => [engine.cart.bottom, engine.cart.top] }
     const none = () => null
     for (const child of root.children) {
-      if (child instanceof Mesh && child.name) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: child.name, clip: none }
+      if (child instanceof Mesh && child.name && child.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: child.name, clip: none }
     }
     for (const [area, group] of Object.entries({ bookcase: engine.contents.bookcase, cart: engine.contents.cart })) {
       for (const child of group.children) {
-        if (child instanceof Mesh && child.name) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: area, clip: ranges[area as 'cart'] }
+        if (child instanceof Mesh && child.name && group.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: area, clip: ranges[area as 'cart'] }
       }
     }
     const { duster, spareLabel, desk } = engine.objects
     for (const [name, body] of Object.entries(engine.objects) as [string, Body][]) {
       const isMover = body.group === duster.group || body.group === spareLabel.group || body.group === desk.group || name === 'labels'
+      if (!body.group.parent) continue
       const range = body.area ? ranges[body.area] : none
       for (const mesh of this.solidMeshes(body.group)) yield { mesh, kind: isMover ? 'mover' : 'thing', name, owner: name, clip: range }
+    }
+    for (const [name, extra] of engine.extras) {
+      for (const mesh of this.solidMeshes(extra.group)) yield { mesh, kind: extra.kind, name, owner: name, clip: none }
     }
     for (const paper of engine.papers.all) {
       const name = `paper ${paper.element.className.replace(/^paper /, '')}`
@@ -236,7 +240,7 @@ export class CollisionCheck {
 
   /** The visible meshes that throw a shadow, and the ones with the mark `SOLID`. Feathers, strings, and ribbons bend, so they aren't solid without the mark. */
   private *solidMeshes(object: Object3D): Generator<Mesh> {
-    if (!object.visible) return
+    if (!object.visible || !(object.parent?.visible ?? true)) return
     if (object instanceof Mesh && (object.userData[SOLID] === true || (object.castShadow && !this.soft.has(object.material as Material)))) yield object as Mesh
     for (const child of object.children) yield* this.solidMeshes(child)
   }

@@ -15,7 +15,10 @@ kotlin {
             // The tests run on Node.js, so the build needs no browser.
             testTask { enabled = false }
         }
-        nodejs()
+        nodejs {
+            // Mocha's limit of 2 seconds for one test is too short on a busy machine: tests that pass alone in 0.7 seconds failed there.
+            testTask { useMocha { timeout = "20s" } }
+        }
     }
 
     sourceSets {

@@ -16,6 +16,7 @@ four services: accounts, books, shelves, and library cards.
 - [Library model 2](docs/library-model-2.md): the design of ratings in quarters, reads without a date, opinions, and private notes.
 - [Import and sync](docs/import-sync.md): the design of imports from other book services.
 - [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
+- [Documentation website](site/README.md): the public guides for readers and for people who run an instance.
 - Guides for administrators, all drafts: [Run an instance](docs/run-an-instance.md), [Behind a home router or a tunnel](docs/home-network.md),
   [Proxies](docs/proxies.md), and [Backup, restore, and upgrade](docs/backup.md).
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
@@ -42,12 +43,13 @@ First steps:
    the bookcase, and select "Write an invite for one new reader" on your card.
 
 To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to
-`deploy/.env`.
+`deploy/.env`. With another `GATEWAY_PORT`, also set `GATEWAY_PUBLIC_URL`, for example to `http://localhost:8490`. The links for an invite and
+for a new password start with this address.
 
 | Task | Command |
 |---|---|
-| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
-| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
+| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml --profile all-in-one down`. Without the profile, the container `all-in-one` stays, and it loses its database. |
+| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml --profile all-in-one down --volumes` |
 | Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
 | Save an instance to a new directory, and restore it | `deploy/backup.sh DIRECTORY`, `deploy/restore.sh DIRECTORY`. [Backup, restore, and upgrade](docs/backup.md) has the steps. |
 | Build the images, check a new instance on free ports, and remove it | `tools/smoke-stack.sh` |
@@ -83,7 +85,7 @@ commands for tests. The Gradle build cache in your home directory is common to a
 | Task | Command |
 |---|---|
 | Check everything that a change can break, in the services and in the web app | `tools/verify.sh`. `--nightly` runs all tests of the repository. |
-| Build and test all Kotlin modules | `./gradlew build` |
+| Build and test all Kotlin modules | `./gradlew build`. The tests share the machine with other test runs, see `tools/slots.sh --help`. |
 | Start Postgres | `docker compose -f deploy/compose.yaml up -d --wait postgres` |
 | Run all services in one process | `./gradlew :services:all-in-one:run` |
 | Run one service | `./gradlew :services:catalog:run` (or `library`, `federation`, `gateway`) |

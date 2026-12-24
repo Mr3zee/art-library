@@ -45,7 +45,6 @@ const OPEN_ANGLE = Math.PI * 0.994
 /** The way has two parts: out of the shelf, and to the reader. A book in a hand doesn't bounce. */
 const WAY = { duration: (tokens['motion.turn'] / 1000) * 1.5, bounce: 0 }
 const COVER = { duration: tokens['motion.open'] / 1000, bounce: 0 }
-const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 const MAX_COVER_PX = 1500
 const LOOSE_SHEETS = 3
 /** How deep the card is in its pocket before the book is open, in parts of its height. */
@@ -76,6 +75,7 @@ export class PulledBook {
   private readonly rig: CameraRig
   /** The private note in the pocket of the card. */
   readonly note: FoldedNote
+  private hasNote = true
   /** The book goes back when the note is in its pocket again. */
   private isWaitingForNote = false
   private readonly front = new Group()
@@ -83,7 +83,6 @@ export class PulledBook {
   private readonly loose = Array.from({ length: LOOSE_SHEETS }, () => new Group())
   private readonly way = new Spring(0, 0.0004, WAY)
   private readonly cover = new Spring(0, 0.0004, COVER)
-  private readonly fade = new Spring(1, 0.004, FADE)
   private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
   /** How far the ribbon hangs out, from 0 to 1. A pull makes it longer for a moment. */
   private readonly drop = new Spring(1, 0.001, tokens['motion.ribbon'])
@@ -173,7 +172,9 @@ export class PulledBook {
     return { book, parts }
   }
 
-  open(book: BookView) {
+  /** @param hasNote the reader can write a private note, so it is in the pocket of the card */
+  open(book: BookView, hasNote = true) {
+    this.hasNote = hasNote
     this.isWaitingForNote = false
     if (this.book?.itemId !== book.itemId) {
       if (this.book) this.end()
@@ -536,8 +537,10 @@ export class PulledBook {
     this.front.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
     // The place of the pages, seen from the open cover.
     const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top, 0, -fold).invert()
-    this.note.build(pages, height, toCover, top, fold)
-    this.front.add(this.note.group)
+    if (this.hasNote) {
+      this.note.build(pages, height, toCover, top, fold)
+      this.front.add(this.note.group)
+    }
     group.add(this.front)
 
     const ribbon = ribbonColor(book, new Color())
@@ -595,28 +598,17 @@ export class PulledBook {
     return mesh
   }
 
-  /** An image can arrive after the book left the board. The first one appears softly over the title. */
-  private readonly awaitCover = (seconds: number): boolean => {
-    const { book, picture } = this
-    if (!book || !picture) return false
-    const image = this.covers.imageOf(book)
-    if (!image || image === picture.image) return false
-    if (picture.image) {
-      picture.paint(image, 1)
-      return false
-    }
-    if (this.fade.target !== 1 || this.fade.isAtRest) {
-      this.fade.jump(0)
-      this.fade.aim(1)
-    }
-    const isMoving = this.fade.step(seconds)
-    picture.paint(image, this.fade.value)
-    return isMoving
-  }
-
-  /** A cover arrived in the memory. */
+  /**
+   * A cover arrived in the memory. A sharper image replaces the picture at once. A book that the reader has without a
+   * picture keeps its title until the reader takes it again, except behind the shutter.
+   */
   coversChanged() {
-    if (this.picture) this.motor.start(this.awaitCover)
+    const { book, picture } = this
+    if (!book || !picture || (!picture.image && !this.motor.isHurried)) return
+    const image = this.covers.imageOf(book)
+    if (!image || image === picture.image) return
+    picture.paint(image)
+    this.motor.redraw()
   }
 
   private clear() {
@@ -638,7 +630,6 @@ export class PulledBook {
 
   dispose() {
     this.motor.stop(this.step)
-    this.motor.stop(this.awaitCover)
     this.clear()
     this.forgetInk()
   }

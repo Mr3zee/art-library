@@ -1,0 +1,207 @@
+{
+  "src/world/Mirror.tsx": {
+    "texts/catalog-only": {
+      "count": 5
+    }
+  },
+  "src/world/Page.tsx": {
+    "texts/catalog-only": {
+      "count": 7
+    }
+  },
+  "src/world/World.tsx": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/books/text.ts": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/first/shutter.ts": {
+    "texts/catalog-only": {
+      "count": 2
+    }
+  },
+  "src/world/objects/BellObject.ts": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/objects/CatalogDrawers.ts": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/objects/CrateObject.ts": {
+    "texts/catalog-only": {
+      "count": 5
+    }
+  },
+  "src/world/objects/DusterObject.ts": {
+    "texts/catalog-only": {
+      "count": 7
+    }
+  },
+  "src/world/objects/LampObject.ts": {
+    "texts/catalog-only": {
+      "count": 3
+    }
+  },
+  "src/world/objects/LeverObject.ts": {
+    "texts/catalog-only": {
+      "count": 3
+    }
+  },
+  "src/world/objects/PaperSigns.ts": {
+    "texts/catalog-only": {
+      "count": 5
+    }
+  },
+  "src/world/objects/ShelfFittings.ts": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/objects/SpareLabel.ts": {
+    "texts/catalog-only": {
+      "count": 2
+    }
+  },
+  "src/world/papers/CatalogCard.tsx": {
+    "texts/catalog-only": {
+      "count": 4
+    }
+  },
+  "src/world/papers/EntryForm.tsx": {
+    "texts/catalog-only": {
+      "count": 20
+    }
+  },
+  "src/world/papers/FindSide.tsx": {
+    "texts/catalog-only": {
+      "count": 17
+    }
+  },
+  "src/world/papers/FormatStamp.tsx": {
+    "texts/catalog-only": {
+      "count": 3
+    }
+  },
+  "src/world/papers/GuideCards.tsx": {
+    "texts/catalog-only": {
+      "count": 5
+    }
+  },
+  "src/world/papers/HandSide.tsx": {
+    "texts/catalog-only": {
+      "count": 25
+    }
+  },
+  "src/world/papers/IndexCard.tsx": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/papers/InkPad.tsx": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/papers/LabelEditor.tsx": {
+    "texts/catalog-only": {
+      "count": 14
+    }
+  },
+  "src/world/papers/LibraryCard.tsx": {
+    "texts/catalog-only": {
+      "count": 11
+    }
+  },
+  "src/world/papers/ListSide.tsx": {
+    "texts/catalog-only": {
+      "count": 39
+    }
+  },
+  "src/world/papers/PrivateNote.tsx": {
+    "texts/catalog-only": {
+      "count": 11
+    }
+  },
+  "src/world/papers/RatingStamp.ts": {
+    "texts/catalog-only": {
+      "count": 3
+    }
+  },
+  "src/world/papers/ResultCards.tsx": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/papers/RibbonCard.tsx": {
+    "texts/catalog-only": {
+      "count": 25
+    }
+  },
+  "src/world/papers/UndoSlip.tsx": {
+    "texts/catalog-only": {
+      "count": 10
+    }
+  },
+  "src/world/papers/resultPages.ts": {
+    "texts/catalog-only": {
+      "count": 2
+    }
+  },
+  "src/world/papers/useWholeLines.ts": {
+    "texts/catalog-only": {
+      "count": 2
+    }
+  },
+  "src/world/useAnnouncements.ts": {
+    "texts/catalog-only": {
+      "count": 6
+    }
+  },
+  "src/world/useBookNews.ts": {
+    "texts/catalog-only": {
+      "count": 7
+    }
+  },
+  "src/world/useCatalog.ts": {
+    "texts/catalog-only": {
+      "count": 2
+    }
+  },
+  "src/world/useLabels.ts": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/useSlip.ts": {
+    "texts/catalog-only": {
+      "count": 4
+    }
+  },
+  "src/world/visit/DoorPapers.tsx": {
+    "texts/catalog-only": {
+      "count": 5
+    }
+  },
+  "src/world/visit/FriendPage.tsx": {
+    "texts/catalog-only": {
+      "count": 12
+    }
+  },
+  "src/world/visit/friendRoom.ts": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/visit/useSlidingDoor.ts": {
+    "texts/catalog-only": {
+      "count": 2
+    }
+  }
+}

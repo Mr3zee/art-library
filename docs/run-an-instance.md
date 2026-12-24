@@ -207,6 +207,7 @@ One container can run all four services. Name it in each `up`, together with the
 | 2 | `docker compose up --build --detach --wait all-in-one` |
 | 4 and each update | `docker compose up --build --detach --wait all-in-one proxy` |
 | 5 | `./backup.sh /srv/backup/2026-12-24 all-in-one` |
+| Stop | `docker compose --profile all-in-one down`. Without the profile, this container stays, and it loses its database. |
 
 `docker compose up` without names starts the four services. Never run both at the same time, because only one process of `federation` can use the
 database:

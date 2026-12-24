@@ -18,11 +18,12 @@ import io.github.mr3zee.artlibrary.client.library.Notice
 import io.github.mr3zee.artlibrary.client.library.PlacedBook
 import io.github.mr3zee.artlibrary.client.library.TidyUp
 import io.github.mr3zee.artlibrary.domain.ShelfSort
+import io.github.mr3zee.artlibrary.domain.TextOrder
 
 @JsExport
 @JsName("createBookcaseViewModel")
-fun createJsBookcaseViewModel(gateway: JsGateway): JsBookcaseViewModel =
-    JsBookcaseViewModel(BookcaseViewModel(gateway.library))
+fun createJsBookcaseViewModel(gateway: JsGateway, compare: ((String, String) -> Int)? = null): JsBookcaseViewModel =
+    JsBookcaseViewModel(BookcaseViewModel(gateway.library, textOrder = compare?.let { TextOrder(it) } ?: TextOrder.LATIN))
 
 /** The ID of the cart in [RowView.id] and in [JsBookcaseViewModel.carryOver]. */
 @JsExport

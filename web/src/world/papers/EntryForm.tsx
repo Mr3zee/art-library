@@ -1,7 +1,9 @@
 import type { EntryView, OpenBookViewModel, RatingView } from 'art-library-client'
-import { useId, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { digitOf, type RatingStamp } from './RatingStamp.ts'
 
@@ -17,11 +19,42 @@ interface RingProps {
   change?: 'lands' | 'covered' | 'fades'
 }
 
+/**
+ * Puts the middle of a ring on the middle of the ink of its number. The number stays on its printed line, and the ring
+ * goes around it, as a stamp does. The browser rounds the place of a line of text, so the baseline comes from the page.
+ */
+function centerOnInk(ring: SVGSVGElement) {
+  const cell = ring.parentElement
+  const number = cell?.firstChild
+  if (!cell || !(number instanceof Text)) return
+  const ink = inkMiddle(number.data, '400', `"${tokens['font.typewriter']}"`)
+  ring.style.translate = ''
+  // An empty box without a height stands on the baseline.
+  const probe = document.createElement('span')
+  probe.style.cssText = 'display: inline-block; width: 0; height: 0'
+  cell.insertBefore(probe, number.nextSibling)
+  // The browser draws the letters on a whole pixel of the screen.
+  const baseline = Math.round(probe.getBoundingClientRect().top * window.devicePixelRatio) / window.devicePixelRatio
+  probe.remove()
+  const range = document.createRange()
+  range.selectNodeContents(number)
+  const text = range.getBoundingClientRect()
+  const box = ring.getBoundingClientRect()
+  const size = parseFloat(getComputedStyle(cell).fontSize)
+  const x = (text.left + text.right) / 2 + ink.x * size - (box.left + box.right) / 2
+  const y = baseline + ink.y * size - (box.top + box.bottom) / 2
+  ring.style.translate = `${String(x / size)}em ${String(y / size)}em`
+}
+
 /** The print of the stamp round a number: the same ring as on the sticker of the spine (P-083). */
 function Ring({ rating, change }: RingProps) {
+  const ref = useRef<SVGSVGElement>(null)
+  useLayoutEffect(() => {
+    if (ref.current) centerOnInk(ref.current)
+  })
   const fill = ringFill(quartersOf({ quarters: rating }), RING.radius)
   return (
-    <svg className="page-ring" viewBox="-1 -1 2 2" aria-hidden data-change={change}>
+    <svg className="page-ring" viewBox="-1 -1 2 2" aria-hidden data-change={change} ref={ref}>
       <circle r={RING.radius} strokeWidth={RING.line} />
       {fill && <path d={fill} strokeWidth={RING.fill} />}
     </svg>

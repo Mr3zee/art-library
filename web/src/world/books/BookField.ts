@@ -38,6 +38,8 @@ const BEFORE_BOOK_MM = 45
 const THUD_MS = 320
 /** A new book waits this long for the picture of its cover, so it doesn't change on its way. */
 const PICTURE_MS = 1200
+/** The time between two groups of late covers. */
+const COVER_PAINT_MS = 30
 /** So many books come out of a drawer or go back at the usual speed. With more of them, the same motion plays faster. */
 const CALM_BOOKS = 10
 const MOST_SPEED = 3
@@ -74,6 +76,9 @@ export class BookField {
   private readonly motor: Motor
   private readonly atlas: SpineAtlas
   private readonly covers: CoverShelf
+  /** The items that the reader saw without their pictures since the room opened. */
+  private readonly plain = new Set<string>()
+  private coverTimer: ReturnType<typeof setTimeout> | undefined
   private readonly materials: Materials
   private readonly boards: Boards
   private readonly instances: BookInstances
@@ -100,6 +105,11 @@ export class BookField {
   private hasBooks = false
   /** The first texts are there before their books are visible. */
   private isTextMissing = true
+  /** Another library came while something covered the room. Its texts can come in parts until the room is visible. */
+  private isCovered = false
+  private readonly paintedFrames = new Map<unknown, number>()
+  /** More books of this library come later, so the texture gets its last size now. */
+  private isGrowing = false
   private hoveredId: string | null = null
   private focusedId: string | null = null
   private heldId: string | null = null
@@ -170,7 +180,9 @@ export class BookField {
     materials.covers.value = covers.texture
     materials.book.uSpace.value = row - tokens['size.plank']
     covers.onReady = () => {
-      this.motor.start(this.paintCovers, true)
+      // Behind the shutter, the pictures are a part of the start of the room. Later they wait for a rest.
+      if (motor.isHurried) motor.start(this.paintCovers, true)
+      else this.paintAtRest()
     }
   }
 
@@ -525,6 +537,14 @@ export class BookField {
     })
   }
 
+  /** Another library comes, and nobody sees the room. @param isGrowing its books come in more than one part */
+  changeLibrary(isGrowing: boolean) {
+    this.forget()
+    this.atlas.forget()
+    this.isCovered = true
+    this.isGrowing = isGrowing
+  }
+
   /** All books are out of the view, and they belong to a reader who left. */
   forget() {
     // A book that goes down in the crate goes on, and it leaves by itself.
@@ -533,6 +553,7 @@ export class BookField {
     this.hasBooks = false
     this.heldId = this.awayId = this.hoveredId = this.focusedId = null
     this.giving.clear()
+    this.plain.clear()
     this.shuffle = null
     this.queue.clear()
     this.expected = this.listDrawer = this.returning = null
@@ -646,6 +667,7 @@ export class BookField {
       // The boards show the place of each book, so a book for another board waits until the ones before it go to theirs.
       if ([...this.actors.values()].some((actor) => actor.isEmerging && !actor.isGoingAcross) && !this.boards.isInView(place)) break
       if (this.covers.isLoading(book) && now - since < PICTURE_MS) break
+      this.covers.paintNow(book)
       this.covers.drawTitle(book)
       const isShown = this.onEmerge(place, isMany)
       this.queue.delete(book.itemId)
@@ -669,7 +691,7 @@ export class BookField {
     this.materials.book.uDrawer.value = drawer.bottom
     this.hadBooksInDrawer = true
     this.isTakingOut = true
-    stored.sort((a, b) => Number(b.isEmerging) - Number(a.isEmerging) || a.place.area.localeCompare(b.place.area) || a.place.board - b.place.board || a.place.x - b.place.x)
+    stored.sort((a, b) => Number(b.isEmerging) - Number(a.isEmerging) || Number(a.place.area > b.place.area) - Number(a.place.area < b.place.area) || a.place.board - b.place.board || a.place.x - b.place.x)
     for (const actor of stored) {
       this.limitTip(actor)
       actor.store(drawer, speedFor(stored.length))
@@ -869,7 +891,7 @@ export class BookField {
 
   /** The texture has space for the fullest part of the library, so a scroll never changes its size. */
   private prepareTexts(density: number) {
-    const isNew = this.atlas.prepare(density, this.row - tokens['size.plank'], this.boards.fullest)
+    const isNew = this.atlas.prepare(density, this.row - tokens['size.plank'], this.isGrowing ? Math.max(this.boards.capacity, this.boards.fullest) : this.boards.fullest)
     const { book } = this.materials
     book.uAtlas.value = this.atlas.texture
     book.uAtlasTexel.value = [1 / this.atlas.size.width, 1 / this.atlas.size.height]
@@ -902,6 +924,7 @@ export class BookField {
       this.instances.writeMatrices(actor)
     }
     if (hasNewTraits) this.instances.uploadTraits()
+    this.notePlainBooks()
     this.uploadMatrices()
   }
 
@@ -914,16 +937,14 @@ export class BookField {
     this.covers.nextSet()
     for (const actor of this.actors.values()) {
       const { book } = actor.place
-      const cover = this.covers.request(book)
+      this.covers.request(book)
       // A book that comes into the view with a known cover or text has it at once.
-      if (cover?.state === 'ready' && actor.cover.isAtRest) {
-        actor.cover.jump(1)
-        actor.picture = cover.url
-      }
+      this.dress(actor)
       if (actor.text.isAtRest) actor.text.jump(this.atlas.find(book)?.isPainted ? 1 : 0)
       actor.isAway = book.itemId === this.awayId
       actor.hasFocus = book.itemId === this.focusedId
     }
+    this.notePlainBooks()
     this.instances.fill(this.actors.values())
     this.relax()
     if (this.moving.size + this.queue.size > 0) this.motor.start(this.step)
@@ -937,7 +958,7 @@ export class BookField {
     this.atlas.request(visible, hidden)
     if (this.isTextMissing) {
       this.isTextMissing = false
-      this.atlas.paint(Infinity)
+      if (!this.isCovered || !this.motor.isHurried) this.atlas.paint(Infinity)
     }
     if (this.atlas.hasWork) this.motor.start(this.paint)
     this.showTexts()
@@ -950,6 +971,7 @@ export class BookField {
 
   /** Draws some of the missing texts in each frame. */
   private readonly paint = (seconds: number): boolean => {
+    if (this.isPaintedInFrame(this.paint)) return this.atlas.hasWork
     if (this.atlas.paint(seconds)) this.showTexts()
     return this.atlas.hasWork
   }
@@ -968,22 +990,65 @@ export class BookField {
     this.instances.uploadPictures()
   }
 
+  /** Behind the shut door, a frame has many steps. Each kind of picture goes to the graphics card one time in a frame, so no frame gets long. */
+  private isPaintedInFrame(motion: unknown): boolean {
+    if (!this.isCovered || !this.motor.isHurried) return false
+    const { frame } = this.motor
+    if (this.paintedFrames.get(motion) === frame) return true
+    this.paintedFrames.set(motion, frame)
+    return false
+  }
+
   private readonly paintCovers = (): boolean => {
-    if (this.covers.paint()) {
-      for (const actor of this.actors.values()) {
-        const { book } = actor.place
-        if (!this.covers.isReady(book)) continue
-        const picture = this.covers.request(book)?.url ?? null
-        if (actor.cover.target === 1 && actor.picture === picture) continue
-        actor.picture = picture
-        actor.cover.jump(0)
-        actor.cover.aim(1)
-        this.instances.writePictures(actor)
-        this.wake(actor)
-      }
+    if (this.isPaintedInFrame(this.paintCovers)) return this.covers.hasWork
+    if (this.covers.paint(this.motor.isHurried ? COVERS_IN_A_FRAME : undefined)) this.dressAll()
+    return this.covers.hasWork
+  }
+
+  /**
+   * Draws the covers that arrived while the room is at rest. It asks for no frame: no book that the reader can see
+   * changes, and an upload during a motion would make its frame long.
+   */
+  private paintAtRest() {
+    this.coverTimer ??= setTimeout(() => {
+      this.coverTimer = undefined
+      if (this.motor.isMoving || this.paintCovers()) this.paintAtRest()
+    }, COVER_PAINT_MS)
+  }
+
+  /** Gives each book the best cover that it can have now. */
+  dressAll() {
+    for (const actor of this.actors.values()) {
+      this.dress(actor)
+      this.instances.writePictures(actor)
     }
     this.instances.uploadPictures()
-    return this.covers.hasWork
+  }
+
+  /** A book that the reader saw without its picture keeps its look until the reader takes it. */
+  private dress(actor: Actor) {
+    const { book } = actor.place
+    actor.picture = this.plain.has(book.itemId) ? this.covers.titleOf(book) : this.covers.coverOf(book)
+  }
+
+  /** Notes the books that the reader sees without their pictures. Behind the shutter, the reader sees none. */
+  private notePlainBooks() {
+    if (this.motor.isHurried) return
+    for (const actor of this.actors.values()) {
+      const { itemId, smallCoverUrl } = actor.place.book
+      if (actor.picture !== null && actor.picture === smallCoverUrl) continue
+      if (actor.mode !== 'shelf' || actor.isAway || this.boards.isInView(actor.place)) this.plain.add(itemId)
+    }
+  }
+
+  /** The shutter is about to lift. Each picture that arrived until now is on its book in the first frame. */
+  reveal() {
+    if (this.covers.hasWork) {
+      this.covers.paint(Infinity)
+      this.dressAll()
+      this.motor.redraw()
+    }
+    this.notePlainBooks()
   }
 
   /** The fonts changed. */
@@ -1437,6 +1502,14 @@ export class BookField {
     const actor = itemId === null ? undefined : this.actors.get(itemId)
     if (actor) {
       actor.isAway = true
+      // The reader takes the book, so its picture is on it from now on. The book on the board is out of sight here.
+      const { book } = actor.place
+      this.covers.paintNow(book)
+      this.plain.delete(book.itemId)
+      this.dress(actor)
+      if (actor.picture === null || actor.picture !== book.smallCoverUrl) this.plain.add(book.itemId)
+      this.instances.writePictures(actor)
+      this.instances.uploadPictures()
       this.wake(actor)
     }
     if (itemId === null) {
@@ -1565,7 +1638,9 @@ export class BookField {
       isAway: actor.isAway,
       isOut: actor.place.book.itemId === this.hoveredId || actor.hasFocus,
       hasRibbon: actor.ribbonIndex >= 0,
-      hasCover: this.covers.isReady(actor.place.book),
+      hasCover: actor.picture !== null && this.covers.cell(actor.picture) !== null,
+      hasPicture: actor.picture !== null && actor.picture === actor.place.book.smallCoverUrl,
+      isPictureReady: !!actor.place.book.smallCoverUrl && this.covers.cell(actor.place.book.smallCoverUrl) !== null,
       hasText: this.atlas.find(actor.place.book)?.isPainted === true,
       ...this.instances.drawnOf(actor),
     }))
@@ -1579,10 +1654,13 @@ export class BookField {
   dispose() {
     for (const timer of this.givenTimers.values()) clearTimeout(timer)
     for (const motion of [this.step, this.paint, this.paintCovers]) this.motor.stop(motion)
+    clearTimeout(this.coverTimer)
     this.instances.dispose()
   }
 }
 
+/** The covers for one frame behind the shut door. */
+const COVERS_IN_A_FRAME = 8
 /** Many books play the same motion faster. */
 const speedFor = (count: number) => Math.min(MOST_SPEED, Math.max(1, count / CALM_BOOKS))
 

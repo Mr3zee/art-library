@@ -36,6 +36,9 @@ export const tokenSchema = {
   'color.oak.grain': color,
   'color.wall.base': color,
   'color.wall.dark': color,
+  /** The wallpaper and the painted boards in the room of a friend. */
+  'color.wall.friend': color,
+  'color.wall.friend-dark': color,
   'color.floor.base': color,
   'color.brass.base': color,
   'color.brass.dark': color,
@@ -289,6 +292,9 @@ export const tokenSchema = {
   'motion.travel': spring,
   'motion.follow': spring,
   'motion.camera': spring,
+  /** The heavy sliding door to the room of a friend, and the same way after a fast load. */
+  'motion.door': spring,
+  'motion.door-fast': spring,
   /** The travel of the shelves to the next stop. */
   'motion.shelf': spring,
   'motion.swing': spring,

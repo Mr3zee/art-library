@@ -4,6 +4,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, st
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { acquire, readBudget } from './slots.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const web = join(root, 'web')
@@ -25,6 +26,7 @@ if (!/^al-[a-z0-9-]+$/.test(name)) {
 const PARTS = [
   { id: 'package', stage: 0, tier: 'merge', what: 'The Kotlin package for the web app, and the npm packages', commands: [['tools/setup-worktree.sh']] },
   { id: 'ids', stage: 1, tier: 'merge', what: 'The IDs in the docs', commands: [['node', 'tools/check-ids.mjs']] },
+  { id: 'site', stage: 1, tier: 'merge', what: 'The documentation website: build, links, commands, settings, objects, colors', cwd: join(root, 'site'), commands: [['pnpm', 'install', '--frozen-lockfile'], ['pnpm', 'test']] },
   { id: 'gradle', stage: 1, tier: 'merge', what: 'Kotlin: build and all tests except the slow and the timed ones', commands: [['./gradlew', 'build', '-x', 'timingTest', '--continue', '--console=plain']] },
   { id: 'web', stage: 1, tier: 'merge', what: 'Web: lint, types, unit tests, build', cwd: web, commands: [['pnpm', 'lint'], ['pnpm', 'typecheck'], ['pnpm', 'test'], ['pnpm', 'build']] },
   { id: 'room', stage: 1, tier: 'merge-only', what: 'Room: all tests in Firefox, the ones that depend on the engine also in WebKit and Chromium, with the fast clock', cwd: web, commands: [['pnpm', 'test:merge']] },
@@ -65,6 +67,9 @@ ${PARTS.filter(({ tier }) => tier === 'nightly').map(line).join('\n')}
 
 A test that measures a time says "not measured" when it misses its limit on a busy machine. The summary counts these tests, and they are
 no failures. The logs are in build/verify.
+
+Before the first tests, it waits for two thirds of the budget of test workers, before all other runs that wait, and its parts share them. A
+nightly run takes the whole budget when it is free. See tools/slots.sh.
 `
 
 function line({ id, what }) {
@@ -97,7 +102,7 @@ if (unknown.length > 0 || only?.length === 0) {
 }
 
 const chosen = PARTS.filter((part) => (only ? only.includes(part.id) : part.tier === 'merge' || part.tier === (isNightly ? 'nightly' : 'merge-only')))
-const needsDocker = chosen.some(({ id }) => !['ids', 'web', 'package', 'room', 'room-full', 'stress'].includes(id))
+const needsDocker = chosen.some(({ id }) => !['ids', 'site', 'web', 'package', 'room', 'room-full', 'stress'].includes(id))
 if (needsDocker && spawnSync('tools/docker-space.sh', ['--check'], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1)
 
 const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim()
@@ -124,7 +129,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 function run([command, ...rest], cwd, log) {
   return new Promise((resolve) => {
     log.write(`\n$ ${[command, ...rest].join(' ')}\n`)
-    const child = spawn(command, rest, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FORCE_COLOR: '0' } })
+    const child = spawn(command, rest, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...slotsEnv, FORCE_COLOR: '0' } })
     running.add(child)
     for (const stream of [child.stdout, child.stderr]) stream.pipe(log, { end: false })
     child.once('error', (error) => {
@@ -165,6 +170,25 @@ function readLog(file) {
   }
 }
 
+/** The parts whose tests share the slots of this run. The parts of the later stages take their own ones. */
+const SHARING = ['gradle', 'web', 'room', 'e2e', 'slow', 'stress']
+const LAST_SHARED_STAGE = 2
+let slots = null
+let slotsEnv = { TEST_SLOTS_FIRST: '1' }
+async function takeSlots() {
+  const budget = await readBudget()
+  const share = Math.ceil((budget * 2) / 3)
+  try {
+    slots = await acquire({ want: isNightly ? budget : share, least: share, name: `tools/verify.sh${isNightly ? ' --nightly' : ''}`, isFirst: true, isShared: true, say: (line) => { console.log(line) } })
+  } catch (error) {
+    console.error(error.message)
+    process.exit(75)
+  }
+  // The room is the longest part. With these shares, it needs about as long as Gradle and the unit tests on the other slots.
+  slotsEnv = { ...slots.env, TEST_SLOTS_FIRST: '1', SCALE_WORKERS: String(Math.max(1, Math.floor(slots.count * 0.75))) }
+  console.log(`${String(slots.count)} of ${String(budget)} test slots, load ${load()}`)
+}
+
 const results = []
 async function check(part) {
   const file = join(logs, `${part.id}.log`)
@@ -177,7 +201,11 @@ async function check(part) {
   console.log(`${part.id}: started, load ${load()}`)
   let code = 0
   // A failure of one command doesn't hide the results of the next one.
-  const commands = part.commands.map((command) => (command.includes('./gradlew') && (isFresh || isNightly) ? [...command, '--no-build-cache', '--rerun-tasks'] : command))
+  const commands = part.commands.map((command) => [
+    ...command,
+    ...(command.includes('./gradlew') && slots && !command.some((each) => each.startsWith('--max-workers')) ? [`--max-workers=${String(slots.count)}`] : []),
+    ...(command.includes('./gradlew') && (isFresh || isNightly) ? ['--no-build-cache', '--rerun-tasks'] : []),
+  ])
   for (const command of commands) code = Math.max(code, await run(command, part.cwd ?? root, log))
   await new Promise((resolve) => log.end(resolve))
   const { failed, notMeasured } = readLog(file)
@@ -192,6 +220,13 @@ async function check(part) {
 console.log(`${isNightly ? 'Nightly tier' : 'Merge tier'} on ${commit}, load ${load()}. The logs are in ${logs}.`)
 for (const stage of [...new Set(chosen.map((part) => part.stage))]) {
   const parts = chosen.filter((part) => part.stage === stage)
+  if (!slots && parts.some(({ id }) => SHARING.includes(id))) await takeSlots()
+  // The later parts wait for the lock of the heavy runs. A run that has the lock can wait for these slots, so nobody holds both here.
+  if (slots && stage > LAST_SHARED_STAGE) {
+    slots.release()
+    slots = null
+    slotsEnv = { TEST_SLOTS_FIRST: '1' }
+  }
   if (isOneByOne) for (const part of parts) await check(part)
   else await Promise.all(parts.map(check))
   // Without the package, the web app has no code to check.

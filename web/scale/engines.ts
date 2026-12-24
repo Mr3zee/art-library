@@ -12,7 +12,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
-    tests: ['all words on all papers are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides', 'the light and the material cut no letter', 'the letters of all scripts', 'no word is smaller than 11 pixels', 'a crossed-out line is faded', 'the words "Not finished"', 'a note on the wall'],
+    tests: ['all words on all papers are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides', 'the light and the material cut no letter', 'the letters of all scripts', 'no word is smaller than 11 pixels', 'a crossed-out line is faded', 'the words "Not finished"', 'all words of the front desk', 'the engraved words of the slide', 'a note on the wall', 'a late cover picture changes no book', 'each number is in the center of its ring'],
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
@@ -32,11 +32,15 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine reads files, stores the settings, writes dates in a language, plays the audio, and sends the requests.',
-    tests: ['a book by hand has its own cover', 'a reload and another window', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'an ISBN brings its book without Enter', 'a page gets nothing from another host', 'a page of a script gets nothing'],
+    tests: ['a book by hand has its own cover', 'a reload and another window', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'each browser engine has the same dates', 'the library card and the invite have the dates', 'an ISBN brings its book without Enter', 'a page gets nothing from another host', 'a page of a script gets nothing'],
   },
   {
     reason: 'One contact check for each engine shows that the check itself works there.',
     tests: ['1: a book comes out of a full row and goes back, a small library'],
+  },
+  {
+    reason: 'The door of a visit has its own shaders and papers, it takes and returns the focus, and a pointer pulls its edge.',
+    tests: ['a friend\'s book opens', 'the door stays shut', 'at home, the room is', 'nothing goes through another thing during a complete visit', 'a pull of the door edge', 'at night, all words in a friend\'s room', 'all words of a visit', 'Backspace never leaves'],
   },
 ]
 

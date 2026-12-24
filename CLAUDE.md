@@ -15,6 +15,7 @@ in a 3D room. The license is AGPL, and the repository is public.
 | `web/` | Web app: TypeScript, React, three.js. The room is in `web/src/world`, the browser tests are in `web/scale`. |
 | `deploy/` | Compose file, Dockerfile, smoke test |
 | `tools/` | Scripts for the work on this repository. Each one has `--help`. |
+| `site/` | The public documentation website, for readers and for people who run an instance. See `site/README.md`. |
 | `docs/` | Start with `architecture.md`. `DECISIONS.md` has the decisions (`P-` and `T-`). |
 
 ## Safety
@@ -54,6 +55,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
 | Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh`, or one part of it: `tools/ci-like.sh --part 2`. All parts need about an hour. |
 | IDs in the docs | `node tools/check-ids.mjs` |
+| Documentation website: build and all checks | `pnpm install && pnpm test`, in `site/` |
 | Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
 | Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |
 
@@ -64,11 +66,27 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 - In a report, say on which commit each check ran, and which checks you didn't run.
 - Each run has its own free port. `SCALE_PORT` sets a fixed one. Don't copy `playwright.config.ts`.
 
+### The budget of test workers
+
+All worktrees on this machine share one budget of test slots. One slot is one test browser with its helper processes, one JVM of Gradle tests with
+its Postgres container, or one process of the unit tests.
+
+- You do nothing for it: `pnpm test`, each `pnpm test:...`, `./gradlew test`, `tools/verify.sh`, `tools/e2e.sh`, and `tools/ci-like.sh` take their
+  slots themselves and give them back at their end, also after a crash. With fewer free slots, a run has fewer workers.
+- `Waiting for a test slot: 10 of 10 in use by: ...` means that the run waits for its turn. It is no failure and no hang: the line comes again every 30
+  seconds, and the first run that asked is the first one that starts. Let it wait, and do other work meanwhile. Don't stop it and start it again: then
+  it goes to the end of the queue.
+- `No test slot after ... s` (code 75) means that no test ran. After it, look at `tools/slots.sh status`, and report a holder that seems forgotten.
+- Never go around the budget: no own `playwright test` command, no own number of workers or test JVMs, no own `TEST_SLOTS...` variable. Never delete
+  the files of the budget. `web/testSlots.test.ts` fails for a script that goes around it.
+- `tools/slots.sh status` shows who has slots and who waits. Only the coordinator uses `tools/slots.sh set N`.
+- A script of yours that starts several workers runs with `tools/slots.sh run --slots N --name "what it is" -- COMMAND`.
+
 ### Heavy runs
 
 - `pnpm test:scale` takes the lock of the machine itself. For another heavy command, use
   `tools/heavy-run.sh --name "what it is" -- COMMAND`. `tools/heavy-run.sh --status` shows the current run.
-- Measure frame times only with `tools/heavy-run.sh --measure -- COMMAND`. It refuses when the load is high.
+- Measure frame times only with `pnpm frames` in `web/`, or with `tools/heavy-run.sh --measure -- COMMAND`. Both refuse when the load is high.
 - A run can wait for a long time. Start it in the background.
 
 ### The disk of Docker
@@ -88,6 +106,15 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 
 - Mute every automated browser: import `test` from `web/scale/silent.ts`, or give the context of a script to its `prepare`.
 - The launcher blocks requests to other hosts. Don't switch that off.
+- Never open a browser window: people work on the same screen. All three engines draw with the real graphics card without a window, and
+  the picture is the same, see "Browsers without a window" in `web/README.md`.
+- To see the room, take a picture in `web/`: `pnpm look "http://localhost:5173/?books=2000" --out FILE.png`. `--size 1150x650`, `--scale 2`,
+  `--lamp off`, `--press NAME`, and `--browser NAME` change it. Without an address, it builds and serves your worktree.
+- To measure frames: `pnpm frames --browser chromium --only lever`. It waits for the other heavy runs, and it refuses when the load is high.
+- A script of your own starts its browser with `launch(engine)` or `launchProfile(engine, directory)` of `web/scale/silent.ts`. A unit test
+  fails for each other way.
+- `SHOW_BROWSER=1` shows the windows. Only a person who wants to watch sets it. An agent never does. Without it, `--headed`, `--ui`, and
+  `--debug` fail.
 - Judge sound only by the audio graph, never by listening.
 
 ## The room (`web/src/world`)
@@ -99,8 +126,20 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 - P-103: an animation always plays completely. With little time, the same motion plays faster. Don't skip it, cut it, or replace it by a fade, except for reduced motion.
 - A paper is a real paper object in the room, not a panel over it.
 - Before you build a new object, write a short design note: its form, its material, its place, and its motion.
-- Check your work in a real browser with a graphics card, Firefox first, at odd window sizes, with the lamp on and off.
+- Check your work with `pnpm look`, Firefox first, at odd window sizes, with the lamp on and off. It draws with the real graphics card and opens no window.
 - At rest, the room draws zero frames in 10 seconds. A resize creates no texture.
+
+## Texts
+
+- A new text that the user reads or hears goes into the catalog, `shared/messages/en-US.json`, with a note for the translator in `notes.json`. This includes a label
+  for a screen reader, an announcement, and a painted or engraved word. The rules are in `shared/messages/README.md`.
+- Web app: `t('desk.card.title')`. View model: `ClientMessages.cardNameChanged()` with a name that starts with `client.`, and `say(view.note)` in the web app.
+- `Formats` (`web/src/texts`) writes each date, number, and list, and compares two texts for an order: `writeDate`, `formats().number`, `formats().list`,
+  `formats().compare`. Don't call `Intl`, `toLocaleString`, or `localeCompare`.
+- `pnpm lint` fails for a new text in the code. After you move a text into the catalog, run `pnpm lint:shrink` and commit `eslint-suppressions.json`.
+  For Kotlin, change `shared/messages/kotlin-sentences.txt`. Never make a number larger.
+- `?language=test` on the dev server shows each text longer, with accents and in brackets. A text without brackets isn't in the catalog. `?region=DE` shows
+  another region. A paper must have space for the test language.
 
 ## Docs
 
@@ -109,6 +148,17 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
   proposed rows into your report.
 - A new row in `docs/tech-debt.md` has the ID `D-<package>-<n>`: the short name of your work package or branch in upper case,
   and a number that you count from 1. The old rows keep their IDs. Never use an ID again.
+
+## Documentation site (`site/`)
+
+- When a change alters what a reader sees or what a deployer does, update `site/` on the same branch. `site/content/use` is for
+  readers, and `site/content/run` is for deployers. Describe only what works today. The rest belongs on the page `next.md`.
+- The site is public: no IDs of decisions or debts, no internal documents, no real host names.
+- Preview: `pnpm install` one time, then `pnpm dev` in `site/`. Before your report: `pnpm test` in `site/`.
+- A new object in a table with world objects of `docs/product.md` needs a section with the mark `{objects: ...}`, or a line in
+  `site/objects.json`. A new setting in a Compose file needs a row in `site/content/run/settings.md`. The checks find both.
+- After a visible change of the room, run `pnpm site:shoot` in `web/`, or `pnpm site:shoot NAME`. It says which pictures
+  changed. Look at them, and commit them.
 
 ## Rules for one machine
 
@@ -129,13 +179,14 @@ The disk is small: remove your images after each smoke test.
   suite, unless your task changes that code or your brief asks for it. The coordinator runs the complete verification one
   time on `main` after each batch of merges.
 - A new browser test: repeat it 10 times in one browser, one time.
+- A run that waits for a test slot prints a line every 30 seconds, see "The budget of test workers". Start it in the background.
 - Don't wait idle for a long run. Do the next step meanwhile, or end your work and report what is still running.
 
 ### The tiers
 
 | Tier | Who and when | Command |
 |---|---|---|
-| Quick | An agent, while it works | One Gradle test class, `pnpm test:quick <spec>`. It never waits for the lock of the machine. |
+| Quick | An agent, while it works | One Gradle test class, `pnpm test:quick <spec>`. It never waits for the lock of the machine, only for test slots. |
 | Merge | The coordinator, one time after each batch of merges | `tools/verify.sh`. `--only room` runs one part. |
 | Nightly | The coordinator, when nobody else uses the machine | `tools/verify.sh --nightly`: also three browsers with the real clock, the slow and the timed tests, the smoke tests, and the CI-like run |
 

@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { dateOrderOf, localDay } from './dates.ts'
+import { localDay } from './dates.ts'
 
 const zone = process.env['TZ']
 afterEach(() => {
   if (zone === undefined) delete process.env['TZ']
   else process.env['TZ'] = zone
-})
-
-void test('the locale decides if the day or the month is first', () => {
-  for (const language of ['en-GB', 'de', 'ru', 'fr-FR', 'pt-BR']) assert.equal(dateOrderOf(language), 'DAY_FIRST', language)
-  for (const language of ['en-US', 'ja', 'sv-SE', 'en-CA', 'zh-CN']) assert.equal(dateOrderOf(language), 'MONTH_FIRST', language)
 })
 
 void test('today is the day in the time zone of the user', () => {

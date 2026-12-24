@@ -19,6 +19,7 @@ All $parts parts need about an hour. Run it before you push a change of the room
   --name NAME  The name of the container and of its volume. It starts with "al-".
 
 It checks the free space of Docker first, and it waits until no other heavy run uses the machine, see tools/heavy-run.sh.
+Then it takes 2 slots of the budget of test workers, see tools/slots.sh.
 Don't change files in web/ during the run: the container reads them. The traces of failed tests and the logs stay in a new
 directory in web/node_modules/.scale. SCALE_WORKERS changes the number of tests at the same time. The default is 2.
 TEXT
@@ -43,6 +44,10 @@ case $name in al-*[!a-z0-9-]* | al-) name= ;; al-*) ;; *) name= ;; esac
 if [ -z "${HEAVY_RUN:-}" ]; then
   exec "$root/tools/heavy-run.sh" --name "room tests as in the CI" -- "$0" --name "$name" ${part:+--part "$part"}
 fi
+# After the lock, as in web/scripts/scale.ts. The container has two processors.
+if [ -z "${TEST_SLOTS_GRANTED:-}" ]; then
+  exec "$root/tools/slots.sh" run --slots 2 --min 2 --name "room tests as in the CI" -- "$0" --name "$name" ${part:+--part "$part"}
+fi
 
 # This script removes both at the end, so it never uses ones that exist already.
 if docker container inspect "$name" > /dev/null 2>&1 || docker volume inspect "$name" > /dev/null 2>&1; then
@@ -52,6 +57,8 @@ fi
 
 cd "$root/web"
 node scripts/kotlinPackage.ts check || pnpm kotlin
+# The container can't write into the sources.
+node scripts/messages.ts
 
 version() { node -p "const p = require('./package.json'); $1"; }
 image=mcr.microsoft.com/playwright:v$(version "p.devDependencies['@playwright/test']")-noble
@@ -76,7 +83,7 @@ echo "Container $name, image $image"
 docker volume create "$name" > /dev/null
 # The sources are read-only. The packages for Linux and the built app are in the volume.
 docker run --detach --name "$name" --init --cpuset-cpus 0-1 --memory 7g --shm-size 2g \
-  --env CI=true --env SCALE_WORKERS="${SCALE_WORKERS:-2}" \
+  --env CI=true --env SCALE_WORKERS="${SCALE_WORKERS:-2}" --env TEST_SLOTS_GRANTED="${SCALE_WORKERS:-2}" \
   --volume "$root:/work:ro" --volume "$name:/work/web/node_modules" --workdir /work/web "$image" sleep infinity > /dev/null
 docker exec "$name" sh -euc "
   npm install --global $manager > /dev/null 2>&1

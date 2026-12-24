@@ -22,6 +22,9 @@ It has two steps: the stories over HTTP, and then a few checks over HTTPS behind
   --project NAME  The name of the Compose project. The default for this worktree is $project.
   -- OPTIONS      Options for Playwright, for example: -- --project=firefox -g "two tabs"
 
+The browsers take up to 4 slots of the budget of test workers, and they wait when none is free, see tools/slots.sh. E2E_WORKERS changes
+the 4.
+
 It needs Docker, Node.js, pnpm, openssl, and the keytool of a JDK. Run tools/setup-worktree.sh first.
 TEXT
 }

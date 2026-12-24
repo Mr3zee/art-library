@@ -434,7 +434,7 @@ active administrator. The changes run one after the other, so two administrators
 
 - `NewPasswordLink.link` is `<GATEWAY_PUBLIC_URL>/password#code=<code>`. The code has 256 random bits. `library` stores only its hash, so
   no later answer can show the link again. The browser doesn't send the part after the `#` to a server.
-- It works one time in 24 hours. A new link replaces the open one. A change of the own password and "off" cancel it.
+- It works one time, in 1 hour after its creation. A new link replaces the open one. A change of the own password and "off" cancel it.
 - Its use sets the new password, ends all sessions, and leaves the letter for the user. It starts no session.
 - A link that is unknown, used, replaced, canceled, or expired gets the same answer after the same work. The same applies when its
   account is off or deleted, also when the deletion happens during the call.
@@ -961,7 +961,24 @@ Rules for the modules:
   again by itself. When the user tries again, it first looks for the result of the last try.
 - `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
   size in the hand and on its board.
-- `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
+- A view model returns a `Message`, and the web app writes its text, see [Texts and formats](#texts-and-formats). `ReaderCardViewModel` does it today. The other
+  view models still have sentences: `Messages.kt`, and the checks in `shared/domain`.
+
+### Texts and formats
+
+| Part | Holds |
+|---|---|
+| `shared/messages` | The catalog: all texts of the app with a name and a note, see its [README](../shared/messages/README.md) |
+| `web/src/texts/texts.ts` | `t` for a text, `say` for a message of a view model, `writeDate` and `writeDay` for a date |
+| `web/src/texts/Formats.ts` | The formats of the region and the alphabet. No other code calls `Intl`. |
+| `ClientMessages` | One function for each message that a view model returns. The build makes it from the catalog. |
+
+- The build makes the types and the arrays from the catalog. The browser gets no parser for the syntax.
+- The words have the language of the app, English (USA). Dates and numbers have the region of the browser. `SettingsStore` can keep another region, and no object of the
+  room sets it yet.
+- An object paints a text only when it prints its papers, and never in a frame.
+- The services have no catalog and no formats. The errors of the gateway still have an English text (step 3 of [the plan](i18n.md#10-build-steps)).
+- The tidy-up compares two texts with the alphabet of the language of the app. The server gets the finished order.
 
 ### Friends in the client
 
@@ -1009,7 +1026,10 @@ or the mark of a hidden book, because the answer of the server has neither.
 ends. The state then keeps only the ID of the new book in the own library. `takeBack` uses `UndoStore`. After a failure of the last step, a new try does
 only this step again.
 
-**Demo data.** `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
+**The room in the web app.** `useVisit` decides which library is in the room. The scene has one room, and only its books, wallpaper, and private things change.
+The change happens behind the closed door, and the door opens after 3 frames without a motion. See [Sliding door and visit](friends-room.md#sliding-door-and-visit).
+
+**Demo data.** The web app reads `?friends=1`, `?visit=<friend>`, and `?delay=<ms>` from the address of the demo. `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
 the demo friends. `simulateFriend` lets something happen on another instance.
 
 ## Data
@@ -1213,6 +1233,9 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
+- A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its
+  book. Later, a book that the reader saw without its picture gets it when the reader takes it, or when the room opens
+  again. The pictures go into their texture while the room is at rest, without a new frame.
 - `quality.ts` has six levels of the quality:
 
   | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
@@ -1436,8 +1459,9 @@ The stand-in for this computer runs in Chromium on a fast one:
 To measure all motions, run this on a quiet computer:
 
 ```sh
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --slow 4
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
+cd web
+pnpm frames --slow 4
+pnpm frames --graphics 10
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
@@ -1451,6 +1475,9 @@ tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
 | `programs` | 0 | Shaders that compile in a motion |
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
 | Commits of React | 30 | One motion |
+
+A visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
+while the room is at rest, before it moves.
 
 The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured".
 
