@@ -156,7 +156,18 @@ Load time doesn't decide. A trial ran the queries of one wing with 2,000 items a
 The trial measured SQL only, one account with 6,000 items, on a machine with other heavy work. The 95th percentile was between 22 ms and 95 ms.
 So the table shows the size of the cost, not an exact order.
 
-Step M2 measured the complete load of the books in `library`, before and after V14: @LOAD@
+Step M2 measured the complete load of 2,000 books and 4,000 reads in `library`, before and after V14. `LibraryLoadTest` prints the values.
+There were nine runs of each version in turns, on a machine with other heavy work:
+
+| Call | Queries | Fastest 10%, middle run | Median, middle run | Median, best run |
+|---|---|---|---|---|
+| `GetLibrary` before | 12 | 20.5 ms | 22.5 ms | 20.3 ms |
+| `GetLibrary` after | 12 | 20.7 ms | 25.6 ms | 20.2 ms |
+| `GetSharedOutline` before | – | 15.4 ms | 17.7 ms | 13.9 ms |
+| `GetSharedOutline` after | – | 14.1 ms | 15.5 ms | 13.7 ms |
+
+The medians of the runs differ by more than the two versions do, because of the other work. A test with both schemas in one process showed 0.3 ms
+more for the query of all items, which reads three more columns. The plans of the queries are the same.
 
 ## 4. The tables
 
