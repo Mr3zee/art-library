@@ -265,7 +265,7 @@ class LargeLibraryTest {
         WITH new_item AS (
             INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at)
             SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(),
-                (SELECT id FROM shelf WHERE account_id = '$account'), number - 1, 'READ', now()
+                (SELECT id FROM shelf WHERE account_id = '$account'), number - 1, 'FINISHED', now()
             FROM generate_series(1, $count) number
             RETURNING id
         )

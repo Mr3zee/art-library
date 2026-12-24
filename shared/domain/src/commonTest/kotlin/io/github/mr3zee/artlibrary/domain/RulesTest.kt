@@ -107,9 +107,9 @@ class RulesTest {
         assertEquals(custom, custom.afterNewRead())
         assertEquals(
             listOf(
-                BuiltInStatus.READ,
-                BuiltInStatus.READ,
-                BuiltInStatus.READ,
+                BuiltInStatus.FINISHED,
+                BuiltInStatus.FINISHED,
+                BuiltInStatus.FINISHED,
                 BuiltInStatus.POSTPONED,
                 BuiltInStatus.DROPPED,
             ).map(ItemStatus::BuiltIn),

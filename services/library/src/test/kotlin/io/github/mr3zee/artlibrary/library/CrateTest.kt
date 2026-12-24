@@ -147,7 +147,7 @@ class CrateTest {
         // On a shelf, it is a new book of the library.
         put(wishes[1])
         move(wishes[1], shelf(second))
-        assertEquals(builtIn(BuiltInStatus.UNREAD), client.items.getValue(wishes[1]).status)
+        assertEquals(builtIn(BuiltInStatus.NOT_STARTED), client.items.getValue(wishes[1]).status)
     }
 
     /** The list has other books or fewer books now. */
@@ -272,7 +272,7 @@ class CrateTest {
         val before = client
         val others = listOf<suspend () -> Unit>(
             { calls.removeItem(item) },
-            { calls.setStatus(item, builtIn(BuiltInStatus.READ)) },
+            { calls.setStatus(item, builtIn(BuiltInStatus.FINISHED)) },
             { calls.setFormat(item, null) },
             { calls.setOpinion(item, null) },
             { calls.setPrivateNotes(item, null) },

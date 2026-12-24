@@ -173,7 +173,7 @@ class CrossedOutLinesTest {
         calls.rubOutLine(before[1].id).applied()
         calls.moveItem(item, shelf, 0).applied()
         calls.restoreLine(before[0].id).applied()
-        assertEquals(builtIn(BuiltInStatus.UNREAD), item(item).status)
+        assertEquals(builtIn(BuiltInStatus.NOT_STARTED), item(item).status)
         assertEquals(listOf("A"), card(item))
     }
 

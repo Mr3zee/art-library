@@ -221,7 +221,7 @@ class HttpConformanceTest {
         sameError(404, ApiErrorCode.EDITION_NOT_FOUND) { this.library.addItem("no", ItemTarget(ItemPlace.Cart, 0)) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.addItem(edition.id, ItemTarget(ItemPlace.OnShelf("no"), 0)) }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) {
-            this.library.setStatus(added.itemId, StatusRef.BuiltIn(BuiltInStatus.READ))
+            this.library.setStatus(added.itemId, StatusRef.BuiltIn(BuiltInStatus.FINISHED))
         }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.addRead(added.itemId, ReadRequest("2015")) }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.setOpinion(added.itemId, OpinionRequest(16)) }
@@ -446,7 +446,7 @@ class HttpConformanceTest {
             { library.deleteShelf("no") },
             { library.createCustomStatus(CustomStatusRequest("", "")) },
             { library.updateCustomStatus("no", CustomStatusRequest("", "")) },
-            { library.deleteCustomStatus("no", BuiltInStatus.READ) },
+            { library.deleteCustomStatus("no", BuiltInStatus.FINISHED) },
             { library.restoreShelfOrder("no") },
             { library.restoreShelf("no", null, emptyList()) },
             { library.deleteOldShelf("no", emptyList()) },

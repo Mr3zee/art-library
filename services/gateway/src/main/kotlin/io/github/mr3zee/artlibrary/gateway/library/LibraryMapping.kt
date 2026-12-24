@@ -130,9 +130,9 @@ private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {
 }
 
 private fun ProtoBuiltInStatus.toApi(): BuiltInStatus = when (this) {
-    ProtoBuiltInStatus.UNREAD -> BuiltInStatus.UNREAD
-    ProtoBuiltInStatus.READING -> BuiltInStatus.READING
-    ProtoBuiltInStatus.READ -> BuiltInStatus.READ
+    ProtoBuiltInStatus.NOT_STARTED -> BuiltInStatus.NOT_STARTED
+    ProtoBuiltInStatus.IN_PROGRESS -> BuiltInStatus.IN_PROGRESS
+    ProtoBuiltInStatus.FINISHED -> BuiltInStatus.FINISHED
     ProtoBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
     ProtoBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
     ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> error("The library returned the status $this.")
@@ -146,9 +146,9 @@ private fun ProtoBookFormat.toApi(): BookFormat = when (this) {
 }
 
 internal fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
-    BuiltInStatus.UNREAD -> ProtoBuiltInStatus.UNREAD
-    BuiltInStatus.READING -> ProtoBuiltInStatus.READING
-    BuiltInStatus.READ -> ProtoBuiltInStatus.READ
+    BuiltInStatus.NOT_STARTED -> ProtoBuiltInStatus.NOT_STARTED
+    BuiltInStatus.IN_PROGRESS -> ProtoBuiltInStatus.IN_PROGRESS
+    BuiltInStatus.FINISHED -> ProtoBuiltInStatus.FINISHED
     BuiltInStatus.POSTPONED -> ProtoBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
 }

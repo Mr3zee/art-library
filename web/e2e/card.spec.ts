@@ -16,7 +16,7 @@ test('a reader rates a book, reloads the page, and the rating is there', { tag: 
   await expect(book.getByRole('button', { name: 'Change the line of May 2024' })).toBeEnabled()
   const saved = await api.itemOf('The Lighthouse')
   expect(saved.reads).toEqual([expect.objectContaining({ date: '2024-05', ratingQuarters: 33, review: 'Better at sea.\nWith tea.' })])
-  expect(saved.status).toMatchObject({ status: 'READ' })
+  expect(saved.status).toMatchObject({ status: 'FINISHED' })
   await page.reload()
   await expect(item(page, 'The Lighthouse')).toContainText('Read, last read May 2024, rated 8.25 of 10')
 })

@@ -133,9 +133,9 @@ internal fun ProtoItemStatus.toCore(): ItemStatus = when (val kind = kind) {
 }
 
 internal fun ProtoBuiltInStatus.toCore(): BuiltInStatus = when (this) {
-    ProtoBuiltInStatus.UNREAD -> BuiltInStatus.UNREAD
-    ProtoBuiltInStatus.READING -> BuiltInStatus.READING
-    ProtoBuiltInStatus.READ -> BuiltInStatus.READ
+    ProtoBuiltInStatus.NOT_STARTED -> BuiltInStatus.NOT_STARTED
+    ProtoBuiltInStatus.IN_PROGRESS -> BuiltInStatus.IN_PROGRESS
+    ProtoBuiltInStatus.FINISHED -> BuiltInStatus.FINISHED
     ProtoBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
     ProtoBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
     ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> invalid("The status is unknown.")
@@ -274,9 +274,9 @@ internal fun ItemStatus.toProto() = ProtoItemStatus {
 }
 
 private fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
-    BuiltInStatus.UNREAD -> ProtoBuiltInStatus.UNREAD
-    BuiltInStatus.READING -> ProtoBuiltInStatus.READING
-    BuiltInStatus.READ -> ProtoBuiltInStatus.READ
+    BuiltInStatus.NOT_STARTED -> ProtoBuiltInStatus.NOT_STARTED
+    BuiltInStatus.IN_PROGRESS -> ProtoBuiltInStatus.IN_PROGRESS
+    BuiltInStatus.FINISHED -> ProtoBuiltInStatus.FINISHED
     BuiltInStatus.POSTPONED -> ProtoBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
 }

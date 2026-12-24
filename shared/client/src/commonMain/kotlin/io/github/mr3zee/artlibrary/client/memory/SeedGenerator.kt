@@ -201,8 +201,8 @@ private fun generatedReads(random: Random): List<Experience> {
 
 private fun generatedStatus(random: Random, custom: List<CustomStatus>, hasReads: Boolean): StatusRef = when {
     random.nextInt(4) == 0 -> StatusRef.Custom(custom.random(random).id)
-    hasReads -> StatusRef.BuiltIn(BuiltInStatus.READ)
-    else -> StatusRef.BuiltIn(BuiltInStatus.entries.filter { it != BuiltInStatus.READ }.random(random))
+    hasReads -> StatusRef.BuiltIn(BuiltInStatus.FINISHED)
+    else -> StatusRef.BuiltIn(BuiltInStatus.entries.filter { it != BuiltInStatus.FINISHED }.random(random))
 }
 
 /** One of the [bookColors], a little lighter, darker, or warmer, because no two printings have the same ink. */

@@ -95,13 +95,13 @@ class JsonFormatTest {
         assertJson("""{"moveItemsTo":"s","expectedOldShelfIds":["o"]}""", DeleteShelfRequest("s", listOf("o")))
         assertJson("""{"expectedOldShelfIds":["o"]}""", RestoreShelfRequest(null, listOf("o")))
         assertJson("""{"expectedOldShelfIds":["o"]}""", DeleteOldShelfRequest(listOf("o")))
-        assertJson("""{"replacement":"READ","expectedCutStatusIds":["c"]}""", DeleteCustomStatusRequest(BuiltInStatus.READ, listOf("c")))
+        assertJson("""{"replacement":"FINISHED","expectedCutStatusIds":["c"]}""", DeleteCustomStatusRequest(BuiltInStatus.FINISHED, listOf("c")))
         assertJson("""{"expectedCutStatusIds":["c"]}""", CutStatusRequest(listOf("c")))
     }
 
     @Test
     fun writesStatusWithType() {
-        assertJson<StatusRef>("""{"type":"BUILT_IN","status":"READ"}""", StatusRef.BuiltIn(BuiltInStatus.READ))
+        assertJson<StatusRef>("""{"type":"BUILT_IN","status":"FINISHED"}""", StatusRef.BuiltIn(BuiltInStatus.FINISHED))
         assertJson<StatusRef>("""{"type":"CUSTOM","statusId":"c"}""", StatusRef.Custom("c"))
     }
 

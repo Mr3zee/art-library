@@ -43,8 +43,8 @@ abstract class LibraryApiSuite : GatewaySuite() {
     private val library get() = gateway.library
 
     private val cart = ItemPlace.Cart
-    private val unread = StatusRef.BuiltIn(BuiltInStatus.UNREAD)
-    private val read = StatusRef.BuiltIn(BuiltInStatus.READ)
+    private val unread = StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)
+    private val read = StatusRef.BuiltIn(BuiltInStatus.FINISHED)
 
     /** The state that a client computes from the changes only. */
     private lateinit var client: Library
@@ -246,7 +246,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val custom = library.createCustomStatus(CustomStatusRequest("Lent", "#112233")).also { it.change.applied() }
         val expected = mapOf(
             unread to read,
-            StatusRef.BuiltIn(BuiltInStatus.READING) to read,
+            StatusRef.BuiltIn(BuiltInStatus.IN_PROGRESS) to read,
             read to read,
             StatusRef.BuiltIn(BuiltInStatus.POSTPONED) to StatusRef.BuiltIn(BuiltInStatus.POSTPONED),
             StatusRef.BuiltIn(BuiltInStatus.DROPPED) to StatusRef.BuiltIn(BuiltInStatus.DROPPED),
@@ -539,12 +539,12 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val (lent, other) = List(2) { add() }
         library.setStatus(lent, StatusRef.Custom(status)).applied()
 
-        val change = library.deleteCustomStatus(status, BuiltInStatus.READ).applied()
+        val change = library.deleteCustomStatus(status, BuiltInStatus.FINISHED).applied()
         assertEquals(listOf(lent), change.items.map { it.id })
         assertEquals(read, item(lent).status)
         assertEquals(unread, item(other).status)
         assertEquals(emptyList(), client.customStatuses)
-        assertError(404, ApiErrorCode.NOT_FOUND) { library.deleteCustomStatus(status, BuiltInStatus.READ) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.deleteCustomStatus(status, BuiltInStatus.FINISHED) }
     }
 
     @Test
@@ -817,7 +817,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val status = library.createCustomStatus(CustomStatusRequest("Lent", "#aabbcc")).also { it.change.applied() }.statusId
         library.setStatus(book, StatusRef.Custom(status)).applied()
         put(book)
-        assertEquals(emptyList(), library.deleteCustomStatus(status, BuiltInStatus.READ).applied().items)
+        assertEquals(emptyList(), library.deleteCustomStatus(status, BuiltInStatus.FINISHED).applied().items)
         assertEquals(read, client.crate.single().item.status)
     }
 
@@ -944,7 +944,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val (a, b, c, d) = List(4) { add() }
         for (book in listOf(a, b, c, d)) library.setStatus(book, StatusRef.Custom(first)).applied()
         put(d)
-        val change = library.deleteCustomStatus(first, BuiltInStatus.UNREAD, cut()).applied()
+        val change = library.deleteCustomStatus(first, BuiltInStatus.NOT_STARTED, cut()).applied()
         val status = change.cutStatuses!!.single()
         assertNotEquals(first, status.id)
         assertEquals("Lent" to setOf(a, b, c, d), status.name to status.itemIds.toSet())
@@ -964,17 +964,17 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
     @Test
     fun theCutStatusesHaveALimit() = test {
-        repeat(LibraryLimits.MAX_CUT_STATUSES) { library.deleteCustomStatus(createStatus("S$it"), BuiltInStatus.READ, cut()).applied() }
+        repeat(LibraryLimits.MAX_CUT_STATUSES) { library.deleteCustomStatus(createStatus("S$it"), BuiltInStatus.FINISHED, cut()).applied() }
         val next = createStatus("Next")
-        assertError(429, ApiErrorCode.CUT_STATUS_LIMIT) { library.deleteCustomStatus(next, BuiltInStatus.READ, cut()) }
-        assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCustomStatus(next, BuiltInStatus.READ, emptyList()) }
+        assertError(429, ApiErrorCode.CUT_STATUS_LIMIT) { library.deleteCustomStatus(next, BuiltInStatus.FINISHED, cut()) }
+        assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCustomStatus(next, BuiltInStatus.FINISHED, emptyList()) }
         // A cut status doesn't count for the limit of the statuses, but it needs space to come back.
         repeat(LibraryLimits.MAX_CUSTOM_STATUSES - 1) { createStatus("T$it") }
         assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.restoreCustomStatus(cut()[0], cut()) }
         assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCutStatus(cut()[0], cut().drop(1)) }
         val change = library.deleteCutStatus(cut()[0], cut()).applied()
         assertEquals(LibraryChange(revision = change.revision, cutStatuses = change.cutStatuses), change)
-        library.deleteCustomStatus(next, BuiltInStatus.READ, cut()).applied()
+        library.deleteCustomStatus(next, BuiltInStatus.FINISHED, cut()).applied()
         assertEquals("Next", client.cutStatuses.last().name)
     }
 
@@ -1188,7 +1188,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
             { library.reorderShelf(shelfId, listOf(item)) },
             { library.deleteShelf(shelfId) },
             { library.updateCustomStatus(status, CustomStatusRequest("A", "#aabbcc")) },
-            { library.deleteCustomStatus(status, BuiltInStatus.READ) },
+            { library.deleteCustomStatus(status, BuiltInStatus.FINISHED) },
             { library.restoreShelfOrder(shelfId) },
         )
         for (call in calls) assertError(404, ApiErrorCode.NOT_FOUND) { call() }

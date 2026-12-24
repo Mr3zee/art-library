@@ -59,7 +59,7 @@ class CrateMigrationTest {
             assertEquals(Opinion(16, "Slow") to "Mine", stored.getValue(items[0]).let { it.opinion to it.privateNotes })
             assertEquals(ItemStatus.Custom("$status") to BookFormat.EBOOK, stored.getValue(items[1]).let { it.status to it.format })
             assertEquals(listOf(null to 35, "2020-03" to null).reversed(), stored.getValue(items[2]).reads.map { it.date to it.ratingQuarters })
-            assertEquals(ItemStatus.BuiltIn(BuiltInStatus.READ) to true, stored.getValue(items[2]).let { it.status to it.hidden })
+            assertEquals(ItemStatus.BuiltIn(BuiltInStatus.FINISHED) to true, stored.getValue(items[2]).let { it.status to it.hidden })
 
             for ((index, item) in items.withIndex()) libraries.putInCrate("$account", "$item", items.take(index).map { "$it" })
             val crate = libraries.get("$account", Wing.BOOKS).crate

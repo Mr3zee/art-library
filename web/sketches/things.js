@@ -52,7 +52,8 @@ export function mesh(g, m, at) { const x = cast(new Mesh(g, m)); if (at) x.posit
 export function solid(w, h, d, m, r = 0.6, seg = 3) { return cast(new Mesh(measured(r > 0 ? new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.05, h / 2.05, d / 2.05)) : new BoxGeometry(w, h, d), [w / 2, h / 2, -d / 2]), m)) }
 
 const STATUS = ['read', 'read', 'read', 'read', 'unread', 'reading', 'postponed', 'dropped']
-export const statusColor = (name) => tokens[`color.ribbon.${name}`]
+const TOKENS = { unread: 'not_started', reading: 'in_progress', read: 'finished' }
+export const statusColor = (name) => tokens[`color.ribbon.${TOKENS[name] ?? name}`]
 
 /** The ribbon of the status: the same one as on a book. It comes out at the top and falls over the spine. */
 export function ribbon(w, h, status, drop = 25) {
@@ -142,7 +143,7 @@ export function filmCan(i, o = {}) {
   g.userData = { w: 2 * r, h, d: 2 * r }
   return Object.assign(g, { film: f })
 }
-const statusHex = (s) => tokens[`color.ribbon.${s}`]
+const statusHex = statusColor
 
 /** Series concept A: a slipcase that is open at the front, with a volume for each season. One picture goes over all spines. */
 export function boxSet(i, o = {}) {

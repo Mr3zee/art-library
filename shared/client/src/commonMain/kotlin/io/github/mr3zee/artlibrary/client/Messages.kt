@@ -94,9 +94,9 @@ internal object Messages {
     fun onShelf(name: String) = "This book is on the shelf $name."
 
     fun nameOf(status: BuiltInStatus): String = when (status) {
-        BuiltInStatus.UNREAD -> "Unread"
-        BuiltInStatus.READING -> "Reading"
-        BuiltInStatus.READ -> "Read"
+        BuiltInStatus.NOT_STARTED -> "Unread"
+        BuiltInStatus.IN_PROGRESS -> "Reading"
+        BuiltInStatus.FINISHED -> "Read"
         BuiltInStatus.POSTPONED -> "Postponed"
         BuiltInStatus.DROPPED -> "Dropped"
     }

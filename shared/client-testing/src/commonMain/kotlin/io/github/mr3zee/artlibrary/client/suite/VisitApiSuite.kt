@@ -355,7 +355,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         }
         person("ann") {
             library.deleteShelf(shelf, other)
-            library.deleteCustomStatus(status, BuiltInStatus.READ)
+            library.deleteCustomStatus(status, BuiltInStatus.FINISHED)
         }
         val kept = visit()
         assertFalse("Old" in kept.toString())
@@ -633,7 +633,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(emptyList(), own.cart)
         val titles = own.shelves.single().itemIds.map { id -> own.editions.single { edition -> edition.id == own.items.single { it.id == id }.recordId }.title }
         assertEquals(listOf("Travel diary", "Family recipes"), titles)
-        assertEquals(setOf(StatusRef.BuiltIn(BuiltInStatus.UNREAD)), own.items.map { it.status }.toSet<StatusRef?>())
+        assertEquals(setOf(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)), own.items.map { it.status }.toSet<StatusRef?>())
         // The shelf doesn't exist. The catalog has the edition, and the next try needs only the place.
         person("bob") { library.removeItem(own.items.first().id) }
         val book = visited.first { it.edition.title == own.editions.single { edition -> edition.id == own.items.first().recordId }.title }

@@ -116,7 +116,7 @@ service LibraryService {
   // - FAILED_PRECONDITION: the account didn't open the wing.
   rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
 
-  // Adds a record of the catalog to the cart or to a shelf. The kind gives the wing. On a shelf, the item gets the status UNREAD.
+  // Adds a record of the catalog to the cart or to a shelf. The kind gives the wing. On a shelf, the item gets the status NOT_STARTED.
   //
   // The service can't check that the record exists. The caller checks it with the catalog first.
   //
@@ -135,10 +135,10 @@ service LibraryService {
   // Moves an item to a place in the same list or in another list.
   //
   // The status depends on the direction:
-  // - Cart to shelf: UNREAD.
+  // - Cart to shelf: NOT_STARTED.
   // - Shelf to cart: no status.
   // - Shelf to shelf, and inside one list: no change.
-  // - Crate to shelf: no change, or UNREAD for an item without a status.
+  // - Crate to shelf: no change, or NOT_STARTED for an item without a status.
   // - Crate to cart: no status.
   //
   // Changes: the item, and each list that lost or got the item, also the crate.
@@ -244,7 +244,7 @@ service LibraryService {
   // - RESOURCE_EXHAUSTED: the old text needs a crossed-out line, and the item has the maximum number of them.
   rpc SetPrivateNotes(SetPrivateNotesRequest) returns (SetPrivateNotesResponse);
 
-  // Adds a read to a library item. When the status is UNREAD or READING, it becomes READ. Another status
+  // Adds a read to a library item. When the status is NOT_STARTED or IN_PROGRESS, it becomes FINISHED. Another status
   // stays.
   //
   // Changes: the item.
@@ -564,9 +564,9 @@ message ItemStatus {
 
 enum BuiltInStatus {
   BUILT_IN_STATUS_UNSPECIFIED = 0;
-  BUILT_IN_STATUS_UNREAD = 1;
-  BUILT_IN_STATUS_READING = 2;
-  BUILT_IN_STATUS_READ = 3;
+  BUILT_IN_STATUS_NOT_STARTED = 1;
+  BUILT_IN_STATUS_IN_PROGRESS = 2;
+  BUILT_IN_STATUS_FINISHED = 3;
   BUILT_IN_STATUS_POSTPONED = 4;
   BUILT_IN_STATUS_DROPPED = 5;
 }

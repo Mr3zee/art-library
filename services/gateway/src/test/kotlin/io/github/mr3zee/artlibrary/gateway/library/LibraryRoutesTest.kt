@@ -740,7 +740,7 @@ class LibraryRoutesTest {
             "PUT /statuses/c" to """{"name":"","color":"#aabbcc"}""",
             "POST /statuses/c/cut" to """{"expectedCutStatusIds":[]}""",
             "POST /statuses/c/cut" to """{"replacement":"read","expectedCutStatusIds":[]}""",
-            "POST /statuses/c/cut" to """{"replacement":"READ"}""",
+            "POST /statuses/c/cut" to """{"replacement":"FINISHED"}""",
             "POST /shelves/s/remove" to """{"moveItemsTo":"t"}""",
             "POST /old-shelves/o/restore" to """{"index":-1,"expectedOldShelfIds":[]}""",
             "POST /old-shelves/o/discard" to "{}",

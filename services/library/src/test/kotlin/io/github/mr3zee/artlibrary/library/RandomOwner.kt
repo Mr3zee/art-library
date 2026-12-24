@@ -84,14 +84,14 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 done("format", index, format?.number)
             }
             17 -> {
-                shelfItem?.let { calls.setStatus(items[it].id, status?.let(::custom) ?: builtIn(BuiltInStatus.READING)) }
+                shelfItem?.let { calls.setStatus(items[it].id, status?.let(::custom) ?: builtIn(BuiltInStatus.IN_PROGRESS)) }
                 done("status", shelfItem, statusIndex)
             }
             18 -> {
                 val name = "Status ${random.nextInt(3)}"
                 val choice = if (status == null) 0 else random.nextInt(4)
                 when {
-                    choice == 1 && library.cutStatuses.statuses.size < 20 -> calls.deleteStatus(checkNotNull(status), BuiltInStatus.READ)
+                    choice == 1 && library.cutStatuses.statuses.size < 20 -> calls.deleteStatus(checkNotNull(status), BuiltInStatus.FINISHED)
                     choice == 0 && statuses.size < 5 -> {
                         val new = calls.createStatus(name, "#aabbcc").statusId
                         shelfItem?.let { calls.setStatus(items[it].id, custom(new)) }
@@ -155,7 +155,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 if (cut == null && shelfItem != null && statuses.size < 6 && all.size < 20) {
                     val new = calls.createStatus("Cut", "#aabbcc").statusId
                     calls.setStatus(items[shelfItem].id, custom(new))
-                    calls.deleteStatus(new, BuiltInStatus.READ)
+                    calls.deleteStatus(new, BuiltInStatus.FINISHED)
                     return done("cut", shelfItem)
                 }
                 if (statuses.size < 6) cut?.let { calls.restoreStatus(all[it].id) }

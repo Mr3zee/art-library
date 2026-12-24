@@ -449,7 +449,7 @@ class SharingServiceTest {
             "renameShelf" to { calls.renameShelf(shelf, "First") },
             "moveShelf" to { calls.moveShelf(shelf, 1) },
             "updateStatus" to { calls.updateStatus(status, "Lent out", "#aabbcc") },
-            "deleteStatus" to { calls.deleteStatus(status, BuiltInStatus.READ) },
+            "deleteStatus" to { calls.deleteStatus(status, BuiltInStatus.FINISHED) },
             "restoreStatus" to { calls.restoreStatus(calls.get().cutStatuses.statuses.single().id) },
             "deleteShelf" to { calls.deleteShelf(shelf) },
             "createShelf again" to { calls.createShelf("Third", 0) },
@@ -531,7 +531,7 @@ class SharingServiceTest {
             calls.updateRead(read().readId, content("2021")),
             calls.crossOutRead(read().readId),
             calls.setStatus(item, custom(status)),
-            calls.deleteStatus(status, BuiltInStatus.READ),
+            calls.deleteStatus(status, BuiltInStatus.FINISHED),
             calls.deleteShelf(shelf, second),
         )
         for (change in changes) assertTrue(change.items.single().hidden)
@@ -658,7 +658,7 @@ class SharingServiceTest {
                     sharing.setHidden(hidden, index % 2 == 0)
                     val status = calls.createStatus("Lent", "#aabbcc").statusId
                     calls.setStatus(item, custom(status))
-                    val cut = calls.deleteStatus(status, BuiltInStatus.READ).cutStatuses.statuses.single()
+                    val cut = calls.deleteStatus(status, BuiltInStatus.FINISHED).cutStatuses.statuses.single()
                     // It doesn't raise the counter.
                     calls.deleteCutStatus(cut.id)
                 }

@@ -127,7 +127,7 @@ class SharedLibraryPropertyTest {
                 val item = calls.addItem(shelf(shelf), 0).itemId
                 val status = calls.createStatus(name, "#aabbcc").statusId
                 calls.setStatus(item, custom(status))
-                if (calls.get().cutStatuses.statuses.size < 20) calls.deleteStatus(status, BuiltInStatus.READ)
+                if (calls.get().cutStatuses.statuses.size < 20) calls.deleteStatus(status, BuiltInStatus.FINISHED)
                 val library = calls.get()
                 if (library.oldShelves.shelves.size < 10) calls.deleteShelf(shelf, library.shelves.first { it.id != shelf }.id)
             }

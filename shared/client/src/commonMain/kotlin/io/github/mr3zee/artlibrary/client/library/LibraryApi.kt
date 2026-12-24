@@ -55,7 +55,7 @@ interface LibraryApi {
     suspend fun loadLibrary(known: String?): TaggedLibrary?
 
     /**
-     * Adds a stored edition. On a shelf, the item gets the status [BuiltInStatus.UNREAD]. An edition that
+     * Adds a stored edition. On a shelf, the item gets the status [BuiltInStatus.NOT_STARTED]. An edition that
      * the account has, also in the crate, fails with [ApiErrorCode.ALREADY_IN_LIBRARY].
      *
      * @param recordId the ID of the edition
@@ -63,12 +63,12 @@ interface LibraryApi {
     suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse
 
     /**
-     * Moves an item. From the cart to a shelf, the status becomes [BuiltInStatus.UNREAD]. From a shelf to
+     * Moves an item. From the cart to a shelf, the status becomes [BuiltInStatus.NOT_STARTED]. From a shelf to
      * the cart, the item loses its status. An item with reads or an opinion can't move to the cart
      * ([ApiErrorCode.ITEM_HAS_READS]).
      *
      * The move also takes an item out of the crate. With [CratedBook.from] as the target, it returns to its old place. The item keeps its
-     * status on a shelf, and it gets [BuiltInStatus.UNREAD] without one.
+     * status on a shelf, and it gets [BuiltInStatus.NOT_STARTED] without one.
      */
     suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange
 
@@ -111,8 +111,8 @@ interface LibraryApi {
     suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange
 
     /**
-     * Adds a read. The status [BuiltInStatus.UNREAD] or [BuiltInStatus.READING] becomes
-     * [BuiltInStatus.READ]. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
+     * Adds a read. The status [BuiltInStatus.NOT_STARTED] or [BuiltInStatus.IN_PROGRESS] becomes
+     * [BuiltInStatus.FINISHED]. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
      */
     suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse
 

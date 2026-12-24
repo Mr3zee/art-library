@@ -32,7 +32,7 @@ private suspend fun GatewayClient.removeShelfAndStatus(library: PrivateLibrary) 
         this.library.setStatus(item, StatusRef.Custom(status))
     }
     this.library.deleteShelf(shelf, first, oldShelfIds())
-    this.library.deleteCustomStatus(status, BuiltInStatus.READ, cutStatusIds())
+    this.library.deleteCustomStatus(status, BuiltInStatus.FINISHED, cutStatusIds())
 }
 
 private fun Library.kept() = oldShelves.map { it.name } + cutStatuses.map { it.name }

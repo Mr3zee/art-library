@@ -374,7 +374,7 @@ class WingsTest {
         val film = films.addItem(films.firstShelf(), 0).itemId
         val status = films.createStatus("Lent", "#aabbcc").statusId
         films.setStatus(film, custom(status))
-        films.deleteStatus(status, BuiltInStatus.READ)
+        films.deleteStatus(status, BuiltInStatus.FINISHED)
         assertEquals(0, books.get().cutStatuses.statuses.size)
         val cut = films.get().cutStatuses.statuses.single().id
         films.restoreStatus(cut)

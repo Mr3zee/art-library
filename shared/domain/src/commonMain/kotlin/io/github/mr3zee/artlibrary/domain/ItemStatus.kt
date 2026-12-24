@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.domain
 
 /** The names are part of the HTTP API. */
-enum class BuiltInStatus { UNREAD, READING, READ, POSTPONED, DROPPED }
+enum class BuiltInStatus { NOT_STARTED, IN_PROGRESS, FINISHED, POSTPONED, DROPPED }
 
 /** The names are part of the HTTP API. */
 enum class BookFormat { PAPER, EBOOK, AUDIOBOOK }
@@ -15,15 +15,15 @@ sealed interface ItemStatus {
 
     companion object {
         /** The status of an item that comes to a shelf from outside of the library. */
-        val INITIAL: ItemStatus = BuiltIn(BuiltInStatus.UNREAD)
+        val INITIAL: ItemStatus = BuiltIn(BuiltInStatus.NOT_STARTED)
     }
 }
 
 /** Returns the status after the user adds a read. */
 fun ItemStatus.afterNewRead(): ItemStatus = when (this) {
     is ItemStatus.BuiltIn -> when (status) {
-        BuiltInStatus.UNREAD, BuiltInStatus.READING -> ItemStatus.BuiltIn(BuiltInStatus.READ)
-        BuiltInStatus.READ, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED -> this
+        BuiltInStatus.NOT_STARTED, BuiltInStatus.IN_PROGRESS -> ItemStatus.BuiltIn(BuiltInStatus.FINISHED)
+        BuiltInStatus.FINISHED, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED -> this
     }
 
     is ItemStatus.Custom -> this

@@ -145,9 +145,9 @@ class CrateViewModelTest {
         val other = saved().shelves.first { it.id != shelf }
         model.put(marked)
         assertShownAtOnce {
-            change({ it.withoutCustomStatus(custom, BuiltInStatus.READ) }) { deleteCustomStatus(custom, BuiltInStatus.READ) }
+            change({ it.withoutCustomStatus(custom, BuiltInStatus.FINISHED) }) { deleteCustomStatus(custom, BuiltInStatus.FINISHED) }
         }
-        assertEquals(Ribbon.BuiltIn(BuiltInStatus.READ), model.state.value.books.single().face.ribbon)
+        assertEquals(Ribbon.BuiltIn(BuiltInStatus.FINISHED), model.state.value.books.single().face.ribbon)
         assertShownAtOnce { change({ it.withoutShelf(shelf, other.id) }) { deleteShelf(shelf, other.id) } }
         assertEquals(other.name, model.state.value.books.single().origin?.shelfName)
         assertShownAtOnce { model.takeBack(marked) }

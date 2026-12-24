@@ -40,8 +40,8 @@ class LibraryServiceTest {
         fun stop() = server.close()
     }
 
-    private val unread = builtIn(BuiltInStatus.UNREAD)
-    private val read = builtIn(BuiltInStatus.READ)
+    private val unread = builtIn(BuiltInStatus.NOT_STARTED)
+    private val read = builtIn(BuiltInStatus.FINISHED)
     private val unknown = Uuid.random().toString()
 
     private lateinit var calls: AccountCalls
@@ -299,7 +299,7 @@ class LibraryServiceTest {
     fun setsAndDeletesTheOpinion() = test {
         val item = add()
         assertFalse(item(item).presence.hasOpinion)
-        for (status in listOf(BuiltInStatus.UNREAD, BuiltInStatus.READING, BuiltInStatus.READ, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) {
+        for (status in listOf(BuiltInStatus.NOT_STARTED, BuiltInStatus.IN_PROGRESS, BuiltInStatus.FINISHED, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) {
             calls.setStatus(item, builtIn(status)).applied()
             calls.setOpinion(item, opinion(16, " Too slow.\nToo long. ")).applied().assertParts(items = listOf(item))
             assertEquals(opinion(16, "Too slow.\nToo long."), item(item).opinion)
@@ -384,7 +384,7 @@ class LibraryServiceTest {
         val readId = addRead(item, "2020")
         calls.updateRead(readId, content("2021")).applied()
         calls.crossOutRead(readId).applied()
-        calls.deleteStatus(status, BuiltInStatus.READ).applied()
+        calls.deleteStatus(status, BuiltInStatus.FINISHED).applied()
         calls.deleteShelf(second, firstShelf()).applied()
         assertEquals("Mine", item(item).privateNotes)
         // The notes don't keep a book away from the cart.
@@ -430,7 +430,7 @@ class LibraryServiceTest {
         val dropped = builtIn(BuiltInStatus.DROPPED)
         val expected = listOf(
             unread to read,
-            builtIn(BuiltInStatus.READING) to read,
+            builtIn(BuiltInStatus.IN_PROGRESS) to read,
             read to read,
             postponed to postponed,
             dropped to dropped,
@@ -638,8 +638,8 @@ class LibraryServiceTest {
         assertEquals(builtIn(BuiltInStatus.DROPPED), item(lent).status)
         assertEquals(unread, item(other).status)
         assertEquals(emptyList(), client.statuses)
-        notFound { calls.deleteStatus(status, BuiltInStatus.READ) }
-        calls.deleteStatus(addStatus(), BuiltInStatus.READ).applied().assertParts(statuses = true)
+        notFound { calls.deleteStatus(status, BuiltInStatus.FINISHED) }
+        calls.deleteStatus(addStatus(), BuiltInStatus.FINISHED).applied().assertParts(statuses = true)
     }
 
     @Test
@@ -741,7 +741,7 @@ class LibraryServiceTest {
             { reorderShelf(shelf, listOf(item)) },
             { deleteShelf(shelf) },
             { updateStatus(status, "A", "#aabbcc") },
-            { deleteStatus(status, BuiltInStatus.READ) },
+            { deleteStatus(status, BuiltInStatus.FINISHED) },
         )
 
     // Changes at the same time.
