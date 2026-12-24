@@ -33,11 +33,26 @@ Each time you finish a book, it gets one line on its card. So you can read a boo
 4. Write a **review**, or leave it out.
 5. Press "Write it down". "Leave it" drops the line.
 
-To change a line later, press it. "Cross out" removes the line. Do this only when you are sure.
+To change a line later, press it. "Cross out" strikes it through. See [Cross out a line](#cross-out-a-line).
 
 The newest read is at the top of the card. A read without a date is at the bottom.
 
 The date `3/4/2015` can mean March or April. The library reads it as people in your region do. The region comes from the language of your browser. The library shows the date in words before you save: "March 4, 2015" in the USA, and "3 April 2015" in Germany.
+
+## Cross out a line
+
+A line that you cross out stays on the card, faded and with a stroke through it. It waits there as long as you like. It doesn't count for the sticker on the spine, and your friends don't see it.
+
+Press the crossed-out line to open it. Then you have two ways:
+
+| Press | What happens |
+|---|---|
+| "Write it again" | The stroke goes away, and the line is back at its place. |
+| "Rub it out" | A rubber comes and waits. "Rub all of it out" removes the line **for good**. "Leave it" sends the rubber away. |
+
+A card with many crossed-out lines at the top shows them as one row, for example "4 crossed-out lines". Press the row to see them.
+
+Sometimes you change a line on two devices, and one of them doesn't know the newer text yet. Then the text that you didn't see isn't lost: it stays on the card, crossed out.
 
 ## Ratings with quarters {objects: Brass wheel on the rating stamp}
 
@@ -93,6 +108,6 @@ A folded note sticks out of the pocket below the card. It is for things that are
 2. Write.
 3. "Fold it back" saves the note and puts it away. So does a press beside it, or Escape.
 
-"Leave it" drops your change. "Cross out" removes the note.
+"Leave it" drops your change. "Cross out" strikes the note through. The old text stays at the foot of the sheet, and you can write it again or rub it out, as [a line of the card](#cross-out-a-line).
 
 **Only you see this note in the library.** No switch shows it to a friend. The administrator has no page for it either, but a person who can read the database or its backups can read it. See [Privacy](privacy.md).
