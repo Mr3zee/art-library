@@ -1,10 +1,13 @@
-import { createFriendsViewModel, createSharingViewModel } from 'art-library-client'
+import { createFriendsViewModel, createInvitesViewModel, createSharingViewModel } from 'art-library-client'
 import { useEffect, useRef, useState } from 'react'
 import { gateway } from '../../gateway.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
+import { useLateScript } from '../lateScript.ts'
+import { bookScript } from './bookScript.ts'
 
 const createFriends = () => createFriendsViewModel(gateway)
+const createInvites = () => createInvitesViewModel(gateway)
 const createSharing = () => createSharingViewModel(gateway)
 
 interface BookParts {
@@ -24,6 +27,7 @@ type Phase = 'none' | 'open' | 'leaving'
 /** The address book of the room: where it is, and what comes after it. */
 export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }: BookParts) {
   const [friends, friendsModel] = useViewModel(createFriends)
+  const [invites, invitesModel] = useViewModel(createInvites)
   const [sharing, sharingModel] = useViewModel(createSharing)
   const [isWanted, setIsWanted] = useState(false)
   const [phase, setPhase] = useState<Phase>('none')
@@ -31,9 +35,10 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
   const next = useRef<string | null>(null)
   if (isAway && isWanted) setIsWanted(false)
   const isClasped = !friends.isLoaded && !!friends.failure
+  const isScriptLost = useLateScript(bookScript).phase === 'failed'
   // The first load can still be on its way. The book opens when its cards are there.
-  if (isWanted && !isAway && friends.isLoaded && phase !== 'open') setPhase('open')
-  if (!isWanted && phase === 'open') setPhase('leaving')
+  if (isWanted && !isAway && friends.isLoaded && !isScriptLost && phase !== 'open') setPhase('open')
+  if ((!isWanted || isScriptLost) && phase === 'open') setPhase('leaving')
   const { goOn } = useLatest({
     goOn: () => {
       const { current } = next
@@ -54,17 +59,29 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
   return {
     friends,
     friendsModel,
+    invites,
+    invitesModel,
     sharing,
     sharingModel,
     isOpen: phase === 'open',
     /** The book or the slip at its rack is in front of the room. */
     isThere: phase !== 'none',
     isClasped,
-    hasSlip: isWanted && isClasped,
+    /** The slip with the reason. A book without its pages goes back into the rack first. */
+    hasSlip: isWanted && (isClasped || (isScriptLost && phase === 'none')),
+    /** The slip has this word too. */
+    tryAgain: () => {
+      bookScript.load()
+      friendsModel.refresh()
+    },
     open: () => {
       clearRoom()
       next.current = null
       setIsWanted(true)
+      bookScript.load()
+      // The card was sent after the reader closed the book.
+      if (friends.draft.phase === 'SENT') friendsModel.clearDraft()
+      invitesModel.dismissProblem()
       friendsModel.refresh()
       sharingModel.refresh()
     },

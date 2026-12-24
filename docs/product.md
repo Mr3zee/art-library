@@ -114,6 +114,8 @@ The objects for friends (P-048):
 | Friend requests | Door with a mail slot | A friend request is a letter on the floor under the slot. Open the letter, and accept or decline. The sender doesn't learn about a decline (P-046). |
 | Friends | Address book in the brass rack | Press the book beside the bell. Each friend has one card. A sent request is a card in pencil, and it disappears after 30 days. |
 | End a friendship, block | Card of a friend | "Remove" or "Block" says what happens. A second pull tears the card, without an undo (P-109). |
+| A request on its way | Pencil card of a sent request | The day it was sent, and the day it goes away. The rubber takes the request back with two presses. It looks the same for each result (P-046). |
+| Invite links | Calling cards in the pocket of the address book | Write a link for one person and copy it. The list above the pocket has the cards that you gave away. Two pulls tear a card, and its link stops (P-057). |
 | What friends see | Card "What friends see" in the address book | Four boxes for all friends: ratings, dates, reviews, wishlist. |
 | Hidden books | Page "Only for you" in the address book | Show a book to friends again. |
 | Add a friend | Empty card in the address book | Write an address on the card, or paste an invite link. An invite link works one time, for 7 days (P-045). |

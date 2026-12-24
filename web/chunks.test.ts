@@ -3,21 +3,30 @@ import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { build } from 'vite'
 
+type Limits = Record<string, [raw: number, gzip: number]>
+
 /**
  * The most that each script of the app has, in thousands of bytes: without compression, because the browser reads all of it, and with gzip, as the
- * gateway sends it. A bound is about 5 percent above the size of today.
- * The one of the room is only 1 percent above it, until its papers load later (D-WB56-2).
+ * gateway sends it. A bound is about 5 percent above the size of today. The one of the room is only 2 percent above it.
  */
-const LIMITS: Record<string, [raw: number, gzip: number]> = {
+const FIRST: Limits = {
   index: [28, 10],
-  World: [600, 205],
+  World: [589, 203],
   client: [1415, 395],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [18.2, 5.8],
-  NoCard: [2, 1],
+  texts: [21.5, 6.6],
 }
+/**
+ * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` loads after the shutter is gone, see
+ * `src/world/useLateScripts.ts`. Only a browser without a graphics card needs `NoCard`, the note.
+ */
+const LATE: Limits = {
+  NoCard: [2, 1],
+  BookPages: [40, 14],
+}
+const LIMITS = { ...FIRST, ...LATE }
 const RAISE = 'Load the new code only when somebody needs it, or raise the limit on purpose: see "Performance budgets" in docs/architecture.md.'
 
 void test('each script of the app keeps its limit, and its name changes with its content', async () => {
@@ -36,8 +45,11 @@ void test('each script of the app keeps its limit, and its name changes with its
     const sent = gzipSync(bytes).length
     assert.ok(sent <= gzip * 1000, `"${name}" has ${(sent / 1000).toFixed(1)} kB with gzip, and its limit is ${String(gzip)}. ${RAISE}`)
   }
-  // The browser loads all of them at the same time as the entry. Only a browser without a graphics card needs the note.
+  // The browser loads all scripts of the first view at the same time as the entry, and no other one.
   const page = files.find(({ fileName }) => fileName === 'index.html')
   assert.ok(page?.type === 'asset')
-  for (const { fileName, name } of scripts) if (name !== 'NoCard') assert.ok(String(page.source).includes(`/${fileName}"`), `The page doesn't name "${fileName}".`)
+  const isLate = (name: string) => name in LATE
+  for (const { name, fileName } of scripts) assert.equal(String(page.source).includes(`/${fileName}"`), !isLate(name), isLate(name) ? `The page names "${fileName}", so the first view loads it.` : `The page doesn't name "${fileName}".`)
+  const late = scripts.filter(({ name }) => isLate(name)).map(({ fileName }) => fileName)
+  for (const { name, imports } of scripts) if (!isLate(name)) assert.deepEqual(imports.filter((each) => late.includes(each)), [], `"${name}" needs a late script at once. ${RAISE}`)
 })
