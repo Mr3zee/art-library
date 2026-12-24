@@ -4,7 +4,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, st
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { acquire, readBudget } from './slots.mjs'
+import { acquire, isMainCheckout, readBudget } from './slots.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const web = join(root, 'web')
@@ -49,7 +49,7 @@ minutes. At the end, it prints each part with its result and its time, the faile
 part fails.
 
   --nightly      All tests of the repository. It needs some hours. Start it when nobody else uses the machine.
-  --only PARTS   Only these parts of the lists below.
+  --only PARTS   Only these parts of the lists below. A worktree needs this option: only the main checkout runs the complete check.
   --fresh        Gradle runs all tests again. Without it, a module whose code has the same inputs as an earlier run takes the result from
                  the build cache. --nightly does it too.
   --one-by-one   Not two parts at the same time.
@@ -99,6 +99,16 @@ while (args.length > 0) {
 const unknown = only?.filter((id) => PARTS.every((part) => part.id !== id)) ?? []
 if (unknown.length > 0 || only?.length === 0) {
   console.error(`Unknown part: ${unknown.join(', ') || '(none)'}. The parts are: ${PARTS.map(({ id }) => id).join(', ')}.`)
+  process.exit(2)
+}
+
+if (!only && !isMainCheckout(root)) {
+  console.error(`The complete merge check belongs to the coordinator, and it runs on \`main\` after the merge. In a worktree, run these checks:
+
+  tools/verify.sh --only package,ids,site,web
+  pnpm test:quick <the specs that you touched, and the ones that your brief names>   (in web/)
+
+Run \`tools/verify.sh --only room\` only when your brief names it.`)
   process.exit(2)
 }
 
