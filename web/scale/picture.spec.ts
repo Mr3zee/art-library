@@ -181,3 +181,24 @@ test('no book shows above the bookcase while the shelves move', async ({ page })
   })
   expect(lines).toEqual([])
 })
+
+test('the frames of the address book are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
+  await page.goto('/?friends=40&each=0&books=2000')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await rest(page)
+  await compareFrames(page)
+  const steps = [
+    ['the book comes', async () => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill) }],
+    ['a page turns', () => page.keyboard.press('ArrowRight')],
+    ['a card comes', () => page.keyboard.press('Enter')],
+    ['the card goes', () => page.keyboard.press('Escape')],
+    ['the book goes', () => page.keyboard.press('Escape')],
+  ] as const
+  for (const [name, start] of steps) {
+    await start()
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect(checked, name).toBeGreaterThan(5)
+    expect(differences.filter(tooLarge), name).toEqual([])
+  }
+})
