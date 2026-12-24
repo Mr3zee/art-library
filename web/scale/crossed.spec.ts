@@ -181,6 +181,7 @@ test('the private note is crossed out, written again, and rubbed out, and the no
   await openNote(page, book)
   await book.getByRole('button', { name: 'Cross out the private note' }).click()
   await expect(field).toHaveValue('')
+  await expect(field).toBeFocused()
   await expect(crossed).toHaveAccessibleName('Crossed out: private note. Bob has it. Write it again, or rub it out.')
   await expectDry(crossed)
   await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')

@@ -183,6 +183,8 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
               ? () => {
                   playSound('strike')
                   model.crossOutNotes()
+                  // The sheet is ready for the next text.
+                  root.current?.querySelector('textarea')?.focus({ preventScroll: true })
                 }
               : null
           }

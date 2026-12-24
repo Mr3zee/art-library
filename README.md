@@ -164,6 +164,7 @@ The services read environment variables:
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `CRATE_MAX_BOOKS`: the most books that wait in the crate of one account, from 24 to 1,000. It only stops a wrong client, because the app refuses a book much earlier. | `64` | library, all-in-one |
+| `CARD_MAX_CROSSED_OUT_LINES`: the most crossed-out lines and crossed-out private notes that one book keeps, from 1 to 1,000. On a full card, the user must rub one out before the next text can be crossed out. | `50` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
 | `LOG_FORMAT`: `text`, or `json` with one object for each line | `text` | All services |
 | `LOG_LEVEL`: `DEBUG`, `INFO`, `WARN`, or `ERROR`. With `DEBUG`, the console shows personal data such as titles and user names. Docker keeps these lines after the level goes back, and another log driver can send them to another system. | `INFO` | All services |

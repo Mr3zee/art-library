@@ -1,6 +1,6 @@
 # Ways back without a time limit
 
-Status: step 1 of [section 6](#6-build-steps) is built, the crate on the server. The room doesn't use it yet. The document follows P-116 and P-117: the room has no undo with a time limit, and each
+Status: the steps 1 and 4 of [section 6](#6-build-steps) are built: the crate on the server, which the room doesn't use yet, and the crossed-out lines. The document follows P-116 and P-117: the room has no undo with a time limit, and each
 action has its own way back in the world.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -278,26 +278,29 @@ Three existing constraints change in the same migration:
 ### Crossed-out lines of the card and of the note
 
 **Look:** a line that is crossed out stays at its place in the order of the card. The ink is faded, with one stroke through it. It is always one line high: the date and the start of the review. The
-circle of the rating is faded too. It has no effect on the sticker, on the sorting, or on the latest read.
+circle of the rating is faded too, and the other numbers aren't there. The contrast of the faded ink is at least 3. The line has no effect on the sticker, on the sorting, or on the latest read.
 
 | Step | What happens | Call |
 |---|---|---|
 | "Cross out" in the form of a line, as today | The stroke of today. The line gets faded and closes to one line. | `POST /reads/{id}/cross-out` |
 | Press the crossed-out line | It opens to its full text, with "Write it again" and "Rub it out" | None |
 | "Write it again" | The stroke goes away, and the ink gets dark | `POST /crossed-out/{id}/restore` |
-| "Rub it out", first press | A rubber comes out of the pocket and rubs the date. The words change to "Rub all of it out" and "Leave it". | None |
-| Second press | The rubber goes over the line. The lines below move up. | `DELETE /crossed-out/{id}` |
-| "Leave it" or Escape after the first press | The date gets its ink back | None |
+| "Rub it out", first press | A rubber comes from below the window, rubs the date once in each direction, and waits on the pocket. The words change to "Rub all of it out" and "Leave it". | None |
+| Second press | The rubber goes over the text, row by row, in at most 4 strokes. Its crumbs fall, and a smear stays. After the rubber is away, the lines below move up. | `DELETE /crossed-out/{id}` |
+| "Leave it", Escape, or each other action after the first press | The date gets its ink back, and the rubber goes away | None |
 
-- **"Not finished":** the same. The card has space for one such line. When a new one exists, "Write it again" exchanges the two.
-- **The private note:** "Cross out" strikes the text on the open note. The note in the pocket has its title in pencil, as a blank one. The next text starts above the old
+- **"Not finished":** the same. The card has space for one such line that isn't crossed out. When a new one exists, "Write it again" exchanges the two.
+- **The private note:** "Cross out" strikes the text on the open note. The note in the pocket has its title in pencil, as a blank one. The note stays open, and the next text starts above the old
   one. "Write it again" exchanges the two texts. The two steps of the rubber are the same.
 - **On the cart:** a book with only crossed-out lines can go to the cart. "Write it again" then says "Put the book on a shelf first."
 - **The status:** crossing out a read doesn't change it, as today.
-- **Keyboard:** each crossed-out line is a button: "Crossed out: May 2024, 9 of 10. Better the second time." After "Rub all of it out", the focus goes to the next line.
+- **A long card:** when more than two crossed-out lines are above the newest read, the card shows one row for them when the book opens: "4 crossed-out lines". A press
+  shows them until the book closes. So the free line and the newest read are visible without a scroll (P-097).
+- **A full card:** a book keeps at most 50 crossed-out lines (`CARD_MAX_CROSSED_OUT_LINES`). Then the app says: "This card has 50 crossed-out lines. Rub one of them out first."
+- **Keyboard:** each crossed-out line is a button: "Crossed out: read of May 2024, rating 9. Better the second time. Write it again, or rub it out." After "Rub all of it out", the focus goes to the next line.
 
-**A text from another device:** `UpdateRead`, `SetOpinion`, and `SetPrivateNotes` get an optional field with the values that the form showed at its start. When the stored values are different, the server
-keeps them as a crossed-out line in the same transaction. Today the client compares the values, which leaves a short time without a check. `ReadInput.replaced` and `offerOldLine` go away.
+**A text from another device:** `UpdateRead`, `SetOpinion`, and `SetPrivateNotes` have the field `shown` with the values that the form showed at its start. When the stored values are different from them and from the
+new ones, the server keeps them as a crossed-out line in the same transaction.
 
 ```sql
 -- Only the owner reads them. The filter for friends must not use this table.
@@ -317,7 +320,8 @@ CREATE TABLE crossed_out_line (
 - An own table is safer than a mark on `read`. The filter, the hash, and the count for friends stay unchanged, and a forgotten condition can't show a
   crossed-out review to a friend. `private_notes` has the same reason.
 - The API has `LibraryItem.crossedOut`. The types for friends have no place for it.
-- A change of `NOTES` lines doesn't increase the sharing counter, as for the notes today.
+- A row never changes, and each crossing makes a new ID. So the ID is the check of what the user saw, and the delete needs no expected values.
+- A change of `NOTES` lines doesn't increase the sharing counter, as for the notes. "Rub it out" doesn't increase it for any line, as for emptying the crate.
 
 ### Old labels
 
@@ -397,7 +401,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | 1. Crate on the server. **Done.** | The third place, the calls, the filter for friends, `CrateShape` and `CrateLayout`, the in-memory gateway. The app doesn't change. | Migration for `crated`, `PutInCrate`, `EmptyCrate`, `MoveItem` from the crate, `CRATE_CHANGED` | Migration with data. Each call on a crated item. `RandomOwner` puts books into the crate, so the property tests prove that friends see no difference to a deleted book. The conformance test of the two gateways. | – | M |
 | 2. Crate object | The wide aisle, the deep crate, the ring, the boards, the hole in the floor, the tag with its sides, the strip, the sounds. Shown only through the test hook. | None | Collisions for a full crate, the fall, a book of 262 mm height, and a book of 300 mm width. Both lamp states. Zero frames at rest. | – (parallel with 1) | L |
 | 3. Crate in use | A removed book goes into the crate for good. Refusal, take back, both pulls, one book alone, keyboard, mirror, the card catalog and the copy with a crated book. The slip for books ends here. | None | View models: full, changed on another device, an unknown result of the second pull. Browser: remove, reload, take back, empty. | 1, 2 | L |
-| 4. Crossed-out lines | Card and note, the rubber, the text from another device. The slip for lines and notes ends here. | Migration for `crossed_out_line`, cross out, restore, delete, the field with the expected values | A friend never gets a crossed-out line. Two devices write one line. The order after a restore. | 1 | L |
+| 4. Crossed-out lines. **Done.** | Card and note, the rubber, the text from another device. The slip for lines and notes ends here. | Migration for `crossed_out_line`, cross out, restore, delete, the field with the expected values | A friend never gets a crossed-out line. Two devices write one line. The order after a restore. | 1 | L |
 | 5. Old labels and cut ribbons | The ring, the foot of the ribbon card. The slip for shelves and statuses ends here. | Migration for `old_shelf`, the cut status, their calls | A book that the user moved stays. The full ring. The limit of the statuses. | 1. Parallel with 4 when the migrations have fixed numbers. | M |
 | 6. "As it was" | The sixth tag of the duster | Migration for `hand_position`, `RestoreShelfOrder` | Two tidy-ups in a row. A move between them. | 1. Parallel with 4 and 5. | S |
 | 7. The slip goes away | New books, moved shelves, and copies without a slip. `ProblemSlip`. Section 5. The docs. | `RemoveItem` only for an untouched book on the cart | No timer in the room code. Each problem still has its paper. | 3, 4, 5, and the bag of the friends | M |

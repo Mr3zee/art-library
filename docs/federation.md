@@ -476,6 +476,16 @@ A friend also never gets the private notes of an item (P-075), and no switch sho
 - The copy of a book for the wishlist has no notes.
 - `PrivateNotesTest` and `TwoInstancesTest` compare the complete answers with and without notes, on one instance and between two.
 
+A friend never gets a crossed-out line, and no switch shows it (P-125):
+
+- When the owner crosses out a read or the line "Not finished", a friend gets the same answers as after its deletion, at once. A friend who saw the
+  line before can notice that it is gone. "Write it again" brings it back for the friend too.
+- When the owner rubs it out, no byte, version, limit, or counter changes. So a friend can't tell whether a line still waits on the card.
+- A crossed-out private note is as invisible as the note.
+- No message for friends or for other instances has a field for it, and the filter doesn't read the table. The copy for the wishlist has no such line.
+- `CrossedOutLinesTest`, `SharedLibraryPropertyTest`, `CrossedOutLinesPrivacyTest`, and `TwoInstancesTest` compare the complete answers with those after
+  a deletion. `SharingServiceTest` checks that the code for friends never names the table, and `PrivateNotesContractTest` checks the messages.
+
 - The `library` service of the owner applies the switches before the data leaves it. The instance of the reader
   gets no hidden data.
 - The switches and the hidden books exist only on the instance of the owner. For the design of the filter, see
@@ -1332,7 +1342,7 @@ What stays visible:
 - With the dates, the ratings, or the reviews off, a hidden value looks the same as a missing one.
 
 `library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
-name, also when a friend can't see the change. A change of the private notes and emptying the crate are the only exceptions: see below. `federation` reads the state of the friendship and this counter
+name, also when a friend can't see the change. A change of the private notes, rubbing a crossed-out line out, and emptying the crate are the only exceptions: see below. `federation` reads the state of the friendship and this counter
 (`GetSharingCounter`) before a page leaves and before its signature. After a change of the counter, it filters the library again and compares the
 `version` of the visible data:
 
@@ -1349,6 +1359,9 @@ visit would also continue after the owner removed a book or deleted a read.
 A change of the private notes doesn't increase the counter (T-104). No friend can ever see a private note, so the counter has no use for it. A new
 value costs a comparison, and a friend can notice the comparisons by their limit and their time. So the owner saves, changes, or deletes a note
 without any effect that a friend can find: no other byte, version, size, limit, or comparison.
+
+Rubbing a crossed-out line out doesn't increase it either. The line left the view of the friends when the owner crossed it out, and that step increased
+the counter. The same holds for a crossed-out private note, which no step of its life shows to a friend.
 
 Emptying the crate doesn't increase the counter for the same reason. The books left the view of the friends when they went into the crate, and that step
 increased the counter. With a second increase, a friend could learn at which time the owner deleted something for good.
