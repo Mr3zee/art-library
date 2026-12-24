@@ -186,7 +186,9 @@ class InstanceKeyTest {
         suspend fun start(id: String) = settings.startKeyRotation(StartKeyRotationRequest { keyId = id })
         for (id in listOf("", "x")) assertStatus(GrpcStatusCode.ABORTED) { start(id) }
         val results = coroutineScope { List(2) { async { runCatching { start(old) } } }.awaitAll() }
-        assertEquals(1, results.count { it.isSuccess })
+        // The second call comes after the rotation and fails, or it comes during the rotation and joins it. Together they make one new key.
+        for (failure in results.mapNotNull { it.exceptionOrNull() }) assertStatus(GrpcStatusCode.ABORTED) { throw failure }
+        assertEquals(setOf(key.id), results.mapNotNull { it.getOrNull()?.settings?.key?.id }.toSet())
         assertEquals(listOf(old), document().provenOlderKeys.map { it.id })
         assertStatus(GrpcStatusCode.ABORTED) { start(old) }
         assertEquals(1, document().provenOlderKeys.size)
