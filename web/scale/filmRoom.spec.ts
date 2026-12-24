@@ -6,7 +6,7 @@ import { labelOf, NIGHTLY, objectOf, open, pass, press, rest, restTexts, START_L
 import { expectSolid } from './watch.ts'
 
 /** Any object of the scene. Only a mesh has a shape and a material. */
-type Shown = Object3D & Partial<Pick<Mesh, 'geometry' | 'material'>> & Partial<Pick<InstancedMesh, 'count' | 'getMatrixAt'>>
+type Shown = Object3D & Partial<Pick<Mesh, 'geometry' | 'material'> & Pick<InstancedMesh, 'getMatrixAt'>>
 
 /** No user can reach this room yet. Only the demo has the address, see `src/world/rooms/rooms.ts`. */
 async function openFilms(page: Page, options = 'books=2000') {

@@ -32,4 +32,4 @@ export function paintOf({ paints }: Materials, name: Paint): Material {
 /** Embossed tape: the letters are white where the tool stretched it. */
 export const TAPE = { ground: '#171413', ink: '#fbf5e6', roughness: 0.62 }
 /** White letters are too pale on orange, so they are dark. */
-export const HAND_TAPE = { ground: '#ff8a4c', ink: '#160702' }
+export const HAND_TAPE = { ground: '#ff9f63', ink: '#160702' }
