@@ -34,10 +34,13 @@ class WaySign implements Body {
     for (const side of [-1, 1]) addScrew(brass, side * (width / 2 - 6), 0, 4, 2, side)
     const arrow = new SolidBuilder()
     arrow.add(turned([[0, -4], [6, -4], [6.2, -3.4], [0.4, 7], [0, 7]], 3, 1), at(-width / 2 + 20, 0, 3.4).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)).multiply(at(0, 0, 0).makeScale(1, 1, 0.25)))
-    this.group.add(new Mesh(enamel.build(), paintOf(materials, 'green')), new Mesh(brass.build(), materials.brass), new Mesh(arrow.build(), paintOf(materials, 'ivory')))
+    const board = new Mesh(enamel.build(), paintOf(materials, 'green'))
+    this.group.add(board, new Mesh(brass.build(), materials.brass), new Mesh(arrow.build(), paintOf(materials, 'ivory')))
     this.group.traverse((object) => {
-      object.castShadow = object.receiveShadow = true
+      object.receiveShadow = true
     })
+    // The small parts lie on this one, so nobody sees their shadows.
+    board.castShadow = true
   }
 
   print(density: number) {

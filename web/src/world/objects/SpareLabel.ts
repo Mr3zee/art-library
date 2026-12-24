@@ -25,6 +25,7 @@ export class SpareLabel implements Body {
   private readonly material: MeshStandardMaterial
   private readonly motor: Motor
   private readonly tape: LabelLook['tape']
+  private readonly letters: number
   private readonly spareTape: LabelLook['spareTape']
   private sheet: TextSheet | null = null
   private density = 1
@@ -38,6 +39,7 @@ export class SpareLabel implements Body {
   constructor({ materials, room, look, motor }: BodyParts) {
     this.motor = motor
     this.tape = look.label.tape
+    this.letters = look.label.letters
     this.spareTape = look.label.spareTape
     const { holder } = look.label
     this.material = materials.spareLabel
@@ -84,7 +86,7 @@ export class SpareLabel implements Body {
       this.paper.geometry.dispose()
     }
     const size = labelPaper()
-    this.sheet = new TextSheet(['New shelf', ...this.names].map((text, index) => ({ ...size, text, size: tokens['size.label-text'] * 1.12, font: 'font.label', tape: (index === 0 ? this.spareTape : null) ?? this.tape, lines: 1 })), density)
+    this.sheet = new TextSheet(['New shelf', ...this.names].map((text, index) => ({ ...size, text, size: this.letters, font: 'font.label', tape: (index === 0 ? this.spareTape : null) ?? this.tape, lines: 1 })), density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, size.height / 2, 0), this.material)

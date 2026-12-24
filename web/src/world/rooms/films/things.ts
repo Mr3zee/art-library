@@ -67,7 +67,7 @@ class FilmCrate extends CrateObject {
     const stripes = new SolidBuilder()
     for (const [y, tall] of [[11, 5], [19, 2]] as const) stripes.block({ x: -width / 2 + 20, y, z: front + 0.02, width: width - 40, height: tall, depth: 0.5, bevel: 0.1, grain: 'x', seed: 2 })
     const paint = new Mesh(stripes.build(), paintOf(materials, 'orange'))
-    mesh.castShadow = mesh.receiveShadow = paint.receiveShadow = true
+    mesh.receiveShadow = paint.receiveShadow = true
     this.group.add(mesh, paint)
   }
 }

@@ -32,7 +32,7 @@ export const room: RoomDescription = {
     floor: '#3a2114',
     wood: { light: '#7b452a', base: '#59301c', dark: '#35190d', grain: '#1a0b06' },
     lampShade: ORANGE,
-    label: { holder: buildTapeHolder, metal: PAINTS.chrome, tape: TAPE, spareTape: HAND_TAPE },
+    label: { holder: buildTapeHolder, metal: PAINTS.chrome, letters: 12.8, tape: TAPE, spareTape: HAND_TAPE },
     cratePaint: PAINTS.ivory.color,
     bookCloth: ORANGE,
     paints: PAINTS,

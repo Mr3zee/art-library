@@ -207,7 +207,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
     model.cancelLabel()
     model.removeShelf(label.shelfId, target)
   }
-  const size = fitLabel(draft.text, paper.width, tokens['size.label-text'] * 1.12)
+  const size = fitLabel(draft.text, paper.width, look?.letters ?? paper.height / 2)
   const others = shelves.labels.filter((each) => each.shelfId !== shelfId)
   const reason = label?.keepReason ?? (label?.needsRingSpace ? t('ring.full') : null)
   const note = draft.problem ?? (showsReason ? reason : null)

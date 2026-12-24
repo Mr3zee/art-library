@@ -59,10 +59,13 @@ class SpeakerObject implements Body {
     mark.block({ x: -0.7, y: 1.4, z: 9.6, width: 1.4, height: 5, depth: 1, bevel: 0.2, grain: 'y', seed: 1 })
     this.knob.add(new Mesh(mark.build(), paintOf(materials, 'ivory')))
     this.knob.position.set(KNOB.x - 1, KNOB.y, -2.2)
-    this.group.add(new Mesh(wood.build(), materials.wood), new Mesh(dark.build(), materials.rubber), new Mesh(brass.build(), materials.brass), this.slide, this.knob)
+    const box = new Mesh(wood.build(), materials.wood)
+    this.group.add(box, new Mesh(dark.build(), materials.rubber), new Mesh(brass.build(), materials.brass), this.slide, this.knob)
     this.group.traverse((object) => {
-      object.castShadow = object.receiveShadow = true
+      object.receiveShadow = true
     })
+    // The small parts lie on this one, so nobody sees their shadows.
+    box.castShadow = true
     const { position } = this.group
     this.hotspot = { order: 1, box: new Box3(position.clone().add(new Vector3(left - 3, 0, -depth)), position.clone().add(new Vector3(-left + 3, height + 4, 10))) }
     this.show()

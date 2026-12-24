@@ -71,3 +71,7 @@ for (const { id, wing, description } of rooms) {
     for (const extension of Object.values(description.extensions)) assert.ok(!extension || extension.widthMm <= description.layout(SHAPE, tokens).width / 3, 'An extension is at most a third of its room (P-139).')
   })
 }
+
+void test('only the room of the books is open', () => {
+  assert.deepEqual(ROOMS.filter(({ isOpen }) => isOpen).map(({ id }) => id), ['books'])
+})

@@ -107,7 +107,7 @@ export class ShelfLabels implements Body {
       this.sheet?.texture.dispose()
       const { width, height } = labelSize()
       this.sheet = new TextSheet(
-        names.map((text): PaperText => ({ text, width: width - HOLDER_SIDE * 2 + 1, height: height - 2, size: tokens['size.label-text'] * 1.12, font: 'font.label', tape: this.look.tape, lines: 1 })),
+        names.map((text): PaperText => ({ text, width: width - HOLDER_SIDE * 2 + 1, height: height - 2, size: this.look.letters, font: 'font.label', tape: this.look.tape, lines: 1 })),
         density,
       )
       // Only the first picture changes the program of the material.

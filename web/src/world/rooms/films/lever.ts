@@ -106,11 +106,12 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   // The counter on its plate.
   chrome.plate({ x: 2, y: -52, z: 1.6, width: COUNTER.width + 4, height: COUNTER.height + 4, depth: 1.8, bevel: 0.8, round: 2.4, corners: 3 })
   const strip = new Mesh(holes.build(), paintOf(materials, 'ivory'))
+  const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), new Mesh(film.build(), paintOf(materials, 'film')), new Mesh(brass.build(), materials.brass), strip, wheel, arrow]
   return {
     parts: [
-      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), new Mesh(ivory.build(), paintOf(materials, 'ivory')),
-      new Mesh(film.build(), paintOf(materials, 'film')), new Mesh(brass.build(), materials.brass), strip, wheel, crank, arrow,
+      new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat,
     ],
+    flat,
     counter: { ...COUNTER, geometry: createPaper(COUNTER.width, COUNTER.height, [0, 0, 0, 0]).translate(4 + COUNTER.width / 2, -50 + COUNTER.height, 3.7) },
     box: new Box3(new Vector3(-6, -below - 6, -8), new Vector3(68, above + 2, 40)),
     move: ({ tilt, position, share }) => {

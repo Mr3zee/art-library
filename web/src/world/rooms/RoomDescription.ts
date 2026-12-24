@@ -61,6 +61,8 @@ export interface LabelLook {
   /** The holder with the middle of its back at the origin. It has the size of `labelSize`. */
   holder: () => BufferGeometry
   metal: 'brass' | PaintLook
+  /** The size of the letters in millimeters. A long name gets smaller ones. */
+  letters: number
   /** `null` is paper with a dark print. */
   tape: { ground: string; ink: string; roughness: number } | null
   /** The colors of the label for a new shelf. `null` is the same as `tape`. */

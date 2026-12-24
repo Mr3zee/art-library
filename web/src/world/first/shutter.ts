@@ -1,5 +1,6 @@
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { askedRoom } from './askedRoom.ts'
 import { FOLDS, moveFold } from './curtain.ts'
 import { shutterOf } from './looks.ts'
 import { createProgress, isFastLoad, type Stage } from './progress.ts'
@@ -69,7 +70,7 @@ export async function openShutter(hasRoom: boolean): Promise<void> {
 function openingOf(root: HTMLElement, hasRoom: boolean): Animation[] {
   const isCalm = prefersReducedMotion()
   const isFast = isFastLoad(performance.now(), firstPaint())
-  if (hasRoom && shutterOf(document.documentElement.dataset['room']) === 'curtain') return raise(root, isFast, isCalm)
+  if (hasRoom && shutterOf(askedRoom) === 'curtain') return raise(root, isFast, isCalm)
   if (hasRoom && !isCalm) return lift(root, isFast)
   return [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
 }

@@ -42,6 +42,8 @@ interface LeverPlace {
 /** The look of a lever and the motions of its parts. The unit is a millimeter of the lever, and the origin is its axis. */
 export interface LeverModel {
   parts: Object3D[]
+  /** The parts that lie on other parts. Nobody sees their shadows, so they cost no drawing. */
+  flat?: Object3D[]
   /** The number of the shelf is on this paper. */
   counter: { width: number; height: number; geometry: PlaneGeometry; tape?: PaperText['tape'] }
   /** Where the hand finds the lever. */
@@ -176,11 +178,12 @@ export class LeverObject implements Body {
     this.group.scale.setScalar(size)
     this.model = build(materials, (place.top - place.y) / size, size, area)
     const { parts, counter, box } = this.model
+    const flat = new Set(this.model.flat)
     this.number = new Mesh(counter.geometry, area === 'cart' ? materials.cartCounter : materials.counter)
     this.number.receiveShadow = true
     this.group.add(...parts, this.number)
     this.group.traverse((object) => {
-      object.castShadow = object !== this.number
+      object.castShadow = object !== this.number && !flat.has(object)
       object.receiveShadow = true
     })
     this.hotspot = {

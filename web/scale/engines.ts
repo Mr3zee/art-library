@@ -8,7 +8,7 @@
 const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'The engine paints the shutter and its motion with styles, and it applies the policy of the gateway.',
-    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter'],
+    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter', 'the curtain '],
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',

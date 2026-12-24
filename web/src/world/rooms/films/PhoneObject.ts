@@ -71,7 +71,6 @@ class PhoneObject implements Body {
     const handle = [[-47, -2, -3], [-34, 5, 0], [-16, 9, 1], [16, 9, 1], [34, 5, 0], [47, -2, -3]].map(([x = 0, dy = 0, dz = 0]) => new Vector3(x, y + dy, z + dz))
     receiver.add(new TubeGeometry(new CatmullRomCurve3(handle), 40, 8.4, 18), at(0, 0, 0))
     for (const side of [-1, 1]) receiver.add(turned([[0, -14], [14.4, -14], [16.4, -12], [16, -5], [11, 3], [7, 7], [0, 8]], 36), at(side * 45, y - 2, z - 3))
-    this.receiver.add(new Mesh(receiver.build(), materials.hand))
 
     // The cord is a coil. It hangs from the receiver to the case.
     const coil = Array.from({ length: 421 }, (_, index) => {
@@ -83,10 +82,14 @@ class PhoneObject implements Body {
     cord.add(new TubeGeometry(new CatmullRomCurve3(coil), 1100, 0.95, 5), at(0, 0, 0), 0.7)
     chrome.plate({ x: -51, y: -79, z: 0, width: 102, height: 20, depth: 3, bevel: 0.8, round: 3, corners: 3 })
 
-    this.group.add(new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(orange.build(), materials.hand), new Mesh(ivory.build(), paintOf(materials, 'ivory')), this.dial, this.receiver, new Mesh(cord.build(), materials.hand))
+    const [plate, body, ear] = [new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(orange.build(), materials.hand), new Mesh(receiver.build(), materials.hand)]
+    this.receiver.add(ear)
+    this.group.add(plate, body, new Mesh(ivory.build(), paintOf(materials, 'ivory')), this.dial, this.receiver, new Mesh(cord.build(), materials.hand))
     this.group.traverse((object) => {
-      object.castShadow = object.receiveShadow = true
+      object.receiveShadow = true
     })
+    // The small parts lie on these ones, so nobody sees their shadows.
+    for (const object of [plate, body, ear]) object.castShadow = true
     const { position } = this.group
     this.hotspot = { order: 1, box: new Box3(position.clone().add(new Vector3(-62, -80, 0)), position.clone().add(new Vector3(62, 68, FRONT + 36))) }
   }
