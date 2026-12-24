@@ -58,7 +58,7 @@ function machine(slots = 2) {
 }
 
 void test('the heavy runs start in the order of their requests, and each one says its place, the holder, and the runs before it', async () => {
-  const { queue, started, status } = machine()
+  const { queue, started, status, query } = machine()
   const runs = []
   for (const name of ['holder', 'one', 'two', 'three']) {
     runs.push({ name, ...await queue(name) })
@@ -68,6 +68,8 @@ void test('the heavy runs start in the order of their requests, and each one say
   assert.ok(three)
   await until('the last run says its place', () => three.run.output.includes('3rd'))
   assert.match(three.run.output, /Waiting for the lock of the heavy runs: 3rd; holder: holder, in \S+, since \d\d:\d\d; ahead: one, in \S+, since \d\d:\d\d, two, in \S+, since \d\d:\d\d\.\n/)
+  // Only the first one asks the operating system for the lock, so nobody else can win it.
+  assert.deepEqual(query('SELECT name FROM heavy_runs WHERE attempt > 0 AND since IS NULL').map((row) => ({ ...row as object })), [{ name: 'one' }])
   assert.match(status(), /Heavy run: holder, in \S+, since \d\d:\d\d, process \d+\n {2}1st, waits since .* one .*\n {2}2nd, .* two .*\n {2}3rd, .* three /)
   for (const [index, run] of runs.entries()) {
     await until(`${run.name} starts`, () => started().length === index + 1)
