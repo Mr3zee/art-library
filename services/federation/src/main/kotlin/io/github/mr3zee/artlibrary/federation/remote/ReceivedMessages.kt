@@ -72,6 +72,7 @@ internal class AllowedRead(val ownerId: Uuid, val ownerName: String)
  * - The answer to a request comes before the lookup of the user.
  * - The lookup and all transactions after it have one common time, [EqualTime]. Each waiting message has its own one, because their sum
  *   grows with the number of messages that the other instance sends.
+ * - A call has no statement between two fixed times, because the time of this statement depends on the work before it ([handleNext]).
  * - A call that needs the waiting messages of a sender waits for the end of this time ([turns]), not only for the end of the work.
  * - The limits of the inbox count the messages of the sender and of all senders, and they come first. So an answer above them is the same for
  *   each recipient, and it has the common time too.
@@ -269,7 +270,7 @@ internal class ReceivedMessages(
         return try {
             turns.tryWithPlaceOf(sender) {
                 skipped -= sender
-                database.query { Inbox.first(pair) }?.let { handleInEqualTime(it) }
+                handleNext(pair)
             }
         } catch (e: Exception) {
             // The timeout of a call is also a CancellationException.
@@ -289,7 +290,7 @@ internal class ReceivedMessages(
         try {
             turns.withPlaceOf("$sender", call.turnWait) {
                 for (pair in pairs()) {
-                    while (true) handleInEqualTime(database.query { Inbox.first(pair) } ?: break)
+                    while (handleNext(pair)) currentCoroutineContext().ensureActive()
                 }
             }
         } finally {
@@ -297,9 +298,21 @@ internal class ReceivedMessages(
         }
     }
 
-    /** A canceled call must not end the turn before the fixed time. */
-    private suspend fun handleInEqualTime(message: InboxMessage) = withContext(NonCancellable) {
-        inEqualTime { handle(message, accounts.byUserName(message.pair.recipient)) }
+    /**
+     * Handles the first message of [pair]. Returns `false` when no message waits.
+     *
+     * The search for the message is in the fixed time too, also when it finds nothing. After long work for the message before it, PostgreSQL and
+     * the threads were idle for a shorter time, and then the search is up to 0.05 ms faster. Outside the fixed time, this would show the
+     * length of that work.
+     *
+     * A canceled call must not end the turn before the fixed time.
+     */
+    private suspend fun handleNext(pair: InboxPair): Boolean = withContext(NonCancellable) {
+        inEqualTime {
+            val message = database.query { Inbox.first(pair) }
+            if (message != null) handle(message, accounts.byUserName(pair.recipient))
+            message != null
+        }
     }
 
     private suspend fun handle(message: InboxMessage, account: LocalAccount?) {
