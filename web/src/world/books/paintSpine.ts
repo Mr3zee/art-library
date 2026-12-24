@@ -27,6 +27,11 @@ export function clearSpine(context: CanvasRenderingContext2D) {
   context.clearRect(0, 0, context.canvas.width, context.canvas.height)
 }
 
+/**
+ * All letters have this size, and the canvas makes them smaller. Chromium builds a variable font again for each new size, also to measure one
+ * word. That needs 4 ms on a fast computer and 20 ms on a slow one, and the room has about 100 sizes for each typeface.
+ */
+const FONT_PX = 100
 const LETTER_SPACING = 0.03
 const LINE = 1.12
 
@@ -71,9 +76,13 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
     context.rotate(Math.PI / 2)
   }
   for (const { text, size, align, x, y } of lines) {
-    setFont(context, layout, text, size)
+    setFont(context, layout, text)
     context.textAlign = align
-    context.fillText(text, x, y)
+    context.save()
+    context.translate(x, y)
+    context.scale(size / FONT_PX, size / FONT_PX)
+    context.fillText(text, 0, 0)
+    context.restore()
   }
   context.restore()
   const rating = book.shelfRating
@@ -117,11 +126,16 @@ export interface SpineLine {
   width: number
 }
 
-function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number) {
-  context.font = `600 ${String(size)}px "${layout.font}", ${fontFamilies[layout.font]}`
+function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: string) {
+  context.font = `600 ${String(FONT_PX)}px "${layout.font}", ${fontFamilies[layout.font]}`
   context.direction = directionOf(text)
-  context.letterSpacing = layout.isUppercase ? `${String(size * LETTER_SPACING)}px` : '0px'
-  return remember((value) => context.measureText(value).width)
+  context.letterSpacing = layout.isUppercase ? `${String(FONT_PX * LETTER_SPACING)}px` : '0px'
+}
+
+/** Returns a function for the width of a text with this size, for texts in the direction of `text`. */
+function measureWith(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number) {
+  setFont(context, layout, text)
+  return remember((value) => (context.measureText(value).width * size) / FONT_PX)
 }
 
 const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? text.toUpperCase() : text)
@@ -145,14 +159,14 @@ function placeDown(context: CanvasRenderingContext2D, book: BookView, layout: Sp
   let authorWidth = 0
   if (author) {
     const { size } = author
-    const measure = setFont(context, layout, author.text, size)
+    const measure = measureWith(context, layout, author.text, size)
     const text = shorten(cased(layout, author.text), (end - start) * 0.42, measure)
     const width = measure(text)
     authorWidth = width + GAP
     lines.push({ text, size, align: book.authorFirst ? 'left' : 'right', x: book.authorFirst ? start : end, y: size * 0.04, width })
   }
   const { size } = layout.title
-  const measure = setFont(context, layout, book.title, size)
+  const measure = measureWith(context, layout, book.title, size)
   const titles = breakLines(cased(layout, book.title), end - start - authorWidth, layout.title.lines, measure)
   titles.forEach((text, index) => {
     lines.push({
@@ -179,13 +193,13 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
   const bottom = book.heightMm - layout.bottom - 5
   const words = cased(layout, book.title).split(/\s+/)
   const first = book.authorFirst ? bottom - words.length * size * LINE : top
-  const measure = setFont(context, layout, book.title, size)
+  const measure = measureWith(context, layout, book.title, size)
   const lines = words.map((word, index): SpineLine => {
     const text = shorten(word, room, measure)
     return { text, size, align: 'center', x, y: first + (index + 0.5) * size * LINE, width: measure(text) }
   })
   if (author) {
-    const measureAuthor = setFont(context, layout, author.text, author.size)
+    const measureAuthor = measureWith(context, layout, author.text, author.size)
     const text = shorten(cased(layout, author.text), room, measureAuthor)
     lines.push({ text, size: author.size, align: 'center', x, y: book.authorFirst ? top + author.size / 2 : bottom - author.size / 2, width: measureAuthor(text) })
   }
@@ -217,6 +231,8 @@ export function paintSticker(context: CanvasRenderingContext2D, book: BookView, 
   // The 10 has no quarters, so it has the complete space in the thin ring.
   const size = Math.min(tokens['size.sticker-text'], text.length > 1 ? (2 * radius - line) * 0.76 : (2 * radius - fill) * 1.12)
   context.direction = 'ltr'
+  // The title before it can have wide letters.
+  context.letterSpacing = '0px'
   const ink = inkMiddle(text, '600', `"${tokens['font.typewriter']}"`)
   context.font = `600 ${String(size)}px "${tokens['font.typewriter']}"`
   context.textAlign = 'center'

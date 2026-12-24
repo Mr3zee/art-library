@@ -217,6 +217,8 @@ function createProbe(engine: Engine) {
       const stickerMm = Math.min(13, Math.min(13, thicknessMm - 0.9) * 1.3)
       context.setTransform(density, 0, 0, density, canvas.width / 2 - (density * thicknessMm) / 2, canvas.height / 2 - density * (heightMm - 5.5 - stickerMm / 2))
       if (!hasRing) context.stroke = () => undefined
+      // The title of the spine comes before the sticker, and its wide letters must not move the number.
+      context.letterSpacing = '3px'
       // A variation in the middle of its range turns the sticker the least.
       paintSticker(context, { thicknessMm, heightMm, variation: 0 } as unknown as BookView, { quarters } as unknown as RatingView)
       return canvas.toDataURL()
