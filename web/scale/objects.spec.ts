@@ -51,7 +51,9 @@ test('the sounds play into a volume of 0, and the bell closes the audio', { tag:
       const contexts = Reflect.get(window, 'audioContexts') as AudioContext[]
       return { isSilent: Reflect.get(window, 'silent') === true, states: contexts.map((context) => context.state) }
     })
-  expect(await audio()).toEqual({ isSilent: true, states: [] })
+  // The audio can be there before the first press, but it has no work.
+  const { isSilent, states } = await audio()
+  expect({ isSilent, isRunning: states.includes('running') }).toEqual({ isSilent: true, isRunning: false })
   const { x, y } = await page.evaluate(() => window.room.object('bell') ?? { x: 0, y: 0 })
   await page.mouse.click(x, y)
   const sounds = page.getByRole('switch', { name: 'Sounds' })

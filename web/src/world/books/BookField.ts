@@ -41,6 +41,8 @@ const PICTURE_MS = 1200
 /** So many books come out of a drawer or go back at the usual speed. With more of them, the same motion plays faster. */
 const CALM_BOOKS = 10
 const MOST_SPEED = 3
+/** The boards above and below the view whose texts are planned at rest. */
+const AHEAD_BOARDS = 12
 /** More than the width of the room. */
 const FAR_MM = 10_000
 
@@ -611,6 +613,11 @@ export class BookField {
     }
     if (this.atlas.hasWork) this.motor.start(this.paint)
     this.showTexts()
+  }
+
+  /** The books that a travel of the shelves brings next. */
+  get ahead(): BookView[] {
+    return this.boards.around(AHEAD_BOARDS)
   }
 
   /** Draws some of the missing texts in each frame. */

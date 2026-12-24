@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { LEVELS, QualityControl, REST_MS, restOf, SharpRest } from './quality.ts'
+import { LEVELS, QualityControl, ratioAt, REST_MS, restOf, SharpRest } from './quality.ts'
 
 function run(control: QualityControl, frames: number, time: (level: number) => number) {
   for (let count = 0; count < frames; count++) control.add(time(control.level))
@@ -29,10 +29,56 @@ void test('a browser that draws only 30 frames in a second loses the best qualit
   assert.ok(low <= 48)
 })
 
+void test('one late frame in four is too many, and one in ten is not', () => {
+  const late = (share: number) => {
+    const control = new QualityControl()
+    for (let count = 0; count < 200; count++) control.add(control.level === 0 && count % share === 0 ? 33.3 : 16.7)
+    return control.level
+  }
+  assert.equal(late(4), 1)
+  assert.equal(late(10), 0)
+})
+
+void test('the first level is the best one that the graphics card draws in time', () => {
+  const startWith = (times: readonly number[]) => {
+    const control = new QualityControl()
+    const steps: (number | 'simplify')[] = []
+    control.start(
+      (level) => {
+        steps.push(level)
+        // The simple room needs three quarters of the time.
+        return (times[level] ?? 0) * (steps.includes('simplify') ? 0.75 : 1)
+      },
+      () => steps.push('simplify'),
+    )
+    return { level: control.level, steps }
+  }
+  assert.deepEqual(startWith([2]), { level: 0, steps: [0] })
+  // The simple room alone is enough.
+  assert.deepEqual(startWith([14]), { level: 0, steps: [0, 'simplify', 0] })
+  assert.deepEqual(startWith([19, 14]), { level: 1, steps: [0, 'simplify', 0, 1] })
+  // Also when no level is fast enough.
+  assert.deepEqual(startWith([90, 60, 45, 30]), { level: 3, steps: [0, 'simplify', 0, 1, 2, 3] })
+  assert.equal(startWith([900, 600, 450, 300]).level, LEVELS.length - 1)
+})
+
+void test('a level that was measured stays for more than a minute of smooth motion', () => {
+  const control = new QualityControl()
+  control.start((level) => (level === 0 ? 20 : 9), () => undefined)
+  run(control, 3600, () => 16.7)
+  assert.equal(control.level, 1)
+})
+
+void test('each screen has a faster level, and no level has more pixels than the screen', () => {
+  assert.deepEqual([0, 1, 2, 3].map((level) => ratioAt(level, 2)), [2, 1.5, 1.25, 1])
+  assert.deepEqual([0, 1, 2, 3].map((level) => ratioAt(level, 1)), [1, 0.75, 0.75, 0.75])
+  assert.deepEqual([4, 5].map((level) => ratioAt(level, 1)), [0.75, 0.5])
+})
+
 void test('one slow phase changes nothing', () => {
   const control = new QualityControl()
   for (let phase = 0; phase < 20; phase++) {
-    run(control, 90, () => 45)
+    run(control, 40, () => 45)
     assert.equal(control.level, 0)
     run(control, 60, () => 16.7)
   }
@@ -41,7 +87,7 @@ void test('one slow phase changes nothing', () => {
 void test('a pause of the tab starts the count again', () => {
   const control = new QualityControl()
   for (let phase = 0; phase < 20; phase++) {
-    run(control, 100, () => 45)
+    run(control, 40, () => 45)
     control.restart()
   }
   assert.equal(control.level, 0)
@@ -113,9 +159,10 @@ void test('single long frames and slow frames of a graphics card never give the 
     run(control, 2, () => 900)
     run(control, 5, () => 16.7)
   }
-  assert.equal(control.level, 0)
-  run(control, 2000, (level) => [95, 70, 45, 30][level] ?? 1)
-  assert.equal(control.level, 3)
+  assert.ok(!control.isCrawling)
+  const slow = new QualityControl()
+  run(slow, 2000, (level) => [95, 70, 45, 30][level] ?? 1)
+  assert.equal(slow.level, 3)
 })
 
 void test('after another program slowed the computer down, the quality comes back within seconds', () => {

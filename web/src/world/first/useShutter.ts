@@ -71,7 +71,10 @@ export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown
       still = isStill ? still + 1 : 0
       frames = engine?.frames ?? -1
       if (still < STILL_FRAMES) request = requestAnimationFrame(look)
-      else setIsOpen(true)
+      else {
+        engine?.prepareToShow()
+        setIsOpen(true)
+      }
     }
     look()
     return () => {

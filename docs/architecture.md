@@ -1060,7 +1060,7 @@ How the tokens become a room:
   - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
     dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
     with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
-  - At the levels 3 to 5 of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
+  - At the levels 1 to 5 of `quality.ts`, the picture of the light around the furniture changes only in some of the frames.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -1109,20 +1109,28 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
-- `quality.ts` has six levels of the quality. It goes one level down after several slow phases in a row, and tries the higher
-  one again later:
+- `quality.ts` has six levels of the quality:
 
   | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
   |---|---|---|---|---|---|
-  | 0 | 2 | 2048 | Each frame | Each frame | The start with a graphics card |
-  | 1 | 1.5 | 2048 | Each frame | Each frame | A slower graphics card |
-  | 2 | 1.25 | 1024 | Each frame | Each frame | A slower graphics card |
-  | 3 | 1 | 1024 | Each frame | Each third frame | The last level that a graphics card reaches step by step |
+  | 0 | 2 | 2048 | Each frame | Each frame | A fast graphics card |
+  | 1 | 1.5 | 2048 | Each frame | Each second frame | A slower graphics card |
+  | 2 | 1.25 | 2048 | Each frame | Each second frame | A slower graphics card |
+  | 3 | 1 | 2048 | Each frame | Each third frame | The last level for a graphics card |
   | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
   | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
 
   A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
   sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
+
+  On a screen with one pixel for one CSS pixel, the levels 1 to 3 have a density of 0.75.
+- The choice of the level:
+  - Before the shutter goes up, `Engine.measureFrame` draws some frames with all shadows and measures them. The room takes the
+    first level that needs 11 ms or less.
+  - When level 0 is too slow, the duster gets fewer and wider plumes before the first loss of pixels. It keeps them, so nobody
+    sees a change.
+  - Later, the level goes down after 4 groups of 24 frames with a mean time of more than 20 ms. When that doesn't help, the level
+    comes back. After a longer smooth time, the room tries the higher level again.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
   computer shows a motion in fewer frames, and it still shows all of it (P-103).
 - A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
@@ -1272,6 +1280,55 @@ Test hook:
   parts outside of the window. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
   `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.
+
+### Performance budgets
+
+The room must be smooth on an average computer: a laptop that is 4 to 6 years old, with the graphics chip of its processor and
+a screen with 60 Hz.
+
+| What | Target with 2,000 books |
+|---|---|
+| Frames of a motion | 60 in a second, and none longer than 33 ms |
+| First changed frame after an input | 50 ms |
+| Shutter with the sign of progress | 1 s with a warm cache, 2.5 s with a cold one |
+| Room ready, the shutter goes up | 4 s |
+| Room at rest | No frames |
+| Memory | Less than 500 MB, and no growth when a book opens and closes 50 times |
+
+The stand-in for this computer runs in Chromium on a fast one:
+
+- Scripts: Chromium runs them 4 times slower (`--slow 4`).
+- Graphics: the room draws each frame 10 times (`--graphics 10`). In public benchmarks, an Apple M4 Max is 6 to 9 times as fast as
+  an Intel Iris Xe and about 12 times as fast as an AMD Vega 8. An Intel UHD 620 is 21 to 27 times slower, so the stand-in doesn't
+  cover it.
+- Use one of them at a time. Together, the script would also make all calls of the graphics card 10 times.
+
+To measure all motions, run this on a quiet computer:
+
+```sh
+tools/heavy-run.sh --measure -- node web/scale/frames.ts --slow 4
+tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
+```
+
+`web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
+
+| Budget | Bound | Counts |
+|---|---|---|
+| `drawCalls` | 195 | The most in one frame of a motion |
+| `triangles` | 760,000 | The most in one frame, with all shadows |
+| `shadows` | 2 | Pictures of the shadows in one frame |
+| `bufferBytes`, `textureBytes` | 750 KB, 3.3 MB | Bytes that go to the graphics card in one frame, with one pixel for one |
+| `programs` | 0 | Shaders that compile in a motion |
+| `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
+| Commits of React | 30 | One motion |
+
+The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured".
+
+To raise a budget on purpose:
+
+1. Measure the motions before and after the change with both commands.
+2. Change the bound in `budgets.spec.ts` and in the table above.
+3. Write both measurements into the commit.
 
 ## Federation (milestone 2)
 

@@ -4,7 +4,7 @@ import { fontFamilies } from '../../design/fonts.ts'
 import { colorsOfBook } from './paintSpine.ts'
 import { layOutSpine } from './spineLayout.ts'
 import { surnames } from './text.ts'
-import { breakLines, directionOf, shorten } from './textFit.ts'
+import { breakLines, directionOf, remember, shorten } from './textFit.ts'
 
 /** Draws the front of a book without a picture: a frame with the title and the author. The cloth isn't a part of it. */
 export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pixelWidth: number, pixelHeight: number) {
@@ -23,7 +23,7 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   const setFont = (text: string, size: number) => {
     context.font = `600 ${String(size)}px "${font}", ${fontFamilies[font]}`
     context.direction = directionOf(text)
-    return (value: string) => context.measureText(value).width
+    return remember((value) => context.measureText(value).width)
   }
   context.textAlign = 'center'
   context.textBaseline = 'middle'

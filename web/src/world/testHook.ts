@@ -1,5 +1,5 @@
 import { failNextChange, failNextLookup } from 'art-library-client'
-import { Box3, InstancedMesh, Scene, Vector3 } from 'three'
+import { Box3, InstancedMesh, Light, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import type { Area } from './books/Actor.ts'
@@ -98,6 +98,8 @@ function createProbe(engine: Engine) {
         triangles: info.render.triangles,
         textures: info.memory.textures,
         geometries: info.memory.geometries,
+        /** All of them cost time in each pixel, also the ones without shadows. */
+        lights: countLights(engine),
         textBytes: textureBytes(engine),
         texts: engine.atlas.painted,
         builds: engine.builds,
@@ -318,7 +320,11 @@ function createProbe(engine: Engine) {
     /** Frames that are so slow that the quality control goes to the lowest level for a computer with a graphics card. */
     slowDown() {
       // Each step down must make the frames faster. Otherwise the control takes the step back.
-      for (const [milliseconds, frames] of [[95, 120], [70, 144], [45, 144]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+      for (const [milliseconds, frames] of [[95, 96], [70, 120], [45, 120]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+    },
+    /** Keeps a level of `quality.ts`, for a measurement. */
+    keepLevel(level: number) {
+      engine.keepLevel(level)
     },
     /** Frames as on a computer without a graphics card. */
     crawl() {
@@ -386,6 +392,15 @@ const VISIBLE = 12
 const TOLERANCE = 0.5
 const BYTES = 4
 const MIPS = 4 / 3
+
+function countLights(engine: Engine): number {
+  let count = 0
+  // The lights and the room have the same scene.
+  let top: Object3D = engine.papers.group
+  while (top.parent) top = top.parent
+  top.traverse((object) => { if (object instanceof Light) count++ })
+  return count
+}
 
 /** The memory of the pictures that depend on the library. The materials have a fixed size. */
 function textureBytes(engine: Engine): number {
