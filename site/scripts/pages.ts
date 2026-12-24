@@ -70,8 +70,8 @@ export function plain(tokens: Token[] | undefined): string {
     .replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
 }
 
-/** `## The lamp {objects="Hanging lamp; Bell"}`: the marks at the end of a heading. */
-const MARKS = /\s*\{objects="([^"]+)"\}\s*$/
+/** `## The lamp {objects: Hanging lamp; Another object}`: the marks at the end of a heading. */
+const MARKS = /\s*\{objects: ([^}]+)\}\s*$/
 
 function load(path: string, part: Part | null): Page {
   const file = join(content, `${path}.md`)
@@ -93,7 +93,7 @@ function load(path: string, part: Part | null): Page {
     const marks = MARKS.exec(heading.text)
     if (marks) {
       const last = heading.tokens.at(-1)
-      if (last?.type === 'text') Object.assign(last, { text: (last as Tokens.Text).text.replace(/\s*\{objects=.*$/, ''), raw: '' })
+      if (last?.type === 'text') Object.assign(last, { text: (last as Tokens.Text).text.replace(/\s*\{objects:.*$/, ''), raw: '' })
     }
     const name = plain(heading.tokens)
     const id = slugOf(name)
