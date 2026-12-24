@@ -1,12 +1,14 @@
 // Sketch code, not product code. The furniture of the games room: red high-gloss sheet steel for a home of about 2000.
 import { ExtrudeGeometry, Path, Shape } from 'three'
 import * as P from './paint.js'
-import { Group, card, chrome, gloss, lathe, put, range, slab, soft, steel } from './kit3.js'
-import { RED, lacquer } from './gloss3.js'
+import { Group, card, gloss, put, range, slab, soft, steel } from './kit3.js'
+import { RED } from './gloss3.js'
+import { lacquer4 } from './gloss4.js'
+import { lock4, louvers4 } from './steel4.js'
 import { measured, mesh, solid } from './things.js'
 
 export { RED }
-export const red = () => lacquer()
+export const red = () => lacquer4()
 const black = () => soft({ color: '#120304', rough: 1 })
 const round = (s, x, y, w, h, r) => { s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0); s.lineTo(x + w, y + h - r); s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2); s.lineTo(x + r, y + h); s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI); s.lineTo(x, y + r); s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5); return s }
 /** A tube of folded sheet steel that is open at the front: round outer corners, and a soft fold around the opening. `cells` are the openings: [x, y, w, h]. */
@@ -15,9 +17,9 @@ export function shell(w, h, d, cells, m = red(), { r = 9, inner = 4, fold = 2.6 
   const g = new ExtrudeGeometry(s, { depth: d - 2 * fold, bevelEnabled: true, bevelSize: fold, bevelThickness: fold, bevelSegments: 7, curveSegments: 16 }); g.translate(0, 0, -d + fold); return mesh(measured(g), m)
 }
 /** One group of vents: the sheet is cut and pressed out, so each vent is a small round hood above a dark slot. */
-export function louvers(g, x, y, z, w, n = 5, step = 9.4, m = red()) { for (let i = 0; i < n; i++) { put(g, slab(w - 1, 2.6, 0.3, black(), 1.2, { bevel: 0.1, seg: 1 }), x + 0.5, y + i * step - 0.4, z + 0.25); const h = slab(w, step * 0.48, 2.4, m, step * 0.22, { bevel: 1.1, seg: 6 }); h.rotation.x = 0.4; put(g, h, x, y + i * step + 1.4, z + 2.2) } }
+export const louvers = (g, x, y, z, w, n = 5, step = 9.4, m = red()) => louvers4(g, x, y, z, w, n, step, m)
 /** A small round cylinder lock. A quarter turn opens it. */
-export function lock(g, x, y, z, r = 6, turn = 0.5) { const m = chrome({ rough: 0.2 }); put(g, lathe([[0, 3.4], [r * 0.6, 3.4], [r * 0.68, 2.6], [r * 0.76, 3.8], [r * 0.94, 3.4], [r * 1.04, 1.6], [r * 1.06, 0]], m, 'z', 64), x, y, z); const s = solid(1.3, r * 0.86, 0.5, black(), 0.3); s.geometry.translate(-0.65, -r * 0.43, 0); put(g, s, x, y, z + 3.9, turn) }
+export const lock = (g, x, y, z, r = 6, turn = 0.5) => lock4(g, x, y, z, r, turn)
 /** A printed strip in a silver frame that is folded from steel. */
 export function strip3(t, w, h, size = h * 0.62, back = '#f7f9f9') { const g = new Group(); put(g, slab(w + 5, h + 4, 2, steel(), 2), -2.5, -2, 0); put(g, card(w, h, (k, a, b) => { P.rect(k, 0, 0, a, b, back); P.text(k, t, a / 2, b / 2 + 0.4, size, 'Avenir Next', '#16262a', 'center', 700) }, { t: 0.5, k: 12, rough: 0.5 }), 0, 0, 0.5); return g }
 /** A flat door that is flush with the body: soft edges, two groups of vents in its upper part, and a lock at its inner edge. */
