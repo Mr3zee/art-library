@@ -8,6 +8,7 @@ import { deskBell } from '../../objects/DeskBell.ts'
 import { duster } from '../../objects/DusterObject.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
+import { buildHolder } from '../../objects/labelForm.ts'
 import { lamp } from '../../objects/LampObject.ts'
 import { cartLever, lever } from '../../objects/LeverObject.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
@@ -23,6 +24,7 @@ export const room: RoomDescription = {
   id: 'books',
   wing: 'BOOKS',
   items: books,
+  library: (view) => view,
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },
@@ -30,6 +32,10 @@ export const room: RoomDescription = {
     floor: tokens['color.floor.base'],
     wood: 'as the desk',
     lampShade: tokens['color.shade.base'],
+    label: { holder: buildHolder, metal: 'brass', tape: null },
+    cratePaint: null,
+    bookCloth: tokens['color.ribbon.dropped'],
+    paints: {},
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
     nightLight: tokens['light.night'],
   },

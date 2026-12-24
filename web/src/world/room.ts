@@ -1,6 +1,7 @@
 import type { ShapeView } from 'art-library-client'
 import { Vector3 } from 'three'
 import type { Tokens } from '../design/schema.ts'
+import { drawersOf, type DrawerPlace } from './objects/plans.ts'
 
 /**
  * The places of the furniture in millimeters. The room is a fixed place: nothing here depends on the window. The
@@ -21,6 +22,8 @@ export interface Room {
   /** The space between the cornice and the base, where the boards scroll. */
   opening: Box
   bays: readonly Bay[]
+  /** The fronts of the drawers in the base, from the left to the right. */
+  drawers: readonly DrawerPlace[]
   bayWidth: number
   cart: { left: number; right: number; boardLeft: number; boardWidth: number; /** The visible boards. */ rows: number }
   duster: { x: number; y: number }
@@ -107,6 +110,7 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     bookcase: { left: margin, right: opening.right, bottom: floor, top },
     opening,
     bays,
+    drawers: drawersOf({ bays, bayWidth: shape.boardMm, floor }, tokens),
     bayWidth: shape.boardMm,
     cart: { left: cartLeft, right: cartRight, boardLeft: cartLeft + post, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
     duster: { x: aisle, y: opening.top - 6 },

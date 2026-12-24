@@ -1,7 +1,7 @@
 import { Color, DoubleSide, MeshPhysicalMaterial, Vector2, Material, type Texture, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Area } from '../books/Actor.ts'
-import type { RoomLook, WallColors } from '../rooms/RoomDescription.ts'
+import type { PaintLook, RoomLook, WallColors } from '../rooms/RoomDescription.ts'
 import { Baker } from './bake.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
 import type { SharedMaterials } from './materials.ts'
@@ -32,6 +32,20 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     return Object.assign(brass(), { color: new Color(color), metalness, roughness })
   }
 
+  const paint = ({ color, metalness, roughness, isBrushed = false }: PaintLook, shelf?: ShelfUniforms) =>
+    createSolidMaterial(
+      { color, metalness, roughness, ...(isBrushed ? { normalMap: surfaces.brass.normal } : {}) },
+      { ...(isBrushed ? { detail: surfaces.brass.detail, tile: surfaces.brass.tile } : {}), ...(shelf ? { shelf } : {}) },
+    )
+  const { tape, metal } = look.label
+  /** The words on a label. The picture has the color of the tape, so the material is white. */
+  const label = (shelf?: ShelfUniforms) =>
+    tape ? createSolidMaterial({ color: 'white', roughness: tape.roughness, side: DoubleSide }, { hasPictures: true, ...(shelf ? { shelf } : {}) }) : paper(shelf)
+  const holderOf = (shelf?: ShelfUniforms) => (metal === 'brass' ? brass(shelf) : paint(metal, shelf))
+
+  /** A tape that the user types on. Paper in the hand has the material of the other papers. */
+  const blankTape = tape && createSolidMaterial({ color: tape.ground, roughness: tape.roughness })
+
   const all = {
     wood: wood(undefined, false, grain),
     shelfWood: { bookcase: wood(shelves.bookcase, false, grain), cart: wood(shelves.cart, false, grain) },
@@ -40,28 +54,34 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     /** What the hand uses: a cord, a bell, a grip. */
     hand: createHand(),
     shelfBrass: brass(shelves.bookcase),
-    label: paper(shelves.bookcase),
+    label: label(shelves.bookcase),
+    /** The holder of a label, on a shelf and everywhere else. */
+    shelfHolder: holderOf(shelves.bookcase),
+    holder: holderOf(),
     tag: paper(),
-    drawerLabel: paper(),
+    drawerLabel: label(),
     counter: paper(),
     cartCounter: paper(),
-    sign: paper(),
+    sign: label(),
     /** The back of the sign. It has the picture of `sign`. */
     refusal: message(),
     note: message(),
-    bellCard: paper(),
+    bellCard: label(),
     /** The cover of the address book. */
     bookCloth: createSolidMaterial(
-      { color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal },
+      { color: new Color(look.bookCloth).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal },
       { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile },
     ),
     crateTag: paper(),
-    spareLabel: paper(),
+    spareLabel: label(),
     /** Rough boards without wax. */
-    crate: createSolidMaterial(
-      { map: surfaces.oak.color, color: new Color(tokens['color.crate']).multiplyScalar(1.5), normalMap: surfaces.oak.normal, roughness: tokens['material.crate.roughness'] },
-      { hasRoots: true, wear: tokens['texture.wear.strength'] },
-    ),
+    crate: look.cratePaint
+      ? createSolidMaterial({ color: look.cratePaint, normalMap: surfaces.oak.normal, roughness: tokens['material.paint.roughness'] })
+      : createSolidMaterial(
+          { map: surfaces.oak.color, color: new Color(tokens['color.crate']).multiplyScalar(1.5), normalMap: surfaces.oak.normal, roughness: tokens['material.crate.roughness'] },
+          { hasRoots: true, wear: tokens['texture.wear.strength'] },
+        ),
+    paints: Object.fromEntries(Object.entries(look.paints).map(([name, each]) => [name, paint(each)])),
     shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
     wall: createSolidMaterial(
       { color: look.wall.color, roughness: tokens['material.wallpaper.roughness'], normalMap: upper.normal },
@@ -130,13 +150,14 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     all.wainscot.color.set(lowerWall)
   }
   return {
-    materials: { ...all, shelves, counterOf, paintWalls, featherBend: feathers.bend },
+    materials: { ...all, blankTape, shelves, counterOf, paintWalls, featherBend: feathers.bend },
     finish: () => {
       baker.finish()
     },
     dispose: () => {
       baker.dispose()
       disposeMaterials(all)
+      blankTape?.dispose()
     },
   }
 }

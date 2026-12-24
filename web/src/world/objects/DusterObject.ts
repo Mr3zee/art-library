@@ -10,6 +10,7 @@ import {
   TorusGeometry,
   Vector3,
   type BufferGeometry,
+  type Material,
 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -125,7 +126,8 @@ export class DusterObject implements Body {
   /** The depth of the duster in front of a shelf. */
   private depth = LAY_Z
 
-  constructor({ materials, room, motor }: BodyParts) {
+  /** @param colors the materials of the handle and of its metal parts */
+  constructor({ materials, room, motor }: BodyParts, colors: { handle: Material; metal: Material } = { handle: materials.wood, metal: materials.brass }) {
     this.motor = motor
     this.materials = materials
     this.hook = behind(room, room.duster.x, room.duster.y, WALL_Z + 36)
@@ -136,9 +138,9 @@ export class DusterObject implements Body {
     this.feathers = new Mesh(buildFeathers(materials.isSlow), materials.feather)
     this.feathers.customDepthMaterial = materials.featherShadow
     this.feathers.position.y = -handle
-    this.body.add(new Mesh(wood, materials.wood), new Mesh(brass, materials.brass), this.feathers)
+    this.body.add(new Mesh(wood, colors.handle), new Mesh(brass, colors.metal), this.feathers)
     this.body.position.copy(this.hook)
-    const peg = new Mesh(buildHook(), materials.brass)
+    const peg = new Mesh(buildHook(), colors.metal)
     peg.position.set(this.hook.x, this.hook.y + 7, this.hook.z)
     const { windings, loops } = buildCords(handle)
     this.rails = [buildRail(SORTS.length), buildRail(MOST_TAGS)]

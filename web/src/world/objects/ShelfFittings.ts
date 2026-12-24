@@ -3,10 +3,11 @@ import { Group, InstancedBufferAttribute, Matrix4, PlaneGeometry, SphereGeometry
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
+import type { LabelLook } from '../rooms/RoomDescription.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addKnob, at } from './parts.ts'
-import { buildHolder, HOLDER_SIDE, labelSize } from './labelForm.ts'
+import { HOLDER_SIDE, labelSize } from './labelForm.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
 import { ShelfInstances } from './ShelfInstances.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -69,6 +70,7 @@ export class ShelfLabels implements Body {
   private sections: readonly Section[] = []
   private readonly materials: Materials
   private readonly room: Room
+  private readonly look: LabelLook
   private readonly motor: Motor
   onMove: () => void = () => undefined
   /** No door turns, and none is at the new places. */
@@ -76,12 +78,13 @@ export class ShelfLabels implements Body {
   /** A label comes from the ring, and the ring shows it. The place is `null` when the label shows itself. */
   onLeave: (shelfId: string, place: Vector3 | null) => void = () => undefined
 
-  constructor({ materials, room, motor }: BodyParts) {
+  constructor({ materials, room, look, motor }: BodyParts) {
     this.materials = materials
+    this.look = look.label
     this.room = room
     this.motor = motor
     const { width, height } = labelSize()
-    this.brass = new ShelfInstances(buildHolder(), materials.shelfBrass, MAX_LABELS, materials.shelves.bookcase, materials.shelfShadow.bookcase)
+    this.brass = new ShelfInstances(look.label.holder(), materials.shelfHolder, MAX_LABELS, materials.shelves.bookcase, materials.shelfShadow.bookcase)
     const paper = new PlaneGeometry(width - HOLDER_SIDE * 2 + 1, height - 2).translate(0, 0, 0.8)
     paper.setAttribute('tint', new InstancedBufferAttribute(new Float32Array(MAX_LABELS).fill(1), 1))
     this.paper = new ShelfInstances(paper, materials.label, MAX_LABELS, materials.shelves.bookcase, null, true)
@@ -104,7 +107,7 @@ export class ShelfLabels implements Body {
       this.sheet?.texture.dispose()
       const { width, height } = labelSize()
       this.sheet = new TextSheet(
-        names.map((text): PaperText => ({ text, width: width - HOLDER_SIDE * 2 + 1, height: height - 2, size: tokens['size.label-text'] * 1.12, font: 'font.label', lines: 1 })),
+        names.map((text): PaperText => ({ text, width: width - HOLDER_SIDE * 2 + 1, height: height - 2, size: tokens['size.label-text'] * 1.12, font: 'font.label', tape: this.look.tape, lines: 1 })),
         density,
       )
       // Only the first picture changes the program of the material.

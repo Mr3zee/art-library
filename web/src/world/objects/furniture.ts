@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
-import { CASTER_HEIGHT, DRAWER_FREE_MM, DRAWER_GAP, drawersOf, type CartPlan, type DrawerPlace } from './plans.ts'
+import { CASTER_HEIGHT, DRAWER_FREE_MM, DRAWER_GAP, type CartPlan, type DrawerPlace } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -43,7 +43,7 @@ export function buildCase(room: Room, tokens: Tokens) {
   wood.block({ x: left - 3, y: bookcase.bottom, z: -depth, width: width + 6, height: 9, depth: depth + 7, bevel: 1.4, grain: 'x', seed: 12 })
   wood.molding([[7, 9], [5, 10.4], [3.4, 12], [2.6, 14], [-20, 14]].map(([z = 0, y = 0]) => [z, bookcase.bottom + y] as const), left - 3, bookcase.right + 3, 15)
   wood.molding([[-20, -9], [2, -9], [2.4, -8], [4.6, -7], [5, -5.6], [6.6, -5], [6.8, -1], [5.6, 0], [-40, 0]].map(([z = 0, y = 0]) => [z, opening.bottom + y] as const), left - 4, bookcase.right + 4, 13)
-  const drawers = drawersOf(room, tokens)
+  const { drawers } = room
   const first = drawers[0]
   // The dark inside of the base has a hole for each drawer with its cards.
   const dark = (x: number, y: number, z: number, right: number, top: number) => {
