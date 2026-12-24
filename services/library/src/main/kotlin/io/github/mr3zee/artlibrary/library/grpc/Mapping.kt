@@ -24,7 +24,10 @@ import io.github.mr3zee.artlibrary.library.collection.TargetPlace
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.v1.AccountState
 import io.github.mr3zee.artlibrary.library.v1.Cart
+import io.github.mr3zee.artlibrary.library.v1.Crate
+import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.InCrate
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
@@ -72,6 +75,7 @@ internal fun ProtoTarget.toCore() = Target(
     place = when (val kind = place.kind) {
         is ProtoPlace.Kind.Cart -> TargetPlace.Cart
         is ProtoPlace.Kind.ShelfId -> TargetPlace.OnShelf(kind.value)
+        is ProtoPlace.Kind.Crate -> invalid("The crate isn't a target. PutInCrate puts an item into it.")
         null -> invalid("The target has no place.")
     },
     index = index,
@@ -143,6 +147,7 @@ internal fun LibraryChange.toProto() = ProtoLibraryChange {
     change.cart?.let { cart = it.toCart() }
     change.customStatuses?.let { customStatuses = it.toProto() }
     revision = change.revision
+    change.crate?.let { crate = it.toCrate() }
 }
 
 internal fun Item.toProto() = ProtoItem {
@@ -169,6 +174,7 @@ private fun Place.toProto() = ProtoPlace {
     kind = when (val place = this@toProto) {
         Place.Cart -> ProtoPlace.Kind.Cart(OnCart {})
         is Place.OnShelf -> ProtoPlace.Kind.ShelfId(place.shelfId.toString())
+        Place.Crate -> ProtoPlace.Kind.Crate(InCrate {})
     }
 }
 
@@ -207,6 +213,20 @@ internal fun Shelf.toProto() = ProtoShelf {
     id = this@toProto.id.toString()
     name = this@toProto.name
     itemIds = this@toProto.itemIds.toTexts()
+}
+
+internal fun List<Item>.toCrate() = Crate {
+    items = this@toCrate.map { cratedItem ->
+        CratedItem {
+            item = cratedItem.toProto()
+            cratedItem.cratedFrom?.let { old ->
+                from = ProtoTarget {
+                    place = old.place.toProto()
+                    index = old.index
+                }
+            }
+        }
+    }
 }
 
 internal fun List<Uuid>.toCart() = Cart { itemIds = this@toCart.toTexts() }

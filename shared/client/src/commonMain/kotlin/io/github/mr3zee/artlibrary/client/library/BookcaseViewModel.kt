@@ -56,6 +56,8 @@ class BookcaseViewModel(
      */
     fun carryOver(place: ItemPlace, board: Int, offsetMm: Double) {
         val held = state.value.held ?: return
+        // The boards are only on the shelves and on the cart. [CrateViewModel] has the crate.
+        if (place == ItemPlace.Crate) return
         // Without the held book. Otherwise the gap for the book moves the books that decide its place.
         val slots = library?.itemIds(place)?.minus(held.face.itemId)?.let { rows.arrange(place, it) } ?: return
         aim(ItemTarget(place, rows.indexAt(slots, board, offsetMm)))

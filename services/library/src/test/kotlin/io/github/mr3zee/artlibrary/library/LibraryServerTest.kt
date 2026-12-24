@@ -36,5 +36,8 @@ class LibraryServerTest {
         assertEquals("Home", custom.instanceName)
         assertEquals(RegistrationMode.CLOSED, custom.registrationMode)
         assertFailsWith<StartupException> { config("REGISTRATION_MODE" to "friends") }
+        assertEquals(64, config("CRATE_MAX_BOOKS" to "").maxCrateItems)
+        assertEquals(24, config("CRATE_MAX_BOOKS" to "24").maxCrateItems)
+        for (wrong in listOf("23", "1001", "many")) assertFailsWith<StartupException> { config("CRATE_MAX_BOOKS" to wrong) }
     }
 }

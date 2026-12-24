@@ -42,17 +42,21 @@ enum class ApiErrorCode {
     /** The own instance doesn't use the source of the book. A retry doesn't help. */
     SOURCE_NOT_CONFIGURED,
 
-    /** The account has an item with this edition, in the library or on the cart. */
+    /** The account has an item with this edition, in the library, on the cart, or in the crate. */
     ALREADY_IN_LIBRARY,
     /** An item with reads or an opinion can't move to the cart. */
     ITEM_HAS_READS,
-    /** An item on the cart can't have a status, a read, or an opinion. */
+    /** An item on the cart can't have a status, a read, or an opinion. An item in the crate can't change at all. */
     ITEM_NOT_IN_LIBRARY,
     /** The new order doesn't have the current items of the shelf. Load the library again. */
     SHELF_CHANGED,
     /** The shelf is the only shelf, or it has items and the request has no other shelf for them. */
     SHELF_NOT_DELETABLE,
     CUSTOM_STATUS_LIMIT,
+    /** The crate doesn't have the items that the client knows. Nothing changed. Load the library again, and let the user look at the crate. */
+    CRATE_CHANGED,
+    /** The crate has the maximum number of items of the server. The room refuses a book much earlier. */
+    CRATE_FULL,
 
     /** The address of a friend isn't valid, or it is the own address. The code never tells if a user exists. */
     INVALID_ADDRESS,

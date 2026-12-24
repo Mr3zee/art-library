@@ -9,7 +9,7 @@ An instance has three parts. A backup needs all of them, from the same moment:
 
 | Part | Place | Without it |
 |---|---|---|
-| The databases `catalog`, `library`, and `federation` | The volume `postgres-data` | The accounts, the books with their reviews and private notes, and the friendships are lost. |
+| The databases `catalog`, `library`, and `federation` | The volume `postgres-data` | The accounts, the books with their reviews and private notes, the books in the crate, and the friendships are lost. |
 | The cover files | The volume `catalog-covers` | The books have no covers. |
 | The instance key: `instance.key`, and also `instance.key.next` while a rotation waits | The volume `federation-key` | Each friend on another instance must confirm a new key. |
 

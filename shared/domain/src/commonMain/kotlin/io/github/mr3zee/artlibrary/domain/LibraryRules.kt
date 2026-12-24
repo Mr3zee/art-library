@@ -6,6 +6,9 @@ object LibraryLimits {
     const val MAX_CUSTOM_STATUSES = 20
     const val REVIEW_MAX_LENGTH = 10_000
     const val PRIVATE_NOTES_MAX_LENGTH = 10_000
+
+    /** The default of the server. An instance can have another value. The size of the crate in the room is much smaller. */
+    const val MAX_CRATE_ITEMS = 64
 }
 
 /** The name of the shelf that each new account has. */

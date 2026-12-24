@@ -110,12 +110,14 @@ internal fun Library.withHidden(itemId: String, isHidden: Boolean): Library = wi
 internal fun Library.withCustomStatus(status: CustomStatus): Library =
     copy(customStatuses = customStatuses.map { if (it.id == status.id) status else it })
 
-internal fun Library.withoutCustomStatus(statusId: String, replacement: BuiltInStatus): Library = copy(
-    items = items.map {
-        if (it.status == StatusRef.Custom(statusId)) it.copy(status = StatusRef.BuiltIn(replacement)) else it
-    },
-    customStatuses = customStatuses.filter { it.id != statusId },
-)
+internal fun Library.withoutCustomStatus(statusId: String, replacement: BuiltInStatus): Library {
+    fun LibraryItem.replaced() = if (status == StatusRef.Custom(statusId)) copy(status = StatusRef.BuiltIn(replacement)) else this
+    return copy(
+        items = items.map { it.replaced() },
+        customStatuses = customStatuses.filter { it.id != statusId },
+        crate = crate.map { it.copy(item = it.item.replaced()) },
+    )
+}
 
 internal fun Library.withShelfName(shelfId: String, name: String): Library =
     copy(shelves = shelves.map { if (it.id == shelfId) it.copy(name = name) else it })
@@ -132,11 +134,13 @@ internal fun Library.withoutShelf(shelfId: String, moveItemsToShelfId: String?):
     val shelf = shelves.find { it.id == shelfId } ?: return this
     val target = shelves.find { it.id == moveItemsToShelfId && it.id != shelfId }
     val rest = shelves - shelf
-    if (shelf.itemIds.isEmpty()) return copy(shelves = rest)
-    if (target == null) return this
+    if (shelf.itemIds.isNotEmpty() && target == null) return this
+    val crate = crate.map { it.afterDeleteOf(shelfId, target?.id) }
+    if (target == null) return copy(shelves = rest, crate = crate)
     val moved = shelf.itemIds.toSet()
     return copy(
         shelves = rest.map { if (it.id == target.id) it.copy(itemIds = it.itemIds + shelf.itemIds) else it },
         items = items.map { if (it.id in moved) it.copy(place = ItemPlace.OnShelf(target.id)) else it },
+        crate = crate,
     )
 }

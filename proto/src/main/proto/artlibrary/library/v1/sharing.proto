@@ -13,18 +13,19 @@ import "artlibrary/library/v1/library.proto";
 // `federation` service calls the other ones, after it checked the friendship. These calls trust it and check no friendship.
 //
 // "The visible library" is the library after the filter. "Hidden data" in docs/federation.md has the rules:
-// 1. The hidden items are removed from the shelves, from the cart, and from the items.
+// 1. The hidden items are removed from the shelves, from the cart, and from the items. The items in the crate are removed too.
 // 2. The ratings, the dates, the reviews, and the cart are removed when their switch is off.
 // 3. Only the custom statuses that a visible item has stay.
 //
-// The answer for a library with hidden items is equal, byte for byte, to the answer after these items are deleted.
+// The answer for a library with hidden items or with items in the crate is equal, byte for byte, to the answer after these items are deleted.
 //
 // The calls that a friend causes (GetShared... and GetSharingCounter) answer FAILED_PRECONDITION while the account is off. The caller
 // treats it as a pause.
 //
 // The sharing counter of an account increases by 1 with each of these changes, in the same transaction:
-// - Each successful call that returns a LibraryChange, also for a hidden item. The exception is `LibraryService.SetPrivateNotes`: no friend can
-//   ever see the notes, and a new value of the counter costs a comparison that a friend can notice.
+// - Each successful call that returns a LibraryChange, also for a hidden item. The exceptions are `LibraryService.SetPrivateNotes` and
+//   `LibraryService.EmptyCrate`: no friend can see the notes or an item in the crate, and a new value of the counter costs a comparison that a
+//   friend can notice.
 // - UpdateSharingSettings and `AccountService.UpdateProfile`.
 //
 // It increases also when the new value equals the old value. So a new value of the counter doesn't mean that the visible
@@ -54,6 +55,7 @@ service SharingService {
   //
   // Errors:
   // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item is in the crate.
   rpc SetItemHidden(SetItemHiddenRequest) returns (SetItemHiddenResponse);
 
   // Returns the bookcase of the visible library, and a short entry for each item, from one transaction. The caller makes the
@@ -77,8 +79,8 @@ service SharingService {
   // Returns the edition of a visible item, for its cover.
   //
   // Errors:
-  // - NOT_FOUND: the account shows no item with this ID. The description is the same for an unknown item, a hidden one, one
-  //   on a cart that is off, and an unknown account.
+  // - NOT_FOUND: the account shows no item with this ID. The description is the same for an unknown item, a hidden one, one in the
+  //   crate, one on a cart that is off, and an unknown account.
   rpc GetSharedItem(GetSharedItemRequest) returns (GetSharedItemResponse);
 
   // Returns the sharing counter. The caller reads it before the end of an answer. When it changed, the caller calls
@@ -102,7 +104,7 @@ message SharingSettings {
   // The owner saved the switches at least one time. False: the app shows them before the first friend request, the first
   // acceptance, and the first invite link. No service enforces it.
   bool reviewed_by_owner = 2;
-  // The number of reviews of the items that aren't hidden, in reads and in opinions. The switches don't change it.
+  // The number of reviews of the items that aren't hidden and not in the crate, in reads and in opinions. The switches don't change it.
   int32 review_count = 3;
   // The account is older than the friends of this app, and the owner didn't put the letter about them away.
   bool friends_letter = 4;

@@ -1,15 +1,19 @@
 package io.github.mr3zee.artlibrary.client.memory
 
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.suite.LibraryApiSuite
-import kotlinx.coroutines.test.runTest
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class MemoryLibraryApiTest : LibraryApiSuite() {
     override fun newGateway(mode: RegistrationMode) =
@@ -26,6 +30,22 @@ class MemoryLibraryApiTest : LibraryApiSuite() {
         assertEquals(before, gateway.library.getLibrary())
         gateway.library.createShelf("Poetry", 0)
         assertEquals(4, gateway.library.getLibrary().shelves.size)
+    }
+
+    /** The server has the same limit. The room refuses a book much earlier. */
+    @Test
+    fun theCrateHasALimit() = runTest {
+        val gateway = InMemoryGateway()
+        val shelf = ItemPlace.OnShelf(gateway.library.getLibrary().shelves.first().id)
+        suspend fun crateIds() = gateway.library.getLibrary().crate.map { it.item.id }
+        while (crateIds().size < LibraryLimits.MAX_CRATE_ITEMS) {
+            val edition = gateway.books.createManual(ManualBookRequest("T"))
+            gateway.library.putInCrate(gateway.library.addItem(edition.id, ItemTarget(shelf, 0)).itemId, crateIds())
+        }
+        val before = gateway.library.getLibrary()
+        val failure = assertFailsWith<GatewayException> { gateway.library.putInCrate(before.items.first().id, crateIds()) }
+        assertEquals(429 to ApiErrorCode.CRATE_FULL, failure.status to failure.error?.code)
+        assertEquals(before, gateway.library.getLibrary())
     }
 
     @Test

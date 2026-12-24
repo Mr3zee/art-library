@@ -66,7 +66,7 @@ E2E_DIRECTORY=$(mktemp -d)
 # The stories write their passwords, invites, and sessions into this file, and no log may have one of them.
 export E2E_SECRETS=$E2E_DIRECTORY/secrets
 export GATEWAY_PORT E2E_HTTPS_PORT E2E_DIRECTORY POSTGRES_PORT=0
-export REGISTRATION_MODE='' INSTANCE_NAME='' GATEWAY_PUBLIC_URL='' FEDERATION_DOMAIN='' FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT=''
+export REGISTRATION_MODE='' CRATE_MAX_BOOKS='' INSTANCE_NAME='' GATEWAY_PUBLIC_URL='' FEDERATION_DOMAIN='' FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT=''
 export CATALOG_GOOGLE_BOOKS_API_KEY='' OTEL_EXPORTER_OTLP_ENDPOINT='' LOG_FORMAT='' LOG_LEVEL='' WEB_APP_PUBLIC=''
 export POSTGRES_PASSWORD=test CATALOG_DB_PASSWORD=test LIBRARY_DB_PASSWORD=test FEDERATION_DB_PASSWORD=test
 # Each test is a reader at another address, so the limits for one address don't add up. Only this computer reaches the port.
