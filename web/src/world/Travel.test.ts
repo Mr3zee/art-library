@@ -139,3 +139,19 @@ void test('each travel tells one time that it stopped, also at the last shelf', 
   // The lever at the end of the way rests before the hand lets it go.
   assert.equal(stops, 3)
 })
+
+void test('held shelves wait for their new goal, and they rest when the goal is their own place again', () => {
+  const { travel, motor, run } = start(4)
+  let isHeld = true
+  travel.isHeld = () => isHeld
+  travel.goTo(2)
+  run(5)
+  assert.deepEqual([travel.position, travel.isWaiting, motor.isMoving], [0, true, true])
+  travel.goTo(0)
+  run(5)
+  assert.deepEqual([travel.isMoving, motor.isMoving], [false, false])
+  travel.goTo(2)
+  isHeld = false
+  run(20)
+  assert.equal(travel.position, 2 * ROW)
+})

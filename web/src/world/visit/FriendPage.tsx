@@ -149,7 +149,7 @@ export function FriendPage({ engine, book, spread, pixelRatio, isReading, isClos
               {book.subtitle && <p dir="auto">{book.subtitle}</p>}
             </header>
             <footer>
-              {book.format && <p className="page-status">{formatName(book.format)}</p>}
+              {book.format && <p>{formatName(book.format)}</p>}
               {book.ribbon && <p className="page-status">{statusName(book.ribbon)}</p>}
               {book.publisher && <p dir="auto">{book.publisher}</p>}
               <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>

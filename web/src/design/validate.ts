@@ -1,4 +1,4 @@
-import { contrast, contrastOf, luminance, READABLE_CONTRAST } from './contrast.ts'
+import { contrastOf, luminance, READABLE_CONTRAST } from './contrast.ts'
 import { isFontFamily } from './fonts.ts'
 import { tokenSchema, type Design, type TokenName, type TokenSpec } from './schema.ts'
 
@@ -22,10 +22,11 @@ export function findDesignProblems(design: unknown): string[] {
   for (const name of Object.keys(tokens)) {
     if (!Object.hasOwn(tokenSchema, name)) problems.push(`${name} is not a token.`)
   }
+  const day = tokens['light.day-page']
   for (const [ink, paper] of READABLE_PAIRS) {
     const [first, second] = [tokens[ink], tokens[paper]]
-    if (isColor(first) && isColor(second) && contrast(first, second) < READABLE_CONTRAST) {
-      problems.push(`${ink} must have a contrast of at least ${String(READABLE_CONTRAST)} on ${paper}.`)
+    if (isColor(first) && isColor(second) && typeof day === 'number' && contrastOf(luminance(first), luminance(second) * day - LOST_LIGHT) < READABLE_CONTRAST) {
+      problems.push(`${ink} must have a contrast of at least ${String(READABLE_CONTRAST)} on ${paper} in the light of the lamp.`)
     }
   }
   const share = tokens['light.night-page']
@@ -37,6 +38,9 @@ export function findDesignProblems(design: unknown): string[] {
   }
   return problems
 }
+
+/** The tone mapping of the canvas takes this away from the light of a pale color. */
+const LOST_LIGHT = 0.04
 
 /** The texts that a reader needs, on their papers. */
 const READABLE_PAIRS: readonly (readonly [TokenName, TokenName])[] = [

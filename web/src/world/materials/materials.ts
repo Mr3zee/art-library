@@ -8,14 +8,16 @@ import { createDoorLight, inDoorLight } from './doorMaterials.ts'
 import { createEnvironment } from './environment.ts'
 import { createEye, OWN_LIGHT } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
+import { skipDarkLights } from './lights.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
+import { smoothShadows } from './shadows.ts'
 import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeSurfaces } from './surfaces.ts'
 
 const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
 
-/** The color of the slip is so much brighter, because the lamp is weak at its place. The light of the night isn't. */
-const NEAR_SLIP = 3
+/** The colors of the papers near the reader are so much brighter, because the lamp is weak at their place. The light of the night isn't. */
+const NEAR_LIGHT = 3
 
 export type Materials = ReturnType<typeof createMaterials>
 
@@ -31,9 +33,11 @@ function nightPage(tokens: Tokens): Color {
  * @param isSlow the computer has no graphics card
  */
 export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow: boolean) {
+  smoothShadows()
   const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
   const environment = createEnvironment(renderer, tokens)
+  skipDarkLights()
   const eye = createEye(renderer, tokens)
   const shelves: Record<'bookcase' | 'cart', ShelfUniforms> = {
     bookcase: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
@@ -50,7 +54,27 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
   const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkTone: { value: 1 }, uInkSize: { value: [1, 1] } }
   /** The private note has its own picture: while it is folded, it covers another part of the pages than its text. */
   const noteInk: InkUniforms = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() } }
-  const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) } }
+  const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
+  const nightOfSlip: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_LIGHT) }, uDayPage: { value: 0 } }
+  /** The light of the cards whose color `setNear` changes. */
+  const lowNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
+  let nearness = 1
+  /** The shader multiplies the page by the color, so a brighter color needs a darker page. */
+  const lightLowPages = () => {
+    lowNight.uNightPage.value.copy(nightPage(tokens)).multiplyScalar(1 / nearness)
+    lowNight.uDayPage.value = night.uDayPage.value / nearness
+  }
+  /** @param light the light of the lamp, from 0 to 1 */
+  const lightPages = (light: number) => {
+    night.uDayPage.value = tokens['light.day-page'] * light
+    nightOfSlip.uDayPage.value = night.uDayPage.value / NEAR_LIGHT
+    lightLowPages()
+  }
+  /** @param light how much brighter the color of these cards is */
+  const setNearness = (light: number) => {
+    nearness = light
+    lightLowPages()
+  }
   const feathers = createFeatherMaterials(baker, tokens)
   const doorLight = createDoorLight(tokens)
   /** The covers of the books on the boards. */
@@ -79,6 +103,13 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     createSolidMaterial(
       { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, isOnDesk, ...(shelf ? { shelf } : {}) },
+    )
+
+  /** A paper that tells the reader something. It keeps enough light to read in each light of the room. */
+  const message = () =>
+    createSolidMaterial(
+      { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, night },
     )
 
   const all = {
@@ -111,7 +142,9 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     counter: paper(),
     cartCounter: paper(),
     sign: paper(),
-    note: paper(),
+    /** The back of the sign. It has the picture of `sign`. */
+    refusal: message(),
+    note: message(),
     indexCard: createSolidMaterial(
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
@@ -140,10 +173,19 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
+    /** The index cards that come in front of the books. `setNear` makes them lighter on their way. */
+    lowCard: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: lowNight },
+    ),
+    lowSlip: createSolidMaterial(
+      { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: lowNight },
+    ),
     /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
     nearSlip: createSolidMaterial(
-      { color: new Color(tokens['color.paper.slip']).multiplyScalar(NEAR_SLIP), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_SLIP) } } },
+      { color: new Color(tokens['color.paper.slip']).multiplyScalar(NEAR_LIGHT), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: nightOfSlip },
     ),
     crateTag: paper(),
     spareLabel: paper(),
@@ -274,6 +316,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     ink,
     noteInk,
     night,
+    lightPages,
+    setNearness,
     book,
     featherBend: feathers.bend,
     shelves,
@@ -286,4 +330,12 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       }
     },
   }
+}
+
+/** @param near from 0 for the index cards at the doors to 1 for the cards in front of the books */
+export function setNear({ lowCard, lowSlip, setNearness }: Materials, tokens: Tokens, near: number) {
+  const light = 1 + (NEAR_LIGHT - 1) * near
+  lowCard.color.set(tokens['color.paper.light']).multiplyScalar(light)
+  lowSlip.color.set(tokens['color.paper.slip']).multiplyScalar(light)
+  setNearness(light)
 }

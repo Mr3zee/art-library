@@ -1,28 +1,10 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { within } from '../scripts/limits.ts'
 import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, slowFrames, someBook, test, wheel } from './room.ts'
+import { expectSolid } from './watch.ts'
 
 /** A small library, and one with 2,000 books. */
 const LIBRARIES = [0, 2000] as const
-
-/** Runs an action, looks at each frame of it, and fails when a thing passes through another one. */
-async function expectSolid(page: Page, name: string, action: () => Promise<void>) {
-  await page.evaluate(() => { window.room.watchCollisions() })
-  await action()
-  await rest(page)
-  const report = await page.evaluate(() => window.room.stopCollisions())
-  if (!report) throw new Error('The check did not run.')
-  const { project, title } = test.info()
-  const lines = report.collisions.map(({ first, second, depth, at, samples, kind, phases, place }) => `${name}: ${first} | ${second}: ${depth.toFixed(1)} mm at ${at.toFixed(2)} s, ${String(samples)} samples${kind === 'neighbor' ? ', neighbor' : ''} (${phases}) near ${place.join()}`)
-  const folder = process.env['COLLISION_PICTURES'] ?? test.info().outputPath('collisions')
-  if (report.picture) {
-    mkdirSync(folder, { recursive: true })
-    writeFileSync(`${folder}/${`${project.name} ${title} ${name}`.replace(/[^a-z0-9]+/gi, '-').slice(0, 120)}.jpg`, Buffer.from(report.picture.split(',')[1] ?? '', 'base64'))
-  }
-  if (process.env['COLLISION_LOG']) console.log(`${project.name} | ${title} | ${name} | ${String(report.collisions.length)} pairs, ${String(report.samples)} samples, ${report.meanMs.toFixed(2)} ms\n${lines.slice(0, 12).join('\n')}`)
-  expect.soft(lines.slice(0, 30), name).toEqual([])
-}
 
 interface Spot { title: string; x: number; y: number; board: number }
 
@@ -310,6 +292,55 @@ for (const books of LIBRARIES) {
       await expect(page.getByRole('dialog')).toHaveAttribute('data-ready', 'true')
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  })
+}
+
+/** Gives a book of the first bay to the crate, `delay` milliseconds after the hand lets the book before it go. The page does it, so each machine starts it at the same time. */
+const giveAfterDrop = (page: Page, delay: number) =>
+  page.evaluate((delay) => {
+    const send = (type: string, x: number, y: number) =>
+      document.querySelector('canvas')?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1 }))
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const frames = async (count: number) => { for (let index = 0; index < count; index++) await nextFrame() }
+    const give = async () => {
+      const start = performance.now()
+      while (performance.now() - start < delay) await nextFrame()
+      const { bays } = window.room.engine.room
+      const board = Math.round(window.room.scroll.bookcase / window.room.scroll.row)
+      const row = window.room.books.filter((each) => each.area === 'bookcase' && each.mode === 'shelf' && each.board === board && each.x < (bays[0]?.right ?? 0) && each.left > 4).sort((a, b) => a.x - b.x)
+      const book = row.slice(Math.floor(row.length / 3)).find((each) => each.thickness > 14)
+      const crate = window.room.object('crate')
+      if (!book || !crate) throw new Error('There is no book or no crate.')
+      const [x, y] = [(book.left + book.right) / 2, (book.top + book.bottom) / 2]
+      send('pointerdown', x, y)
+      for (let step = 1; step <= 8; step++) {
+        send('pointermove', x + ((crate.x - x) * step) / 8, y + ((crate.y - 60 - y) * step) / 8)
+        await nextFrame()
+      }
+      await frames(40)
+      const isHeld = window.room.books.some(({ mode }) => mode === 'hand')
+      send('pointerup', crate.x, crate.y - 60)
+      return isHeld
+    }
+    Object.assign(window, { given: new Promise((resolve) => { window.addEventListener('pointerup', () => { resolve(give()) }, { once: true }) }) })
+  }, delay)
+
+for (const seconds of [0.2, 0.4, 0.6]) {
+  test(`the crate takes a book ${String(seconds)} s after another one opened the doors of a new shelf`, async ({ page }) => {
+    await open(page, 0)
+    // The shelf on the right becomes full, so the next book needs one more board, and the doors there open.
+    for (let count = 0; count < 2; count++) {
+      await drag(page, await middleBook(page, 0), await middleBook(page, 1), 6)
+      await rest(page)
+    }
+    const ends = () => page.evaluate(() => window.room.engine.plan.ends.join())
+    const before = await ends()
+    await expectSolid(page, 'the crate takes a book while the doors open', async () => {
+      await giveAfterDrop(page, seconds * 1000)
+      await drag(page, await middleBook(page, 0), await middleBook(page, 1), 6)
+      await expect.poll(ends, 'No doors opened.').not.toBe(before)
+      expect(await page.evaluate(() => (window as unknown as { given: Promise<boolean> }).given)).toBe(true)
     })
   })
 }

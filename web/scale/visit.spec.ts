@@ -125,8 +125,11 @@ test('the door opens as far as the library is loaded, and an early entry never m
   expect(seen[1]).toBeGreaterThan(Number(seen[0]))
   await press(page, 'door-gap')
   await expect.poll(() => doorAt(page)).toBe(1)
-  // The reader can use the room now. The later pages don't move a book that is there.
-  const standing = () => page.evaluate(() => Object.fromEntries(window.room.engine.field.places.map(({ book, area, board, x }) => [book.itemId, `${area} ${String(board)} ${x.toFixed(1)}`])))
+  // The reader can use the room now. The later pages don't move a book that is there. A page waits until the doors in front of its boards can turn.
+  const standing = async () => {
+    await expect.poll(() => page.evaluate(() => window.room.engine.hasWaitingChange)).toBe(false)
+    return page.evaluate(() => Object.fromEntries(window.room.engine.field.places.map(({ book, area, board, x }) => [book.itemId, `${area} ${String(board)} ${x.toFixed(1)}`])))
+  }
   let before = await standing()
   await page.evaluate(() => { window.room.watchCollisions() })
   while (await page.locator('.mirror [role="status"]').innerText() !== '') {

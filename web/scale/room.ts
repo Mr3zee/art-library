@@ -12,6 +12,7 @@ declare global {
 }
 
 export { test } from './silent.ts'
+export { isbnOf } from './stress.ts'
 
 /** `pnpm test:scale:full` checks all sizes of the window and all stops of the shelves. */
 export const IS_FULL = Boolean(process.env['SCALE_FULL'])
@@ -236,11 +237,4 @@ export async function openBook(page: Page, title: string) {
   await expectReady(page, book)
   await rest(page)
   return book
-}
-
-/** An ISBN of a book that only the lookup of a large library finds. */
-export function isbnOf(number: number) {
-  const digits = `9798${String(number).padStart(8, '0')}`
-  const sum = Array.from(digits).reduce((all, digit, index) => all + Number(digit) * (index % 2 === 0 ? 1 : 3), 0)
-  return `${digits}${String((10 - (sum % 10)) % 10)}`
 }

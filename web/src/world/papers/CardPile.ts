@@ -38,7 +38,7 @@ export class CardPile {
       solid.add(line, new Matrix4().makeTranslation(0, 0, THICKNESS * 0.75), 0.42, 5)
       line.dispose()
     }
-    this.mesh = new InstancedMesh(solid.build(), materials.indexCard, CARD_LIMIT)
+    this.mesh = new InstancedMesh(solid.build(), materials.lowCard, CARD_LIMIT)
     // Older cards are a little darker, so each edge of the pile is visible.
     for (let index = 0; index < CARD_LIMIT; index++) this.mesh.setColorAt(index, new Color().setScalar(0.74 + hash(index, 6, 17) * 0.26))
     this.mesh.count = 0

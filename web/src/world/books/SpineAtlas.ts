@@ -22,6 +22,10 @@ interface Slot extends Cell {
 /** The space around a text, so the small versions of the texture don't mix two spines. */
 const GUTTER = 6
 const MAX_SIDE = 4096
+/** The space of a new texture, in parts of the space of the books. The gaps between the texts need some of it. */
+const SPARE = 1.35
+/** With less space than this, the texts need a new texture. */
+const LEAST_SPARE = 1.25
 /**
  * One text needs from 0.3 to 1.4 ms. The texts take this part of the time of a motion, so it stays smooth. In a slow frame
  * they have more time. Otherwise a slow computer would show the texts minutes later.
@@ -51,7 +55,11 @@ export class SpineAtlas {
   private readonly region = new Box2()
   private readonly place = new Vector2()
   private density = 0
+  /** The density that the screen asks for. A full texture has fewer pixels. */
+  private wantedDensity = 0
   private stripHeight = 0
+  /** The usual time for one text, in milliseconds. */
+  private textMs = 1
   private clock = 0
   /** The number of texts that this atlas drew. */
   painted = 0
@@ -77,15 +85,17 @@ export class SpineAtlas {
    */
   prepare(density: number, tallestMm: number, totalMm: number): boolean {
     const limit = Math.min(MAX_SIDE, this.renderer.capabilities.maxTextureSize)
-    const stripsFor = (value: number) => Math.ceil(((totalMm * 1.35 + 160) * value) / limit)
+    const stripsFor = (value: number, spare = SPARE) => Math.ceil(((totalMm * spare + 160) * value) / limit)
+    // A change of the library must not draw all texts again only because the fullest boards have a little more or less.
+    if (this.target && this.wantedDensity === density && this.stripHeight === Math.ceil(tallestMm * this.density) + GUTTER && stripsFor(this.density, LEAST_SPARE) <= this.strips.length) return false
     let fit = density
     while (stripsFor(fit) * (Math.ceil(tallestMm * fit) + GUTTER) > limit) fit *= 0.92
     const stripHeight = Math.ceil(tallestMm * fit) + GUTTER
     const needed = Math.min(limit, stripsFor(fit) * stripHeight)
     const height = needed <= limit / 4 ? limit / 4 : needed <= limit / 2 ? limit / 2 : limit
-    if (this.target && this.density === fit && this.stripHeight === stripHeight && this.target.height >= height) return false
     this.target?.dispose()
     this.density = fit
+    this.wantedDensity = density
     this.stripHeight = stripHeight
     this.target = new WebGLRenderTarget(limit, height, {
       depthBuffer: false,
@@ -261,10 +271,11 @@ export class SpineAtlas {
     }
     const group: { slot: Slot; x: number }[] = []
     let used = 0
+    const start = performance.now()
     clearSpine(context)
     // The books at the front of the queue come first.
     for (const slot of this.queue) {
-      if (used + slot.width > DESK_PX || (group.length > 0 && (performance.now() >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
+      if (used + slot.width > DESK_PX || (group.length > 0 && (performance.now() + this.textMs >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
       this.queue.delete(slot)
       context.save()
       context.beginPath()
@@ -280,6 +291,8 @@ export class SpineAtlas {
     const [next] = this.queue
     const isLast = !next || (!next.isUrgent && group[0]?.slot.isUrgent === true)
     this.copy(this.source, desk.texture, 0, used, 0, 0)
+    // The browser draws the letters only when the picture leaves the canvas.
+    if (group.length > 0) this.textMs += ((performance.now() - start) / group.length - this.textMs) * 0.3
     group.forEach(({ slot, x }, index) => {
       target.texture.generateMipmaps = isLast && index === group.length - 1
       this.copy(desk.texture, target.texture, x, slot.width, slot.x, slot.strip * this.stripHeight)

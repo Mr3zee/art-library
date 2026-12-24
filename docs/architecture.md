@@ -282,6 +282,19 @@ The gateway protects the user against requests from other sites (CSRF):
   415.
 - The gateway sends no CORS headers.
 
+### The room and the gateway
+
+- The gateway serves the built web app from `GATEWAY_WEB_DIR`, on the same port as the API. Both images have the app in `/web`. So the browser has
+  one origin, and the room needs no address of a server.
+- `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
+- The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
+  library again. So two tabs or two devices don't overwrite the changes of each other.
+- The server sends no news. When the page becomes visible again, the room asks for the session and for the library in the background. When the
+  library is still the same, the gateway answers without it, see [Caching and compression](#caching-and-compression). A room that stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
+- When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
+  back.
+- `tools/e2e.sh` runs the user stories of `web/e2e` on the image in real browsers, see [Web app](../web/README.md#user-stories).
+
 ### Content Security Policy
 
 The gateway sends the header `Content-Security-Policy` with each response:
@@ -297,6 +310,43 @@ The gateway sends the header `Content-Security-Policy` with each response:
 - The policy blocks workers and audio worklets from `blob:` URLs, and `fetch` of a `data:` URL. So a sound or a worklet
   must be a file of the build. Vite puts small files into the script as `data:` URLs, so set `build.assetsInlineLimit`
   to keep audio files out of it.
+
+### Caching and compression
+
+| Answer | `Cache-Control` | Tag | Compressed |
+|---|---|---|---|
+| `GET /library` | `no-store` | `W/"<hash of the JSON>"` | Yes |
+| `GET /friends/{friendId}/library` | `no-store` | No | Yes |
+| `GET /books/search`, `GET /books/batch/{batchId}` | `no-store` | No | Yes |
+| All other JSON, the errors, and the instance document | `no-store` | No | No |
+| An own cover | `private, max-age=31536000, immutable`, or `private, max-age=60` for a fallback | `"{key}-{size}"`, or no tag for a fallback | No |
+| The cover of a friend | `private, max-age=900`, or `private, max-age=60` for a fallback | No | No |
+| Web app: `/assets/*`, with a content hash in each name | `max-age=31536000, public, immutable` | No | Text, scripts, and SVG |
+| Web app: `index.html` and all other files | `no-cache`, so a new release is visible at once | No | The same |
+
+The tag of the library:
+
+- `LibraryStore` keeps the tag of the library that it has. For the next load, it sends the tag in `If-None-Match`. When the JSON is still the same,
+  the gateway answers 304 without a body.
+- The tag is a hash of the complete JSON, not the revision. A new cover and a change of a manual edition keep the revision, and after the restore of
+  a backup, a revision can come a second time with other content.
+- The services return items and editions in no specific order. The gateway sorts them by ID, so that the same library gives the same tag.
+- After an own change, the store forgets the tag. The next load is then complete.
+- No cache stores the library, because it has the private notes. The client keeps the library and the tag only in memory. So the header stays
+  `no-store`.
+- No answer about a friend has a tag or the revision of a library (T-104).
+- A 304 saves the transfer and the work of the browser. The gateway still reads the library from the services.
+
+The compression:
+
+- The gateway has gzip with the default level 6 of the JDK, for answers from 1 KiB. Ktor has no Brotli, and its Zstandard needs a native library.
+- Only a route that calls `allowCompression` is compressed. The size of a compressed answer tells whether a text of an attacker is equal to a secret in
+  the same answer (the attack BREACH). So an answer with an invite code, an invite link, or a password link is never compressed. The list of friends isn't
+  either: it has the last characters of the invite links and names that strangers choose.
+- A request with `Range` gets the complete answer without compression.
+- A client with HTTP/1.0 gets the answer without compression, because a compressed answer has no `Content-Length`.
+- The gateway never decodes the body of a request. A compressed body is an unreadable JSON, and the answer is 400. Otherwise, a small body could become
+  larger than the limit of its route.
 
 ### Common errors
 
@@ -474,7 +524,7 @@ All these routes need a session.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
-| `GET /library` | | `Library` | |
+| `GET /library` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | |
 | `POST /library/items` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND`, 404 `NOT_FOUND` (shelf), 409 `ALREADY_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/place` | `MoveItemRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
@@ -761,7 +811,7 @@ Each work package changes only its own paths:
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.
-- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the four real services
+- The end-to-end tests of the features belong to WP6: `web/e2e` has the user stories in a browser. The tests in `services/all-in-one` run the four real services
   with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
 ## Modules
@@ -963,7 +1013,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `letter` | The letters that aren't a friend request: a used invite |
 | `user_block` | Account, user name and domain. A block without a user name is for the complete domain. |
 | `friend_invite` | ID, account, the hash of the code with the address of its maker (absent after the use), last 4 characters of the code, times of the start, the use, and the expiry. A revoked link has no row. |
-| `inbox` | The requests and ends from other instances that the service answered and didn't handle yet |
+| `inbox` | The requests and ends from other instances that the service answered and didn't handle yet, with the registrable domain of the sender. At most 10,000 rows, and 1,000 for one registrable domain. |
 | `stranger_message` | The number of messages from domains without a friendship, for one registrable domain and one day. A row stays for 31 days. |
 | `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite and the key ID of its link, time of the first document without this key, sent one time or not, next try, failures, expiry, user name of a deleted sender |
 | `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
@@ -1024,9 +1074,15 @@ Validation:
 
 - A value out of its range, a missing token, and an unknown token make a design invalid.
 - The ranges of the lights have minimums that keep the spines readable, also with all of them at the minimum.
-- Each ink has a contrast of at least 4.5 on its papers. The inks of the night have it on a page with the brightness
+- Each ink has a contrast of at least 4.5 on its papers with the brightness `light.day-page`. The inks of the night have it on a page with the brightness
   `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
+- A cloth or leather spine has at most the chroma `color.cloth.max-chroma`, with the luminance of its cover color. A printed spine keeps its color.
+  With 0.4, no color changes.
+- The ink of a spine is matt (`material.spine-ink.roughness`), and the relief of the cloth or the leather doesn't go through it. So neither the grain
+  nor the light on the cover cuts a letter.
+- The soft edge of a shadow has the same five reads of the shadow picture in each pixel (`world/materials/shadows.ts`). The filter of three.js turns them
+  by a noise, and the tops of the books looked like loose dots. The reads are one texel apart. With a longer distance, the texels show as steps.
 - `web/firstPicture.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
 
 How the tokens become a room:
@@ -1044,7 +1100,7 @@ How the tokens become a room:
   - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
     dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
     with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
-  - At the levels 3 to 5 of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
+  - At the levels 1 to 5 of `quality.ts`, the picture of the light around the furniture changes only in some of the frames.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -1093,20 +1149,28 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
-- `quality.ts` has six levels of the quality. It goes one level down after several slow phases in a row, and tries the higher
-  one again later:
+- `quality.ts` has six levels of the quality:
 
   | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
   |---|---|---|---|---|---|
-  | 0 | 2 | 2048 | Each frame | Each frame | The start with a graphics card |
-  | 1 | 1.5 | 2048 | Each frame | Each frame | A slower graphics card |
-  | 2 | 1.25 | 1024 | Each frame | Each frame | A slower graphics card |
-  | 3 | 1 | 1024 | Each frame | Each third frame | The last level that a graphics card reaches step by step |
+  | 0 | 2 | 2048 | Each frame | Each frame | A fast graphics card |
+  | 1 | 1.5 | 2048 | Each frame | Each second frame | A slower graphics card |
+  | 2 | 1.25 | 2048 | Each frame | Each second frame | A slower graphics card |
+  | 3 | 1 | 2048 | Each frame | Each third frame | The last level for a graphics card |
   | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
   | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
 
   A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
   sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
+
+  On a screen with one pixel for one CSS pixel, the levels 1 to 3 have a density of 0.75.
+- The choice of the level:
+  - Before the shutter goes up, `Engine.measureFrame` draws some frames with all shadows and measures them. The room takes the
+    first level that needs 11 ms or less.
+  - When level 0 is too slow, the duster gets fewer and wider plumes before the first loss of pixels. It keeps them, so nobody
+    sees a change.
+  - Later, the level goes down after 4 groups of 24 frames with a mean time of more than 20 ms. When that doesn't help, the level
+    comes back. After a longer smooth time, the room tries the higher level again.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
   computer shows a motion in fewer frames, and it still shows all of it (P-103).
 - A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
@@ -1130,15 +1194,33 @@ First picture (P-102):
 
 Ways of the books (P-089):
 
-- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the motions.
+- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the known motions. The
+  stress tests check random actions: `scale/stress.spec.ts` in the browser, and `headless/stress.test.ts` in Node. A
+  failure names the library, the seed, and the round.
 - A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
 - `planShuffle` in `shuffle.ts` gives the lanes to books that change their places together. Two books share a lane only
   when their ways don't meet. For many lanes, the books go in rounds. A book to or from a hidden board goes straight up or
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
-  After three lanes, the next book waits in its row.
+  No lane is in front of `LAST_LANE`, because the papers of the reader are there. Without a free lane, the action waits.
+- No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
+  on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
+  waits only for motions that started before it.
+- The things in front of the shelves take turns: the books, the doors of the hidden boards, the labels, the duster, and the
+  index cards. An index card comes out of its drawer and goes back only when nothing else moves there. When books move, the
+  cards that are out come in front of all lanes, at the same place on the window (`Papers.makeWay`).
+- The duster goes to its hook or leaves it only while no book is in the hand. A book opens only while the duster is on its
+  hook.
+- The doors of the hidden boards open for a new shelf only after each new book has left its drawer.
+- When the user moves the shelves away from the place of a new book, the shelves show this place until the book is there,
+  and then they go back (`Engine.detours`).
+- An index card on its drawer stays at its place in the room while the camera goes down to the front desk.
+- When the reader signs out, each book goes to its place first. Then the shelves leave with their books. A reader who signs
+  in before the shelves are gone gets their library after that, and until then nobody can use the room
+  (`Engine.isSwitching`).
 - A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
-- A book that waits in front of its gap goes a lane further out when another book must come out behind it.
+- A single book comes out of its row at once, or its action doesn't start. So a book in front of a gap never waits for a book
+  behind it.
 - `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.
 - A flying book has gates (`Gate` in `Actor.ts`). It goes into its gap only when the books beside the gap made room.
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
@@ -1166,8 +1248,12 @@ Papers in front of the reader:
   `PulledBook.ts`).
 - The shader puts the picture on the page after the light, with the colors of the screen. On a book at rest, one pixel of
   the picture is one pixel of the canvas. So the picture looks the same as the elements.
+- The light of the lamp gets weaker with the distance, but the words must stay readable at each place of the window. So the
+  shader lifts a paper in front of the reader near to `light.day-page` (`solidMaterial.ts`). A part of the shadows stays.
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change when the lamp has a quarter of its light.
+- A paper that closes gives the focus back to its object in the same render (`giveBack` in `useFocus.ts`), so the next key
+  finds it. An open book does it when it is back on its board.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
 - `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
   the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
@@ -1256,6 +1342,55 @@ Test hook:
   parts outside of the window. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
   `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.
+
+### Performance budgets
+
+The room must be smooth on an average computer: a laptop that is 4 to 6 years old, with the graphics chip of its processor and
+a screen with 60 Hz.
+
+| What | Target with 2,000 books |
+|---|---|
+| Frames of a motion | 60 in a second, and none longer than 33 ms |
+| First changed frame after an input | 50 ms |
+| Shutter with the sign of progress | 1 s with a warm cache, 2.5 s with a cold one |
+| Room ready, the shutter goes up | 4 s |
+| Room at rest | No frames |
+| Memory | Less than 500 MB, and no growth when a book opens and closes 50 times |
+
+The stand-in for this computer runs in Chromium on a fast one:
+
+- Scripts: Chromium runs them 4 times slower (`--slow 4`).
+- Graphics: the room draws each frame 10 times (`--graphics 10`). In public benchmarks, an Apple M4 Max is 6 to 9 times as fast as
+  an Intel Iris Xe and about 12 times as fast as an AMD Vega 8. An Intel UHD 620 is 21 to 27 times slower, so the stand-in doesn't
+  cover it.
+- Use one of them at a time. Together, the script would also make all calls of the graphics card 10 times.
+
+To measure all motions, run this on a quiet computer:
+
+```sh
+tools/heavy-run.sh --measure -- node web/scale/frames.ts --slow 4
+tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
+```
+
+`web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
+
+| Budget | Bound | Counts |
+|---|---|---|
+| `drawCalls` | 195 | The most in one frame of a motion |
+| `triangles` | 760,000 | The most in one frame, with all shadows |
+| `shadows` | 2 | Pictures of the shadows in one frame |
+| `bufferBytes`, `textureBytes` | 750 KB, 3.3 MB | Bytes that go to the graphics card in one frame, with one pixel for one |
+| `programs` | 0 | Shaders that compile in a motion |
+| `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
+| Commits of React | 30 | One motion |
+
+The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured".
+
+To raise a budget on purpose:
+
+1. Measure the motions before and after the change with both commands.
+2. Change the bound in `budgets.spec.ts` and in the table above.
+3. Write both measurements into the commit.
 
 ## Federation (milestone 2)
 

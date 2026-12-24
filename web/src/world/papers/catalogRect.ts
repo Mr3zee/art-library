@@ -15,6 +15,8 @@ export interface CardPlace {
   rect: Rect
   /** The middle of the drawer on the window, when the camera is at the stop of the drawer. */
   drawerX: number
+  /** The upper edge of the drawer on the window, when the camera looks at the library. */
+  drawerY: number
   /** The angle of the card in radians. No two drawers beside each other have the same one. */
   tilt: number
 }
@@ -40,5 +42,5 @@ export function placeCard(framing: Framing, room: Room, drawer: number, target: 
   const x = beside.find((each) => each >= margin && each <= last) ?? centered
   // The lower corner doesn't touch the drawer.
   const dip = Math.abs(Math.sin(tilt)) * Math.min(width / 2, Math.abs(drawerX - x - width / 2) + front.width / 2)
-  return { rect: { left: x, top: Math.max(margin, front.top - height - dip - GAP), width, height }, drawerX, tilt }
+  return { rect: { left: x, top: Math.max(margin, front.top - height - dip - GAP), width, height }, drawerX, drawerY: front.top, tilt }
 }

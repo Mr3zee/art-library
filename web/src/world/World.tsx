@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { chooseReducedMotion } from '../design/reducedMotion.ts'
-import { playSound, setSoundOn, startAudio } from '../sound/player.ts'
+import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
+import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
 import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
@@ -103,12 +104,7 @@ export default function World() {
     onPush: () => {
       engine?.objects.desk.pushCard()
     },
-    onHome: (item) => {
-      // The mirror is active again after the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
-    },
+    onHome: focus.giveBack,
     toggleSound: () => {
       settingsModel.toggleSound()
       if (!settings.isSoundOn) void setSoundOn(true).then(() => {
@@ -148,6 +144,7 @@ export default function World() {
     })
   }, [])
   const [isShown, setIsShown] = useState(false)
+  const [isSwitching, setIsSwitching] = useState(false)
   const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
@@ -186,22 +183,12 @@ export default function World() {
     onRead: (isReading: boolean) => {
       ;(isFriendRoom ? visit.setIsReading : setIsReading)(isReading)
     },
-    onLabelClosed: (item: string) => {
-      if (isOut) return
-      // The item of a new shelf comes with the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
-    },
+    onLabelClosed: focus.giveBack,
     onReturned: (itemId: string) => {
       if (isFriendRoom) visit.forgetBook()
       else openBook.forget()
-      // The session ended, and the pen goes to the card.
-      if (isOut) return
       // The mirror is active again after the next render. The user can already be in a label or on the slip then.
-      requestAnimationFrame(() => {
-        focus.offerFocus(itemId, focusAtClose.current)
-      })
+      focus.giveBackToBook(itemId, focusAtClose.current)
     },
     onLanded: (itemId: string) => {
       focus.offerFocus(itemId)
@@ -214,6 +201,7 @@ export default function World() {
       onReturned,
       onLanded,
       onDrawerFree,
+      onSwitch: setIsSwitching,
       onShown: () => {
         setIsShown(true)
       },
@@ -225,6 +213,8 @@ export default function World() {
   useEffect(() => {
     void setSoundOn(settings.isSoundOn)
   }, [settings.isSoundOn])
+  useEffect(() => forgetOldCarets(), [])
+  useEffect(() => (isOpen ? prepareAudio() : undefined), [isOpen, settings.isSoundOn])
   useNotices(engine, ownView, model)
 
   // The objects of the room. The shelves move without React, and only a new stop renders their values.
@@ -267,6 +257,12 @@ export default function World() {
   useLayoutEffect(() => {
     engine?.setItems(items)
   })
+  // The papers close in this render, and the elements of the room are active again.
+  useLayoutEffect(() => {
+    // The session ended, and the pen goes to the card.
+    if (isOut) focus.forgetOwed()
+    else focus.settle()
+  })
   useEffect(() => {
     if (engine) updateBodies(engine.objects, state)
   })
@@ -281,6 +277,15 @@ export default function World() {
     else focus.focusItem('crate')
   }
   const { isDusterInHand } = ownView
+  const { onDuster } = useLatest({
+    // The duster goes over the front of the shelves, where the card stands.
+    onDuster: () => {
+      catalog.close()
+    },
+  })
+  useEffect(() => {
+    if (isDusterInHand) onDuster()
+  }, [isDusterInHand, onDuster])
   // The duster doesn't go with a reader who leaves.
   useEffect(() => {
     if ((isOut || isVisiting) && isDusterInHand) hangDuster({ model, focusItem: () => undefined })
@@ -432,7 +437,7 @@ export default function World() {
         isInert={isReadingBook}
         isVisible={!hasScene}
         isAtDesk={isAtDesk || isBlocked}
-        isClosed={isOut && !isFriendRoom}
+        isClosed={(isOut || isSwitching) && !isFriendRoom}
         awayId={(visit.book ?? shown)?.itemId ?? null}
         onOpen={(itemId) => {
           if (!isBusy) openOnly(itemId)

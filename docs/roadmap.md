@@ -30,7 +30,7 @@
 | WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects. Stage 1 (reads, ribbons, format, labels, crate, slip), stage 2 (card catalog), and stage 3 (reader's card, desk drawer) | WP5b-1, WP5d | Done |
 | WP6a | Integration of the services: end-to-end tests on the real services through the HTTP client, the web app in the image, the page security policy | WP2, WP3, WP4 | Done |
 | WP7 | Cover size classes for the scene, and the account ID in the library response | WP6a | Done |
-| WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |
+| WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser (`tools/e2e.sh`) | WP5b-2, WP6a | Done |
 
 Each work package ends with a review by a separate agent and a green CI run.
 
@@ -68,6 +68,12 @@ The design is [Friends and federation](federation.md).
 | I0 | The delivery crate at the door and the state "waiting for a place" of a book. A list of ISBNs from the card catalog delivers into the crate (P-095). The import uses the same crate. | L1, WP5b-2 | Planned |
 | I1 | Import: the design with the answers P-068 to P-077, then the Goodreads file, the delivery crate, and the delivery book | I0, L1, L2 | Planned |
 | I2 | Continuous sync with Hardcover, with an app of each instance owner (P-074), and the slip in the book (P-073) | I1 | Planned |
+| N1 | Preparation for other languages and regions: every text of the room, the services, and the letters comes from one catalog of messages with names and plural forms; dates, numbers, and sort order follow a locale setting; the layout takes longer texts and right-to-left scripts into account. The only language stays English (USA). | The rethink of undo (`docs/ways-back.md`), because it changes many texts | Planned |
+| WB | Ways back without an undo with a time limit (`docs/ways-back.md`): the crate as a trash bin with a trapdoor, crossed-out lines, old shelf labels, cut ribbons, "As it was", then the slip goes away | L2 | In work: step 1 |
+| PF3 | The full picture at 30 frames per second or more on an average laptop from 2015 and a phone from 2020 (P-123), and the note for a browser without a graphics card (P-122) | Performance round 2 | Planned |
+| AD | The administration as objects in the room (P-108): a design note first | F11, A1, F12 | Planned |
+| HB | The help book on the front desk (P-114) | WB | Planned |
+| MG0 | Movies and series, and video games: three explorations for the stakeholder: the look and the rooms (with sketches), the outside services for data, import, and sync, and the model and the services beside the book library. Then the decisions, then the build. Music waits (P-130). | – | In work |
 
 ## Work stream: the physical room
 

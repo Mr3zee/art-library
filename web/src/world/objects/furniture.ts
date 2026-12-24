@@ -8,7 +8,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
-import { behind, type Room } from '../room.ts'
+import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -59,12 +59,25 @@ export function buildCase(room: Room, tokens: Tokens) {
 
   // The base: a plinth, a frame around the drawers, and a ledge.
   const baseHeight = opening.bottom - bookcase.bottom
-  wood.block({ x: left, y: bookcase.bottom, z: -depth, width, height: baseHeight - 5, depth: depth - 22, bevel, grain: 'x', seed: 11, tint: 0.16 })
   wood.block({ x: left - 3, y: bookcase.bottom, z: -depth, width: width + 6, height: 9, depth: depth + 7, bevel: 1.4, grain: 'x', seed: 12 })
   wood.molding([[7, 9], [5, 10.4], [3.4, 12], [2.6, 14], [-20, 14]].map(([z = 0, y = 0]) => [z, bookcase.bottom + y] as const), left - 3, bookcase.right + 3, 15)
   wood.molding([[-20, -9], [2, -9], [2.4, -8], [4.6, -7], [5, -5.6], [6.6, -5], [6.8, -1], [5.6, 0], [-40, 0]].map(([z = 0, y = 0]) => [z, opening.bottom + y] as const), left - 4, bookcase.right + 4, 13)
   const drawers = drawersOf(room, tokens)
   const first = drawers[0]
+  // The dark inside of the base has a hole for each drawer with its cards.
+  const dark = (x: number, y: number, z: number, right: number, top: number) => {
+    wood.block({ x, y, z, width: right - x, height: top - y, depth: -22 - z, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
+  }
+  const [low, high] = [bookcase.bottom, opening.bottom - 5]
+  if (!first) dark(left, low, -depth, bookcase.right, high)
+  else {
+    const inside = -DRAWER_DEPTH - 2
+    dark(left, low, -depth, bookcase.right, first.y)
+    dark(left, first.y + first.height, -depth, bookcase.right, high)
+    wood.block({ x: left, y: first.y, z: -depth, width, height: first.height, depth: depth + inside, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
+    const edges = [left, ...drawers.flatMap(({ x, width: each }) => [x, x + each]), bookcase.right]
+    for (let index = 0; index < edges.length; index += 2) dark(edges[index] ?? left, first.y, inside, edges[index + 1] ?? left, first.y + first.height)
+  }
   for (const [index, x] of [opening.left, ...bays.map((bay) => bay.right)].entries()) {
     wood.block({ x, y: bookcase.bottom + 12, z: -26, width: stile, height: baseHeight - 20, depth: 25, bevel: 1, grain: 'y', seed: 31 + index })
   }
@@ -140,7 +153,7 @@ const DRAWER_DEPTH = 130
 export const DRAWER_FREE_MM = 42
 const NEW_CARDS_MM = 14
 /** How far the brass of a post is in the space of the books. */
-const RIM_BESIDE_MM = 0.3
+const RIM_BESIDE_MM = 0.15
 
 /** One drawer with its index cards. The origin is the lower left corner of its front. */
 export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
@@ -215,7 +228,7 @@ export function buildRoom(room: Room) {
   )
   // The picture rail below the ceiling.
   rail.molding(
-    [[0, -9], [4, -8], [5, -5], [9, -2.4], [11, 0], [11, 3], [8, 5], [7, 8], [3, 9], [0, 9]].map(([z = 0, y = 0]) => [WALL_Z + z, room.height - 18 + y] as const),
+    [[0, -9], [4, -8], [5, -5], [9, -2.4], [11, 0], [11, 3], [8, 5], [7, 8], [3, 9], [0, 9]].map(([z = 0, y = 0]) => [WALL_Z + z, room.height - PICTURE_RAIL_MM + y] as const),
     left,
     right,
     17,
@@ -283,6 +296,9 @@ const TIRE = [[0.5, -0.2], [0.62, -0.27], [0.76, -0.26], [0.79, -0.22], [0.83, -
 const HUB = [[0.54, 0], [0.54, 0.24], [0.5, 0.29], [0.45, 0.26], [0.4, 0.16], [0.26, 0.15], [0.2, 0.24], [0, 0.26]] as const
 
 /** The library cart: two posts at each side, rails of brass, and casters with rubber tires. */
+/** The posts of the cart end this far above the books. The rail between them is above the books too, so a high book comes out under it. */
+export const CART_POST_MM = 11
+
 export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const wood = new SolidBuilder()
   const brass = new SolidBuilder()
@@ -292,8 +308,7 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const depth = tokens['size.board-depth']
   const radius = tokens['size.caster'] / 2
   const low = floor + tokens['size.caster'] * CASTER_HEIGHT - 2
-  // The posts end above the last board. They hold the rail.
-  const top = plan.top + 11
+  const top = plan.top + CART_POST_MM
 
   for (const { x, z } of wheelsOf(room, tokens)) {
     // The tire touches the floor.

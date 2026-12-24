@@ -3,7 +3,7 @@ import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/CrateObject.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { SolidPart } from './objects/SolidBuilder.ts'
-import { box, depthBetween, type Bounds, type Solid } from './solids.ts'
+import { SOLID, box, depthBetween, type Bounds, type Solid } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
 export interface Collision {
@@ -160,10 +160,10 @@ export class CollisionCheck {
   }
 
   private compare(a: Volume, b: Volume): Collision | null {
-    // The floor ends where the desk begins.
-    if ([a.name, b.name].includes('desk') && [a.name, b.name].includes('floor')) return null
     if (a.owner === b.owner || (a.moved !== this.samples && b.moved !== this.samples)) return null
     for (const axis of [1, 0, 2] as const) if (a.min[axis] >= b.max[axis] - TOLERANCE_MM || b.min[axis] >= a.max[axis] - TOLERANCE_MM) return null
+    // The floor ends where the desk begins.
+    if ([a.name, b.name].includes('desk') && [a.name, b.name].includes('floor')) return null
     const low = Math.max(a.min[1], b.min[1])
     const high = Math.min(a.max[1], b.max[1])
     for (const { clip } of [a, b]) if (clip && Math.min(high, clip[1]) - Math.max(low, clip[0]) <= TOLERANCE_MM) return null
@@ -237,10 +237,10 @@ export class CollisionCheck {
     for (const mesh of this.solidMeshes(engine.stamp.group)) yield { mesh, kind: 'stamp', name: 'stamp', owner: 'stamp', clip: none }
   }
 
-  /** The visible meshes that throw a shadow. Feathers, strings, and ribbons bend, so they aren't solid. */
+  /** The visible meshes that throw a shadow, and the ones with the mark `SOLID`. Feathers, strings, and ribbons bend, so they aren't solid without the mark. */
   private *solidMeshes(object: Object3D): Generator<Mesh> {
     if (!object.visible || !(object.parent?.visible ?? true)) return
-    if (object instanceof Mesh && object.castShadow && !this.soft.has(object.material as Material)) yield object as Mesh
+    if (object instanceof Mesh && (object.userData[SOLID] === true || (object.castShadow && !this.soft.has(object.material as Material)))) yield object as Mesh
     for (const child of object.children) yield* this.solidMeshes(child)
   }
 

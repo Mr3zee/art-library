@@ -110,6 +110,9 @@ class ServiceLog : UnsynchronizedAppenderBase<ILoggingEvent>() {
 
         private val limit = RepetitionLimit<LogLine>()
 
+        /** The limit is one object for the process. A test forgets the entries of the tests before it. */
+        fun forgetRepetitions() = limit.clear()
+
         /** @param all also the summaries of entries whose minute isn't over, for the end of the process */
         fun writeSummaries(all: Boolean) {
             for ((line, count) in limit.takeSkipped(all)) {
@@ -281,6 +284,12 @@ internal class RepetitionLimit<E : Any>(private val time: TimeSource = TimeSourc
     fun takeSkipped(all: Boolean = false): List<Pair<E, Int>> {
         for ((key, window) in windows.entries.map { it.key to it.value }) endIfOver(key, window, all)
         return ended.map { it.entry to it.skipped }.also { ended.clear() }
+    }
+
+    @Synchronized
+    fun clear() {
+        windows.clear()
+        ended.clear()
     }
 
     private fun endIfOver(key: String, window: Window<E>, force: Boolean = false): Boolean {

@@ -66,6 +66,31 @@ The browser tests:
   only. A test that compares pixels needs a `deviceScaleFactor` of 0.5 there.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
 - There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
+- The stress test plays random actions and fails on each contact. `pnpm test:quick stress` is the short form, and
+  `pnpm test:scale:full` has the long one. `STRESS_SEEDS=1-10 STRESS_ROUNDS=10 pnpm test:quick stress --browser chromium`
+  plays other seeds. `headless/README.md` describes the same test without a browser, which is faster.
+
+## User stories
+
+`web/scale` tests the room on demo data. `web/e2e` tests what only the real gateway can show: the sessions, the saved data, the covers, the policy of the
+page, and the failures of the network.
+
+| Command | Does |
+|---|---|
+| `tools/e2e.sh` | Builds the images, starts a new instance with an empty database, runs all stories, and removes the instance |
+| `tools/e2e.sh --smoke` | Only the shortest story: sign in, add a book, open it, rate it, reload |
+| `tools/e2e.sh --keep` | Keeps the instance. Then `E2E_URL=<address> pnpm test:e2e books` runs one spec again. After a change of the app, start a new instance: the image has the built app. |
+| `tools/e2e.sh --services` | One container for each service, as on a server |
+
+- The instance can't reach the internet. `deploy/e2e/sources.mjs` stands in for Open Library, also for its covers.
+- All stories run in Firefox. A story with the tag `ENGINE` depends on the browser, for example on its cookies or uploads, so it also runs in WebKit
+  and Chromium. After the stories, `https.spec.ts` checks the same instance behind Caddy with TLS.
+- The built app has no `window.room`. A story uses the room with the keyboard and the names of a screen reader, and then it asks the API what the
+  server has.
+- Each story has a new reader, so the stories don't depend on each other. The helpers are in `e2e/story.ts` and `e2e/api.ts`.
+- A story fails when the console has an error, when the page breaks its policy, or when it asks another host. A story with a failure of the server
+  names the errors that it expects in `troubles.allowed`.
+- At the end, `tools/e2e.sh` looks for the passwords, the invites, and the sessions of the stories in the logs of the containers.
 
 ## Adding an object to the room
 

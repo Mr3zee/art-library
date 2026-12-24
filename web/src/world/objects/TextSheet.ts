@@ -10,9 +10,13 @@ export interface PaperText {
   height: number
   size: number
   font: 'font.label' | 'font.typewriter' | 'font.handwriting' | 'font.print'
-  color?: 'color.ink.print' | 'color.ink.stamp' | 'color.ink.pen' | 'color.ink.pencil'
+  color?: 'color.ink.print' | 'color.ink.stamp' | 'color.ink.pen' | 'color.ink.pencil' | 'color.night-ink.print' | 'color.night-ink.pen'
   /** The largest number of lines. */
   lines: number
+  /** The free upper edge of the paper. */
+  head?: number
+  /** Small words in pencil below the text, on lines of their own. */
+  below?: { text: string; size: number; lines: number }
 }
 
 const GAP = 3
@@ -58,28 +62,60 @@ export class TextSheet {
 }
 
 const LINE = 1.16
+/** The free space at the two sides of a paper, in parts of the size of the text. */
+const SIDES = 0.8
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', lines }: PaperText) {
+const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number) => {
+  const family = tokens[font]
+  context.font = `600 ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+}
+
+/** The size of a paper that is as small as its text allows, but not wider than `width`. */
+export function fitPaper({ text, width, size, font, lines, head = 0, below }: Omit<PaperText, 'height'>): { width: number; height: number } {
+  const context = document.createElement('canvas').getContext('2d')
+  let [widest, height] = [0, head + size * SIDES]
+  for (const part of [{ text, size, lines }, ...(below ? [below] : [])]) {
+    if (!context) break
+    setFont(context, font, part.size)
+    const measure = (words: string) => context.measureText(words).width
+    const shown = breakLines(part.text, width - size * SIDES * 2, part.lines, measure)
+    widest = Math.max(widest, ...shown.map(measure))
+    height += shown.length * part.size * LINE
+  }
+  return { width: Math.min(width, widest + size * SIDES * 2 + 0.5), height }
+}
+
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', lines, head = 0, below }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
-  const family = tokens[font]
-  const fallback = isFontFamily(family) ? fontFamilies[family] : 'serif'
   context.fillStyle = tokens[color]
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   context.direction = directionOf(text)
   const measure = (part: string) => context.measureText(part).width
-  const room = width - size * 0.8
+  const room = width - size * (below ? 2 * SIDES : SIDES)
+  const small: string[] = []
+  if (below) {
+    setFont(context, font, below.size)
+    small.push(...breakLines(below.text, room, below.lines, measure))
+  }
+  const free = height - head - small.length * (below?.size ?? 0) * LINE - (head > 0 ? size * SIDES : 0)
   // A long text gets smaller letters first. Then it gets an ellipsis.
   let used = size
   let shown: string[] = []
   for (; used > size * 0.66; used *= 0.94) {
-    context.font = `600 ${String(used)}px "${family}", ${fallback}`
+    setFont(context, font, used)
     shown = breakLines(text, room, lines, measure)
-    if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= height) break
+    if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
   shown.forEach((line, index) => {
-    context.fillText(line, width / 2, height / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05)
+    context.fillText(line, width / 2, head + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05)
+  })
+  if (!below) return
+  context.fillStyle = tokens['color.night-ink.pencil']
+  setFont(context, font, below.size)
+  small.forEach((line, index) => {
+    context.fillText(line, width / 2, head + free + (index + 0.55) * below.size * LINE)
   })
 }

@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /** The loads of documents, which a stranger can watch on an own web server. */
@@ -39,10 +40,15 @@ class DocumentLoadSchedulerTest {
                     DocumentLoad.Failed(DocumentLoad.Problem.STATUS)
                 }
             },
-            // Without another thread, a load starts before `signatureFailed` returns.
+            // Without another thread, a load starts in `TestClock.advance`.
             dispatcher = Dispatchers.Unconfined,
             onLoad = { domain, _ -> results += domain },
         )
+    }
+
+    private fun DocumentLoadScheduler.fail(domain: FederationDomain, source: String?, isKeyMissing: Boolean) {
+        signatureFailed(domain, source, isKeyMissing)
+        clock.advance(DocumentLoadScheduler.LOAD_DELAY)
     }
 
     private fun request(clock: FederationClock, from: FederationDomain, keyId: String): IncomingCall {
@@ -112,6 +118,7 @@ class DocumentLoadSchedulerTest {
             }
             if (state == "loaded before") {
                 send(victim, null)
+                clock.advance(DocumentLoadScheduler.LOAD_DELAY)
                 clock.advance(1.minutes)
             }
             if (state == "own user") {
@@ -120,16 +127,41 @@ class DocumentLoadSchedulerTest {
             }
             before(::send)
             send(watched, null)
+            clock.advance(DocumentLoadScheduler.LOAD_DELAY)
             return loads.any { watched in it }
+        }
+    }
+
+    /** A load that starts while the server sends the answer makes this answer later. */
+    @Test
+    fun waitsForTheAnswerBeforeEachLookAtTheDomain() {
+        var looks = 0
+        val watched = object : Peers by peers {
+            override fun isKnown(domain: FederationDomain) = peers.isKnown(domain).also { looks++ }
+            override fun isAllowed(domain: FederationDomain) = peers.isAllowed(domain).also { looks++ }
+        }
+        peers.setKnown(friend, true)
+        scheduler(watched).use { scheduler ->
+            for (domain in listOf(friend, victim)) for (isKeyMissing in listOf(true, false)) {
+                val timers = clock.scheduled
+                scheduler.signatureFailed(domain, null, isKeyMissing)
+                assertEquals(timers + 1, clock.scheduled)
+            }
+            assertEquals(0, looks)
+            clock.advance(99.milliseconds)
+            assertEquals(0, looks)
+            assertEquals(List(3) { emptyList() }, loads.map { it.toList() })
+            clock.advance(1.milliseconds)
+            assertEquals(listOf(listOf(victim), listOf(friend), emptyList()), loads.map { it.toList() })
         }
     }
 
     @Test
     fun keepsLoadsForFriendsAndOwnUsers() = scheduler().use { scheduler ->
         peers.setKnown(friend, true)
-        repeat(100) { scheduler.signatureFailed(domain("n$it.evil.example"), "$it", true) }
+        repeat(100) { scheduler.fail(domain("n$it.evil.example"), "$it", true) }
         assertEquals(30, loads[0].size)
-        scheduler.signatureFailed(friend, "x", true)
+        scheduler.fail(friend, "x", true)
         assertEquals(listOf(friend), loads[1].toList())
         runBlocking {
             repeat(30) { assertNotNull(scheduler.loadForUser(domain("own$it.example"))) }
@@ -139,7 +171,7 @@ class DocumentLoadSchedulerTest {
         // The friends have no common limit.
         for (index in 1..50) {
             peers.setKnown(domain("f$index.example"), true)
-            repeat(2) { scheduler.signatureFailed(domain("f$index.example"), "x", true) }
+            repeat(2) { scheduler.fail(domain("f$index.example"), "x", true) }
         }
         assertEquals(51, loads[1].size)
     }
@@ -162,21 +194,21 @@ class DocumentLoadSchedulerTest {
 
     @Test
     fun loadsADomainOneTimeInFiveMinutes() = scheduler().use { scheduler ->
-        repeat(3) { scheduler.signatureFailed(victim, null, true) }
+        repeat(3) { scheduler.fail(victim, null, true) }
         clock.advance(4.minutes)
-        scheduler.signatureFailed(victim, null, true)
+        scheduler.fail(victim, null, true)
         assertEquals(listOf(victim), loads[0].toList())
         clock.advance(1.minutes)
-        scheduler.signatureFailed(victim, null, true)
+        scheduler.fail(victim, null, true)
         assertEquals(2, loads[0].size)
         await { results.size == 2 }
     }
 
     @Test
     fun loadsNothingForAStoredKeyOrABlockedDomain() = scheduler().use { scheduler ->
-        scheduler.signatureFailed(victim, null, false)
+        scheduler.fail(victim, null, false)
         peers.setAllowed(victim, false)
-        scheduler.signatureFailed(victim, null, true)
+        scheduler.fail(victim, null, true)
         assertNull(runBlocking { scheduler.loadForUser(victim) })
         assertEquals(List(3) { emptyList() }, loads.map { it.toList() })
     }

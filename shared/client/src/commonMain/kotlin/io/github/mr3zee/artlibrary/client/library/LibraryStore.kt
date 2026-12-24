@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.toLoadFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -102,6 +103,15 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
     /** Increases when the session ends. An answer for an older session must not reach the next account. */
     private var session = 0
     private var saved: Library? = null
+        set(value) {
+            // Without its tag, the next load is complete. With the old tag, a server that lost a change could answer that this library is
+            // the current one.
+            if (value != field) tag = null
+            field = value
+        }
+
+    /** The tag of exactly [saved], or `null` after a change of it. */
+    private var tag: String? = null
     private var isOutdated = true
     private var placedNumber = 0
 
@@ -118,6 +128,26 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         turn.withLock {
             isOutdated = true
             reload()
+            publish()
+        }
+    }
+
+    /**
+     * Gets the changes from other devices while the room is open. The user didn't ask for it, so the state doesn't show the load. After
+     * a failure, the library stays, and the next change loads it again first.
+     */
+    internal suspend fun catchUp() {
+        turn.withLock {
+            val loading = state.value.loading
+            if (loading != Loading.Done && loading !is Loading.Failed) return
+            val session = session
+            try {
+                if (!fetch()) return
+            } catch (_: GatewayException) {
+                if (session == this.session) isOutdated = true
+                return
+            }
+            mutableState.value = state.value.copy(loading = Loading.Done)
             publish()
         }
     }
@@ -291,19 +321,30 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         val session = session
         mutableState.value = state.value.copy(loading = Loading.Running)
         try {
-            val library = api.getLibrary()
-            if (session != this.session) return Messages.SIGNED_OUT
-            saved = library
-            isOutdated = false
+            if (!fetch()) return Messages.SIGNED_OUT
             mutableState.value = state.value.copy(loading = Loading.Done)
             return null
         } catch (e: GatewayException) {
-            if (session == this.session) mutableState.value = state.value.copy(loading = Loading.Failed(e.message))
-            return e.message
+            val failure = e.toLoadFailure()
+            if (session == this.session) mutableState.value = state.value.copy(loading = Loading.Failed(failure))
+            return failure
         } catch (e: CancellationException) {
             if (session == this.session) mutableState.value = state.value.copy(loading = Loading.NotStarted)
             throw e
         }
+    }
+
+    /** Makes [saved] the current library of the server. Returns false without a change when the session ended during the load. */
+    private suspend fun fetch(): Boolean {
+        val session = session
+        val loaded = api.loadLibrary(tag)
+        if (session != this.session) return false
+        if (loaded != null) {
+            saved = loaded.library
+            tag = loaded.tag
+        }
+        isOutdated = false
+        return true
     }
 
     private fun publish() {

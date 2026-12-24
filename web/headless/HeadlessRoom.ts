@@ -1,0 +1,288 @@
+import { advance, createRenderer, settle } from './fakeBrowser.ts'
+import type { BookView } from 'art-library-client'
+import type { GivenBook, RoomState } from '../src/world/objects/RoomObject.ts'
+
+// The fake browser must be there before the code of the room loads.
+const { createBookcaseViewModel, createCardCatalogViewModel, createInMemoryGateway, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
+const { BoxGeometry, Group, Mesh } = await import('three')
+const { tokens } = await import('../src/design/design.ts')
+const { CollisionCheck } = await import('../src/world/collisions.ts')
+const { Engine } = await import('../src/world/Engine.ts')
+const { frameRoom } = await import('../src/world/framing.ts')
+const { describeItems, updateBodies } = await import('../src/world/objects/index.ts')
+const { CARD_Z, placeCard } = await import('../src/world/papers/catalogRect.ts')
+const { standIn, UNIT } = await import('../src/world/papers/standIn.ts')
+const { SLIP_Z } = await import('../src/world/papers/slipRect.ts')
+const { PointerControl } = await import('../src/world/PointerControl.ts')
+const { createRoom } = await import('../src/world/room.ts')
+
+const FRAME = 1 / 60
+const [WIDTH, HEIGHT] = [1150, 650]
+/** The drawer of all new books. */
+const DRAWER = 2
+type Listener = (event: object) => void
+
+/**
+ * The room of the app without a browser: the real view models, engine, and pointer, and the same connections as in
+ * `World.tsx`. It draws nothing, and its time goes on only with `run`.
+ */
+export async function createHeadlessRoom(books: number) {
+  const gateway = createInMemoryGateway(120, true, books)
+  const model = createBookcaseViewModel(gateway)
+  const undoModel = createUndoViewModel(gateway)
+  const shelvesModel = createShelvesViewModel(gateway)
+  const settingsModel = createSettingsViewModel()
+  const catalogModel = createCardCatalogViewModel(gateway, 'DAY_FIRST')
+  let hasNews = true
+  const news = () => { hasNews = true }
+  for (const each of [model, undoModel, shelvesModel, settingsModel, catalogModel]) each.subscribe(news)
+  while (!model.getSnapshot().isLoaded) await advance(20)
+  const room = createRoom(model.getSnapshot().shape, tokens)
+  const engine = new Engine(createRenderer() as never, room, false)
+  const framing = frameRoom(WIDTH, HEIGHT, room, tokens)
+  engine.frame(framing)
+  engine.setPixelRatio(1)
+  // The slip can be anywhere on the window, so this one is everywhere at its depth.
+  const slip = new Mesh(new BoxGeometry(6000, 6000, 0.5))
+  slip.castShadow = true
+  slip.position.z = SLIP_Z
+  const paper = new Group().add(slip)
+  engine.field.group.parent?.add(paper)
+  const { papers } = engine
+  Object.defineProperty(papers, 'all', { get: () => [{ element: { className: 'slip' }, group: paper }, ...(card ? [card] : [])] })
+  /** The index card. It has no text here. */
+  let card: ReturnType<typeof papers.add> | null = null
+  let isCardOpen = false
+  /** @returns `null` when something put the card away */
+  const isCardOut = () => (isCardOpen && card ? card.isOut : null)
+  const openCard = async () => {
+    // A press on the room leaves the desk first.
+    if (isAtDesk) ring()
+    if (!card) {
+      const place = placeCard(framing, room, DRAWER, null)
+      const sheet = new Mesh(new BoxGeometry(place.rect.width / UNIT, place.rect.height / UNIT, 0.5))
+      sheet.castShadow = true
+      const element = document.createElement('div')
+      element.className = 'catalog-card'
+      card = papers.add({ element, rect: place.rect, unit: UNIT, z: CARD_Z, tilt: place.tilt, parts: [sheet], dispose: none, ...standIn(engine, DRAWER, place), home: () => standIn(engine, DRAWER, place).home(engine) })
+    }
+    isCardOpen = true
+    hasNews = true
+    engine.field.block(true)
+    card.open()
+    for (let count = 0; count < 100 && isCardOut() === false; count++) await run(0.05)
+  }
+  const closeCard = () => {
+    if (!isCardOpen || !card) return
+    isCardOpen = false
+    const closed = card
+    closed.close(() => {
+      papers.remove(closed)
+      card = null
+      engine.field.block(false)
+      hasNews = true
+    })
+  }
+
+  let reading: BookView | null = null
+  let given: GivenBook | null = null
+  let state: RoomState
+  let [placing, isListRunning, isDrawerInUse, placedNumber] = [null as BookView | null, false, false, 0]
+  /** The books that the user added last. */
+  let added: readonly string[] = []
+  const none = () => undefined
+  /** The reader is at the front desk. */
+  let isAtDesk = false
+  /** The reader signed out. */
+  let isOut = false
+  let restedSlip: number | null = null
+  /** The 8 seconds of the slip start when it lies in front of the user, as in `useSlip`. */
+  const followSlip = (slip: ReturnType<typeof undoModel.getSnapshot>['slip']) => {
+    if (!slip || slip.number === restedSlip) return
+    const { number } = slip
+    restedSlip = number
+    setTimeout(() => { undoModel.slipRested(number) }, tokens['motion.paper'].duration)
+  }
+  /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
+  const followCatalog = () => {
+    const { inHand, lastPlaced, list } = catalogModel.getSnapshot()
+    const next = inHand?.isPlacing ? inHand.book : null
+    if (next !== placing) {
+      placing = next
+      engine.expectBook(placing, DRAWER)
+      if (placing) isDrawerInUse = true
+    }
+    if (lastPlaced && lastPlaced.number !== placedNumber) {
+      placedNumber = lastPlaced.number
+      added = [lastPlaced.itemId]
+    }
+    if ((list?.isRunning === true) === isListRunning) return
+    isListRunning = !isListRunning
+    engine.expectList(isListRunning ? DRAWER : null)
+    isDrawerInUse = isListRunning || engine.hasBooksInDrawer
+    if (!isListRunning) added = list?.lines.flatMap(({ itemId }) => itemId ?? []) ?? []
+  }
+  const render = () => {
+    // Nothing of the library changes for a reader who is away.
+    if (isOut) return
+    const view = model.getSnapshot()
+    const undo = undoModel.getSnapshot()
+    followSlip(undo.slip)
+    state = {
+      engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
+      given: undo.slip?.removed === 'BOOK' ? given : null,
+      desk: {
+        view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,
+        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, toggleSound: none,
+      },
+      isReady: true, announce: none, refresh: none, focusItem: none, lastFocusedId: () => null,
+    }
+    engine.arrange(view)
+    followCatalog()
+    engine.setItems(describeItems(state))
+    updateBodies(engine.objects, state)
+    if (view.isDusterInHand) closeCard()
+    if (!pointer.isDragging) engine.holdInFront(view.heldItemId ?? null)
+  }
+  engine.listen({ onRead: none, onReturned: () => { reading = null }, onLanded: none, onShown: none, onSwitch: none, onDrawerFree: () => {
+    isDrawerInUse = isListRunning
+    hasNews = true
+  } })
+  const pointer = new PointerControl(engine, {
+    isReading: () => reading !== null,
+    isDusterInHand: () => state.view.isDusterInHand,
+    isHeld: () => !!state.view.heldItemId,
+    open: (itemId) => { const book = engine.field.bookOf(itemId); if (book) { closeCard(); reading = book; engine.open(book) } },
+    closeBook: () => { engine.close() },
+    leave: none,
+    isAtDesk: () => isAtDesk,
+    leaveDesk: () => { ring() },
+    pickUp: (itemId) => { model.pickUp(itemId) },
+    carryOver: (rowId, board, offset) => { model.carryOver(rowId, board, offset) },
+    carryAway: () => { model.carryAway() },
+    drop: () => { model.drop() },
+    give: (itemId) => {
+      given = { title: '', place: engine.field.lastPlaceOf(itemId) ?? null }
+      engine.give(itemId)
+      undoModel.removeBook(itemId)
+    },
+    putBack: () => { model.putBack() },
+    putDuster: ({ x, y }) => { const hit = engine.locate(x, y); if (hit) model.aimDuster(hit.rowId); else model.hangDuster() },
+  })
+  const listeners = new Map<string, Listener[]>()
+  const target = { addEventListener: (name: string, listener: Listener) => { listeners.set(name, [...(listeners.get(name) ?? []), listener]) }, removeEventListener: none }
+  Object.assign(globalThis, target)
+  pointer.attach(target as unknown as HTMLElement)
+  const send = (type: string, x: number, y: number, more: object = {}) => {
+    const event = { type, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, target: null, ctrlKey: false, preventDefault: none, ...more }
+    for (const listener of listeners.get(type) ?? []) listener(event)
+  }
+
+  const ring = () => {
+    if (reading) return
+    isAtDesk = !isAtDesk
+    if (isAtDesk) closeCard()
+    slip.visible = !isAtDesk
+    engine.look(isAtDesk ? 'desk' : 'library')
+    hasNews = true
+  }
+
+  const run = async (seconds: number) => {
+    for (let time = 0; time < seconds; time += FRAME) {
+      await advance(FRAME * 1000)
+      if (hasNews) {
+        hasNews = false
+        render()
+      }
+      if (engine.motor.isMoving) engine.tick(FRAME)
+    }
+  }
+  render()
+
+
+  return {
+    engine,
+    model,
+    run,
+    send,
+    failNextChange: () => { failNextChange(gateway) },
+    get isReading() { return reading !== null },
+    /** Puts a new book into the hand of the reader of the card. It goes nowhere when the library doesn't find it. @param rowId a shelf, or `null` for the cart */
+    addBook: async (isbn: string, rowId: string | null) => {
+      if (engine.isSwitching) return false
+      await openCard()
+      catalogModel.type(isbn)
+      for (let count = 0; count < 60 && !catalogModel.getSnapshot().inHand; count++) await run(0.05)
+      const { inHand } = catalogModel.getSnapshot()
+      closeCard()
+      if (!inHand || inHand.isPlacing) return false
+      if (rowId === null) catalogModel.placeOnCart()
+      else catalogModel.placeOnShelf(rowId)
+      return true
+    },
+    /** The card of the list stays until Escape. */
+    addList: async (isbns: readonly string[], rowId: string) => {
+      if (engine.isSwitching) return
+      await openCard()
+      if (!isListRunning) catalogModel.addList(isbns.join('\n'), rowId)
+    },
+    ring,
+    /** The reader leaves with the shelves of the library, and comes again. @param isFast before the shelves are gone */
+    changeReader: async (isFast: boolean) => {
+      if (reading) return
+      closeCard()
+      if (isAtDesk) ring()
+      if (state.view.heldItemId) { pointer.cancel(); model.putBack() } else if (state.view.isDusterInHand) model.hangDuster()
+      await run(0.2)
+      // The end of a session ends the slip too.
+      undoModel.finish()
+      isOut = true
+      engine.setAway(true)
+      if (isFast) await run(0.3)
+      else for (let time = 0; time < 60 && (engine.motor.isMoving || engine.hasWaitingChange); time += 0.1) await run(0.1)
+      isOut = false
+      hasNews = false
+      render()
+      engine.setAway(false)
+      await run(0.1)
+    },
+    takeNewBack: () => {
+      if (engine.isSwitching) return false
+      const { view } = state
+      const there = new Set([view.cart, ...view.shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
+      const itemIds = added.filter((itemId) => there.has(itemId))
+      added = []
+      if (itemIds.length === 0) return false
+      if (engine.sendBack(itemIds, DRAWER)) isDrawerInUse = true
+      hasNews = true
+      undoModel.takeBack([...itemIds])
+      return true
+    },
+    /** Escape: it ends the action of the hand, or closes the book. */
+    escape: () => {
+      if (isAtDesk) ring()
+      else if (reading) engine.close()
+      else if (state.view.heldItemId) { pointer.cancel(); model.putBack() } else if (state.view.isDusterInHand) model.hangDuster()
+      else closeCard()
+    },
+    /** @returns the seconds until nothing moves, or `Infinity` when something still moves after `most` seconds */
+    rest: async (most = 60) => {
+      let still = 0
+      for (let time = 0; time < most; time += 0.1) {
+        await run(0.1)
+        still = engine.motor.isMoving || engine.hasWaitingChange || hasNews ? 0 : still + 1
+        if (still === 3) return time
+      }
+      return Infinity
+    },
+    watch: () => new CollisionCheck(engine),
+    /** The middle of an object or of a book on the window. */
+    screen: (x: number, y: number, z: number) => engine.project(x, y, z),
+    close: async () => {
+      for (const each of [model, undoModel, shelvesModel, settingsModel, catalogModel]) each.close()
+      await settle()
+    },
+  }
+}
+
+export type HeadlessRoom = Awaited<ReturnType<typeof createHeadlessRoom>>

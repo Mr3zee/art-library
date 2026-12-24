@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -8,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -15,6 +17,7 @@ import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -25,6 +28,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,6 +64,87 @@ class BookcaseViewModelTest {
         assertEquals(library.cart, model.ids(ItemPlace.Cart))
     }
 
+    /** The user only comes back to the room, so it shows no load and no failure. The next change finds out. */
+    @Test
+    fun catchesUpWithoutANote() = runTest {
+        val store = LibraryStore(api)
+        store.catchUp()
+        assertEquals(0, api.loads)
+        model(store).use { model ->
+            model.start()
+            val (first, second) = gateway.library.getLibrary().cart
+            gateway.library.removeItem(first)
+            api.loadError = GatewayException("No connection", isSent = false)
+            store.catchUp()
+            assertEquals(Loading.Done, model.state.value.loading)
+            assertTrue(first in model.ids(ItemPlace.Cart))
+            store.change(preview = { it }) { removeItem(second) }
+            assertEquals(3, api.loads)
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
+    fun catchesUpWithoutALibraryInTheAnswerWhenNothingChanged() = runTest {
+        val store = LibraryStore(api)
+        model(store).use { model ->
+            model.start()
+            val item = gateway.library.getLibrary().cart.first()
+            model.pickUp(item)
+            val states = mutableListOf<StoredLibrary>()
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) { store.state.collect { states += it } }
+            val before = model.state.value
+            store.catchUp()
+            assertEquals(2 to 1, api.loads to api.answers)
+            assertSame(before, model.state.value)
+            assertEquals(1, states.size)
+            collector.cancel()
+        }
+    }
+
+    /** Another device changes a manual edition, which keeps the revision. */
+    @Test
+    fun catchesUpWithAnEdition() = runTest {
+        val store = LibraryStore(api)
+        val book = gateway.books.createManual(ManualBookRequest("Old title"))
+        val item = gateway.library.addItem(book.id, ItemTarget(ItemPlace.Cart, 0)).itemId
+        model(store).use { model ->
+            model.start()
+            gateway.books.updateManual(book.id, ManualBookRequest("New title"))
+            store.catchUp()
+            assertEquals("New title", model.state.value.row(ItemPlace.Cart)!!.books.first { it.face.itemId == item }.face.title)
+        }
+    }
+
+    /** After an own change, the store doesn't have the library of the tag. So the tag must not name it. */
+    @Test
+    fun forgetsTheTagAfterAChange() = runTest {
+        val store = LibraryStore(api)
+        store.load()
+        val (first, second) = gateway.library.getLibrary().cart
+        suspend fun change(item: String) = store.change(preview = { it }) { removeItem(item) }
+        change(first)
+        store.catchUp()
+        assertEquals(listOf<String?>(null, null), api.knownTags)
+        store.catchUp()
+        assertNotNull(api.knownTags.last())
+        store.replaceEditions(listOf(store.state.value.library!!.editions.first().copy(title = "Other")))
+        store.catchUp()
+        assertNull(api.knownTags.last())
+        change(second)
+        assertEquals(gateway.library.getLibrary(), store.state.value.library)
+    }
+
+    @Test
+    fun loadsCompletelyAfterTheEndOfTheSession() = runTest {
+        val store = LibraryStore(api)
+        store.load()
+        store.clear()
+        store.load()
+        assertEquals(listOf<String?>(null, null), api.knownTags)
+        assertNotNull(store.state.value.library)
+    }
+
     @Test
     fun loadsOnFirstSubscribe() = runTest {
         model().use { model ->
@@ -73,11 +158,22 @@ class BookcaseViewModelTest {
     }
 
     @Test
+    fun saysWhyALoadFailedWithoutACode() = runTest {
+        for ((status, text) in listOf(null to Messages.NO_CONNECTION, 502 to Messages.NO_ANSWER, 500 to Messages.IN_TROUBLE, 200 to Messages.IN_TROUBLE, 429 to Messages.NEEDS_PAUSE)) {
+            api.loadError = GatewayException("HTTP status $status", status)
+            model().use { model ->
+                model.start()
+                assertEquals(Loading.Failed(text), model.state.value.loading)
+            }
+        }
+    }
+
+    @Test
     fun loadsAgainAfterAFailedLoad() = runTest {
         api.loadError = GatewayException("No connection.")
         model().use { model ->
             model.start()
-            assertEquals(Loading.Failed("No connection."), model.state.value.loading)
+            assertEquals(Loading.Failed(Messages.NO_CONNECTION), model.state.value.loading)
             assertEquals(emptyList(), model.state.value.shelves)
             model.reload()
             assertEquals(Loading.Done, model.state.value.loading)
@@ -410,7 +506,7 @@ class BookcaseViewModelTest {
             assertEquals(1, api.changes.size)
             assertEquals(2, api.loads)
             assertEquals(ids[0], model.ids(shelf)[1])
-            assertEquals(Notice.NotSaved("No connection."), model.state.value.notice)
+            assertEquals(Notice.NotSaved(Messages.UNCONFIRMED), model.state.value.notice)
             assertShowsSavedLibrary(model)
         }
     }
@@ -425,7 +521,7 @@ class BookcaseViewModelTest {
             model.pickUp(ids[0])
             model.carry(CarryDirection.RIGHT)
             model.drop()
-            assertEquals(Loading.Failed("No connection."), model.state.value.loading)
+            assertEquals(Loading.Failed(Messages.NO_CONNECTION), model.state.value.loading)
             assertEquals(ids, model.ids(shelf))
 
             api.loadError = GatewayException("Still no connection.")
@@ -529,7 +625,8 @@ class BookcaseViewModelTest {
     @Test
     fun showsAPlaceholderForAMissingEdition() = runTest {
         val library = object : LibraryApi by gateway.library {
-            override suspend fun getLibrary() = gateway.library.getLibrary().copy(editions = emptyList())
+            override suspend fun loadLibrary(known: String?) =
+                TaggedLibrary(gateway.library.getLibrary().copy(editions = emptyList()), tag = null)
         }
         model(LibraryStore(library)).start().use { model ->
             val face = model.state.value.shelves.first().books.first().face
@@ -607,7 +704,7 @@ class BookcaseViewModelTest {
             assertEquals(listOf("move ${ids[0]}"), api.changes)
             assertEquals(2, api.loads)
             assertEquals(ids[0], model.ids(shelf(0))[1])
-            assertEquals(Notice.NotSaved("The answer isn't readable."), model.state.value.notice)
+            assertEquals(Notice.NotSaved(Messages.UNCONFIRMED), model.state.value.notice)
             assertShowsSavedLibrary(model)
         }
     }
@@ -707,7 +804,7 @@ class BookcaseViewModelTest {
 
             api.loadError = GatewayException("No connection.")
             model.reload()
-            assertEquals(Loading.Failed("No connection."), model.state.value.loading)
+            assertEquals(Loading.Failed(Messages.NO_CONNECTION), model.state.value.loading)
             assertShowsSavedLibrary(model)
         }
     }

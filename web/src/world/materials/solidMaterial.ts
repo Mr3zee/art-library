@@ -23,11 +23,13 @@ export interface InkUniforms extends Record<string, IUniform> {
   uInkSize: IUniform<[width: number, height: number]>
 }
 
-/** The pages in front of the reader keep some light when the lamp is off. */
+/** The pages in front of the reader have enough light to read, wherever they are, and they keep some of it when the lamp is off. */
 export interface NightUniforms extends Record<string, IUniform> {
   /** From 0 with the lamp to 1 in the full light of the night. */
   uNight: IUniform<number>
   uNightPage: IUniform<Color>
+  /** The brightness of a page in the light of the lamp, in parts of its color. It goes to 0 with the lamp. */
+  uDayPage: IUniform<number>
 }
 
 interface SolidOptions {
@@ -62,6 +64,18 @@ const discardOutside = 'if (vHeight < uRange.x || vHeight > uRange.y) discard;'
 
 /** The part of the real light on a page with the lamp off. It keeps the shadows, and the rest is `light.night-page`. */
 const LIT_AT_NIGHT = '0.15'
+
+/**
+ * The light of the lamp gets weaker with the distance, and the reader holds a page into the light. So a page that has less
+ * light than `light.day-page` keeps only this part of the difference: its shadows stay visible, and its words stay readable.
+ */
+const LESS_BY_DAY = '0.15'
+
+const lightOnPage = /* glsl */ `
+  const vec3 PAGE_TONE = vec3(0.2126, 0.7152, 0.0722);
+  float lit = max(0.001, dot(outgoingLight, PAGE_TONE) / max(0.001, dot(diffuseColor.rgb, PAGE_TONE)));
+  vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : 1.0);
+  outgoingLight = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);`
 
 /**
  * The text comes after the light, with the colors of the screen, as the browser draws the layer over the canvas. So the
@@ -136,7 +150,7 @@ export function createSolidMaterial(
         ${detail ? 'uniform sampler2D uDetail; varying vec2 vDetailUv;' : ''}
         ${shelf ? `${clip}\nuniform vec2 uRow;\nvarying vec3 vInShelf;` : ''}
         ${ink ? 'uniform sampler2D uInk; uniform float uInkShare; uniform vec4 uInkPlace; uniform float uInkTone; varying vec2 vInkUv;' : ''}
-        ${night ? 'uniform float uNight; uniform vec3 uNightPage;' : ''}`,
+        ${night ? 'uniform float uNight; uniform vec3 uNightPage; uniform float uDayPage;' : ''}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -159,7 +173,7 @@ export function createSolidMaterial(
         `float roughnessFactor = roughness${detail ? ' * detail.g' : ''};
         ${hasRoots ? 'roughnessFactor = min(1.0, roughnessFactor * (1.5 - 0.5 * sampledDiffuseColor.a) * (1.0 - 0.25 * worn));' : ''}`,
       )
-    if (night) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);\n#include <opaque_fragment>`)
+    if (night) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${lightOnPage}\n#include <opaque_fragment>`)
     if (ink) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${inkOnPage}`)
     if (!shelf) return
     shader.fragmentShader = shader.fragmentShader

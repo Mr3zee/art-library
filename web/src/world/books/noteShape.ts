@@ -17,8 +17,33 @@ export function noteSheets(pages: { width: number; height: number; pocket: Rect 
   const sheet = { width: panel.width * 2, height: panel.height * 3 }
   return {
     folded: { left: pocket.left + pocket.width * 0.03, top: pocket.top - NOTE_CORNER_MM, ...panel },
-    open: { left: RIBBON_ROOM + (width - RIBBON_ROOM - sheet.width) / 2, top: (height - sheet.height) / 2, ...sheet },
+    open: { left: RIBBON_ROOM + (width - RIBBON_ROOM - sheet.width) / 2, top: topOf(height, sheet.height), ...sheet },
   }
+}
+
+/**
+ * The printed lines of the title page in millimeters, see `.page-title` in `page.css`: the authors are below the head, and the data of the
+ * book is above the foot. `legible.spec.ts` compares them with the real lines.
+ */
+const TITLE = { head: 24, authors: 9, foot: 18, line: 8.06 }
+/** The free part between the letters of two lines, at each line. */
+const BETWEEN = 1
+const FOOT_LINES = 4
+const STEP = 0.25
+
+/** @returns `true` when the edge of a paper at this height goes through the letters of a printed line of the title page */
+export function cutsLine(y: number, height: number): boolean {
+  const isIn = (top: number, line: number) => y > top + BETWEEN && y < top + line - BETWEEN
+  return isIn(TITLE.head, TITLE.authors) || Array.from({ length: FOOT_LINES }, (_, index) => isIn(height - TITLE.foot - (index + 1) * TITLE.line, TITLE.line)).includes(true)
+}
+
+/** The open note lies near the middle of the page, and its upper and its lower edge are between two printed lines. */
+function topOf(height: number, sheet: number): number {
+  const middle = (height - sheet) / 2
+  for (let way = 0; way < middle - BETWEEN; way += STEP) {
+    for (const top of [middle - way, middle + way]) if (!cutsLine(top, height) && !cutsLine(top + sheet, height)) return top
+  }
+  return middle
 }
 
 const smooth = (from: number, to: number, value: number) => {
@@ -46,7 +71,8 @@ export function notePose(value: number): NotePose {
     rise: smooth(0, 0.26, value),
     // It stays over its place until it is above the stamp.
     cross: smooth(0.32, 0.78, value),
-    lift: smooth(0.25, 0.45, value) * (1 - smooth(0.72, 1, value)),
+    // The stamp can start from its pad below the note at any moment, and its handle comes up then.
+    lift: smooth(0.23, 0.41, value) * (1 - smooth(0.72, 1, value)),
     side: smooth(0.38, 0.66, value),
     upper: smooth(0.62, 0.9, value),
     lower: smooth(0.7, 0.97, value),

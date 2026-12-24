@@ -60,7 +60,7 @@ export class CardSheet {
     for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) / 24, uv.getY(index) / 24)
     solid.add(card, new Matrix4().makeTranslation(0, 0, -THICKNESS), isGuide ? 0.94 : 1, 3)
     card.dispose()
-    const sheet = new Mesh(solid.build(), isGuide ? materials.slip : materials.indexCard)
+    const sheet = new Mesh(solid.build(), isGuide ? materials.lowSlip : materials.lowCard)
     sheet.castShadow = sheet.receiveShadow = true
     const under = new Mesh(new PlaneGeometry(width + 7, height + 7).translate(0.6, -1.6, -THICKNESS - 0.3), materials.shade)
     const knot = new Mesh(new SphereGeometry(0.95, 10, 8).translate(0.1, -height / 2 + HOLE.up + 1.6, 0.4), materials.twine)

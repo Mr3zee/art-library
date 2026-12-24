@@ -63,6 +63,11 @@ export const tokenSchema = {
   'color.pad.felt': color,
   'color.pad.tin': color,
   'color.leather.light': color,
+  /**
+   * The strongest color of a cloth or leather spine, as the chroma of OKLCH. A dye can't be as strong as a screen. A printed cover keeps its color.
+   * With 0.4, no color changes.
+   */
+  'color.cloth.max-chroma': number('ratio', 0, 0.4),
   'color.placeholder.cloth': color,
   'color.placeholder.text': color,
   // Inks.
@@ -113,6 +118,8 @@ export const tokenSchema = {
   'light.environment': number('ratio', 0.4, 1.5),
   'light.moon': number('ratio', 0.6, 3),
   'light.night': number('ratio', 0.2, 1.5),
+  /** The brightness of a page in front of the reader with the lamp on, in parts of the color of its paper. A page where the lamp is weak has almost as much. */
+  'light.day-page': number('ratio', 0.75, 1),
   /** The least brightness of a page in front of the reader with the lamp off, in parts of the color of its paper. */
   'light.night-page': number('ratio', 0.24, 0.6),
   'light.exposure': number('ratio', 0.75, 2),
@@ -123,13 +130,16 @@ export const tokenSchema = {
   'light.halo': number('ratio', 0, 1),
   /** The place of the light in front of the bookcase, in parts of the width of the view. Its height is the rim of the shade. */
   'light.lamp-distance': number('ratio', 0.4, 1.2),
-  'light.shadow-softness': number('ratio', 0, 6),
+  /** The half of the width of a soft edge, in texels. A wider edge would show the steps of the picture of the shadow, see `smoothShadows`. */
+  'light.shadow-softness': number('ratio', 0, 2.5),
 
   // Physical materials. A design can't make a mirror: a roughness has a lower limit.
   'material.cloth.roughness': number('ratio', 0.6, 1),
   'material.cloth.sheen': number('ratio', 0, 1),
   'material.leather.roughness': number('ratio', 0.3, 0.9),
   'material.jacket.roughness': number('ratio', 0.25, 0.9),
+  /** The strength of the reflection on a paper jacket. With 1, it is as strong as on plastic, and it covers the print. */
+  'material.jacket.shine': number('ratio', 0, 1),
   'material.wood.roughness': number('ratio', 0.3, 1),
   'material.floor.roughness': number('ratio', 0.2, 1),
   'material.brass.roughness': number('ratio', 0.15, 0.7),
@@ -137,6 +147,8 @@ export const tokenSchema = {
   'material.foil.metalness': number('ratio', 0, 0.9),
   'material.enamel.roughness': number('ratio', 0.1, 0.8),
   'material.cloth.sheen-roughness': number('ratio', 0.3, 1),
+  /** The letters and the lines on a spine, except for the gold. The ink is matt, so the light on the cover doesn't cut them. */
+  'material.spine-ink.roughness': number('ratio', 0.6, 1),
   'material.cover.roughness': number('ratio', 0.25, 0.9),
   'material.ribbon.roughness': number('ratio', 0.25, 1),
   'material.crate.roughness': number('ratio', 0.5, 1),
@@ -199,6 +211,8 @@ export const tokenSchema = {
   'size.page-title-long': number('mm', 6, 10),
   'size.page-type': number('mm', 4, 7),
   'size.page-small': number('mm', 3, 5),
+  /** No word on a paper in front of the reader is smaller, in a window from 820 pixels on. */
+  'size.page-least': number('px', 11, 14),
   'size.page-hand': number('mm', 6, 9),
   'size.page-pencil': number('mm', 5, 8),
   'size.sign-text': number('mm', 9, 18),

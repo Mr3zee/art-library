@@ -1,5 +1,5 @@
 import { failNextChange, failNextLookup, simulateFriend } from 'art-library-client'
-import { Box3, InstancedMesh, Scene, Vector3 } from 'three'
+import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import type { Area } from './books/Actor.ts'
@@ -9,6 +9,7 @@ import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
 import { progressSums } from './first/shutter.ts'
+import { readLetters } from './spineProbe.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */
@@ -85,7 +86,7 @@ function createProbe(engine: Engine) {
       return engine.frames
     },
     get isMoving() {
-      return engine.motor.isMoving
+      return engine.motor.isMoving || engine.hasWaitingChange
     },
     /** Nothing moves, and no sharper picture follows. */
     get isSettled() {
@@ -97,6 +98,8 @@ function createProbe(engine: Engine) {
         triangles: info.render.triangles,
         textures: info.memory.textures,
         geometries: info.memory.geometries,
+        /** All of them cost time in each pixel, also the ones without shadows. */
+        lights: countLights(engine),
         textBytes: textureBytes(engine),
         texts: engine.atlas.painted,
         builds: engine.builds,
@@ -191,6 +194,8 @@ function createProbe(engine: Engine) {
       const pixels = read().reduce((sum, band, index) => sum + band.filter((value, at) => Math.abs(value - (without[index]?.[at] ?? 0)) > VISIBLE).length, 0)
       return { books: ids.length, pixels }
     },
+    /** How whole the letters of each spine are on the screen, see `spineProbe.ts`. */
+    readLetters: (least: number) => readLetters(engine, least),
     /** The texts that don't fit on their spines. */
     findWideTexts(): string[] {
       const context = document.createElement('canvas').getContext('2d')
@@ -268,6 +273,27 @@ function createProbe(engine: Engine) {
       const gaps = places.filter((_, at) => !shown[at]?.some((value, channel) => Math.abs(value - (without[at]?.[channel] ?? 0)) > VISIBLE)).map(({ share }) => share)
       return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
     },
+    /** The solid things between the reader and the front of an object of the room, looked for at its corners, its edges, and its middle. */
+    coversOf(name: keyof Engine['objects']): string[] {
+      const { group } = engine.objects[name]
+      const { min, max } = new Box3().setFromObject(group)
+      const casters: Object3D[] = []
+      topOf(group).traverseVisible((object) => {
+        if (object instanceof Mesh && object.castShadow) casters.push(object)
+      })
+      const own = new Set<Object3D>()
+      group.traverse((object) => own.add(object))
+      const { position } = engine.rig.camera
+      const covers = new Set<string>()
+      for (const x of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+        for (const y of [0.02, 0.5, 0.98]) {
+          const place = new Vector3(min.x + (max.x - min.x) * x, min.y + (max.y - min.y) * y, max.z)
+          const ray = new Raycaster(position, place.clone().sub(position).normalize(), 0, position.distanceTo(place))
+          for (const { object } of ray.intersectObjects(casters, false)) if (!own.has(object)) covers.add(`${object.name || object.parent?.name || 'a thing'} at ${String(x)}, ${String(y)}`)
+        }
+      }
+      return [...covers]
+    },
     /** The papers in front of the reader: the place of the 3D parts and of the text on them. */
     get papers() {
       return engine.papers.all.map((paper) => {
@@ -315,7 +341,11 @@ function createProbe(engine: Engine) {
     /** Frames that are so slow that the quality control goes to the lowest level for a computer with a graphics card. */
     slowDown() {
       // Each step down must make the frames faster. Otherwise the control takes the step back.
-      for (const [milliseconds, frames] of [[95, 120], [70, 144], [45, 144]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+      for (const [milliseconds, frames] of [[95, 96], [70, 120], [45, 120]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+    },
+    /** Keeps a level of `quality.ts`, for a measurement. */
+    keepLevel(level: number) {
+      engine.keepLevel(level)
     },
     /** Frames as on a computer without a graphics card. */
     crawl() {
@@ -387,6 +417,19 @@ const VISIBLE = 12
 const TOLERANCE = 0.5
 const BYTES = 4
 const MIPS = 4 / 3
+
+function countLights(engine: Engine): number {
+  let count = 0
+  // The lights and the room have the same scene.
+  topOf(engine.papers.group).traverse((object) => { if (object instanceof Light) count++ })
+  return count
+}
+
+function topOf(object: Object3D): Object3D {
+  let top = object
+  while (top.parent) top = top.parent
+  return top
+}
 
 /** The memory of the pictures that depend on the library. The materials have a fixed size. */
 function textureBytes(engine: Engine): number {

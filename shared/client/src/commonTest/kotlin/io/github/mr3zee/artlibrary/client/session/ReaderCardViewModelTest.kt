@@ -498,6 +498,18 @@ class ReaderCardViewModelTest {
     }
 
     @Test
+    fun getsTheChangesOfAnotherDeviceWhenTheAppIsVisibleAgain() = runTest {
+        val server = InMemoryGateway()
+        val desk = Desk(this, server).start()
+        val itemId = desk.library!!.cart[0]
+        server.library.removeItem(itemId)
+        assertTrue(itemId in desk.library!!.cart)
+        desk.model.checkSession()
+        assertFalse(itemId in desk.library!!.cart)
+        assertEquals(server.library.getLibrary(), desk.library)
+    }
+
+    @Test
     fun findsAnotherReaderWhenTheAppIsVisibleAgain() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         desk.model.createInvite()

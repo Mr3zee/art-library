@@ -116,8 +116,8 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
   }, [isFriendRoom, isGoingOn, bookModel, bookcaseModel])
   useEffect(() => {
     if (!engine || !isFriendRoom) return
-    if (isBookOpen) engine.open(book, false)
-    else engine.pulled.close()
+    if (isBookOpen) engine.open(book)
+    else engine.close()
   }, [engine, isFriendRoom, isBookOpen, book])
   // Without the 3D scene, a book has no way to go back.
   if (!hasScene && pulled && !isBookOpen) setPulled(null)

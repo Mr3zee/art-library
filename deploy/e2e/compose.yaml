@@ -1,0 +1,69 @@
+# The changes of tools/e2e.sh to an instance: a stand-in for the public book sources, and a trusted address for the tests.
+# Never use it for a real instance.
+x-client: &client
+  environment:
+    # The only authority that these containers trust is the one of the test, so no request to a real source can work.
+    JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/test/trust.p12 -Djavax.net.ssl.trustStorePassword=changeit
+    # With a contact, the catalog sends 3 requests in a second and not 1. Only the stand-in gets it.
+    CATALOG_USER_AGENT: ArtLibraryTest (test@example.invalid)
+  volumes:
+    - ${E2E_DIRECTORY:?}/trust.p12:/test/trust.p12:ro
+  # The resolver of Docker knows the names of the containers. It asks this address for all other names, and nobody answers there.
+  dns: ["127.0.0.1"]
+  depends_on:
+    sources:
+      condition: service_healthy
+
+services:
+  catalog: *client
+  all-in-one:
+    <<: *client
+    networks:
+      default:
+        aliases: [art-library-web]
+  gateway:
+    networks:
+      default:
+        aliases: [art-library-web]
+
+  sources:
+    image: node:26-slim
+    mem_limit: 128m
+    command: ["node", "/test/sources.mjs"]
+    environment:
+      TLS_DIRECTORY: /test/tls
+    volumes:
+      - ./e2e/sources.mjs:/test/sources.mjs:ro
+      - ${E2E_DIRECTORY:?}/tls:/test/tls:ro
+    networks:
+      default:
+        aliases: [openlibrary.org, covers.openlibrary.org]
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 10
+      start_interval: 1s
+      start_period: 10s
+      test: ["CMD", "node", "-e", "require('net').connect(443, '127.0.0.1').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"]
+
+  # The proxy of a server, with its own file. Only the certificate is another one.
+  proxy:
+    image: caddy:2.11-alpine
+    profiles: [https]
+    mem_limit: 128m
+    environment:
+      PUBLIC_HOST: localhost
+      WEB_APP_PUBLIC: "false"
+    ports:
+      - "127.0.0.1:${E2E_HTTPS_PORT:?}:8443"
+    volumes:
+      - ./proxies/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./two-instances/certificate.caddy:/etc/caddy/site.d/certificate.caddy:ro
+      - ${E2E_DIRECTORY:?}/tls:/tls:ro
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 10
+      start_interval: 1s
+      start_period: 10s
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8443"]

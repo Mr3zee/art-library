@@ -1,0 +1,95 @@
+import { expect, type Page } from '@playwright/test'
+import { objectOf, press, rest, someBook } from './room.ts'
+
+/** An action of the reader that moves the room. The motions depend on each other, so run them in their order. */
+export interface Motion {
+  name: string
+  /** Not measured. */
+  prepare?: (page: Page) => Promise<void>
+  start: (page: Page) => Promise<void>
+}
+
+const bookPage = (page: Page) => page.locator('.page')
+
+/** All motions of the room that a reader sees often, with a large library. */
+export const MOTIONS: readonly Motion[] = [
+  { name: 'lever', start: (page) => press(page, 'lever') },
+  {
+    name: 'scroll',
+    prepare: async (page) => { await page.mouse.move(400, 300); await rest(page) },
+    start: async (page) => { for (let count = 0; count < 12; count++) await page.mouse.wheel(0, 120) },
+  },
+  {
+    name: 'tidy up',
+    prepare: async (page) => {
+      await page.mouse.move(3, 3)
+      await page.locator('[data-object="duster"]').focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('menuitem').first()).toBeFocused()
+      await page.keyboard.press('ArrowRight')
+      await rest(page)
+    },
+    start: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    name: 'book out',
+    start: async (page) => {
+      const { x, y } = await someBook(page)
+      await page.mouse.click(x, y)
+      await expect(bookPage(page)).toHaveAttribute('data-ready', 'true')
+    },
+  },
+  { name: 'note out', start: (page) => bookPage(page).getByRole('button', { name: /private note/i }).first().click() },
+  { name: 'note in', start: (page) => page.keyboard.press('Escape') },
+  { name: 'write a line', start: (page) => bookPage(page).getByRole('button', { name: 'Write a line' }).click() },
+  { name: 'stamp wheel', start: (page) => page.locator('.stamp-wheel').click() },
+  { name: 'stamp', start: (page) => page.locator('.entry .page-rating button').nth(7).click() },
+  {
+    name: 'book back',
+    prepare: async (page) => { await page.keyboard.press('Escape'); await rest(page) },
+    start: async (page) => {
+      for (let count = 0; count < 3 && (await bookPage(page).count()) > 0; count++) {
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(100)
+      }
+    },
+  },
+  {
+    name: 'drag a book',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: async (page) => {
+      const from = await someBook(page)
+      const to = await someBook(page, 'bookcase', 1)
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(to.x + 40, to.y, { steps: 40 })
+      await page.mouse.up()
+    },
+  },
+  {
+    name: 'drag a label',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: async (page) => {
+      const names = await page.evaluate(() => [...document.querySelectorAll('[data-object^="label "]')].map((each) => each.getAttribute('data-object') ?? '').filter((name) => window.room.object(name) !== null))
+      const from = await objectOf(page, names[0] ?? '')
+      const to = await objectOf(page, names[1] ?? '')
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(to.x, to.y, { steps: 40 })
+      await page.mouse.up()
+    },
+  },
+  { name: 'lamp off', prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) }, start: (page) => press(page, 'lamp') },
+  { name: 'lamp on', start: (page) => press(page, 'lamp') },
+  {
+    name: 'drawer',
+    start: async (page) => {
+      await press(page, 'drawer-2')
+      await expect(page.locator('.catalog-card:not([inert])')).toHaveAttribute('data-still', 'true')
+    },
+  },
+  { name: 'typing', start: (page) => page.keyboard.type('the river', { delay: 90 }) },
+  { name: 'drawer in', start: async (page) => { await press(page, 'drawer-2'); await expect(page.locator('.catalog-card')).toHaveCount(0) } },
+  { name: 'desk', start: (page) => press(page, 'desk-call') },
+  { name: 'desk away', start: (page) => page.keyboard.press('Escape') },
+]

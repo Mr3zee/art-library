@@ -27,6 +27,7 @@ internal fun Route.webApp(dir: File) {
         enableAutoHeadResponse()
         filter { isApiPath(it.request.path()) }
         exclude { !it.isIn(dir) }
+        modify { _, call -> call.allowCompression() }
         cacheControl { file ->
             if (file.startsWith(assets)) {
                 listOf(CacheControl.MaxAge(365 * 24 * 60 * 60, visibility = CacheControl.Visibility.Public), Immutable)
@@ -38,6 +39,7 @@ internal fun Route.webApp(dir: File) {
             // After an update, an old page asks for assets that don't exist. The page isn't a valid answer for a script.
             if (firstSegment(call.request.path()) != ASSETS && index.isIn(dir)) {
                 call.response.header(HttpHeaders.CacheControl, CacheControl.NoCache(null).toString())
+                call.allowCompression()
                 call.respond(LocalFileContent(index))
             }
         }

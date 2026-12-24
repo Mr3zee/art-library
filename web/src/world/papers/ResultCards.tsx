@@ -38,7 +38,7 @@ export function ResultCards({ engine, isOpen, view, model, place, drawer, page }
   // The lower edges of the cards are behind the first one, so only their middle moves.
   const { home, stands } = standIn(engine, drawer, { ...place, rect })
   return (
-    <PaperLayer engine={engine} className="catalog-results" isOpen={isOpen} rect={rect} unit={UNIT} z={CARD_Z - 1.2} home={home} {...(stands ? { stands } : {})} build={parts.build}>
+    <PaperLayer engine={engine} className="catalog-results" isOpen={isOpen} rect={rect} unit={UNIT} z={CARD_Z - 1.2} home={home} stands={stands} build={parts.build}>
       <ol aria-label="Found books" key={page.first}>
         {cards.slice(page.first, page.first + PER_PAGE).map((each, index) => (
           <li key={page.first + index} style={{ height: STRIP }}>

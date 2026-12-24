@@ -4,6 +4,7 @@ import com.google.protobuf.kotlin.Timestamp
 import com.google.protobuf.kotlin.invoke
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.federation.CallAuthorization
+import io.github.mr3zee.artlibrary.common.federation.CallKind
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.VerifiedCaller
@@ -42,8 +43,8 @@ internal class FriendshipAuthorization(private val messages: ReceivedMessages) :
     override suspend fun authorize(caller: VerifiedCaller, request: Any) {
         when (request) {
             is GetCapabilitiesRequest, is RequestFriendshipRequest, is ConfirmFriendshipRequest, is EndFriendshipRequest -> Unit
-            is ReadSharedLibraryRequest -> messages.authorizeRead(caller.toCaller(), request.friendshipId, request.readerUserName)
-            is ReadSharedCoverRequest -> messages.authorizeRead(caller.toCaller(), request.friendshipId, request.readerUserName)
+            is ReadSharedLibraryRequest -> messages.authorizeRead(caller.toCaller(), request.friendshipId, request.readerUserName, CallKind.LIBRARY)
+            is ReadSharedCoverRequest -> messages.authorizeRead(caller.toCaller(), request.friendshipId, request.readerUserName, CallKind.COVER)
             else -> throw FederationException(FederationError.NOT_FRIENDS)
         }
     }

@@ -68,6 +68,8 @@ test.describe('on a screen with two pixels for one', () => {
       const seen: number[] = []
       while (room.isMoving) {
         await new Promise((resolve) => requestAnimationFrame(resolve))
+        // All frames of such a computer are slow. After about 100 fast ones, the room would take it for a faster computer.
+        room.crawl()
         seen.push(room.sharpness.ratio)
       }
       return Math.min(...seen)
