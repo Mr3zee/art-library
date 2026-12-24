@@ -51,6 +51,18 @@ internal object SharedItemsLimits {
 }
 
 /**
+ * The items that a friend can see. The switches of the owner can only make this smaller. Each query for friends must start with this condition.
+ *
+ * - A hidden item is absent (P-044).
+ * - An item in the crate is out of the library (P-116). It has no shelf, so without its condition it looks like an item on the cart.
+ *
+ * Both are the same condition of the same query. So a friend gets one answer for a hidden, a crated, a deleted, and an unknown item, after the
+ * same work (P-046).
+ */
+internal fun itemsForFriends(accountId: Uuid): Op<Boolean> =
+    (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false) and (ItemTable.crated eq false)
+
+/**
  * The filter for the friends of an account, inside a transaction. It selects only the rows and the columns that a friend can
  * see, so hidden data never leaves the database. One exception: [outline] selects all custom statuses and keeps the used
  * ones.
@@ -58,10 +70,8 @@ internal object SharedItemsLimits {
  * The limits count only visible data. Otherwise the error tells a friend that hidden books exist.
  */
 internal class VisibleItems(private val accountId: Uuid, private val switches: SharingSwitches) {
-    private val isVisible: Op<Boolean> = run {
-        val isShown = (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false)
-        if (switches.showWishlist) isShown else isShown and ItemTable.shelfId.isNotNull()
-    }
+    private val isVisible: Op<Boolean> =
+        if (switches.showWishlist) itemsForFriends(accountId) else itemsForFriends(accountId) and ItemTable.shelfId.isNotNull()
     private val opinionReviewHash = hashOf(ItemTable.opinionReview).takeIf { switches.showReviews }
     private val opinionReviewBytes = CustomLongFunction("octet_length", ItemTable.opinionReview).takeIf { switches.showReviews }
     /** With the size of the review and not the review: the answer can have no place for it. */

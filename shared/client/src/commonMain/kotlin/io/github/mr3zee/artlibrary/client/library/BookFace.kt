@@ -59,6 +59,9 @@ internal class BookFaces private constructor(
 
     operator fun get(itemId: String): BookFace? = faces[itemId]
 
+    /** The faces of the books in the crate. The other books don't have a face then. */
+    fun updateCrate(next: Library?): BookFaces = update(next?.run { copy(items = crate.map { it.item }) })
+
     fun update(next: Library?): BookFaces {
         if (next == null) return BookFaces(shape)
         val editions = next.editions.associateBy { it.id }
@@ -73,9 +76,10 @@ internal class BookFaces private constructor(
     }
 }
 
-internal fun Library.bookFace(itemId: String, shape: BookcaseShape): BookFace? = item(itemId)?.let { item ->
+internal fun Library.bookFace(itemId: String, shape: BookcaseShape): BookFace? = item(itemId)?.let { bookFace(it, shape) }
+
+internal fun Library.bookFace(item: LibraryItem, shape: BookcaseShape): BookFace =
     item.toFace(editions.find { it.id == item.editionId }, customStatuses.associateBy { it.id }, shape)
-}
 
 /** The face of a book that isn't in the library yet. It looks the same after the user puts it on a shelf. */
 internal fun BookEdition.newBookFace(shape: BookcaseShape) =

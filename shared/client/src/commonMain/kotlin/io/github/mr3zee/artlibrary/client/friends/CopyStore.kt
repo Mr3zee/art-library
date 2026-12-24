@@ -63,6 +63,7 @@ enum class CopyKind(val text: String) {
     ADDED(Messages.COPY_ADDED),
     ADDED_WITHOUT_COVER(Messages.COPY_WITHOUT_COVER),
     ALREADY_IN_LIBRARY(Messages.COPY_ALREADY_THERE),
+    IN_CRATE(Messages.COPY_IN_CRATE),
     SOURCE_NOT_AVAILABLE(Messages.COPY_LATER),
 
     /** The next [CopyStore.copy] of this book does only the last step again. */
@@ -132,6 +133,7 @@ class CopyStore(
         val result = try {
             if (edition == null) copier.copy(friendId, item, own, target)
             else if (own.items.any { it.editionId == edition.id }) CopyResult.AlreadyInLibrary
+            else if (own.isInCrate(edition)) CopyResult.InCrate
             else copier.place(edition, target)
         } catch (e: GatewayException) {
             currentCoroutineContext().ensureActive()
@@ -142,6 +144,7 @@ class CopyStore(
         return when (result) {
             is CopyResult.Added -> outcome(if (result.isCoverMissing) CopyKind.ADDED_WITHOUT_COVER else CopyKind.ADDED, result.response.itemId)
             CopyResult.AlreadyInLibrary -> outcome(CopyKind.ALREADY_IN_LIBRARY)
+            CopyResult.InCrate -> outcome(CopyKind.IN_CRATE)
             CopyResult.SourceNotAvailable -> outcome(CopyKind.SOURCE_NOT_AVAILABLE)
             is CopyResult.NotPlaced -> {
                 // The server can have saved the book, and only the answer is lost.

@@ -9,13 +9,20 @@ import kotlin.uuid.Uuid
 sealed interface Place {
     data object Cart : Place
     data class OnShelf(val shelfId: Uuid) : Place
+
+    /** The item is out of the library until the user takes it back or empties the crate. */
+    data object Crate : Place
 }
+
+/** The place of an item before the crate. @property index [Int.MAX_VALUE] is the end of the list */
+data class OldPlace(val place: Place, val index: Int)
 
 /**
  * @property reads the newest read is first
  * @property hidden no friend sees the item
  * @property opinion always `null` for an item on the cart
  * @property privateNotes only the owner gets them
+ * @property cratedFrom `null` for an item that isn't in the crate, and after the delete of its shelf
  */
 data class Item(
     val id: Uuid,
@@ -28,6 +35,7 @@ data class Item(
     val hidden: Boolean,
     val opinion: Opinion? = null,
     val privateNotes: String? = null,
+    val cratedFrom: OldPlace? = null,
 )
 
 /** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */
@@ -40,6 +48,7 @@ data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>)
 
 data class CustomStatus(val id: Uuid, val name: String, val color: String)
 
+/** @property crate the items in the crate, the oldest one first. [items] doesn't have them. */
 data class Library(
     val accountId: Uuid,
     val shelves: List<Shelf>,
@@ -47,6 +56,7 @@ data class Library(
     val items: List<Item>,
     val customStatuses: List<CustomStatus>,
     val revision: Long,
+    val crate: List<Item> = emptyList(),
 )
 
 /** The entities and the lists that one call changed. Each one is complete. `null` means no change. */
@@ -58,6 +68,7 @@ data class LibraryChange(
     val shelfOrder: List<Uuid>? = null,
     val cart: List<Uuid>? = null,
     val customStatuses: List<CustomStatus>? = null,
+    val crate: List<Item>? = null,
 )
 
 /** @property id the new entity */

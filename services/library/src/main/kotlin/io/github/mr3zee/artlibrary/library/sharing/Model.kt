@@ -14,7 +14,8 @@ data class SharingSwitches(
 
 /**
  * @property isReviewed the owner saved the switches at least one time
- * @property reviewCount the reviews of all items that aren't hidden, in reads and in opinions, also when [SharingSwitches.showReviews] is off
+ * @property reviewCount the reviews of all items that aren't hidden and not in the crate, in reads and in opinions, also when
+ *   [SharingSwitches.showReviews] is off
  * @property hasFriendsLetter the account is older than the friends of this app, and the owner didn't put the letter about them away
  */
 data class SharingSettings(

@@ -206,7 +206,8 @@ internal class MemorySharingApi(
 
     override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange = call {
         val session = state.session()
-        val item = session.library.items.find { it.id == itemId } ?: notFound("This book isn't in your library.")
+        val item = session.library.item(itemId)
+        item.checkNotInCrate()
         session.apply(LibraryChange(revision = 0, items = listOf(item.copy(hidden = hidden))))
     }
 

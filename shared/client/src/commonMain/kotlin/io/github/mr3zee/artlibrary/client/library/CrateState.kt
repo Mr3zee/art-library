@@ -1,0 +1,74 @@
+package io.github.mr3zee.artlibrary.client.library
+
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Problem
+
+/**
+ * The crate with the books that are out of the library. They wait there without a time limit, until the user takes them back or lets them fall.
+ *
+ * @property books the oldest one first. It stands at the right wall.
+ * @property isFull not even the thinnest book fits. [CrateViewModel.fits] has the answer for one book.
+ * @property lastFall the last books that the server deleted, or `null`
+ */
+data class CrateState(
+    val shape: CrateShape = CrateShape(),
+    val books: List<CrateBook> = emptyList(),
+    val isFull: Boolean = false,
+    val floor: CrateFloor = CrateFloor.Closed,
+    val lastFall: CrateFall? = null,
+    val notice: CrateNotice? = null,
+)
+
+/**
+ * @property origin the place where [CrateViewModel.takeBack] puts the book, or `null` when its shelf is gone
+ * @property privateNotes only the owner sees them, so [BookFace] doesn't have them
+ */
+data class CrateBook(val face: BookFace, val slot: CrateSlot, val origin: CrateOrigin?, val privateNotes: String?)
+
+/**
+ * @property target the index is the old one. A shelf that has fewer books now puts the book at its end.
+ * @property shelfName `null` for the cart
+ */
+data class CrateOrigin(val target: ItemTarget, val shelfName: String?) {
+    val isFromCart: Boolean get() = target.place == ItemPlace.Cart
+}
+
+/** The boards under the books. Only a second, separate action of the user deletes the books. */
+sealed interface CrateFloor {
+    data object Closed : CrateFloor
+
+    /** The room shows what will fall. There is no time limit. @property itemIds all books of the crate, or one of them */
+    data class Ajar(val itemIds: List<String>) : CrateFloor
+
+    /** The server has the call and didn't answer yet. The books are still in [CrateState.books]. */
+    data class Falling(val itemIds: List<String>) : CrateFloor
+}
+
+/** @property number is different for each fall */
+data class CrateFall(val itemIds: List<String>, val number: Int)
+
+/** Something that the crate tells the user. */
+sealed interface CrateNotice {
+    val text: String
+
+    /** Nothing was sent, and the book is at its old place. */
+    data class NoSpace(val itemId: String, val isFull: Boolean) : CrateNotice {
+        override val text get() = if (isFull) Messages.CRATE_FULL else Messages.CRATE_NO_SPACE
+    }
+
+    /** The crate had other books than the user saw, so nothing changed. The state has the books of now. */
+    data object ChangedElsewhere : CrateNotice {
+        override val text get() = Messages.CRATE_CHANGED
+    }
+
+    /** The user must choose a shelf for this book. */
+    data class ShelfIsGone(val itemId: String) : CrateNotice {
+        override val text get() = Messages.CRATED_SHELF_IS_GONE
+    }
+
+    data class NotSaved(val problem: Problem) : CrateNotice {
+        override val text get() = problem.text
+    }
+}

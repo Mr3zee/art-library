@@ -45,7 +45,11 @@ import org.jetbrains.exposed.v1.jdbc.update
  * Each function first checks the values. Then it starts the transaction, which checks the IDs and the
  * state, in this order.
  */
-class Libraries(private val database: ServiceDatabase, private val clock: Clock) {
+class Libraries(
+    private val database: ServiceDatabase,
+    private val clock: Clock,
+    private val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
+) {
     suspend fun get(accountId: String): Library = database.snapshot {
         val account = findAccount(accountId) ?: accountNotFound()
         AccountLibrary(this, account[AccountTable.id]).load(account[AccountTable.revision])
@@ -59,8 +63,11 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
         val itemId = Uuid.random()
         return Created(itemId, change(accountId) {
             val place = place(target.place)
-            if (hasEdition(edition)) fail(ErrorKind.ALREADY_EXISTS, "You have this book already.")
-            val status = initialStatus(place)
+            itemWithEdition(edition)?.let { own ->
+                val text = if (own.place == Place.Crate) "You have this book already. It is in the crate." else "You have this book already."
+                fail(ErrorKind.ALREADY_EXISTS, text)
+            }
+            val status = statusAt(place, before = null)
             val item = Item(
                 id = itemId,
                 editionId = edition,
@@ -86,21 +93,58 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
             if (place == Place.Cart && (item.reads.isNotEmpty() || item.opinion != null)) {
                 fail(ErrorKind.WRONG_STATE, "This book has a read, a rating, or a review, so it can't move to the cart.")
             }
-            val status = if (item.place == Place.Cart || place == Place.Cart) initialStatus(place) else item.status
+            val status = statusAt(place, item.status)
             val order = (itemIds(place) - item.id).inserted(item.id, target.index)
             updateItem(item.id) {
                 it[shelfId] = place.shelfId
                 it[position] = order.indexOf(item.id)
                 it.setStatus(status)
+                it[crated] = false
+                it[cratedFromShelfId] = null
+                it[cratedFromPosition] = null
             }
             setItemOrder(order)
             if (item.place != place) setItemOrder(itemIds(item.place))
-            changeOf(item.place, place, items = listOf(item.copy(place = place, status = status)))
+            changeOf(item.place, place, items = listOf(item.copy(place = place, status = status, cratedFrom = null)))
+        }
+    }
+
+    /** @param expectedCrateIds the items that the client counted for the space in the crate */
+    suspend fun putInCrate(accountId: String, itemId: String, expectedCrateIds: List<String>): LibraryChange = change(accountId) {
+        val item = item(itemId)
+        val crate = itemIds(Place.Crate)
+        if (item.place == Place.Crate || crate.toSet() != expectedCrateIds.map(::parseId).toSet()) crateChanged()
+        if (crate.size >= maxCrateItems) {
+            fail(ErrorKind.LIMIT_REACHED, "The crate is full: it has $maxCrateItems books. Empty it, or take a book out.")
+        }
+        val oldIndex = itemIds(item.place).indexOf(item.id)
+        updateItem(item.id) {
+            it[shelfId] = null
+            it[position] = crate.size
+            it[crated] = true
+            it[cratedFromShelfId] = item.place.shelfId
+            it[cratedFromPosition] = oldIndex
+        }
+        setItemOrder(itemIds(item.place))
+        changeOf(item.place, Place.Crate).copy(removedItemIds = listOf(item.id))
+    }
+
+    suspend fun emptyCrate(accountId: String, itemIds: List<String>): LibraryChange {
+        if (itemIds.isEmpty()) invalid("Select the books that leave the crate.")
+        // The books left the view of the friends when they went into the crate, and that step raised the sharing counter. A friend must not learn when
+        // the owner deletes them for good, so this step doesn't raise it (T-092, T-104).
+        return change(accountId, isOnlyForOwner = true) {
+            val crate = itemIds(Place.Crate)
+            val fallen = itemIds.mapTo(mutableSetOf()) { id -> parseId(id)?.takeIf { it in crate } ?: crateChanged() }
+            ItemTable.deleteWhere { id eq anyFrom(fallen.toList()) }
+            setItemOrder(crate - fallen)
+            changeOf(Place.Crate)
         }
     }
 
     suspend fun removeItem(accountId: String, itemId: String): LibraryChange = change(accountId) {
         val item = item(itemId)
+        item.checkNotInCrate()
         ItemTable.deleteWhere { id eq item.id }
         setItemOrder(itemIds(item.place))
         changeOf(item.place).copy(removedItemIds = listOf(item.id))
@@ -119,6 +163,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
 
     suspend fun setFormat(accountId: String, itemId: String, format: BookFormat?): LibraryChange = change(accountId) {
         val item = item(itemId)
+        item.checkNotInCrate()
         updateItem(item.id) { it[ItemTable.format] = format }
         changeOf(items = listOf(item.copy(format = format)))
     }
@@ -141,6 +186,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
         val notes = validatePrivateNotes(text).orInvalid().ifEmpty { null }
         return change(accountId, isOnlyForOwner = true) {
             val item = item(itemId)
+            item.checkNotInCrate()
             setPrivateNotes(item.id, notes)
             changeOf(items = listOf(item.copy(privateNotes = notes)))
         }
@@ -148,6 +194,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
 
     suspend fun setHidden(accountId: String, itemId: String, hidden: Boolean): LibraryChange = change(accountId) {
         val item = item(itemId)
+        item.checkNotInCrate()
         updateItem(item.id) { it[ItemTable.hidden] = hidden }
         changeOf(items = listOf(item.copy(hidden = hidden)))
     }
@@ -174,6 +221,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
         val checked = values.checked()
         return change(accountId) {
             val (item, read) = itemWithRead(readId)
+            item.checkNotInCrate()
             ReadTable.update({ ReadTable.id eq read.id }) { it.setRead(checked) }
             changeOf(items = items(listOf(item.id)))
         }
@@ -181,6 +229,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
 
     suspend fun deleteRead(accountId: String, readId: String): LibraryChange = change(accountId) {
         val (item, read) = itemWithRead(readId)
+        item.checkNotInCrate()
         ReadTable.deleteWhere { id eq read.id }
         changeOf(items = listOf(item.copy(reads = item.reads - read)))
     }
@@ -250,9 +299,17 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
                 setItemOrder(targetOrder)
                 changeOf(target, items = items(moved))
             }
+            val hasCratedItems = crate().any { it.cratedFrom?.place == Place.OnShelf(shelf) }
+            if (hasCratedItems && target != null) {
+                ItemTable.update({ ItemTable.cratedFromShelfId eq shelf }) {
+                    it[cratedFromShelfId] = target.shelfId
+                    it[cratedFromPosition] = Int.MAX_VALUE
+                }
+            }
+            // It also deletes the old place of the items in the crate that still have this shelf.
             ShelfTable.deleteWhere { id eq shelf }
             setShelfOrder(order)
-            change.copy(shelfOrder = order)
+            change.copy(shelfOrder = order, crate = if (hasCratedItems) crate() else null)
         }
     }
 
@@ -293,7 +350,8 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
             val itemIds = itemsWithStatus(status)
             ItemTable.update({ ItemTable.id eq anyFrom(itemIds) }) { it.setStatus(ItemStatus.BuiltIn(replacement)) }
             CustomStatusTable.deleteWhere { id eq status }
-            changeOf(items = items(itemIds)).copy(customStatuses = customStatuses())
+            val (crated, items) = items(itemIds).partition { it.place == Place.Crate }
+            changeOf(items = items).copy(customStatuses = customStatuses(), crate = if (crated.isEmpty()) null else crate())
         }
 
     /**
@@ -320,12 +378,17 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
         }
 }
 
-private fun initialStatus(place: Place): ItemStatus? = when (place) {
-    Place.Cart -> null
-    is Place.OnShelf -> ItemStatus.INITIAL
+/** @param before the status at the old place, or `null` without one */
+private fun statusAt(place: Place, before: ItemStatus?): ItemStatus? = if (place is Place.OnShelf) before ?: ItemStatus.INITIAL else null
+
+private fun crateChanged(): Nothing = fail(ErrorKind.WRONG_STATE, "The books in the crate changed. Look at them before you try again.")
+
+private fun Item.checkNotInCrate() {
+    if (place == Place.Crate) fail(ErrorKind.WRONG_STATE, "This book is in the crate. Take it back first.")
 }
 
 private fun Item.checkOnShelf() {
+    checkNotInCrate()
     if (place == Place.Cart) fail(ErrorKind.WRONG_STATE, "This book is on the cart. Move it to a shelf first.")
 }
 

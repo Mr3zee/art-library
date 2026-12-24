@@ -9,11 +9,13 @@ import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.MoveItemRequest
 import io.github.mr3zee.artlibrary.api.library.MoveShelfRequest
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
+import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
@@ -67,9 +69,11 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import org.slf4j.LoggerFactory
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest as ProtoAddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest as ProtoCreateShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest as ProtoEmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest as ProtoMoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest as ProtoMoveShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest as ProtoPutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest as ProtoRenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest as ProtoReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest as ProtoSetFormatRequest
@@ -86,6 +90,7 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
             call.respondLibrary(answers, tagged = true) { readLibrary(library, catalog, call.accountId) }
         }
         itemRoutes(library, catalog)
+        crateRoutes(library)
         readRoutes(library)
         shelfRoutes(library)
         statusRoutes(library)
@@ -94,7 +99,7 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
 
 private suspend fun readLibrary(library: LibraryService, catalog: CatalogService, account: String): Library {
     val response = grpcCall { library.getLibrary(GetLibraryRequest { accountId = account }) }
-    val editionIds = response.items.map { it.editionId }.distinct()
+    val editionIds = (response.items + response.crate.items.map { it.item }).map { it.editionId }.distinct()
     val editions = catalog.editions(editionIds)
     if (editions.size < editionIds.size) {
         log.error("The catalog doesn't have {} editions of a library", editionIds.size - editions.size)
@@ -110,6 +115,7 @@ private suspend fun readLibrary(library: LibraryService, catalog: CatalogService
         revision = response.revision,
         // Empty in the response of an older library service.
         accountId = response.accountId.ifEmpty { null },
+        crate = response.crate.toApi(),
     )
 }
 
@@ -137,7 +143,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
     }
     route("/items/{itemId}") {
         delete {
-            respondChange {
+            respondChange(notInLibrary) {
                 library.removeItem(
                     RemoveItemRequest {
                         accountId = call.accountId
@@ -172,7 +178,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
         }
         put("/format") {
             val newFormat = call.receiveJson<SetFormatRequest>().format?.toProto()
-            respondChange {
+            respondChange(notInLibrary) {
                 library.setFormat(
                     ProtoSetFormatRequest {
                         accountId = call.accountId
@@ -196,7 +202,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
         }
         put("/private-notes") {
             val validText = call.receiveJson<PrivateNotesRequest>().toProto()
-            respondChange {
+            respondChange(notInLibrary) {
                 library.setPrivateNotes(
                     SetPrivateNotesRequest {
                         accountId = call.accountId
@@ -222,12 +228,41 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
     }
 }
 
-private val notInLibrary = mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_NOT_IN_LIBRARY)
+private fun Route.crateRoutes(library: LibraryService) = route("/crate") {
+    val changed = mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.CRATE_CHANGED)
+    post("/items") {
+        val request = call.receiveJson<PutInCrateRequest>()
+        respondChange(changed + (GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.CRATE_FULL)) {
+            library.putInCrate(
+                ProtoPutInCrateRequest {
+                    accountId = call.accountId
+                    itemId = request.itemId
+                    expectedCrateIds = request.expectedCrateIds
+                },
+            ).change
+        }
+    }
+    post("/empty") {
+        val fallenIds = call.receiveJson<EmptyCrateRequest>().itemIds
+        if (fallenIds.isEmpty()) badRequest("Select the books that leave the crate.")
+        respondChange(changed) {
+            library.emptyCrate(
+                ProtoEmptyCrateRequest {
+                    accountId = call.accountId
+                    itemIds = fallenIds
+                },
+            ).change
+        }
+    }
+}
+
+/** For an item on the cart or in the crate. */
+internal val notInLibrary = mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_NOT_IN_LIBRARY)
 
 private fun Route.readRoutes(library: LibraryService) = route("/reads/{readId}") {
     put {
         val validContent = call.receiveJson<ReadRequest>().toProto()
-        respondChange {
+        respondChange(notInLibrary) {
             library.updateRead(
                 UpdateReadRequest {
                     accountId = call.accountId
@@ -238,7 +273,7 @@ private fun Route.readRoutes(library: LibraryService) = route("/reads/{readId}")
         }
     }
     delete {
-        respondChange {
+        respondChange(notInLibrary) {
             library.deleteRead(
                 DeleteReadRequest {
                     accountId = call.accountId

@@ -144,6 +144,16 @@ class TelemetryPrivacyTest {
         ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER""", expected = 400..400)
         ann.send("GET", "/api/v1/library").also(::mark)
 
+        // Both books go into the crate. One returns, and the other one falls.
+        ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$item","expectedCrateIds":[]}""").also(::mark)
+        ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$wish","expectedCrateIds":[]}""", expected = 409..409)
+        ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$wish","expectedCrateIds":["$item"]}""").also(::mark)
+        ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER"}""", expected = 409..409)
+        ann.send("GET", "/api/v1/library").also(::mark)
+        ann.send("POST", "/api/v1/library/crate/empty", """{"itemIds":["$wish"]}""").also(::mark)
+        ann.send("POST", "/api/v1/library/crate/empty", """{"itemIds":["$wish"]}""", expected = 409..409)
+        ann.send("PUT", "/api/v1/library/items/$item/place", """{"target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""")
+
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")
         val code = link.substringAfter("code=")
         secrets += "friend invite" to code
@@ -262,7 +272,7 @@ class TelemetryPrivacyTest {
         val metrics = recorder.exported("metrics")
         for (text in listOf(
             "http.route", "/covers/{key}", "/items/{itemId}/cover", "http.response.status_code", "rpc.method", "UpdateProfile",
-            "ReadFriendLibrary", "source", "open_library", "google_books",
+            "ReadFriendLibrary", "PutInCrate", "/crate/empty", "source", "open_library", "google_books",
         )) {
             assertContains(spans, text)
             assertContains(metrics, text)

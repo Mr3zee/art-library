@@ -33,6 +33,9 @@ sealed interface CopyResult {
     /** Nothing changed. */
     data object AlreadyInLibrary : CopyResult
 
+    /** The own book is in the crate, so it isn't in the library. Nothing changed. The user can take it back. */
+    data object InCrate : CopyResult
+
     /**
      * A public source of the own instance didn't answer. Nothing changed. The app makes no copy of the friend's data, because the real edition
      * would be a second book. A source that the own instance doesn't use isn't a reason for this result.
@@ -63,9 +66,10 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
      */
     suspend fun copy(friendId: String, item: VisitedItem, ownLibrary: Library, target: ItemTarget = END_OF_CART): CopyResult {
         val book = item.edition
-        if (ownLibrary.editions.any { it.isSameSource(book) || it.isSameText(book) }) return CopyResult.AlreadyInLibrary
+        val own = ownLibrary.editions.filter { it.isSameSource(book) || it.isSameText(book) }
+        if (own.isNotEmpty()) return if (own.all(ownLibrary::isInCrate)) CopyResult.InCrate else CopyResult.AlreadyInLibrary
         return when (val found = findPublic(book)) {
-            is Found.Edition -> place(found.edition, target)
+            is Found.Edition -> if (ownLibrary.isInCrate(found.edition)) CopyResult.InCrate else place(found.edition, target)
             Found.NotAvailable -> CopyResult.SourceNotAvailable
             Found.Nothing -> {
                 val cover = if (book.cover == null) null else copyCover(friendId, item.id)
@@ -125,6 +129,8 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
         private val NOT_FOUND_CODES = setOf(ApiErrorCode.EDITION_NOT_FOUND, ApiErrorCode.INVALID_ISBN, ApiErrorCode.BAD_REQUEST, ApiErrorCode.SOURCE_NOT_CONFIGURED)
     }
 }
+
+internal fun Library.isInCrate(edition: BookEdition): Boolean = crate.any { it.item.editionId == edition.id }
 
 /** The friend's library can have a false key or ISBN. */
 private fun BookEdition.isSameBook(book: VisitedEdition): Boolean =
