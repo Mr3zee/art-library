@@ -14,6 +14,8 @@ const noEvents = () => ({ enabled: false, priority: 0 })
 
 interface EngineOwnerProps {
   room: Room
+  /** The computer has no graphics card. */
+  isSlow: boolean
   onEngine: (engine: Engine | null) => void
   onLost: (isLost: boolean) => void
 }
@@ -28,7 +30,7 @@ interface StageProps extends EngineOwnerProps {
 
 /** The canvas of the room. It draws a frame only when the engine asks for one. */
 export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) {
-  const { pixelRatio, shadowSize, lightEvery } = useQuality(engine)
+  const { pixelRatio, shadowSize, shadowEvery, lightEvery } = useQuality(engine)
   return (
     <Canvas
       aria-hidden
@@ -39,21 +41,22 @@ export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) 
       events={noEvents}
       resize={{ scroll: false, debounce: 0 }}
       shadows={{ type: PCFShadowMap, autoUpdate: false }}
-      gl={{ antialias: true, alpha: false, stencil: false, powerPreference: 'default', toneMapping: EYE_TONE_MAPPING }}
+      // The smooth edges are more than a half of the time of a frame without a graphics card.
+      gl={{ antialias: !owner.isSlow, alpha: false, stencil: false, powerPreference: 'default', toneMapping: EYE_TONE_MAPPING }}
     >
       <EngineOwner {...owner} />
-      {engine && <Frames engine={engine} room={owner.room} shadowSize={shadowSize} lightEvery={lightEvery} />}
+      {engine && <Frames engine={engine} room={owner.room} shadowSize={shadowSize} shadowEvery={shadowEvery} lightEvery={lightEvery} />}
     </Canvas>
   )
 }
 
 /** Creates the engine for the renderer, and a new one after the graphics card lost its data. */
-function EngineOwner({ room, onEngine, onLost }: EngineOwnerProps) {
+function EngineOwner({ room, isSlow, onEngine, onLost }: EngineOwnerProps) {
   const renderer = useThree((state) => state.gl)
   const [hasContext, setHasContext] = useState(true)
   useLayoutEffect(() => {
     if (!hasContext) return
-    const engine = new Engine(renderer, room)
+    const engine = new Engine(renderer, room, isSlow)
     exposeForTests(engine)
     onEngine(engine)
     const onFonts = () => {
@@ -65,7 +68,7 @@ function EngineOwner({ room, onEngine, onLost }: EngineOwnerProps) {
       onEngine(null)
       engine.dispose()
     }
-  }, [renderer, hasContext, room, onEngine])
+  }, [renderer, hasContext, room, isSlow, onEngine])
   useEffect(() => {
     const canvas = renderer.domElement
     const change = (event: Event) => {
@@ -85,7 +88,7 @@ function EngineOwner({ room, onEngine, onLost }: EngineOwnerProps) {
 }
 
 /** Connects the engine to the canvas: its frames, its camera, and its size. */
-function Frames({ engine, room, shadowSize, lightEvery = 1 }: { engine: Engine; room: Room; shadowSize: number; lightEvery: number | undefined }) {
+function Frames({ engine, room, shadowSize, shadowEvery, lightEvery = 1 }: { engine: Engine; room: Room; shadowSize: number; shadowEvery: number; lightEvery: number | undefined }) {
   const scene = useThree((state) => state.scene)
   const set = useThree((state) => state.set)
   const invalidate = useThree((state) => state.invalidate)
@@ -98,6 +101,9 @@ function Frames({ engine, room, shadowSize, lightEvery = 1 }: { engine: Engine; 
   useLayoutEffect(() => {
     engine.frame(frameRoom(width, height, room, tokens))
   }, [engine, room, width, height])
+  useLayoutEffect(() => {
+    engine.setShadowEvery(shadowEvery)
+  }, [engine, shadowEvery])
   useLayoutEffect(() => {
     engine.objects.lamp.setLightEvery(lightEvery)
   }, [engine, lightEvery])

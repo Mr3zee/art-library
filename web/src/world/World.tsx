@@ -10,7 +10,7 @@ import { pagesOf, spreadOf } from './books/spread.ts'
 import type { Engine } from './Engine.ts'
 import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
-import { hasWebGl } from './hasWebGl.ts'
+import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
@@ -66,7 +66,8 @@ export default function World() {
   const [catalogView, catalogModel] = useViewModel(createCatalog)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
-  const [canDraw] = useState(hasWebGl)
+  const [webGl] = useState(findWebGl)
+  const canDraw = webGl !== 'none'
   const [isLost, setIsLost] = useState(false)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
   const { announcement, announce } = useAnnouncements(view)
@@ -98,7 +99,7 @@ export default function World() {
   if (catalog.isOpen && (isOut || desk.view !== 'library')) catalog.close()
   const page = useRef<PageHandle>(null)
   const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
-  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, announce)
+  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, desk.view !== 'library', announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -341,6 +342,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
+          isSlow={webGl === 'processor'}
           maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}
@@ -421,6 +423,7 @@ export default function World() {
         note={isAtDesk || isOut ? null : slip.note}
         rect={slipRect(screen.width, screen.height, slipPlace)}
         onUndo={slip.undo}
+        onStill={slip.setIsStill}
         onLeave={slip.leave}
       />
     </main>

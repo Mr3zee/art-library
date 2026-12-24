@@ -197,10 +197,10 @@ class WishlistCopyTest {
         val broken = object : LibraryApi by gateway.library {
             override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse = throw unavailable
         }
-        val failed = assertIs<CopyResult.NotOnCart>(copy(visited, library = broken))
+        val failed = assertIs<CopyResult.NotPlaced>(copy(visited, library = broken))
         val copy = WishlistCopy(gateway.books, gateway.library, NoVisits)
-        assertIs<CopyResult.Added>(copy.putOnCart(failed.edition))
-        assertEquals(CopyResult.AlreadyInLibrary, copy.putOnCart(failed.edition))
+        assertIs<CopyResult.Added>(copy.place(failed.edition))
+        assertEquals(CopyResult.AlreadyInLibrary, copy.place(failed.edition))
     }
 
     private val notFound = GatewayException("No", 404, ApiError(ApiErrorCode.EDITION_NOT_FOUND, "No"))

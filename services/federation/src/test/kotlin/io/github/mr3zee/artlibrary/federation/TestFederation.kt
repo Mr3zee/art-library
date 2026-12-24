@@ -56,6 +56,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -75,6 +76,7 @@ import kotlinx.rpc.withService
  * @param clock `null` for the real time
  * @param realNetwork replaces [network]
  * @param hasJobs without the jobs, the test calls [TestNetwork.settle]
+ * @param equalTime a test of P-046 needs [EQUAL_TIME]
  */
 class TestFederation internal constructor(
     domain: String? = null,
@@ -87,6 +89,7 @@ class TestFederation internal constructor(
     hasJobs: Boolean = domain == null,
     val library: FakeLibrary = FakeLibrary(),
     realNetwork: InstanceNetwork? = null,
+    equalTime: Duration = 5.milliseconds,
     configure: (FederationConfig) -> FederationConfig = { it },
 ) : AutoCloseable {
     private val testClock = clock
@@ -111,7 +114,7 @@ class TestFederation internal constructor(
         telemetry,
         clock ?: Clock.System,
         realNetwork ?: network.of(domain.orEmpty()),
-        FederationOptions(hasJobs, hasLoadLimit = false, Random(1)),
+        FederationOptions(hasJobs, hasLoadLimit = false, Random(1), equalTime),
     ).also { if (domain != null) network.instances[domain] = this }
 
     /** The part with contact to other instances. */
@@ -294,9 +297,10 @@ suspend fun befriend(first: Person, second: Person) {
 fun federationTest(
     domain: String? = null,
     mode: FederationMode = FederationMode.OPEN,
+    equalTime: Duration = 5.milliseconds,
     configure: (FederationConfig) -> FederationConfig = { it },
     test: suspend TestFederation.() -> Unit,
-) = TestFederation(domain, mode, configure = configure).use { runBlocking { it.test() } }
+) = TestFederation(domain, mode, equalTime = equalTime, configure = configure).use { runBlocking { it.test() } }
 
 suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String? {
     val status = assertFailsWith<GrpcStatusException> { call() }.status

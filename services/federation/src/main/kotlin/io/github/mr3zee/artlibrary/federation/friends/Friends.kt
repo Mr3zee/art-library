@@ -8,8 +8,10 @@ import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.isInviteCode
 import io.github.mr3zee.artlibrary.domain.validateInstanceDomain
 import io.github.mr3zee.artlibrary.domain.validateUserName
+import io.github.mr3zee.artlibrary.federation.EQUAL_TIME
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.fail
+import io.github.mr3zee.artlibrary.federation.inEqualTime
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
 import io.github.mr3zee.artlibrary.federation.invalid
@@ -26,29 +28,13 @@ import io.github.mr3zee.artlibrary.federation.remote.Outbox
 import io.github.mr3zee.artlibrary.federation.remote.OutboxKind
 import io.github.mr3zee.artlibrary.federation.shareDomains
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
-
-/** Longer than a normal lookup, and too short for a user to see. */
-private val LOOKUP_TIME = 20.milliseconds
-
-/**
- * Finds the recipient of a request. It takes [LOOKUP_TIME] with and without an account (P-046). The answer NOT_FOUND of `library`
- * alone is about 0.1 ms slower than an account. The timer starts before the call, because a delay after it rounds the time and
- * keeps a part of the difference.
- */
-internal suspend fun AccountDirectory.findRecipient(userName: String): LocalAccount? = coroutineScope {
-    launch { delay(LOOKUP_TIME) }
-    byUserName(userName)
-}
 
 /** A friend on this instance whose library the account can visit. */
 internal class VisitedFriend(val recordId: Uuid, val ownerId: Uuid, val ownerName: String, val displayName: String)
@@ -72,6 +58,7 @@ internal class Friends(
     private val instance: Instance,
     private val others: OtherInstances,
     private val clock: Clock,
+    private val equalTime: Duration = EQUAL_TIME,
 ) {
     suspend fun get(accountId: String): FriendsView {
         val me = account(accountId)
@@ -91,14 +78,16 @@ internal class Friends(
         val first = database.query { nextStep(me, address, invite, clock.nowInMicros()) }
         if (first is NextStep.Nothing) return get(accountId)
         // Only now, after all checks of the sender: neither an error nor its time can tell anything about the recipient.
-        val friend = accounts.findRecipient(address.userName)
-        return change(me, address) { now ->
-            when (val step = nextStep(me, address, invite, now)) {
-                NextStep.Nothing -> Unit
-                is NextStep.Accept -> acceptHere(me, step.request, friend ?: letterNotFound())
-                is NextStep.Send -> {
-                    step.replaced?.let { FriendStore.save(it.end(now)) }
-                    deliver(me, address, friend, invite, now)
+        return inEqualTime(equalTime) {
+            val friend = accounts.byUserName(address.userName)
+            change(me, address) { now ->
+                when (val step = nextStep(me, address, invite, now)) {
+                    NextStep.Nothing -> Unit
+                    is NextStep.Accept -> acceptHere(me, step.request, friend ?: letterNotFound())
+                    is NextStep.Send -> {
+                        step.replaced?.let { FriendStore.save(it.end(now)) }
+                        deliver(me, address, friend, invite, now)
+                    }
                 }
             }
         }
@@ -221,14 +210,16 @@ internal class Friends(
         val id = parseId(requestId)
         // A request with an invalid invite never went to the other instance, so nobody gets a message.
         if (id != null && database.write { FriendStore.removeInvalidInvite(me.id, id) }) return get(accountId)
-        return changeRecord(accountId, requestId, "This request doesn't exist.") { _, records, now ->
-            val record = checkNotNull(records.main)
-            val isFriend = record.state == FriendshipState.ACTIVE || record.state == FriendshipState.CONFIRMING
-            if (isFriend && record.isOwnRequest) {
-                fail(ErrorKind.ALREADY_EXISTS, "${complete(record.friend)} accepted your request.")
+        return inEqualTime(equalTime) {
+            changeRecord(accountId, requestId, "This request doesn't exist.") { _, records, now ->
+                val record = checkNotNull(records.main)
+                val isFriend = record.state == FriendshipState.ACTIVE || record.state == FriendshipState.CONFIRMING
+                if (isFriend && record.isOwnRequest) {
+                    fail(ErrorKind.ALREADY_EXISTS, "${complete(record.friend)} accepted your request.")
+                }
+                if (record.state != FriendshipState.SENT) notFound("This request doesn't exist.")
+                endBoth(me, records, now)
             }
-            if (record.state != FriendshipState.SENT) notFound("This request doesn't exist.")
-            endBoth(me, records, now)
         }
     }
 
@@ -330,11 +321,14 @@ internal class Friends(
         val address = localForm(target)
         val me = account(accountId)
         if (address == me.address) invalid("This is your own address.")
-        return change(me, address) { now ->
-            if (!addBlock(me, BlockTarget(address.userName, address.domain))) return@change
-            FriendStore.removeLettersFrom(me.id) { it == address }
-            FriendStore.removeInvalidInvitesTo(me.id, address)
-            endForBlock(me, FriendStore.records(me.id, address, now), now)
+        // The block also cancels a sent request, so it has the time of [cancelRequest].
+        return inEqualTime(equalTime) {
+            change(me, address) { now ->
+                if (!addBlock(me, BlockTarget(address.userName, address.domain))) return@change
+                FriendStore.removeLettersFrom(me.id) { it == address }
+                FriendStore.removeInvalidInvitesTo(me.id, address)
+                endForBlock(me, FriendStore.records(me.id, address, now), now)
+            }
         }
     }
 

@@ -16,6 +16,7 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.DateOrder
@@ -58,6 +59,7 @@ data class OpenBookState(
  * save replaces a text that its form never showed, the user can undo it with [UndoStore]: the old text is saved again, and the new text is in
  * its form again. So no text goes away without an undo.
  *
+ * @param sharing hides the book from the friends
  * @param dateOrder the order of the locale of the user, for a date such as `3/4/2015`
  * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
  */
@@ -66,6 +68,7 @@ class OpenBookViewModel(
     private val undo: UndoStore,
     private val drafts: Drafts,
     private val dateOrder: DateOrder,
+    private val sharing: SharingApi,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val shape: BookcaseShape = BookcaseShape(),
 ) : ViewModel<OpenBookState>(OpenBookState(), dispatcher) {
@@ -479,6 +482,17 @@ class OpenBookViewModel(
         if (item.format == format) return
         show(problem = null)
         change({ it.withFormat(item.id, format) }, { setFormat(item.id, format) }) { it.item(item.id)?.format == format }
+    }
+
+    /**
+     * Hides the book from all friends, or shows it again. It works for a book on the cart too. The second call is the undo of the first one, so
+     * [UndoStore] doesn't have it.
+     */
+    fun setHidden(isHidden: Boolean) {
+        val item = openItem() ?: return refuse()
+        if (item.hidden == isHidden) return
+        show(problem = null)
+        change({ it.withHidden(item.id, isHidden) }, { sharing.setHidden(item.id, isHidden) }) { it.item(item.id)?.hidden == isHidden }
     }
 
     /** Starts a new status. After [saveStatus], the open book has it. */

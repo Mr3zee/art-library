@@ -19,7 +19,9 @@ import io.github.mr3zee.artlibrary.domain.clothPalette
 @JsExport
 @JsName("createOpenBookViewModel")
 fun createJsOpenBookViewModel(gateway: JsGateway, dateOrder: String): JsOpenBookViewModel =
-    JsOpenBookViewModel(OpenBookViewModel(gateway.library, gateway.session.undo, gateway.session.drafts, DateOrder.valueOf(dateOrder)))
+    JsOpenBookViewModel(
+        gateway.session.run { OpenBookViewModel(library, undo, drafts, DateOrder.valueOf(dateOrder), api.sharing) },
+    )
 
 /** The colors for the ribbons of the user, for [JsOpenBookViewModel.chooseStatusColor]. */
 @JsExport
@@ -105,6 +107,11 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
 
     fun removeNotes() {
         model.removeNotes()
+    }
+
+    /** Hides the book from all friends, or shows it again. [BookView.isHidden] has the state. */
+    fun setHidden(isHidden: Boolean) {
+        model.setHidden(isHidden)
     }
 
     /** @param status `UNREAD`, `READING`, `READ`, `POSTPONED`, or `DROPPED` */

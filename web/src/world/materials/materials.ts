@@ -24,8 +24,12 @@ function nightPage(tokens: Tokens): Color {
   return color.multiplyScalar(tokens['light.night-page'] / (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b))
 }
 
-/** Creates all materials of the room and draws their textures. */
-export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
+/**
+ * Creates all materials of the room and draws their textures.
+ *
+ * @param isSlow the computer has no graphics card
+ */
+export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow: boolean) {
   const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
   const environment = createEnvironment(renderer, tokens)
@@ -248,6 +252,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     createOwnCover,
     covers,
     environment,
+    isSlow,
     eye,
     ink,
     noteInk,

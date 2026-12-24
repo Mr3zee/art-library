@@ -1,22 +1,11 @@
-import { createServer, type AddressInfo } from 'node:net'
 import { defineConfig } from '@playwright/test'
 import { ENGINES } from './scale/engines.ts'
+import { CARD_ARGS, SOFTWARE_ARGS, SOFTWARE_DENSITY } from './scripts/browserArgs.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
+import { within } from './scripts/limits.ts'
+import { freePort, HOST } from './scripts/serveRoom.ts'
 
-/** `localhost` has two addresses. A test server of a Gradle build can have the same port on the other one, and then it gets the requests. */
-const HOST = '127.0.0.1'
-
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createServer()
-    server.once('error', reject)
-    server.listen(0, HOST, () => {
-      const { port } = server.address() as AddressInfo
-      server.close(() => { resolve(port) })
-    })
-  })
-
-/** A server that runs already, for a quick look at one test. Without it, the tests build the app. */
+/** A server that runs already. `scripts/scale.ts` starts one for all parts of its run. Without it, the tests build the app. */
 const url = process.env['SCALE_URL']
 /**
  * Each run has its own free port, so several worktrees can run the tests at the same time. The processes of the workers
@@ -40,9 +29,9 @@ if (!url && process.env['TEST_WORKER_INDEX'] === undefined) {
 /** The tests of the room with a large library. They build the app with demo data and serve the build. */
 export default defineConfig({
   testDir: 'scale',
-  outputDir: 'node_modules/.scale/results',
-  timeout: isSoftware ? 480_000 : 240_000,
-  expect: { timeout: 20_000 },
+  outputDir: process.env['SCALE_RESULTS'] ?? 'node_modules/.scale/results/single',
+  timeout: within(240_000, 900),
+  expect: { timeout: within(20_000, 40) },
   // Without `scripts/scale.ts`, all tests run one after the other, because the frames need the whole machine.
   workers: 1,
   fullyParallel: true,
@@ -55,7 +44,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
   // Without a limit, a click on a missing element waits until the time of the whole test ends.
-  use: { actionTimeout: isSoftware ? 120_000 : 30_000, baseURL: url ?? `http://${HOST}:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
+  use: { actionTimeout: within(30_000, 40), baseURL: url ?? `http://${HOST}:${String(PORT)}`, viewport: { width: 1150, height: 650 }, trace: isSoftware ? { mode: 'retain-on-failure', screenshots: false } : 'off' },
   projects: [
     // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
     { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
@@ -67,9 +56,9 @@ export default defineConfig({
       // The machine of the CI has no graphics card, so it draws with the processor. A quarter of the pixels is enough there.
       use: {
         browserName: 'chromium',
-        deviceScaleFactor: isSoftware ? 0.5 : 1,
+        deviceScaleFactor: isSoftware ? SOFTWARE_DENSITY : 1,
         ...(isSoftware ? {} : { channel: 'chromium' }),
-        launchOptions: { args: ['--mute-audio', '--ignore-gpu-blocklist', ...(isSoftware ? ['--enable-unsafe-swiftshader'] : ['--enable-gpu'])] },
+        launchOptions: { args: isSoftware ? SOFTWARE_ARGS : CARD_ARGS },
       },
     },
   ],

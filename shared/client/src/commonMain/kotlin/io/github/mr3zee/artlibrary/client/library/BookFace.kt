@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  *
  * @property edition `null` when the catalog doesn't have the edition. The room shows a plain book.
  * @property ribbon `null` for a book on the cart
+ * @property isHidden no friend sees the book. Always false in the room of a friend.
  */
 data class BookFace(
     val itemId: String,
@@ -31,6 +32,7 @@ data class BookFace(
     val format: BookFormat?,
     val reads: List<BookRead>,
     val opinion: Opinion? = null,
+    val isHidden: Boolean = false,
 ) {
     val title: String get() = edition?.title ?: "Unknown book"
     val authors: List<String> get() = edition?.authors.orEmpty()
@@ -102,6 +104,7 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
     format = format,
     reads = reads,
     opinion = opinion,
+    isHidden = hidden,
 )
 
 /** A very tall book is a little lower than it is, so it fits on the boards. */

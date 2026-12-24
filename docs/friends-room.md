@@ -1,0 +1,490 @@
+# Friends in the room
+
+This note is a design proposal for the objects of friends, visits, and the administration. Nothing of it is built. The services and the client API
+exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
+parentheses point to the [decision log](DECISIONS.md).
+
+## 1. The idea in one page
+
+Friends need one small thing in the library view: a brass rack on top of the bookcase, right of the bell "Front desk". An **address book** stands
+in it, with the gilded word "Friends". **Letters** stand beside the address book when somebody wrote to you. All other things come only when you
+need them, as the front desk does today.
+
+**I add a friend.**
+
+1. You press the address book. It comes to you and opens.
+2. You take an empty card and write the address of your friend on it, or you paste an invite link. The card shows the complete address and what
+   this person will see. You push it into the book. It stays there in pencil until your friend accepts.
+3. Or you take a calling card out of the pocket of the cover. It has an invite link for one person. You copy the link and send it with your own
+   messenger. A stub stays in the pocket. When you tear up the stub, the link stops.
+4. When somebody asks you, a letter slides down a brass chute into the rack. It has no number and no sound (P-048). You open it, and you accept or
+   decline.
+
+**I visit a friend.**
+
+1. You take the card of Kim out of the address book. A wide wooden **sliding door** comes from the right and covers your room. The card goes into
+   the brass holder on the door.
+2. When Kim's library answers, the bolt opens. The door slides back as far as the library is loaded, and you see the first shelves through the
+   gap. A small library opens in one motion. In a large one, you can press the gap and go in earlier.
+3. Kim's room has a wallpaper of another color. Kim's name and address stand on the bookcase, in the place of your front desk bell. The edge of the
+   sliding door stays visible at the right side. Your duster, your spare labels, your crate, and the letters on your card drawers aren't there.
+4. You move the shelves, take a book, open it, and read its library card. You can't change anything.
+5. To go home, you pull the edge of the door. It closes, and it opens again on your own room.
+6. When a visit isn't possible, the door stays shut, and a note on it has the reason. The four reasons of P-090 are: offline, too large, library
+   changed, and checking the key.
+
+**I take something home.** Your **canvas bag** hangs in Kim's room, on the hook of your duster. You drop a book into the bag. The book of Kim goes
+back to its shelf, and a copy stays in the bag. At home, the copies go from the bag onto your wishlist cart. From there you put them on a shelf, as
+each other book of the cart.
+
+**Why one sliding door.** You rejected a door as the sign for the load, because a high door looks strange in a wide window. A door in the wall has the
+same problem, and one more: the room on the screen is about 80 cm high, and no wall is free. This door has no such proportion. It belongs to
+your place in front of the room, as the front desk does. It is as wide as each window, wide or narrow, and it slides sideways. The shutter of the
+first load goes up, so nobody takes one for the other.
+
+| Object | The alternative | Why not |
+|---|---|---|
+| Sliding door in front of the room | A door in the wall left of the bookcase, as P-048 describes it | The room must get wider, so all books get smaller, or the camera must first go to another wall. Both rooms are in the picture while the door is open. |
+| Letters in the rack | Letters on the floor below a mail slot (P-048) | The door isn't in the library view, so you don't see a letter on its floor. |
+| Address book | A board with a brass plate or a key for each friend | It is beautiful with 12 friends. It doesn't work with 0 or 200, and a full address doesn't fit on a plate. |
+| Canvas bag | Your own cart rolls along | Your friend's cart stands there too. Two equal carts make it unclear which one is yours. |
+| Other wallpaper, name, and edge of the door | The same room with other light | At night, all rooms have the same light. |
+
+## 2. Decisions for the stakeholder
+
+| # | Question | Recommended default | What the alternative costs |
+|---|---|---|---|
+| 1 | Is the door to a friend one wide sliding door in front of the room, and not a door in the wall? This changes a part of P-048. | Yes | A door in the wall needs a new wall with its own camera place and two rooms in one picture. It is the most expensive part then. |
+| 2 | Do letters stand in the rack on the bookcase, and not on the floor? This changes a part of P-048. | Yes | Letters on the floor need the door in the library view. |
+| 3 | Do copies go into a canvas bag, and at home from the bag onto your cart? | Yes | Your own cart in the friend's room needs a second cart, and the room has space for only one in a wide window. |
+| 4 | Do all friends' rooms have the same second wallpaper? | Yes, a deep blue, until users make own designs in milestone 3 | A color for each friend needs a rule for the color, a check of each color at night, and later a way out when friends have own designs. |
+| 5 | Does a book that you hide from friends have a sign on its spine? | No. Only the open book shows it. | A sign on the spine needs space on spines of 6 mm, and each person in front of your screen sees which books you hide. |
+| 6 | Does the removal of a friend take effect at once, without the 8 seconds for "take back"? | Yes. The card first shows what happens, and a second pull tears it. | With 8 seconds, the friend can still visit during this time. |
+| 7 | Are the switches for friends on a card in the address book, and not in the drawer of the front desk? | Yes | You need the switches when you add a friend. From the drawer, the first friend request must send you to the desk and back. |
+| 8 | Does the address book also stand there when the administrator turned off the contact with other instances? | Yes. Friends on the same instance still work in this mode. | To hide it, the app must know if the instance has other users. No call returns this to a user, for good reason: the app has no list of users (P-045). |
+| 9 | Is the administration a plain page outside the room, with a small brass key in the desk drawer that opens it? | Yes | Tables with accounts and test results as room objects cost about as much as all objects for friends, for one person who uses them a few times. |
+
+## 3. Objects
+
+### The parts that exist
+
+The design uses these parts and doesn't replace them:
+
+| Part | Used for |
+|---|---|
+| `defineObject` in `web/src/world/objects/RoomObject.ts` | The rack, the name card, the bag. The pointer, the keyboard, and the DOM mirror get the same items. |
+| `PaperLayer` and `useWholeLines` | All papers in front of the reader |
+| `DeskObject`, `planDesk` | The pattern for a thing in the place of the reader. The sliding door follows it. |
+| `Engine.setAway`, `Engine.arrange`, `BookField.forget` | The change of the books in the one bookcase |
+| The way of a book out of a drawer (`Actor.emerge`) | The way of a copy out of the bag |
+| The undo slip | "Take it back" for a copy |
+
+### Places
+
+All numbers come from `room.ts` and `framing.ts` with the tokens of the warm study. The room is 1,369 × 794 mm. The top of the bookcase is at 696 mm.
+
+| Object | In the room (mm) | 1150×650, one view | 820×600, three camera stops | 390×844, three camera stops |
+|---|---|---|---|---|
+| Address book in the rack | x 535 to 597, y 696 to 778 | x 453 to 503 px, y 13 to 80 px | Stop 1: x 404 to 451 px. Visible at all stops. | Stop 2: x 54 to 100 px, y 173 to 234 px. Not visible at stops 1 and 3. |
+| Letters in the rack | x 605 to 693, y 696 to 758 | x 510 to 582 px | Stop 1: x 457 to 524 px. Visible at all stops. | Stop 2: x 106 to 172 px. Not visible at stops 1 and 3. |
+| Chute | Above the letters, up to the ceiling | The lowest 36 mm of the wall above the letters | The same | About 250 mm of it is visible. |
+| Name card, only in a visit | Near the place of the bell and its card, x 340 to 480 | x 293 to 408 px | Stop 1: x 257 to 363 px | Stop 1: x 254 to 359 px |
+| Bag, only in a visit | On the hook of the duster, x 984 to 1096, y 510 to 650 | x 820 to 912 px, y 118 to 232 px | Stop 2: x 606 to 691 px | Stop 3: x 76 to 160 px |
+| Edge of the door, only in a visit | In the place of the reader | 26 px at the right edge | The same | The same |
+
+- A target smaller than 44 px gets a larger hotspot.
+- On a phone, a letter isn't in the first view. The rack can't be nearer to the middle, because the bell is there. The mirror has the item at each stop.
+- With the edge of the door, the camera limit at the right moves by the width of the edge. So the edge covers the wall and not the cart. At the first
+  two stops of a phone, it covers an upright of the bookcase.
+- The pinned note about a failed load uses a part of the place of the name card. It never comes in a visit, because the door shows the reasons there.
+- The open address book has two pages in a window from 700 px. Below, it shows one page, and the other half is outside the window.
+
+### Rack, chute, and letters
+
+A rack of brass wire with two spaces. The chute is a flat brass channel on the wall. Its lower end is above the space for the letters.
+
+| State | What the reader sees |
+|---|---|
+| No letter | The address book alone |
+| 1, 2, or more letters | One, two, or three envelopes. Three is also the picture for 100 letters. No number (P-048). |
+| `GET /friends` failed | The address book has a closed clasp. A press on it shows a note: "The address book doesn't open at the moment. Your own library works." |
+
+| Action | Motion |
+|---|---|
+| A letter arrives while the room is open | The envelope slides out of the chute and falls into the rack. No sound (P-048). |
+| Letters are there at the first load | They stand in the rack when the shutter goes up. |
+| Press a letter | The first envelope rises out of the rack, comes to the reader, and its flap opens. The sheet slides out. |
+| Accept | The reader signs the sheet: the name is written on its line. The sheet becomes a card, and the card goes into the address book. |
+| Decline | The sheet goes back into the envelope, and the reader tears the envelope. Both halves sink out of the view. |
+| Escape, or a press beside the letter | The sheet and the envelope go the same way back into the rack. Nothing changes. |
+
+The letters come from four sources. The client puts them into one list, the oldest first:
+
+| Letter | Source | Words on the paper | Actions and calls |
+|---|---|---|---|
+| Friend request | `Letter` with `FRIEND_REQUEST` | The name, the complete address, "asks to be your friend", and "This person will see your library" | "Accept" `acceptLetter`, "Decline" `declineLetter`, "Block" `addBlock` with the address or the domain |
+| Request from an address that the user wrote to with an invite link | A `Letter`, and a `SentRequest` with the same address | Also: "You have an invite from this address. Its key isn't confirmed yet, so this letter can be from another person." (P-092) | The same |
+| Request with a new key | `Letter.newLock` | "This library has a new lock", with both key IDs in groups of four characters | `acceptLetter` with `offeredKeyId` |
+| Asks again | `ASKS_AGAIN` | "Kim is your friend already and asks again. This can be another person with the same address." | The same as for a request. After an acceptance, the old friendship ends. |
+| Invite used | `INVITE_USED` | "This person used your invite and is your friend now" | "Put away" `declineLetter`, "Remove this friend" |
+| New lock of a friend or of a sent request (P-053) | `Friend.newLock`, `SentRequest.newLock`. The API has no letter for it. | "The library of Kim has a new lock. Ask Kim if this is right", with both key IDs | "It is right" `confirmNewLock` with the shown ID, "Remove this friend" `removeFriend` or `cancelRequest`. The user can't put it away, so it stays in the rack. |
+| Invite not valid (P-058, P-093) | `SentRequestState.INVITE_NOT_VALID` | The own envelope comes back with the print "Not valid". "Nothing was sent. Ask for a new invite." | "Put away" `cancelRequest` |
+| Friends exist now | `SharingSettings.friendsLetter` | What friends see, and where the card "What friends see" is | `removeFriendsLetter` |
+| Password link used (P-079) | `Account.passwordLinkUsedAt` | "Somebody set a new password with a link from your administrator", with the time | `removePasswordLetter` |
+| Key of the instance, only for an administrator | `backupConfirmed` is false, or `ownKeyRejected` is true | One sentence, and the name of the guide | Opens the page of the administration |
+
+After `LOCK_CHANGED`, the letter shows the new key ID, and the user must confirm again. After `NOT_FOUND`, the letter is gone at the source, for example
+because the sender canceled it. The paper then sinks out of the view.
+
+### Address book
+
+A cloth book with thumb tabs from A to Z. It lies open in front of the reader, on the same plane as the card of the catalog. The pages and the cards
+are DOM text on 3D paper.
+
+| Part | Content |
+|---|---|
+| Pocket in the front cover | Blank calling cards, and the stubs of the own invite links |
+| First leaf | The own address, and the card "What friends see" |
+| Pages A to Z | One card for each friend, sorted by the display name. Each card has the name and the complete address (T-101). |
+| Pencil cards | Sent requests, in the same pages, sorted by the address |
+| Last leaf | "Not welcome": the blocked addresses and domains |
+
+| Number of friends | Behavior |
+|---|---|
+| 0 | It opens at the empty card, with the pocket beside it. |
+| 1 | It opens at the page with this card. |
+| 12 | One pair of pages. The tabs without a friend are cut away. |
+| 200 | About 13 pairs of pages with 16 cards each. A tab turns to its page, and a typed letter jumps to the next name. |
+| 500, the limit of the API | About 32 pairs. Only the open pages exist in the DOM. The mirror has one list with all friends. |
+
+| State of a card | Source | Look |
+|---|---|---|
+| Open | `OPEN` | Ink. No sign tells if the friend is online, because nobody knows it before a visit. |
+| Waiting | `WAITING` | Ink, with "Waits for the other library" |
+| New lock | `NEW_LOCK` | A corner of the letter in the rack is clipped to the card. A press opens the letter. |
+| Paused | `PAUSED` | "Not open at the moment" |
+| Not available | `NOT_AVAILABLE` | "This library doesn't know you any more. Remove the card, and ask your friend to do the same. Then one of you adds the other again." |
+| Sent | `SENT`, or an unknown value | Pencil, "sent on 24 December, goes away on 23 January" |
+| Unknown value | `UNKNOWN` | As for paused |
+
+| Action | Motion | Call |
+|---|---|---|
+| Open or close the book | It rises out of the rack, comes to the reader, and opens. The same way back. | `getFriends` at each opening |
+| Turn pages | The leaves turn. For a far tab, a block of leaves turns as one piece. | None |
+| Take a card | It slides out of its slits and lies on the page. | None |
+| "Visit" | The book closes around the other cards and goes into the rack. The hand keeps the card for the door. | See [Visit](#sliding-door-and-visit) |
+| "Remove" | The card slides half off the page and shows "Kim can't visit you any more. Kim isn't told why." A second pull tears it, and both halves sink. | `removeFriend`, at once and without an undo |
+| "Block" | As for "Remove", and the address is written on the last leaf | `addBlock` |
+| Strike out a line on the last leaf | A stroke of the pen, and the line fades like dry ink | `removeBlock` |
+| Rub out a pencil card | An eraser goes over it, and the card returns to the empty ones. | `cancelRequest`. After `ALREADY_FRIENDS`, the card becomes ink. |
+
+### Empty card and invite links
+
+**Invite in and address.** The empty card has one line: "Address or invite link".
+
+1. The client reads the text with `InviteLink.parse` and `FriendAddress.parse` of `shared/domain`. A text with a mistake gets a pencil note on the
+   card. The app never opens the link.
+2. The card turns over. The back shows the complete address, "This person will see your library", and the switches of the card "What friends see".
+   When the origin of a link without a domain differs from the own one, the back shows both.
+3. The user pushes the card into the book. The call is `sendRequest`, with the `InviteTicket` for a link.
+4. The card gets the print "Sent" and lies on its page in pencil. This print is the same in each case (P-046).
+
+These errors come from the own side, so the card can show them: `INVALID_ADDRESS`, `ALREADY_FRIENDS`, `ADDRESS_BLOCKED`,
+`FEDERATION_NOT_ALLOWED`, `LOCK_CHANGED`, and `TOO_MANY_REQUESTS` (20 requests in one day).
+
+**Invite out.** A blank calling card has the own name and address.
+
+1. The user pulls a card out of the pocket. Nothing is created yet, so a card can go back.
+2. "Write an invite" calls `createInvite`. The link is written on the card, with "Works one time, until 31 December".
+3. "Copy" puts the link on the clipboard, and the card gets the print "Copied". Without access to the clipboard, the text is selected.
+4. When the card goes away, only its stub returns to the pocket. No call returns the link a second time. The card has this sentence too.
+
+| Stub | Source | Look and action |
+|---|---|---|
+| Open | `OwnInvite` with `OPEN` | The last 4 characters, the day it was made, and the last day. The user tears it: `revokeInvite`. |
+| Used | `USED` | A hole is punched in it. It stays until it expires. |
+| Expired | Not in the list any more | The stub isn't there at the next opening of the pocket. |
+
+- With 20 open links, the pocket has no blank card. A line on the pocket gives the reason.
+- After `INVITE_USED`, the two halves come together again, and the stub gets its hole.
+
+### Card "What friends see"
+
+A printed form with four boxes: ratings, dates, reviews, and the wishlist. The user ticks a box with ink.
+
+- `getSharing` gives the values. Each tick sends all four values with `setSwitches`.
+- When `reviewed` is false, this card comes first: before the first request, the first acceptance, and the first invite link. It has the number of
+  reviews from `reviewCount`. A push with the ticks as they are also calls `setSwitches`.
+- The printed text under the boxes has these facts:
+  - The switches are the same for all friends.
+  - Friends always see the names of the shelves, also of a shelf with only hidden books.
+  - Friends never see private notes.
+  - A friend can copy the text and the cover of a book that you show (P-091). This closes D-F17-4.
+  - What a friend saw already can't be taken back.
+
+**Hidden book.** A small bookplate on the title page of the open book, above the line for the format. One side has the print "Friends see this book", and the
+other side "Only for me". A press turns it over like a card. The call is `setHidden`. A book on the cart has it too.
+The bookplate is there also before the user has a friend, so the user can prepare the library first.
+
+### Sliding door and visit
+
+The door is one leaf of oak with two rows of panels and a flat rail between them. It has a brass bolt at its left edge and a holder for a card on the rail.
+
+- It is a thing in the place of the reader. Its distance from the camera is fixed, and it is nearer than each lane of a book.
+- It is longer than each window, and the panels repeat from its left edge. So no window needs another geometry, and a resize creates no texture (T-078).
+- The holder slides along the rail to the middle of the window after a resize.
+- The card in the holder has the size of the reader's card at the front desk, at most the window without 28 px. A long address goes on in the next line, and
+  `useWholeLines` slides it when it has more lines than the card. It is never cut (T-101).
+- At home, the door is outside of the window at the right.
+
+**Before the door closes,** the open book goes back, a book in the hand returns, and the papers and the desk go away. This is the rule of the front desk
+today (`isRoomBusy`). So nothing is between the door and the room (P-089).
+
+| Step | What happens | Calls |
+|---|---|---|
+| 1. Close | The door slides in from the right. The card goes into the holder. | `firstPage`, sent at the press on "Visit" |
+| 2. Wait | The bolt is shut. After 2 seconds without an answer, the card shows "Waiting for an answer" in pencil. | A page can take 35 seconds. |
+| 3. Change | Behind the door, the bookcase gets the books of the friend, and the room gets the other wallpaper. | None |
+| 4. Open | The bolt slides back. The door opens by the loaded share: (`firstItem` + the items of the page) / `itemCount`. An empty library counts as loaded. | `nextPage` until `nextPage` is absent |
+| 5. Enter | At the full share, only the edge of the door is left. With a press on the gap, the door opens completely at once. | None |
+
+- The door moves only when a page arrives, and it never goes back during one load. So the picture shows the real progress. Between two pages, the room
+  draws no frame.
+- The gap starts at the left, where the first shelves are. The pages come in the order of the shelves, so these shelves are complete first.
+- After an early entry, the lever stops at the last complete board. Its brass plate shows "500 of 2,000 books" until all pages are there. The books
+  of the friend's cart come last. Its boards travel in when they are there.
+- When the library changes during the load, the door slides shut and opens again, at most 3 times. After an early entry, the shelves travel up and
+  the new ones come, as for a change of the reader today.
+
+**The room of a friend:**
+
+| Thing | At home | In a visit |
+|---|---|---|
+| Wallpaper and panel | Green | Blue. Only the colors of two materials change. |
+| On the bookcase | Rack, bell, card "Front desk" | A standing card with the name and the complete address (T-101) |
+| Shelves, lever, labels | Can be changed | The lever works. A label is only a print. |
+| Books | Drag to a place | A book can go into the hand, into the bag, or back. It can't get another place. |
+| Open book | Library card with a free line, stamp, ribbon, private note | The library card with its lines only. No free line, no stamp, no corner of a note, no bookplate. The ribbon can't move. |
+| Cart with the sign "Wishlist" | Own cart | The friend's cart. When `cartItemCount` is `null`, no cart stands there. |
+| Drawers of the card catalog | Letters | The fronts without letters. They don't open. |
+| Duster, spare labels, crate | There | Not there. The bag hangs on the hook of the duster. |
+| Lamp | The cord switches the light and loads the library | The same: it asks for a newer version of the visit |
+| Edge of the door | Not there | 26 px at the right, with a brass handle |
+
+**Leaving.** A pull on the handle, or Escape when nothing else is open. The door closes, the card leaves the holder, the own room returns behind the door,
+and the door opens. The own library is in memory, so this never waits. A running request is canceled first, because an account has only 2 places for pages. A press
+on the wall doesn't leave: it is too easy to do by accident.
+
+**When a visit doesn't work,** a paper is pinned to the closed door. "Take the card back" goes home.
+
+| Error code | Text on the paper | More |
+|---|---|---|
+| `FRIEND_OFFLINE` | "Nobody answers. The library of Kim is offline at the moment." | "Knock again" |
+| `FRIEND_LIBRARY_TOO_LARGE` | "This library is too large for a visit." | |
+| `FRIEND_LIBRARY_CHANGED` | "This library is changing at the moment. Try again in a few minutes." | "Knock again" |
+| `FRIEND_LOCK_CHECK` | "The lock of this library is being checked. Try again later." | "Knock again" |
+| `FRIEND_PAUSED` | "This library isn't open at the moment." | Load the friends again |
+| `NOT_FRIENDS` | "This library doesn't know you any more." | Load the friends again. The card shows what to do. |
+| `FRIEND_INCOMPATIBLE` | "The two libraries have versions that don't fit. One of them needs an update." | |
+| `SERVICE_UNAVAILABLE`, or no network | "Your own library can't reach other libraries at the moment." | "Knock again" |
+
+The four states of P-090 are the first four rows. "Knock again" is a press on the door, and the bolt shakes one time.
+
+**During a visit,** `VisitRefresh` has the times: a request each 5 minutes and at each focus of the window, one more try after 30 seconds, and the end after 6 minutes
+without a confirmation. When the room must close, an open book goes back first, the door closes, and the paper has the reason. The user takes the
+card back and is at home. Nothing on the way depends on the reason.
+
+### Bag and copy
+
+A canvas bag with two handles and a paper tag: "For my wishlist". It is flat when it is empty, and it gets wider with the first three copies.
+
+| Action | Motion | Call |
+|---|---|---|
+| Drop a book into the bag, or press "A copy for me" on the slip in the pocket of the open book | The book goes down behind the front of the bag and waits there for the answer. It comes out and returns to its shelf. The copy stays, and its upper end is visible. | `WishlistCopy.copy` |
+| An answer takes more than 3 seconds | The book returns to its shelf. The copy rises from the bottom of the bag later. | The same call |
+| Take it back | The slip of paper beside the bag, 8 seconds, as for each new book | The undo of the own library |
+| Go home with copies | The own room opens. The bag comes up in front of the reader. The books fly from it onto the cart, one by one, and the bag sinks. More than 10 books fly up to 3 times faster, as from a drawer. | None. The copies are on the cart of the server already. |
+
+| Result | The tag of the bag shows |
+|---|---|
+| `Added` | "For my wishlist" |
+| `Added` with `isCoverMissing` | "Copied without its cover" |
+| `AlreadyInLibrary` | "You have this book" |
+| `SourceNotAvailable` | "Try again later" |
+| `NotPlaced` | "Try again". The next try loads the own library and calls only `place`. |
+
+- The copy goes to the wishlist only (P-047). The user moves it to a shelf at home. A direct way to a shelf needs a change of `WishlistCopy` and of P-047.
+- When the page is loaded again during a visit, the copies are on the cart, and no bag comes.
+
+### Contact with other instances is off
+
+The mode `OFF` (P-094) and the switch of one account both give `otherInstancesAllowed = false`. Friends on the same instance still work. So the objects stay:
+
+| Object | Difference |
+|---|---|
+| Empty card | The line says "Name of a reader of this library". Under it: "This library has no contact with other libraries." |
+| Cards of friends on other instances | "Not open at the moment" (`PAUSED`) |
+| Calling card | "Only for readers of this library" |
+| Letters | No difference |
+
+The room names no mode and no administrator, because the user can't tell which one it is.
+
+### Night, keyboard, and mirror
+
+**Night** (P-104, P-105): the lamp of the reader stays as it is during a visit. The rack, the chute, the bag, and the name card are things of the room and sink to
+its level. The door, the address book, the letters, and their texts are in front of the reader and keep a contrast of at least 4.5. The edge of the
+door catches the moonlight on its brass handle, so a visit is visible at night too.
+
+| Object | Keyboard | DOM mirror |
+|---|---|---|
+| Address book | Enter opens it. The arrow keys turn pages, a letter jumps, Tab goes through the cards. | Button "Address book", then a list with the name, the address, and the state |
+| Letters | Enter opens the first one | Button "Letters" with "a letter waits" or "no letter". An arrival is announced politely, without a number. |
+| A card, a letter, a stub | Enter for each word on the paper | One button for each word. The name starts with the word and says what happens, for example "Remove: Kim can't visit you any more". |
+| Sliding door | Escape goes home | A status: "Kim's library is opening, 500 of 2,000 books". Then a heading "Library of Kim, kim@b.example" above the lists, and the button "Go home". |
+| Bag | "A copy for me" on the open book | The same button, and a status with the result |
+
+- Without WebGL, the mirror is the page. The heading of the visit is then the only difference between the two libraries, so it must be visible at all times.
+- With reduced motion, the door and the papers fade, as the shutter does.
+
+## 4. The administrator
+
+**Recommendation:** one plain page of the web app at `/admin`, and one object in the room that leads to it.
+
+| Part | Place | Reason |
+|---|---|---|
+| Small brass key with the tag "Administration" | In the desk drawer, only for an account with the role `ADMINISTRATOR` | The way in is a world object. The gateway checks the role, not the key. |
+| Letter about the key of the instance | In the rack, only for an administrator | A missing backup must be visible without a visit to the page. |
+| Invites for new readers | On the reader's card, as today | It exists already. |
+| Mode, lists, known instances, self-test, key, rotation, accounts | The page `/admin` | Tables with up to thousands of rows, texts to copy, and actions that nobody can take back |
+| `new-identity`, `accept-key`, `cancel-rotation` | Only commands on the server | The web app shows the name of the guide. |
+| New password with a link | The page `/password` | It must work without a session, on a phone, and without WebGL. |
+| Invite link opened in a browser | The page `/invite` | It only says: "Open your own library and paste this link there." |
+
+The three pages use the wood, the paper, and the fonts of the design as a flat style sheet. They have real tables, labels, and buttons. They are exceptions
+from P-081, so the stakeholder decides (question 9). This also replaces the second compartment of the desk drawer in [Friends and federation](federation.md#the-door-and-the-visit).
+
+Rules for `/admin`:
+
+- **Order for a new domain:** backup, self-test, mode, self-test again. The page shows the next open step first.
+- **Self-test:** `NOT_CHECKED` and `PRIVATE_ADDRESS` never look like a success. The mode is next to the report. `outsideCommand` has a copy button.
+- **Warnings at the top:** `backupConfirmed` is false, `ownKeyRejected`, and a problem in `proxy`.
+- **Rotation:** `finishKeyRotation` needs a confirmation, because a wrong document stops all contact.
+- **Accounts:** the user name, the state, the end of an open password link, and the switch for other instances. No books, no friends, and no numbers of them
+  (P-052, P-079). A deletion needs the typed user name. The own account has no actions.
+- **Password link:** the page shows it one time.
+
+Rules for `/password`:
+
+- The page reads the code from the part after `#` and removes it from the address bar at once.
+- Each link without an effect gets the same text: "This link doesn't work any more. Ask your administrator for a new one."
+- The success leads to the front desk. The link starts no session.
+
+## 5. What a friend must never see or infer
+
+The services enforce these rules. The room must not break them. Each line is a check for the review of a step.
+
+**The person who sends a request (P-046):**
+
+- [ ] After "Sent", the card is the same for an unknown address, a decline, a block, an account that is off, and a request that nobody read.
+- [ ] The motion of the card doesn't depend on the time of the answer. It has one fixed length, and the result comes from the own side only.
+- [ ] No text says "not delivered", "not found", "seen", or "try again" for a sent request.
+- [ ] The notice "Not valid" comes only from `INVITE_NOT_VALID`, never from an own guess of the client.
+- [ ] A link with a used, revoked, or expired code shows "Sent".
+- [ ] The app never checks an address while the user types. No suggestion comes from the server (P-045).
+
+**A former friend:**
+
+- [ ] The removal, the block, and the deletion of an account look the same: the card is gone, or it shows the text for "not available".
+- [ ] No letter tells the end of a friendship.
+- [ ] When a room closes during a visit, the door closes with the same motion and in the same time for each reason.
+
+**A visitor:**
+
+- [ ] No text says "hidden". A missing rating, date, or review is an empty place, because the client can't tell the reason. A cart that isn't there is the
+  only visible choice of the owner.
+- [ ] No gap, no number, and no empty board for a hidden book. The boards come from the visible books only.
+- [ ] Private notes: no corner in the pocket, no element in the DOM, and no word in the mirror.
+- [ ] No friends, no visitors, and no number of friends of the owner (P-010).
+
+**The owner and other people:**
+
+- [ ] The owner sees no sign of a visit, and the visitor's app has no list or date of the last visits (P-049).
+- [ ] The own instance shows no "last seen", no "online", and no order by the last contact.
+- [ ] A copy on the cart has no name of the friend. Its place in the bag isn't stored.
+- [ ] Names from others are text only, always with the complete address, and with the domain in A-label form (T-101).
+- [ ] The room asks only for covers near the view, because the friend's instance sees each request for a cover.
+- [ ] The page keeps nothing of a visit after its end: no storage of the browser, no cache in the scene. Covers on the graphics card are dropped with the books.
+- [ ] Telemetry and errors have no address, no friend ID, and no code of an invite. The test hook doesn't show the link.
+
+## 6. Build steps
+
+| Step | Content | API | Tests | Needs |
+|---|---|---|---|---|
+| 1. Address book | The rack with the book, the pages with 0, 1, 12, 200, and 500 friends, all states of a card, the removal, the last leaf with the blocks, the card "What friends see" | `FriendsApi.getFriends`, `removeFriend`, `addBlock`, `removeBlock`. `SharingApi.getSharing`, `setSwitches` | View models. The book in 3 windows, collisions with the note and the bell, the mirror with 500 friends. | Nothing |
+| 2. Empty card and calling cards | Address, invite link in, invite link out, stubs, pencil cards | `sendRequest`, `cancelRequest`, `createInvite`, `revokeInvite` | Each error code. The same picture and the same time for each result of a request. The link is never in the test hook. | 1 |
+| 3. Letters | The chute, the envelopes, all kinds of letters, the time of the requests | `acceptLetter`, `declineLetter`, `confirmNewLock`, `cancelRequest`, `removeFriendsLetter`, `removePasswordLetter` | Each row of the table of letters. No number and no sound. `LOCK_CHANGED`. | 1 |
+| 4. Room of a friend | The view model of a visit, the read-only bookcase and book, the other wallpaper, the name card. A demo address opens the room directly, without the door. | `VisitApi.visit` | No action of the own room is possible. No private note in the DOM. A friend with 2,000 books. | Nothing |
+| 5. Sliding door | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
+| 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the undo | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
+| 7. Early entry and large libraries | Entry through the gap, the limit of the lever, the number on its plate, cost with two libraries of 2,000 books | `VisitApi.firstPage`, `nextPage` | A library of 20,000 books with slow pages. The rows don't move when a page arrives. Memory after 20 visits. | 5 |
+| 8. Bookplate | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |
+| 9. Pages outside the room | `/admin`, `/password`, `/invite`, and the key in the desk drawer | `FederationAdminApi`, `AccountAdminApi`, `AuthApi.usePasswordLink` | Each outcome of the self-test, another role, no WebGL, no session, the code isn't in the address bar | Question 9 |
+
+What can run in parallel:
+
+- Steps 1, 4, 8, and 9 start at the same time. Steps 1 and 4 both need the new options of `createInMemoryGateway`, so one small commit on `main` adds them
+  first.
+- Steps 2 and 3 run at the same time after step 1.
+- Step 5 runs next to 2 and 3. Steps 6 and 7 follow it. They both change the visit view model, so step 6 merges first.
+
+After step 1, the user sees the own friends and decides what they see. After steps 2 and 3, friendships work completely. After step 5, visits work.
+
+In the [roadmap](roadmap.md), steps 1 to 3 and 8 are F5, steps 4 to 7 are F7, and step 9 is the web part of F11, F12, and A1.
+
+### What is missing
+
+All HTTP routes for this design exist. The view models of steps 1 to 8 and their exports to TypeScript exist too, see
+[Friends in the client](architecture.md#friends-in-the-client). These parts are missing:
+
+| Missing | Step | Detail |
+|---|---|---|
+| Address options for the demo | 1 | `createInMemoryGateway` has the parameters. `web/src/gateway.ts` doesn't read them from the address yet. |
+| A letter tells no wrong key of a link | 3 | The client can compare the address with the sent requests. The contract has no field for the key (D-F17-5). |
+| The end of the images of a friend | 5 | `CoverShelf` must drop the entries of `VisitView.endedCoverUrls`, and the drawn titles of the friend's books. |
+| View models for `/admin` and `/password` | 9 | The gateway already answers these paths with the web app. The web app has no routes. |
+| Pages of accounts | 9 | One answer has all accounts (D-A1-1). It is enough for a self-hosted instance. |
+| The owner sees no limit | Later | An owner with a library above a sharing limit gets no notice (D-024). The card "What friends see" is the place for it. |
+
+## 7. Risks and cost
+
+**One room, not two.** The scene has one bookcase, one text atlas, and one cover texture. The books change only behind the closed door. So a visit adds no second set
+of furniture, lights, or shadows.
+
+The sizes below come from the code. The values with "estimate" aren't measured.
+
+| Cost | Size | Rule |
+|---|---|---|
+| Text atlas (`SpineAtlas`) | One texture, 4,096 px wide and 1,024 to 4,096 px high: about 21 to 85 MiB with its small versions | Shared. The own texts are painted again at home, behind the door. |
+| Covers (`CoverShelf`) | One texture of 2,048 × 2,048 px: about 21 MiB with its small versions | Shared. It must drop the covers of a friend at the end of a visit. This function doesn't exist. |
+| Wallpaper | No new texture. The relief is the same, and the color is a value of the material. | No new material for a visit. A change of the number of lights or of a shader feature compiles again. |
+| Door, rack, bag | The existing wood, brass, and cloth. One new cloth relief at most. | Below 10 draw calls together (estimate) |
+| Books near the view | At most 1,024 instances, as today | No change for 2,000 + 2,000 books |
+| Memory for 2,000 + 2,000 books | A few MB for each library (estimate) | Only the data stay. Actors exist only for books near the view. |
+| Largest visit | `VisitLimits` allows 64 million characters and 200 for each item, so about 130 MB in the browser | A hostile friend can cause this. Step 7 measures it. |
+
+| Risk | Answer |
+|---|---|
+| The door covers the whole window, and wood over the full window costs pixels | It hides the room. Behind the closed door, the engine doesn't draw the books. |
+| A frame gets long when the books change behind the door | The door opens only after the first boards have their texts. The door stands still during this work. |
+| A friend's page arrives during the motion of a shelf | The new boards are added below the last complete one. No visible book moves. |
+| The user takes a friend's room for the own one | Four signs, of which three don't depend on color: the name card, the edge of the door, and the missing tools |
+| Two empty rooms look equal: a new user visits a new friend | The same signs. The empty state of the friend's room has no hint to add a book. |
+| The rack makes the top of the bookcase too full | The pinned note, the bell, and the rack have separate places. Step 1 shows them together in one picture. |
+| The first letter isn't in the first view of a phone | Accepted. The user moves to the second bay often, and a request waits for 30 days. |
+
+**The lowest quality level** (`quality.ts`, and P-103):
+
+- It never drops a motion, a letter, the name card, or the edge of the door.
+- It drops the soft shadow of the door on the room, the swing of the bag, and the bend of a turning leaf. The leaf turns as a flat sheet.
+- For a page that turns over many leaves, it draws one block.
+- At rest, each paper is sharp, as today.

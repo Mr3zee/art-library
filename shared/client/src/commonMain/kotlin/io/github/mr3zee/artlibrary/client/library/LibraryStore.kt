@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.with
@@ -22,14 +23,26 @@ import kotlinx.coroutines.withContext
  * @property library the last library from the server with the changes that aren't saved yet, or `null`
  * before the first load
  * @property lastPlaced the last book that the user put on a shelf or on the cart, or `null`
+ * @property growing the place that gets more books while the room of a friend loads. Always `null` for the own library.
+ * @property hasCart false: a friend doesn't show the wishlist
  */
 data class StoredLibrary(
     val library: Library? = null,
     val loading: Loading = Loading.NotStarted,
     val lastPlaced: PlacedItem? = null,
+    val growing: ItemPlace? = null,
+    val hasCart: Boolean = true,
 ) {
     /** The library when it is up to date, or `null` after a failure and before the first load. */
     internal val current: Library? get() = library?.takeIf { loading == Loading.Done }
+}
+
+/**
+ * The books that a room shows: the own library, or the one of a friend. It has no action, so a view model that gets only a [RoomSource]
+ * can't change anything.
+ */
+interface RoomSource {
+    val state: StateFlow<StoredLibrary>
 }
 
 /** @property number is different for each time */
@@ -62,7 +75,7 @@ sealed interface ChangeResult {
  *
  * All code runs on the main thread, as in a view model.
  */
-class LibraryStore(private val api: LibraryApi) {
+class LibraryStore(private val api: LibraryApi) : RoomSource {
     private class Pending(val preview: (Library) -> Library)
 
     /** A change that the store shows but doesn't send yet. The user can still undo it. */
@@ -77,7 +90,7 @@ class LibraryStore(private val api: LibraryApi) {
     }
 
     private val mutableState = MutableStateFlow(StoredLibrary())
-    val state: StateFlow<StoredLibrary> = mutableState.asStateFlow()
+    override val state: StateFlow<StoredLibrary> = mutableState.asStateFlow()
 
     private val turn = Mutex()
     private val pending = mutableListOf<Pending>()

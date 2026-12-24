@@ -24,6 +24,11 @@ class UndoViewModel(
         store.takeBack(itemIds)
     }
 
+    /** The slip lies still in front of the user, so its time starts. See [UndoStore.slipRested]. */
+    fun slipRested(number: Int) {
+        store.slipRested(number)
+    }
+
     fun undo() {
         store.undo()
     }

@@ -38,6 +38,8 @@ import kotlin.time.Duration
  * @param generatedBooks more than 0 gives the account of [MemorySeed.DEMO] this number of generated books on
  * its shelves in place of the 40 books, and more books on the cart. The lookup then finds [GENERATED_SOURCE_BOOKS] more
  * books. For tests of the visuals.
+ * @param demoFriends the friends of the account of [MemorySeed.DEMO]. They need a [domain].
+ * @param friendCount the number of more friends with a small library, at most 500 with all others
  */
 class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
@@ -48,6 +50,8 @@ class InMemoryGateway(
     clock: Clock = Clock.System,
     batchDelay: Duration = Duration.ZERO,
     generatedBooks: Int = 0,
+    demoFriends: DemoFriends = DemoFriends.NONE,
+    friendCount: Int = 0,
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
     internal val memoryFriends = MemoryFriends(state, domain)
@@ -88,6 +92,9 @@ class InMemoryGateway(
     init {
         if (seed == MemorySeed.DEMO) {
             if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
+            if (demoFriends != DemoFriends.NONE) addDemoFriends()
+            if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()
+            addManyFriends(friendCount)
         }
     }
 
@@ -96,6 +103,16 @@ class InMemoryGateway(
         const val DEMO_USER_NAME = "reader"
         const val DEMO_PASSWORD = "art-library-demo"
     }
+}
+
+enum class DemoFriends {
+    NONE,
+
+    /** The friends, the requests, and the letters of [addDemoFriends]. */
+    EACH_STATE,
+
+    /** Also one friend on this instance for each combination of the four sharing switches. */
+    EACH_SWITCH,
 }
 
 enum class MemorySeed {
