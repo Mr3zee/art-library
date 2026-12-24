@@ -16,6 +16,8 @@ class TextRulesTest {
         .associate { it.relativeTo(shared).invariantSeparatorsPath to it.readText() }
         // The demo data has titles, reviews, and names.
         .filterKeys { "/client/memory/" !in it }
+        // The names of products have no translation.
+        .filterKeys { !it.endsWith("/domain/GamePlatforms.kt") }
         .toSortedMap()
 
     @Test

@@ -91,7 +91,7 @@ private fun authorSortKey(name: String): String {
 
 internal fun isNameSuffix(word: String): Boolean = word.trimEnd('.').lowercase() in NAME_SUFFIXES
 
-private fun titleSortKey(title: String): String {
+internal fun titleSortKey(title: String): String {
     val words = words(title)
     return (if (words.size > 1 && words.first().lowercase() in ARTICLES) words.drop(1) else words).joinToString(" ")
 }

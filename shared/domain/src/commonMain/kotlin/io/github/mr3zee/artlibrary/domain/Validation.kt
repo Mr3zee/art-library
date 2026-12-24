@@ -15,6 +15,9 @@ enum class ValidationError {
     WRONG_CHARACTER,
     WRONG_FORMAT,
     OUT_OF_RANGE,
+
+    /** Another value of the same list has it, or the library itself. */
+    DUPLICATE,
 }
 
 fun <T : Any> Validation<T>.valueOrNull(): T? = (this as? Validation.Valid)?.value

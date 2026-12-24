@@ -122,6 +122,6 @@ fun validateManualEdition(edition: ManualEdition): Validation<ManualEdition> {
     )
 }
 
-private fun validateLanguage(code: String): Validation<String> =
+internal fun validateLanguage(code: String): Validation<String> =
     if (code.length in 2..3 && code.all { it in 'a'..'z' }) Validation.Valid(code)
     else Validation.Invalid(ValidationError.WRONG_FORMAT, "A language is an ISO 639 code, for example en.")
