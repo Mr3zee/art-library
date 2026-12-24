@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
+import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
 import { MOTIONS } from './motions.ts'
-import { NIGHTLY, open, press, rest, test } from './room.ts'
+import { NIGHTLY, open, openBook, press, rest, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
@@ -77,6 +78,25 @@ test('the frames of all motions are the same as complete new pictures', { tag: N
     await rest(page)
     expect((await result(page)).differences.filter(tooLarge), motion.name).toEqual([])
   }
+})
+
+test('the rubber and its crumbs are complete in each frame', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  await writeLine(book, 'May 2024', 9, 'Better the second time.')
+  await crossOut(book, 'May 2024')
+  await compareFrames(page)
+  await crossedLine(book, 'read of May 2024').click()
+  await rubOut(book).click()
+  await expect(rubAll(book)).toBeVisible()
+  await rest(page)
+  await page.waitForTimeout(500)
+  await rubAll(book).click()
+  await expect(crossedLine(book)).toHaveCount(0)
+  await rest(page)
+  const { checked, differences } = await result(page)
+  expect(checked).toBeGreaterThan(20)
+  expect(differences.filter(tooLarge)).toEqual([])
 })
 
 test('a small motion draws only a small part of the picture', async ({ page }) => {
