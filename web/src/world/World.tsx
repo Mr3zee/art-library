@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { chooseReducedMotion } from '../design/reducedMotion.ts'
-import { playSound, setSoundOn, startAudio } from '../sound/player.ts'
+import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
@@ -193,6 +193,7 @@ export default function World() {
   useEffect(() => {
     void setSoundOn(settings.isSoundOn)
   }, [settings.isSoundOn])
+  useEffect(() => (isLifted ? prepareAudio(() => engine?.motor.isMoving ?? false) : undefined), [engine, isLifted, settings.isSoundOn])
   useNotices(engine, view, model)
 
   // The objects of the room. The shelves move without React, and only a new stop renders their values.

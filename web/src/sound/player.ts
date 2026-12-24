@@ -29,16 +29,47 @@ export async function setSoundOn(value: boolean): Promise<void> {
 /** Without sounds, the page has no audio context, so the audio thread of the browser has no work. */
 async function open() {
   if (!hasPressed || document.hidden) return
-  if (!player) {
-    try {
-      const context = new AudioContext()
-      player = { context, output: createOutput(context, tokens), noise: createNoiseBuffer(context) }
-    } catch {
-      // A computer without an audio device has no sounds.
-      return
-    }
+  player ??= createPlayer()
+  if (player?.context.state === 'suspended') await player.context.resume()
+}
+
+function createPlayer(): Player | null {
+  try {
+    const context = new AudioContext()
+    return { context, output: createOutput(context, tokens), noise: createNoiseBuffer(context) }
+  } catch {
+    // A computer without an audio device has no sounds.
+    return null
   }
-  if (player.context.state === 'suspended') await player.context.resume()
+}
+
+/** The page is still for this long before the audio starts, in milliseconds. */
+const QUIET_MS = 400
+
+/**
+ * Creates the audio before the first press. Chrome and Firefox stop the page for 100 to 200 ms to do it, so it must not come with the first
+ * motion. The audio is suspended until the press, so it has no work. Call it when the room is ready.
+ *
+ * @param isBusy something moves, so the audio waits
+ */
+export function prepareAudio(isBusy: () => boolean): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const wait = () => {
+    timer = setTimeout(() => {
+      if (player || hasPressed) return
+      if (isBusy()) {
+        wait()
+        return
+      }
+      if (!isOn || document.hidden) return
+      player = createPlayer()
+      player?.context.suspend().catch(() => undefined)
+    }, QUIET_MS)
+  }
+  wait()
+  return () => {
+    clearTimeout(timer)
+  }
 }
 
 async function close() {
