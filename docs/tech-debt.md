@@ -224,3 +224,7 @@ runs it.
 | D-PERF3-1 | Chromium builds a variable font again for each new size of its letters, so a spine with an emoji still needs up to 24 ms on a slow computer. A library with an emoji in most titles would scroll as before. | Web | PERF3 | Open |
 | D-PERF3-2 | With scripts that are 6 times slower, a frame at the start of a book that opens needs 50 to 130 ms, and one at the end 50 to 80 ms: React builds the page, and the browser computes its style. | Web | PERF3 | Open |
 | D-PERF3-3 | The kept picture compares the scene in each frame. That needs about 0.4 ms on a fast computer and 3 ms with scripts that are 6 times slower. | Web | PERF3 | Open |
+| D-PERF3-4 | The stand-in for a laptop from 2015 doesn't hold 30 frames in a second for the lever and the scroll. At 1920x1080, 19 to 37 % of the frames need more than 33 ms, and at 1440x900 with density 2, 51 to 61 %. | Web | PERF3 | Open |
+| D-PERF3-5 | The stand-in for a slow graphics card has no fixed reference: the normal time of a frame changes from run to run, probably with the power state of the card. A fixed test of the card right before each measurement would give one. Nobody measured slow scripts and slow graphics together. | Web, tests | PERF3 | Open |
+| D-PERF3-6 | Nobody measured how much time the wait of the shutter for the covers adds to a first visit. The wait ends after 2 seconds at most. | Web | PERF3 | Open |
+| D-PERF3-7 | No nightly test measures the frames on the stand-in for a laptop from 2015. The test with `--graphics 10` is the slowest one. | Web, tests | PERF3 | Open |

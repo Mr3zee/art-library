@@ -1499,11 +1499,24 @@ Nobody measured the room on such computers. Two stand-ins run in Chromium on a f
   that is hot.
 - `--slow N` lets Chromium run the scripts N times slower.
 - `--graphics N` draws each thing N times in one call, and the card can't leave out hidden pixels. N isn't the factor: a frame has a fixed cost that
-  the copies don't repeat. Find the N for which one full frame needs 25 times its time on a quiet computer. It is 26 to 36 on an M4 Max, and it
-  depends on the size of the window.
+  the copies don't repeat. Find the N for which one full frame needs 25 times its normal time.
+- This N isn't one fixed number yet (D-PERF3-5). The normal time of the same full frame was 1.0 to 1.2 ms in some runs and 1.7 to 1.8 ms in another, so N was
+  26 to 46 on the same M4 Max. The probable reason is that the graphics card saves power. So compare two builds only with the same N, and take the distance
+  to the target as an estimate.
 - `--graphics` doesn't slow the copy of the picture to the screen, the uploads, the compiler, and the memory, and it has no heat. So a real laptop can
   be slower.
 - Use one of the two switches at a time, so a long frame shows its cause.
+
+The lever and the scroll on the stand-ins, with scripts at full speed:
+
+| Stand-in | Window | N | Median | Longest | Frames over 33 ms |
+|---|---|---|---|---|---|
+| 4 to 6 years old | 1920x1080, density 1 | 11 | 17 ms | 17 ms | 0 |
+| 4 to 6 years old | 1440x900, density 2 | 8 | 17 ms | 17 ms | 0 |
+| From 2015 | 1920x1080, density 1 | 46 | 33 ms | 50 to 67 ms | 19 to 37 % |
+| From 2015 | 1440x900, density 2 | 33 | 33 to 50 ms | 67 to 83 ms | 51 to 61 % |
+
+So the stand-in for a laptop from 2015 doesn't reach the target yet (D-PERF3-4).
 
 To measure all motions, run this on a quiet computer:
 
