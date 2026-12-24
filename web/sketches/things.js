@@ -13,10 +13,10 @@ export function texture(c) {
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 16; return t
 }
 /** A material with the relief and the pulp of a surface of the room, in millimeters, and with the shadow of the shelf. */
-export function matter({ map, color = '#ffffff', surface = 'paper', rough = 0.86, metal = 0, relief = 1, shelf = true, double = false, sheen = 0, own = false }) {
+export function matter({ map, color = '#ffffff', surface = 'paper', rough = 0.86, metal = 0, relief = 1, shelf = true, double = false, sheen = 0, own = false, coat = 0, opacity = 1 }) {
   const s = S.surfaces[surface]
-  const Kind = sheen ? MeshPhysicalMaterial : MeshStandardMaterial
-  const m = new Kind({ map: map ?? null, color, roughness: rough, metalness: metal, normalMap: s.normal, ...(sheen ? { sheen, sheenRoughness: 0.5, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.4) } : {}), ...(double ? { side: DoubleSide } : {}) })
+  const Kind = sheen || coat ? MeshPhysicalMaterial : MeshStandardMaterial
+  const m = new Kind({ map: map ?? null, color, roughness: rough, metalness: metal, normalMap: s.normal, ...(sheen ? { sheen, sheenRoughness: 0.5, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.4) } : {}), ...(coat ? { clearcoat: coat, clearcoatRoughness: 0.16 } : {}), ...(opacity < 1 ? { transparent: true, opacity } : {}), ...(double ? { side: DoubleSide } : {}) })
   m.normalScale.set(relief, relief)
   if (own) m.defines = { ...m.defines, OWN_LIGHT: '' }
   m.onBeforeCompile = (shader) => {
@@ -31,7 +31,7 @@ export function matter({ map, color = '#ffffff', surface = 'paper', rough = 0.86
       float deep = max(0.0, -vDeep - 12.0); float shade = mix(0.17, 1.0, exp(-deep / 70.0));
       reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= shade; reflectedLight.directDiffuse *= mix(0.2, 1.0, exp(-deep / 80.0));`)
   }
-  m.customProgramCacheKey = () => `item${shelf}${sheen > 0}${own}`
+  m.customProgramCacheKey = () => `item${shelf}${sheen > 0}${own}${coat > 0}`
   return m
 }
 /** Adds the millimeters of each face, and moves the origin to the lower left front corner. */
