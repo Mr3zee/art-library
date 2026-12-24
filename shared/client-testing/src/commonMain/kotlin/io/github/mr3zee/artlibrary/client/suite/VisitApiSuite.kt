@@ -30,6 +30,7 @@ import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -336,6 +337,35 @@ abstract class VisitApiSuite : FriendsSuite() {
         crate(items[2])
         person("ann") { library.moveItem(items[2], assertNotNull(library.getLibrary().crate.single().from)) }
         assertEquals(now, visit())
+    }
+
+    /** The friend sees the shelves and the statuses, but not what the owner removed, and not that the owner can bring it back. */
+    @Test
+    fun removedThingsLeaveNoTrace() = test {
+        val book = add("A")
+        add("B")
+        val (shelf, other, status) = person("ann") {
+            val other = library.getLibrary().shelves.single().id
+            val shelf = library.createShelf("Old shelf name", 0).shelfId
+            library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 0))
+            val status = library.createCustomStatus(CustomStatusRequest("Old status name", "#112233")).statusId
+            library.setStatus(book, StatusRef.Custom(status))
+            Triple(shelf, other, status)
+        }
+        person("ann") {
+            library.deleteShelf(shelf, other)
+            library.deleteCustomStatus(status, BuiltInStatus.READ)
+        }
+        val kept = visit()
+        assertFalse("Old" in kept.toString())
+        assertEquals(listOf(other), assertNotNull(kept.library).shelves.map { it.id })
+        val (label, cut) = person("ann") { library.getLibrary().run { oldShelves.single().id to cutStatuses.single().id } }
+        assertFalse(label in kept.toString() || cut in kept.toString())
+        person("ann") {
+            library.deleteOldShelf(label, listOf(label))
+            library.deleteCutStatus(cut, listOf(cut))
+        }
+        assertEquals(VisitResponse(kept.version), visit(kept.version))
     }
 
     /** The visit reads one page after the other while the owner puts books away. */

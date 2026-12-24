@@ -32,7 +32,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
      */
     fun update(library: Library, held: HeldBook? = null, minBoards: Map<ItemPlace, Int> = emptyMap()) {
         val oldRows = rows
-        val shelfRows = library.shelves.map { row(oldRows, ItemPlace.OnShelf(it.id), it.name, it.itemIds, held, minBoards, it.hasHandOrder) }
+        val shelfRows = library.shelves.map { row(oldRows, ItemPlace.OnShelf(it.id), it.name, it.itemIds, held, minBoards, it.handOrder.isNotEmpty()) }
         val cartRow = row(oldRows, ItemPlace.Cart, name = "", library.cart, held, minBoards)
         rows = (shelfRows + cartRow).associateBy { it.row.place }
         shelves = shelfRows.map { it.row }

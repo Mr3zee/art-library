@@ -222,7 +222,7 @@ internal fun Shelf.toProto() = ProtoShelf {
     id = this@toProto.id.toString()
     name = this@toProto.name
     itemIds = this@toProto.itemIds.toTexts()
-    hasHandOrder = this@toProto.hasHandOrder
+    handItemIds = this@toProto.handOrder.toTexts()
 }
 
 internal fun List<Item>.toCrate() = Crate {

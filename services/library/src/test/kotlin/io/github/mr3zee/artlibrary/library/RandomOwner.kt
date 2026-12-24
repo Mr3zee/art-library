@@ -88,10 +88,13 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 val choice = if (status == null) 0 else random.nextInt(4)
                 when {
                     choice == 1 && library.cutStatuses.statuses.size < 20 -> calls.deleteStatus(checkNotNull(status), BuiltInStatus.READ)
-                    choice == 0 && statuses.size < 5 -> calls.createStatus(name, "#aabbcc")
+                    choice == 0 && statuses.size < 5 -> {
+                        val new = calls.createStatus(name, "#aabbcc").statusId
+                        shelfItem?.let { calls.setStatus(items[it].id, custom(new)) }
+                    }
                     else -> calls.updateStatus(checkNotNull(status), name, "#ddeeff")
                 }
-                done("custom status", choice, statusIndex, name)
+                done("custom status", choice, statusIndex, name, shelfItem)
             }
             19 -> {
                 val target = random.nextInt(3)
@@ -157,7 +160,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 done("tidy up", shelfIndex, order)
             }
             33 -> {
-                if (shelf.hasHandOrder) calls.restoreOrder(shelf.id)
+                if (shelf.handItemIds.isNotEmpty()) calls.restoreOrder(shelf.id)
                 done("as it was", shelfIndex)
             }
             else -> error("$action")

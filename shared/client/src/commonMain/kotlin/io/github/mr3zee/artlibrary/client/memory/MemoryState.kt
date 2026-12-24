@@ -25,7 +25,7 @@ internal class MemoryAccount(var account: Account, var password: String, library
     val readNumbers = mutableMapOf<String, Int>()
 
     /** The place of each custom status, also of a cut one. A larger number means that the status was added later. */
-    val statusNumbers = library.customStatuses.withIndex().associateTo(mutableMapOf()) { it.value.id to it.index - library.customStatuses.size }
+    val statusNumbers = mutableMapOf<String, Int>()
 
     var kept = KeptThings()
         private set
@@ -51,10 +51,13 @@ internal class MemoryAccount(var account: Account, var password: String, library
             failsNextChange = false
             throw GatewayException("The server has a problem.", status = 503)
         }
+        for (status in change.customStatuses.orEmpty()) {
+            if (status.id !in statusNumbers) statusNumbers[status.id] = statusNumbers.size
+        }
         val crated = (change.crate ?: library.crate).mapTo(mutableSetOf()) { it.item.id }
         val next = change.copy(
             revision = library.revision + 1,
-            shelves = change.shelves.map { it.copy(hasHandOrder = it.id in kept.handOrders) },
+            shelves = change.shelves.map { it.copy(handOrder = kept.handOrders[it.id].orEmpty()) },
             oldShelves = if (kept.oldShelves == this.kept.oldShelves) null else kept.oldShelves.map { it.toApi(crated) },
             cutStatuses = if (kept.cutStatuses == this.kept.cutStatuses) null else kept.cutStatuses.map { it.toApi() },
         )

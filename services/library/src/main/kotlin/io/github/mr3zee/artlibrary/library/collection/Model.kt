@@ -44,8 +44,8 @@ data class Opinion(val ratingQuarters: Int?, val review: String?)
 /** @property date `null` when the user doesn't know it */
 data class Read(val id: Uuid, val date: String?, val ratingQuarters: Int?, val review: String?)
 
-/** @property hasHandOrder a tidy-up changed the order, and the order that the user made by hand can come back */
-data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>, val hasHandOrder: Boolean = false)
+/** @property handOrder the order that the user made by hand, after a tidy-up. Empty: the present order is the one of the user. */
+data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>, val handOrder: List<Uuid> = emptyList())
 
 /**
  * The label of a deleted shelf that had books.

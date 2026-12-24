@@ -68,7 +68,7 @@ internal fun Crate.toApi(): List<CratedBook> = items.map { crated ->
     )
 }
 
-internal fun ProtoShelf.toApi() = Shelf(id, name, itemIds, hasHandOrder)
+internal fun ProtoShelf.toApi() = Shelf(id, name, itemIds, handItemIds)
 
 internal fun ProtoCustomStatus.toApi() = CustomStatus(id, name, color)
 

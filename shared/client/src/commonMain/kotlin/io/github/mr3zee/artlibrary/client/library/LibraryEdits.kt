@@ -153,7 +153,7 @@ internal fun Library.withoutShelf(shelfId: String, moveItemsToShelfId: String?):
     if (target == null || shelf.itemIds.isEmpty()) return copy(shelves = rest, crate = crate)
     val moved = shelf.itemIds.toSet()
     return copy(
-        shelves = rest.map { if (it.id == target.id) it.copy(itemIds = it.itemIds + shelf.itemIds, hasHandOrder = false) else it },
+        shelves = rest.map { if (it.id == target.id) it.copy(itemIds = it.itemIds + shelf.itemIds, handOrder = emptyList()) else it },
         items = items.map { if (it.id in moved) it.copy(place = ItemPlace.OnShelf(target.id)) else it },
         crate = crate,
         oldShelves = oldShelves + OldShelf(unsavedId(shelfId), shelf.name, shelf.itemIds, shelves.indexOf(shelf)),

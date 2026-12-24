@@ -296,7 +296,7 @@ class Libraries(
                 fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.")
             }
             val newOrder = order.filterNotNull()
-            val hand = handOrder(place).ifEmpty { current }
+            val hand = handOrders()[place.shelfId].orEmpty().ifEmpty { current }
             setItemOrder(newOrder)
             if (newOrder == hand) forgetHandOrder(place) else setHandOrder(hand)
             changeOf(place)
@@ -304,7 +304,7 @@ class Libraries(
 
     suspend fun restoreShelfOrder(accountId: String, shelfId: String): LibraryChange = change(accountId) {
         val place = Place.OnShelf(shelf(shelfId))
-        val hand = handOrder(place).ifEmpty { fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.") }
+        val hand = handOrders()[place.shelfId].orEmpty().ifEmpty { fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.") }
         setItemOrder(hand)
         forgetHandOrder(place)
         changeOf(place)

@@ -331,7 +331,6 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val status = request.toStatus(state.nextId("status"))
         val statuses = session.library.customStatuses
         session.library.checkStatusLimit()
-        session.statusNumbers[status.id] = state.nextNumber()
         CreateCustomStatusResponse(status.id, session.apply(change(customStatuses = statuses + status)))
     }
 

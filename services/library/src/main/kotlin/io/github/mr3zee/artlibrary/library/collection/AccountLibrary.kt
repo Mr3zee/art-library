@@ -47,12 +47,12 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun load(revision: Long): Library {
         val (crate, items) = items(ItemTable.accountId eq accountId).partition { it.place == Place.Crate }
         val lists = items.groupBy({ it.place }, { it.id })
-        val withHandOrder = shelvesWithHandOrder()
+        val handOrders = handOrders()
         return Library(
             accountId = accountId,
             shelves = shelfRows().map { row ->
                 val id = row[ShelfTable.id]
-                Shelf(id, row[ShelfTable.name], lists[Place.OnShelf(id)].orEmpty(), id in withHandOrder)
+                Shelf(id, row[ShelfTable.name], lists[Place.OnShelf(id)].orEmpty(), handOrders[id].orEmpty())
             },
             cart = lists[Place.Cart].orEmpty(),
             items = items,
@@ -167,16 +167,11 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     // The order that the user made by hand (P-126). All items of a shelf have a hand position, or none.
 
-    private fun shelvesWithHandOrder(): Set<Uuid> = ItemTable.select(ItemTable.shelfId)
+    /** The orders by the ID of the shelf. A shelf whose present order is the one of the user isn't there. */
+    fun handOrders(): Map<Uuid, List<Uuid>> = ItemTable.select(ItemTable.shelfId, ItemTable.id)
         .where { (ItemTable.accountId eq accountId) and ItemTable.handPosition.isNotNull() }
-        .withDistinct()
-        .mapNotNullTo(mutableSetOf()) { it[ItemTable.shelfId] }
-
-    /** Empty when the present order is the one of the user. */
-    fun handOrder(shelf: Place.OnShelf): List<Uuid> = ItemTable.select(ItemTable.id)
-        .where { (ItemTable.accountId eq accountId) and (ItemTable.shelfId eq shelf.shelfId) and ItemTable.handPosition.isNotNull() }
         .orderBy(ItemTable.handPosition)
-        .map { it[ItemTable.id] }
+        .groupBy({ checkNotNull(it[ItemTable.shelfId]) }, { it[ItemTable.id] })
 
     fun setHandOrder(ids: List<Uuid>) = setPositions("item", ids, column = "hand_position")
 
@@ -332,12 +327,12 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     /** Reads the stored content of [places]. The caller sets the revision. */
     fun changeOf(vararg places: Place, items: List<Item> = emptyList()): LibraryChange {
         val shelfIds = places.filterIsInstance<Place.OnShelf>().map { it.shelfId }.toSet()
-        val withHandOrder = if (shelfIds.isEmpty()) emptySet() else shelvesWithHandOrder()
+        val handOrders = if (shelfIds.isEmpty()) emptyMap() else handOrders()
         val shelves = if (shelfIds.isEmpty()) emptyList() else shelfRows()
             .filter { it[ShelfTable.id] in shelfIds }
             .map {
                 val id = it[ShelfTable.id]
-                Shelf(id, it[ShelfTable.name], itemIds(Place.OnShelf(id)), id in withHandOrder)
+                Shelf(id, it[ShelfTable.name], itemIds(Place.OnShelf(id)), handOrders[id].orEmpty())
             }
         return LibraryChange(
             revision = 0,

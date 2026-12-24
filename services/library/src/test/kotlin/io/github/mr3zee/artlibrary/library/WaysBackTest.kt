@@ -356,7 +356,7 @@ class WaysBackTest {
 
     // The order by hand.
 
-    private fun hasHandOrder(shelf: String = first) = client.shelves.single { it.id == shelf }.hasHandOrder
+    private fun hasHandOrder(shelf: String = first) = client.shelves.single { it.id == shelf }.handItemIds.isNotEmpty()
 
     @Test
     fun theOrderByHandComesBackAfterTwoTidyUps() = test {
@@ -387,7 +387,7 @@ class WaysBackTest {
     @Test
     fun aChangeOfTheShelfByHandEndsTheWayBack() = test {
         val steps = mapOf<String, suspend (List<String>) -> LibraryChange>(
-            "move on the shelf" to { calls.moveItem(it[0], shelf(first), 0) },
+            "move on the shelf" to { calls.moveItem(it[0], shelf(first), 2) },
             "move to another shelf" to { calls.moveItem(it[1], shelf(second), 0) },
             "move from another shelf" to { calls.moveItem(calls.get().shelves.single { shelf -> shelf.id == second }.itemIds.first(), shelf(first), 0) },
             "move to the cart" to { calls.moveItem(it[1], CART, 0) },

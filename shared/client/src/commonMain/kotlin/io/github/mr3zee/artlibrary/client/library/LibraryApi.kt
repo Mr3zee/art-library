@@ -146,7 +146,7 @@ interface LibraryApi {
 
     /**
      * Brings the order back that the user made by hand, from before the first tidy-up. [ApiErrorCode.SHELF_CHANGED] means that the shelf has this
-     * order already ([Shelf.hasHandOrder]).
+     * order already ([Shelf.handOrder]).
      */
     suspend fun restoreShelfOrder(shelfId: String): LibraryChange
 

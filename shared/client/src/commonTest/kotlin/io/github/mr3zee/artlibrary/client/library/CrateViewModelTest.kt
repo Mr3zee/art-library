@@ -49,7 +49,14 @@ class CrateViewModelTest {
     private fun Library.crateIds() = itemIds(ItemPlace.Crate)
 
     /** The items and the editions have no order. */
-    private fun Library.content() = copy(revision = 0, items = items.sortedBy { it.id }, editions = editions.sortedBy { it.id })
+    private fun Library.content() = copy(
+        revision = 0,
+        items = items.sortedBy { it.id },
+        editions = editions.sortedBy { it.id },
+        // The server gives them their IDs.
+        oldShelves = oldShelves.map { it.copy(id = "") },
+        cutStatuses = cutStatuses.map { it.copy(id = "", itemIds = it.itemIds.sorted()) },
+    )
 
     /** The user sees the result of [action] before the answer of the server, and the answer changes nothing in it. */
     private suspend fun assertShownAtOnce(action: suspend () -> Unit) {

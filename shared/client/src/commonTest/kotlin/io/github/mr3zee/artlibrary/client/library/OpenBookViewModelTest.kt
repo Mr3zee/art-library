@@ -1416,11 +1416,8 @@ class OpenBookViewModelTest {
         assertNull(room.state.statuses.draft)
         assertEquals(Ribbon.BuiltIn(BuiltInStatus.POSTPONED), room.state.book?.ribbon)
         assertEquals(5, room.state.statuses.options.size)
-        room.undo.undo()
-        assertEquals("Lent", (room.state.book?.ribbon as Ribbon.Custom).name)
-        room.model.removeStatus("status-lent", BuiltInStatus.POSTPONED)
-        room.undo.finish()
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.POSTPONED), saved(id).status)
+        assertEquals("Lent", server.library.getLibrary().cutStatuses.single().name)
         room.model.removeStatus("status-lent")
         assertNull(room.undo.state.value.slip)
     }

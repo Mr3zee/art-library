@@ -722,7 +722,7 @@ private fun ApiShelf.toProto(): Shelf {
         id = api.id
         name = api.name
         itemIds = api.itemIds
-        hasHandOrder = api.hasHandOrder
+        handItemIds = api.handOrder
     }
 }
 

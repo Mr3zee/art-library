@@ -446,8 +446,8 @@ message Shelf {
   string name = 2;
   // From left to right.
   repeated string item_ids = 3;
-  // True: RestoreShelfOrder can bring back the order that the user made by hand.
-  bool has_hand_order = 4;
+  // The order that the user made by hand, after a tidy-up. RestoreShelfOrder brings it back. Empty: the present order is the one of the user.
+  repeated string hand_item_ids = 4;
 }
 
 // All old shelves of the account. The oldest is first.

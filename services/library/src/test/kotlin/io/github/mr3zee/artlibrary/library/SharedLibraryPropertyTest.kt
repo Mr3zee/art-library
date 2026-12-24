@@ -142,7 +142,7 @@ class SharedLibraryPropertyTest {
     fun answerWithoutDatesDoesNotShowAMissingDate() = runBlocking {
         var changed = 0
         for (seed in 1..10) with(owner("dates", seed)) {
-            repeat(60) { actions.act() }
+            repeat(80) { actions.act() }
             sharing.setSwitches(switches(dates = false))
             val before = sharing.visit()
             for (item in calls.get().itemsInOrder().filter { it.reads.size == 1 }) {

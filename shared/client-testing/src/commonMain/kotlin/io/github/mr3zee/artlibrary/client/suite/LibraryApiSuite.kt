@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
@@ -26,10 +27,12 @@ import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The rules of the library. */
 abstract class LibraryApiSuite : GatewaySuite() {
@@ -677,6 +680,213 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertEquals(read, client.crate.single().item.status)
     }
 
+    // Old shelves on the ring.
+
+    private fun ring() = client.oldShelves.map { it.id }
+
+    private suspend fun removeShelf(id: String, target: String): LibraryChange = library.deleteShelf(id, target, ring()).applied()
+
+    private suspend fun hangUp(id: String, index: Int? = null): LibraryChange = library.restoreShelf(id, index, ring()).applied()
+
+    @Test
+    fun aRemovedShelfComesBackWithItsBooks() = test {
+        val other = firstShelf()
+        val poetry = addShelf(index = 0)
+        library.renameShelf(poetry, "Poetry").applied()
+        val old = add(shelf(other))
+        val (a, b, c) = List(3) { add(shelf(poetry)) }
+        val label = removeShelf(poetry, other).oldShelves!!.single()
+        assertEquals(OldShelf(label.id, "Poetry", listOf(a, b, c), index = 0), label)
+        assertNotEquals(poetry, label.id)
+        assertEquals(listOf(old, a, b, c), itemsOf(other))
+
+        val change = hangUp(label.id)
+        assertEquals(emptyList(), change.oldShelves)
+        assertEquals(listOf(label.id, other), client.shelves.map { it.id })
+        assertEquals(listOf(a, b, c), itemsOf(label.id))
+        assertEquals(listOf(old), itemsOf(other))
+        assertError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.restoreShelf(label.id, null, emptyList()) }
+    }
+
+    @Test
+    fun aBookThatTheUserMovedStaysThere() = test {
+        val other = firstShelf()
+        val poetry = addShelf()
+        val (a, b, c, d, e) = List(5) { add(shelf(poetry)) }
+        removeShelf(poetry, other)
+        move(b, cart, index = 0)
+        move(d, shelf(other), index = 0)
+        // The user puts it back at the same place, so it didn't move.
+        move(e, shelf(other), index = 4)
+        library.setStatus(c, read).applied()
+        library.reorderShelf(other, itemsOf(other).reversed()).applied()
+        library.removeItem(a).applied()
+        val label = client.oldShelves.single()
+        assertEquals(listOf(c, e), label.itemIds)
+        hangUp(label.id, index = 0)
+        assertEquals(listOf(c, e), itemsOf(label.id))
+        assertEquals(label.id, firstShelf())
+        assertEquals(listOf(d), itemsOf(other))
+        assertEquals(listOf(b), client.cart)
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.restoreShelf(label.id, -1, emptyList()) }
+    }
+
+    @Test
+    fun aBookFromTheCrateFollowsItsShelf() = test {
+        val other = firstShelf()
+        val poetry = addShelf()
+        val (a, b, c) = List(3) { add(shelf(poetry)) }
+        put(b)
+        val label = removeShelf(poetry, other).oldShelves!!.single()
+        assertEquals(listOf(a, c), label.itemIds)
+        put(c)
+        assertEquals(listOf(a), client.oldShelves.single().itemIds)
+        hangUp(label.id)
+        assertEquals(listOf(ItemTarget(shelf(label.id), 1), ItemTarget(shelf(other), 1)), client.crate.map { it.from })
+        takeBack(b)
+        assertEquals(listOf(a, b), itemsOf(label.id))
+    }
+
+    @Test
+    fun shelvesThatWentOneAfterTheOtherComeBack() = test {
+        val end = firstShelf()
+        val (first, second) = List(2) { addShelf() }
+        val a = add(shelf(first))
+        val b = add(shelf(second))
+        removeShelf(first, second)
+        removeShelf(second, end)
+        val (one, two) = client.oldShelves
+        assertEquals(listOf(listOf(a), listOf(b, a)), client.oldShelves.map { it.itemIds })
+        hangUp(one.id)
+        assertEquals(listOf(b), client.oldShelves.single().itemIds)
+        hangUp(two.id)
+        assertEquals(listOf(emptyList(), listOf(a), listOf(b)), listOf(end, one.id, two.id).map(::itemsOf))
+    }
+
+    @Test
+    fun theRingHasALimit() = test {
+        val end = firstShelf()
+        repeat(LibraryLimits.MAX_OLD_SHELVES) {
+            val shelf = addShelf()
+            add(shelf(shelf))
+            removeShelf(shelf, end)
+        }
+        val next = addShelf()
+        val book = add(shelf(next))
+        assertError(429, ApiErrorCode.OLD_SHELF_LIMIT) { library.deleteShelf(next, end, ring()) }
+        // An empty shelf leaves no label.
+        assertNull(library.deleteShelf(addShelf()).applied().oldShelves)
+
+        val gone = ring()[3]
+        for (known in listOf(emptyList(), ring() - gone, ring() + "x")) {
+            assertError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.deleteOldShelf(gone, known) }
+            assertError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.restoreShelf(gone, null, known) }
+            assertError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.deleteShelf(next, end, known) }
+        }
+        assertError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.deleteOldShelf("x", ring()) }
+        val change = library.deleteOldShelf(gone, ring().reversed()).applied()
+        assertEquals(LibraryChange(revision = change.revision, oldShelves = change.oldShelves), change)
+        removeShelf(next, end)
+        assertEquals(listOf(book), client.oldShelves.last().itemIds)
+    }
+
+    // Cut statuses.
+
+    private fun cut() = client.cutStatuses.map { it.id }
+
+    private suspend fun createStatus(name: String): String =
+        library.createCustomStatus(CustomStatusRequest(name, "#aabbcc")).also { it.change.applied() }.statusId
+
+    @Test
+    fun aCutStatusComesBackToItsBooks() = test {
+        val (first, second) = listOf("Lent", "Gift").map { createStatus(it) }
+        val (a, b, c, d) = List(4) { add() }
+        for (book in listOf(a, b, c, d)) library.setStatus(book, StatusRef.Custom(first)).applied()
+        put(d)
+        val change = library.deleteCustomStatus(first, BuiltInStatus.UNREAD, cut()).applied()
+        val status = change.cutStatuses!!.single()
+        assertNotEquals(first, status.id)
+        assertEquals("Lent" to setOf(a, b, c, d), status.name to status.itemIds.toSet())
+
+        // The same status again is also a choice of the user.
+        library.setStatus(a, unread).applied()
+        addRead(b, "2020")
+        assertEquals(setOf(c, d), client.cutStatuses.single().itemIds.toSet())
+        assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.restoreCustomStatus(status.id, emptyList()) }
+        assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.restoreCustomStatus("x", cut()) }
+        library.restoreCustomStatus(status.id, cut()).applied()
+        assertEquals(listOf(CustomStatus(status.id, "Lent", "#aabbcc"), CustomStatus(second, "Gift", "#aabbcc")), client.customStatuses)
+        assertEquals(listOf(unread, read, StatusRef.Custom(status.id)), listOf(a, b, c).map { item(it).status })
+        assertEquals(StatusRef.Custom(status.id), client.crate.single().item.status)
+        assertEquals(emptyList(), client.cutStatuses)
+    }
+
+    @Test
+    fun theCutStatusesHaveALimit() = test {
+        repeat(LibraryLimits.MAX_CUT_STATUSES) { library.deleteCustomStatus(createStatus("S$it"), BuiltInStatus.READ, cut()).applied() }
+        val next = createStatus("Next")
+        assertError(429, ApiErrorCode.CUT_STATUS_LIMIT) { library.deleteCustomStatus(next, BuiltInStatus.READ, cut()) }
+        assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCustomStatus(next, BuiltInStatus.READ, emptyList()) }
+        // A cut status doesn't count for the limit of the statuses, but it needs space to come back.
+        repeat(LibraryLimits.MAX_CUSTOM_STATUSES - 1) { createStatus("T$it") }
+        assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.restoreCustomStatus(cut()[0], cut()) }
+        assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCutStatus(cut()[0], cut().drop(1)) }
+        val change = library.deleteCutStatus(cut()[0], cut()).applied()
+        assertEquals(LibraryChange(revision = change.revision, cutStatuses = change.cutStatuses), change)
+        library.deleteCustomStatus(next, BuiltInStatus.READ, cut()).applied()
+        assertEquals("Next", client.cutStatuses.last().name)
+    }
+
+    // The order by hand.
+
+    private fun hasHandOrder(shelfId: String = firstShelf()) = client.shelves.single { it.id == shelfId }.handOrder.isNotEmpty()
+
+    @Test
+    fun theOrderByHandComesBack() = test {
+        val (a, b, c) = List(3) { add() }
+        assertError(409, ApiErrorCode.SHELF_CHANGED) { library.restoreShelfOrder(firstShelf()) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.restoreShelfOrder("x") }
+        library.reorderShelf(firstShelf(), listOf(a, b, c)).applied()
+        assertFalse(hasHandOrder())
+        // The second order doesn't replace the one of the user.
+        library.reorderShelf(firstShelf(), listOf(c, a, b)).applied()
+        library.reorderShelf(firstShelf(), listOf(b, c, a)).applied()
+        assertTrue(hasHandOrder())
+        library.renameShelf(firstShelf(), "Poetry").applied()
+        assertTrue(hasHandOrder())
+        library.restoreShelfOrder(firstShelf()).applied()
+        assertEquals(listOf(a, b, c), itemsOf(firstShelf()))
+        assertFalse(hasHandOrder())
+
+        library.reorderShelf(firstShelf(), listOf(c, b, a)).applied()
+        library.reorderShelf(firstShelf(), listOf(a, b, c)).applied()
+        assertFalse(hasHandOrder())
+    }
+
+    /** From then on, the order is the one of the user again. */
+    @Test
+    fun aChangeByHandEndsTheOldOrder() = test {
+        val other = addShelf()
+        val (a, b) = List(2) { add() }
+        val c = add(shelf(other))
+        val changes = listOf<suspend () -> Unit>(
+            { move(a, shelf(), index = client.shelves[0].itemIds.indexOf(b)) },
+            { move(c, shelf(), index = 0) },
+            { move(c, shelf(other), index = 0) },
+            { put(b) },
+            { takeBack(b) },
+            { library.removeItem(c).applied() },
+        )
+        for ((number, change) in changes.withIndex()) {
+            // The last book stands on the other shelf.
+            val tidied = if (number == changes.lastIndex) other.also { add(shelf(other)) } else firstShelf()
+            library.reorderShelf(tidied, itemsOf(tidied).reversed()).applied()
+            if (itemsOf(tidied).size > 1) assertTrue(hasHandOrder(tidied), "$number")
+            change()
+            assertFalse(hasHandOrder(tidied), "$number")
+        }
+    }
+
     // Revisions. Two clients of one account start from the same state.
 
     @Test
@@ -835,6 +1045,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
             { library.deleteShelf(shelfId) },
             { library.updateCustomStatus(status, CustomStatusRequest("A", "#aabbcc")) },
             { library.deleteCustomStatus(status, BuiltInStatus.READ) },
+            { library.restoreShelfOrder(shelfId) },
         )
         for (call in calls) assertError(404, ApiErrorCode.NOT_FOUND) { call() }
         assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(listOf(item)) }

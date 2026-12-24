@@ -74,8 +74,8 @@ data class Shelf(
     val name: String,
     /** From left to right. */
     val itemIds: List<String>,
-    /** A tidy-up changed the order, and the order that the user made by hand can come back. */
-    val hasHandOrder: Boolean = false,
+    /** The order that the user made by hand, after a tidy-up. It can come back. Empty: the present order is the one of the user. */
+    val handOrder: List<String> = emptyList(),
 )
 
 @Serializable
