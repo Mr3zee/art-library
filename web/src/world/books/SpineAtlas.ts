@@ -40,6 +40,8 @@ const PAINT_SHARE = 0.3
  */
 const DESK_PX = 256
 const THICKEST_MM = 80
+/** A frame of a motion sends at most this width of texts, also on a fast computer. */
+const FRAME_PX = 1024
 
 /**
  * The texts of the spines near the view in one texture. The number of pixels depends only on the pixel density of the
@@ -256,14 +258,20 @@ export class SpineAtlas {
     for (const slot of [...slots.filter((each) => each.isUrgent), ...slots.filter((each) => !each.isUrgent)]) this.queue.add(slot)
   }
 
+  /** A text of a hidden board counts too. */
   get hasWork(): boolean {
     return this.queue.size > 0
+  }
+
+  /** A text that the reader can see is missing. These texts are the first in the queue. */
+  get hasUrgentWork(): boolean {
+    return this.queue.values().next().value?.isUrgent === true
   }
 
   /**
    * Draws the next texts, and sends them to the graphics card in one picture. The small versions of the whole texture are
    * slow, so they are computed only after the last visible text, and after the last text. Returns `true` when new texts
-   * can be on their books.
+   * can be on their books. The texts of hidden boards wait for `paintHidden`, except with `Infinity`.
    *
    * To find the lines of a new text is most of its work. So a frame of a motion finds lines, or it draws texts whose lines are known.
    *
@@ -274,9 +282,22 @@ export class SpineAtlas {
     const end = performance.now() + (seconds < CRAWL_SECONDS ? PAINT_MS : seconds * 1000 * PAINT_SHARE)
     if (seconds < CRAWL_SECONDS && this.findLines(end)) return false
     let hasNew = false
-    do hasNew = this.paintDesk(end) || hasNew
-    while (this.queue.size > 0 && (isComplete || performance.now() + this.textMs < end))
+    let sent = 0
+    do {
+      hasNew = this.paintDesk(end) || hasNew
+      sent += this.canvas.width
+    } while (isComplete ? this.queue.size > 0 : this.hasUrgentWork && sent + this.canvas.width <= FRAME_PX && performance.now() + this.textMs < end)
     return hasNew
+  }
+
+  /**
+   * Draws some texts of hidden boards while the room is at rest. It needs no frame, because nobody sees them.
+   *
+   * @param end the time when the work must stop. The last text can go over it.
+   * @returns `true` when new texts can be on their books
+   */
+  paintHidden(end: number): boolean {
+    return !this.findLines(end) && this.paintDesk(end)
   }
 
   /** Finds the lines of the texts for the next picture. Returns `true` when the time of this frame is used. */

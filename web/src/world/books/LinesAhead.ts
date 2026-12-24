@@ -7,7 +7,7 @@ const PART_MS = 4
 const PAUSE_MS = 30
 
 /**
- * Finds the lines of the spines on the next boards while the room is at rest and the browser has nothing else to do. A spine needs up to
+ * Draws the texts next to the view, and finds the lines of the spines on the next boards, while the room is at rest and the browser has nothing else to do. A spine needs up to
  * a millisecond for that on a fast computer, so a travel through new shelves has less work in its frames. It ends when all lines are known.
  */
 export class LinesAhead {
@@ -15,10 +15,15 @@ export class LinesAhead {
   private books: BookView[] = []
   private cancel: (() => void) | null = null
   private readonly chores: (() => void)[]
+  private readonly paint: (end: number) => boolean
 
-  /** @param chores work that a first motion needs one time. It comes before the lines. */
-  constructor(chores: (() => void)[]) {
+  /**
+   * @param chores work that a first motion needs one time. It comes before the lines.
+   * @param paint draws texts of the boards next to the view until the time `end`, and returns `false` when none is missing
+   */
+  constructor(chores: (() => void)[], paint: (end: number) => boolean) {
     this.chores = chores
+    this.paint = paint
   }
 
   /** @param books the books in the order in which the reader can come to them */
@@ -54,6 +59,7 @@ export class LinesAhead {
         chore()
         continue
       }
+      if (this.paint(end)) continue
       const book = this.books.pop()
       if (!book) return
       planSpine(context, book)

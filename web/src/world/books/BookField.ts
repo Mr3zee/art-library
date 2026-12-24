@@ -979,7 +979,7 @@ export class BookField {
       if (!this.motor.isHurried) this.atlas.paint(Infinity)
       else if (!this.isCovered) void this.paintInParts()
     }
-    if (this.atlas.hasWork && !this.isInParts) {
+    if (this.atlas.hasUrgentWork && !this.isInParts) {
       this.isPaintLater = true
       this.motor.start(this.paint)
     }
@@ -990,7 +990,7 @@ export class BookField {
   private async paintInParts() {
     if (this.isInParts) return
     this.isInParts = true
-    while (this.atlas.hasWork && !this.isDisposed) {
+    while (this.atlas.hasUrgentWork && !this.isDisposed) {
       this.atlas.paint(PART_SECONDS)
       await new Promise((resolve) => setTimeout(resolve))
     }
@@ -1022,9 +1022,20 @@ export class BookField {
       this.isPaintLater = false
       return true
     }
-    if (this.isPaintedInFrame(this.paint)) return this.atlas.hasWork
+    if (this.isPaintedInFrame(this.paint)) return this.atlas.hasUrgentWork
     if (this.atlas.paint(seconds)) this.showTexts()
-    return this.atlas.hasWork
+    return this.atlas.hasUrgentWork
+  }
+
+  /**
+   * Draws texts of the hidden boards next to the view. The room calls it at rest, because this work would make the frames of a motion long.
+   *
+   * @returns `false` when no text is missing
+   */
+  paintHidden(end: number): boolean {
+    if (!this.atlas.hasWork) return false
+    if (this.atlas.paintHidden(end)) this.showTexts()
+    return true
   }
 
   private showTexts() {

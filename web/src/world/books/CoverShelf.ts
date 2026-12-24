@@ -48,6 +48,7 @@ export class CoverShelf {
   /** The medium image of the book in the hand. */
   private inHand: { url: string; image: HTMLImageElement | null } | null = null
   private requests = 0
+  private isWaiting = false
   private clock = 0
   private isDisposed = false
   /** Called when an image arrives: a small one for the texture, or the medium one for the hand. */
@@ -232,7 +233,18 @@ export class CoverShelf {
     return oldest.index
   }
 
+  /**
+   * While something moves, no new image starts to load. Each arrival takes time from the frames, a scroll passes many books that nobody pulls out,
+   * and the room draws an image only at rest.
+   */
+  wait(isWaiting: boolean) {
+    if (this.isWaiting === isWaiting) return
+    this.isWaiting = isWaiting
+    this.load()
+  }
+
   private load() {
+    if (this.isWaiting) return
     for (const entry of this.queue) {
       if (this.requests >= MAX_REQUESTS) return
       this.queue.delete(entry)

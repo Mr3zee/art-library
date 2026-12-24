@@ -192,7 +192,7 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
-  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }])
+  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end))
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
@@ -509,6 +509,7 @@ export class Engine {
     this.wasMoving = this.motor.isMoving
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
+    this.covers.wait(this.wasMoving && !this.motor.isHurried)
     this.picture.keepsShadows = this.wasMoving && this.frames % this.shadowEvery > 0
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
