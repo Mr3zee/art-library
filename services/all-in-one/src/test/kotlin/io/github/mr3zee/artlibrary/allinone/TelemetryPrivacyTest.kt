@@ -73,6 +73,7 @@ class TelemetryPrivacyTest {
         fun register(name: String, display: String, invite: String? = null) {
             val code = invite?.let { ""","inviteCode":"$it"""" }.orEmpty()
             send("POST", "/api/v1/auth/register", """{"userName":"$name","password":"$SECRET","displayName":"$display"$code}""")
+            send("PUT", "/api/v1/library/wings/BOOKS")
             secrets += "user name $name" to name
             secrets += "display name $display" to display
             val token = cookie.substringAfter('=')
