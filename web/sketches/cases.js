@@ -3,7 +3,7 @@ import { BufferAttribute, CylinderGeometry, Group, PlaneGeometry } from 'three'
 import { hash } from '../src/design/noise.ts'
 import * as P from './paint.js'
 import { FOCUS, GAME_SCENES, cover, crop, look, scan, title } from './photo.js'
-import { S, game, item, matter, measured, mesh, ribbon, solid, texture } from './things.js'
+import { S, game, item, matter, measured, mesh, solid, statusColor, texture } from './things.js'
 
 /** `plastic`: a hard case with a printed paper under a clear sleeve. The others are printed cardboard. */
 export const SHAPES = {
@@ -42,6 +42,9 @@ export function sign(x, kind, a, b, r, ink) {
   if (kind === 'window') { x.strokeRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6); x.beginPath(); x.moveTo(-r * 0.8, -r * 0.3); x.lineTo(r * 0.8, -r * 0.3); x.stroke() }
   x.restore()
 }
+/** The mark without a logo file: the first letter of the name, cut out of a round coin. One style for all platforms. */
+const LETTERS = { ps1: 'P', ps2: 'P', ps4: 'P', ps5: 'P', xbox: 'X', xone: 'X', cube: 'G', wii: 'W', switch: 'S', ds: 'D', pocket: 'G', cart: 'N', pcbox: 'P', pc: 'P' }
+function letterMark(x, f, a, b, r) { P.disc(x, a, b, r, f.on.ink); x.strokeStyle = f.on.c; x.lineWidth = r * 0.09; x.beginPath(); x.arc(a, b, r * 0.84, 0, 7); x.stroke(); P.text(x, LETTERS[f.platform], a, b + r * 0.1, r * 1.3, P.F.geo, f.on.c, 'center', 700) }
 const MIX = ['ps2', 'xbox', 'ps4', 'switch', 'pcbox', 'ps1', 'cart', 'ps2', 'ds', 'wii', 'xone', 'pc', 'pocket', 'cube', 'ps5', 'switch', 'ps4', 'cart', 'pcbox', 'xbox']
 export const play = (i, platform) => { const f = game(i); const on = platform ?? MIX[i % MIX.length]; return { ...f, scene: GAME_SCENES[Math.floor(hash(f.seed, 71, 3) * GAME_SCENES.length)], platform: on, on: PLATFORMS[on], shape: SHAPES[PLATFORMS[on].shape] } }
 export const ratio = (f) => f.shape.d / f.shape.h
@@ -52,10 +55,10 @@ function scuffs(x, w, h, seed, ghost) {
 }
 export const bandOf = (f) => ({ h: Math.min(f.shape.h * 0.12, f.shape.w * 1.5), ...f.on })
 /** Paints a spine: the original scan, a part of the cover with text, or the designed fallback. */
-export function gameSpine(f, state) {
+export function gameSpine(f, state, letters = false) {
   const { w, h } = f.shape; const band = bandOf(f); const { base, ink } = look(f)
   return (x) => {
-    const mark = () => { P.rect(x, 0, 0, w, band.h, band.c); sign(x, band.sign, w / 2, band.h / 2, Math.min(w * 0.3, 7), band.ink) }
+    const mark = () => { P.rect(x, 0, 0, w, band.h, band.c); if (letters) letterMark(x, f, w / 2, band.h / 2, Math.min(w * 0.4, 9)); else sign(x, band.sign, w / 2, band.h / 2, Math.min(w * 0.3, 7), band.ink) }
     if (state === 'scan') { x.drawImage(scan(f, w, h, { ...band, t: ' ' }), 0, 0, w, h); mark() }
     else {
       const p = P.PALETTES[f.pal]; const back = state === 'drawn' ? p[0] : base; const color = state === 'drawn' ? P.lum(p[0]) < 0.5 ? p[1] : '#241a12' : ink; P.rect(x, 0, 0, w, h, back); mark()
@@ -87,17 +90,18 @@ function sleeve(w, h, m, bend = 0.3) {
   const s = mesh(g, m); s.castShadow = false; return s
 }
 export const plastic = (color, o = {}) => matter({ color, surface: 'paint', rough: 0.38, relief: 0.3, coat: 0.7, ...o })
+/** The status: a cloth tab that stands out above the case, so the mark of the platform stays free. */
+function tab(g, w, h, status, shelf, own) { if (status) { const t = solid(Math.min(6.5, w * 0.5), 12, 0.8, matter({ color: statusColor(status), surface: 'cloth', rough: 0.6, relief: 0.5, shelf, own }), 0.3); t.position.set(w / 2 - Math.min(6.5, w * 0.5) / 2, h - 4, -5); g.add(t) } return g }
 /** A closed game. `state`: scan, crop, or drawn. */
-export function gameCase2(i, { platform, state = ['crop', 'scan', 'crop', 'drawn', 'scan'][i % 5], front = false, shelf = true, own = false, k = S.k, digital = false } = {}) {
-  const f = play(i, platform); const { w, h, d } = f.shape; const status = f.status; const spine = gameSpine(f, state); const face = gameFront(f, state === 'drawn')
-  if (!f.shape.plastic) return Object.assign(item({ w, h, d, spine, front: front ? face : undefined, back: look(f).base, top: '#cdbd97', rough: 0.72, relief: 1.2, round: 0.7, status, seed: f.seed, wearing: 2, shelf, own, k }), { play: f })
+export function gameCase2(i, { platform, state = ['crop', 'scan', 'crop', 'drawn', 'scan'][i % 5], front = false, shelf = true, own = false, k = S.k, digital = false, letters = false } = {}) {
+  const f = play(i, platform); const { w, h, d } = f.shape; const status = f.status; const spine = gameSpine(f, state, letters); const face = gameFront(f, state === 'drawn')
+  if (!f.shape.plastic) return tab(Object.assign(item({ w, h, d, spine, front: front ? face : undefined, back: look(f).base, top: '#cdbd97', rough: 0.72, relief: 1.2, round: 0.7, seed: f.seed, wearing: 2, shelf, own, k }), { play: f }), w, h, status, shelf, own)
   const g = new Group(); const shell = plastic(digital ? '#a8adb0' : f.on.case, { shelf, own }); g.add(solid(w, h, d, shell, Math.min(1.8, w * 0.16), 4))
   const paper = matter({ map: texture(P.canvas(w - 1, h - 5, k, (x) => { x.scale((w - 1) / w, (h - 5) / h); spine(x); if (digital) for (let q = 0; q < 9; q++) P.disc(x, (q + 0.5) * (w / 9), bandOf(f).h, 0.5, 'rgba(255,255,255,.8)') })), rough: 0.6, relief: 0.4, coat: 1, shelf, own })
   const s = sleeve(w - 1, h - 5, paper); s.position.set(w / 2, h / 2, 0.12); g.add(s)
   for (const y of [h * 0.31, h * 0.67]) { const notch = solid(1.1, 5, 0.4, plastic('#0c0c0e', { shelf, own }), 0); notch.position.set(w - 0.7, y, 0.3); g.add(notch) }
   if (front) { const m = matter({ map: texture(P.canvas(d - 7, h - 6, Math.min(k, 6), (x, a, b) => face(x, a, b))), rough: 0.6, relief: 0.4, coat: 1, shelf, own }); const q = sleeve(d - 7, h - 6, m, 0.05); q.rotation.y = Math.PI / 2; q.position.set(w + 0.12, h / 2, -d / 2); g.add(q) }
-  if (status) g.add(ribbon(w, h, status, 13))
-  g.userData = { w, h, d }; return Object.assign(g, { play: f })
+  g.userData = { w, h, d }; return tab(Object.assign(g, { play: f }), w, h, status, shelf, own)
 }
 const RIBS = 26
 /** The hub that holds a disc: a ring of small teeth. */

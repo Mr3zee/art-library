@@ -2,7 +2,7 @@
 // Sketch code, not product code. The pictures of round two.
 import { SolidBuilder } from '../src/world/objects/SolidBuilder.ts'
 import * as P from './paint.js'
-import { CAN, can, cradle, fibreCase, flatBox, lying, show, strapped } from './cans.js'
+import { CAN, can, fibreCase, flatBox, lying, show, strapped } from './cans.js'
 import { gameCase2 } from './cases.js'
 import { NEAR, openStage } from './open.js'
 import { opened2 } from './open2.js'
@@ -45,7 +45,7 @@ const tag = (g, x, y, t, w = 90) => g.add(label(x - w / 2, y, 6, w, 13, t, { fon
 const strip = (a, b) => ({
   r2: true, k: 5,
   frames: (all) => {
-    const start = VIEW.x; const mid = RIGHT + PASS / 2; const end = RIGHT + PASS - LEFT + VIEW.x; const pass = passage(a, b, { x: mid }); all.scene.add(pass); ground(all)
+    const start = VIEW.x; const mid = RIGHT + PASS / 2; const end = RIGHT + PASS - LEFT + VIEW.x; const pass = passage(a, b, { x: mid, light: 2.4 }); all.scene.add(pass); ground(all)
     const first = make(a, a, all, { extra: true }); const second = make(b, b, all, { x: RIGHT + PASS - LEFT }); const xs = [start, start + (mid - start) * 0.52, mid, mid + (end - mid) * 0.48, end]
     return { xs, show: (i) => { first.visible = i < 2; second.visible = i > 2; pass.visible = i > 0 && i < 4 } }
   },
@@ -66,6 +66,7 @@ export const scenes2 = {
   'game-open': open('games', 'games', 'gameDisc', 256), 'game-open-cartridge': open('games', 'games', 'gameCart', 256, -6), 'game-digital': open('games', 'games', 'gameDigital', 222),
   ...Object.fromEntries(['films', 'games'].map((kind) => [`spines-states-${kind}`, { r2: true, view: { x: 254, y: boardY(kind, 0) + (kind === 'films' ? 86 : 90), height: 256 }, build: (all) => { const g = room2(kind, { motor: all.motor, sides: false, extra: false }); const { bays: [p] } = ROOMS[kind]; const y = boardY(kind, 0)
     for (const [i, state] of ['scan', 'crop', 'drawn'].entries()) { const x = p.left + 4 + i * 146; if (kind === 'films') row(g, [2, 9, 12, 15, 20].map((n) => can(n + i, { state, t: 25 })), x, x + 142, y + 2, { gap: 0.8, lean: false, back: 6 }); else row(g, ['ps2', 'xbox', 'ps4', 'switch', 'cart', 'ds', 'pc'].map((n, j) => gameCase2(j * 5 + 1 + i, { platform: n, state })), x + 6, x + 146, y, { lean: false, back: 6 }); tag(g, x + 68, y - 17, ['Real spine', 'Part of the cover', 'No picture'][i], 104) } all.scene.add(g) } }])),
+  'spines-letter-marks': { r2: true, view: { x: 206, y: boardY('games', 0) + 108, height: 286 }, build: (all) => { const g = room2('games', { motor: all.motor, sides: false, extra: false }); const { bays: [p] } = ROOMS.games; const y = boardY('games', 0); for (const [i, state] of ['crop', 'scan'].entries()) { row(g, ['ps2', 'xbox', 'switch', 'ds', 'cart', 'pcbox'].map((n, j) => gameCase2([3, 9, 13, 21, 27, 33][j], { platform: n, state, letters: i === 0 })), p.left + 14 + i * 168, p.left + 160 + i * 168, y, { lean: false, back: 6 }); tag(g, p.left + 80 + i * 168, y - 17, ['Letter mark', 'Real spine'][i], 104) } all.scene.add(g) } },
   'room-films': room('films', 'films'), 'room-games': room('games', 'games'), 'room-films-night': room('films', 'films', true), 'room-games-night': room('games', 'games', true),
   'passage-between-books-films': between('books', 'films'), 'passage-between-films-games': between('films', 'games'), 'passage-between-night': between('films', 'games', true),
   'passage-strip': strip('films', 'games'),

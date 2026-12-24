@@ -1,5 +1,4 @@
-/* global document */
-// Sketch code, not product code. Stand-ins for real covers: loud, photographic, and different from each other. All names are invented.
+// Sketch code, not product code.
 import { hash } from '../src/design/noise.ts'
 import * as P from './paint.js'
 
