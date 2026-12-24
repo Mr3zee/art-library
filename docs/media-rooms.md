@@ -89,7 +89,7 @@ The trolley has the same panel in small. It shows only the counter.
 
 | Group | Color | Codes |
 |---|---|---|
-| PlayStation | Blue | P1, P2, P3, P4, P5, PSP, PSV |
+| PlayStation | Blue | PS1, PS2, PS3, PS4, PS5, PSP, PSV |
 | Xbox | Green | X, X360, X1, XS |
 | Nintendo, at the television | Red | NES, SNES, N64, GC, WII, WIIU, NS, NS2 |
 | Nintendo, in the hand | Violet | GB, GBC, GBA, DS, 3DS |

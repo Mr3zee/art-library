@@ -22,7 +22,7 @@ class GamePlatformsTest {
     /** The table "The marks" of `docs/media-rooms.md`. */
     @Test
     fun hasAllMarksOfTheRoom() {
-        val marks = "P1 P2 P3 P4 P5 PSP PSV X X360 X1 XS NES SNES N64 GC WII WIIU NS NS2 GB GBC GBA DS 3DS PC STM GOG EPIC ITCH BNET UBI EA MS IOS GPL"
+        val marks = "PS1 PS2 PS3 PS4 PS5 PSP PSV X X360 X1 XS NES SNES N64 GC WII WIIU NS NS2 GB GBC GBA DS 3DS PC STM GOG EPIC ITCH BNET UBI EA MS IOS GPL"
         assertEquals(marks.split(' ').toSet(), codes.toSet())
         assertEquals(listOf(GamePlatform.OTHER), GamePlatform.entries.filter { it.code == null })
     }
