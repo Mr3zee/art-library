@@ -1515,18 +1515,19 @@ Nobody measured the room on such computers. Two stand-ins run in Chromium on a f
 | Stand-in | Graphics | Scripts | For |
 |---|---|---|---|
 | Laptop that is 4 to 6 years old | 7 times slower | 4 times slower | Intel Iris Xe |
-| Average laptop from 2015 | 25 times slower | 6 times slower | Intel HD 520 and UHD 620 |
+| Average laptop from 2015 | 30 times slower | 6 times slower | Intel HD 520 and UHD 620 |
 
 - The factors of the graphics come from public OpenCL results of Geekbench: an M4 Max has about 115,000 points, an Iris Xe 13,000 to 19,000, a UHD 620
   4,300 to 5,500, and an HD 520 about 3,500. So an HD 520 can be 32 times slower.
 - One core of a laptop from 2015 is 3.5 to 4 times slower than one of an M4 Max. The factor 6 leaves space for other programs and for a processor
   that is hot.
 - `--slow N` lets Chromium run the scripts N times slower.
-- `--graphics N` draws each thing N times in one call, and the card can't leave out hidden pixels. N isn't the factor: a frame has a fixed cost that
-  the copies don't repeat. Find the N for which one full frame needs 25 times its normal time.
-- This N isn't one fixed number yet (D-PERF3-5). The normal time of the same full frame was 1.0 to 1.2 ms in some runs and 1.7 to 1.8 ms in another, so N was
-  26 to 46 on the same M4 Max. The probable reason is that the graphics card saves power. So compare two builds only with the same N, and take the distance
-  to the target as an estimate.
+- `--graphics N` is a card that is N times slower than an M4 Max at its full speed. It draws each thing many times in one call, and the card can't leave out
+  hidden pixels. One copy needs about as long as one drawing of the room on a warm card (1.0 to 1.2 times), so N copies are N times slower.
+- A card saves power when it has little to do, so the time of one frame is no measure: the same frame needed 1.0 ms and 1.8 ms on one day. `scale/graphicsCard.ts`
+  measures a fixed drawing on a warm card right before the room, and it takes fewer copies when the card is slower at that moment.
+- **The target is one number: the card from 2015 needs 0.6 ms for one layer of this drawing** (one million pixels, five textures, four lights). That is 30 times the
+  0.0195 ms of an M4 Max. The factor is uncertain: Geekbench gives 21 to 33, and the numbers of the makers give up to 46.
 - `--graphics` doesn't slow the copy of the picture to the screen, the uploads, the compiler, and the memory, and it has no heat. So a real laptop can
   be slower.
 - Use one of the two switches at a time, so a long frame shows its cause.
@@ -1547,7 +1548,7 @@ To measure all motions, run this on a quiet computer:
 ```sh
 cd web
 pnpm frames --slow 6
-pnpm frames --graphics 36 --size 1920x1080 --density 1
+pnpm frames --graphics 30 --size 1920x1080 --density 1
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
