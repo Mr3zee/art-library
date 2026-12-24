@@ -16,7 +16,7 @@ void test('the shares of all stages are the whole way', () => {
 void test('each stage moves the progress forward by its share, in any order', () => {
   for (const order of [stages, stages.toReversed(), [...stages.slice(3), ...stages.slice(0, 3)]]) {
     const { shown, progress } = start()
-    order.forEach(progress.reach)
+    for (const stage of order) progress.reach(stage)
     let sum = 0
     assert.deepEqual(shown, order.map((stage) => (sum += STAGES[stage]) / 100))
     assert.equal(shown.at(-1), 1)
@@ -31,6 +31,16 @@ void test('the progress never goes backward or counts a stage two times', () => 
   progress.reach('scene')
   progress.finish()
   assert.deepEqual(shown, [STAGES.script / 100, 1])
+})
+
+void test('a part of a stage moves the progress by a part of its share', () => {
+  const { shown, progress } = start()
+  progress.reach('room', 0.4)
+  progress.reach('room', 0.2)
+  progress.reach('script')
+  progress.reach('room')
+  progress.reach('room', 0.8)
+  assert.deepEqual(shown, [STAGES.room * 0.4, STAGES.room * 0.4 + STAGES.script, STAGES.room + STAGES.script].map((sum) => sum / 100))
 })
 
 void test('a load is fast when the room is ready soon after the first paint, or before it', () => {

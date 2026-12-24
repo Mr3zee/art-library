@@ -65,6 +65,9 @@ interface NewBook {
   since: number
 }
 
+/** While nobody sees the room, the texts take their part of a motion of this length, and then the page has a pause. */
+const PART_SECONDS = 0.1
+
 /**
  * All books of the room and their motions. Only the books near the view have an actor. The books move without React. A
  * book that changes its place goes there, and a scroll or a new size of the window moves no book.
@@ -103,8 +106,12 @@ export class BookField {
   private readonly actors = new Map<string, Actor>()
   private readonly moving = new Set<Actor>()
   private hasBooks = false
+  /** The frame that answers the reader has no slow work, so the texts of the new boards wait for the next one. */
+  private isPaintLater = false
   /** The first texts are there before their books are visible. */
   private isTextMissing = true
+  private isInParts = false
+  private isDisposed = false
   /** Another library came while something covered the room. Its texts can come in parts until the room is visible. */
   private isCovered = false
   private readonly paintedFrames = new Map<unknown, number>()
@@ -958,10 +965,33 @@ export class BookField {
     this.atlas.request(visible, hidden)
     if (this.isTextMissing) {
       this.isTextMissing = false
-      if (!this.isCovered || !this.motor.isHurried) this.atlas.paint(Infinity)
+      if (!this.motor.isHurried) this.atlas.paint(Infinity)
+      else if (!this.isCovered) void this.paintInParts()
     }
-    if (this.atlas.hasWork) this.motor.start(this.paint)
+    if (this.atlas.hasWork && !this.isInParts) {
+      this.isPaintLater = true
+      this.motor.start(this.paint)
+    }
     this.showTexts()
+  }
+
+  /** Nobody sees the room yet, so the first texts come in parts, and the page stays alive between them. The shutter waits for the last one. */
+  private async paintInParts() {
+    if (this.isInParts) return
+    this.isInParts = true
+    while (this.atlas.hasWork && !this.isDisposed) {
+      this.atlas.paint(PART_SECONDS)
+      await new Promise((resolve) => setTimeout(resolve))
+    }
+    this.isInParts = false
+    if (this.isDisposed) return
+    this.showTexts()
+    this.motor.redraw()
+  }
+
+  /** The first texts aren't complete. */
+  get isWithoutTexts(): boolean {
+    return this.isInParts
   }
 
   /** The books that a travel of the shelves brings next. */
@@ -971,6 +1001,10 @@ export class BookField {
 
   /** Draws some of the missing texts in each frame. */
   private readonly paint = (seconds: number): boolean => {
+    if (this.isPaintLater) {
+      this.isPaintLater = false
+      return true
+    }
     if (this.isPaintedInFrame(this.paint)) return this.atlas.hasWork
     if (this.atlas.paint(seconds)) this.showTexts()
     return this.atlas.hasWork
@@ -1652,6 +1686,7 @@ export class BookField {
   }
 
   dispose() {
+    this.isDisposed = true
     for (const timer of this.givenTimers.values()) clearTimeout(timer)
     for (const motion of [this.step, this.paint, this.paintCovers]) this.motor.stop(motion)
     clearTimeout(this.coverTimer)

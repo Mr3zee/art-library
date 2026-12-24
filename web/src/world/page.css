@@ -718,8 +718,10 @@
 }
 
 @keyframes ring-lands {
+  /* Without the step, the ring needs a few milliseconds to appear, and in some frames no ring is there. */
   from {
     opacity: 0;
+    animation-timing-function: step-start;
   }
 
   1% {

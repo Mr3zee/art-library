@@ -3,6 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
+import { PatientCompiler } from '../materials/patience.ts'
 import { roundedSheet } from '../objects/DeskCards.ts'
 import { at } from '../objects/furniture.ts'
 import type { Hotspot } from '../objects/RoomObject.ts'
@@ -114,9 +115,12 @@ export class SlidingDoor implements RoomExtra {
     if (!(scene instanceof Scene)) return
     this.group.visible = true
     this.place()
-    const compiled = renderer.compileAsync(this.group, rig.camera, scene)
+    const compiler = new PatientCompiler(renderer)
+    this.group.traverse((object) => {
+      if (object instanceof Mesh) compiler.add(object, rig.camera, { scene })
+    })
     this.group.visible = this.isInView
-    await compiled
+    await compiler.finish(() => undefined)
     this.isReady = true
     this.start()
   }
