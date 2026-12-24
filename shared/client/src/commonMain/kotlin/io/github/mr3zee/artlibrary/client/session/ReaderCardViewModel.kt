@@ -125,8 +125,8 @@ class ReaderCardViewModel(
 
     /**
      * Asks the gateway for the session. Call it after the gateway didn't answer, and each time the app becomes visible
-     * again: the reader can sign in or out in another tab. When the phase is known, the check runs in the background: the
-     * form stays, and a failure changes nothing.
+     * again: the reader can sign in or out in another tab, and change the library on another device. When the phase is known, the
+     * check runs in the background: the form stays, and a failure changes nothing.
      */
     fun checkSession() {
         if (state.value.phase == SessionPhase.Unknown) {
@@ -140,6 +140,7 @@ class ReaderCardViewModel(
                 // The next call of the app shows the problem.
             }
             follow()
+            session.library.catchUp()
         }
     }
 

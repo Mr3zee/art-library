@@ -60,6 +60,26 @@ class BookcaseViewModelTest {
         assertEquals(library.cart, model.ids(ItemPlace.Cart))
     }
 
+    /** The user only comes back to the room, so it shows no load and no failure. The next change finds out. */
+    @Test
+    fun catchesUpWithoutANote() = runTest {
+        val store = LibraryStore(api)
+        store.catchUp()
+        assertEquals(0, api.loads)
+        model(store).use { model ->
+            model.start()
+            val (first, second) = gateway.library.getLibrary().cart
+            gateway.library.removeItem(first)
+            api.loadError = GatewayException("No connection", isSent = false)
+            store.catchUp()
+            assertEquals(Loading.Done, model.state.value.loading)
+            assertTrue(first in model.ids(ItemPlace.Cart))
+            store.change(preview = { it }) { removeItem(second) }
+            assertEquals(3, api.loads)
+            assertShowsSavedLibrary(model)
+        }
+    }
+
     @Test
     fun loadsOnFirstSubscribe() = runTest {
         model().use { model ->

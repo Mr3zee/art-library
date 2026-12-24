@@ -30,7 +30,7 @@
 | WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects. Stage 1 (reads, ribbons, format, labels, crate, slip), stage 2 (card catalog), and stage 3 (reader's card, desk drawer) | WP5b-1, WP5d | Done |
 | WP6a | Integration of the services: end-to-end tests on the real services through the HTTP client, the web app in the image, the page security policy | WP2, WP3, WP4 | Done |
 | WP7 | Cover size classes for the scene, and the account ID in the library response | WP6a | Done |
-| WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |
+| WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser (`tools/e2e.sh`) | WP5b-2, WP6a | Done |
 
 Each work package ends with a review by a separate agent and a green CI run.
 

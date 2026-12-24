@@ -54,7 +54,17 @@ Change these lines in `.env`:
 docker compose up --build --detach --wait gateway
 ```
 
-This command asks for the password and doesn't show it. Run it alone, and then the next one. In this way, the password isn't in the history of the
+The gateway serves the web app and the API on one port, so there is nothing else to install. This port is open only on the server itself. Open
+it from your computer with an SSH tunnel. The first number is a free port of your computer:
+
+```sh
+ssh -N -L 8480:127.0.0.1:8480 <user>@<server>
+```
+
+Then open `http://localhost:8480` in a browser. The front desk shows the first card of the library. Write a user name, your name, and a
+password on it, and press Enter. With Ctrl+C, the tunnel closes.
+
+Without a tunnel, create the account on the server. This command asks for the password and doesn't show it. Run it alone, and then the next one. In this way, the password isn't in the history of the
 shell or in the list of processes:
 
 ```sh
@@ -67,7 +77,7 @@ printf '%s' "$password" | jq --raw-input --slurp '{userName: "ann", password: .,
 unset password
 ```
 
-The answer has `"role":"ADMINISTRATOR"`. Until this account exists, the instance answers no other instance.
+The answer has `"role":"ADMINISTRATOR"`. In the web app, your card at the front desk has the stamp "Keeps the keys". Until this account exists, the instance answers no other instance.
 
 ## 3. Close all other ports
 

@@ -4,8 +4,8 @@ A personal digital library for books, movies and series, music, and video games.
 shelves and every control is an object in the room. You host your own instance, and instances
 connect to each other, and friends visit each other's libraries.
 
-Status: early development. Milestone 1 (books on one local instance) is in progress. The four
-services and the shelf scene work together, but the scene has no sign-in yet.
+Status: early development. Milestone 1 (books on one local instance) is in progress. The room in the browser works on the
+four services: accounts, books, shelves, and library cards.
 
 ## Documentation
 
@@ -36,20 +36,10 @@ docker compose -f deploy/compose.yaml up --build --detach --wait
 First steps:
 
 1. Open `http://localhost:8480`. The gateway serves the web app and the API on this port.
-2. Register the first account. It can register in every registration mode, and it becomes the administrator. The web app
-   has no page for it yet, so use the API:
-
-   ```sh
-   printf 'Password: ' && IFS= read -rs password
-   ```
-
-   ```sh
-   printf '%s' "$password" | jq --raw-input --slurp '{userName: "ann", password: ., displayName: "Ann"}' |
-     curl --json @- http://localhost:8480/api/v1/auth/register
-   ```
-
-   The first command asks for the password, so run it alone. In this way, the password isn't in the history of the shell.
-3. All other accounts need an invite from the administrator, unless you change `REGISTRATION_MODE`.
+2. The front desk shows the first card of the library. Write a user name, your name, and a password on it, and press Enter. This
+   account can register in every registration mode, and it becomes the administrator.
+3. All other accounts need an invite from the administrator, unless you change `REGISTRATION_MODE`. To write an invite, ring the bell on
+   the bookcase, and select "Write an invite for one new reader" on your card.
 
 To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to
 `deploy/.env`.
