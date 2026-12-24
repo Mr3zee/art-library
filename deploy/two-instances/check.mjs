@@ -96,7 +96,7 @@ function picture(width, height) {
 
 async function addBook(instance, title, target, coverKey) {
   const { edition } = await instance.api("POST", "/books/manual", { title, authors: ["Nobody"], coverKey })
-  return instance.api("POST", "/library/items", { editionId: edition.id, target: { place: target, index: 100_000 } })
+  return instance.api("POST", "/library/items", { recordId: edition.id, target: { place: target, index: 100_000 } })
 }
 
 /** Loads all pages of the room of a friend. */

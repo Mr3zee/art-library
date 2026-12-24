@@ -43,7 +43,7 @@ request POST "$api/auth/login" "$login" > /dev/null
 edition=$(request POST "$api/books/manual" '{"title":"Smoke test","authors":["Nobody"]}' | jq --raw-output .edition.id)
 shelf=$(request GET "$api/library" | jq --raw-output '.shelves[0].id')
 item=$(jq --null-input --arg edition "$edition" --arg shelf "$shelf" \
-  '{editionId: $edition, target: {place: {type: "SHELF", shelfId: $shelf}, index: 0}}')
+  '{recordId: $edition, target: {place: {type: "SHELF", shelfId: $shelf}, index: 0}}')
 id=$(request POST "$api/library/items" "$item" | jq --raw-output .itemId)
 
 library=$(request GET "$api/library")
