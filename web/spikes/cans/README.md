@@ -28,7 +28,9 @@ The open can shows the papers of a book. The drawers are as high as the free spa
 ## The variants
 
 The address has the options, for example `http://127.0.0.1:5445/?books=2000&front=32&profile=5`. `options.ts` describes them: `front`, `back`, `profile`,
-`program`, `shadow`, `fins`, `stacks`, and `posters`.
+`program`, `shadow`, `fins`, `rails`, `backLast`, `order`, `stacks`, `cases`, `open`, and `posters`.
+
+The recommended can is `cans&front=32&back=8&order=middle`.
 
 ## Measure
 
@@ -39,13 +41,14 @@ spikes/cans/serve.sh DIRECTORY
 kill "$(cat DIRECTORY/books.pid)" "$(cat DIRECTORY/cans.pid)"
 ```
 
-Run the measurements on a quiet computer. All of them open no window, and each one draws books and cans in turns in one run.
+Run the measurements on a quiet computer. `cost.ts` and `motions.ts` compare in two turns and write `DROPPED` when the turns differ by more than 15%. All of them open no window, and each one draws books and cans in turns in one run.
 
 ```sh
 M="../tools/heavy-run.sh --no-docker --measure --name cans --"
 $M node spikes/cans/cost.ts 1920x1080@1 1 8 books cans              # one full frame of each variant
 $M node spikes/cans/motions.ts 1920x1080@1 1 1 2 books cans         # the motions: size, copies, slow scripts, rounds
 $M node spikes/cans/bands.ts 1920x1080@1 6 books cans               # the paint of the bands, and real posters
+$M node spikes/cans/compile.ts 'cans&program=own' books              # the compile time of a program
 node spikes/cans/hidden.ts 1920x1080@1 books cans                   # counts, so the load doesn't matter
 node spikes/cans/facets.ts 1150x650@2 'cans&front=24' 'cans&front=48'
 node spikes/cans/look.ts cans 1150x650@2 FILE.png

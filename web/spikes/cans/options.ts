@@ -19,6 +19,8 @@ export const OPTIONS = {
   rails: number('rails', 1) === 1,
   /** `middle`: the cans in the middle of the room come first, so they hide the lids of the other ones before the card computes their light. */
   order: query.get('order') ?? 'row',
+  /** The back is the last part of the mesh of the boards. */
+  backLast: number('backLast', 0) === 1,
   /** The case of a series takes the place of this number of groups of three cans on each board. */
   cases: number('cases', 0),
   /** The cans of an open case in front of the reader. */

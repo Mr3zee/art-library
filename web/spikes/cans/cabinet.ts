@@ -20,8 +20,9 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens = design) {
   const { row, plank, bays, bayWidth } = room
   const depth = tokens['size.board-depth']
   const total = rows * row
+  const addBack = (bay: number, left: number) => { wood.block({ x: left - 5, y: -total - 60, z: -depth - 6, width: bayWidth + 10, height: total + 120, depth: 6, bevel: 0.1, grain: 'y', seed: 131 + bay * 11, tint: 0.1 }) }
   for (const [bay, { left }] of bays.entries()) {
-    wood.block({ x: left - 5, y: -total - 60, z: -depth - 6, width: bayWidth + 10, height: total + 120, depth: 6, bevel: 0.1, grain: 'y', seed: 131 + bay * 11, tint: 0.1 })
+    if (!OPTIONS.backLast) addBack(bay, left)
     for (let board = -1; board < rows; board++) {
       const y = -(board + 1) * row
       wood.block({ x: left - 4, y, z: -depth - 5, width: bayWidth + 8, height: plank, depth: depth + 1.5, bevel: tokens['radius.wood'], grain: 'x', seed: 211 + bay * 53 + board })
@@ -29,5 +30,7 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens = design) {
       if (OPTIONS.rails) for (const [index, z] of RAILS.entries()) wood.block({ x: left, y: y + plank - 1, z: z - RAIL.depth / 2, width: bayWidth, height: RAIL.height, depth: RAIL.depth, bevel: 3.4, grain: 'x', seed: 301 + bay * 53 + board * 2 + index })
     }
   }
+  // The card draws the triangles of a mesh in their order. So the boards and the rails hide the back before its light is computed.
+  if (OPTIONS.backLast) for (const [bay, { left }] of bays.entries()) addBack(bay, left)
   return { wood: wood.build() }
 }
