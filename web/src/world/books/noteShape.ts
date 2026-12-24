@@ -71,7 +71,8 @@ export function notePose(value: number): NotePose {
     rise: smooth(0, 0.26, value),
     // It stays over its place until it is above the stamp.
     cross: smooth(0.32, 0.78, value),
-    lift: smooth(0.25, 0.45, value) * (1 - smooth(0.72, 1, value)),
+    // The stamp can start from its pad below the note at any moment, and its handle comes up then.
+    lift: smooth(0.23, 0.41, value) * (1 - smooth(0.72, 1, value)),
     side: smooth(0.38, 0.66, value),
     upper: smooth(0.62, 0.9, value),
     lower: smooth(0.7, 0.97, value),
