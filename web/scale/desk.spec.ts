@@ -438,7 +438,7 @@ test('the slip goes away before the desk comes, and its time and its action go o
   await open(page, 0)
   const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
   const before = await order()
-  await moveShelf(page, 'Classics', 'later')
+  await moveShelf(page, 'Classics', 'Other worlds')
   await expect(slip(page)).toBeVisible()
   // In each frame, the words of the slip are above the edge of the desk.
   await page.evaluate(() => {
@@ -462,7 +462,7 @@ test('the slip goes away before the desk comes, and its time and its action go o
   await rest(page)
   expect(await order()).toEqual(before)
   // The time of the slip goes on at the desk.
-  await moveShelf(page, 'Classics', 'later')
+  await moveShelf(page, 'Classics', 'Other worlds')
   await expect(slip(page)).toBeVisible()
   await page.locator('[data-object="desk-call"]').focus()
   await page.keyboard.press('Enter')

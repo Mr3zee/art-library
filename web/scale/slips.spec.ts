@@ -105,9 +105,9 @@ for (const { name, text, isSmall, act } of slips) {
 
 test('a new text on a slip that lies there already has its own 8 seconds', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
-  await moveShelf(page, 'Classics', 'later')
+  await moveShelf(page, 'Classics', 'Other worlds')
   await expect.poll(() => dry(page)).toBeGreaterThan(0.3)
-  await moveShelf(page, 'Classics', 'earlier')
+  await moveShelf(page, 'Classics', 'Other worlds')
   const start = performance.now()
   await expect.poll(() => dry(page)).toBeLessThan(0.3)
   await expect(slip(page)).toHaveCount(0)

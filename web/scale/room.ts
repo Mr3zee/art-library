@@ -131,11 +131,13 @@ export function findProblems(page: Page) {
 export const places = (page: Page) =>
   page.evaluate(() => window.room.books.map(({ itemId, area, board, x }) => [itemId, area, board, Math.round(x * 100)].join()).sort())
 
-/** Moves a shelf one place with the keyboard. The slip with "Take it back" comes. */
-export async function moveShelf(page: Page, name: string, way: 'earlier' | 'later') {
-  await page.locator(`[data-object="${await labelOf(page, name)}"]`).press('Enter')
-  await page.getByRole('button', { name: `Move the shelf one place ${way}` }).press('Enter')
-  await page.keyboard.press('Escape')
+/** Drags the label of a shelf to the place of another one. The slip with "Take it back" comes. */
+export async function moveShelf(page: Page, name: string, to: string) {
+  const [start, end] = [await objectOf(page, await labelOf(page, name)), await objectOf(page, await labelOf(page, to))]
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 6 })
+  await page.mouse.up()
 }
 
 export const item = (page: Page, title: string) => page.locator('.mirror [data-item]', { hasText: title }).first()

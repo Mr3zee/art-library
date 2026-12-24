@@ -785,7 +785,7 @@ computes the place of each book. The server has only a limit against a wrong cli
 **Emptying the crate** deletes the items with their reads, opinions, and private notes. The editions, also the ones by hand with their covers, stay in
 `catalog` (P-128).
 
-`DELETE /library/items/{itemId}` still deletes a book at once. The room uses it until it has the new crate, see [Ways back](ways-back.md#6-build-steps).
+`DELETE /library/items/{itemId}` deletes a book at once. The room uses it only to take new books of the card catalog back.
 
 ### Changes
 
@@ -912,8 +912,8 @@ Rules for the modules:
 | `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
-| `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. The room doesn't use it yet. |
-| `UndoViewModel` | Slip of paper after a removal | The last removal or replaced text, and the removal of a book |
+| `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. |
+| `UndoViewModel` | Slip of paper after a removal | The last removed shelf, status, or line, or a replaced text. It also takes new books of the catalog back. |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
 | `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
@@ -933,7 +933,7 @@ Rules for the modules:
 - `CrateViewModel` deletes books only after two calls of the room: `openFloor`, then `empty` or `dropOne`. The second one sends exactly the books of the
   first one. When the crate changes between them, the floor closes. The books stay in the state until the server answers, so no book falls that the
   server still has.
-- `UndoStore` shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
+- `UndoStore` is for shelves, statuses, lines, and texts, and not for books. It shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
   rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
   because the positions in that change don't count the removed object. A new text that replaces an older one is different: the server gets it at
   once, and the undo sends the old text. The next change of the library ends this undo.
@@ -1274,18 +1274,19 @@ Ways of the books (P-089):
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
   them.
 - The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
-- The books in the crate stand side by side. The newest one stays as long as its slip, and an older one stays for 8 seconds
-  after it came. Then it goes down behind the front
-  of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
-  crate. The slip takes only the last book back.
-- With a `CrateFeed` (`useCrate.ts`), the books stay in the crate, and its bottom is a trapdoor. Only the demo gives a feed:
-  `?crate=5` or `?crate=full`.
-  - `planCrate` in `crateLayout.ts` gives the places and says what fits. The oldest book is on the right.
+- The books in the crate stay until the user takes them out or empties it. Its bottom is a trapdoor. `?crate=5` or `?crate=full` puts books of the demo
+  library into it.
+  - `CrateLayout` in `shared/client` is the only code that knows what fits, and it gives each place. `CrateShape` has the measures of the object, and
+    `headless/crateLayout.test.ts` compares them. A book that gets thicker by a lookup presses the others, and the crate is full then.
+  - `BookcaseView` and `CrateView` have the number of their library. The room shows only two views with the same number (`useSameLibrary.ts`), so a book is
+    never in both or in none.
   - The floor has a real hole and a dark shaft (`trapHoles`). `Trapdoor` moves the boards in the same step as the books: a book
     pushes the boards under it down, and they open when it falls.
-  - The first pull at the ring opens a gap, and only the second one calls `empty`. The books fall when the feed doesn't have
-    them anymore.
+  - The first pull at the ring opens a gap, and only the second one calls `empty`. The books fall when the view model has
+    `lastFall`, so after the answer of the server.
   - The other books in the crate slide only while no book goes in or out and the bottom is shut (`BookField.shiftCrate`).
+  - An open book from the crate (`ReadOnlyPage.tsx`) has no view model that can change it. `PulledBook` brings it up between the other books first. The
+    crate gets no other books until it is back.
 
 DOM mirror (T-075):
 
@@ -1320,7 +1321,7 @@ Papers in front of the reader:
 - `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
 - `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
-- `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
+- `UndoSlip` shows each removal of a shelf, a status, or a line, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
   right after a new start of the graphics card too.
 - The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
@@ -1328,7 +1329,7 @@ Papers in front of the reader:
   time: `UndoStore` for a removal, and `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
   lies there already has its own 8 seconds. When the user goes to the desk, the time starts too, because the slip waits
   below the window then.
-- A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
+- A removed book is in the mode `crate` of its `Actor`. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
 - `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to

@@ -339,7 +339,7 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
   for (const [width, height] of [...WINDOWS, [1300, 700], [1440, 900], [1920, 1080], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await rest(page)
-    await moveShelf(page, 'Classics', 'later')
+    await moveShelf(page, 'Classics', 'Other worlds')
     await expect(slip(page)).toHaveAttribute('data-still', 'true')
     const { paper, crate } = await page.evaluate(() => {
       const { left, right, top, bottom } = document.querySelector('.slip')?.getBoundingClientRect() ?? new DOMRect()
