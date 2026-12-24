@@ -225,9 +225,11 @@ export class RubberTool {
     const share = Math.min(1, this.time / (tokens['motion.rub'] * 1.15))
     const across = ease(share)
     const { job, from } = this
+    // The book can move at the same time, so a rubber that goes away goes up first.
+    const up = job?.rest ? across : Math.min(1, share * 6)
     const end: Pose = job?.rest ? { ...job.rest, height: 0, lean: 0 } : this.away()
     const arc = Math.sin(Math.PI * share) * LIFT_MM
-    this.show({ x: mix(from.x, end.x, across), y: mix(from.y, end.y, across), height: mix(from.height, end.height, across) + arc, lean: mix(from.lean, end.lean, across) })
+    this.show({ x: mix(from.x, end.x, across), y: mix(from.y, end.y, across), height: mix(from.height, end.height, up) + arc, lean: mix(from.lean, end.lean, across) })
     const seconds = this.time / 1000
     for (const crumb of this.crumbs) this.placeCrumb(crumb, seconds)
     if (share < 1) return

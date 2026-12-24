@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
 import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, rowOf, slip, test, WINDOWS } from './room.ts'
 
 async function expectSound(page: Page) {
@@ -6,7 +7,7 @@ async function expectSound(page: Page) {
   expect(await findProblems(page)).toEqual([])
 }
 
-test('a read is written, stamped, changed, crossed out, and taken back', async ({ page }) => {
+test('a read is written, stamped, changed, crossed out, and written again', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   const lines = book.locator('.page-line')
@@ -30,17 +31,15 @@ test('a read is written, stamped, changed, crossed out, and taken back', async (
   await page.keyboard.press('Enter')
   await expect(book.getByRole('button', { name: 'Change the line of June 2024' })).toBeEnabled()
 
-  await book.getByRole('button', { name: 'Change the line of June 2024' }).click()
-  await book.getByRole('button', { name: 'Cross out' }).click()
-  await expect(slip(page)).toContainText('The line is erased.')
-  await expect(lines).toHaveCount(before)
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await crossOut(book, 'June 2024')
+  await crossedLine(book).click()
+  await writeAgain(book).click()
+  await expect(editOf(book, 'June 2024')).toBeFocused()
   await expect(lines).toHaveCount(before + 1)
-  await expect(slip(page)).toHaveCount(0)
   await expectSound(page)
 })
 
-test('the line "Not finished" is written, changed, crossed out, and taken back', async ({ page }) => {
+test('the line "Not finished" is written, changed, crossed out, and written again', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Neuromancer')
   const words = book.getByRole('button', { name: 'Not finished? Write why' })
@@ -79,9 +78,9 @@ test('the line "Not finished" is written, changed, crossed out, and taken back',
   await expect(line).toBeEnabled()
   await line.click()
   await book.getByRole('button', { name: 'Cross out' }).click()
-  await expect(slip(page)).toContainText('The line is erased.')
   await expect(line).toHaveCount(0)
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await crossedLine(book, 'the line “Not finished”').click()
+  await writeAgain(book).click()
   await expect(line).toHaveCount(1)
   await expectSound(page)
 })
@@ -330,15 +329,29 @@ test('a book goes into the crate, comes back, and is gone after the time', { tag
 test('a book that returns takes the focus only when the user is not somewhere else', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const undo = slip(page).getByRole('button', { name: 'Take it back' })
-  const crossOut = async () => {
+  const wind = async (book: Locator, name: string) => {
+    await book.getByRole('button', { name: /^Status/ }).click()
+    await page.getByRole('button', { name: 'New ribbon' }).click()
+    await page.getByRole('textbox', { name: 'Name of the ribbon' }).fill(name)
+    await page.getByRole('button', { name: 'Write it down' }).click()
+    await expect(page.getByRole('button', { name: `Change the ribbon ${name}` })).toBeVisible()
+    await page.getByRole('button', { name: 'Put away' }).click()
+    await expect(page.locator('.ribbon-card')).toHaveCount(0)
+  }
+  const cutRibbon = async (name: string) => {
     const book = await openBook(page, 'Foundation')
-    await book.getByRole('button', { name: /^Change the line of/ }).first().click()
-    await book.getByRole('button', { name: 'Cross out' }).click()
+    await wind(book, name)
+    await book.getByRole('button', { name: /^Status/ }).click()
+    await page.getByRole('button', { name: `Change the ribbon ${name}` }).click()
+    await page.getByRole('button', { name: 'Cut it off' }).click()
+    await page.getByRole('button', { name: 'Read', exact: true }).click()
     await expect(undo).toBeVisible()
+    await page.getByRole('button', { name: 'Put away' }).click()
+    await expect(page.locator('.ribbon-card')).toHaveCount(0)
     return book
   }
   // The user goes to the slip while the book is on its way.
-  let book = await crossOut()
+  let book = await cutRibbon('Reread')
   await page.keyboard.press('Escape')
   await undo.focus()
   await expect(book).toHaveCount(1)
@@ -349,7 +362,7 @@ test('a book that returns takes the focus only when the user is not somewhere el
   await expect(slip(page)).toHaveCount(0)
 
   // The slip had the focus before the book moved, and the user did nothing after that.
-  book = await crossOut()
+  book = await cutRibbon('Lent')
   await undo.focus()
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
@@ -399,7 +412,8 @@ test.describe('with a finger and calm motion', () => {
     await book.getByRole('button', { name: 'Write it down' }).tap()
     await book.getByRole('button', { name: 'Change the line of 2021' }).tap()
     await book.getByRole('button', { name: 'Cross out' }).tap()
-    await slip(page).getByRole('button', { name: 'Take it back' }).tap()
+    await crossedLine(book, 'read of 2021').tap()
+    await writeAgain(book).tap()
     await expect(book.getByRole('button', { name: 'Change the line of 2021' })).toHaveCount(1)
     await page.touchscreen.tap(12, 320)
     await expect(book).toHaveCount(0)

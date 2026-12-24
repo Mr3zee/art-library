@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type AnimationEvent, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type MouseEvent } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { useLatest } from '../../useLatest.ts'
 import { dateText } from '../books/text.ts'
 import { NotFinished, Numbers } from './EntryForm.tsx'
 import type { Line } from './lines.ts'
@@ -21,6 +22,8 @@ export interface CrossedLineProps {
   onRubOut: () => void
   /** The line stays, after the first press. */
   onLeave: () => void
+  /** The line is gone from the book, and it goes away from the paper now. */
+  onLeaving: () => void
   /** The pen struck the line through, so it can close to one row. */
   onCrossed: () => void
   /** The place of the line is closed. */
@@ -31,12 +34,15 @@ export interface CrossedLineProps {
  * A line that the user crossed out (P-125). It is one row high, faded, and struck through. A press opens it. The first press on "Rub it out" takes only
  * the ink of the first words away and tells what the second one does.
  */
-export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHidden = false, rubbing, onToggle, onWriteAgain, onRubOut, onLeave, onCrossed, onGone }: CrossedLineProps) {
+export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isArmed, isHidden = false, rubbing, onToggle, onWriteAgain, onRubOut, onLeave, onLeaving, onCrossed, onGone }: CrossedLineProps) {
   const root = useRef<HTMLLIElement>(null)
   const ink = useRef<HTMLDivElement>(null)
   /** The second press sent the line to the rubber. Without it, another device removed the line. */
   const isRubbedOut = useRef(false)
   const isLeaving = state === 'leaving'
+  // The text stays open under the rubber.
+  const [isOpen, setIsOpen] = useState(isChosen)
+  if (!isLeaving && isOpen !== isChosen) setIsOpen(isChosen)
   useEffect(() => {
     if (!isArmed) return
     const first = ink.current?.querySelector<HTMLElement>('[data-first]')
@@ -49,6 +55,10 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
       first.style.opacity = ''
     }
   }, [isArmed, rubbing])
+  const latest = useLatest({ onLeaving })
+  useEffect(() => {
+    if (isLeaving) latest.onLeaving()
+  }, [isLeaving, latest])
   useEffect(() => {
     const [item, text] = [root.current, ink.current]
     if (!isLeaving || !item || !text) return
@@ -78,13 +88,19 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
     const now = place.offsetHeight
     height.current = now
     if (before === null || before === now || prefersReducedMotion()) return
-    place.animate([{ height: `${String(before)}px` }, { height: `${String(now)}px` }], { duration: tokens['motion.write'], easing: 'ease-in-out' })
+    const motion = place.animate([{ height: `${String(before)}px` }, { height: `${String(now)}px` }], { duration: tokens['motion.write'], easing: 'ease-in-out' })
+    // The buttons move under the pointer, so a press waits until they are at their place.
+    place.style.pointerEvents = 'none'
+    const end = () => {
+      place.style.pointerEvents = ''
+    }
+    motion.finished.then(end, end)
   }, [isFull, isOpen])
   const isOff = read.isSaving || isLeaving
   const { kind, date, rating, text } = read
   const words = kind === 'note' && text ? /^\S{1,18}/.exec(text)?.[0] : null
   const review = text && (words ? <><span data-first>{words}</span>{text.slice(words.length)}</> : text)
-  /** The second click of a double click, and a key that the user holds, are not a second press. */
+  /** The second click of a double click isn't the second press, and a key that stays down isn't it either. */
   const isRepeated = ({ detail }: MouseEvent) => detail > 1
   return (
     <li
@@ -98,7 +114,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
       data-armed={isArmed}
       data-wet={read.isSaving}
       data-folded={isHidden}
-      aria-hidden={isLeaving}
+      aria-hidden={isLeaving || isHidden}
       inert={isLeaving || isHidden}
       onAnimationEnd={({ animationName }: AnimationEvent) => {
         if (animationName === 'line-closes') onGone()
@@ -132,7 +148,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
                 {review}
               </span>
             )}
-            {rating && <Numbers rating={rating} isShort={!isFull} />}
+            {rating && <Numbers rating={rating} isShort={state !== 'crossing'} />}
             {isFull && review && <p dir="auto">{review}</p>}
             <i className="crossed-strokes" data-strokes aria-hidden />
           </div>
@@ -144,8 +160,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
               className="paper-word"
               data-quiet={isArmed}
               aria-label={isArmed ? 'Leave it. The line stays, crossed out.' : 'Write it again'}
-              onClick={(event) => {
-                if (isRepeated(event)) return
+              onClick={() => {
                 if (isArmed) onLeave()
                 else {
                   playSound('pen')
@@ -164,7 +179,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
                 if (event.repeat) event.preventDefault()
               }}
               onClick={(event) => {
-                if (isRepeated(event)) return
+                if (isArmed && isRepeated(event)) return
                 if (isArmed) isRubbedOut.current = true
                 onRubOut()
               }}

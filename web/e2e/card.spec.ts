@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { closeBook, ENGINE, enter, item, openBook, slip, test } from './story.ts'
+import { closeBook, ENGINE, enter, item, openBook, test } from './story.ts'
 
 test('a reader rates a book, reloads the page, and the rating is there', { tag: ENGINE }, async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
@@ -21,13 +21,13 @@ test('a reader rates a book, reloads the page, and the rating is there', { tag: 
   await expect(item(page, 'The Lighthouse')).toContainText('Read, last read May 2024, rated 8.25 of 10')
 })
 
-test('a line is changed, crossed out, and taken back, and the server follows', async ({ page, api }) => {
+test('a line is changed, crossed out, written again, and rubbed out, and the server follows', async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
   await api.addBook('The Lighthouse', shelf?.name ?? '')
   const { id } = await api.itemOf('The Lighthouse')
   await api.send('POST', `library/items/${id}/reads`, { date: '2020', ratingQuarters: 24, review: 'Calm.' })
   await enter(page)
-  const book = await openBook(page, 'The Lighthouse')
+  let book = await openBook(page, 'The Lighthouse')
   const reads = async () => (await api.itemOf('The Lighthouse')).reads.map(({ date, review }) => [date, review])
   await book.getByRole('button', { name: 'Change the line of 2020' }).click()
   await book.getByRole('textbox', { name: 'Review' }).fill('Calm and clear.')
@@ -36,14 +36,23 @@ test('a line is changed, crossed out, and taken back, and the server follows', a
   await expect(book.getByRole('button', { name: 'Change the line of 2020' })).toBeEnabled()
   await book.getByRole('button', { name: 'Change the line of 2020' }).click()
   await book.getByRole('button', { name: 'Cross out' }).click()
-  await expect(slip(page)).toContainText('The line is erased.')
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect.poll(reads).toEqual([])
+  const crossed = page.getByRole('button', { name: 'Crossed out: read of 2020' })
+  await crossed.click()
+  await book.getByRole('button', { name: 'Write it again', exact: true }).click()
   await expect(book.getByRole('button', { name: 'Change the line of 2020' })).toBeEnabled()
-  expect(await reads()).toEqual([['2020', 'Calm and clear.']])
+  await expect.poll(reads).toEqual([['2020', 'Calm and clear.']])
   await book.getByRole('button', { name: 'Change the line of 2020' }).click()
   await book.getByRole('button', { name: 'Cross out' }).click()
-  await slip(page).getByRole('button', { name: 'Remove it now' }).click()
   await expect.poll(reads).toEqual([])
+  // The line is there after a reload, and only the second press removes it for good.
+  await enter(page)
+  book = await openBook(page, 'The Lighthouse')
+  await crossed.click()
+  await book.getByRole('button', { name: /^Rub it out/ }).click()
+  expect((await api.itemOf('The Lighthouse')).crossedOut).toHaveLength(1)
+  await book.getByRole('button', { name: /^Rub all of it out/ }).click()
+  await expect.poll(async () => (await api.itemOf('The Lighthouse')).crossedOut ?? []).toEqual([])
 })
 
 test('"Not finished", the ribbon, the format, and the private note reach the server', async ({ page, api }) => {

@@ -184,7 +184,7 @@ export function LibraryCard({ book, view, model, stamp, crossed }: LibraryCardPr
           )}
           {lines.map((line) =>
             line.read.isCrossed ? (
-              <CrossedLine key={line.key} {...crossed.props(line, model, lines, follow)} isHidden={hidden.has(line.key)} onCrossed={() => { settle(line.key) }} onGone={() => { remove(line.key); crossed.onGone(line.key) }} />
+              <CrossedLine key={line.key} {...crossed.props(line, model, lines, follow)} isHidden={hidden.has(line.key)} onCrossed={() => { settle(line.key) }} onGone={() => { remove(line.key) }} />
             ) : line.state !== 'leaving' && openKey === line.read.id ? (
               <li key={line.key} data-key={line.key} data-read={line.read.id}>
                 {form}

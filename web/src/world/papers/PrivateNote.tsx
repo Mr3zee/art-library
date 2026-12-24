@@ -265,7 +265,6 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
                   }}
                   onGone={() => {
                     setNotes((all) => all.filter(({ key }) => key !== line.key))
-                    crossed.onGone(line.key)
                   }}
                 />
               ))}

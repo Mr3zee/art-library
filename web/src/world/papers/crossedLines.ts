@@ -8,18 +8,13 @@ import type { Writing } from './writing.ts'
 export interface CrossedLines {
   /** The key of the open line. */
   openKey: string | null
-  /** The place of the line is closed. */
-  onGone: (key: string) => void
-  props: (line: Line<Writing>, model: OpenBookViewModel, lines: readonly Line<Writing>[], follow: (key: string) => void) => Omit<CrossedLineProps, 'isHidden' | 'onCrossed' | 'onGone'>
+  props: (line: Line<Writing>, model: OpenBookViewModel, lines: readonly Line<Writing>[], follow: (key: string, isChanging?: boolean) => void) => Omit<CrossedLineProps, 'isHidden' | 'onCrossed' | 'onGone'>
 }
 
 /** @param rubbingId the line after the first press on "Rub it out" */
 export function createCrossedLines(openKey: string | null, rubbingId: string | null, rubbing: Rubbing, onOpen: (key: string | null) => void): CrossedLines {
   return {
     openKey,
-    onGone: (key) => {
-      if (openKey === key) onOpen(null)
-    },
     props: (line, model, lines, follow) => {
       const { id } = line.read
       const isOpen = openKey === line.key
@@ -34,7 +29,7 @@ export function createCrossedLines(openKey: string | null, rubbingId: string | n
           onOpen(isOpen ? null : line.key)
         },
         onWriteAgain: () => {
-          follow(line.key)
+          follow(line.key, true)
           onOpen(null)
           model.writeAgain(id)
         },
@@ -48,6 +43,9 @@ export function createCrossedLines(openKey: string | null, rubbingId: string | n
         },
         onLeave: () => {
           model.leaveLine()
+        },
+        onLeaving: () => {
+          if (isOpen) onOpen(null)
         },
       }
     },

@@ -183,6 +183,10 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       engine?.pulled.setLayer(null)
     }
   }, [engine])
+  // The rubber goes away before the book moves.
+  useLayoutEffect(() => {
+    if (isClosing) engine?.rubber.withdraw()
+  }, [engine, isClosing])
   // The engine changes from the elements to their picture in one frame, so the picture must be ready.
   useLayoutEffect(() => {
     if (isCovered) latestPaint.current()

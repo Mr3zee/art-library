@@ -3,7 +3,7 @@
   --line: calc(var(--mm) * 9.4);
   /* No word is smaller than this. A window for a phone has a smaller book, and its words get smaller too. */
   --least: min(var(--size-page-least), 1.35vw);
-  --faded-line: 0.66;
+  --faded-line: 0.7;
   position: absolute;
   color: var(--color-ink-print);
   font-family: var(--font-print);
@@ -407,6 +407,10 @@
   white-space: nowrap;
   justify-content: space-between;
   animation: appear var(--motion-write) backwards;
+}
+
+.crossed[data-state='leaving'] .crossed-actions {
+  visibility: hidden;
 }
 
 .crossed-notes {
