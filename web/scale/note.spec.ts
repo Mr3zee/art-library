@@ -351,12 +351,15 @@ test('the card has pencil words for a missing date, and its foot has the offer f
   await expect(book.locator('.page-foot-words')).toHaveCount(0)
 })
 
-test('a new size of the window creates no texture for the note', { tag: NIGHTLY }, async ({ page }) => {
+test('a new size of the window paints no picture of the note', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   await blank(book).click()
   await atRest(page, 'out')
-  const picture = () => page.evaluate(() => window.room.engine.materials.noteInk.uInk.value?.uuid)
+  const picture = () => page.evaluate(() => {
+    const { value } = window.room.engine.materials.noteInk.uInk
+    return `${value?.uuid ?? ''} ${String(value?.version)}`
+  })
   const before = await picture()
   for (const [width, height] of [[1000, 600], [820, 600], [1150, 650]] as const) {
     await page.setViewportSize({ width, height })

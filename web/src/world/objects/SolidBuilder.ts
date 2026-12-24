@@ -281,13 +281,23 @@ export class SolidBuilder {
     }
   }
 
+  /**
+   * The triangles from the front to the back. The graphics card computes no light for a triangle behind one that is already there. Triangles at the
+   * same depth keep their order, because the last one of two equal faces is the visible one.
+   */
+  private nearestFirst(): number[] {
+    const z = (corner: number) => this.positions[(this.indices[corner] ?? 0) * 3 + 2] ?? 0
+    const triangles = Array.from({ length: this.indices.length / 3 }, (_, index) => ({ first: index * 3, front: Math.max(z(index * 3), z(index * 3 + 1), z(index * 3 + 2)) }))
+    return triangles.sort((a, b) => b.front - a.front).flatMap(({ first }) => this.indices.slice(first, first + 3))
+  }
+
   build(): BufferGeometry {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(this.positions), 3))
     geometry.setAttribute('normal', new BufferAttribute(new Float32Array(this.normals), 3))
     geometry.setAttribute('uv', new BufferAttribute(new Float32Array(this.uvs), 2))
     geometry.setAttribute('tint', new BufferAttribute(new Float32Array(this.tints), 1))
-    geometry.setIndex(this.indices)
+    geometry.setIndex(this.nearestFirst())
     geometry.userData['parts'] = this.parts
     return geometry
   }

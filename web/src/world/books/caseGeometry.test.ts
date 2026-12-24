@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Matrix4, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { createCase, createPages, OVERHANG_MM } from './caseGeometry.ts'
+import { createCase, createPages, OVERHANG_MM, PART } from './caseGeometry.ts'
 
 /**
  * Each face must look to the side of its normals. Otherwise its light is wrong. Returns the part of the surface with
@@ -75,4 +75,15 @@ void test('the faces of a block look to the outside', () => {
   const block = new SolidBuilder()
   block.block({ x: 0, y: 0, z: 0, width: 9, height: 9, depth: 9, bevel: 1, grain: 'y', seed: 1 })
   assert.equal((block.build().getIndex()?.count ?? 0) / 3, 44)
+})
+
+void test('the spine is the first part of a book, because it covers the other ones on a shelf', () => {
+  for (const binding of ['CLOTH', 'PAPER', 'LEATHER'] as const) {
+    const geometry = createCase(binding, 'whole')
+    const [{ index }, part] = [geometry, geometry.getAttribute('part')]
+    const isSpine = Array.from({ length: (index?.count ?? 0) / 3 }, (_, triangle) => [0, 1, 2].every((corner) => part.getX(index?.getX(triangle * 3 + corner) ?? 0) === PART.spine))
+    const spines = isSpine.filter(Boolean).length
+    assert.ok(spines > 0 && spines < isSpine.length)
+    assert.equal(isSpine.lastIndexOf(true), spines - 1, binding)
+  }
 })

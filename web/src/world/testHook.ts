@@ -1,5 +1,5 @@
 import { failFriends, failNextChange, failNextLookup, friendsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
-import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
+import { Box3, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
@@ -10,6 +10,7 @@ import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
 import { progressSums } from './first/shutter.ts'
+import { createExactFeathers } from './materials/featherMaterial.ts'
 import { readLetters } from './spineProbe.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
@@ -170,7 +171,7 @@ function createProbe(engine: Engine) {
      * @returns the number of the flying books of hidden boards, and the number of their pixels in front of the furniture
      */
     comparePixels(before: Map<string, number>): { books: number; pixels: number } {
-      const { renderer, room, travels, rig, field } = engine
+      const { renderer, room, travels, field } = engine
       const isHidden = (board: number | undefined) => {
         const first = travels.bookcase.position / room.row
         return board !== undefined && (board <= first - 1 || board >= first + room.visibleRows)
@@ -185,13 +186,12 @@ function createProbe(engine: Engine) {
       const ratio = renderer.getPixelRatio()
       const height = context.drawingBufferHeight
       const read = () => {
-        renderer.render(scene, rig.camera)
+        // The shadow of a hidden book isn't a book.
+        const picture = engine.takePicture(true)
         // The front edges of the boards are a little in front of the opening.
         return [[height - (top - EDGE_PX) * ratio, height], [0, height - (bottom + EDGE_PX) * ratio]].map(([low = 0, high = 0]) => {
           const [x, y, width, tall] = [left * ratio, low, (right - left) * ratio, high - low].map(Math.floor)
-          const pixels = new Uint8Array((width ?? 0) * (tall ?? 0) * BYTES)
-          context.readPixels(x ?? 0, y ?? 0, width ?? 0, tall ?? 0, context.RGBA, context.UNSIGNED_BYTE, pixels)
-          return pixels
+          return picture.read(x, y, width, tall)
         })
       }
       field.hide(ids, true)
@@ -199,6 +199,23 @@ function createProbe(engine: Engine) {
       field.hide(ids, false)
       const pixels = read().reduce((sum, band, index) => sum + band.filter((value, at) => Math.abs(value - (without[index]?.[at] ?? 0)) > VISIBLE).length, 0)
       return { books: ids.length, pixels }
+    },
+    /** Compares the feathers with ones that have all lights in each pixel. The numbers are the color values that are off by more than 2, and the most. */
+    compareFeathers(): { drawn: number; count: number; most: number } {
+      const { materials, field } = engine
+      const { feather, featherBend } = materials
+      const meshes: Mesh[] = []
+      field.group.parent?.traverse((thing) => { if (thing instanceof Mesh && thing.material === feather) meshes.push(thing as Mesh) })
+      const exact = createExactFeathers(feather, featherBend)
+      const show = (material: Material, isVisible = true) => {
+        for (const mesh of meshes) Object.assign(mesh, { material, visible: isVisible })
+        return engine.takePicture(true).read()
+      }
+      const [real, reference, without] = [show(feather), show(exact), show(feather, false)]
+      show(feather)
+      exact.dispose()
+      const off = real.map((value, index) => Math.abs(value - (reference[index] ?? 0)))
+      return { drawn: real.filter((value, index) => value !== without[index]).length, count: off.filter((value) => value > 2).length, most: off.reduce((most, value) => Math.max(most, value), 0) }
     },
     /** How whole the letters of each spine are on the screen, see `spineProbe.ts`. */
     readLetters: (least: number) => readLetters(engine, least),
@@ -218,6 +235,8 @@ function createProbe(engine: Engine) {
       const stickerMm = Math.min(13, Math.min(13, thicknessMm - 0.9) * 1.3)
       context.setTransform(density, 0, 0, density, canvas.width / 2 - (density * thicknessMm) / 2, canvas.height / 2 - density * (heightMm - 5.5 - stickerMm / 2))
       if (!hasRing) context.stroke = () => undefined
+      // The title of the spine comes before the sticker, and its wide letters must not move the number.
+      context.letterSpacing = '3px'
       // A variation in the middle of its range turns the sticker the least.
       paintSticker(context, { thicknessMm, heightMm, variation: 0 } as unknown as BookView, { quarters } as unknown as RatingView)
       return canvas.toDataURL()
@@ -266,7 +285,7 @@ function createProbe(engine: Engine) {
      * @returns its upper and its lower end on the screen, and the places where something covers it, from 0 (head) to 1 (free end)
      */
     findRibbonGaps(): { top: number; bottom: number; gaps: number[] } | null {
-      const { renderer, rig, pulled, materials } = engine
+      const { renderer, pulled, materials } = engine
       const scene = pulled.group.parent?.parent
       const ribbons = pulled.group.children.filter((each): each is InstancedMesh => each instanceof InstancedMesh && each.material === materials.ribbon && each.visible)
       // The first ribbon hangs over the head of the spine, and the last one lies on the page.
@@ -280,22 +299,15 @@ function createProbe(engine: Engine) {
       const context = renderer.getContext()
       const ratio = renderer.getPixelRatio()
       const read = () => {
-        renderer.render(scene, rig.camera)
-        return places.map(({ x, y }) => {
-          const pixel = new Uint8Array(BYTES)
-          context.readPixels(Math.floor(x * ratio), Math.floor(context.drawingBufferHeight - y * ratio), 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel)
-          return pixel
-        })
+        // The shadow of a covered ribbon must not count as the ribbon.
+        const picture = engine.takePicture(true)
+        return places.map(({ x, y }) => picture.read(Math.floor(x * ratio), Math.floor(context.drawingBufferHeight - y * ratio), 1, 1))
       }
-      const { autoUpdate } = renderer.shadowMap
-      // The shadow of a covered ribbon must not count as the ribbon.
-      renderer.shadowMap.autoUpdate = false
       const shown = read()
       ribbon.visible = false
       const without = read()
       ribbon.visible = true
-      renderer.render(scene, rig.camera)
-      renderer.shadowMap.autoUpdate = autoUpdate
+      engine.takePicture()
       const gaps = places.filter((_, at) => !shown[at]?.some((value, channel) => Math.abs(value - (without[at]?.[channel] ?? 0)) > VISIBLE)).map(({ share }) => share)
       return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
     },
@@ -363,19 +375,6 @@ function createProbe(engine: Engine) {
     get scroll() {
       const { bookcase, cart } = engine.travels
       return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
-    },
-    /** Frames that are so slow that the quality control goes to the lowest level for a computer with a graphics card. */
-    slowDown() {
-      // Each step down must make the frames faster. Otherwise the control takes the step back.
-      for (const [milliseconds, frames] of [[95, 96], [70, 120], [45, 120]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
-    },
-    /** Keeps a level of `quality.ts`, for a measurement. */
-    keepLevel(level: number) {
-      engine.keepLevel(level)
-    },
-    /** Frames as on a computer without a graphics card. */
-    crawl() {
-      for (let count = 0; count < 6; count++) engine.reportFrameTime(500)
     },
     /** The pixels for one CSS pixel, and the size of the picture of the shadows. */
     get sharpness() {

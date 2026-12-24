@@ -1,6 +1,6 @@
 import type { BookView } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { paintInk, RULE_SHARE } from '../books/inkPainter.ts'
+import { RULE_SHARE } from '../books/inkPainter.ts'
 import { pagesOf, type Sheet, type Spread } from '../books/spread.ts'
 import { dateText, formatName, statusName, surnames } from '../books/text.ts'
 import type { Engine } from '../Engine.ts'
@@ -45,8 +45,7 @@ export function FriendPage({ engine, book, spread, pixelRatio, isReading, isClos
     if (!current || !engine || !hasScene) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const paint = () => {
-      const canvas = document.createElement('canvas')
-      engine.pulled.setInk(canvas, paintInk(current, canvas, pixelRatio))
+      engine.pulled.paintInk(current, pixelRatio)
     }
     const repaint = () => {
       clearTimeout(timer)

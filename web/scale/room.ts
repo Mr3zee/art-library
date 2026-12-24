@@ -86,17 +86,24 @@ export const wheel = (page: Page, y: number) => page.mouse.wheel(0, process.env[
 /** Makes each frame as slow as on a computer without a graphics card, on each computer. */
 export const slowFrames = (page: Page, milliseconds: number) =>
   page.evaluate((milliseconds) => {
-    const { renderer } = window.room.engine
-    const draw = renderer.render.bind(renderer)
-    renderer.render = (...values: Parameters<typeof draw>) => {
+    const { picture } = window.room.engine
+    const draw = picture.draw.bind(picture)
+    picture.draw = (...values: Parameters<typeof draw>) => {
       const end = performance.now() + milliseconds
       draw(...values)
       while (performance.now() < end);
     }
   }, milliseconds)
 
+/**
+ * The texts of the hidden boards come at rest, when the browser has nothing else to do. A question in each frame would keep it busy with the fast
+ * clock of the tests, so this one has pauses.
+ */
+export const restTexts = (page: Page) => page.waitForFunction(() => !window.room.engine.atlas.hasWork, undefined, { polling: 100 })
+
 /** The books that overlap, that leave their board, or that have no text. */
-export function findProblems(page: Page) {
+export async function findProblems(page: Page) {
+  await restTexts(page)
   return page.evaluate((tolerance) => {
     const { engine, books, openings } = window.room
     const { row, plank, space } = engine.room

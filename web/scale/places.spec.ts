@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test'
-import { within } from '../scripts/limits.ts'
-import { BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, someBook, test, WINDOWS } from './room.ts'
+import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, restTexts, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 const MAX_DRAW_CALLS = 130
@@ -23,7 +22,6 @@ test('all books stand on their boards, at each scroll position', async ({ page }
         },
         [area, board] as const,
       )
-      await page.waitForFunction(() => window.room.books.every((book) => book.hasText))
       expect(await findProblems(page), `${area}, board ${String(board)}`).toEqual([])
       const { ids, labels } = await page.evaluate(() => {
         const { books, labels, openings } = window.room
@@ -45,10 +43,11 @@ test('all books stand on their boards, at each scroll position', async ({ page }
 test('no book of a hidden board is in front of the furniture, also while the books move', async ({ page }) => {
   // The books move already before the test can ask for them.
   await page.addInitScript(() => {
-    const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>() }
+    const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>(), isDone: false }
     Object.assign(window, { seen })
     const look = () => {
       // The test draws the frame two times more and compares the pixels, so it doesn't do this for each one.
+      if (seen.isDone) return
       if ('room' in window && seen.count++ % 5 === 0) {
         const { books, pixels } = window.room.comparePixels(seen.before)
         seen.books = Math.max(seen.books, books)
@@ -79,11 +78,16 @@ test('no book of a hidden board is in front of the furniture, also while the boo
   const { books, pixels } = await seen()
   expect(books).toBeGreaterThan(0)
   expect(pixels).toBe(0)
+  // The next check needs no more frames.
+  await page.evaluate(() => {
+    Object.assign(Reflect.get(window, 'seen') as object, { isDone: true })
+  })
   expect(await findProblems(page)).toEqual([])
 })
 
 test('a new size of the window moves only the camera', async ({ page }) => {
   await open(page)
+  await restTexts(page)
   const before = await places(page)
   const builds = await page.evaluate(() => window.room.stats.builds)
   await page.evaluate(() => {
@@ -156,7 +160,11 @@ test('a reload and another window keep the place of each book', { tag: NIGHTLY }
 
 test('the scene stays in its budgets and draws nothing at rest', async ({ page }) => {
   await open(page)
-  const atRest = await page.evaluate(() => window.room.stats)
+  // The last frame can have only a part of the picture.
+  const atRest = await page.evaluate(() => {
+    window.room.engine.takePicture()
+    return window.room.stats
+  })
   expect(atRest.drawCalls).toBeLessThan(MAX_DRAW_CALLS)
   const frames = await page.evaluate(() => window.room.frames)
   await pass(page, 10_000)
@@ -224,36 +232,4 @@ test('a book that goes two boards down moves the other books in one motion, and 
   expect(after).not.toEqual(before)
   await pass(page, 1500)
   expect(await places(page)).toEqual(after)
-})
-
-test.describe('on a screen with two pixels for one', () => {
-  test.use({ deviceScaleFactor: 2 })
-  test('the room at rest is sharp also on a slow computer, and it draws nothing', { tag: NIGHTLY }, async ({ page }) => {
-    await open(page)
-    const textures = await page.evaluate(() => window.room.stats.textures)
-    const full = await page.evaluate(() => window.room.sharpness)
-    expect(full).toEqual({ ratio: 2, shadow: 2048 })
-    await page.evaluate(() => {
-      const { engine } = window.room
-      const ratios: number[] = []
-      Object.assign(window, { ratios })
-      const draw = engine.renderer.render.bind(engine.renderer)
-      engine.renderer.render = (...values: Parameters<typeof draw>) => {
-        draw(...values)
-        const ratio = engine.renderer.getPixelRatio()
-        if (ratios.at(-1) !== ratio) ratios.push(ratio)
-      }
-      window.room.slowDown()
-      engine.travels.bookcase.stepBy(1)
-    })
-    await page.waitForFunction(() => !window.room.isMoving && window.room.sharpness.ratio === 2 && (Reflect.get(window, 'ratios') as number[]).length > 1, null, { timeout: within(30_000, 40) })
-    await expectStill(page)
-    expect(await page.evaluate(() => window.room.sharpness)).toEqual(full)
-    // One change for the motion and one for the rest.
-    expect((await page.evaluate(() => Reflect.get(window, 'ratios') as number[])).slice(-2)).toEqual([1, 2])
-    const frames = await page.evaluate(() => window.room.frames)
-    await pass(page, 10_000)
-    expect(await page.evaluate(() => window.room.frames)).toBe(frames)
-    expect(await page.evaluate(() => window.room.stats.textures)).toBeLessThanOrEqual(textures)
-  })
 })

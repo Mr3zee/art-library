@@ -1,5 +1,6 @@
 import { chromium, firefox, test as base, webkit, type Browser, type BrowserContext, type BrowserContextOptions } from '@playwright/test'
 import { launchOptions, type Engine } from '../scripts/browserArgs.ts'
+import { ROOM_WITHOUT_CARD } from '../src/world/findWebGl.ts'
 import { fastClock } from './clock.ts'
 
 /**
@@ -31,6 +32,8 @@ const isOutside = ({ protocol, hostname }: URL) => /^(?:https?|wss?):$/.test(pro
  */
 export async function prepare(context: BrowserContext, { allowOtherHosts = false } = {}): Promise<BrowserContext> {
   await context.addInitScript(silence)
+  // The CI has no graphics card. A person would see a note in place of the room.
+  await context.addInitScript((name) => { Object.assign(window, { [name]: true }) }, ROOM_WITHOUT_CARD)
   if (!allowOtherHosts) {
     await context.route(isOutside, (route) => route.abort())
     await context.routeWebSocket(isOutside, (socket) => socket.close())

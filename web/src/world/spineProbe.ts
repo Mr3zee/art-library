@@ -34,11 +34,10 @@ export function readLetters(engine: Engine, least: number): SpineLetters[] {
   const scene = field.group.parent?.parent
   const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   if (!(scene instanceof Scene) || !context) return []
-  renderer.render(scene, rig.camera)
+  const picture = engine.takePicture()
   const gl = renderer.getContext()
   const [width, height] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
-  const screen = new Uint8Array(width * height * BYTES)
-  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, screen)
+  const screen = picture.read()
   const lightOf = (x: number, y: number) => {
     const at = (Math.round(y) * width + Math.round(x)) * BYTES
     return [0.2126, 0.7152, 0.0722].reduce((sum, share, channel) => sum + share * ((screen[at + channel] ?? 0) / 255) ** 2.2, 0)
