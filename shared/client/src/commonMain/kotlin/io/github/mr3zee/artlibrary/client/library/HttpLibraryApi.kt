@@ -28,7 +28,8 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.ktor.client.request.parameter
 
 internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
-    override suspend fun getLibrary(): Library = http.get("library")
+    override suspend fun loadLibrary(known: String?): TaggedLibrary? =
+        http.getUnlessKnown<Library, _>("library", known, ::TaggedLibrary)
 
     override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse =
         http.post("library/items") { jsonBody(AddItemRequest(editionId, target)) }

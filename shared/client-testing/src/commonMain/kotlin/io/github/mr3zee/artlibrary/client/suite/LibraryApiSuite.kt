@@ -27,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** The rules of the library. */
@@ -543,6 +544,39 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertEquals(2, library.setStatus(item, unread).applied().revision)
         assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus("x", unread) }
         assertEquals(2, library.getLibrary().revision)
+    }
+
+    /** The tag of a library that has the same content, and only this one, gives no new answer. */
+    @Test
+    fun loadsTheLibraryOnlyWhenItChanged() = test {
+        val item = add()
+        val book = gateway.books.createManual(ManualBookRequest("Old"))
+        library.addItem(book.id, ItemTarget(cart, index = 0)).change.applied()
+        val first = assertNotNull(library.loadLibrary(null))
+        assertSameLibrary(client, first.library)
+        var tag = assertNotNull(first.tag)
+        assertNull(library.loadLibrary(tag))
+        assertNotNull(library.loadLibrary("W/\"other\""))
+
+        suspend fun assertChanged(change: suspend () -> Unit) {
+            change()
+            val next = assertNotNull(library.loadLibrary(tag))
+            assertNotEquals(tag, next.tag)
+            tag = assertNotNull(next.tag)
+            assertNull(library.loadLibrary(tag))
+        }
+        assertChanged { library.setPrivateNotes(item, PrivateNotesRequest("Only for me")).applied() }
+        // The revision stays the same.
+        assertChanged {
+            val edition = gateway.books.updateManual(book.id, ManualBookRequest("New"))
+            client = client.copy(editions = client.editions.map { if (it.id == edition.id) edition else it })
+        }
+
+        // Another account with the tag of this one.
+        gateway.auth.register(RegisterRequest("bob", "correct horse", "Bob"))
+        assertNotNull(library.loadLibrary(tag))
+        gateway.auth.login(LoginRequest("ann", "correct horse"))
+        assertNull(library.loadLibrary(tag))
     }
 
     @Test

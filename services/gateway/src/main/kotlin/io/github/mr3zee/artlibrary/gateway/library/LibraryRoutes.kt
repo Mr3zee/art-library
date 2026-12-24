@@ -83,7 +83,7 @@ private const val MAX_EDITIONS = 500
 internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogService, answers: AnswerLimits) {
     route("/library") {
         get {
-            call.respondLibrary(answers) { readLibrary(library, catalog, call.accountId) }
+            call.respondLibrary(answers, tagged = true) { readLibrary(library, catalog, call.accountId) }
         }
         itemRoutes(library, catalog)
         readRoutes(library)
@@ -100,12 +100,13 @@ private suspend fun readLibrary(library: LibraryService, catalog: CatalogService
         log.error("The catalog doesn't have {} editions of a library", editionIds.size - editions.size)
         log.debug("The catalog doesn't have the editions {}", editionIds - editions.map { it.id }.toSet())
     }
+    // The services return the items and the editions in no specific order. The same library must give the same JSON, and so the same tag.
     return Library(
         shelves = response.shelves.map { it.toApi() },
         cart = response.cart.itemIds,
-        items = response.items.map { it.toApi() },
+        items = response.items.sortedBy { it.id }.map { it.toApi() },
         customStatuses = response.customStatuses.statuses.map { it.toApi() },
-        editions = editions,
+        editions = editions.sortedBy { it.id },
         revision = response.revision,
         // Empty in the response of an older library service.
         accountId = response.accountId.ifEmpty { null },

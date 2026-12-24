@@ -289,8 +289,8 @@ The gateway protects the user against requests from other sites (CSRF):
 - `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
 - The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
   library again. So two tabs or two devices don't overwrite the changes of each other.
-- The server sends no news. When the page becomes visible again, the room asks for the session and loads the library in the background. A room that
-  stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
+- The server sends no news. When the page becomes visible again, the room asks for the session and for the library in the background. When the
+  library is still the same, the gateway answers without it, see [Caching and compression](#caching-and-compression). A room that stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
 - When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
   back.
 - `tools/e2e.sh` runs the user stories of `web/e2e` on the image in real browsers, see [Web app](../web/README.md#user-stories).
@@ -310,6 +310,43 @@ The gateway sends the header `Content-Security-Policy` with each response:
 - The policy blocks workers and audio worklets from `blob:` URLs, and `fetch` of a `data:` URL. So a sound or a worklet
   must be a file of the build. Vite puts small files into the script as `data:` URLs, so set `build.assetsInlineLimit`
   to keep audio files out of it.
+
+### Caching and compression
+
+| Answer | `Cache-Control` | Tag | Compressed |
+|---|---|---|---|
+| `GET /library` | `no-store` | `W/"<hash of the JSON>"` | Yes |
+| `GET /friends/{friendId}/library` | `no-store` | No | Yes |
+| `GET /books/search`, `GET /books/batch/{batchId}` | `no-store` | No | Yes |
+| All other JSON, the errors, and the instance document | `no-store` | No | No |
+| An own cover | `private, max-age=31536000, immutable`, or `private, max-age=60` for a fallback | `"{key}-{size}"`, or no tag for a fallback | No |
+| The cover of a friend | `private, max-age=900`, or `private, max-age=60` for a fallback | No | No |
+| Web app: `/assets/*`, with a content hash in each name | `max-age=31536000, public, immutable` | No | Text, scripts, and SVG |
+| Web app: `index.html` and all other files | `no-cache`, so a new release is visible at once | No | The same |
+
+The tag of the library:
+
+- `LibraryStore` keeps the tag of the library that it has. For the next load, it sends the tag in `If-None-Match`. When the JSON is still the same,
+  the gateway answers 304 without a body.
+- The tag is a hash of the complete JSON, not the revision. A new cover and a change of a manual edition keep the revision, and after the restore of
+  a backup, a revision can come a second time with other content.
+- The services return items and editions in no specific order. The gateway sorts them by ID, so that the same library gives the same tag.
+- After an own change, the store forgets the tag. The next load is then complete.
+- No cache stores the library, because it has the private notes. The client keeps the library and the tag only in memory. So the header stays
+  `no-store`.
+- No answer about a friend has a tag or the revision of a library (T-104).
+- A 304 saves the transfer and the work of the browser. The gateway still reads the library from the services.
+
+The compression:
+
+- The gateway has gzip with the default level 6 of the JDK, for answers from 1 KiB. Ktor has no Brotli, and its Zstandard needs a native library.
+- Only a route that calls `allowCompression` is compressed. The size of a compressed answer tells whether a text of an attacker is equal to a secret in
+  the same answer (the attack BREACH). So an answer with an invite code, an invite link, or a password link is never compressed. The list of friends isn't
+  either: it has the last characters of the invite links and names that strangers choose.
+- A request with `Range` gets the complete answer without compression.
+- A client with HTTP/1.0 gets the answer without compression, because a compressed answer has no `Content-Length`.
+- The gateway never decodes the body of a request. A compressed body is an unreadable JSON, and the answer is 400. Otherwise, a small body could become
+  larger than the limit of its route.
 
 ### Common errors
 
@@ -487,7 +524,7 @@ All these routes need a session.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
-| `GET /library` | | `Library` | |
+| `GET /library` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | |
 | `POST /library/items` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND`, 404 `NOT_FOUND` (shelf), 409 `ALREADY_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/place` | `MoveItemRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |

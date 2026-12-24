@@ -694,7 +694,7 @@ class LibraryRoutesTest {
             }
         }
         val editions = client.send("GET ").read<Library>().editions
-        assertEquals(List(1_100) { "$it" }, editions.map { it.id })
+        assertEquals(List(1_100) { "$it" }.sorted(), editions.map { it.id })
         assertEquals(listOf(100, 500, 500), catalog.requests.map { it.size }.sorted())
     }
 
