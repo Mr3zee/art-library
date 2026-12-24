@@ -233,19 +233,31 @@ test('the own library is no choice for a block', async ({ page }) => {
 })
 
 test('a letter goes back behind the others, and a press on the room does the same', async ({ page }) => {
-  await openHome(page)
-  const [first, second] = (await rack(page)).map(({ id }) => id)
+  await openHome(page, `${QUIET}&letters=2`)
+  const [first, second, third] = (await rack(page)).map(({ id }) => id)
   await openLetter(page)
   await word(page, 'Put it back').click()
   await rest(page)
-  const after = await rack(page)
-  expect(after[0]?.id).toBe(second)
-  expect(after.find(({ id }) => id === first)?.isNew).toBe(false)
+  expect((await rack(page)).map(({ id, isNew }) => [id, isNew])).toEqual([[second, true], [third, true], [first, false]])
   await openLetter(page)
   await page.mouse.click(3, 640)
   await rest(page)
   await expect(page.locator('.letter')).toHaveCount(0)
-  expect((await rack(page))[0]?.id).not.toBe(second)
+  expect((await rack(page)).map(({ id }) => id)).toEqual([third, first, second])
+})
+
+test('a full rack brings each letter down, also the ones above the window', async ({ page }) => {
+  await openHome(page, `${QUIET}&letters=10`)
+  const seen = new Set((await rack(page)).map(({ id }) => id))
+  for (let count = 0; count < 3; count++) {
+    await openLetter(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    const standing = await rack(page)
+    expect(standing).toHaveLength(SHOWN)
+    for (const { id } of standing) seen.add(id)
+  }
+  expect(seen.size).toBe(11)
 })
 
 test('a letter about a new lock shows both keys and leads to an open friend', async ({ page }) => {

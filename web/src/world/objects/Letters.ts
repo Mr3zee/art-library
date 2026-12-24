@@ -215,7 +215,7 @@ export class Letters implements Body {
         if (this.canLeave()) lift.aim(plan.rise)
         isMoving = lift.step(seconds) || isMoving || lift.target !== plan.rise
       } else {
-        const canFall = Math.abs(slot.value - index) < 0.1 && before < NEXT_FALL_MM && !isRowStill
+        const canFall = Math.abs(slot.value - index) < 0.1 && before < NEXT_FALL_MM && leaving.length === 0
         if (canFall) lift.aim(rest)
         isMoving = lift.step(seconds) || isMoving || lift.target !== rest
         // It stands on its corner only on the tray.

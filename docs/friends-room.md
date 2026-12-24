@@ -144,7 +144,7 @@ because the sender canceled it. The paper then sinks out of the view.
 | Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The oldest letter is in front. |
 | More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. |
 | A letter that nobody opened | It stands on one corner |
-| "Put it back" | The letter goes behind the others, so the next press takes another one |
+| "Put it back" | The letter goes behind the others, so the next press takes another one. With more than 9 letters, it goes up the chute, and the next one comes down. |
 | Accept | The reader signs. The sheet turns over and is the card of the friend. The address book comes, a leaf turns to the page of the friend, and the card goes into its slits. |
 | Decline, block, remove | The first press says what happens. The second one puts the sheet into its envelope and tears it. |
 | Block | "Block this address", and then "All of library.example" in place of the one address. The own library has no such choice. |

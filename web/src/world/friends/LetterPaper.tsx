@@ -11,6 +11,7 @@ import { outlineOf } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
+import { fromWall } from '../papers/route.ts'
 import { homeOf } from './cardPlace.ts'
 import { Envelope3D, MARGIN } from './Envelope3D.ts'
 import { FriendSide, LetterWords, type LetterAnswer, type LetterQuestion } from './LetterWords.tsx'
@@ -116,6 +117,8 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
       if (now && !isCard && !isLeaving) envelopeOf(paper.current)?.unfold()
     },
     onGone: letters.onGone,
+    // The rack is behind the front edge of the bookcase, so the letter first comes straight to the reader.
+    route: (value: number) => (phase === 'open' || phase === 'back' ? fromWall(value) : { across: value, deep: value }),
     onWay: (value: number) => {
       engine?.objects.letters.bringNear(value)
     },
@@ -234,6 +237,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
         engine.objects.addressBook.setCovered([])
       },
       onWay: (value: number) => { latest.onWay(value) },
+      route: (value: number) => latest.route(value),
       onPlace: () => {
         const sheet = own()
         const [now] = sheet?.covered ?? []

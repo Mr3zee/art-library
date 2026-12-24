@@ -6,7 +6,7 @@ import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
 import type { Engine } from '../Engine.ts'
 import { useLateScript } from '../lateScript.ts'
-import { IN_RACK, type WaitingLetter } from '../objects/Letters.ts'
+import type { WaitingLetter } from '../objects/Letters.ts'
 import type { Rect } from '../papers/rect.ts'
 import { bookScript } from './bookScript.ts'
 import type { AddressBookState } from './useAddressBook.ts'
@@ -112,9 +112,8 @@ export function useLetters({ engine, book, isAway, clearRoom, giveBack, announce
     giveBack('letters')
     const { id } = held.letter
     body?.makeSpace(id)
-    const others = order.filter((each) => each !== id)
-    const at = Math.min(others.length, IN_RACK)
-    setOrder([...others.slice(0, at), id, ...others.slice(at)])
+    // With more letters than the rack holds, this one goes up the chute, and the next one comes down.
+    setOrder([...order.filter((each) => each !== id), id])
     setHeld({ ...held, phase: 'back' })
   }
   const canStay = !isAway

@@ -109,7 +109,7 @@ When somebody asks to be your friend, a letter slides down the brass chute into 
 | Accept | You are friends now. The letter becomes a card, and the card goes into your address book. |
 | Decline | The letter says what happens. "Tear the letter" is final. |
 | Block this address | The letter says what happens. "Tear the letter" is final, and no request from this address comes again. You can also block everybody of the other library. |
-| Put it back | Nothing changes. The letter goes behind the others. |
+| Put it back | Nothing changes. The letter goes behind the others, so you can read the next one. |
 
 The other person doesn't learn that you declined or blocked them. They see the same as before you read the letter.
 

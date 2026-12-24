@@ -137,6 +137,28 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
   for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
 })
 
+test('no frame of the letters goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(countCommits)
+  await openHome(page, 'each=0&letters=8&books=2000')
+  await installRecorder(page)
+  const word = (name: string) => page.locator('.letter').getByRole('button', { name, exact: true }).click()
+  const arrive = (count: number) => page.evaluate((count) => {
+    window.room.requestFromMany(count)
+    window.room.askForLetters()
+  }, count)
+  const motions: { name: string; start: () => Promise<void> }[] = [
+    { name: 'a letter comes to the reader', start: async () => { await press(page, 'letters'); await page.locator('.letter').waitFor() } },
+    { name: 'the letter goes back', start: () => page.keyboard.press('Escape') },
+    { name: 'the next letter comes', start: async () => { await press(page, 'letters'); await page.locator('.letter').waitFor() } },
+    { name: 'the letter becomes a card in the address book', start: async () => { await word('Accept'); await page.locator('.letter').waitFor({ state: 'detached' }) } },
+    { name: 'the address book goes', start: () => page.keyboard.press('Escape') },
+    { name: 'a letter arrives', start: async () => { await arrive(9); await page.waitForFunction(() => window.room.isMoving) } },
+    { name: 'one more letter comes', start: async () => { await press(page, 'letters'); await page.locator('.letter').waitFor() } },
+    { name: 'the letter tears', start: async () => { await word('Decline'); await word('Tear the letter'); await page.locator('.letter').waitFor({ state: 'detached' }) } },
+  ]
+  for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
+})
+
 /** The motions that a reader sees most often. The other ones cost less, or they are the same frames again. */
 const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'lamp off', 'desk away']
 

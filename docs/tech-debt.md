@@ -240,3 +240,6 @@ runs it.
 | D-M5A-1 | `POST /books/manual` and `POST /covers` have no limit for each account. A user can fill the disk with images of 2 MiB. Films, series, and games have both a rate and a number for each day. `AccountRequestLimits` can also guard the two routes. | Gateway, `catalog` | M5A | Open |
 | D-M5A-2 | The search for films, series, and games reads all records of a kind, because no index helps with a part of a word. With entries by hand this is fast. A source with many records needs an index with `pg_trgm`. | `catalog` | M5A | Open, with M5b |
 | D-M5A-3 | `RecordSource`, `MediaSource`, and `SourceRecord` have no adapter yet. The first adapter can show that a search needs a year or a language. | `catalog` | M5A | Watch, with M5b |
+| D-FR3-1 | An accepted letter shows its sheet as a card, and this card is larger than the cards in the address book until it is in its slits. | Web | FR3 | Open |
+| D-FR3-2 | The letter about the key of the instance only names the guide, because the page of the administration doesn't exist yet (step 9 of the friends in the room). | Web | FR3 | Open |
+| D-FR3-3 | A letter that isn't valid any more gives no reason, because the server only stops to send it. | Web | FR3 | Watch |
