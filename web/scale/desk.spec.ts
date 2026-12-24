@@ -234,8 +234,8 @@ test('the card says why the desk refuses it', async ({ page }) => {
   await rest(page)
   for (const [status, code, text] of [
     [429, 'TOO_MANY_REQUESTS', 'Too many attempts. Wait 15 minutes, then try again.'],
-    [503, 'SERVICE_UNAVAILABLE', 'The service isn\'t available now. Try again later.'],
-    [null, null, 'The server doesn\'t answer. Check the connection.'],
+    [503, 'SERVICE_UNAVAILABLE', 'The library doesn\'t answer. Try again later.'],
+    [null, null, 'The library doesn\'t answer. Check the connection.'],
   ] as const) {
     await page.evaluate(([status, code]) => { window.desk.failNextEntry(status, code) }, [status, code] as const)
     await handIn(page, 'reader', PASSWORD)

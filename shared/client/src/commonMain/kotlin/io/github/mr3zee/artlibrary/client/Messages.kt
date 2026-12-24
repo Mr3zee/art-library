@@ -6,13 +6,18 @@ import io.github.mr3zee.artlibrary.domain.LibraryLimits
 
 /** The texts of the view models for the user. The checks in `shared/domain` have their own texts. */
 internal object Messages {
+    /** The causes of a failed load. The room adds what the reader can do. */
+    const val NO_ANSWER = "The library doesn't answer."
+    const val NEEDS_PAUSE = "The library needs a pause."
+    const val IN_TROUBLE = "The library has a problem."
+
     const val SIGNED_OUT = "You are signed out. Sign in and try again."
     const val OTHER_READER = "Another reader is signed in now. Nothing was saved."
     const val CHANGED_ELSEWHERE = "Your library changed on another device. This is how it looks now."
-    const val UNCONFIRMED = "The server didn't confirm the change. Look at the library before you try again."
-    const val NO_CONNECTION = "The server doesn't answer. Check the connection."
-    const val UNAVAILABLE = "The service isn't available now. Try again later."
-    const val TOO_MANY_REQUESTS = "Too many requests. Try again later."
+    const val UNCONFIRMED = "The library didn't confirm the change. Look at it before you try again."
+    const val NO_CONNECTION = "$NO_ANSWER Check the connection."
+    const val UNAVAILABLE = "$NO_ANSWER Try again later."
+    const val TOO_MANY_REQUESTS = "$NEEDS_PAUSE Try again later."
 
     const val NOT_SENT = "The server doesn't answer, so nothing was sent. Try again later."
     const val NO_OPEN_BOOK = "Take a book from the room first."

@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -93,11 +94,22 @@ class BookcaseViewModelTest {
     }
 
     @Test
+    fun saysWhyALoadFailedWithoutACode() = runTest {
+        for ((status, text) in listOf(null to Messages.NO_CONNECTION, 502 to Messages.NO_ANSWER, 500 to Messages.IN_TROUBLE, 200 to Messages.IN_TROUBLE, 429 to Messages.NEEDS_PAUSE)) {
+            api.loadError = GatewayException("HTTP status $status", status)
+            model().use { model ->
+                model.start()
+                assertEquals(Loading.Failed(text), model.state.value.loading)
+            }
+        }
+    }
+
+    @Test
     fun loadsAgainAfterAFailedLoad() = runTest {
         api.loadError = GatewayException("No connection.")
         model().use { model ->
             model.start()
-            assertEquals(Loading.Failed("No connection."), model.state.value.loading)
+            assertEquals(Loading.Failed(Messages.NO_CONNECTION), model.state.value.loading)
             assertEquals(emptyList(), model.state.value.shelves)
             model.reload()
             assertEquals(Loading.Done, model.state.value.loading)
@@ -430,7 +442,7 @@ class BookcaseViewModelTest {
             assertEquals(1, api.changes.size)
             assertEquals(2, api.loads)
             assertEquals(ids[0], model.ids(shelf)[1])
-            assertEquals(Notice.NotSaved("No connection."), model.state.value.notice)
+            assertEquals(Notice.NotSaved(Messages.UNCONFIRMED), model.state.value.notice)
             assertShowsSavedLibrary(model)
         }
     }
@@ -445,7 +457,7 @@ class BookcaseViewModelTest {
             model.pickUp(ids[0])
             model.carry(CarryDirection.RIGHT)
             model.drop()
-            assertEquals(Loading.Failed("No connection."), model.state.value.loading)
+            assertEquals(Loading.Failed(Messages.NO_CONNECTION), model.state.value.loading)
             assertEquals(ids, model.ids(shelf))
 
             api.loadError = GatewayException("Still no connection.")
@@ -627,7 +639,7 @@ class BookcaseViewModelTest {
             assertEquals(listOf("move ${ids[0]}"), api.changes)
             assertEquals(2, api.loads)
             assertEquals(ids[0], model.ids(shelf(0))[1])
-            assertEquals(Notice.NotSaved("The answer isn't readable."), model.state.value.notice)
+            assertEquals(Notice.NotSaved(Messages.UNCONFIRMED), model.state.value.notice)
             assertShowsSavedLibrary(model)
         }
     }
@@ -727,7 +739,7 @@ class BookcaseViewModelTest {
 
             api.loadError = GatewayException("No connection.")
             model.reload()
-            assertEquals(Loading.Failed("No connection."), model.state.value.loading)
+            assertEquals(Loading.Failed(Messages.NO_CONNECTION), model.state.value.loading)
             assertShowsSavedLibrary(model)
         }
     }
