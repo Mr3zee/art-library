@@ -403,9 +403,12 @@
 }
 
 .entry-actions.crossed-actions {
-  gap: calc(var(--mm) * 2);
+  height: auto;
+  gap: 0 calc(var(--mm) * 2);
   font-size: max(min(calc(var(--size-page-type) * 0.92), 5.4cqi), var(--least));
   white-space: nowrap;
+  /* Longer words of another language take a second line. */
+  flex-wrap: wrap;
   justify-content: space-between;
   animation: appear var(--motion-write) backwards;
 }
@@ -632,7 +635,8 @@
   justify-content: space-between;
 }
 
-.note-actions .paper-word {
+.note-actions .paper-word,
+.crossed-actions .paper-word {
   height: var(--line);
 }
 

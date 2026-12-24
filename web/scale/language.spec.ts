@@ -142,6 +142,38 @@ test.describe('in the test language', () => {
   }
 })
 
+test('the words below a crossed-out line stay on the card in the test language', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 600 })
+  await open(page, 0)
+  await page.goto('/?language=test')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  const book = await openBook(page, 'Foundation')
+  await book.getByRole('button', { name: /^Change the line of/ }).first().click()
+  await book.getByRole('button', { name: 'Cross out the line' }).click()
+  const line = page.locator('.crossed .page-line-edit')
+  await expect(line).toHaveAttribute('aria-disabled', 'false')
+  await line.click()
+  const words = page.locator('.crossed-actions button')
+  // The first press on the rubber changes both words.
+  for (const press of [false, true]) {
+    if (press) await words.last().click()
+    await rest(page)
+    await expect(words).toHaveText([/^\[.*\]$/, /^\[.*\]$/])
+    const { cut, lines } = await page.locator('.crossed-actions').evaluate((all) => {
+      const area = all.getBoundingClientRect()
+      return {
+        cut: [...all.children].filter((each) => each.scrollWidth > each.clientWidth + 1 || each.getBoundingClientRect().right > area.right + 1 || each.getBoundingClientRect().left < area.left - 1).map((each) => each.textContent),
+        lines: area.height / parseFloat(getComputedStyle(all).lineHeight),
+      }
+    })
+    expect(cut).toEqual([])
+    // The text below stays on the printed lines.
+    expect(Math.abs(lines - Math.round(lines))).toBeLessThan(0.03)
+  }
+})
+
 test('the engraved words of the slide have a space between them', async ({ page }) => {
   await open(page, 0)
   const words = await page.evaluate(() => window.desk.engraved)
