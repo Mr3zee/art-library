@@ -171,7 +171,8 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     setSaid(t('ribbon.cut.throw.done', { name: gone.name }))
     root.current?.querySelector<HTMLElement>('.ribbon-pick')?.focus({ preventScroll: true })
   }, [tornNumber])
-  const sewOn = ({ id, name }: KeptThingView) => {
+  const sewOn = ({ id, name, isSaved }: KeptThingView) => {
+    if (!isSaved) return
     keptModel.bringBack(id)
     setSewnId(id)
     setChosenCutId(null)
@@ -343,7 +344,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                   <span dir="auto" data-long={thing.name.length > LONG_NAME}>{thing.name}</span>
                   <small>{t('ribbon.cut.books', { count: thing.bookCount })}</small>
                 </button>
-                <button type="button" className="paper-word" aria-label={t('ribbon.cut.sew.spoken', { name: thing.name })} onClick={() => { sewOn(thing) }}>
+                <button type="button" className="paper-word" aria-label={t('ribbon.cut.sew.spoken', { name: thing.name })} aria-disabled={!thing.isSaved} onClick={() => { sewOn(thing) }}>
                   {t('ribbon.cut.sew')}
                 </button>
               </div>
@@ -386,7 +387,9 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
               <button
                 type="button"
                 className="paper-word"
+                aria-disabled={!chosenCut.isSaved}
                 onClick={() => {
+                  if (!chosenCut.isSaved) return
                   if (!isLoose) {
                     keptModel.loosen(chosenCut.id)
                     return

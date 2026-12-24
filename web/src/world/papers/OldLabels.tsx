@@ -52,6 +52,8 @@ interface Shown {
   id: string
   name: string
   bookCount: number
+  /** Without the answer of the server, the label can't go anywhere. */
+  isSaved: boolean
 }
 
 function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
@@ -257,7 +259,9 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
                 <button
                   type="button"
                   className="paper-word"
+                  aria-disabled={!chosen.isSaved}
                   onClick={() => {
+                    if (!chosen.isSaved) return
                     playSound('label')
                     setLeaving(chosen.id)
                     onClose()
@@ -269,7 +273,9 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
                   type="button"
                   className="paper-word"
                   data-quiet
+                  aria-disabled={!chosen.isSaved}
                   onClick={() => {
+                    if (!chosen.isSaved) return
                     playSound('paper')
                     model.loosen(chosen.id)
                   }}

@@ -203,6 +203,7 @@
 
 .ribbon-row[data-cut] .ribbon-pick {
   color: var(--color-ink-pencil);
+  line-height: 1;
 }
 
 .ribbon-row small {
@@ -224,6 +225,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  vertical-align: top;
 }
 
 .ribbon-more {
@@ -642,7 +644,10 @@
   justify-content: space-between;
 }
 
-.catalog-text [aria-disabled='true'] {
+.catalog-text [aria-disabled='true'],
+.ribbon-card [aria-disabled='true'],
+.old-labels .label-tag [aria-disabled='true'] {
+  text-decoration: none;
   opacity: 0.6;
   cursor: default;
 }
