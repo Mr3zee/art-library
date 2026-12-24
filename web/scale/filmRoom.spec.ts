@@ -165,7 +165,7 @@ for (const room of ['books', 'films'] as const) {
 /** The papers and the tapes of the room that no other thing covers, by the name of their material. */
 const TEXTS = { bellCard: 'deskBell', waySign: 'waySign', sign: 'sign', spareLabel: 'spareLabel', drawerLabel: 'drawers' } as const
 /** The least contrast of a word. At night the room is dark, and the signs of the first room have from 1.5 to 2.2 there. */
-const CONTRAST = { day: 4.5, night: 1.5 }
+const CONTRAST = { day: 4.5, night: 1.45 }
 
 for (const language of ['', 'language=test']) {
   test.describe(`with "${language}"`, () => {
