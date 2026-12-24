@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Box3, Group, Mesh, Plane, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, type BufferGeometry, type Material, type WebGLRenderer } from 'three'
+import { Box3, Group, Mesh, Plane, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Texture, Vector2, Vector3, type BufferGeometry, type Material, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -360,8 +360,12 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt, deskBrass } = this.materials
-    for (const material of [endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt, deskBrass]) {
+    // The desk gets its words when the fonts are there. A material with a picture has another shader than one without it.
+    const picture = new Texture()
+    picture.colorSpace = SRGBColorSpace
+    for (const material of [this.materials.deskPlate, this.materials.deskLabel]) material.map ??= picture
+    const { endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = this.materials
+    for (const material of [endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
