@@ -196,39 +196,20 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?si
   })
 }
 
-test.describe('on a screen with two pixels for one', () => {
-  test.use({ deviceScaleFactor: 2 })
-  test('the last picture of a computer without a graphics card is there before the shutter starts', async ({ page }) => {
-    await setFirstPaint(page, 1000)
-    // The page thinks that the processor draws. The switch of the tests is on, so the room starts with few pixels.
-    await page.addInitScript(() => {
-      const getParameter = Reflect.get(WebGL2RenderingContext.prototype, 'getParameter')
-      WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name) {
-        return name === this.RENDERER ? 'SwiftShader' : (getParameter.call(this, name) as unknown)
-      }
-      const animate = Reflect.get(Element.prototype, 'animate')
-      Element.prototype.animate = function (this: Element, frames, options) {
-        if (this.matches('.first-cloth') && !('lift' in window)) {
-          const lift = { isSettled: window.room.isSettled, ratios: [] as number[] }
-          Object.assign(window, { lift })
-          const look = () => {
-            const { ratio } = window.room.sharpness
-            if (lift.ratios.at(-1) !== ratio) lift.ratios.push(ratio)
-            requestAnimationFrame(look)
-          }
-          look()
-        }
-        return animate.call(this, frames, options)
-      }
-    })
-    await page.goto('/')
-    await rest(page)
-    expectLift(await log(page), 900, 650)
-    expectWholeWay(await log(page), SLOW_LIFT_MS)
-    // The sharp picture of a pause comes after one second. It must not come while the reader looks at the room.
-    await page.waitForTimeout(1200)
-    expect(await page.evaluate(() => Reflect.get(window, 'lift') as unknown)).toEqual({ isSettled: true, ratios: [1] })
+test('the shutter gives way to the note in a browser without a graphics card', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { roomWithoutCard: false })
+    const getParameter = Reflect.get(WebGL2RenderingContext.prototype, 'getParameter')
+    WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name) {
+      return name === this.RENDERER ? 'SwiftShader' : (getParameter.call(this, name) as unknown)
+    }
   })
+  await page.goto('/')
+  await expect(shutter(page)).toHaveCount(0)
+  // The shutter rolls up only in front of a room.
+  expect((await log(page)).lifts).toMatchObject([{ duration: 160, properties: ['opacity'], isFinished: true }])
+  await expect(page.getByRole('heading', { name: 'The library needs a graphics card' })).toBeVisible()
+  expect(await page.evaluate(() => 'room' in window)).toBe(false)
 })
 
 test('the shutter doesn’t come back when the session ends', async ({ page }) => {
