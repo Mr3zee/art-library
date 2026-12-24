@@ -304,6 +304,8 @@ test('without WebGL, the ring and the cut ribbons are lists with the same words'
     })
   })
   await page.goto('/')
+  // Behind the start screen, the room takes no focus, so a key would go to the page.
+  await expect(page.locator('main.world')).not.toHaveAttribute('inert')
   await removeShelf(page, 'Ideas', 'Other worlds')
   await removeShelf(page, 'Classics', 'Other worlds')
   await page.getByRole('button', { name: 'Ring with 2 old labels' }).click()
