@@ -23,7 +23,7 @@ internal fun Library.itemIds(place: ItemPlace): List<String>? = when (place) {
 internal fun Library.withItemIds(place: ItemPlace, ids: List<String>): Library = when (place) {
     ItemPlace.Cart -> copy(cart = ids)
     is ItemPlace.OnShelf ->
-        copy(shelves = shelves.map { if (it.id == place.shelfId) it.copy(itemIds = ids) else it })
+        copy(shelves = shelves.map { if (it.id == place.shelfId && it.itemIds != ids) it.copy(itemIds = ids, handOrder = emptyList()) else it })
 
     ItemPlace.Crate -> copy(crate = ids.mapNotNull(::cratedBook))
 }
@@ -40,8 +40,13 @@ internal fun Library.withMovedItem(itemId: String, target: ItemTarget): Library 
     val without = withItemIds(item.place, itemIds(item.place).orEmpty() - itemId)
     val rest = without.itemIds(target.place).orEmpty()
     val index = target.index.coerceIn(0, rest.size)
+    val ids = rest.take(index) + itemId + rest.drop(index)
+    // At its old place, the book didn't move, and the shelf keeps everything.
+    if (ids == itemIds(target.place)) return this
     return without
-        .withItemIds(target.place, rest.take(index) + itemId + rest.drop(index))
+        .withItemIds(target.place, ids)
+        .withoutOldShelvesOf(itemId)
+        .let { if (moved.status == item.status) it else it.withoutCutStatusOf(itemId) }
         .copy(items = if (item.place == ItemPlace.Crate) items + moved else items.map { if (it.id == itemId) moved else it })
 }
 
@@ -49,8 +54,28 @@ internal fun Library.withMovedItem(itemId: String, target: ItemTarget): Library 
 internal fun Library.withItemInCrate(itemId: String): Library {
     val item = item(itemId) ?: return this
     val from = ItemTarget(item.place, itemIds(item.place).orEmpty().indexOf(itemId))
-    return withoutItem(itemId).copy(crate = crate + CratedBook(item.copy(place = ItemPlace.Crate), from))
+    return withoutItem(itemId).copy(cutStatuses = cutStatuses, crate = crate + CratedBook(item.copy(place = ItemPlace.Crate), from))
 }
+
+/** The library after [LibraryApi.reorderShelf]. The first tidy-up keeps the order that the user made by hand. */
+internal fun Library.tidied(shelfId: String, order: List<String>): Library = copy(
+    shelves = shelves.map { shelf ->
+        val hand = shelf.handOrder.ifEmpty { shelf.itemIds }
+        if (shelf.id == shelfId) shelf.copy(itemIds = order, handOrder = if (order == hand) emptyList() else hand) else shelf
+    },
+)
+
+/** The library after [LibraryApi.restoreShelfOrder]. */
+internal fun Library.withHandOrder(shelfId: String): Library {
+    val shelf = shelves.find { it.id == shelfId && it.handOrder.isNotEmpty() } ?: return this
+    return withItemIds(ItemPlace.OnShelf(shelfId), shelf.handOrder)
+}
+
+/** The user moved the book, so it doesn't come back with a shelf any more. */
+internal fun Library.withoutOldShelvesOf(itemId: String): Library = copy(oldShelves = oldShelves.map { it.copy(itemIds = it.itemIds - itemId) })
+
+/** The book has another status, so it doesn't get a cut one back any more. */
+internal fun Library.withoutCutStatusOf(itemId: String): Library = copy(cutStatuses = cutStatuses.map { it.copy(itemIds = it.itemIds - itemId) })
 
 /** @param moveItemsToShelfId the shelf that got the books, or `null` */
 internal fun CratedBook.afterDeleteOf(shelfId: String, moveItemsToShelfId: String?): CratedBook =

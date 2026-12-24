@@ -265,14 +265,29 @@ class HttpConformanceTest {
         sameError(409, ApiErrorCode.SHELF_CHANGED) { library.reorderShelf(shelf.id, shelf.itemIds.drop(1)) }
         sameError(409, ApiErrorCode.SHELF_NOT_DELETABLE) { library.deleteShelf(shelf.id) }
         sameError(400, ApiErrorCode.BAD_REQUEST) { library.deleteShelf(shelf.id, shelf.id) }
-        same { library.deleteShelf(shelf.id, created.shelfId) }
+        same { library.restoreShelfOrder(shelf.id) }
+        sameError(409, ApiErrorCode.SHELF_CHANGED) { library.restoreShelfOrder(shelf.id) }
+        val label = same { library.deleteShelf(shelf.id, created.shelfId) }.oldShelves!!.single().id
+        sameError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.restoreShelf(label, 1, emptyList()) }
+        same { library.restoreShelf(label, 1, listOf(label)) }
+        val again = same { library.deleteShelf(label, created.shelfId) }.oldShelves!!.single().id
+        same { library.restoreShelf(again, null, listOf(again)) }
+        val last = same { library.deleteShelf(again, created.shelfId) }.oldShelves!!.single().id
+        sameError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.deleteOldShelf(last, emptyList()) }
+        same { library.getLibrary() }
+        same { library.deleteOldShelf(last, listOf(last)) }
         val empty = same { library.createShelf("Empty", 0) }
         same { library.deleteShelf(empty.shelfId) }
 
         val status = same { library.createCustomStatus(CustomStatusRequest("Lent", "#AABBCC")) }
         same { library.setStatus(shelf.itemIds[0], StatusRef.Custom(status.statusId)) }
         same { library.updateCustomStatus(status.statusId, CustomStatusRequest("Lent out", "#000000")) }
-        same { library.deleteCustomStatus(status.statusId, BuiltInStatus.DROPPED) }
+        val cut = same { library.deleteCustomStatus(status.statusId, BuiltInStatus.DROPPED) }.cutStatuses!!.single().id
+        same { library.getLibrary() }
+        same { library.restoreCustomStatus(cut, listOf(cut)) }
+        val cutAgain = same { library.deleteCustomStatus(cut, BuiltInStatus.DROPPED) }.cutStatuses!!.single().id
+        sameError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCutStatus(cutAgain, emptyList()) }
+        same { library.deleteCutStatus(cutAgain, listOf(cutAgain)) }
         sameError(404, ApiErrorCode.NOT_FOUND) { library.deleteCustomStatus(status.statusId, BuiltInStatus.DROPPED) }
         repeat(20 - before.customStatuses.size) {
             same { library.createCustomStatus(CustomStatusRequest("Status $it", "#112233")) }
@@ -386,6 +401,11 @@ class HttpConformanceTest {
             { library.createCustomStatus(CustomStatusRequest("", "")) },
             { library.updateCustomStatus("no", CustomStatusRequest("", "")) },
             { library.deleteCustomStatus("no", BuiltInStatus.READ) },
+            { library.restoreShelfOrder("no") },
+            { library.restoreShelf("no", null, emptyList()) },
+            { library.deleteOldShelf("no", emptyList()) },
+            { library.restoreCustomStatus("no", emptyList()) },
+            { library.deleteCutStatus("no", emptyList()) },
             { books.lookup("") },
             { books.search("") },
             { books.importBook(ImportBookRequest(BookSource.MANUAL, "")) },

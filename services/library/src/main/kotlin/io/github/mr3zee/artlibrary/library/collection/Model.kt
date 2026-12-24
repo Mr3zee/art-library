@@ -64,11 +64,33 @@ data class CrossedOutLine(
     val readsAbove: Int = 0,
 )
 
-data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>)
+/** @property handOrder the order that the user made by hand, after a tidy-up. Empty: the present order is the one of the user. */
+data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>, val handOrder: List<Uuid> = emptyList())
+
+/**
+ * The label of a deleted shelf that had books.
+ *
+ * @property id also the ID of the shelf when it comes back. It isn't the ID of the deleted shelf.
+ * @property itemIds the books that come back with the shelf, in their old order
+ * @property index the old place among the shelves
+ */
+data class OldShelf(val id: Uuid, val name: String, val itemIds: List<Uuid>, val index: Int)
 
 data class CustomStatus(val id: Uuid, val name: String, val color: String)
 
-/** @property crate the items in the crate, the oldest one first. [items] doesn't have them. */
+/**
+ * A deleted custom status.
+ *
+ * @property id also the ID of the status when it comes back. It isn't the ID of the deleted status.
+ * @property itemIds the books that get the status back, in no order
+ */
+data class CutStatus(val id: Uuid, val name: String, val color: String, val itemIds: List<Uuid>)
+
+/**
+ * @property crate the items in the crate, the oldest one first. [items] doesn't have them.
+ * @property oldShelves the labels on the ring, the oldest one first
+ * @property cutStatuses the oldest one is first
+ */
 data class Library(
     val accountId: Uuid,
     val shelves: List<Shelf>,
@@ -77,6 +99,8 @@ data class Library(
     val customStatuses: List<CustomStatus>,
     val revision: Long,
     val crate: List<Item> = emptyList(),
+    val oldShelves: List<OldShelf> = emptyList(),
+    val cutStatuses: List<CutStatus> = emptyList(),
 )
 
 /** The entities and the lists that one call changed. Each one is complete. `null` means no change. */
@@ -89,6 +113,8 @@ data class LibraryChange(
     val cart: List<Uuid>? = null,
     val customStatuses: List<CustomStatus>? = null,
     val crate: List<Item>? = null,
+    val oldShelves: List<OldShelf>? = null,
+    val cutStatuses: List<CutStatus>? = null,
 )
 
 /** @property id the new entity */

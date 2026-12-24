@@ -1,17 +1,16 @@
 // One budget of test workers for all worktrees on this machine. `tools/slots.sh --help` describes it.
-import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { availableParallelism, constants, totalmem } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { describeQueue } from './heavyQueue.mjs'
+import { change, clean, clock, describeWindow, isMainCheckout, LINE_MS, minutesSince, openState, place, POLL_MS, readInfo, readWindow, removeRun, root, sleep, startOf, TIMED_OUT } from './machine.mjs'
+import { describeOpenWindow, endWindow, openWindow } from './quietWindow.mjs'
 
-const root = fileURLToPath(new URL('..', import.meta.url))
-/** The code of `tools/heavy-run.sh` for a run that didn't start because it waited too long. */
-const TIMED_OUT = 75
-const UNAVAILABLE = 69
-const POLL_MS = Number(process.env.TEST_SLOTS_POLL_MS ?? 1000)
-const LINE_MS = Number(process.env.TEST_SLOTS_LINE_MS ?? 30_000)
+export { isMainCheckout }
 const OLD_MS = 60 * 60_000
+const LONGEST_WINDOW_MS = 2 * 60 * 60_000
 /** On a full machine, a run can wait for an hour without a problem. After the timeout, it loses its place. */
 const DEFAULT_TIMEOUT_S = 90 * 60
 /** After this wait, no other run passes a run. */
@@ -25,6 +24,7 @@ const HEAVY_LOCK = 2
 
 const HELP = `Usage: tools/slots.sh status
        tools/slots.sh set N | set default
+       tools/slots.sh quiet --for TIME --name TEXT [--wait TIME] | quiet --end
        tools/slots.sh run [--slots N] [--min N] [--name TEXT] [--timeout SECONDS] -- COMMAND [ARGUMENT...]
 
 All test runs of all worktrees on this machine share one budget of slots. One slot is one browser of a test with its helper processes, one
@@ -33,14 +33,23 @@ JVM of Gradle tests with its Postgres container, or one process of the unit test
 You don't need this script to run tests: \`pnpm test\`, \`pnpm test:quick\` and the other \`pnpm test:...\` commands, \`./gradlew test\`,
 \`tools/verify.sh\`, \`tools/e2e.sh\`, and \`tools/ci-like.sh\` take their slots themselves and give them back at their end.
 
-  status         Prints the budget, the runs that have slots, and the runs that wait.
+  status         Prints the budget, the runs that have slots, the runs that wait, the quiet window, and the heavy runs in their order.
   set N          Changes the budget of the machine at once, for all runs that start from now on. Only the coordinator does this.
   set default    Goes back to the default: ${String(defaultBudget())} on this machine.
+  quiet          Prepares a quiet machine for one measurement. Only the coordinator does this, in the main checkout. From now on, no test starts, and
+                 the lock of the heavy runs is reserved. Tests that run go on to their end, and each run that waits keeps its place. The command
+                 ends when no slot is in use, no heavy run works, and the load is low. The window is open from then on.
+    --for TIME   How long the window is open, for example 20m. Then it ends itself.
+    --name TEXT  The name of the measurement or of its worktree. The measurement starts with tools/heavy-run.sh --measure --name TEXT.
+    --wait TIME  How long to wait for the quiet machine. After it, the tests go on, and the command fails with code ${String(TIMED_OUT)}. The default is 30m.
+    --end        Ends the window now.
+                 The window can't stop work that takes no slots: compile jobs, dev servers, and the apps of the person at the machine.
   run            Waits for slots, and then runs the command. {slots} in an argument becomes the number of its slots.
     --slots N    The most slots that the command can use. The default is 1. It gets fewer when fewer are free.
     --min N      The fewest slots that it needs. The default is 1.
     --name TEXT  A short text that other runs see while they wait.
     --timeout S  Fails with code ${String(TIMED_OUT)} when the wait is longer. The default is ${String(DEFAULT_TIMEOUT_S)} seconds.
+                 The time of a quiet window doesn't count.
 
 The first run that asks is the first one that gets slots. Two kinds of runs go before the others: first the run that has the lock of
 tools/heavy-run.sh, and then the runs in the main checkout, which are the checks of the coordinator.
@@ -56,135 +65,18 @@ export function defaultBudget(processors = availableParallelism(), memory = tota
   return Math.max(2, Math.min(Math.floor((processors * 2) / 3), Math.floor(memory / 3e9)))
 }
 
-/** The same place as the lock of `tools/heavy-run.sh`. An agent can have another TMPDIR, so the variable doesn't count. */
-function directory() {
-  if (process.env.TEST_SLOTS_DIR) return process.env.TEST_SLOTS_DIR
-  return join(temporary(), `test-slots-${user()}`)
-}
-const user = () => String(process.getuid?.() ?? 0)
-const temporary = () => (process.platform === 'darwin' ? execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim() : '/tmp')
-
-/** In a worktree of `git worktree add`, `.git` is a file that names the directory of the main checkout. */
-export function isMainCheckout(place) {
-  return statSync(join(place, '.git'), { throwIfNoEntry: false })?.isDirectory() ?? false
-}
-
 /**
  * `tools/heavy-run.sh` writes its process ID into the file beside the lock and into HEAVY_RUN. The variable alone isn't enough: a process
  * can live longer than the heavy run that started it. The daemon of Gradle is no child of the heavy run, so its parents say nothing.
  */
 function hasHeavyLock() {
-  const pid = process.env.HEAVY_RUN
-  if (!pid) return false
-  try {
-    const info = readFileSync(join(process.env.TEST_SLOTS_DIR ?? temporary(), `heavy-run-${user()}.lock.info`), 'utf8')
-    return /, process (\d+)\s*$/.exec(info)?.[1] === pid && exists(Number(pid))
-  } catch {
-    return false
-  }
+  const pid = Number(process.env.HEAVY_RUN)
+  return pid > 0 && readInfo()?.pid === pid
 }
 
 function priorityOfThisRun() {
   if (hasHeavyLock()) return HEAVY_LOCK
   return isMainCheckout(root) ? MAIN_CHECKOUT : OTHERS
-}
-
-/**
- * The operating system locks the file of SQLite during a change, and it releases the lock when a process crashes. So two runs never
- * change the budget at the same time.
- */
-async function openState() {
-  let sqlite
-  try {
-    sqlite = await import('node:sqlite')
-  } catch {
-    throw Object.assign(new Error('The budget of test workers needs Node.js 26.'), { code: UNAVAILABLE })
-  }
-  const place = directory()
-  mkdirSync(place, { recursive: true })
-  const db = new sqlite.DatabaseSync(join(place, 'slots.db'), { timeout: 30_000 })
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS runs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      scope INTEGER NOT NULL,
-      name TEXT NOT NULL,
-      place TEXT NOT NULL,
-      want INTEGER NOT NULL,
-      least INTEGER NOT NULL,
-      priority INTEGER NOT NULL,
-      asked INTEGER NOT NULL,
-      granted INTEGER NOT NULL DEFAULT 0,
-      since INTEGER,
-      pid INTEGER NOT NULL,
-      started TEXT,
-      child INTEGER,
-      child_started TEXT
-    )`)
-  return db
-}
-
-function change(db, action) {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const result = action()
-    db.exec('COMMIT')
-    return result
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
-}
-
-/** The start times of processes. A missing process has none. With another language or time zone, the same time would have another text. */
-function startTimes(pids) {
-  if (pids.length === 0) return new Map()
-  let output
-  try {
-    output = execFileSync('ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'ignore'] })
-  } catch (error) {
-    // `ps` ends with 1 when one of the processes is missing.
-    if (error.status !== 1) return null
-    output = String(error.stdout)
-  }
-  return new Map(output.split('\n').flatMap((line) => {
-    const [, pid, started] = /^\s*(\d+)\s+(.*\S)/.exec(line) ?? []
-    return pid ? [[Number(pid), started]] : []
-  }))
-}
-
-function exists(pid) {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return error.code === 'EPERM'
-  }
-}
-
-/** On Linux, `ps` computes the start from the time since the boot, so it can differ by a second. */
-const isSameTime = (one, other) => Math.abs(Date.parse(one) - Date.parse(other)) <= 2000
-
-/** Deletes the runs whose process is gone. The process ID alone isn't enough: another process can have it now. */
-function clean(db) {
-  const rows = db.prepare('SELECT * FROM runs').all()
-  const times = startTimes([...new Set(rows.flatMap(({ pid, child }) => (child ? [pid, child] : [pid])))])
-  const isAlive = (pid, started) => {
-    if (!pid || !exists(pid)) return false
-    const now = times?.get(pid)
-    // Without a start time, nobody knows whether it is another process. Then the run keeps its slots.
-    return !now || !started || isSameTime(now, started)
-  }
-  // After a kill of the run alone, its command still uses the machine.
-  const dead = rows.filter((row) => !isAlive(row.pid, row.started) && !isAlive(row.child, row.child_started))
-  if (dead.length === 0) return
-  change(db, () => { for (const { id, scope } of dead) remove(db, id, scope) })
-}
-
-function remove(db, id, scope) {
-  // The parts of a run can live longer than the run. They count for the machine then.
-  db.prepare('UPDATE runs SET scope = ? WHERE scope = ?').run(scope, id)
-  db.prepare('DELETE FROM runs WHERE id = ?').run(id)
 }
 
 const MACHINE = 0
@@ -218,10 +110,18 @@ export function plan(waiting, free, budget, now = Date.now()) {
 
 const turnOf = ({ priority, asked }) => (priority === HEAVY_LOCK ? asked : asked + TURN_MS)
 
+/** The runs that have slots. The entry that blocks the scripts of an older version during a quiet window isn't one of them. */
+const holdersOf = (db, scope) => db.prepare('SELECT * FROM runs WHERE scope = ? AND granted > 0 AND id NOT IN (SELECT blocker FROM quiet_window) ORDER BY since').all(scope)
+
 function planOf(db, scope) {
   const budget = budgetOf(db, scope)
-  const { used } = db.prepare('SELECT COALESCE(SUM(granted), 0) AS used FROM runs WHERE scope = ?').get(scope)
-  return plan(db.prepare('SELECT * FROM runs WHERE scope = ? AND granted = 0 ORDER BY priority DESC, id').all(scope), budget - used, budget)
+  const used = holdersOf(db, scope).reduce((sum, { granted }) => sum + granted, 0)
+  const waiting = db.prepare('SELECT * FROM runs WHERE scope = ? AND granted = 0 ORDER BY priority DESC, id').all(scope)
+  const window = scope === MACHINE ? readWindow(db) : null
+  if (!window) return plan(waiting, budget - used, budget)
+  // The run with the lock started before the window, or it is the measurement. The parts of a run that works already have the scope of that run.
+  const isHeavy = ({ priority }) => priority === HEAVY_LOCK
+  return [...plan(waiting.filter(isHeavy), budget - used, budget), ...waiting.filter((row) => !isHeavy(row)).map((row) => ({ row, count: 0, window }))]
 }
 
 /** Gives slots to a run when it is its turn. */
@@ -234,19 +134,17 @@ function grant(db, id) {
   })
 }
 
-const clock = (time) => new Date(time).toTimeString().slice(0, 5)
-
 /** Why a run waits. */
-function reasonOf({ row, least, left, count, keeper }) {
+function reasonOf({ row, least, left, count, keeper, window }) {
+  if (window) return `keeps its place: ${describeWindow(window, 'tests')}`
   if (count > 0) return 'starts now'
   if (keeper) return `${left >= least ? 'fits, but' : `needs ${String(least)}, and`} the free slots are kept for ${keeper.place} (${keeper.name}) since ${clock(turnOf(keeper))}`
   const needs = `needs ${String(least)}, ${String(left)} free`
   return Date.now() < turnOf(row) ? `${needs}, others can pass it until ${clock(turnOf(row))}` : `${needs}, nothing passes it since ${clock(turnOf(row))}`
 }
 
-const minutesSince = (time) => Math.floor((Date.now() - time) / 60_000)
 function describeHolders(db, scope) {
-  const holders = db.prepare('SELECT * FROM runs WHERE scope = ? AND granted > 0 ORDER BY since').all(scope)
+  const holders = holdersOf(db, scope)
   const used = holders.reduce((sum, { granted }) => sum + granted, 0)
   const names = holders.map(({ granted, name, place, since, pid }) => {
     const old = Date.now() - since > OLD_MS ? `, for ${String(minutesSince(since))} minutes, process ${String(pid)}: is it forgotten?` : ''
@@ -268,13 +166,12 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
 
   const db = await openState()
   clean(db)
-  const started = startTimes([process.pid])?.get(process.pid) ?? null
   const id = change(db, () => {
     const outer = Number(process.env.TEST_SLOTS_SCOPE ?? MACHINE)
     // The outer run can be gone.
     const scope = budgetOf(db, outer) > 0 ? outer : MACHINE
     return Number(db.prepare('INSERT INTO runs (scope, name, place, want, least, priority, asked, pid, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(scope, name, basename(root), want, Math.min(least, want), priorityOfThisRun(), Date.now(), process.pid, started).lastInsertRowid)
+      .run(scope, name, place, want, Math.min(least, want), priorityOfThisRun(), Date.now(), process.pid, startOf(process.pid)).lastInsertRowid)
   })
   let isHeld = true
   const release = () => {
@@ -283,7 +180,7 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
     process.removeListener('exit', release)
     change(db, () => {
       const row = db.prepare('SELECT scope FROM runs WHERE id = ?').get(id)
-      if (row) remove(db, id, row.scope)
+      if (row) removeRun(db, id, row.scope)
     })
     db.close()
   }
@@ -291,16 +188,21 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
 
   const start = Date.now()
   let nextLine = start
+  let inWindow = 0
+  let last = start
   for (;;) {
     const count = grant(db, id)
     if (count > 0) {
       const env = isShared ? { TEST_SLOTS_SCOPE: String(id) } : { TEST_SLOTS_GRANTED: String(count) }
-      const setChild = (pid) => { db.prepare('UPDATE runs SET child = ?, child_started = ? WHERE id = ?').run(pid, startTimes([pid])?.get(pid) ?? null, id) }
+      const setChild = (pid) => { db.prepare('UPDATE runs SET child = ?, child_started = ? WHERE id = ?').run(pid, startOf(pid), id) }
       if (nextLine > start) say(`Got ${String(count)} test ${count === 1 ? 'slot' : 'slots'} after ${String(Math.round((Date.now() - start) / 1000))} s.`)
       return { count, env, setChild, release }
     }
     const { scope } = db.prepare('SELECT scope FROM runs WHERE id = ?').get(id)
-    if (Date.now() - start >= timeout * 1000) {
+    // The time of a quiet window is no wait for other tests, so it costs no run its place.
+    if (scope === MACHINE && readWindow(db)) inWindow += Date.now() - last
+    last = Date.now()
+    if (last - start - inWindow >= timeout * 1000) {
       const holders = describeHolders(db, scope)
       release()
       throw Object.assign(new Error(`No test slot after ${String(timeout)} s, so no test ran, and the run lost its place in the queue: ${holders}. This is no failure of a test. Look at tools/slots.sh status. When a holder seems forgotten, report it to the coordinator. If not, start the same command again in the background.`), { code: TIMED_OUT })
@@ -311,7 +213,7 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
       say(`Waiting for a test slot: ${describeHolders(db, scope)}. ${String(ahead)} ${ahead === 1 ? 'run is' : 'runs are'} before this one. This run ${reasonOf(queue[ahead])}.`)
       nextLine = Date.now() + LINE_MS
     }
-    await new Promise((resolve) => { setTimeout(resolve, POLL_MS) })
+    await sleep(POLL_MS)
     clean(db)
   }
 }
@@ -369,7 +271,7 @@ async function status() {
   const db = await openState()
   clean(db)
   const budget = budgetOf(db, MACHINE)
-  const rows = db.prepare('SELECT * FROM runs ORDER BY granted = 0, granted > 0 AND since, priority DESC, id').all()
+  const rows = db.prepare('SELECT * FROM runs WHERE id NOT IN (SELECT blocker FROM quiet_window) ORDER BY granted = 0, granted > 0 AND since, priority DESC, id').all()
   const machine = rows.filter(({ scope }) => scope === MACHINE)
   const used = machine.reduce((sum, { granted }) => sum + granted, 0)
   const isSet = db.prepare("SELECT value FROM settings WHERE name = 'budget'").get() !== undefined
@@ -384,6 +286,8 @@ async function status() {
     for (const inner of rows.filter(({ scope }) => scope === id)) print(inner, `${indent}    `)
   }
   for (const row of machine) print(row, '  ')
+  console.log(describeOpenWindow(db))
+  console.log(describeQueue(db).join('\n'))
   db.close()
 }
 
@@ -397,6 +301,32 @@ async function setBudget(text) {
   await status()
 }
 
+/** Milliseconds from a text such as 20m. */
+function timeOf(text) {
+  const [, number, unit] = /^([1-9]\d*)([smh])$/.exec(text ?? '') ?? []
+  return number ? Number(number) * { s: 1000, m: 60_000, h: 3_600_000 }[unit] : null
+}
+
+async function quiet(args) {
+  if (!isMainCheckout(root)) {
+    console.error('Only the coordinator opens and ends a quiet window, in the main checkout. In a worktree, ask the coordinator, and start your measurement with tools/heavy-run.sh --quiet-window.')
+    process.exit(2)
+  }
+  if (args.length === 1 && args[0] === '--end') return endWindow()
+  const options = { length: null, name: null, bound: 30 * 60_000 }
+  while (args.length > 0) {
+    const [option, value] = args.splice(0, 2)
+    if (option === '--for' && timeOf(value)) options.length = timeOf(value)
+    else if (option === '--wait' && timeOf(value)) options.bound = timeOf(value)
+    else if (option === '--name' && value) options.name = value
+    else return usage(`Wrong option: ${option} ${value ?? ''}`)
+  }
+  if (!options.length || !options.name) return usage('`quiet` needs --for and --name.')
+  if (Math.max(options.length, options.bound) > LONGEST_WINDOW_MS) return usage('A quiet window and its preparation take 2 hours each at most.')
+  const db = await openState()
+  return openWindow(db, { ...options, budget: budgetOf(db, MACHINE) })
+}
+
 function usage(problem) {
   console.error(`${problem}\n\n${HELP}`)
   process.exit(2)
@@ -406,6 +336,7 @@ async function main([command, ...args]) {
   if (command === '--help' || command === '-h' || args[0] === '--help') return console.log(HELP)
   if (command === 'status') return status()
   if (command === 'set') return setBudget(args[0])
+  if (command === 'quiet') return quiet(args)
   if (command !== 'run' && command !== 'hold') return usage(command ? `Unknown command: ${command}` : 'A command is missing.')
   const options = { name: '' }
   while (args.length > 0 && args[0] !== '--') {

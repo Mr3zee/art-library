@@ -80,11 +80,17 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
 - The CI has no graphics card: Chromium computes each pixel with the processor (SwiftShader). At the start, `scale/speed.ts`
   measures the time of one frame of a motion there, and the limits of the waits have a number of these frames. In the CI, a
   failed test keeps a trace, and the run has the traces as the artifacts `room-test-traces-<part>`.
+- The CI runs no test about the look of the room, because no person sees the picture of the lowest quality (P-122). `scale/notInCi.ts` has the list
+  with the reasons. A new test that reads pixels, colors, or shadows, or that counts the frames or the draw calls of a level of quality, belongs there.
 - `tools/ci-like.sh` runs the tests as the CI does, in a Linux container with two processors.
-- The CI job `room` has six runners, and each one runs a sixth of the tests: `pnpm test:scale --project=chromium --shard=1/6`.
-  For more tests, add a number to `matrix.part` in `.github/workflows/ci.yml` and change the 6 of `--shard`.
+- The CI job `room` has eight runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/8`. `CI_PARTS` in
+  `scripts/scale.ts` has the number of tests in each part. For another part, add a number there and to `matrix.part` in
+  `.github/workflows/ci.yml`, and change the 8 of `--shard`.
+- The runners are not equally fast: in the first three runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on
+  another runner. A part takes about 10 minutes on the fastest runner and 19 on the slowest one.
+- A part took from 1.5 to 2.5 times as long on a runner as in the container of `tools/ci-like.sh` on an Apple M4 Max.
 - Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
-  only. A test that compares pixels needs a `deviceScaleFactor` of 0.5 there.
+  only.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
 - There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
 - The stress test plays random actions and fails on each contact. `pnpm test:quick stress` is the short form, and
@@ -101,12 +107,16 @@ too few are free, it waits. The runs start in the order of their requests, with 
   free slots are kept for it. So a large run waits at most 10 minutes longer because of the smaller ones, plus the time until enough runs end.
 - The run that has the lock of `tools/heavy-run.sh` goes first, and nothing passes it. It blocks all other heavy runs while it waits. The lock always
   comes before the slots, because two runs with different orders can block each other for ever.
+- During a quiet window for a measurement, only the run with the lock gets slots. All other runs keep their places.
 - The runs in the main checkout go next. The tool sees the main checkout by its `.git`, which is a file in each other worktree.
 
 More facts:
 
 - The state is a SQLite file next to the lock of `tools/heavy-run.sh`, in the temporary directory of the user. Each entry has the process ID and the start
   time of its run. Each later request removes the entries whose process is gone, so a crash or a kill gives the slots back.
+- The same file has the queue of the heavy runs and the quiet window, see `tools/heavy-run.sh --help` and `tools/slots.sh --help`. The lock itself is a
+  lock of the operating system. Only the first run in the queue asks for it. During a quiet window, a small process, the guard, has the lock and an
+  entry for all slots, so scripts of an older version wait too. When the guard dies, the window ends.
 - `pnpm test:quick` asks for 6 slots, or for `SCALE_WORKERS`, and starts with a half of them. `pnpm test:repeat` asks for one, or for `--workers`.
 - Each test task of Gradle asks for its own slots when it starts: up to a quarter of the processors. A task whose result comes from the build cache
   asks for none. `build-logic/src/main/kotlin/TestSlots.kt` does this.

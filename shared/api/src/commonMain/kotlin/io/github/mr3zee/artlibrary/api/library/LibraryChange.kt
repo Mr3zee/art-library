@@ -27,6 +27,10 @@ data class LibraryChange(
     val editions: List<BookEdition> = emptyList(),
     /** All books in the crate, the oldest one first. */
     val crate: List<CratedBook>? = null,
+    /** All labels on the ring, the oldest one first. */
+    val oldShelves: List<OldShelf>? = null,
+    /** All cut statuses, the oldest one first. */
+    val cutStatuses: List<CutStatus>? = null,
 )
 
 sealed interface ApplyResult {
@@ -62,6 +66,8 @@ fun Library.with(change: LibraryChange): ApplyResult {
             revision = change.revision,
             accountId = accountId,
             crate = newCrate,
+            oldShelves = change.oldShelves ?: oldShelves,
+            cutStatuses = change.cutStatuses ?: cutStatuses,
         ),
     )
 }

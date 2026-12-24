@@ -1,0 +1,62 @@
+/**
+ * The tests that the CI doesn't run. It has no graphics card, so it draws the room with the lowest quality, and no person sees this picture
+ * (P-122). There, only the behavior of the room counts. All tests of this list run in Firefox with a graphics card, before each merge
+ * (`pnpm test:merge`), and in all three browsers at night (`pnpm test:scale`).
+ *
+ * An entry is the title of a test or its start. An entry that fits no test fails `pnpm test:merge`.
+ */
+const GROUPS: { reason: string; tests: string[] }[] = [
+  {
+    reason: 'It reads the pixels of the letters on the spines.',
+    tests: ['the light and the material cut no letter of a spine', 'the letters of all scripts and materials are whole'],
+  },
+  {
+    reason: 'It reads the pixels of the numbers and their rings.',
+    tests: ['each number is in the center of its ring'],
+  },
+  {
+    reason: 'It judges the colors of the books.',
+    tests: ['the books of the demo have the colors of cloth and paper'],
+  },
+  {
+    reason: 'It reads the brightness, the colors, or the shadows of the picture, or the colors of the inks.',
+    tests: [
+      'the lamp lights the things below it', 'at night, the papers and the spines sink into the dark room', 'at night, all papers in front of the reader have the same light',
+      'each light has its own shadows', 'the light follows the wire of the bulb', 'the papers change their inks while the light changes',
+      'after a failed load, the room has the light of the night', 'at the front desk, only the desk has warm light',
+    ],
+  },
+  {
+    reason: 'It needs letters of the full size. With the lowest quality, the titles of both libraries fit into the same texture.',
+    tests: ['the pages of a large library never draw all titles again in one frame'],
+  },
+  {
+    reason: 'It measures the places and the sizes of the letters.',
+    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space', 'the words below a crossed-out line stay on the card', 'in the test language, no word of the address book leaves its paper', 'all words about old labels and cut ribbons have a place'],
+  },
+  {
+    reason: 'It measures the contrast and the size of the words.',
+    tests: [
+      'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
+      'the address book stands in its rack, and its word is readable', 'all words of the address book are readable',
+    ],
+  },
+  {
+    reason: 'It sets how often the light changes in a motion. On a slow computer, the quality control sets its own value during the test.',
+    tests: ['on the lowest level, the light around the furniture changes in fewer frames'],
+  },
+  {
+    reason: 'It checks the budgets of the picture. The lowest level of quality has other ones: the first frame of a motion draws all shadows again.',
+    tests: ['the scene stays in its budgets', 'the duster is one drawing with few triangles', 'the ring with its labels needs no texture'],
+  },
+  {
+    reason: 'It compares the pixels of the books and the furniture.',
+    tests: ['no book of a hidden board is in front of the furniture'],
+  },
+  {
+    reason: 'The slip goes away (P-117). Its time runs out before a slow computer has drawn enough frames for a click or for a measurement.',
+    tests: ['the slip puts a new book back into the drawer', 'the slip goes away before the desk comes, and its time', 'the user has 8 seconds for the slip'],
+  },
+]
+
+export const NOT_IN_CI = GROUPS.flatMap(({ tests }) => tests)

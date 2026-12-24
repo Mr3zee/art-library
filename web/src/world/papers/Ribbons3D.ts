@@ -1,8 +1,12 @@
-import { Color, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, type BufferGeometry, type Material } from 'three'
+import { Color, ConeGeometry, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import { createTail } from '../books/caseGeometry.ts'
+import { smooth } from '../books/pose.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
-import { points } from '../objects/furniture.ts'
+import { at, points } from '../objects/furniture.ts'
+import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import type { Motor } from '../springs.ts'
 
 export interface Strip {
   /** The upper left corner of its place, with the middle of the card as the origin, and Y goes up. */
@@ -10,9 +14,26 @@ export interface Strip {
   y: number
   length: number
   color: string
+  /** The user cut the ribbon off: it is short, it lies loose on the card, and its end has open threads. */
+  isCut?: boolean
+  /** The needle sews this ribbon on, or its three stitches are still there. */
+  isSewn?: boolean
 }
 
-const MOST = 40
+/** The own ribbons, the built-in ones, and the cut ones with their threads. */
+const MOST = 160
+/** A cut ribbon in millimeters: how far it lies from its place, and its length in parts of a whole one. */
+const CUT = { aside: 2.6, length: 0.62, thread: 0.32 }
+/** The open threads: the place along the edge from 0 to 1, the length in millimeters, and the angle in radians. */
+const THREADS = [[0.1, 1.5, 0.16], [0.32, 2.3, -0.1], [0.55, 1.8, 0.07], [0.76, 2.5, -0.13], [0.93, 1.4, -0.2]] as const
+/** The sewing in seconds: the ribbon comes to its place, the needle makes the stitches, and it goes behind the card. */
+const SEW = { join: 0.45, stitch: 0.42, leave: 0.4, count: 3 }
+const SEW_SECONDS = SEW.join + SEW.count * SEW.stitch + SEW.leave
+const STITCH_X = 2.2
+const NEEDLE = 15
+/** The needle and a fallen ribbon are behind the card or out of the window here. */
+const BEHIND_Z = -9
+const FALL = { gravity: 900, seconds: 0.9, turn: 2.2 }
 /** `FREE` in the shaders of the books: the furniture doesn't cut the ribbon. */
 const FREE = 2
 
@@ -23,14 +44,36 @@ export class CardRibbons {
   private readonly rolls: InstancedMesh
   private readonly sizes = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3)
   private readonly traits = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
+  private readonly needle: Mesh
+  private readonly stitches: readonly Mesh[]
+  private readonly motor: Motor
+  private shown: readonly Strip[] = []
+  /** The time since the start of the sewing in seconds, or `null`. */
+  private sewing: number | null = null
+  private falling: { strip: Strip; time: number } | null = null
+  onChange: () => void = () => undefined
 
-  constructor(materials: Materials) {
+  constructor(materials: Materials, motor: Motor) {
+    this.motor = motor
     const strip = createTail()
     strip.setAttribute('bookSize', this.sizes)
     strip.setAttribute('traits', this.traits)
     this.strips = this.mesh(strip, materials.ribbon)
     this.rolls = this.mesh(createRoll(), materials.roll)
-    this.group.add(this.strips, this.rolls)
+    const needle = new SolidBuilder()
+    needle.add(new CylinderGeometry(0.42, 0.42, NEEDLE - 3, 10), at(0, 0, 0))
+    needle.add(new ConeGeometry(0.42, 3, 10), at(0, NEEDLE / 2, 0))
+    this.needle = new Mesh(needle.build(), materials.brass)
+    this.needle.visible = false
+    const stitch = new SolidBuilder()
+    stitch.add(new CylinderGeometry(0.3, 0.3, 2.6, 8), at(0, 0, 0).makeRotationZ(1.1))
+    const thread = stitch.build()
+    this.stitches = Array.from({ length: SEW.count }, () => {
+      const mesh = new Mesh(thread, materials.cord)
+      mesh.visible = false
+      return mesh
+    })
+    this.group.add(this.strips, this.rolls, this.needle, ...this.stitches)
   }
 
   private mesh(geometry: BufferGeometry, material: Material): InstancedMesh {
@@ -45,18 +88,95 @@ export class CardRibbons {
   }
 
   setStrips(strips: readonly Strip[]) {
-    const turn = new Matrix4().makeRotationZ(Math.PI / 2)
-    strips.slice(0, MOST).forEach(({ x, y, length, color }, index) => {
-      const breadth = tokens['size.ribbon']
-      this.strips.setMatrixAt(index, new Matrix4().makeTranslation(x, y - breadth / 2, 1.6).multiply(turn))
-      this.strips.setColorAt(index, new Color(color))
-      this.sizes.setXYZ(index, breadth, length, 1)
+    this.shown = strips
+    this.place()
+  }
+
+  /** The needle comes from behind the card and sews the ribbon with the mark `isSewn`. */
+  sew() {
+    this.sewing = prefersReducedMotion() ? SEW_SECONDS : 0
+    this.place()
+    this.motor.start(this.step)
+  }
+
+  /** The ribbon falls off the card. */
+  drop(strip: Strip) {
+    if (prefersReducedMotion()) return
+    this.falling = { strip, time: 0 }
+    this.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    if (this.sewing !== null) this.sewing = Math.min(SEW_SECONDS, this.sewing + seconds)
+    if (this.falling) {
+      this.falling.time += seconds
+      if (this.falling.time > FALL.seconds) this.falling = null
+    }
+    this.place()
+    this.onChange()
+    return this.falling !== null || (this.sewing !== null && this.sewing < SEW_SECONDS)
+  }
+
+  private place() {
+    const breadth = tokens['size.ribbon']
+    const joined = this.sewing === null ? 1 : smooth(0, SEW.join, this.sewing)
+    let count = 0
+    const add = (matrix: Matrix4, color: string, wide: number, length: number) => {
+      if (count === MOST) return
+      this.strips.setMatrixAt(count, matrix)
+      this.strips.setColorAt(count, new Color(color))
+      this.sizes.setXYZ(count, wide, length, 1)
       // No two strips lie equally flat.
-      this.traits.setXYZW(index, 2.4, (((index * 7) % 5) - 2) * 0.012, 0.05, FREE)
-    })
-    this.update(this.strips, strips.length)
+      this.traits.setXYZW(count, 2.4, (((count * 7) % 5) - 2) * 0.012, 0.05, FREE)
+      count++
+    }
+    const lay = (strip: Strip, base: Matrix4) => {
+      const { x, y, color, isCut = false, isSewn = false } = strip
+      const apart = isCut ? 1 : isSewn ? 1 - joined : 0
+      const length = strip.length * (1 - (1 - CUT.length) * apart)
+      const left = x + CUT.aside * apart
+      add(base.clone().multiply(new Matrix4().makeTranslation(left, y - breadth / 2, 1.6)).multiply(new Matrix4().makeRotationZ(Math.PI / 2)), color, breadth, length)
+      if (apart < 0.02 || strip.length < 1) return
+      for (const [along, thread, angle] of THREADS) {
+        const from = new Matrix4().makeTranslation(left + 0.4, y + breadth * (0.5 - along), 1.7).multiply(new Matrix4().makeRotationZ(angle - Math.PI / 2))
+        add(base.clone().multiply(from), color, CUT.thread, thread * apart)
+      }
+    }
+    const still = new Matrix4()
+    for (const strip of this.shown) lay(strip, still)
+    if (this.falling) {
+      const { strip, time } = this.falling
+      const middle = strip.x + strip.length / 2
+      lay(strip, new Matrix4().makeTranslation(middle, strip.y - (FALL.gravity * time * time) / 2, 6 * Math.min(1, time * 8)).multiply(new Matrix4().makeRotationZ(-FALL.turn * time)).multiply(new Matrix4().makeTranslation(-middle, -strip.y, 0)))
+    }
+    this.update(this.strips, count)
     this.sizes.needsUpdate = true
     this.traits.needsUpdate = true
+    this.placeNeedle(breadth)
+  }
+
+  private placeNeedle(breadth: number) {
+    const strip = this.shown.find(({ isSewn }) => isSewn)
+    const time = this.sewing
+    const isThere = strip !== undefined && time !== null && strip.length > 1
+    const stitching = time === null ? 0 : (time - SEW.join) / SEW.stitch
+    const yOf = (stitch: number) => (strip?.y ?? 0) + breadth * (0.5 - (stitch + 0.5) / SEW.count)
+    this.stitches.forEach((mesh, index) => {
+      mesh.visible = isThere && stitching > index + 0.75
+      if (strip) mesh.position.set(strip.x + STITCH_X, yOf(index), 2.5)
+    })
+    this.needle.visible = isThere && time < SEW_SECONDS
+    if (!strip || time === null) return
+    const along = Math.max(0, Math.min(SEW.count - 0.001, stitching))
+    const share = along % 1
+    const last = Math.floor(along)
+    // The point goes through the ribbon and comes up again beside the last stitch.
+    const lift = 5 * Math.abs(Math.cos(share * Math.PI)) + 1
+    const come = smooth(0, SEW.join, time)
+    const leave = smooth(SEW_SECONDS - SEW.leave, SEW_SECONDS, time)
+    const z = (BEHIND_Z + (lift - BEHIND_Z) * come) * (1 - leave) + BEHIND_Z * leave
+    this.needle.position.set(strip.x + STITCH_X + NEEDLE * 0.42, yOf(Math.min(SEW.count - 1, last + smooth(0.55, 1, share))) - 1.5, z + 2)
+    this.needle.rotation.set(0, 0.35 - 0.5 * Math.sin(share * Math.PI), Math.PI / 2 - 0.25)
   }
 
   setRolls(rolls: readonly { x: number; y: number; radius: number; color: string }[]) {
@@ -74,6 +194,9 @@ export class CardRibbons {
   }
 
   dispose() {
+    this.motor.stop(this.step)
+    this.needle.geometry.dispose()
+    this.stitches[0]?.geometry.dispose()
     for (const mesh of [this.strips, this.rolls]) {
       mesh.geometry.dispose()
       mesh.dispose()

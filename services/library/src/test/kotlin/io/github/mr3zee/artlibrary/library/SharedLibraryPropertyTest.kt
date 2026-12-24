@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
@@ -104,6 +105,39 @@ class SharedLibraryPropertyTest {
         assertTrue(cratedItems > 50 && reviews > 5, "$cratedItems, $reviews")
     }
 
+    /** The answers for a friend are the same bytes before and after the old shelves and the cut statuses go away for good. */
+    @Test
+    fun answerWithOldShelvesAndCutStatusesEqualsAnswerAfterTheirDelete() = runBlocking {
+        var oldShelves = 0
+        var cutStatuses = 0
+        for (seed in 1..40) with(owner("old", seed)) {
+            repeat(60) { actions.act() }
+            // Two more shelves with books and a status with books, so that each library has something to throw away.
+            for (name in listOf("Old", "Older")) {
+                val shelf = calls.createShelf(name, 1).shelfId
+                val item = calls.addItem(shelf(shelf), 0).itemId
+                val status = calls.createStatus(name, "#aabbcc").statusId
+                calls.setStatus(item, custom(status))
+                if (calls.get().cutStatuses.statuses.size < 20) calls.deleteStatus(status, BuiltInStatus.READ)
+                val library = calls.get()
+                if (library.oldShelves.shelves.size < 10) calls.deleteShelf(shelf, library.shelves.first { it.id != shelf }.id)
+            }
+            val library = calls.get()
+            val before = sharing.answers()
+            val counter = sharing.counter()
+            assertEquals(library.visible("Name", sharing.settings().switches), sharing.visit().library, "seed $seed")
+
+            for (old in library.oldShelves.shelves.shuffled(random)) calls.deleteOldShelf(old.id)
+            for (cut in library.cutStatuses.statuses.shuffled(random)) calls.deleteCutStatus(cut.id)
+            oldShelves += library.oldShelves.shelves.size
+            cutStatuses += library.cutStatuses.statuses.size
+            assertEquals(0, calls.get().let { it.oldShelves.shelves.size + it.cutStatuses.statuses.size })
+            assertEquals(before, sharing.answers(), "seed $seed")
+            assertEquals(counter, sharing.counter(), "seed $seed")
+        }
+        assertTrue(oldShelves > 50 && cutStatuses > 50, "$oldShelves, $cutStatuses")
+    }
+
     /** The answers for a friend are the same bytes with a crossed-out line and after it is rubbed out. Not even the counter tells `federation` about it (P-125). */
     @Test
     fun answerWithCrossedOutLinesEqualsAnswerAfterTheirDelete() = runBlocking {
@@ -132,8 +166,8 @@ class SharedLibraryPropertyTest {
     @Test
     fun answerWithoutDatesDoesNotShowAMissingDate() = runBlocking {
         var changed = 0
-        for (seed in 1..15) with(owner("dates", seed)) {
-            repeat(60) { actions.act() }
+        for (seed in 1..20) with(owner("dates", seed)) {
+            repeat(80) { actions.act() }
             sharing.setSwitches(switches(dates = false))
             val before = sharing.visit()
             for (item in calls.get().itemsInOrder().filter { it.reads.size == 1 }) {
@@ -191,7 +225,7 @@ class SharedLibraryPropertyTest {
 
     @Test
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
-        val onlyForOwner = listOf("private notes", "empty", "rub out", "write notes again")
+        val onlyForOwner = listOf("private notes", "empty", "rub out", "write notes again", "throw away")
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
         for (seed in 1..10) with(owner("version", seed)) {
             val seen = mutableMapOf<ByteString, SharedLibrary>()
@@ -221,10 +255,10 @@ class SharedLibraryPropertyTest {
             assertEquals(seen.size, seen.values.toSet().size)
         }
         println("Changes by the action and by \"the friend sees no difference\": ${counts.toSortedMap(compareBy { "$it" })}")
-        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back", "cross out", "write again")) {
+        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back", "cross out", "write again", "hang up", "sew", "tidy up")) {
             assertTrue(action to false in counts, action)
         }
-        // No friend sees the private notes, a book in the crate, or a crossed-out line, so this change never has another version.
+        // No friend sees the private notes, a book in the crate, a crossed-out line, an old shelf, or a cut status, so this change never has another version.
         for (action in onlyForOwner) assertTrue(action to true in counts && action to false !in counts, action)
         for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
     }
