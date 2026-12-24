@@ -53,6 +53,10 @@ export const tokenSchema = {
   'color.feather.base': color,
   'color.feather.dark': color,
   'color.rubber': color,
+  /** The rubber that takes the ink of a crossed-out line away, with its paper sleeve and its crumbs. */
+  'color.eraser.base': color,
+  'color.eraser.sleeve': color,
+  'color.eraser.crumb': color,
   'color.cord': color,
   'color.paper.card': color,
   'color.paper.slip': color,
@@ -310,6 +314,8 @@ export const tokenSchema = {
   /** A line of the library card gets its space, and a removed line is struck through and goes away. */
   'motion.write': number('ms', 100, 600),
   'motion.strike': number('ms', 200, 1400),
+  /** One stroke of the rubber along a row. */
+  'motion.rub': number('ms', 200, 1200),
   /** A removed book sinks into the crate. */
   'motion.sink': number('ms', 300, 2500),
   /** The way of a new book from the drawer to its place, and the pause between two new books. */

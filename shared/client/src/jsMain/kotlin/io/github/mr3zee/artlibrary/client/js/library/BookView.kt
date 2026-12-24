@@ -3,12 +3,14 @@
 package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
-import io.github.mr3zee.artlibrary.client.library.UNSAVED_READ_ID
+import io.github.mr3zee.artlibrary.client.library.isUnsaved
 import io.github.mr3zee.artlibrary.client.library.rating
 import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.valueOrNull
 
 /**
  * A book. The lengths are in millimeters and the colors are `#rrggbb`.
@@ -24,6 +26,7 @@ import io.github.mr3zee.artlibrary.domain.Rating
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
  * @property reads newest first
  * @property opinion the line "Not finished" of the card, or `null`
+ * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty for the book of a friend.
  * @property isHidden no friend sees the book. Always `false` for the book of a friend.
  * @property shelfRating the rating on the sticker, or `null` for a book without a sticker. Don't take it from [reads].
  */
@@ -54,6 +57,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val format: String? = face.format?.name
     val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()
     val opinion: OpinionView? = face.opinion?.let(::OpinionView)
+    val crossedOut: Array<CrossedOutLineView> = face.crossedOut.map(::CrossedOutLineView).toTypedArray()
     val isHidden: Boolean = face.isHidden
     val shelfRating: RatingView? = face.shelfRating?.let(::RatingView)
 }
@@ -80,7 +84,7 @@ class ReadView internal constructor(read: BookRead) {
     val date: String? = read.date
     val rating: RatingView? = read.rating?.let(::RatingView)
     val review: String? = read.review
-    val isSaving: Boolean = read.id == UNSAVED_READ_ID
+    val isSaving: Boolean = isUnsaved(read.id)
 }
 
 /** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */
@@ -88,6 +92,24 @@ class ReadView internal constructor(read: BookRead) {
 class OpinionView internal constructor(opinion: Opinion) {
     val rating: RatingView? = opinion.rating?.let(::RatingView)
     val review: String? = opinion.review
+}
+
+/**
+ * See `CrossedOutLine` in `shared/api`.
+ *
+ * @property kind `READ`, `OPINION`, or `NOTES`
+ * @property readsAbove the number of [BookView.reads] above this line on the card
+ * @property isSaving the server doesn't have the line yet, so it has no way back for a moment
+ */
+@JsExport
+class CrossedOutLineView internal constructor(line: CrossedOutLine) {
+    val id: String = line.id
+    val kind: String = line.kind.name
+    val date: String? = line.date
+    val rating: RatingView? = line.ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }?.let(::RatingView)
+    val text: String? = line.text
+    val readsAbove: Int = line.readsAbove
+    val isSaving: Boolean = isUnsaved(line.id)
 }
 
 /**

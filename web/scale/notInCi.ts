@@ -32,7 +32,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'It measures the places and the sizes of the letters.',
-    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space'],
+    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space', 'the words below a crossed-out line stay on the card'],
   },
   {
     reason: 'It measures the contrast and the size of the words.',

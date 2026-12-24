@@ -58,6 +58,9 @@ enum class ApiErrorCode {
     /** The crate has the maximum number of items of the server. The room refuses a book much earlier. */
     CRATE_FULL,
 
+    /** The card of the book has the maximum number of crossed-out lines. The call changed nothing. */
+    CROSSED_OUT_LIMIT,
+
     /** The address of a friend isn't valid, or it is the own address. The code never tells if a user exists. */
     INVALID_ADDRESS,
     /** The two users are friends. */

@@ -156,6 +156,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.CUSTOM_STATUS_LIMIT -> "You have the maximum number of your own statuses. Delete one first."
     ApiErrorCode.CRATE_CHANGED -> "The books in the crate changed. Look at them before you try again."
     ApiErrorCode.CRATE_FULL -> "The crate is full. Empty it, or take a book out."
+    ApiErrorCode.CROSSED_OUT_LIMIT -> "The card has too many crossed-out lines. Rub one of them out first."
     ApiErrorCode.INVALID_ADDRESS -> "This isn't a valid address of a friend."
     ApiErrorCode.ALREADY_FRIENDS -> "You are friends already."
     ApiErrorCode.ADDRESS_BLOCKED -> "You block this address. Remove the block first."

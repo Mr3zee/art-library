@@ -207,7 +207,7 @@ class LibraryServiceTest {
         val item = add()
         val readId = addRead(item, "2020")
         conflict { calls.moveItem(item, CART, 0) }
-        calls.deleteRead(readId).applied()
+        calls.crossOutRead(readId).applied()
         move(item, CART, index = 0)
         assertEquals(listOf(item), client.cart)
     }
@@ -221,7 +221,7 @@ class LibraryServiceTest {
         }
         // A read doesn't change the rule.
         val readId = addRead(item, "2020")
-        calls.deleteRead(readId).applied()
+        calls.crossOutRead(readId).applied()
         conflict { calls.moveItem(item, CART, 0) }
         assertEquals(opinion(review = "Slow"), item(item).opinion)
         move(item, onShelf(addShelf()), 0)
@@ -322,7 +322,7 @@ class LibraryServiceTest {
         calls.setOpinion(item, opinion(20)).applied()
         assertEquals(content("2020", 36), item(item).reads.single().content)
         calls.updateRead(readId, content("2021")).applied()
-        calls.deleteRead(readId).applied()
+        calls.crossOutRead(readId).applied()
         assertEquals(opinion(20), item(item).opinion)
         // An item with reads can get an opinion.
         val other = add()
@@ -345,7 +345,7 @@ class LibraryServiceTest {
     // The private notes.
 
     @Test
-    fun setsChangesAndDeletesPrivateNotes() = test {
+    fun setsChangesAndCrossesOutPrivateNotes() = test {
         for (item in listOf(add(), add(CART))) {
             assertFalse(item(item).presence.hasPrivateNotes)
             val before = item(item)
@@ -356,8 +356,9 @@ class LibraryServiceTest {
             for (empty in listOf(null, "", " \n")) {
                 calls.setPrivateNotes(item, "Text").applied()
                 calls.setPrivateNotes(item, empty).applied().assertParts(items = listOf(item))
+                for (line in item(item).crossedOut) calls.rubOutLine(line.id).applied()
                 assertEquals(before, item(item))
-                // The item has no notes to delete.
+                // The item has no notes to cross out.
                 calls.setPrivateNotes(item, empty).applied()
             }
         }
@@ -378,7 +379,7 @@ class LibraryServiceTest {
         calls.setOpinion(item, opinion(8, "Text")).applied()
         val readId = addRead(item, "2020")
         calls.updateRead(readId, content("2021")).applied()
-        calls.deleteRead(readId).applied()
+        calls.crossOutRead(readId).applied()
         calls.deleteStatus(status, BuiltInStatus.READ).applied()
         calls.deleteShelf(second, firstShelf()).applied()
         assertEquals("Mine", item(item).privateNotes)
@@ -469,7 +470,7 @@ class LibraryServiceTest {
     }
 
     @Test
-    fun updateAndDeleteOfReadKeepStatus() = test {
+    fun updateAndCrossOutOfReadKeepStatus() = test {
         val item = add()
         val readId = addRead(item, "2020", ratingQuarters = 32, review = " Good.\nVery. ")
         assertEquals(content("2020", 32, "Good.\nVery."), item(item).reads.single().content)
@@ -480,11 +481,11 @@ class LibraryServiceTest {
         assertEquals(unread, item(item).status)
 
         calls.setStatus(item, read).applied()
-        calls.deleteRead(readId).applied().assertParts(items = listOf(item))
+        calls.crossOutRead(readId).applied().assertParts(items = listOf(item))
         assertEquals(emptyList(), item(item).reads)
         assertEquals(read, item(item).status)
         for (id in listOf(readId, "x")) {
-            notFound { calls.deleteRead(id) }
+            notFound { calls.crossOutRead(id) }
             notFound { calls.updateRead(id, content("2021")) }
         }
     }
@@ -686,7 +687,7 @@ class LibraryServiceTest {
                 { createShelf("S", 0) },
                 { createStatus("A", "#aabbcc") },
                 { emptyCrate(listOf(item)) },
-            ) + entityCalls(item, item, item, item)
+            ) + entityCalls(item, item, item, item, item)
             assertEquals(1, calls.map { notFound(it) }.distinct().size)
             invalid { createShelf("", 0) }
         }
@@ -695,12 +696,14 @@ class LibraryServiceTest {
     @Test
     fun entitiesOfAnotherAccountDoNotExist() = test {
         val item = add()
+        calls.crossOutRead(addRead(item, "2019")).applied()
+        val line = item(item).crossedOut.single().id
         val readId = addRead(item, "2020")
         val status = addStatus()
         val bob = newAccount()
         val before = ClientLibrary(bob.get())
-        val own = bob.entityCalls(item, readId, firstShelf(), status).map { notFound(it) }
-        val none = bob.entityCalls(unknown, unknown, unknown, unknown).map { notFound(it) }
+        val own = bob.entityCalls(item, readId, firstShelf(), status, line).map { notFound(it) }
+        val none = bob.entityCalls(unknown, unknown, unknown, unknown, unknown).map { notFound(it) }
         assertEquals(none, own)
         notFound { bob.addItem(onShelf(), 0) }
         assertEquals(before, ClientLibrary(bob.get()))
@@ -715,18 +718,20 @@ class LibraryServiceTest {
         conflict { bob.reorderShelf(before.shelves.single().id, listOf(item)) }
     }
 
-    private fun AccountCalls.entityCalls(item: String, read: String, shelf: String, status: String) =
+    private fun AccountCalls.entityCalls(item: String, read: String, shelf: String, status: String, line: String) =
         listOf<suspend () -> Unit>(
             { moveItem(item, CART, 0) },
             { removeItem(item) },
             { putInCrate(item, emptyList()) },
             { setStatus(item, unread) },
             { setFormat(item, null) },
-            { setOpinion(item, opinion(8)) },
-            { setPrivateNotes(item, "Text") },
+            { setOpinion(item, opinion(8), null) },
+            { setPrivateNotes(item, "Text", null) },
             { addRead(item, content("2020")) },
-            { updateRead(read, content("2020")) },
-            { deleteRead(read) },
+            { updateRead(read, content("2020"), content("2020")) },
+            { crossOutRead(read) },
+            { restoreLine(line) },
+            { rubOutLine(line) },
             { renameShelf(shelf, "S") },
             { moveShelf(shelf, 0) },
             { reorderShelf(shelf, listOf(item)) },

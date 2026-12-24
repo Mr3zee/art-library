@@ -93,7 +93,7 @@ class BookFlowTest {
         library = library.after(second.change)
         library = library.after(ann.library.moveItem(fox, ItemTarget(ItemPlace.OnShelf(second.shelfId), 0)))
         assertError(409, ApiErrorCode.ITEM_HAS_READS) { ann.library.moveItem(fox, ItemTarget(ItemPlace.Cart, 0)) }
-        library = library.after(ann.library.deleteRead(read.readId))
+        library = library.after(ann.library.crossOutRead(read.readId))
         library = library.after(ann.library.moveItem(fox, ItemTarget(ItemPlace.Cart, 0)))
         assertNull(library.items.single { it.id == fox }.status)
 

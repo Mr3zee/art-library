@@ -39,5 +39,8 @@ class LibraryServerTest {
         assertEquals(64, config("CRATE_MAX_BOOKS" to "").maxCrateItems)
         assertEquals(24, config("CRATE_MAX_BOOKS" to "24").maxCrateItems)
         for (wrong in listOf("23", "1001", "many")) assertFailsWith<StartupException> { config("CRATE_MAX_BOOKS" to wrong) }
+        assertEquals(50, config("CARD_MAX_CROSSED_OUT_LINES" to "").maxCrossedOutLines)
+        assertEquals(1, config("CARD_MAX_CROSSED_OUT_LINES" to "1").maxCrossedOutLines)
+        for (wrong in listOf("0", "1001", "many")) assertFailsWith<StartupException> { config("CARD_MAX_CROSSED_OUT_LINES" to wrong) }
     }
 }

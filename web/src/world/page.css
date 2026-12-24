@@ -3,6 +3,7 @@
   --line: calc(var(--mm) * 9.4);
   /* No word is smaller than this. A window for a phone has a smaller book, and its words get smaller too. */
   --least: min(var(--size-page-least), 1.35vw);
+  --faded-line: 0.7;
   position: absolute;
   color: var(--color-ink-print);
   font-family: var(--font-print);
@@ -206,14 +207,15 @@
 
 .page-card li > * {
   min-height: 0;
-  overflow: hidden;
+  /* Not `hidden`: the browser scrolls such a box to a button that isn't visible yet, and the button then moves under the pointer while the box opens. */
+  overflow: clip;
 }
 
 .page-card li[data-state='new'] {
   animation: line-comes var(--motion-write) ease-out;
 }
 
-.page-card li[data-state='leaving'] {
+.page-card li:not(.crossed)[data-state='leaving'] {
   animation: line-goes var(--motion-strike) ease-in-out forwards;
 }
 
@@ -263,7 +265,7 @@
   white-space: pre-line;
 }
 
-.page-card li[data-state='leaving'] .page-line::after {
+.page-card li:not(.crossed)[data-state='leaving'] .page-line::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -274,6 +276,153 @@
     transparent calc(var(--line) * 0.55) var(--line)
   );
   animation: stroke calc(var(--motion-strike) * 0.45) ease-out both;
+}
+
+/* A line that the user crossed out (P-125): one row, faded, with the stroke of the pen. A press opens its complete text. */
+.crossed {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-strike) ease-in-out;
+}
+
+.crossed > .crossed-place {
+  min-height: 0;
+  overflow: clip;
+}
+
+.crossed[data-state='new'] {
+  animation: line-comes var(--motion-write) ease-out;
+}
+
+.crossed[data-folded='true'] {
+  grid-template-rows: 0fr;
+}
+
+.crossed[data-closing] {
+  animation: line-closes var(--motion-strike) ease-in-out forwards;
+}
+
+@keyframes line-closes {
+  to {
+    grid-template-rows: 0fr;
+  }
+}
+
+/* The contrast of the faded ink is at least 3, by day and by night. */
+.crossed-ink {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  opacity: var(--faded-line);
+  color: var(--color-ink-pen);
+  transition: opacity var(--motion-strike);
+}
+
+.crossed[data-state='crossing'] .crossed-ink {
+  opacity: 1;
+}
+
+/* Only the smear is left, see `SMEAR` in `rubbing.ts`. */
+.crossed[data-closing] .crossed-ink {
+  opacity: 0.1;
+}
+
+.crossed-ink > .page-date {
+  font-size: min(var(--size-page-hand), 7.5cqi);
+}
+
+.crossed-ink p {
+  flex: 0 0 100%;
+  min-width: 0;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-hand);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.crossed-start {
+  flex: 1;
+  width: 0;
+  height: var(--line);
+  overflow: hidden;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: min(var(--size-page-hand), 7.5cqi);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crossed-ink > :not(.crossed-start, p, .crossed-strokes) + .crossed-start {
+  margin-inline-start: calc(var(--mm) * 2.5);
+}
+
+.crossed-ink .page-rating {
+  margin-inline-start: auto;
+}
+
+.crossed-strokes {
+  position: absolute;
+  inset: 0;
+  color: var(--color-ink-pen);
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--line) * 0.52),
+    currentcolor calc(var(--line) * 0.52) calc(var(--line) * 0.57),
+    transparent calc(var(--line) * 0.57) var(--line)
+  );
+  pointer-events: none;
+}
+
+.crossed[data-state='crossing'] .crossed-strokes {
+  animation: stroke calc(var(--motion-strike) * 0.7) ease-out both;
+}
+
+/* The ink that the pen wrote again: the strokes go away. */
+.page-card li[data-state='restoring'] .page-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--line) * 0.52),
+    var(--color-ink-pen) calc(var(--line) * 0.52) calc(var(--line) * 0.57),
+    transparent calc(var(--line) * 0.57) var(--line)
+  );
+  animation: stroke-lifts calc(var(--motion-strike) * 0.7) ease-in both;
+}
+
+@keyframes stroke-lifts {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+.entry-actions.crossed-actions {
+  height: auto;
+  gap: 0 calc(var(--mm) * 2);
+  font-size: max(min(calc(var(--size-page-type) * 0.92), 5.4cqi), var(--least));
+  white-space: nowrap;
+  /* Longer words of another language take a second line. */
+  flex-wrap: wrap;
+  justify-content: space-between;
+  animation: appear var(--motion-write) backwards;
+}
+
+.crossed[data-state='leaving'] .crossed-actions {
+  visibility: hidden;
+}
+
+.crossed-notes {
+  margin: calc(var(--line) * -1) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 @keyframes stroke {
@@ -461,6 +610,11 @@
   padding-bottom: var(--line);
 }
 
+/* The first two crossed-out notes are visible below the place for the pen. */
+.note-rows[data-crossed='true'] .entry-review {
+  min-height: max(calc(100% - var(--line) * 1), calc(var(--line) * 2));
+}
+
 /* It stands on the line of the remark, which is empty then. */
 .note-more {
   animation: appear var(--motion-write) backwards;
@@ -483,7 +637,8 @@
   justify-content: space-between;
 }
 
-.note-actions .paper-word {
+.note-actions .paper-word,
+.crossed-actions .paper-word {
   height: var(--line);
 }
 

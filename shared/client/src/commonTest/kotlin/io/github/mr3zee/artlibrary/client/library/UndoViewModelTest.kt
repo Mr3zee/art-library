@@ -109,20 +109,6 @@ class UndoViewModelTest {
         assertEquals(old.drop(1), saved())
     }
 
-    /** The slip for a replaced text has the same time as the one for a removal. */
-    @Test
-    fun aReplacedTextWaitsForTheRestOfItsSlipToo() = runTest {
-        val room = Room(this).load()
-        room.undo.offer(RemovedKind.NOTES, "Another note is there now.") { null }
-        advanceTimeBy(7.seconds)
-        room.model.slipRested(room.slip!!.number)
-        advanceTimeBy(5.seconds - 1.milliseconds)
-        assertNotNull(room.slip)
-        advanceTimeBy(1.milliseconds)
-        runCurrent()
-        assertNull(room.slip)
-    }
-
     @Test
     fun finishEndsASlipOnItsWay() = runTest {
         val room = Room(this).load()

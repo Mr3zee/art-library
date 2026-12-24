@@ -142,6 +142,18 @@ class TelemetryPrivacyTest {
         for (id in listOf(item, wish)) ann.send("PUT", "/api/v1/library/items/$id/private-notes", """{"text":"$PRIVATE_MARKER"}""")
         ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER ${"a".repeat(10_000)}"}""", expected = 400..400)
         ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER""", expected = 400..400)
+        // Each kind of crossed-out line. One is written again, one is rubbed out, and the others stay.
+        secrets += "crossed-out line" to LINE_MARKER
+        val read = ann.send("POST", "/api/v1/library/items/$item/reads", """{"review":"$LINE_MARKER read"}""").also(::mark).text("readId")
+        ann.send("PUT", "/api/v1/library/reads/$read", """{"content":{"review":"$LINE_MARKER 2"},"shown":{"review":"$LINE_MARKER"}}""").also(::mark)
+        ann.send("POST", "/api/v1/library/reads/$read/cross-out")
+        ann.send("PUT", "/api/v1/library/items/$item/opinion", """{"review":"$LINE_MARKER opinion","shown":{"review":"$LINE_MARKER"}}""")
+        val crossed = ann.send("PUT", "/api/v1/library/items/$item/opinion", "{}").also(::mark)
+        val lines = List(3) { crossed.text("items", "0", "crossedOut", "$it", "id") }
+        ann.send("POST", "/api/v1/library/crossed-out/${lines[0]}/restore").also(::mark)
+        ann.send("DELETE", "/api/v1/library/crossed-out/${lines[1]}").also(::mark)
+        ann.send("DELETE", "/api/v1/library/crossed-out/${lines[1]}", expected = 404..404)
+        for (text in listOf("null", "\"$PRIVATE_MARKER\"")) ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":$text}""")
         ann.send("GET", "/api/v1/library").also(::mark)
 
         // Both books go into the crate. One returns, and the other one falls.
@@ -235,6 +247,9 @@ class TelemetryPrivacyTest {
         stack.changeLibrary("ALTER TABLE private_notes ADD CONSTRAINT no_canary CHECK (text NOT LIKE '%failed%')")
         val path = requests.first { (method, path) -> method == "DELETE" && "/library/items/" in path }.second
         ann.send("PUT", "$path/private-notes", """{"text":"$PRIVATE_MARKER failed"}""", expected = 500..500)
+
+        stack.changeLibrary("ALTER TABLE crossed_out_line ADD CONSTRAINT no_canary CHECK (id IS NULL) NOT VALID")
+        ann.send("PUT", "$path/private-notes", """{"text":null}""", expected = 500..500)
 
         stack.web.down("https://openlibrary.org/*")
         stack.web.down("https://www.googleapis.com/*")

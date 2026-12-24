@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
@@ -488,6 +489,36 @@ abstract class VisitApiSuite : FriendsSuite() {
         }
     }
 
+    /** A friend gets the same answer with a crossed-out line and after it is rubbed out (P-125). Before both, crossing out looks like a delete. */
+    @Test
+    fun aCrossedOutLineLeavesNoTrace() = test {
+        val book = add("A", review = "Good")
+        val before = visit()
+        val settings = person("ann") { sharing.getSharing() }
+        person("ann") {
+            val status = checkNotNull(library.getLibrary().items.single { it.id == book }.status)
+            library.setOpinion(book, OpinionRequest(8, "Canaryline"))
+            library.addRead(book, ReadRequest("2024", 8, "Canaryline"))
+            library.setPrivateNotes(book, PrivateNotesRequest("Canaryline"))
+            library.setStatus(book, status)
+        }
+        assertNotEquals(before.version, visit().version)
+        val lines = person("ann") {
+            library.setOpinion(book, OpinionRequest())
+            library.crossOutRead(library.getLibrary().items.single { it.id == book }.reads.single { it.review == "Canaryline" }.id)
+            library.setPrivateNotes(book, PrivateNotesRequest(text = null))
+            library.getLibrary().items.single { it.id == book }.crossedOut
+        }
+        assertEquals(3, lines.size)
+        assertEquals(before, visit())
+        assertEquals(settings, person("ann") { sharing.getSharing() })
+        for (line in lines) {
+            person("ann") { library.rubOutLine(line.id) }
+            assertEquals(before, visit())
+            assertEquals(VisitResponse(before.version), visit(before.version))
+        }
+    }
+
     @Test
     fun countsTheReviewOfAnOpinion() = test {
         val book = add("A", review = "Good")
@@ -501,7 +532,10 @@ abstract class VisitApiSuite : FriendsSuite() {
     fun aMissingDateLooksLikeAHiddenDate() = test {
         val book = add("A", review = "Good")
         val read = person("ann") { library.getLibrary() }.items.first { it.id == book }.reads.single().id
-        suspend fun setDate(date: String?) = person("ann") { library.updateRead(read, ReadRequest(date, 29, "Good")) }
+        suspend fun setDate(date: String?) = person("ann") {
+            val old = library.getLibrary().items.first { it.id == book }.reads.single()
+            library.updateRead(read, UpdateReadRequest(ReadRequest(date, 29, "Good"), ReadRequest(old.date, old.ratingQuarters, old.review)))
+        }
 
         val dated = visit()
         setDate(null)
