@@ -173,16 +173,20 @@ test('the shutter waits for the pictures of the books in view', async ({ page })
   expect(missing).toEqual([])
 })
 
-test('the shutter waits at most 2 seconds for pictures that don’t come', async ({ page }) => {
-  await coversOf(page)
-  await page.goto('/')
-  await rest(page)
-  const waited = await page.evaluate(() => {
-    const at = (name: string) => performance.getEntriesByName(name)[0]?.startTime ?? 0
-    return at('room still') - at('room without covers')
+test.describe('with the real time', () => {
+  test.use({ clock: 'real' })
+
+  test('the shutter waits at most 2 seconds for pictures that don’t come', async ({ page }) => {
+    await coversOf(page)
+    await page.goto('/')
+    await rest(page)
+    const waited = await page.evaluate(() => {
+      const at = (name: string) => performance.getEntriesByName(name)[0]?.startTime ?? 0
+      return at('room still') - at('room without covers')
+    })
+    expect(waited).toBeGreaterThan(1900)
+    expect(await page.evaluate(() => window.room.engine.field.isWaitingForCovers)).toBe(true)
   })
-  expect(waited).toBeGreaterThan(1900)
-  expect(await page.evaluate(() => window.room.engine.field.isWaitingForCovers)).toBe(true)
 })
 
 /** The books that have their picture in the texture and don't show it. */
