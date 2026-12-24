@@ -60,7 +60,8 @@ test('a form on another site can\'t sign the reader out', { tag: ENGINE }, async
   // The browser shows the answer of the API as a page. The policy of the API lets it load nothing, also no icon and no style of the browser.
   troubles.allowed = ['403', 'favicon.ico', 'Refused to apply a stylesheet', '127.0.0.1']
   await api.library()
-  const { origin, port } = new URL((await page.goto('/'))?.url() ?? '')
+  await enter(page)
+  const { origin, port } = new URL(page.url())
   // For the browser, this address is another site.
   const other = `http://127.0.0.1:${port}/other`
   await page.route(other, (route) => route.fulfill({ contentType: 'text/html', body: `<form method="post" action="${origin}/api/v1/auth/logout"><button>Win a book</button></form>` }))
