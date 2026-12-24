@@ -166,6 +166,32 @@ test('the hand puts a book into the crate, takes it out, and lets it go beside t
   await expect(page.locator(`.mirror [data-item="${old.itemId}"]`)).toHaveCount(1)
 })
 
+test('the widest and the highest book in the view go into the crate and fall through its floor', async ({ page }) => {
+  await openCrate(page, 1)
+  for (const size of ['widthMm', 'heightMm'] as const) {
+    const book = await page.evaluate((size) => {
+      const { books, engine, openings } = window.room
+      const sizeOf = (itemId: string) => engine.field.bookOf(itemId)?.[size] ?? 0
+      const [largest] = books.filter(({ area, mode, top, bottom, thickness }) => area === 'bookcase' && mode === 'shelf' && thickness > 12 && top > openings.bookcase.top - 4 && bottom < openings.bookcase.bottom + 4).sort((a, b) => sizeOf(b.itemId) - sizeOf(a.itemId))
+      return largest && { itemId: largest.itemId, size: sizeOf(largest.itemId), x: (largest.left + largest.right) / 2, y: (largest.top + largest.bottom) / 2 }
+    }, size)
+    if (!book) throw new Error('There is no book.')
+    expect(book.size, size).toBeGreaterThan(size === 'widthMm' ? 168 : 240)
+    const { x, y } = await overCrate(page)
+    await expectSolid(page, `into the crate: ${size}`, async () => {
+      await lift(page, book)
+      await page.mouse.move(x, y, { steps: 10 })
+      await rest(page)
+      await page.mouse.up()
+    })
+    expect(await idsOf(page)).toContain(book.itemId)
+    await press(page, 'crate-ring')
+    await rest(page)
+    await expectSolid(page, `the fall: ${size}`, () => press(page, 'crate-ring'))
+    expect(await crated(page)).toEqual([])
+  }
+})
+
 test('a full crate refuses a book, and the book goes back to its shelf', async ({ page }) => {
   await openCrate(page, 'full')
   const before = await crated(page)
@@ -244,6 +270,14 @@ for (const [width, height] of [[1150, 650], [820, 600], [1440, 900]] as const) {
     await openCrate(page, 'full')
     expect(await page.evaluate(() => window.room.coversOf('spareLabel'))).toEqual([])
     expect(await page.evaluate(() => window.room.coversOf('crate'))).toEqual([])
+    // `coversOf` doesn't see the books. A raised book goes 60 mm higher.
+    const books = await page.evaluate(() => {
+      const spare = window.room.object('spare')
+      if (!spare) throw new Error('There is no spare label.')
+      const raised = 60 * window.room.engine.project(0, 0, 0).scale
+      return window.room.books.filter((book) => book.mode === 'crate' && book.top - raised < spare.bottom && book.left < spare.right && book.right > spare.left).map(({ title }) => title)
+    })
+    expect(books, 'The books cover the spare label.').toEqual([])
     await expectStill(page)
   })
 }

@@ -254,9 +254,10 @@ export function buildRoom(room: Room) {
 
 /** The dark shaft under the trapdoor of the crate. Its left side has space for books that lean while they fall. */
 function addShaft(floor: SolidBuilder, room: Room) {
-  const [middle] = trapHoles(room)
-  if (!middle) return
-  const { left, right, back, front } = middle
+  const [wide, deep] = trapHoles(room)
+  if (!wide || !deep) return
+  const { left, right } = wide
+  const { back, front } = deep
   const side = (x: number, z: number, width: number, depth: number) => {
     floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM, depth, bevel: 0.2, grain: 'y', seed: 90, tint: 0.07 })
   }
