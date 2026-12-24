@@ -951,6 +951,8 @@ export class BookField {
   /** Fills the instances again with the books near the view. */
   private mount() {
     this.covers.nextSet()
+    // The shutter waits for the pictures of the visible boards, so they load before the others.
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place)) this.covers.request(place.book)
     for (const actor of this.actors.values()) {
       const { book } = actor.place
       this.covers.request(book)
@@ -1001,6 +1003,12 @@ export class BookField {
   /** The first texts aren't complete. */
   get isWithoutTexts(): boolean {
     return this.isInParts
+  }
+
+  /** A book on a visible board still waits for its picture from the network. */
+  get isWaitingForCovers(): boolean {
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place) && this.covers.isLoading(place.book)) return true
+    return false
   }
 
   /** The books that a travel of the shelves brings next. */

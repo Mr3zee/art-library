@@ -22,6 +22,12 @@ const hasMotion = () => document.getAnimations().some(({ effect }) => effect ins
 /** The room is still for this number of frames before the shutter opens. */
 const STILL_FRAMES = 3
 
+/**
+ * The shutter waits for the pictures of the books in view, but not longer than this. A picture that comes later stays off its book until the reader
+ * takes the book.
+ */
+const COVERS_MS = 2000
+
 /** The part of the stage `room` until all shaders are ready. The first frames follow. */
 const SHADERS_SHARE = 0.8
 
@@ -74,11 +80,14 @@ export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown
     let request = 0
     let frames = -1
     let still = 0
+    let stillAt: number | null = null
     const look = () => {
       const isStill = !hasScene || (engine !== null && engine.isSettled && engine.frames === frames && !hasMotion())
       still = isStill ? still + 1 : 0
       frames = engine?.frames ?? -1
-      if (still < STILL_FRAMES) request = requestAnimationFrame(look)
+      if (still >= STILL_FRAMES) stillAt ??= performance.now()
+      const isWaiting = stillAt !== null && performance.now() - stillAt < COVERS_MS && (engine?.field.isWaitingForCovers ?? false)
+      if (still < STILL_FRAMES || isWaiting) request = requestAnimationFrame(look)
       else {
         performance.mark('room still')
         setIsOpen(true)
