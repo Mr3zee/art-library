@@ -71,7 +71,8 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   An action of the test, for example a click, comes at a later time of the page than with the real clock. So a second action during a motion
   can meet another moment of it.
   `SCALE_SPEED=1` gives the real clock. The CI and `tools/ci-like.sh` always have the real clock. A test with `slowFrames` needs it too:
-  `test.use({ clock: 'real' })`.
+  `test.use({ clock: 'real' })`. A test that compares times or steps of a motion has `test.use({ clock: 'counted' })`: each frame then has the same
+  time for the page in the CI too.
 - A test that measures a time says "not measured" when it misses its limit on a busy machine, see `scale/measure.ts`.
 - Each run serves the app on its own free port for both parts. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that runs already.
 - `scripts/builtApp.ts` keeps the built apps in the temporary directory of the machine. A run builds the app only when no worktree built the
