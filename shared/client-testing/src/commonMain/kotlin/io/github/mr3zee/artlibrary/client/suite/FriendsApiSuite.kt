@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.Validation
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -37,7 +38,10 @@ abstract class FriendsSuite : GatewaySuite() {
     private var current: String? = null
 
     protected suspend fun register(vararg userNames: String) {
-        for (name in userNames) gateway.auth.register(RegisterRequest(name, PASSWORD, name.uppercase()))
+        for (name in userNames) {
+            gateway.auth.register(RegisterRequest(name, PASSWORD, name.uppercase()))
+            gateway.wings.openWing(Wing.BOOKS)
+        }
         current = userNames.last()
     }
 

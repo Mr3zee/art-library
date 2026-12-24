@@ -102,7 +102,7 @@ class CompressionTest {
     }
 
     private suspend fun HttpClient.library(accept: String? = "gzip, deflate, br, zstd", vararg headers: Pair<String, String>) =
-        get("/api/v1/library") {
+        get("/api/v1/library?wing=BOOKS") {
             signedIn()
             accept?.let { header(HttpHeaders.AcceptEncoding, it) }
             for ((name, value) in headers) header(name, value)
@@ -186,7 +186,7 @@ class CompressionTest {
 
     @Test
     fun givesNoTagWithoutASession() = testGateway(catalog, library) {
-        val response = client.get("/api/v1/library") { header(HttpHeaders.IfNoneMatch, "*") }
+        val response = client.get("/api/v1/library?wing=BOOKS") { header(HttpHeaders.IfNoneMatch, "*") }
         response.assertError(HttpStatusCode.Unauthorized, ApiErrorCode.UNAUTHENTICATED)
         assertNull(response.headers[HttpHeaders.ETag])
     }

@@ -6,14 +6,47 @@ import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.LibraryApiSuite
+import io.github.mr3zee.artlibrary.client.suite.WingsApiSuite
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+
+class MemoryWingsApiTest : WingsApiSuite() {
+    override fun newGateway(mode: RegistrationMode) = newGateway(Wing.entries.toSet())
+    override fun newGateway(wings: Set<Wing>) = InMemoryGateway(MemorySeed.EMPTY, clock = clock, openWings = wings)
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+
+    /** The account opened each wing of the instance. The items are only for the development and the tests of a room. */
+    @Test
+    fun demoHasFilmsAndGames() = runTest {
+        val demo = InMemoryGateway(openWings = Wing.entries.toSet())
+        assertEquals(Wings(Wing.entries, emptyList()), demo.wings.getWings())
+        assertEquals(InMemoryGateway().library.getLibrary(), demo.library.getLibrary())
+        for ((wing, kinds) in mapOf(Wing.VIDEO to setOf(ItemKind.FILM, ItemKind.SERIES), Wing.GAMES to setOf(ItemKind.GAME))) {
+            val library = demo.library(wing).getLibrary()
+            assertEquals(kinds, library.items.map { it.kind }.toSet())
+            assertEquals(library.items.map { it.id }.toSet(), (library.shelves.flatMap { it.itemIds } + library.cart).toSet())
+            assertEquals(library.items.map { it.recordId }.toSet(), library.records.map { it.id }.toSet())
+        }
+    }
+}
+
+/** The second wing. */
+class MemoryFilmsApiTest : LibraryApiSuite(Wing.VIDEO) {
+    override fun newGateway(mode: RegistrationMode) =
+        InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock, openWings = Wing.entries.toSet())
+
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+}
 
 class MemoryLibraryApiTest : LibraryApiSuite() {
     override fun newGateway(mode: RegistrationMode) =

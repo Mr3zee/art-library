@@ -1,0 +1,181 @@
+package io.github.mr3zee.artlibrary.client.library
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.library.Wings
+import io.github.mr3zee.artlibrary.client.FaultyGateway
+import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.client.memory.MemorySeed
+import io.github.mr3zee.artlibrary.client.noConnection
+import io.github.mr3zee.artlibrary.client.session.SessionStore
+import io.github.mr3zee.artlibrary.domain.Wing
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+/** The rooms of the reader: `WingsStore`, `WingsViewModel`, and what `SessionStore` does with them. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class WingsStoreTest {
+    private val all = Wing.entries.toSet()
+
+    /** An instance with one new account. */
+    private suspend fun newAccount(openWings: Set<Wing> = all) = InMemoryGateway(MemorySeed.EMPTY, openWings = openWings).also {
+        it.auth.register(RegisterRequest("ann", "long password", "Ann"))
+    }
+
+    private fun TestScope.dispatcher() = UnconfinedTestDispatcher(testScheduler)
+
+    // The session.
+
+    /** The first view needs only the wings, and it doesn't wait for a library. */
+    @Test
+    fun theWingsAreOneSmallCallBeforeTheFirstLibrary() = runTest {
+        val api = FaultyGateway(InMemoryGateway(openWings = all))
+        val session = SessionStore(api, dispatcher())
+        val load = api.stop("getLibrary")
+        session.check()
+        assertEquals(listOf("me", "getWings", "getLibrary"), api.calls - "instance")
+        assertEquals(Wing.entries, session.wings.state.value.wings?.opened)
+        assertNull(session.library.state.value.library)
+        load.complete(Unit)
+        assertNotNull(session.library.state.value.library)
+
+        // Later loads, also of other wings, don't ask for the wings again.
+        session.wings.load()
+        session.library.refresh()
+        session.library(Wing.VIDEO).load()
+        assertEquals(1, api.count("getWings"))
+        assertEquals(0, api.count("openWing"))
+    }
+
+    /** `FIRST_WING_UNTIL_THE_READER_CHOOSES`: the app has no choice of the first room yet. */
+    @Test
+    fun aNewAccountGetsTheBooks() = runTest {
+        val api = FaultyGateway(newAccount())
+        val session = SessionStore(api, dispatcher())
+        session.check()
+        assertEquals(listOf("me", "getWings", "openWing", "getLibrary"), api.calls - "instance")
+        assertEquals(Wings(listOf(Wing.BOOKS), listOf(Wing.VIDEO, Wing.GAMES)), session.wings.state.value.wings)
+        assertEquals(1, session.library.state.value.library?.shelves?.size)
+    }
+
+    /** The app never opens a second wing on its own. */
+    @Test
+    fun anAccountWithAnotherWingKeepsItsChoice() = runTest {
+        val server = newAccount()
+        server.wings.openWing(Wing.GAMES)
+        val session = SessionStore(FaultyGateway(server), dispatcher())
+        session.check()
+        assertEquals(listOf(Wing.GAMES), server.wings.getWings().opened)
+        assertIs<Loading.Failed>(session.library.state.value.loading)
+    }
+
+    @Test
+    fun aFailedCallForTheWingsIsAFailedLoad() = runTest {
+        val api = FaultyGateway(newAccount())
+        api.reject("openWing", noConnection)
+        val session = SessionStore(api, dispatcher())
+        session.check()
+        assertIs<Loading.Failed>(session.library.state.value.loading)
+        assertEquals(0, api.count("getLibrary"))
+        session.library.load()
+        assertNotNull(session.library.state.value.library)
+    }
+
+    @Test
+    fun theNextAccountDoesNotSeeTheWings() = runTest {
+        val api = FaultyGateway(InMemoryGateway(openWings = all))
+        val session = SessionStore(api, dispatcher())
+        session.check()
+        session.library(Wing.VIDEO).load()
+        assertNotNull(session.library(Wing.VIDEO).state.value.library)
+        val answer = api.stop("getWings")
+        val refresh = launch(dispatcher()) { session.wings.refresh() }
+        session.signOut()
+        answer.complete(Unit)
+        refresh.join()
+        assertEquals(StoredWings(), session.wings.state.value)
+        assertNull(session.library(Wing.VIDEO).state.value.library)
+    }
+
+    @Test
+    fun eachWingHasItsOwnLibrary() = runTest {
+        val session = SessionStore(InMemoryGateway(openWings = all), dispatcher())
+        session.check()
+        for (wing in Wing.entries) session.library(wing).load()
+        val before = Wing.entries.associateWith { session.library(it).state.value.library }
+        assertEquals(Wing.entries, before.values.map { it?.wing })
+        val films = session.library(Wing.VIDEO)
+        val shelves = ShelvesViewModel(films, session.drafts, dispatcher()).apply { subscribe {} }
+        shelves.addShelf()
+        shelves.typeLabel("Late")
+        shelves.commitLabel()
+        assertEquals(before[Wing.VIDEO]!!.shelves.size + 1, films.state.value.library?.shelves?.size)
+        for (wing in listOf(Wing.BOOKS, Wing.GAMES)) assertEquals(before[wing], session.library(wing).state.value.library)
+    }
+
+    // The store.
+
+    @Test
+    fun aFailedLoadCanRunAgain() = runTest {
+        val api = FaultyGateway(newAccount())
+        val store = WingsStore(api.wings)
+        api.reject("getWings", noConnection)
+        store.load()
+        assertIs<Loading.Failed>(store.state.value.loading)
+        store.load()
+        assertEquals(StoredWings(Wings(emptyList(), Wing.entries), Loading.Done), store.state.value)
+    }
+
+    @Test
+    fun anUnknownResultLoadsTheWingsAgain() = runTest {
+        val api = FaultyGateway(newAccount())
+        val store = WingsStore(api.wings)
+        api.lose("openWing")
+        assertEquals(noConnection, store.open(Wing.VIDEO))
+        assertEquals(listOf(Wing.VIDEO), store.state.value.wings?.opened)
+    }
+
+    // The view model.
+
+    @Test
+    fun opensAndReordersTheRooms() = runTest {
+        val server = newAccount()
+        val api = FaultyGateway(server)
+        val model = WingsViewModel(WingsStore(api.wings), dispatcher()).apply { subscribe {} }
+        val state = { model.state.value }
+        assertEquals(emptyList<Wing>() to Wing.entries.toList(), state().opened to state().openable)
+
+        val gate = api.stop("openWing")
+        model.open(Wing.VIDEO)
+        assertEquals(true, state().isBusy)
+        // One change at a time.
+        model.open(Wing.GAMES)
+        gate.complete(Unit)
+        assertEquals(false to listOf(Wing.VIDEO), state().isBusy to state().opened)
+        model.open(Wing.BOOKS)
+        model.reorder(listOf(Wing.BOOKS, Wing.VIDEO))
+        assertEquals(listOf(Wing.BOOKS, Wing.VIDEO), state().opened)
+
+        // Another device opened a wing.
+        server.wings.openWing(Wing.GAMES)
+        model.reorder(listOf(Wing.VIDEO, Wing.BOOKS))
+        assertNotNull(state().problem)
+        assertEquals(listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES), state().opened)
+        model.reorder(listOf(Wing.GAMES, Wing.VIDEO, Wing.BOOKS))
+        assertNull(state().problem)
+
+        api.reject("openWing", apiError(404, ApiErrorCode.NOT_FOUND))
+        model.open(Wing.VIDEO)
+        assertNotNull(state().problem)
+        assertEquals(listOf(Wing.GAMES, Wing.VIDEO, Wing.BOOKS), state().opened)
+    }
+}

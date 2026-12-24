@@ -143,7 +143,7 @@ class StalledRequestTest {
             assertContains(answer, """{"code":"BAD_REQUEST","message":"The request took too long."}""")
         }
 
-        val json = post("library/shelves", "application/json")
+        val json = post("library/shelves?wing=BOOKS", "application/json")
         val cover = post("covers", "image/png")
         together(
             { assertTimeout(json, trickle = false) },
@@ -152,7 +152,7 @@ class StalledRequestTest {
             { assertTimeout(cover, trickle = true) },
             {
                 // The gateway answers before it reads the body.
-                val answer = answer(post("library/shelves", "application/json", cookie = false), trickle = true)
+                val answer = answer(post("library/shelves?wing=BOOKS", "application/json", cookie = false), trickle = true)
                 assertContains(answer, "HTTP/1.1 401 ")
             },
         )

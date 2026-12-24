@@ -113,7 +113,7 @@ class WingsTest {
         val messages = listOf<suspend () -> Unit>(
             { films.get() }, { films.addItem(CART, 0) }, { films.createShelf("S", 0) }, { films.createStatus("Lent", "#aabbcc") },
         ).map { assertStatus(GrpcStatusCode.NOT_FOUND, it) }
-        assertEquals(setOf<String?>("You don't have this room."), messages.toSet())
+        assertEquals(setOf<String?>("This doesn't exist."), messages.toSet())
         val unknown = AccountCalls(server.library, Uuid.random().toString(), Wing.VIDEO)
         for (call in listOf<suspend () -> Unit>({ unknown.get() }, { unknown.wings() }, { unknown.openWing() })) {
             assertStatus(GrpcStatusCode.NOT_FOUND, call)
@@ -136,7 +136,7 @@ class WingsTest {
         TestServer().use { small ->
             val id = small.register("ann").account.id
             val calls = AccountCalls(small.library, id, Wing.VIDEO)
-            assertEquals("You don't have this room.", assertStatus(GrpcStatusCode.NOT_FOUND) { calls.openWing() })
+            assertEquals("This doesn't exist.", assertStatus(GrpcStatusCode.NOT_FOUND) { calls.openWing() })
             assertEquals(emptyList(), calls.openableWings())
             // The administrator closed a wing: it keeps its data, and nobody gets it.
             small.execute("INSERT INTO wing_state (account_id, wing, position, is_shared) VALUES ('$id', 'VIDEO', 1, true)")

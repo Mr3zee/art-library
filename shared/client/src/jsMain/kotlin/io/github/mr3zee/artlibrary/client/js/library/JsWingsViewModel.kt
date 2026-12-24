@@ -38,14 +38,15 @@ class JsWingsViewModel internal constructor(private val model: WingsViewModel) :
 /**
  * @property opened in the order of the rooms. `null` until the server answers.
  * @property openable the wings that the reader can open. `null` until the server answers.
- * @property loadFailure why the last load failed, or `null`
+ * @property failure why the last load failed, or `null`
  * @property isBusy a change runs, so another one does nothing
  */
 @JsExport
 class WingsView internal constructor(state: WingsState) {
     val opened: Array<String>? = state.opened?.map { it.name }?.toTypedArray()
     val openable: Array<String>? = state.openable?.map { it.name }?.toTypedArray()
-    val loadFailure: String? = (state.loading as? Loading.Failed)?.message
+    val isLoading: Boolean = state.loading == Loading.Running
+    val failure: String? = (state.loading as? Loading.Failed)?.message
     val isBusy: Boolean = state.isBusy
     val problem: ProblemView? = state.problem?.let(::ProblemView)
 }

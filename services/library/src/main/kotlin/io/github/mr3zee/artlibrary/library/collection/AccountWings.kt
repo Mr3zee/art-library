@@ -105,5 +105,5 @@ internal class AccountWings(private val accountId: Uuid, private val ofInstance:
         .map { WingState(it[WingStateTable.wing], it[WingStateTable.revision], it[WingStateTable.sharingCounter], it[WingStateTable.isShared]) }
 }
 
-/** One answer for a wing that the account didn't open and for one that the instance doesn't have. */
-internal fun wingNotOpen(): Nothing = notFound("You don't have this room.")
+/** One answer for a wing that the account didn't open and for one that the instance doesn't have. The gateway has the same text for an unknown wing. */
+internal fun wingNotOpen(): Nothing = notFound("This doesn't exist.")

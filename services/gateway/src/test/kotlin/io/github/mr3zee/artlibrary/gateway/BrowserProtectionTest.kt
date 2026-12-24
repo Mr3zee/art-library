@@ -76,7 +76,7 @@ class BrowserProtectionTest {
 
     @Test
     fun setsSecurityHeaders() = testGateway {
-        val paths = listOf("/api/v1/health", "/api/v1/nothing", "/api/v1/library") +
+        val paths = listOf("/api/v1/health", "/api/v1/nothing", "/api/v1/library?wing=BOOKS") +
             // The routing decodes the path and ignores empty segments.
             listOf("/%61pi/v1/auth/me", "//api/v1/auth/me", "/%61pi/v1/nothing", "/api/v1/%zz")
         for (path in paths) {

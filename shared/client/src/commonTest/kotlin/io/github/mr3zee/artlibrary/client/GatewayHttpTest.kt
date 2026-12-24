@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.friends.HttpFriendsApi
 import io.github.mr3zee.artlibrary.client.friends.HttpVisitApi
 import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -65,8 +66,8 @@ class GatewayHttpTest {
 
     @Test
     fun readsLibraryOfOlderAndNewerGateway() = runTest {
-        val library = Library(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), revision = 3)
-        val fields = """"shelves":[],"cart":[],"items":[],"customStatuses":[],"editions":[],"revision":3"""
+        val library = Library(Wing.BOOKS, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), revision = 3)
+        val fields = """"wing":"BOOKS","shelves":[],"cart":[],"items":[],"customStatuses":[],"editions":[],"revision":3"""
         val answers = mapOf(
             "{$fields}" to library,
             """{$fields,"accountId":"a"}""" to library.copy(accountId = "a"),

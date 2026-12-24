@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.catalog.FOX_ISBN
 import io.github.mr3zee.artlibrary.catalog.GOOGLE_BOOKS
 import io.github.mr3zee.artlibrary.catalog.OPEN_LIBRARY
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.common.RestartablePostgres
 import kotlin.test.Test
 import kotlin.test.assertEquals

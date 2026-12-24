@@ -18,10 +18,13 @@ import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.validateIndex
 import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
@@ -29,14 +32,17 @@ import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CutStatuses
+import io.github.mr3zee.artlibrary.library.v1.ItemKind as ProtoItemKind
 import io.github.mr3zee.artlibrary.library.v1.OldShelves
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.Read
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
@@ -48,7 +54,39 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChang
 import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
 import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
 
+internal fun Wing.toProto(): ProtoWing = when (this) {
+    Wing.BOOKS -> ProtoWing.BOOKS
+    Wing.VIDEO -> ProtoWing.VIDEO
+    Wing.GAMES -> ProtoWing.GAMES
+}
+
+internal fun ProtoWing.toApi(): Wing = when (this) {
+    ProtoWing.BOOKS -> Wing.BOOKS
+    ProtoWing.VIDEO -> Wing.VIDEO
+    ProtoWing.GAMES -> Wing.GAMES
+    ProtoWing.UNSPECIFIED, is ProtoWing.UNRECOGNIZED -> error("The library returned the wing $this.")
+}
+
+internal fun wings(opened: List<OpenedWing>, openable: List<ProtoWing>) = Wings(opened.map { it.wing.toApi() }, openable.map { it.toApi() })
+
+/** The catalog has another type for the kinds of its records. */
+internal fun ItemKind.toLibraryProto(): ProtoItemKind = when (this) {
+    ItemKind.BOOK -> ProtoItemKind.BOOK
+    ItemKind.FILM -> ProtoItemKind.FILM
+    ItemKind.SERIES -> ProtoItemKind.SERIES
+    ItemKind.GAME -> ProtoItemKind.GAME
+}
+
+private fun ProtoItemKind.toApi(): ItemKind = when (this) {
+    ProtoItemKind.BOOK -> ItemKind.BOOK
+    ProtoItemKind.FILM -> ItemKind.FILM
+    ProtoItemKind.SERIES -> ItemKind.SERIES
+    ProtoItemKind.GAME -> ItemKind.GAME
+    ProtoItemKind.UNSPECIFIED, is ProtoItemKind.UNRECOGNIZED -> error("The library returned an item of the kind $this.")
+}
+
 internal fun ProtoLibraryChange.toApi() = LibraryChange(
+    wing = wing.toApi(),
     revision = revision,
     items = items.map { it.toApi() },
     removedItemIds = removedItemIds,
@@ -78,6 +116,7 @@ internal fun ProtoCustomStatus.toApi() = CustomStatus(id, name, color)
 
 internal fun Item.toApi() = LibraryItem(
     id = id,
+    kind = kind.toApi(),
     recordId = recordId,
     place = place.toApi(),
     status = if (presence.hasStatus) status.toApi() else null,

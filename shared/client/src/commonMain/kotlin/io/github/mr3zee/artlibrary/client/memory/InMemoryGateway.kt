@@ -59,7 +59,7 @@ class InMemoryGateway(
     generatedBooks: Int = 0,
     demoFriends: DemoFriends = DemoFriends.NONE,
     friendCount: Int = 0,
-    openWings: Set<Wing> = setOf(Wing.BOOKS),
+    val openWings: Set<Wing> = setOf(Wing.BOOKS),
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
     internal val memoryFriends = MemoryFriends(state, domain)

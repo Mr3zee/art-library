@@ -115,15 +115,15 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val record = state.records[recordId]
         if (wing == Wing.BOOKS) {
             if (edition == null) fail(404, ApiErrorCode.EDITION_NOT_FOUND, "This edition doesn't exist.")
-        } else if (record == null || wingOf(record.kind) != wing) notFound("This record doesn't exist.")
+        } else if (record == null || wingOf(record.kind) != wing) notFound("This doesn't exist.")
         val session = account.wing(wing)
         val library = session.library
         library.checkPlace(target.place)
         if (library.items.any { it.recordId == recordId }) {
-            conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this already.")
+            conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already.")
         }
         if (library.crate.any { it.item.recordId == recordId }) {
-            conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this already. It is in the crate.")
+            conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already. It is in the crate.")
         }
 
         val item = LibraryItem(
@@ -212,6 +212,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val session = wingOfItem(itemId)
         val item = session.library.item(itemId)
         item.checkNotInCrate()
+        if (item.kind != ItemKind.BOOK) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "Only a book has a format.")
         session.apply(MemoryChange(items = listOf(item.copy(format = format))))
     }
 
