@@ -338,7 +338,18 @@ test('a friend’s room has no crate and no trapdoor, and at home the books are 
   expect(before).toHaveLength(3)
   await press(page, 'crate-ring')
   await rest(page)
+  // The own books leave with the own room. None of them falls through the floor on the way.
+  await page.evaluate((ids) => {
+    const moved = new Set<string>()
+    Object.assign(window, { moved })
+    const look = () => {
+      for (const { itemId, mode } of window.room.books) if (mode === 'flight' && ids.includes(itemId)) moved.add(itemId)
+      requestAnimationFrame(look)
+    }
+    look()
+  }, before.map(({ itemId }) => itemId))
   await visit(page, 'mila', 'Mila Stern, mila@a.example')
+  expect(await page.evaluate(() => [...(Reflect.get(window, 'moved') as Set<string>)])).toEqual([])
   expect(await crated(page)).toEqual([])
   await expect(group(page)).toHaveCount(0)
   await expect(strip(page)).toHaveCount(0)
