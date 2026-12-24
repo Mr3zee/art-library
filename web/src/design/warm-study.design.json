@@ -69,6 +69,7 @@
     "light.environment": 0.53,
     "light.moon": 2.4,
     "light.night": 0.26,
+    "light.day-page": 0.86,
     "light.night-page": 0.3,
     "light.exposure": 1,
     "light.bulb": 7,

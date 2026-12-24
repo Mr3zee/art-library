@@ -1,5 +1,5 @@
-import { expect } from '@playwright/test'
-import { expectReady, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, pass, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { expectReady, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, places, pointOf, press, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -437,4 +437,93 @@ test('the invisible button puts the book back, and its focus mark goes around th
   await page.keyboard.press('Enter')
   await expect(book).toHaveCount(0)
   await expect(item(page, 'Dune')).toBeFocused()
+})
+
+/** From the next Escape, the page gets no animation frame until `releaseFrames`. So the test shows what a key finds that comes before the next picture. */
+const holdFrames = (page: Page) =>
+  page.evaluate(() => {
+    const request = window.requestAnimationFrame.bind(window)
+    const cancel = window.cancelAnimationFrame.bind(window)
+    const held = new Map<number, FrameRequestCallback>()
+    let last = 0
+    const hold = ({ key }: KeyboardEvent) => {
+      if (key !== 'Escape') return
+      window.requestAnimationFrame = (action) => {
+        held.set(--last, action)
+        return last
+      }
+      window.cancelAnimationFrame = (id) => {
+        if (!held.delete(id)) cancel(id)
+      }
+    }
+    window.addEventListener('keydown', hold, true)
+    Object.assign(window, {
+      releaseFrames: () => {
+        window.removeEventListener('keydown', hold, true)
+        // A held frame can cancel another one, so `cancelAnimationFrame` keeps its rule until all of them ran.
+        window.requestAnimationFrame = request
+        request((time) => {
+          for (const [id, action] of held) {
+            held.delete(id)
+            action(time)
+          }
+          window.cancelAnimationFrame = cancel
+        })
+      },
+    })
+  })
+const releaseFrames = (page: Page) => page.evaluate(() => { (Reflect.get(window, 'releaseFrames') as () => void)() })
+
+test('the next key after Escape goes to the object that opened the paper', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const check = async (name: string, opener: Locator, paper: Locator) => {
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    await expect(paper, name).toBeVisible()
+    await rest(page)
+    await holdFrames(page)
+    await page.keyboard.press('Escape')
+    expect(await opener.evaluate((element) => element === document.activeElement), `${name}: the focus is back`).toBe(true)
+    await page.keyboard.press('Enter')
+    await expect(paper, `${name}: the key opens it again`).toBeVisible()
+    await releaseFrames(page)
+    await rest(page)
+    await expect(paper, `${name}: it stays open`).toBeVisible()
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await expect(paper, name).toHaveCount(0)
+    await expect(opener, name).toBeFocused()
+  }
+  const object = (name: string) => page.locator(`[data-object="${name}"]`)
+  const form = page.locator('.label-editor:not([inert])').getByRole('textbox')
+  await check('label', object(await labelOf(page, 'Classics')), form)
+  await check('spare labels', object('spare'), form)
+  await check('drawer of the catalog', object('drawer-2'), page.locator('.catalog-card:not([inert])').getByRole('textbox').first())
+  await check('front desk', object('desk-call'), page.getByRole('button', { name: 'Write another name' }))
+  await object('desk-call').press('Enter')
+  await check('drawer of the desk', object('desk-drawer'), object('desk-bell'))
+  await page.keyboard.press('Escape')
+  await rest(page)
+
+  const book = await openBook(page, 'Foundation')
+  await check('line', book.getByRole('button', { name: 'Write a line' }), book.getByRole('textbox', { name: 'Date read' }))
+  await check('private note', book.getByRole('button', { name: 'Private note', exact: true }), book.getByRole('textbox', { name: 'Private note' }))
+  await check('ribbons', book.getByRole('button', { name: /^Status/ }), page.locator('.ribbon-card:not([inert])').getByRole('button', { name: 'New ribbon' }))
+})
+
+test('a paper that opens right after Escape keeps the focus and stays open', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await press(page, await labelOf(page, 'Classics'))
+  await rest(page)
+  const { x, y } = await objectOf(page, 'spare')
+  await holdFrames(page)
+  await page.keyboard.press('Escape')
+  await page.mouse.click(x, y)
+  const form = page.getByRole('group', { name: 'New shelf' }).getByRole('textbox')
+  await expect(form).toBeFocused()
+  await releaseFrames(page)
+  await rest(page)
+  await expect(form).toBeFocused()
+  await page.keyboard.type('Atlases')
+  await expect(form).toHaveValue('Atlases')
 })

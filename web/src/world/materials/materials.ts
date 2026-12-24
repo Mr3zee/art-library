@@ -53,7 +53,13 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
   const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkTone: { value: 1 }, uInkSize: { value: [1, 1] } }
   /** The private note has its own picture: while it is folded, it covers another part of the pages than its text. */
   const noteInk: InkUniforms = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() } }
-  const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) } }
+  const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
+  const nightOfSlip: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_SLIP) }, uDayPage: { value: 0 } }
+  /** @param light the light of the lamp, from 0 to 1 */
+  const lightPages = (light: number) => {
+    night.uDayPage.value = tokens['light.day-page'] * light
+    nightOfSlip.uDayPage.value = night.uDayPage.value / NEAR_SLIP
+  }
   const feathers = createFeatherMaterials(baker, tokens)
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
@@ -131,7 +137,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
     nearSlip: createSolidMaterial(
       { color: new Color(tokens['color.paper.slip']).multiplyScalar(NEAR_SLIP), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_SLIP) } } },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: nightOfSlip },
     ),
     crateTag: paper(),
     spareLabel: paper(),
@@ -255,6 +261,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     ink,
     noteInk,
     night,
+    lightPages,
     book,
     featherBend: feathers.bend,
     shelves,

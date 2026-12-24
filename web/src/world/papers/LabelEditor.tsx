@@ -136,7 +136,8 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
   }, [])
   const hadFocus = useRef(false)
   const wasOpen = useRef(true)
-  useEffect(() => {
+  // Before the browser draws, so the shelf has the focus again when the next key comes.
+  useLayoutEffect(() => {
     if (isOpen || !wasOpen.current) return
     wasOpen.current = false
     playSound('label', { delay: tokens['motion.paper'].duration * 0.8 })

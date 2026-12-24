@@ -270,6 +270,7 @@ export class LampObject implements Body {
     warm.set(tokens['color.ember']).lerp(LIGHT, glow)
     materials.eye(eye)
     materials.night.uNight.value = eye
+    materials.lightPages(light)
     materials.ink.uInkTone.value = MathUtils.lerp(INK_TONE.moon, INK_TONE.lamp, light)
 
     this.key.intensity = this.key.full * light
