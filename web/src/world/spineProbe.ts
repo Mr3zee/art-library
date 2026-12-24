@@ -76,7 +76,8 @@ export function readLetters(engine: Engine, least: number): SpineLetters[] {
     const layout = layOutSpine(book, tokens)
     // One pixel of the screen in millimeters.
     const pixel = 1 / Math.abs(toScreen(size[0] / 2, 1).y - toScreen(size[0] / 2, 2).y)
-    const near = [[0, 0], [-0.8, 0], [0.8, 0], [0, -0.8], [0, 0.8]].map(([x = 0, y = 0]) => [x * pixel, y * pixel] as const)
+    // The small versions of the texture mix a pixel with its neighbors, so a pixel in the ink has ink around it.
+    const near = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].map(([x = 0, y = 0]) => [x * pixel, y * pixel] as const)
     const side = book.thicknessMm * 0.12
     const points: { x: number; y: number; isInk: boolean; light: number }[] = []
     for (let y = layout.top; y < book.heightMm - layout.bottom; y += pixel) {
