@@ -34,6 +34,8 @@ const PLUNGE_EVERY_SECONDS = 0.06
 const HOVERED_MM = 8
 /** The last lane. The papers of the reader are in front of it, so no book ever goes further out. */
 export const LAST_LANE = 4
+/** A falling book leans, so it moves to the left by this way until it is below the boards. */
+const DRIFT_MM = 2
 /** The hand doesn't push a book into the floor. A book that leans or swings has one of its corners lower than its foot. */
 const OVER_FLOOR_MM = 8
 /** The duster in front of a book needs this space. */
@@ -262,7 +264,11 @@ export class BookField {
         const gift = kept.find((each) => each.place.book.itemId === itemId)
         // Nobody sees a book on a hidden board, so it comes from above.
         if (gift && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) {
-          if (actor.mode === 'shelf') this.takeLane(actor)
+          if (actor.mode === 'shelf') {
+            const lane = this.isColumnFree(actor) ? null : this.laneBehindHand(actor)
+            if (lane === null) this.takeLane(actor)
+            else actor.setLane(lane)
+          }
           this.limitTip(actor)
           actor.give(gift.pose, this.crateTop)
           actor.mustSink = this.isEmptied
@@ -426,7 +432,7 @@ export class BookField {
     return [...this.actors.values()].flatMap((actor) => {
       if (!actor.isKept || !(actor.mode === 'crate' || actor.isPlunging)) return []
       const { x } = actor.isPlunging ? actor.cratePose : actor.pose
-      return [{ left: x, right: x + actor.place.book.thicknessMm, depth: Math.max(0, actor.isPlunging ? this.gapOf(actor) : -actor.standY.value), isFalling: actor.isReleased }]
+      return [{ left: actor.isPlunging ? x - DRIFT_MM : x, right: x + actor.place.book.thicknessMm, depth: Math.max(0, actor.isPlunging ? this.gapOf(actor) : -actor.standY.value), isFalling: actor.isReleased }]
     })
   }
 
@@ -487,10 +493,30 @@ export class BookField {
       }
       if (actor.mode !== 'shelf' || !this.isStill(actor.place.area)) return false
       // A book that leaves the library goes on to the front.
-      const isLeaving = actor.place.book.itemId !== heldId && !isGift(actor.place.book.itemId)
+      const isGoingToCrate = isGift(actor.place.book.itemId)
+      const isLeaving = actor.place.book.itemId !== heldId && !isGoingToCrate
       const lane = this.nextLane(actor) + (isLeaving || hasArrivals ? 1 : 0)
-      return lane <= LAST_LANE && this.isWayFree(FRONT_MM + (lane + 1) * LANE_MM, false) && this.isColumnFree(actor, isHandLost)
+      if (lane <= LAST_LANE && this.isWayFree(FRONT_MM + (lane + 1) * LANE_MM, false) && this.isColumnFree(actor, isHandLost)) return true
+      return isGoingToCrate && this.laneBehindHand(actor) !== null
     })
+  }
+
+  /**
+   * The lane of a book that goes from its row into the crate behind the book in the hand. The hand moves to the front for that. Without this, the hand
+   * can stay in front of the row, and then the book waits forever.
+   *
+   * @returns `null` when the way isn't free
+   */
+  private laneBehindHand(actor: Actor): number | null {
+    const { held } = this
+    if (!held || held === actor) return null
+    const lane = this.nextLane(actor, held)
+    if (lane >= LAST_LANE) return null
+    if (held.lane <= lane) {
+      held.setLane(lane + 1)
+      this.wake(held)
+    }
+    return held.isInLane && this.isWayFree(FRONT_MM + (lane + 1) * LANE_MM, false) && this.isColumnFree(actor, true) ? lane : null
   }
 
   /** The hand can take a book out of the crate. No other book goes in or out, and the bottom is shut. */
@@ -1289,7 +1315,7 @@ export class BookField {
   private readonly isOpen = (actor: Actor, gate: Gate): boolean => {
     if (gate === 'column') return actor.isAtDrawer ? this.leaveDrawer(actor) : this.leaveRow(actor)
     if (gate === 'still') return (this.isStill(actor.place.area) || this.isHeld(actor.place.area)) && this.isOpen(actor, 'way') && (this.isShownWhole(actor) || this.onHidden(actor.place))
-    if (gate === 'trap') return this.trap?.isOpen(actor.cratePose.x, actor.cratePose.x + actor.place.book.thicknessMm) ?? true
+    if (gate === 'trap') return this.trap?.isOpen(actor.cratePose.x - DRIFT_MM, actor.cratePose.x + actor.place.book.thicknessMm) ?? true
     if (gate === 'drawer') return this.isDrawerOpen(actor)
     if (gate === 'way') {
       // A book of a lane further in front is on its way through this lane already, so it can't wait for this one.

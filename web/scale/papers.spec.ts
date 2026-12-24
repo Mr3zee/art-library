@@ -353,7 +353,11 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
     await page.setViewportSize({ width, height })
     await rest(page)
     // A narrow window shows only one bay of the bookcase.
-    await moveShelf(page, width < height ? 'Ideas' : 'Classics', 'Other worlds')
+    if (width < height) {
+      await page.evaluate(() => { window.room.engine.rig.goTo(0) })
+      await rest(page)
+      await moveShelf(page, 'Other worlds', 'Ideas')
+    } else await moveShelf(page, 'Classics', 'Other worlds')
     await expect(slip(page)).toHaveAttribute('data-still', 'true')
     const { paper, crate } = await page.evaluate(() => {
       const { left, right, top, bottom } = document.querySelector('.slip')?.getBoundingClientRect() ?? new DOMRect()

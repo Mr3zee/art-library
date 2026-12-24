@@ -96,7 +96,7 @@ test('one book stands higher with its strip, and it falls alone', async ({ page 
   await strip(page).getByRole('button', { name: 'Let it fall' }).click()
   await rest(page)
   expect(await idsOf(page)).toHaveLength(before.length)
-  await expect(strip(page)).toContainText('It is gone for good.')
+  await expect(strip(page)).toContainText(/gone for good/i)
   await expectSolid(page, 'the floor closes', () => strip(page).getByRole('button', { name: 'Close the floor' }).click())
   expect(await crated(page)).toEqual(before)
   await page.mouse.click(book.x, book.y)

@@ -187,7 +187,7 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     fits: (itemId) => isCrated(itemId) || crateModel.fits(itemId),
     carryOver: (rowId, board, offset) => { model.carryOver(rowId, board, offset) },
     carryAway: () => { model.carryAway() },
-    drop: () => { model.drop() },
+    drop: () => { const { hasTarget, isRefused } = model.getSnapshot(); if (hasTarget || isRefused) model.drop(); else model.putBack() },
     give: (itemId) => {
       if (!isCrated(itemId)) crateModel.put(itemId)
       if (state.view.heldItemId) model.putBack()

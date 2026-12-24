@@ -625,7 +625,7 @@ export default function World() {
           focus.focusBook(itemId)
         }}
       />
-      <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} onClose={closeCrate} />
+      <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} onClose={closeCrate} onStill={refresh} />
       <UndoSlip
         engine={hasScene ? engine : null}
         // At the desk, the slip waits below the window. Its time goes on.

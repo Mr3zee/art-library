@@ -79,6 +79,8 @@ interface Flight {
   from: Pose | null
   time: number
   delay: number
+  /** The book came to its place with a group, also when it is a book from the crate. */
+  hasRidden?: true
 }
 
 export interface RunningShuffle extends Shuffle {
@@ -689,7 +691,7 @@ export class Actor {
 
   /** The book changes its place with a group, up to its landing. */
   get isInGroup(): boolean {
-    return this.isRiding || this.flight?.kind === 'move'
+    return this.isRiding || this.flight?.kind === 'move' || this.flight?.hasRidden === true
   }
 
   /** A book from the hand, from the crate, or from a drawer that isn't on its board yet. */
@@ -915,6 +917,7 @@ export class Actor {
       if (!moveOnTrack(pose, ride.from, ride.to, ride.track, ride.shuffle, ride.shuffle.time)) return 'moving'
       this.ride = null
       if (ride.isDeparting) return 'over'
+      flight.hasRidden = true
       flight.legs = [{ name: 'in', seconds: ride.shuffle.time === Infinity ? 0 : IN_SECONDS, gate: 'gap' }]
     }
     flight.delay -= seconds

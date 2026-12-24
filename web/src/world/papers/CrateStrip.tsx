@@ -21,6 +21,8 @@ interface CrateStripProps {
   rect: Rect
   /** The user closed the strip with one of its words. */
   onClose: () => void
+  /** The strip came to rest, or it is gone. */
+  onStill: () => void
 }
 
 /** What the strip is about: one book that stands higher, all books above the open floor, or a change on another device. */
@@ -29,7 +31,7 @@ type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } |
 const UNIT = tokens['size.slip-grain']
 
 /** A strip of paper with the words for the raised book, for all books when the floor of the crate is open a little, or for the news about the crate. */
-export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
+export function CrateStrip({ engine, crate, rect, onClose, onStill }: CrateStripProps) {
   const { gap, news } = crate
   const raised = crate.books.find(({ book }) => book.itemId === crate.raisedId) ?? null
   const note = useMemo<StripNote | null>(() => {
@@ -57,7 +59,7 @@ export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
   if (isOpen && isFalling) setIsFalling(false)
   const home = (): ScreenPose => ({ x: rect.left + rect.width / 2, y: isFalling ? -rect.height : rect.top + rect.height + 40, scale: isFalling ? 1 : 0.3, angle: 0.08, z: SLIP_Z })
   return (
-    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={home} build={build}>
+    <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={home} build={build} onStill={onStill}>
       {kept && (
         <div role="group" aria-label={kept.kind === 'book' ? t('crate.strip.spoken', { title: kept.crated.book.title }) : t('crate.strip.all.spoken')} className="slip-text">
           <StripText note={kept} />
