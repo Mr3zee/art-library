@@ -312,7 +312,7 @@ test('a list goes on without its card, and the user can stop it', async ({ page 
   await expect(card(page)).toContainText('60 books are in.', { timeout: 60_000 })
 })
 
-/** Brings a list of 200 books into a large library. Returns the time of a slow frame: 95% of the frames are faster. */
+/** Brings a list of 200 books into a large library, and returns what `watchNewBooks` saw. */
 async function bringManyBooks(page: Page) {
   await open(page)
   await openDrawer(page)
@@ -323,22 +323,22 @@ async function bringManyBooks(page: Page) {
   await card(page).getByRole('button', { name: 'Shelf 3', exact: true }).click()
   await expect(card(page)).toContainText('200 books are in.', { timeout: 120_000 })
   await rest(page)
-  const { count, popped, flying, slow } = await result()
+  return result()
+}
+
+test('200 books at once fly into a large library, and none of them pops in', { tag: NIGHTLY }, async ({ page }) => {
+  const { count, popped, flying } = await bringManyBooks(page)
   expect(count).toBe(200)
   expect(popped).toBe(0)
   expect(flying).toBeLessThan(60)
   expect(await page.evaluate(() => window.room.boards.size)).toBe(BOOKS + BOOKS * 3 / 40 + 200)
   expect(await findProblems(page)).toEqual([])
   await expectStill(page)
-  return slow
-}
-
-test('200 books at once fly into a large library, and none of them pops in', { tag: NIGHTLY }, async ({ page }) => {
-  await bringManyBooks(page)
 })
 
 test('200 books at once stay smooth in a large library', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
-  expectFaster('a slow frame', await bringManyBooks(page), 50)
+  const { slow } = await bringManyBooks(page)
+  expectFaster('a slow frame', slow, 50)
 })
 
 test('the shelves go to the place of a new book, but a list does not pull them away from the user', async ({ page }) => {
