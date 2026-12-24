@@ -30,7 +30,7 @@ The open can shows the papers of a book. The drawers are as high as the free spa
 The address has the options, for example `http://127.0.0.1:5445/?books=2000&front=32&profile=5`. `options.ts` describes them: `front`, `back`, `profile`,
 `program`, `shadow`, `fins`, `rails`, `backLast`, `order`, `stacks`, `cases`, `open`, and `posters`.
 
-The recommended can is `cans&front=32&back=8&order=middle`.
+The recommended can is `cans&front=32&back=8&order=middle&backLast=1`.
 
 ## Measure
 
@@ -53,6 +53,8 @@ node spikes/cans/hidden.ts 1920x1080@1 books cans                   # counts, so
 node spikes/cans/facets.ts 1150x650@2 'cans&front=24' 'cans&front=48'
 node spikes/cans/look.ts cans 1150x650@2 FILE.png
 ```
+
+`window.sh DIRECTORY` runs all timed comparisons in one quiet window, the most important ones first. It needs about 12 minutes.
 
 `standIn.ts` slows the graphics card. It is a copy from the third round of the performance work. The number of copies for a laptop comes from `cost.ts`:
 the number for which a full frame of the books needs 7 times (Iris Xe) or 25 times (a laptop of 2015) its time.

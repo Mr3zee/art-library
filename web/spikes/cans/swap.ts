@@ -15,9 +15,8 @@ const MODULES: Record<string, string> = {
 /** The sizes come from the Kotlin client and from the design file. So the real layout puts the cans on the boards. */
 const TEXTS: [file: RegExp, from: string, to: string][] = [
   [/art-library-client\.mjs$/, 'spaceMm = spaceMm === VOID ? 268 : spaceMm;', 'spaceMm = spaceMm === VOID ? 205 : spaceMm;'],
-  [/art-library-shared-domain\.mjs$/, 'BookLook$static_init();\n    this.n1k_1 = thicknessMm;', `BookLook$static_init();
-    if (widthMm !== 184) { thicknessMm = thicknessMm < 18 ? 19 : thicknessMm < 40 ? 22 : 27; heightMm = 184; widthMm = 184; binding = BookBinding$PAPER$getInstance(); }
-    this.n1k_1 = thicknessMm;`],
+  [/art-library-shared-domain\.mjs$/, 'constructor(thicknessMm, heightMm, widthMm, spineColor, textColor, binding, ornament, typeface, authorFirst, variation) {', `constructor(thicknessMm, heightMm, widthMm, spineColor, textColor, binding, ornament, typeface, authorFirst, variation) {
+    if (widthMm !== 184) { thicknessMm = thicknessMm < 18 ? 19 : thicknessMm < 40 ? 22 : 27; heightMm = 184; widthMm = 184; binding = BookBinding$PAPER$getInstance(); }`],
   // The film cabinet has the outer size of the bookcase, and the base is higher because the rows are lower.
   [/warm-study\.design\.json$/, '"size.base": 54,', '"size.base": 180,'],
   [/design\/schema\.ts$/, "'size.base': number('mm', 24, 90),", "'size.base': number('mm', 24, 200),"],
