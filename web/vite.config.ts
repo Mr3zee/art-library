@@ -31,6 +31,8 @@ export default defineConfig({
             { name: 'client', test: /art-library-client/, priority: 2 },
             { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 1 },
             { name: 'three', test: /node_modules\/.*\.m?js$/ },
+            // The entry, the engine, and each room read the same tokens.
+            { name: 'design', test: /\/src\/design\/.*\.(ts|json)$/ },
           ],
         },
       },
