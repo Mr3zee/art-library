@@ -16,9 +16,52 @@ the depth, and a better cabinet. The pictures are in [media-sketches/round-4](me
 | Shelves B, C, and D | Not chosen. B stays as the way back if A is too slow on a weak graphics card. |
 | The console for two players, with memory cards in a card case | Decided |
 | Face-out: an item with its front cover to the reader, and nothing behind it | Decided |
-| The view, the surface of the wall, and the colors | Open. We recommend view 3, roller paint, and cool white. |
+| The view | Decided: the frame of view 3, 800 mm high, without a step down. The place of the wishlist and the crate is open, see "The one view of the games room". |
+| The status of a game | Decided: the cloth, as in all rooms, see "The status of a game: the cloth" |
+| The shutters | Decided: films get the cinema curtain, games the red steel roller door |
+| The wall and the floor | Decided: white roller paint, cool white, pale ash boards |
+
+### The one view of the games room
+
+You chose the frame of view 3: "This one is the target, just that the whole withlist and the give away crate must fit into it". So the frame stays: 800 mm high, three complete rows, and the lid of the cabinet as the lower edge. The wishlist and
+the crate come into this frame at their real size. The tall frame of the pictures `games-room-final*` is not chosen.
+
+[Three placements](media-sketches/round-4/games-frame-placements.jpg)
+
+| | 1 Rack on the wall, crate on the lid (recommended) | 2 Black column with a red edge, wire basket | 3 One red unit |
+|---|---|---|---|
+| Wishlist | A rack of red steel with three trays at the height of the rows | Three more floating boxes with a red edge | A rack with two trays |
+| Games in view | 51 | 48 | 34 |
+| "Give away" | A steel crate on the right end of the lid, about 14 cases | A wire basket on the wall, about 10 cases | A crate below the rack, about 11 cases |
+| How the crate opens | The bottom and a flap in the lid open. The cases fall into the cabinet. | The bottom opens. The cases fall down behind the cabinet. | The bottom opens. The cases fall down beside the cabinet. |
+| A large cardboard box | Fits | Fits only with its wide side to you | Too high below the rack |
+| What is tight | The wall between the boxes and the rack is full. The duster has no place in view. | The same. You can take the column for a part of the library. | A game goes into the crate only when it comes forward as a drawer |
+| What collides | Nothing | Nothing | The trays can't come up from below, because the crate is there |
+
+The recommended one: [day](media-sketches/round-4/games-room-target.jpg), [night](media-sketches/round-4/games-room-target-night.jpg), [one row up](media-sketches/round-4/games-room-target-scroll.jpg)
+
+- **Why 1:** the open red trays are clearly not the library, all sizes of cases fit into the crate, and the rack holds the most games.
+- **What moved:** the cabinet stands 130 mm farther to the right, so its lid has a free end. The lamp hangs above the terminal. The console stands 65 mm nearer to you, so a game from the lowest row comes out behind it and then goes over it.
+- **The small panel "1/4"** moves the trays of the wishlist up or down on their two rails, as the large terminal moves the rows.
+- **The way of a game** that you drag: out of its box, up by 14 mm, forward in front of all things, then to the rack or down into the crate. By calculation it touches nothing, also with a case of 44 × 190 × 190 mm.
+- **The four labels on the lid** open the catalog, a new game, and the light table directly.
+- **Scale:** the terminal and the small panel are 1.1 times as large as before, the lamp 0.9 times. All other things keep their size.
+
+| Text at 1150 × 650, by calculation | Size |
+|---|---|
+| Codes on the spines | 11.2 px |
+| "Front desk" on the bell, the smallest label | 11.1 px |
+| Sign "Films" | 11.2 px |
+| "+ New shelf" | 11.4 px |
+| "Wishlist" | 12.1 px |
+| "Friends" | 12.6 px |
+| "Give away" | 13.3 px |
+| Labels on the lid | 12.9 px |
 
 ### The second pass
+
+This part has the reasons for the view, the wall, and the colors. The step down in view 3 is not valid anymore, but its frame is the target.
+
 
 | Your comment | What changed | Picture |
 |---|---|---|
@@ -254,23 +297,77 @@ The way back is the same in the opposite order.
 
 **Cost:** a face-out item needs its cover as a picture of about 220 × 310 px. A view has space for about 12 of them. The spines need no change.
 
+### The status of a game: the cloth
+
+You chose A, the cloth: "Ok, just make sure the cloth is well fitted into the app's world". [The cloth and its parts](media-sketches/round-4/game-status-cloth-close.jpg). The way with a printed row on the play card is not chosen
+([both ways](media-sketches/round-4/game-status-options.jpg)).
+
+| | Game | Film | Series |
+|---|---|---|---|
+| What it is | A woven ribbon, 10 mm wide | The colored leader of the film, and cloth tape on the rim | The cloth strap around the case |
+| On the shelf | The end at the spine stands 5 mm above the case | The tape on the rim shows the color | The strap shows the color |
+| What you pull | The other end. It is folded, stitched, and has the word of the status. | The head of the leader | The end of the strap |
+| Where the status card comes from | From behind the play card, to the left | From below the can, to the left | From behind the case, to the right |
+| How the card is fixed | A silver rivet | Two rivets | Two rivets |
+
+- **One ribbon, two ends.** In the case of a game, the ribbon lies behind the play card. At the right it turns up in the spine, goes below a steel guide, and leaves through a notch in the upper edge. At the left it leaves through a slot in the
+  side wall. So the mark on the shelf and the end for the hand are the same thing.
+- **With the cover to the reader,** the end for the hand shows at the right edge of the cover. The older pictures show a ribbon that hangs from the upper edge, and this is not valid anymore.
+- **The pull:** the card comes out, and the end at the spine goes in. Draw a ring around a word. The card goes back, and the whole ribbon goes into the case for a moment. Both ends come out with the new color, so you never see a color change.
+- **The words** are those of the model. The six statuses of a game are Not played, Playing, Completed, Postponed, Abandoned, and No end. The violet of "No end" and of "Waiting" is a proposal.
+- **Your own statuses** are on the same card, below the printed ones, with "New status".
+- **"Finished everything"** is a small stamp "Story" or "Everything" on the line of a finished play. The status is "Completed".
+- **One game on two platforms is one case.** Its card has a stamp for each copy, for example "PS2 disc" and "PS5 digital".
+- **No card has a purchase line,** so there is no "Bought" and no name of a shop.
+- **A face-out item keeps its status cloth and its rating sticker** at the edge of the cover. The picture of the games shows it. The pictures of the books and the films don't show it yet.
+
 ### The smallest text
 
 The characters of the codes are 14.2 mm high, and the text of the shelf labels is 14.3 mm high. Both are about 11 px in a window of 1150 × 650, by calculation.
+
+### A shutter for each room
+
+The shutter hides a room while it loads (P-102). It is only HTML and CSS, because it must be there before the scripts. It has three parts: the slats, a plate in the middle, and a rail at the lower edge. Another room needs only other
+styles and other pictures for the plate and the pull. The parts, the drum, and the motion stay the same. [All five on one sheet](media-sketches/round-4/shutters-per-room.jpg). The sheet uses the code of the real shutter.
+
+| Shutter | Look | Where the progress is |
+|---|---|---|
+| Books, as today | Oak slats, a brass plate | A brass knob runs in the slot of the rail |
+| Films A, not chosen | Walnut tambour with thin round slats, an oval brass plate, a brass bar as the pull | An orange knob runs in the slot. Orange is the color for the hand in this room. |
+| **Films B, decided** | Dark red velvet curtain with a gold hem | Twelve lamps on the hem light up, one after the other, and each one lights the cloth above it |
+| **Games A, decided** | Red steel roller door with vents, a white label, a silver rail with the round lock | A clear blue knob runs in the slot of the silver rail |
+| Games B, not chosen | White painted door in wide panels, with the screen of the terminal | Twelve green blocks on the screen |
+
+You chose the cinema curtain for the films and the red steel roller door for the games. The sheet still has the names "recommended" from before your choice.
+
+**How the curtain moves as cloth.** This is a proposal. It is not built or measured. The shutter of today is one flat picture that rolls over a drum, and velvet that does this looks like a board. So the curtain needs its own parts:
+
+| Part | Proposal |
+|---|---|
+| Folds | 12 vertical strips, one for each fold, each with its own still gradient. Each strip is a little wider than its place, so no gap opens. |
+| The lift | All strips go up with `translateY`. The middle strip starts first, and each next one starts 12 ms later, so the hem becomes a soft wave. The hem is level again at the end. |
+| The cloth | While it moves, each strip gets narrower by up to 4% (`scaleX`) and leans by up to 0.5 degrees (`skewX`), one to the left and the next one to the right. So the folds close and open. |
+| The upper edge | No drum. The curtain goes up behind a still wooden pelmet. |
+| The hem | Each strip has its part of the gold hem and one lamp. So 12 strips give the 12 lamps. |
+| The progress | Lamp number `n`, counted from 0, has the opacity `clamp(0, var(--first-progress) * 12 - n, 1)`. The light on the cloth above it uses the same number. No script is necessary. |
+| Calm motion | All strips move together, without a wave and without a lean |
+
+- **Cost:** only `transform` and `opacity` change, so the browser doesn't paint the folds again.
+- **Not a sprite of folds:** a picture that scales has the same phase in all folds, so it looks like one sheet of rubber. It is also one more file before the first paint.
+- **When you pull the shutter by hand,** the strips follow the pointer with the same small difference in height, but no more than 14 px.
+- **What the build must add:** the page must know the room before the scripts run, for example from the address.
 
 ### Open choices
 
 | # | Question | Default |
 |---|---|---|
-| 1 | Which view? | View 3: near, and one step down |
-| 2 | Which surface has the white wall? | Roller paint. The second choice is painted wood paneling. |
-| 3 | Which palette? | A, cool white with pale ash boards |
-| 4 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
+| 1 | Where are the wishlist and the "Give away" crate in the frame? | 1, a red rack on the wall and a steel crate on the lid |
+| 2 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
 
 ### The sketch code of this round
 
-The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, and `wall5.js` the surfaces, palettes, and floors.
-`?scene=5/check-a` finds parts that touch.
+The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, `wall5.js` the surfaces, palettes, and floors, `status5.js` the two ways to set a status, `cloth5.js` the cloth, and `target5.js` the three placements. `node sketches/shutters.mjs` draws the shutters.
+`?scene=5/check-a` finds parts that touch. `?scene=5/check-rack`, `check-column`, and `check-hook` do this for the three placements, and also test the way of a game that you drag.
 
 The names start with `4/`, for example `?scene=4/games-shelves-a`. `games4.js` has the scenes, `shelves4.js` the concepts, `steel4.js` and `gloss4.js` the cabinet and its surface, `wall4.js` the walls, `lamp4.js` the lamp,
 `friends4.js` the console, and `face4.js` the face-out items. These are the files of the first pass. `?scene=4/check-a` finds parts that touch.
@@ -429,11 +526,13 @@ You asked: "where do I do reviews in new concepts?" The answer has two cards. Bo
 |---|---|---|
 | Where it is | In the can of the season | Behind the head of the strip, where the title is |
 | How to open it | Press the can that is out | Press the head |
-| What is on it | The dates, the episodes, the rating, the review, and the private note | The dates, the rating, the review, and the private note |
+| What is on it | The episodes, one entry for each showing, and the private note | One entry for each time through the series, and the private note |
+| One entry | The day you finished, the rating, and the review. The newest entry is at the top. | The same. While you still watch, a "So far" entry in pencil has a rating and a review, but no date. |
 | Smallest text at 1150 × 650 | 13.9 px | 13.9 px |
 | Picture | [season 3 of 5](media-sketches/round-3/series-season-review-c.jpg) | [the whole series](media-sketches/round-3/series-review-c.jpg) |
 
-- **The strip is the overview.** It shows the same facts for all seasons and leads to a can. One action stays on it: punch the next episode, which has an orange ring.
+- **No start dates.** A finished showing has one date: the day you finished. A season that you still watch has "now" on the strip, and no date. This is also right for films and games, so older pictures with "Jan – Mar 2026" or "Nov 2026 – now" are not valid there.
+- **The strip is the overview.** It shows the newest entry of each season and leads to a can. One action stays on it: punch the next episode, which has an orange ring.
 - **A small card with two lines of a pen** on a row or on the head says that a review is there.
 - **One place for both cards:** the lower row, at the right of the strip. So a card never covers a season, and only one card is out at a time.
 - **The space:** the group with a card is 583 mm wide for 5 seasons. It fits beside the strip in a window of 1150 × 650 for up to 13 seasons.
