@@ -1,5 +1,5 @@
-import { expect, type Locator, type Page } from '@playwright/test'
-import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
+import { expect, type Page } from '@playwright/test'
+import { crossedLine, crossOut, editOf, expectDry, writeAgain } from './card.ts'
 import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, rowOf, slip, test, WINDOWS } from './room.ts'
 
 async function expectSound(page: Page) {
@@ -121,6 +121,8 @@ test('the line "Not finished" is written, changed, crossed out, and written agai
   const review = book.getByRole('textbox', { name: 'Review' })
   await expect(review).toBeFocused()
   await expect(book.getByRole('textbox', { name: 'Date read' })).toHaveCount(0)
+  // The words take the focus also when they are completely gone before the user presses Escape.
+  await expect(book.locator('.page-foot-words')).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(words).toBeFocused()
   await page.keyboard.press('Enter')
@@ -152,6 +154,7 @@ test('the line "Not finished" is written, changed, crossed out, and written agai
   await line.click()
   await book.getByRole('button', { name: 'Cross out' }).click()
   await expect(line).toHaveCount(0)
+  await expectDry(crossedLine(book, 'the line “Not finished”'))
   await crossedLine(book, 'the line “Not finished”').click()
   await writeAgain(book).click()
   await expect(line).toHaveCount(1)
@@ -285,8 +288,8 @@ test('the ribbon changes the status, and the user winds and cuts an own ribbon',
   await expect(page.locator('#ribbon-note')).toContainText('1 book has this ribbon.')
   await page.getByRole('button', { name: 'Dropped', exact: true }).click()
   await expect(ribbon).toHaveAccessibleName('Status: Dropped')
-  await expect(slip(page)).toContainText('The status is removed.')
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect(slip(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sew the ribbon Reread in winter on again' }).click()
   await expect(ribbon).toHaveAccessibleName('Status: Reread in winter')
   await page.getByRole('button', { name: 'Put away' }).click()
   await expect(page.locator('.ribbon-card')).toHaveCount(0)
@@ -343,7 +346,8 @@ test('a shelf gets another name, a new shelf comes, and a shelf with books goes 
   await page.getByRole('button', { name: 'Poetry', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Poetry, 8 books' })).toHaveCount(1)
   await expectSound(page)
-  await page.keyboard.press('Control+z')
+  await press(page, 'old-labels')
+  await page.getByRole('button', { name: 'Hang it up again' }).click()
   await expect(page.getByRole('region', { name: 'Ideas, 8 books' })).toHaveCount(1)
   await expectSound(page)
   expect(await places(page)).toEqual(before)
@@ -402,29 +406,16 @@ test('a book goes into the crate, comes back, and is gone after the time', { tag
 test('a book that returns takes the focus only when the user is not somewhere else', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const undo = slip(page).getByRole('button', { name: 'Take it back' })
-  const wind = async (book: Locator, name: string) => {
-    await book.getByRole('button', { name: /^Status/ }).click()
-    await page.getByRole('button', { name: 'New ribbon' }).click()
-    await page.getByRole('textbox', { name: 'Name of the ribbon' }).fill(name)
-    await page.getByRole('button', { name: 'Write it down' }).click()
-    await expect(page.getByRole('button', { name: `Change the ribbon ${name}` })).toBeVisible()
-    await page.getByRole('button', { name: 'Put away' }).click()
-    await expect(page.locator('.ribbon-card')).toHaveCount(0)
-  }
-  const cutRibbon = async (name: string) => {
-    const book = await openBook(page, 'Foundation')
-    await wind(book, name)
-    await book.getByRole('button', { name: /^Status/ }).click()
-    await page.getByRole('button', { name: `Change the ribbon ${name}` }).click()
-    await page.getByRole('button', { name: 'Cut it off' }).click()
-    await page.getByRole('button', { name: 'Read', exact: true }).click()
+  /** Opens a book while the slip of another one is there. */
+  const openBesideSlip = async () => {
+    await item(page, 'Neuromancer').focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Delete')
     await expect(undo).toBeVisible()
-    await page.getByRole('button', { name: 'Put away' }).click()
-    await expect(page.locator('.ribbon-card')).toHaveCount(0)
-    return book
+    return openBook(page, 'Foundation')
   }
   // The user goes to the slip while the book is on its way.
-  let book = await cutRibbon('Reread')
+  let book = await openBesideSlip()
   await page.keyboard.press('Escape')
   await undo.focus()
   await expect(book).toHaveCount(1)
@@ -435,11 +426,13 @@ test('a book that returns takes the focus only when the user is not somewhere el
   await expect(slip(page)).toHaveCount(0)
 
   // The slip had the focus before the book moved, and the user did nothing after that.
-  book = await cutRibbon('On paper')
+  book = await openBesideSlip()
   await undo.focus()
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
   await expect(item(page, 'Foundation')).toBeFocused()
+  await undo.press('Enter')
+  await expect(slip(page)).toHaveCount(0)
   await expectSound(page)
 })
 
@@ -485,6 +478,7 @@ test.describe('with a finger and calm motion', () => {
     await book.getByRole('button', { name: 'Write it down' }).tap()
     await book.getByRole('button', { name: 'Change the line of 2021' }).tap()
     await book.getByRole('button', { name: 'Cross out' }).tap()
+    await expectDry(crossedLine(book, 'read of 2021'))
     await crossedLine(book, 'read of 2021').tap()
     await writeAgain(book).tap()
     await expect(book.getByRole('button', { name: 'Change the line of 2021' })).toHaveCount(1)

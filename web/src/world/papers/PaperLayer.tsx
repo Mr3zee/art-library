@@ -8,7 +8,7 @@ import './papers.css'
 
 const NOWHERE = { x: 0, y: 0 }
 
-export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay' | 'tilt'>
+export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay' | 'tilt' | 'route'>
 
 export interface PaperLayerProps {
   /** `null` without the 3D scene. The layer is then a plain sheet. */

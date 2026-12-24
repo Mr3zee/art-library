@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.CutStatus
+import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -26,6 +28,8 @@ import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.library.v1.Crate
+import io.github.mr3zee.artlibrary.library.v1.CutStatuses
+import io.github.mr3zee.artlibrary.library.v1.OldShelves
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OnCart
@@ -53,7 +57,13 @@ internal fun ProtoLibraryChange.toApi() = LibraryChange(
     cart = if (presence.hasCart) cart.itemIds else null,
     customStatuses = if (presence.hasCustomStatuses) customStatuses.statuses.map { it.toApi() } else null,
     crate = if (presence.hasCrate) crate.toApi() else null,
+    oldShelves = if (presence.hasOldShelves) oldShelves.toApi() else null,
+    cutStatuses = if (presence.hasCutStatuses) cutStatuses.toApi() else null,
 )
+
+internal fun OldShelves.toApi(): List<OldShelf> = shelves.map { OldShelf(it.id, it.name, it.itemIds, it.index) }
+
+internal fun CutStatuses.toApi(): List<CutStatus> = statuses.map { CutStatus(it.id, it.name, it.color, it.itemIds) }
 
 internal fun Crate.toApi(): List<CratedBook> = items.map { crated ->
     CratedBook(
@@ -62,7 +72,7 @@ internal fun Crate.toApi(): List<CratedBook> = items.map { crated ->
     )
 }
 
-internal fun ProtoShelf.toApi() = Shelf(id, name, itemIds)
+internal fun ProtoShelf.toApi() = Shelf(id, name, itemIds, handItemIds)
 
 internal fun ProtoCustomStatus.toApi() = CustomStatus(id, name, color)
 

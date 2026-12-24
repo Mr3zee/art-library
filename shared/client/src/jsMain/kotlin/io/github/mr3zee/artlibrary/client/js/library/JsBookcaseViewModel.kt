@@ -91,6 +91,11 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
         model.tidyUp(ShelfSort.valueOf(sort))
     }
 
+    /** Brings the order back that the user made by hand on the shelf under the duster. */
+    fun restoreOrder() {
+        model.restoreOrder()
+    }
+
     fun dismissNotice() {
         model.dismissNotice()
     }
@@ -139,12 +144,14 @@ class ShapeView internal constructor(shape: BookcaseShape) {
  *
  * @property boards the number of boards, at least 1
  * @property books in the order of the shelf
+ * @property hasHandOrder `restoreOrder` can bring back the order that the user made by hand
  */
 @JsExport
 class RowView internal constructor(row: BookRow, val books: Array<PlacedBookView>) {
     val id: String = row.place.rowId
     val name: String = row.name
     val boards: Int = row.boards
+    val hasHandOrder: Boolean = row.hasHandOrder
 }
 
 /**
@@ -177,12 +184,14 @@ class BookLocationView internal constructor(location: BookLocation) {
 /**
  * @property number is different for each tidy-up
  * @property isSaved the server has the new order
+ * @property isByHand the shelf got the order back that the user made by hand
  */
 @JsExport
 class TidyUpView internal constructor(tidyUp: TidyUp) {
     val shelfId: String = tidyUp.shelfId
     val number: Int = tidyUp.number
     val isSaved: Boolean = tidyUp.isSaved
+    val isByHand: Boolean = tidyUp.sort == null
 }
 
 /** @property isFromCart the cart shows the text. The other texts are about the whole library. */

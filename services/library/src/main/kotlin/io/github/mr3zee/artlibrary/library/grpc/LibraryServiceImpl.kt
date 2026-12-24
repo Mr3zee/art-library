@@ -15,6 +15,10 @@ import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
 import io.github.mr3zee.artlibrary.library.v1.CrossOutReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
@@ -34,6 +38,12 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
@@ -64,6 +74,8 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
             revision = library.revision
             accountId = library.accountId.toString()
             crate = library.crate.toCrate()
+            oldShelves = library.oldShelves.toOldShelves()
+            cutStatuses = library.cutStatuses.toCutStatuses()
         }
     }
 
@@ -173,8 +185,24 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
 
     override suspend fun deleteShelf(message: DeleteShelfRequest): DeleteShelfResponse = answer {
         val target = if (message.presence.hasMoveItemsToShelfId) message.moveItemsToShelfId else null
-        val changed = libraries.deleteShelf(message.accountId, message.shelfId, target)
+        val changed = libraries.deleteShelf(message.accountId, message.shelfId, target, message.expectedOldShelfIds)
         DeleteShelfResponse { change = changed.toProto() }
+    }
+
+    override suspend fun restoreShelf(message: RestoreShelfRequest): RestoreShelfResponse = answer {
+        val index = if (message.presence.hasIndex) message.index else null
+        val changed = libraries.restoreShelf(message.accountId, message.oldShelfId, index, message.expectedOldShelfIds)
+        RestoreShelfResponse { change = changed.toProto() }
+    }
+
+    override suspend fun deleteOldShelf(message: DeleteOldShelfRequest): DeleteOldShelfResponse = answer {
+        val changed = libraries.deleteOldShelf(message.accountId, message.oldShelfId, message.expectedOldShelfIds)
+        DeleteOldShelfResponse { change = changed.toProto() }
+    }
+
+    override suspend fun restoreShelfOrder(message: RestoreShelfOrderRequest): RestoreShelfOrderResponse = answer {
+        val changed = libraries.restoreShelfOrder(message.accountId, message.shelfId)
+        RestoreShelfOrderResponse { change = changed.toProto() }
     }
 
     override suspend fun createCustomStatus(message: CreateCustomStatusRequest): CreateCustomStatusResponse = answer {
@@ -191,7 +219,19 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     }
 
     override suspend fun deleteCustomStatus(message: DeleteCustomStatusRequest): DeleteCustomStatusResponse = answer {
-        val changed = libraries.deleteCustomStatus(message.accountId, message.statusId, message.replacement.toCore())
+        val changed = libraries.deleteCustomStatus(
+            message.accountId, message.statusId, message.replacement.toCore(), message.expectedCutStatusIds,
+        )
         DeleteCustomStatusResponse { change = changed.toProto() }
+    }
+
+    override suspend fun restoreCustomStatus(message: RestoreCustomStatusRequest): RestoreCustomStatusResponse = answer {
+        val changed = libraries.restoreCustomStatus(message.accountId, message.cutStatusId, message.expectedCutStatusIds)
+        RestoreCustomStatusResponse { change = changed.toProto() }
+    }
+
+    override suspend fun deleteCutStatus(message: DeleteCutStatusRequest): DeleteCutStatusResponse = answer {
+        val changed = libraries.deleteCutStatus(message.accountId, message.cutStatusId, message.expectedCutStatusIds)
+        DeleteCutStatusResponse { change = changed.toProto() }
     }
 }

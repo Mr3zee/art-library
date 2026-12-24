@@ -1,7 +1,7 @@
 import type { BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { isAtRight, pagesOfSpread, placeTab, type AddressPages, type Leaf } from './addressPages.ts'
-import { BOOK, TAB, type BookPlan } from './bookPlan.ts'
+import { BOOK, TAB, type BookPlan, type Side } from './bookPlan.ts'
 
 /** The paper on one side of a page, in millimeters from the fold and from the lower edge of the page. */
 export interface Face {
@@ -9,9 +9,6 @@ export interface Face {
   tabs: readonly { y: number; height: number }[]
 }
 
-/** The sides that the reader can see: the two pages that lie, and the two sides of the leaf that turns. */
-export const SIDES = ['left', 'right', 'front', 'back'] as const
-export type Side = (typeof SIDES)[number]
 export type Faces = Record<Side, Face | null>
 
 /** The free space beside a card. The side at the fold is wider. */
@@ -91,7 +88,7 @@ function cardsOf(leaf: Leaf | undefined, unit: number, isLeftHand: boolean, take
 }
 
 /** The cards and the tabs of a side in one geometry. The page is the plane z = 0, and it looks to +Z. */
-export function buildFace({ cards, tabs }: Face, isLeftHand: boolean): BufferGeometry {
+function buildFace({ cards, tabs }: Face, isLeftHand: boolean): BufferGeometry {
   const paper = new SolidBuilder()
   for (const [index, card] of cards.entries()) paper.block({ depth: 0.45, ...card, z: -0.1, bevel: 0.12, grain: 'x', seed: 61 + index })
   for (const [index, { y, height }] of tabs.entries()) {
@@ -99,3 +96,10 @@ export function buildFace({ cards, tabs }: Face, isLeftHand: boolean): BufferGeo
   }
   return paper.build()
 }
+
+export const buildFaces = ({ left, right, front, back }: Faces): Record<Side, BufferGeometry | null> => ({
+  left: left && buildFace(left, true),
+  right: right && buildFace(right, false),
+  front: front && buildFace(front, false),
+  back: back && buildFace(back, true),
+})

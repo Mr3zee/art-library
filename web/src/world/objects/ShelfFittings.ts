@@ -1,5 +1,5 @@
 import type { RowView } from 'art-library-client'
-import { Group, InstancedBufferAttribute, Matrix4, PlaneGeometry, SphereGeometry, type BufferGeometry, type Material } from 'three'
+import { Group, InstancedBufferAttribute, Matrix4, PlaneGeometry, SphereGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
@@ -27,6 +27,12 @@ interface Label {
   isLeaving: boolean
   /** The way to the new place isn't free yet. */
   isWaiting: boolean
+  /** The label hangs on the ring at this place of the room until the way is free, or it is on its way to the front. */
+  origin: Vector3 | null
+  /** The hand let the label go in front of the bookcase. It waits there, in front of all doors. */
+  isFromHand: boolean
+  /** The size of the holder: an old label has only its paper until it is at its board. */
+  holder: Spring
 }
 
 /** The label is at its board, but it can still be in front of it. */
@@ -36,6 +42,10 @@ const isPlaced = ({ x, y }: Label) => x.isAtRest && y.isAtRest
 const NEW_Z = 60
 /** A label in the hand is in front of the books and of the crate. */
 const HAND_Z = 82
+/** A label from the ring goes to the side when it is this far in front of the furniture. */
+const FROM_RING_Z = 60
+/** The space between a label that waits in front of the doors and the edge of a door that turns. */
+const DOOR_GAP_MM = 14
 /** A label goes to another board in front of the knobs of the doors, and behind the books. One that goes up passes in front of one that goes down. */
 const OVER_Z = { down: 20, up: 23.3 }
 
@@ -51,6 +61,8 @@ export class ShelfLabels implements Body {
   private labels = new Map<string, Label>()
   private hidden: readonly string[] = []
   private dragged: string | null = null
+  /** The places on the ring of the labels that come with the next plan. */
+  private readonly origins = new Map<string, Vector3>()
   private sheet: TextSheet | null = null
   private names = ''
   private sections: readonly Section[] = []
@@ -60,6 +72,8 @@ export class ShelfLabels implements Body {
   onMove: () => void = () => undefined
   /** No door turns, and none is at the new places. */
   canMove: () => boolean = () => true
+  /** A label comes from the ring, and the ring shows it. The place is `null` when the label shows itself. */
+  onLeave: (shelfId: string, place: Vector3 | null) => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
@@ -110,7 +124,14 @@ export class ShelfLabels implements Body {
         const y = -(start + board + 1) * height + plank * 0.45
         const x = (place.left + place.right) / 2
         const settle = tokens['motion.settle']
-        const label = before.get(key) ?? { shelfId: row.id, picture: 0, x: new Spring(x, 0.1, settle), y: new Spring(y, 0.1, settle), z: new Spring(0, 0.1, settle), in: new Spring(isFirst ? 1 : 0, 0.002, settle), isLeaving: false, isWaiting: !isFirst }
+        const old = before.get(key)
+        const origin = old || board > 0 ? null : (this.origins.get(row.id) ?? null)
+        this.origins.delete(row.id)
+        const label = old ?? {
+          shelfId: row.id, picture: 0, origin, isLeaving: false, isWaiting: !isFirst, isFromHand: (origin?.z ?? 0) > 0,
+          x: new Spring(origin?.x ?? x, 0.1, settle), y: new Spring(origin?.y ?? y, 0.1, settle), z: new Spring(origin?.z ?? 0, 0.1, settle),
+          in: new Spring(isFirst || origin ? 1 : 0, 0.002, settle), holder: new Spring(origin ? 0 : 1, 0.002, settle),
+        }
         label.picture = pictures.get(row.name) ?? -1
         label.in.aim(1)
         label.isLeaving = false
@@ -131,21 +152,37 @@ export class ShelfLabels implements Body {
     this.motor.start(this.step)
   }
 
+  /** The label of a shelf comes from this place of the room when the shelf is in the next plan. */
+  comeFrom(shelfId: string, place: Vector3) {
+    this.origins.set(shelfId, place)
+  }
+
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
     let index = 0
     const matrix = new Matrix4()
     for (const [key, label] of this.labels) {
       if (index === MAX_LABELS) break
+      // The boards can scroll, and the ring stays.
+      if (label.origin) {
+        label.y.hold(label.origin.y - (this.group.parent?.position.y ?? 0), 0)
+        isMoving = true
+      }
       label.isWaiting &&= !label.isLeaving && !this.isWayFree(label)
       if (!label.isWaiting) isMoving = this.move(label, seconds) || isMoving
+      else if (label.isFromHand) {
+        label.z.aim(this.beforeDoors + DOOR_GAP_MM)
+        isMoving = label.z.step(seconds) || isMoving
+      }
       if (label.isLeaving && label.in.isAtRest) {
         this.labels.delete(key)
         continue
       }
-      const size = this.isHidden(label) ? 0 : Math.max(0, label.in.value)
+      if (label.origin) this.onLeave(label.shelfId, new Vector3(label.x.value, label.origin.y, label.z.value))
+      const size = label.origin || this.isHidden(label) ? 0 : Math.max(0, label.in.value)
       matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * NEW_Z)
-      this.brass.setMatrixAt(index, matrix)
+      const holder = Math.max(0, label.holder.value)
+      this.brass.setMatrixAt(index, holder === 1 ? matrix : new Matrix4().copy(matrix).scale(new Vector3(holder, holder, holder)))
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
       this.paper.setMatrixAt(index, matrix)
       this.paper.setRectAt(index, this.sheet?.rectOf(label.picture) ?? [0, 0, 0, 0])
@@ -167,8 +204,19 @@ export class ShelfLabels implements Body {
     const isHeld = label.shelfId === this.dragged
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
     if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? HAND_Z : over)
-    const isLifted = isHeld || label.z.value > over - 1
-    return [...(isLifted ? [label.x, label.y] : []), label.z, label.in].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
+    // A label that waited in front of the doors comes back to the depth of the hand first.
+    if (label.origin && label.z.value > FROM_RING_Z && label.z.value < HAND_Z + 1) {
+      label.origin = null
+      this.onLeave(label.shelfId, null)
+    }
+    const isLifted = isHeld || (!label.origin && label.z.value > over - 1)
+    if (!label.origin && isPlaced(label)) {
+      label.holder.aim(1)
+      label.isFromHand = false
+    }
+    const isMoving = [...(isLifted ? [label.x, label.y] : []), label.z, label.in, label.holder].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
+    // With reduced motion, each spring is at its target at once, and the next one goes in the next frame.
+    return isMoving || (!isHeld && (!isPlaced(label) || label.z.value !== 0 || label.holder.value !== 1))
   }
 
   /** The hand let the label go beside the shelves, where the crate is. */
@@ -179,6 +227,16 @@ export class ShelfLabels implements Body {
   /** A label is on its way in front of the boards. */
   get isInWay(): boolean {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
+  }
+
+  /** A label from the hand waits where the books of a group pass. */
+  get isBeforeBooks(): boolean {
+    return [...this.labels.values()].some(({ isWaiting, isFromHand }) => isWaiting && isFromHand)
+  }
+
+  /** An open door of the widest bay reaches this far. */
+  private get beforeDoors(): number {
+    return Math.max(...this.room.bays.map(({ left, right }) => (right - left) / 2))
   }
 
   /** A label is off its board, so no book can go through the front edge of a row. A new label comes straight to its board. */
@@ -429,7 +487,8 @@ export class CabinetDoors implements Body {
       for (const side of [0, 1]) {
         matrix.makeTranslation(side === 0 ? bay.left + 0.6 : bay.right - 0.6, y, 0)
         matrix.multiply(turn.makeRotationY(side === 0 ? -angle : angle))
-        matrix.multiply(turn.makeScale(1, Math.max(0.0001, size), 1))
+        // A flat door still has a shadow, so an open one isn't there at all.
+        matrix.multiply(size > 0 ? turn.makeScale(1, size, 1) : turn.makeScale(0, 0, 0))
         const index = counts[kind] ?? 0
         const leaf = leafSize(this.room, cabinet.rows)
         // The wood of the right leaf has its hinge at the other end. Its brass makes a half turn, so the knob is at the

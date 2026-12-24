@@ -41,6 +41,8 @@ export interface PaperSpec {
     /** How far the drawer is from the place that `rect` expects, in CSS pixels. The camera can move to the side. */
     drift: () => { x: number; y: number }
   }
+  /** How far the paper is on its way across the window and in the depth, for a home between the furniture. Without it, both go together. */
+  route?: (value: number) => { across: number; deep: number }
   /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
   onPlace?: (x: number, y: number, z: number) => void
   /** Called with the part of the way, from 0 at the home to 1 in front of the reader. */
@@ -355,10 +357,11 @@ export class Paper {
   }
 
   readonly place = () => {
-    const { rect, element, z, home, unit, tilt = 0, stands, drift: follow = stands?.drift } = this.spec
+    const { rect, element, z, home, unit, tilt = 0, stands, route, drift: follow = stands?.drift } = this.spec
     const start = home()
     const { value } = this.way
-    const share = stands ? smooth(RISEN * 0.9, 1, value) : value
+    const { across: share, deep } = route?.(value) ?? { across: stands ? smooth(RISEN * 0.9, 1, value) : value, deep: null }
+    const depthShare = deep ?? share
     const mix = (from: number, to: number) => from + (to - from) * share
     const { x: aside, y: down } = follow?.() ?? { x: 0, y: 0 }
     const [drift, sink] = [Math.round(aside), Math.round(down)]
@@ -372,7 +375,7 @@ export class Paper {
     const angle = mix(start.angle, tilt)
     const turn = this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI
     const high = Math.cos(turn) * Math.max(0.01, mix(start.flat ?? 1, 1))
-    placeOnScreen(this.group, this.stage, x, y, mix(start.z, z) + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
+    placeOnScreen(this.group, this.stage, x, y, start.z + (z - start.z) * depthShare + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
     // A paper that turns over comes to the reader, so its edge doesn't touch the furniture.
     const depth = this.group.position.z + (half / unit) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)

@@ -1023,3 +1023,127 @@ test('no address and no link stays after the end of the session', async ({ page 
   expect(await page.evaluate(() => /secret|@(?!keyframes)[a-z]+\.example/.exec(document.body.innerHTML)?.[0] ?? null)).toBeNull()
   expect((await inRack(page)).isHome).toBe(true)
 })
+
+/** The script of the open book: in a build, and in a dev server. */
+const isBookScript = (url: URL) => /\/BookPages(-[\w-]+\.js|\.tsx)$/.test(url.pathname)
+const hasBookScript = (page: Page) => page.evaluate(() => performance.getEntriesByType('resource').some(({ name }) => /\/BookPages(-[\w-]+\.js|\.tsx)/.test(name)))
+
+/** Holds the script of the open book. @returns lets it go */
+async function holdBookScript(page: Page) {
+  let release: () => void = () => undefined
+  const isReleased = new Promise<void>((resolve) => { release = resolve })
+  await page.route(isBookScript, async (route) => {
+    await isReleased
+    await route.continue()
+  })
+  return () => { release() }
+}
+
+/** Presses the book and waits until it is in front of the reader, without its pages. */
+async function bringShutBook(page: Page) {
+  await press(page, 'address-book')
+  await page.waitForFunction(() => window.room.addressBook.way === 1)
+  await rest(page)
+}
+
+test('the script of the open book loads by itself after the shutter is gone, so a press doesn\'t wait for the network', async ({ page }) => {
+  const early: string[] = []
+  await page.route(isBookScript, async (route) => {
+    if (await page.evaluate(() => document.getElementById('first') !== null)) early.push(route.request().url())
+    await route.continue()
+  })
+  await openHome(page)
+  await expect.poll(() => hasBookScript(page)).toBe(true)
+  expect(early).toEqual([])
+  // From here on, there is no network.
+  await page.waitForLoadState('networkidle')
+  await page.route('**/*', (route) => route.abort())
+  await openBook(page)
+  await expect(cardOn(page, 'ada@b.example')).toHaveCount(1)
+})
+
+test('a press before the script is there brings the shut book, and it opens when the script comes', async ({ page }) => {
+  const release = await holdBookScript(page)
+  await openHome(page)
+  await page.evaluate(() => {
+    const seen: { way: number; openness: number }[] = []
+    Object.assign(window, { seen })
+    const look = () => {
+      const { way, openness } = window.room.addressBook
+      seen.push({ way, openness })
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await bringShutBook(page)
+  expect(await inRack(page)).toMatchObject({ way: 1, openness: 0, isStill: false })
+  await expect(book(page)).toHaveCount(0)
+  await moveAway(page)
+  // The book waits without a frame.
+  await expectStill(page)
+  release()
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  await expect(book(page)).toHaveCount(1)
+  expect(await page.evaluate(() => document.activeElement?.closest('.address-book') !== null)).toBe(true)
+  const seen = await page.evaluate(() => (window as unknown as { seen: { way: number; openness: number }[] }).seen)
+  // Each part of the motion has its frames, and nothing jumps or goes back.
+  for (const part of ['way', 'openness'] as const) {
+    const values = seen.map((each) => each[part])
+    const steps = values.slice(1).map((value, index) => value - (values[index] ?? 0))
+    expect(Math.min(...steps), part).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...steps), part).toBeLessThan(0.25)
+    expect(values.filter((value) => value > 0 && value < 1).length, part).toBeGreaterThan(8)
+  }
+  await page.keyboard.press('Escape')
+  await rest(page)
+  expect((await inRack(page)).isHome).toBe(true)
+})
+
+test('the pages come only after the book is in front of the reader, also when the script comes on its way', async ({ page }) => {
+  const release = await holdBookScript(page)
+  await openHome(page)
+  await page.evaluate(() => {
+    Object.assign(window, { wayAtPages: null })
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('.address-book')) return
+      Object.assign(window, { wayAtPages: window.room.addressBook.way })
+      observer.disconnect()
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await press(page, 'address-book')
+  await page.waitForFunction(() => window.room.addressBook.way > 0)
+  release()
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  expect(await page.evaluate(() => (window as unknown as { wayAtPages: number | null }).wayAtPages)).toBe(1)
+})
+
+test('Escape puts the shut book back while its script is on its way', async ({ page }) => {
+  const release = await holdBookScript(page)
+  await openHome(page)
+  await bringShutBook(page)
+  await page.keyboard.press('Escape')
+  expect(await focused(page)).toBe('address-book')
+  await rest(page)
+  expect((await inRack(page)).isHome).toBe(true)
+  release()
+  await openBook(page)
+  await expect(book(page)).toHaveCount(1)
+})
+
+test('when the script doesn\'t load, the book goes back and a slip gives the reason', async ({ page }) => {
+  let isOffline = true
+  await page.route(isBookScript, (route) => (isOffline ? route.abort() : route.continue()))
+  await openHome(page)
+  await press(page, 'address-book')
+  const slip = page.locator('.clasp-slip')
+  await expect(slip).toContainText('The address book doesn’t open at the moment.')
+  await rest(page)
+  expect((await inRack(page)).isHome).toBe(true)
+  isOffline = false
+  await slip.getByRole('button', { name: 'Try again' }).click()
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  await expect(slip).toHaveCount(0)
+  await expect(cardOn(page, 'ada@b.example')).toHaveCount(1)
+})

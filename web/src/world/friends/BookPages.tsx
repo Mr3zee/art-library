@@ -8,8 +8,8 @@ import type { Rect } from '../papers/rect.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useNight } from '../useNight.ts'
 import { countLines, EMPTY_CARD, findByLetter, followCards, isAtRight, lastSpread, layOutPages, LINE, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
-import { BLANK, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, SIDES, sidesOf, type Side } from './bookFaces.ts'
-import { BOOK, planBook, TAB, type BookPlan } from './bookPlan.ts'
+import { BLANK, buildFaces, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
+import { BOOK, planBook, SIDES, TAB, type BookPlan, type Side } from './bookPlan.ts'
 import { CallingCard } from './CallingCard.tsx'
 import { EmptyCard } from './EmptyCard.tsx'
 import { FriendCard, type Farewell } from './FriendCard.tsx'
@@ -28,7 +28,7 @@ export interface BookHandle {
   press: (key: string) => boolean
 }
 
-interface BookPagesProps {
+export interface BookPagesProps {
   ref: Ref<BookHandle>
   engine: Engine | null
   book: AddressBookState
@@ -158,7 +158,7 @@ export function BookPages({ ref, engine, book, screen, announce }: BookPagesProp
   }, [body, plan])
   const turned = useMemo(() => ({ low: old && to >= from ? old.laid : laid, high: old && to < from ? old.laid : laid }), [old, laid, from, to])
   useLayoutEffect(() => {
-    body?.setPages(facesOf(turned, from, to, plan, missing), to / Math.max(1, last))
+    body?.setPages(buildFaces(facesOf(turned, from, to, plan, missing)), to / Math.max(1, last))
   }, [body, turned, from, to, plan, missing, last])
   useLayoutEffect(() => {
     if (!body || !turn) return

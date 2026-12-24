@@ -9,6 +9,10 @@ import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.CutStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.MoveItemRequest
@@ -19,6 +23,7 @@ import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
@@ -42,14 +47,15 @@ import io.github.mr3zee.artlibrary.gateway.receiveJson
 import io.github.mr3zee.artlibrary.gateway.respondLibrary
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
@@ -71,6 +77,9 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import org.slf4j.LoggerFactory
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest as ProtoAddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest as ProtoCreateShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest as ProtoDeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest as ProtoDeleteOldShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest as ProtoDeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest as ProtoEmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest as ProtoMoveItemRequest
@@ -78,6 +87,7 @@ import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest as ProtoMoveShelf
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest as ProtoPutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest as ProtoRenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest as ProtoReorderShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest as ProtoRestoreShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest as ProtoSetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest as ProtoSetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest as ProtoUpdateReadRequest
@@ -97,7 +107,9 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
         readRoutes(library)
         crossedOutRoutes(library)
         shelfRoutes(library)
+        oldShelfRoutes(library)
         statusRoutes(library)
+        cutStatusRoutes(library)
     }
 }
 
@@ -120,6 +132,8 @@ private suspend fun readLibrary(library: LibraryService, catalog: CatalogService
         // Empty in the response of an older library service.
         accountId = response.accountId.ifEmpty { null },
         crate = response.crate.toApi(),
+        oldShelves = response.oldShelves.toApi(),
+        cutStatuses = response.cutStatuses.toApi(),
     )
 }
 
@@ -373,17 +387,64 @@ private fun Route.shelfRoutes(library: LibraryService) = route("/shelves") {
                 ).change
             }
         }
-        delete {
-            val moveTo = optionalText(call.request.queryParameters["moveItemsTo"])
-            respondChange(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.SHELF_NOT_DELETABLE)) {
-                library.deleteShelf(
-                    DeleteShelfRequest {
+        post("/restore-order") {
+            respondChange(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.SHELF_CHANGED)) {
+                library.restoreShelfOrder(
+                    RestoreShelfOrderRequest {
                         accountId = call.accountId
                         shelfId = id("shelfId")
-                        moveTo?.let { moveItemsToShelfId = it }
                     },
                 ).change
             }
+        }
+        post("/remove") {
+            val request = call.receiveJson<DeleteShelfRequest>()
+            val moveTo = optionalText(request.moveItemsTo)
+            val codes = oldShelvesChanged + mapOf(
+                GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.SHELF_NOT_DELETABLE,
+                GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.OLD_SHELF_LIMIT,
+            )
+            respondChange(codes) {
+                library.deleteShelf(
+                    ProtoDeleteShelfRequest {
+                        accountId = call.accountId
+                        shelfId = id("shelfId")
+                        moveTo?.let { moveItemsToShelfId = it }
+                        expectedOldShelfIds = request.expectedOldShelfIds
+                    },
+                ).change
+            }
+        }
+    }
+}
+
+private val oldShelvesChanged = mapOf(GrpcStatusCode.ABORTED to ApiErrorCode.OLD_SHELVES_CHANGED)
+
+private fun Route.oldShelfRoutes(library: LibraryService) = route("/old-shelves/{oldShelfId}") {
+    post("/restore") {
+        val request = call.receiveJson<RestoreShelfRequest>()
+        val validIndex = request.index?.let(::validPosition)
+        respondChange(oldShelvesChanged) {
+            library.restoreShelf(
+                ProtoRestoreShelfRequest {
+                    accountId = call.accountId
+                    oldShelfId = id("oldShelfId")
+                    validIndex?.let { index = it }
+                    expectedOldShelfIds = request.expectedOldShelfIds
+                },
+            ).change
+        }
+    }
+    post("/discard") {
+        val seen = call.receiveJson<DeleteOldShelfRequest>().expectedOldShelfIds
+        respondChange(oldShelvesChanged) {
+            library.deleteOldShelf(
+                ProtoDeleteOldShelfRequest {
+                    accountId = call.accountId
+                    oldShelfId = id("oldShelfId")
+                    expectedOldShelfIds = seen
+                },
+            ).change
         }
     }
 }
@@ -416,19 +477,47 @@ private fun Route.statusRoutes(library: LibraryService) = route("/statuses") {
                 ).change
             }
         }
-        delete {
-            val text = call.request.queryParameters["replacement"]
-            val newStatus = BuiltInStatus.entries.find { it.name == text }
-                ?: badRequest("Select a status that replaces the deleted one.")
-            respondChange {
+        post("/cut") {
+            val request = call.receiveJson<DeleteCustomStatusRequest>()
+            respondChange(cutStatusesChanged + (GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.CUT_STATUS_LIMIT)) {
                 library.deleteCustomStatus(
-                    DeleteCustomStatusRequest {
+                    ProtoDeleteCustomStatusRequest {
                         accountId = call.accountId
                         statusId = id("statusId")
-                        replacement = newStatus.toProto()
+                        replacement = request.replacement.toProto()
+                        expectedCutStatusIds = request.expectedCutStatusIds
                     },
                 ).change
             }
+        }
+    }
+}
+
+private val cutStatusesChanged = mapOf(GrpcStatusCode.ABORTED to ApiErrorCode.CUT_STATUSES_CHANGED)
+
+private fun Route.cutStatusRoutes(library: LibraryService) = route("/cut-statuses/{cutStatusId}") {
+    post("/restore") {
+        val seen = call.receiveJson<CutStatusRequest>().expectedCutStatusIds
+        respondChange(cutStatusesChanged + (GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.CUSTOM_STATUS_LIMIT)) {
+            library.restoreCustomStatus(
+                RestoreCustomStatusRequest {
+                    accountId = call.accountId
+                    cutStatusId = id("cutStatusId")
+                    expectedCutStatusIds = seen
+                },
+            ).change
+        }
+    }
+    post("/discard") {
+        val seen = call.receiveJson<CutStatusRequest>().expectedCutStatusIds
+        respondChange(cutStatusesChanged) {
+            library.deleteCutStatus(
+                DeleteCutStatusRequest {
+                    accountId = call.accountId
+                    cutStatusId = id("cutStatusId")
+                    expectedCutStatusIds = seen
+                },
+            ).change
         }
     }
 }

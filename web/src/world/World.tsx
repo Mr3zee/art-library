@@ -27,6 +27,7 @@ import { CatalogCard } from './papers/CatalogCard.tsx'
 import { placeCard } from './papers/catalogRect.ts'
 import { DrawerList } from './papers/DrawerList.tsx'
 import { LabelEditor } from './papers/LabelEditor.tsx'
+import { OldLabels } from './papers/OldLabels.tsx'
 import { ReaderCard } from './papers/ReaderCard.tsx'
 import { placeOnWindow, slipRect } from './papers/slipRect.ts'
 import { UndoSlip } from './papers/UndoSlip.tsx'
@@ -41,14 +42,18 @@ import { useDesk } from './useDesk.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
 import { useLabels } from './useLabels.ts'
+import { useLateScripts } from './useLateScripts.ts'
 import { useNotices } from './useNotices.ts'
+import { useOldLabels } from './useOldLabels.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
 import { useSecondFrame } from './useSecondFrame.ts'
 import { useSession } from './useSession.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
-import { BookPages, type BookHandle } from './friends/BookPages.tsx'
+import type { BookHandle } from './friends/BookPages.tsx'
+import { bookScript } from './friends/bookScript.ts'
 import { ClaspSlip } from './friends/ClaspSlip.tsx'
+import { OpenBook } from './friends/OpenBook.tsx'
 import { useAddressBook } from './friends/useAddressBook.ts'
 import { useEntrance } from './visit/entrance.ts'
 import { DoorPapers } from './visit/DoorPapers.tsx'
@@ -64,6 +69,9 @@ import './world.css'
 const fonts = loadFonts()
 
 chooseRegion()
+
+/** The scripts that load after the shutter is gone. */
+const LATE = [bookScript]
 
 const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
 const createShelves = () => createShelvesViewModel(gateway)
@@ -106,6 +114,7 @@ export default function World() {
   const [isRoomInert, setIsRoomInert] = useState(false)
   if (isRoomInert !== (shown !== null && (isRoomInert || openBook.isReading))) setIsRoomInert(!isRoomInert)
   const catalog = useCatalog({ engine, view: ownView, catalog: catalogView, model: catalogModel, undo, undoModel }, focus)
+  const oldLabels = useOldLabels(announce, focus.giveBack)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
   /** The shelves leave after the open book, the labels, and the card of the catalog are back at their places. */
@@ -114,6 +123,7 @@ export default function World() {
     isAway: isSignedOut || visit.isActive,
     clearRoom: () => {
       catalog.close()
+      oldLabels.close()
       if (shelves.draft) shelvesModel.cancelLabel()
     },
     giveBack: () => {
@@ -122,7 +132,7 @@ export default function World() {
     visit: visit.start,
   })
   const bookPages = useRef<BookHandle>(null)
-  const isRoomBusy = shown !== null || labelCount > 0 || catalog.isCardThere || addressBook.isThere
+  const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || addressBook.isThere
   const { card, cardModel, desk } = useDesk({
     isRoomBusy: isRoomBusy || isVisiting,
     isBookLeaving: addressBook.isThere,
@@ -140,12 +150,13 @@ export default function World() {
   const { isOut } = desk
   // The card of the catalog goes back into its drawer. The text on it stays in its view model.
   if (catalog.isOpen && (isOut || isVisiting || desk.view !== 'library')) catalog.close()
+  if (oldLabels.isOpen && (isOut || isVisiting || desk.view !== 'library')) oldLabels.close()
   if (isSignedOut !== isOut) setIsSignedOut(isOut)
   const isFree = !isRoomBusy && !openBook.view.book && !shelves.draft && desk.view === 'library' && !ownView.isDusterInHand && !engine?.papers.all.length
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
-  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, desk.view !== 'library', announce)
+  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model, labels }, isOut, desk.view !== 'library', announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -241,6 +252,7 @@ export default function World() {
   useEffect(() => forgetOldCarets(), [])
   useEffect(() => (isOpen ? prepareAudio() : undefined), [isOpen, settings.isSoundOn])
   useNotices(engine, ownView, model)
+  useLateScripts(engine, isLifted, LATE)
 
   // The objects of the room. The shelves move without React, and only a new stop renders their values.
   const [, refresh] = useReducer((count: number) => count + 1, 0)
@@ -256,6 +268,7 @@ export default function World() {
       return
     }
     catalog.close()
+    oldLabels.close()
     if (catalog.added?.itemIds.includes(itemId)) catalog.forgetAdded()
     openBook.open(itemId)
   }
@@ -263,15 +276,33 @@ export default function World() {
     ...labelActions,
     edit: (shelfId) => {
       catalog.close()
+      oldLabels.close()
       labelActions.edit(shelfId)
     },
     add: () => {
       catalog.close()
+      oldLabels.close()
       labelActions.add()
     },
   }
   const state: RoomState = {
-    engine, view, model, reload: () => { roomModel.reload() }, settings, settingsModel, shelves, labelActions: catalogLabelActions, catalog: catalog.drawerState, addressBook: { isOpen: addressBook.isOpen, isClasped: addressBook.isClasped, open: addressBook.open }, undo, undoModel, given: undo.slip?.removed === 'BOOK' && !isFriendRoom ? given : null, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    engine, view, model, reload: () => { roomModel.reload() }, settings, settingsModel, shelves, labelActions: catalogLabelActions,
+    oldLabels: {
+      ...oldLabels,
+      open: () => {
+        catalog.close()
+        oldLabels.open()
+      },
+    },
+    catalog: {
+      ...catalog.drawerState,
+      toggle: (index) => {
+        oldLabels.close()
+        catalog.drawerState.toggle(index)
+      },
+    },
+    addressBook: { isOpen: addressBook.isOpen, isClasped: addressBook.isClasped, open: addressBook.open },
+    undo, undoModel, given: undo.slip?.removed === 'BOOK' && !isFriendRoom ? given : null, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
   const isAtDesk = desk.view !== 'library'
   const framing = frameRoom(screen.width, screen.height, room, tokens)
@@ -311,6 +342,7 @@ export default function World() {
     // The duster goes over the front of the shelves, where the card stands.
     onDuster: () => {
       catalog.close()
+      oldLabels.close()
     },
   })
   useEffect(() => {
@@ -335,6 +367,7 @@ export default function World() {
     },
     leave: () => {
       catalog.close()
+      oldLabels.close()
     },
     pickUp: (itemId) => {
       roomModel.pickUp(itemId)
@@ -360,6 +393,7 @@ export default function World() {
   /** The things in front of the own room go back before a visit. */
   const closeOwn = () => {
     openBook.close()
+    oldLabels.close()
     addressBook.close()
     if (shelves.draft) shelvesModel.cancelLabel()
     if (isAtDesk && !isOut) desk.leave()
@@ -387,6 +421,7 @@ export default function World() {
       pointer?.cancel()
       roomModel.putBack()
     } else if (isDusterInHand) hangDuster({ model, focusItem: focus.focusItem })
+    else if (oldLabels.isOpen) oldLabels.close()
     else if (catalog.isCardOut) catalog.back(true)
     else return false
     return true
@@ -526,14 +561,12 @@ export default function World() {
           onClose={visit.closeBook}
         />
       )}
-      {addressBook.isThere && <BookPages ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} announce={announce} />}
+      {addressBook.isThere && <OpenBook ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} announce={announce} />}
       <ClaspSlip
         engine={hasScene ? engine : null}
         isOpen={addressBook.hasSlip}
         screen={screen}
-        onAgain={() => {
-          addressBook.friendsModel.refresh()
-        }}
+        onAgain={addressBook.tryAgain}
         onLeave={addressBook.close}
       />
       <DoorPapers engine={hasScene ? engine : null} door={door} visit={visit} framing={framing} />
@@ -545,6 +578,21 @@ export default function World() {
         isAway={isOut || isAtDesk || !isReady || isVisiting}
         onClosed={onLabelClosed}
         onCount={setLabelCount}
+        announce={announce}
+      />
+      <OldLabels
+        engine={hasScene ? engine : null}
+        isOpen={oldLabels.isOpen}
+        view={oldLabels.view}
+        model={oldLabels.model}
+        screen={screen}
+        onHangUp={(id) => {
+          if (engine) engine.bringLabel(id, engine.objects.oldLabels.placeOf(id))
+          oldLabels.hangUp(id, null)
+        }}
+        onClose={oldLabels.close}
+        onGone={oldLabels.onGone}
+        announce={announce}
       />
       <CatalogCard
         engine={hasScene ? engine : null}

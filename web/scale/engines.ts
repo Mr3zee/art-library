@@ -44,15 +44,8 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',
-    tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull', 'all words of the empty card', 'no word of the new cards', 'the keyboard sends a card', 'while a card is written', 'only the second press of the rubber', 'without a clipboard', 'the open pocket'],
+    tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull', 'all words of the empty card', 'no word of the new cards', 'the keyboard sends a card', 'while a card is written', 'only the second press of the rubber', 'without a clipboard', 'the open pocket', 'a press before the script', 'when the script doesn\'t load'],
   },
 ]
 
-const STARTS = GROUPS.flatMap(({ tests }) => tests)
-const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** Playwright looks for it in "<project> <file> <describe> <title> <tags>". */
-export const ENGINES = new RegExp(`(?:^|\\s)(?:${STARTS.map(quote).join('|')})`)
-
-/** @returns the entries that fit none of the titles */
-export const findUnused = (titles: readonly string[]) => STARTS.filter((start) => !titles.some((title) => title.startsWith(start)))
+export const ENGINES = GROUPS.flatMap(({ tests }) => tests)

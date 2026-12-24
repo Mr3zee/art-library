@@ -9,6 +9,9 @@ enum class ErrorKind {
     NOT_FOUND,
     ALREADY_EXISTS,
     WRONG_STATE,
+
+    /** Another device changed the data that the client showed to the user. */
+    CHANGED_ELSEWHERE,
     LIMIT_REACHED,
 }
 

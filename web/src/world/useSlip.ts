@@ -1,8 +1,9 @@
-import type { OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel, UndoView, UndoViewModel } from 'art-library-client'
+import type { KeptThingsView, KeptThingsViewModel, OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel, UndoView, UndoViewModel } from 'art-library-client'
 import { useEffect, useState } from 'react'
 import { useLatest } from '../useLatest.ts'
 import type { AddedBooks, Catalog } from './useCatalog.ts'
 import type { ShelfMove, useLabels } from './useLabels.ts'
+import { noticeText } from './papers/noticeText.ts'
 import type { SlipNote } from './papers/UndoSlip.tsx'
 
 interface Sources {
@@ -10,6 +11,7 @@ interface Sources {
   undoModel: UndoViewModel
   shelves: ShelvesView
   shelvesModel: ShelvesViewModel
+  oldLabels: { view: KeptThingsView; model: KeptThingsViewModel; isInFront: boolean }
   book: OpenBookView
   bookModel: OpenBookViewModel
   labels: Pick<ReturnType<typeof useLabels>, 'lastMove' | 'undoMove' | 'forgetMove' | 'slipRested'>
@@ -22,17 +24,19 @@ interface Sources {
  * @param isOut nobody is signed in, so the keys do nothing
  * @param isAtDesk the slip waits below the window
  */
-export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookModel, labels, catalog }: Sources, isOut: boolean, isAtDesk: boolean, announce: (text: string) => void) {
+export function useSlip({ undo, undoModel, shelves, shelvesModel, oldLabels, book, bookModel, labels, catalog }: Sources, isOut: boolean, isAtDesk: boolean, announce: (text: string) => void) {
   // The label itself shows the problem of its text.
   const shelfProblem = shelves.draft ? null : shelves.problem
-  const problem = undo.problem ?? book.problem ?? shelfProblem ?? null
+  // The tag of the ring shows its own problem.
+  const ringProblem = oldLabels.isInFront ? null : noticeText(oldLabels.view.notice, 'ring')
+  const problem = (undo.problem ?? book.problem ?? shelfProblem)?.text ?? ringProblem
   // The slip is about the last thing that the user did.
   const { lastMove } = labels
   const newest = Math.max(undo.slip?.startedAtMillis ?? 0, lastMove?.startedAtMillis ?? 0, catalog.added?.startedAtMillis ?? 0)
   const added = catalog.added?.startedAtMillis === newest ? catalog.added : null
   const move = !added && lastMove?.startedAtMillis === newest ? lastMove : null
   const slip = added || move ? null : undo.slip
-  const note = noteOf(problem?.text ?? null, added, move, slip)
+  const note = noteOf(problem, added, move, slip)
 
   const latest = useLatest({
     announce,
@@ -44,7 +48,7 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
     },
     /** The user can press the slip now, so its time starts. */
     rested: () => {
-      if (problem) return
+      if (problem !== null) return
       if (added) catalog.slipRested()
       else if (move) labels.slipRested()
       else if (slip) undoModel.slipRested(slip.number)
@@ -53,6 +57,7 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
       if (undo.problem) undoModel.dismissProblem()
       else if (book.problem) bookModel.dismissProblem()
       else if (shelfProblem) shelvesModel.dismissProblem()
+      else if (ringProblem !== null) oldLabels.model.dismissNotice()
       else if (added) catalog.forgetAdded()
       else if (move) labels.forgetMove()
       else undoModel.finish()

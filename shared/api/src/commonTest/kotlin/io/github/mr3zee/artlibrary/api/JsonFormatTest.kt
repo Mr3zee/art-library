@@ -34,13 +34,20 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
+import io.github.mr3zee.artlibrary.api.library.CutStatus
+import io.github.mr3zee.artlibrary.api.library.CutStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
+import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
@@ -79,6 +86,17 @@ class JsonFormatTest {
         assertJson("$json}", CratedBook(item))
         assertJson("""{"itemId":"i","expectedCrateIds":[]}""", PutInCrateRequest("i", emptyList()))
         assertJson("""{"itemIds":["i"]}""", EmptyCrateRequest(listOf("i")))
+    }
+
+    @Test
+    fun writesTheWaysBack() {
+        assertJson("""{"id":"o","name":"Poetry","itemIds":["i"],"index":2}""", OldShelf("o", "Poetry", listOf("i"), 2))
+        assertJson("""{"id":"c","name":"Lent","color":"#336699","itemIds":[]}""", CutStatus("c", "Lent", "#336699", emptyList()))
+        assertJson("""{"moveItemsTo":"s","expectedOldShelfIds":["o"]}""", DeleteShelfRequest("s", listOf("o")))
+        assertJson("""{"expectedOldShelfIds":["o"]}""", RestoreShelfRequest(null, listOf("o")))
+        assertJson("""{"expectedOldShelfIds":["o"]}""", DeleteOldShelfRequest(listOf("o")))
+        assertJson("""{"replacement":"READ","expectedCutStatusIds":["c"]}""", DeleteCustomStatusRequest(BuiltInStatus.READ, listOf("c")))
+        assertJson("""{"expectedCutStatusIds":["c"]}""", CutStatusRequest(listOf("c")))
     }
 
     @Test

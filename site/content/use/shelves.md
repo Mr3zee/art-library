@@ -39,7 +39,20 @@ The new shelf is the last one in the bookcase.
 2. Choose "Take the shelf away".
 3. If the shelf has books, choose the shelf that gets them.
 
-The books are safe, but the name and the order of the old shelf are gone. The bookcase always keeps at least one shelf.
+The books go to the end of the other shelf. The old label goes to a ring on the wall. The bookcase always keeps at least one shelf.
+
+## Bring a shelf back {objects: Ring with old labels on the wall}
+
+The ring keeps the labels of the shelves that you removed. An empty shelf leaves no label.
+
+1. Press the ring. The labels come to you.
+2. Choose a label.
+3. Choose "Hang it up again".
+
+The shelf comes back to its old place, with its books in their old order. A book that you moved since then stays where it is. With a mouse, you can also drag the newest label from the
+ring to a place in the bookcase.
+
+To throw a label away, choose "Throw it away", and then "Tear it up". The books stay where they are, but this shelf can't come back. The ring has space for 10 labels.
 
 ## Tidy up a shelf
 
@@ -53,5 +66,9 @@ The feather duster sorts one shelf.
 
 With the keyboard, go to the duster, press Enter, and choose the shelf. Then choose the tag. Escape hangs the duster back on its hook.
 
+### Go back to your own order {objects: Sixth tag of the duster}
+
+After you sorted a shelf, the duster has a sixth tag there: **As it was**. It brings back the order that you made by hand, also after you sorted two times.
+
 > [!NOTE]
-> Sorting replaces the order that you made by hand, and there is no way back to it. If you like your own order, leave the duster on its hook.
+> The duster remembers the order that you made by hand until you change the shelf by hand again. When you move, add, or remove a book there, the tag goes away.
