@@ -9,6 +9,8 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -215,6 +217,12 @@ private fun InMemoryGateway.befriendOnThisInstance(friend: MemoryAccount) {
     memoryFriends.sendRequest(demo.id, friend.account.userName, invite = null)
 }
 
+private fun MemoryState.crossedOutLines(title: String) = listOf(
+    CrossedOutLine(nextId("line"), CrossedOutKind.READ, "2019", ratingQuarters = 9, text = "A crossed-out read of $title."),
+    CrossedOutLine(nextId("line"), CrossedOutKind.OPINION, ratingQuarters = 7, text = "A crossed-out opinion about $title."),
+    CrossedOutLine(nextId("line"), CrossedOutKind.NOTES, text = "A crossed-out note about $title."),
+)
+
 private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
     val shelf = account.library.shelves.single()
     val items = seedOtherBooks.take(8).mapIndexed { index, book ->
@@ -229,6 +237,8 @@ private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
             reads = if (isOnCart) emptyList() else listOf(read),
             addedAt = clock.now(),
             hidden = index == 2,
+            // A visitor must never see them (P-125).
+            crossedOut = if (isOnCart) emptyList() else crossedOutLines(book.title),
         )
     }
     val (cart, library) = items.partition { it.place == ItemPlace.Cart }

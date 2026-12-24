@@ -292,7 +292,7 @@ class SharingServiceTest {
 
         sharing.setSwitches(switches(dates = false))
         // The order of the reads stays visible, so this read has to be alone.
-        calls.deleteRead(calls.get().items.single().reads.last { it.id != read }.id)
+        calls.crossOutRead(calls.get().items.single().reads.last { it.id != read }.id)
         assertEquals(1, visits().distinct().size)
     }
 
@@ -383,14 +383,14 @@ class SharingServiceTest {
         assertNotEquals(before.version, sharing.outline().version)
     }
 
-    /** A query for friends can't return what the package doesn't know. `Item` and `Libraries` have the notes too. */
+    /** A query for friends can't return what the package doesn't know. `Item` and `Libraries` have the notes and the crossed-out lines too (P-125). */
     @Test
-    fun filterForFriendsDoesNotKnowThePrivateNotes() {
+    fun filterForFriendsDoesNotKnowThePrivateNotesAndTheCrossedOutLines() {
         val directory = File("src/main/kotlin/io/github/mr3zee/artlibrary/library/sharing")
         val sources = directory.walk().filter { it.extension == "kt" }.associate { it.name to it.readText() }
         assertTrue("VisibleItems.kt" in sources, "$sources")
         for ((name, text) in sources) {
-            assertFalse(Regex("private_?notes", RegexOption.IGNORE_CASE) in text, name)
+            assertFalse(Regex("private_?notes|crossed_?out", RegexOption.IGNORE_CASE) in text, name)
             val imports = text.lines().filter { it.startsWith("import io.github.mr3zee.artlibrary.library.") }.map { it.substringAfter("library.") }
             assertFalse("*" in imports, name)
             assertEquals(emptyList(), imports.filter { it.startsWith("collection.") } - "collection.CustomStatus", name)
@@ -442,7 +442,7 @@ class SharingServiceTest {
             "setStatus" to { calls.setStatus(item, custom(status)) },
             "setFormat" to { calls.setFormat(item, null) },
             "updateRead" to { calls.updateRead(read, content("2021")) },
-            "deleteRead" to { calls.deleteRead(read) },
+            "crossOutRead" to { calls.crossOutRead(read) },
             "renameShelf" to { calls.renameShelf(shelf, "First") },
             "moveShelf" to { calls.moveShelf(shelf, 1) },
             "updateStatus" to { calls.updateStatus(status, "Lent out", "#aabbcc") },
@@ -483,7 +483,7 @@ class SharingServiceTest {
         val item = add()
         assertFalse(endsStream { calls.setPrivateNotes(item, "Text") })
         val read = calls.addRead(item, content("2020")).readId
-        assertTrue(endsStream { calls.deleteRead(read) })
+        assertTrue(endsStream { calls.crossOutRead(read) })
         assertTrue(endsStream { calls.removeItem(item) })
         sharing.setSwitches(switches(wishlist = false))
         val moved = calls.addItem(shelf(shelf), 0).itemId
@@ -522,7 +522,7 @@ class SharingServiceTest {
             calls.moveItem(item, shelf(shelf), 0),
             read().change,
             calls.updateRead(read().readId, content("2021")),
-            calls.deleteRead(read().readId),
+            calls.crossOutRead(read().readId),
             calls.setStatus(item, custom(status)),
             calls.deleteStatus(status, BuiltInStatus.READ),
             calls.deleteShelf(shelf, second),

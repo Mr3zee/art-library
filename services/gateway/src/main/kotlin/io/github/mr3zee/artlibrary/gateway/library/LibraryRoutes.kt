@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
@@ -42,7 +43,9 @@ import io.github.mr3zee.artlibrary.gateway.respondLibrary
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
@@ -50,7 +53,6 @@ import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
-import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
@@ -78,6 +80,7 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest as ProtoRenameS
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest as ProtoReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest as ProtoSetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest as ProtoSetStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest as ProtoUpdateReadRequest
 
 private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.library")
 
@@ -92,6 +95,7 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
         itemRoutes(library, catalog)
         crateRoutes(library)
         readRoutes(library)
+        crossedOutRoutes(library)
         shelfRoutes(library)
         statusRoutes(library)
     }
@@ -189,25 +193,29 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
             }
         }
         put("/opinion") {
-            val validOpinion = call.receiveJson<OpinionRequest>().toProto()
-            respondChange(notInLibrary) {
+            val request = call.receiveJson<OpinionRequest>()
+            val validOpinion = request.toProto()
+            respondChange(notInLibrary + noSpaceOnCard) {
                 library.setOpinion(
                     SetOpinionRequest {
                         accountId = call.accountId
                         itemId = id("itemId")
                         opinion = validOpinion
+                        request.shown?.let { shown = it.toProto() }
                     },
                 ).change
             }
         }
         put("/private-notes") {
-            val validText = call.receiveJson<PrivateNotesRequest>().toProto()
-            respondChange(notInLibrary) {
+            val request = call.receiveJson<PrivateNotesRequest>()
+            val validText = request.toProto()
+            respondChange(notInLibrary + noSpaceOnCard) {
                 library.setPrivateNotes(
                     SetPrivateNotesRequest {
                         accountId = call.accountId
                         itemId = id("itemId")
                         validText?.let { privateNotes = it }
+                        request.shown?.let { shown = it }
                     },
                 ).change
             }
@@ -259,25 +267,53 @@ private fun Route.crateRoutes(library: LibraryService) = route("/crate") {
 /** For an item on the cart or in the crate. */
 internal val notInLibrary = mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_NOT_IN_LIBRARY)
 
+/** For a call that needs one more crossed-out line. */
+private val noSpaceOnCard = mapOf(GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.CROSSED_OUT_LIMIT)
+
 private fun Route.readRoutes(library: LibraryService) = route("/reads/{readId}") {
     put {
-        val validContent = call.receiveJson<ReadRequest>().toProto()
-        respondChange(notInLibrary) {
+        val request = call.receiveJson<UpdateReadRequest>()
+        val validContent = request.content.toProto()
+        respondChange(notInLibrary + noSpaceOnCard) {
             library.updateRead(
-                UpdateReadRequest {
+                ProtoUpdateReadRequest {
                     accountId = call.accountId
                     readId = id("readId")
                     content = validContent
+                    shown = request.shown.toUncheckedProto()
+                },
+            ).change
+        }
+    }
+    post("/cross-out") {
+        respondChange(notInLibrary + noSpaceOnCard) {
+            library.crossOutRead(
+                CrossOutReadRequest {
+                    accountId = call.accountId
+                    readId = id("readId")
+                },
+            ).change
+        }
+    }
+}
+
+private fun Route.crossedOutRoutes(library: LibraryService) = route("/crossed-out/{lineId}") {
+    post("/restore") {
+        respondChange(notInLibrary) {
+            library.restoreLine(
+                RestoreLineRequest {
+                    accountId = call.accountId
+                    lineId = id("lineId")
                 },
             ).change
         }
     }
     delete {
         respondChange(notInLibrary) {
-            library.deleteRead(
-                DeleteReadRequest {
+            library.rubOutLine(
+                RubOutLineRequest {
                     accountId = call.accountId
-                    readId = id("readId")
+                    lineId = id("lineId")
                 },
             ).change
         }

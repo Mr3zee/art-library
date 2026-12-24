@@ -12,7 +12,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
-    tests: ['all words on all papers are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides', 'the light and the material cut no letter', 'the letters of all scripts', 'no word is smaller than 11 pixels', 'the words "Not finished"', 'all words of the front desk', 'the engraved words of the slide', 'a note on the wall', 'a late cover picture changes no book', 'each number is in the center of its ring'],
+    tests: ['all words on all papers are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides', 'the light and the material cut no letter', 'the letters of all scripts', 'no word is smaller than 11 pixels', 'a crossed-out line is faded', 'the words "Not finished"', 'all words of the front desk', 'the engraved words of the slide', 'a note on the wall', 'a late cover picture changes no book', 'each number is in the center of its ring'],
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
@@ -22,7 +22,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',
     tests: [
       'the keyboard reaches, opens, and moves each book', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
-      'the focus goes to the free line', 'the private note comes out', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label', 'the keyboard sets, changes, and hears', 'the mouse wheel, a drag, and a finger',
+      'the focus goes with a line', 'a long card stands still', 'the buttons of a new line', 'only the second press', 'the keyboard crosses a line out', 'the private note is crossed out', 'the private note comes out', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label', 'the keyboard sets, changes, and hears', 'the mouse wheel, a drag, and a finger',
       'the next key after Escape', 'a paper that opens right after Escape',
     ],
   },

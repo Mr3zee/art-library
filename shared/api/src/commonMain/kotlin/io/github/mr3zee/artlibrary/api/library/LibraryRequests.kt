@@ -52,7 +52,7 @@ data class SetStatusRequest(val status: StatusRef)
 @Serializable
 data class SetFormatRequest(val format: BookFormat?)
 
-/** The body of `POST /api/v1/library/items/{itemId}/reads` and `PUT /api/v1/library/reads/{readId}`. */
+/** The body of `POST /api/v1/library/items/{itemId}/reads`, and the values of a read in [UpdateReadRequest]. */
 @Serializable
 data class ReadRequest(
     /** `2015`, `2015-03`, or `2015-03-14`. `null`: the user doesn't know the date. */
@@ -63,23 +63,34 @@ data class ReadRequest(
     val review: String? = null,
 )
 
-/** The body of `PUT /api/v1/library/items/{itemId}/opinion`. Without a rating and a review, the item has no opinion after it. */
+/**
+ * The body of `PUT /api/v1/library/reads/{readId}`.
+ *
+ * @property shown the values that the user saw before the change. When the server has other values, they stay as a [CrossedOutLine].
+ */
+@Serializable
+data class UpdateReadRequest(val content: ReadRequest, val shown: ReadRequest)
+
+/** The body of `PUT /api/v1/library/items/{itemId}/opinion`. Without a rating and a review, it crosses the opinion out. */
 @Serializable
 data class OpinionRequest(
     /** 4 to 40: the rating times 4. */
     val ratingQuarters: Int? = null,
     /** At most 10,000 characters. A blank review becomes `null`. */
     val review: String? = null,
+    /** The opinion that the user saw before the change, or `null` for none. When the server has another one, it stays as a [CrossedOutLine]. */
+    val shown: Opinion? = null,
 )
 
 /**
  * The body of `PUT /api/v1/library/items/{itemId}/private-notes`.
  *
- * @property text at most 10,000 characters. `null` or a blank text deletes the notes. The property has no default, so a body without
+ * @property text at most 10,000 characters. `null` or a blank text crosses the notes out. The property has no default, so a body without
  * it is an error.
+ * @property shown the text that the user saw before the change, or `null` for none. When the server has another text, it stays as a [CrossedOutLine].
  */
 @Serializable
-data class PrivateNotesRequest(val text: String?)
+data class PrivateNotesRequest(val text: String?, val shown: String? = null)
 
 @Serializable
 data class AddReadResponse(val readId: String, val change: LibraryChange)

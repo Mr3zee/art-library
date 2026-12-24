@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { item, labelOf, NIGHTLY, objectOf, open, openBook, press, slip, slowFrames, test } from './room.ts'
+import { item, labelOf, NIGHTLY, objectOf, open, press, slip, slowFrames, test } from './room.ts'
 
 // These tests measure the time of a slip, and the fast clock would hide the slow frames.
 test.use({ clock: 'real' })
@@ -58,15 +58,6 @@ const slips: { name: string; text: string; isSmall?: true; act: (page: Page) => 
     act: async (page) => {
       await watchSlip(page)
       await remove(page, 'Neuromancer')
-    },
-  },
-  {
-    name: 'a line of the library card', text: 'The line is erased.',
-    act: async (page) => {
-      const book = await openBook(page, 'Foundation')
-      await book.getByRole('button', { name: /^Change the line of/ }).first().click()
-      await watchSlip(page)
-      await book.getByRole('button', { name: 'Cross out' }).click()
     },
   },
   {
