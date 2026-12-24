@@ -1474,32 +1474,43 @@ Test hook:
 
 ### Performance budgets
 
-The room must be smooth on an average computer: a laptop that is 4 to 6 years old, with the graphics chip of its processor and
-a screen with 60 Hz.
+The room must be smooth on an average laptop from 2015 on and on a phone from 2020 on, with the full picture: at least 30 frames in a second for
+everything that a person sees (P-122, P-123). A laptop that is 4 to 6 years old must have 60.
 
 | What | Target with 2,000 books |
 |---|---|
-| Frames of a motion | 60 in a second, and none longer than 33 ms |
+| Frames of a motion | 60 in a second on a laptop that is 4 to 6 years old, 30 on one from 2015, and none longer than 33 ms |
 | First changed frame after an input | 50 ms |
 | Shutter with the sign of progress | 1 s with a warm cache, 2.5 s with a cold one |
 | Room ready, the shutter goes up | 4 s |
 | Room at rest | No frames |
 | Memory | Less than 500 MB, and no growth when a book opens and closes 50 times |
 
-The stand-in for this computer runs in Chromium on a fast one:
+Nobody measured the room on such computers. Two stand-ins run in Chromium on a fast one, an Apple M4 Max:
 
-- Scripts: Chromium runs them 4 times slower (`--slow 4`).
-- Graphics: the room draws each frame 10 times (`--graphics 10`). In public benchmarks, an Apple M4 Max is 6 to 9 times as fast as
-  an Intel Iris Xe and about 12 times as fast as an AMD Vega 8. An Intel UHD 620 is 21 to 27 times slower, so the stand-in doesn't
-  cover it.
-- Use one of them at a time. Together, the script would also make all calls of the graphics card 10 times.
+| Stand-in | Graphics | Scripts | For |
+|---|---|---|---|
+| Laptop that is 4 to 6 years old | 7 times slower | 4 times slower | Intel Iris Xe |
+| Average laptop from 2015 | 25 times slower | 6 times slower | Intel HD 520 and UHD 620 |
+
+- The factors of the graphics come from public OpenCL results of Geekbench: an M4 Max has about 115,000 points, an Iris Xe 13,000 to 19,000, a UHD 620
+  4,300 to 5,500, and an HD 520 about 3,500. So an HD 520 can be 32 times slower.
+- One core of a laptop from 2015 is 3.5 to 4 times slower than one of an M4 Max. The factor 6 leaves space for other programs and for a processor
+  that is hot.
+- `--slow N` lets Chromium run the scripts N times slower.
+- `--graphics N` draws each thing N times in one call, and the card can't leave out hidden pixels. N isn't the factor: a frame has a fixed cost that
+  the copies don't repeat. Find the N for which one full frame needs 25 times its time on a quiet computer. It is 26 to 36 on an M4 Max, and it
+  depends on the size of the window.
+- `--graphics` doesn't slow the copy of the picture to the screen, the uploads, the compiler, and the memory, and it has no heat. So a real laptop can
+  be slower.
+- Use one of the two switches at a time, so a long frame shows its cause.
 
 To measure all motions, run this on a quiet computer:
 
 ```sh
 cd web
-pnpm frames --slow 4
-pnpm frames --graphics 10
+pnpm frames --slow 6
+pnpm frames --graphics 36 --size 1920x1080 --density 1
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:

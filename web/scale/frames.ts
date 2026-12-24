@@ -14,8 +14,9 @@ Usage: pnpm frames [options]
   --url URL        A server of the built app. Without it, the script builds and serves this worktree.
   --browser NAME   chromium, firefox, or webkit. The default is chromium.
   --software       Chromium without a graphics card.
-  --slow N         Chromium runs the scripts N times slower. The stand-in for an average computer has 4.
-  --graphics N     The graphics card draws each thing N times in one call.
+  --slow N         Chromium runs the scripts N times slower. The stand-in for a laptop from 2015 has 6.
+  --graphics N     The graphics card draws each thing N times in one call. See "Performance budgets" in
+                   docs/architecture.md for the N of a laptop from 2015.
   --size WxH       The size of the window. The default is 1440x900.
   --density N      The pixels for one CSS pixel. The default is 2.
   --books N        The default is 2000.
