@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
@@ -17,6 +18,7 @@ import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.gateway.conformance.RunningGateway
 import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
@@ -41,12 +43,14 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLParameter
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.Socket
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.test.Test
@@ -130,6 +134,22 @@ class CompressionTest {
         assertPlain(client.library("gzip", HttpHeaders.Range to "bytes=0-99"), "range")
         books = 1
         assertPlain(client.library(), "small")
+    }
+
+    @Test
+    fun sendsTheLibraryPlainToAnOldProxy() = RunningGateway(catalog, library, FakeSessions()).use { gateway ->
+        fun head(version: String): List<String> = Socket(LOOPBACK, gateway.port).use { socket ->
+            // Only for a test that hangs.
+            socket.soTimeout = 60_000
+            val request = "GET /api/v1/library HTTP/$version\r\nHost: localhost\r\nConnection: close\r\nAccept-Encoding: gzip\r\n" +
+                "Cookie: art_library_session=${TOKEN.encodeURLParameter()}\r\n\r\n"
+            socket.getOutputStream().write(request.encodeToByteArray())
+            socket.getInputStream().readBytes().decodeToString().substringBefore("\r\n\r\n").lowercase().lines()
+        }
+        assertTrue("content-encoding: gzip" in head("1.1"))
+        val old = head("1.0")
+        assertTrue(old.none { it.startsWith("content-encoding") || it.startsWith("transfer-encoding") }, "$old")
+        assertTrue(old.any { it.startsWith("content-length: ") }, "$old")
     }
 
     @Test

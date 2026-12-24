@@ -64,6 +64,8 @@ for it, and the three files switch no compression on.
 - Pass the headers `Accept-Encoding`, `If-None-Match`, `ETag`, and `Vary` without a change. All three proxies do this by default.
 - **Don't compress `/api/` in the proxy.** Some answers have an invite link or a password link. The gateway sends them without compression, because the
   size of a compressed answer can help an attacker to guess a secret (the attack BREACH).
+- For nginx, add `proxy_http_version 1.1` to the `location` of the web app. With HTTP/1.0, the default of nginx 1.28, the gateway sends everything without
+  compression.
 - When your proxy compresses the other paths, nothing is compressed twice: `gzip` of nginx, `encode` of Caddy, and `compress` of Traefik skip an answer
   that has a `Content-Encoding` already.
 - Don't switch on a cache in the proxy for `/api/`. The gateway sends `no-store` for all data, and `private` for covers.

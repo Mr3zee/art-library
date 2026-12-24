@@ -11,6 +11,7 @@ import io.ktor.server.plugins.compression.condition
 import io.ktor.server.plugins.compression.gzip
 import io.ktor.server.plugins.compression.matchContentType
 import io.ktor.server.plugins.compression.minimumSize
+import io.ktor.server.request.httpVersion
 import io.ktor.util.AttributeKey
 
 /** A smaller answer fits into one packet of the network with its headers, so the compression saves no time. */
@@ -31,6 +32,8 @@ internal fun Application.installCompression() = install(Compression) {
     condition { mayCompressKey in attributes }
     // A range of a compressed answer isn't the range that the client asks for.
     condition { HttpHeaders.Range !in request.headers }
+    // A compressed answer has no length, and HTTP/1.0 has no chunks. Some proxies use it by default.
+    condition { request.httpVersion != "HTTP/1.0" }
     minimumSize(MIN_COMPRESSED_BYTES)
     // Images and fonts are compressed already.
     matchContentType(

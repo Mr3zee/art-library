@@ -344,6 +344,7 @@ The compression:
   the same answer (the attack BREACH). So an answer with an invite code, an invite link, or a password link is never compressed. The list of friends isn't
   either: it has the last characters of the invite links and names that strangers choose.
 - A request with `Range` gets the complete answer without compression.
+- A client with HTTP/1.0 gets the answer without compression, because a compressed answer has no `Content-Length`.
 - The gateway never decodes the body of a request. A compressed body is an unreadable JSON, and the answer is 400. Otherwise, a small body could become
   larger than the limit of its route.
 

@@ -28,10 +28,10 @@ import java.net.Socket
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.concurrent.thread
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.sync.Semaphore
@@ -41,7 +41,7 @@ import org.junit.jupiter.api.Tag
 @Tag("timing")
 class SlowReaderTest {
     /** Four answers of 14 MB fit into the memory of one account: half of 128 MiB with the heap of the tests. */
-    private val text = "r".repeat(7_000)
+    private val texts = Random(1).let { random -> List(2_000) { String(CharArray(7_000) { LETTERS.random(random) }) } }
 
     /** The calls to the services wait here while it is closed. Each one already has a place of the account. */
     private class Gate {
@@ -65,11 +65,11 @@ class SlowReaderTest {
             return ReadFriendLibraryResponse {
                 result = ReadFriendLibraryResponse.Result.Page(FriendLibraryPage {
                     library = SharedLibraryHeader { itemCount = 2_000 }
-                    items = List(2_000) {
+                    items = List(2_000) { number ->
                         SharedItem {
                             id = "i"
                             edition = SharedEdition { title = "T" }
-                            reads = listOf(SharedRead { review = text })
+                            reads = listOf(SharedRead { review = texts[number] })
                         }
                     }
                 })
@@ -81,10 +81,10 @@ class SlowReaderTest {
         override suspend fun getLibrary(message: GetLibraryRequest): GetLibraryResponse {
             gate.pass()
             return GetLibraryResponse {
-                shelves = List(2_000) {
+                shelves = List(2_000) { number ->
                     Shelf {
                         id = "s"
-                        name = text
+                        name = texts[number]
                     }
                 }
                 cart = Cart {}
@@ -93,10 +93,10 @@ class SlowReaderTest {
         }
     }
 
-    private fun RunningGateway.open(path: String) = Socket("127.0.0.1", port).also { socket ->
+    private fun RunningGateway.open(path: String, encoding: String) = Socket("127.0.0.1", port).also { socket ->
         // Only for a test that hangs.
         socket.soTimeout = 60_000
-        val request = "GET /api/v1/$path HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n" +
+        val request = "GET /api/v1/$path HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAccept-Encoding: $encoding\r\n" +
             "Cookie: art_library_session=${TOKEN.encodeURLParameter()}\r\n\r\n"
         socket.getOutputStream().write(request.encodeToByteArray())
     }
@@ -138,29 +138,32 @@ class SlowReaderTest {
      */
     @Test
     fun slowReaderLosesTheAnswerAndFreesThePlace() {
-        val limits = TimeLimits(answer = 1_000.milliseconds)
-        for (path in listOf("friends/f/library", "library")) {
+        // The time includes the compression of 14 MB, which needs up to a second on a busy machine.
+        val limits = TimeLimits(answer = 3.seconds)
+        for (path in listOf("friends/f/library", "library")) for ((encoding, answerBytes) in ANSWER_BYTES) {
+            val case = "$path $encoding"
             gate.isClosed = false
             RunningGateway(unused(), library, FakeSessions(), limits, visits).use { gateway ->
                 val memory = PlatformDependent.usedDirectMemory()
-                val slow = List(PLACES) { gateway.open(path) }
+                val slow = List(PLACES) { gateway.open(path, encoding) }
                 // The first byte arrives, so each reader had a place of the account.
                 for (socket in slow) assertEquals('H'.code, socket.getInputStream().read())
                 // The four answers have 56 MB. They wait on the heap, where the limits count them, and not in the buffers of Netty.
-                assertTrue(PlatformDependent.usedDirectMemory() - memory < 20_000_000, path)
+                assertTrue(PlatformDependent.usedDirectMemory() - memory < 20_000_000, case)
 
                 gate.isClosed = true
-                val next = List(PLACES) { gateway.open(path) }
+                val next = List(PLACES) { gateway.open(path, encoding) }
                 // The time only ends a test that fails. The gateway refuses a request that waits 5 seconds for a place.
-                assertTrue(gate.waiting.tryAcquire(PLACES, 20, SECONDS), "$path: ${gate.waiting.availablePermits()} free places")
-                slow.first().use { assertTrue(it.isClosedByGateway(), path) }
-                for (socket in slow.drop(1)) socket.use { assertTrue(it.readAll() < ANSWER_BYTES, path) }
+                assertTrue(gate.waiting.tryAcquire(PLACES, 20, SECONDS), "$case: ${gate.waiting.availablePermits()} free places")
+                slow.first().use { assertTrue(it.isClosedByGateway(), case) }
+                for (socket in slow.drop(1)) socket.use { assertTrue(it.readAll() < answerBytes, case) }
 
                 // Any of the four requests can get the turn.
                 val sizes = LinkedBlockingQueue<Long>()
                 for (socket in next) thread(isDaemon = true) { sizes += socket.use { it.readAll() } }
                 gate.turns.release()
-                assertTrue(checkNotNull(sizes.poll(60, SECONDS)) > ANSWER_BYTES, path)
+                val size = checkNotNull(sizes.poll(60, SECONDS))
+                assertTrue(size > answerBytes, "$case: $size bytes")
             }
         }
     }
@@ -168,6 +171,9 @@ class SlowReaderTest {
     private companion object {
         /** The answers of one account at the same time. */
         const val PLACES = 4
-        const val ANSWER_BYTES = 14_000_000
+        val LETTERS = ('a'..'z') + ('A'..'Z') + ('0'..'9')
+
+        /** The smallest size of an answer. The texts are random, so gzip saves only a quarter. */
+        val ANSWER_BYTES = mapOf("identity" to 14_000_000, "gzip" to 10_000_000)
     }
 }
