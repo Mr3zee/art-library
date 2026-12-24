@@ -184,8 +184,8 @@ async function takeSlots() {
     console.error(error.message)
     process.exit(75)
   }
-  // The room is the longest part. The other half is for Gradle and the unit tests.
-  slotsEnv = { ...slots.env, TEST_SLOTS_FIRST: '1', SCALE_WORKERS: String(Math.ceil(slots.count / 2)) }
+  // The room is the longest part. With these shares, it needs about as long as Gradle and the unit tests on the other slots.
+  slotsEnv = { ...slots.env, TEST_SLOTS_FIRST: '1', SCALE_WORKERS: String(Math.max(1, Math.floor(slots.count * 0.75))) }
   console.log(`${String(slots.count)} of ${String(budget)} test slots, load ${load()}`)
 }
 
