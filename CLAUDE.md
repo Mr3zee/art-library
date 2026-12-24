@@ -50,6 +50,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Room, the merge tier: all tests in Firefox, a part of them in WebKit and Chromium | `pnpm test:merge` |
 | Room, all three browsers with the real clock: only at night or when your brief asks for it | `pnpm test:scale`. It waits for other heavy runs on this machine. |
 | Everything that a merge can break: only the coordinator | `tools/verify.sh`, and `tools/verify.sh --nightly` for all tests |
+| User stories in the browser on a real instance | `tools/e2e.sh`, or `tools/e2e.sh --smoke` for the shortest one. It removes its instance at the end. |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
 | Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh`, or one part of it: `tools/ci-like.sh --part 2`. All parts need about an hour. |
 | IDs in the docs | `node tools/check-ids.mjs` |

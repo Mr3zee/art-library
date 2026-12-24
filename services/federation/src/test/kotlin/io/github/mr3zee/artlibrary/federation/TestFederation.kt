@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.common.grpcServer
 import io.github.mr3zee.artlibrary.federation.grpc.withReads
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
+import io.github.mr3zee.artlibrary.federation.remote.INBOX_PLACES_OF_OWNER
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
@@ -90,6 +91,7 @@ class TestFederation internal constructor(
     val library: FakeLibrary = FakeLibrary(),
     realNetwork: InstanceNetwork? = null,
     equalTime: Duration = 5.milliseconds,
+    inboxPlacesOfOwner: Int = INBOX_PLACES_OF_OWNER,
     configure: (FederationConfig) -> FederationConfig = { it },
 ) : AutoCloseable {
     private val testClock = clock
@@ -114,7 +116,7 @@ class TestFederation internal constructor(
         telemetry,
         clock ?: Clock.System,
         realNetwork ?: network.of(domain.orEmpty()),
-        FederationOptions(hasJobs, hasLoadLimit = false, Random(1), equalTime),
+        FederationOptions(hasJobs, hasLoadLimit = false, Random(1), equalTime, inboxPlacesOfOwner),
     ).also { if (domain != null) network.instances[domain] = this }
 
     /** The part with contact to other instances. */

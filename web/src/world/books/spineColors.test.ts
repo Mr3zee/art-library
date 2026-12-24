@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseDesign } from '../../design/validate.ts'
-import { contrast, READABLE_CONTRAST } from '../../design/contrast.ts'
-import { colorsOfSpine } from './spineColors.ts'
+import { chromaOf, contrast, linearChannels, luminance, READABLE_CONTRAST } from '../../design/contrast.ts'
+import { colorsOfSpine, dye } from './spineColors.ts'
 
 const file = new URL('../../design/warm-study.design.json', import.meta.url)
 const { tokens } = parseDesign(JSON.parse(readFileSync(file, 'utf8')))
@@ -45,4 +45,22 @@ void test('dark cloth and leather have gold text, and paper does not', () => {
   const look = { spineColor: '#2b3f5c', textColor: '#f7f0e0' }
   assert.equal(colorsOfSpine({ ...look, binding: 'CLOTH' }, tokens).ink, tokens['color.ink.gold'])
   assert.equal(colorsOfSpine({ ...look, binding: 'PAPER' }, tokens).ink, look.textColor)
+})
+
+void test('cloth and leather have no stronger color than a dye, with the same lightness, and a printed cover keeps its color', () => {
+  const max = tokens['color.cloth.max-chroma']
+  for (const spineColor of grid) {
+    const look = { spineColor, textColor: textColorOn(spineColor) }
+    assert.equal(colorsOfSpine({ ...look, binding: 'PAPER' }, tokens).cloth, spineColor)
+    for (const binding of ['CLOTH', 'LEATHER']) {
+      const { cloth } = colorsOfSpine({ ...look, binding }, tokens)
+      assert.ok(chromaOf(linearChannels(cloth)) <= max + 0.004, `${spineColor} becomes ${cloth}`)
+      assert.ok(Math.abs(luminance(cloth) - luminance(spineColor)) < 0.01, `${spineColor} becomes ${cloth}`)
+    }
+  }
+})
+
+void test('the largest limit changes no color, and a color below the limit stays', () => {
+  for (const color of grid) assert.equal(dye(color, 0.4), color)
+  assert.equal(dye('#7a2e2a', tokens['color.cloth.max-chroma']), '#7a2e2a')
 })

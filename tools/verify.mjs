@@ -28,10 +28,12 @@ const PARTS = [
   { id: 'gradle', stage: 1, tier: 'merge', what: 'Kotlin: build and all tests except the slow and the timed ones', commands: [['./gradlew', 'build', '-x', 'timingTest', '--continue', '--console=plain']] },
   { id: 'web', stage: 1, tier: 'merge', what: 'Web: lint, types, unit tests, build', cwd: web, commands: [['pnpm', 'lint'], ['pnpm', 'typecheck'], ['pnpm', 'test'], ['pnpm', 'build']] },
   { id: 'room', stage: 1, tier: 'merge-only', what: 'Room: all tests in Firefox, the ones that depend on the engine also in WebKit and Chromium, with the fast clock', cwd: web, commands: [['pnpm', 'test:merge']] },
+  { id: 'e2e', stage: 2, tier: 'optional', what: 'The shortest user stories in Firefox on a real instance', commands: [['tools/e2e.sh', '--project', `${name}-e2e`, '--smoke']] },
   { id: 'slow', stage: 2, tier: 'nightly', what: 'Kotlin: the slow tests', commands: [['./gradlew', 'slowTest', '--continue', '--console=plain']] },
   { id: 'timing', stage: 3, tier: 'nightly', what: 'Kotlin: the timed tests, one after the other, on a quiet machine', commands: [[...heavy, 'timing tests', '--', './gradlew', 'timingTest', '--continue', '--max-workers=1', '--console=plain']] },
   { id: 'room-full', stage: 4, tier: 'nightly', what: 'Room: all tests, all sizes of the window, and the stress test in three browsers, with the real clock', cwd: web, commands: [['pnpm', 'test:scale:full']] },
   { id: 'smoke', stage: 5, tier: 'nightly', what: 'Images and a new instance, with separate services and with one container', commands: [['tools/smoke-stack.sh', '--project', `${name}-smoke`], ['tools/smoke-stack.sh', '--project', `${name}-smoke`, '--all-in-one']] },
+  { id: 'e2e-full', stage: 6, tier: 'nightly', what: 'All user stories in the browsers on a real instance, without and with a proxy, and with separate services', commands: [['tools/e2e.sh', '--project', `${name}-e2e`], ['tools/e2e.sh', '--project', `${name}-e2e`, '--services']] },
   { id: 'backup', stage: 6, tier: 'nightly', what: 'Backup, restore, and upgrade', commands: [['deploy/backup-test.sh', '--project', `${name}-backup`], ['deploy/backup-test.sh', '--project', `${name}-backup`, '--all-in-one']] },
   { id: 'two-instances', stage: 7, tier: 'nightly', what: 'Two instances through each reverse proxy', commands: ['caddy', 'nginx', 'traefik'].map((proxy) => ['deploy/two-instances-test.sh', '--project', `${name}-two`, '--proxy', proxy]) },
   { id: 'ci-like', stage: 8, tier: 'nightly', what: 'Room as the CI runs it, without a graphics card', needs: 'tools/ci-like.sh', commands: [['tools/ci-like.sh', '--name', `${name}-ci`]] },
@@ -44,7 +46,7 @@ minutes. At the end, it prints each part with its result and its time, the faile
 part fails.
 
   --nightly      All tests of the repository. It needs some hours. Start it when nobody else uses the machine.
-  --only PARTS   Only these parts of both lists below.
+  --only PARTS   Only these parts of the lists below.
   --fresh        Gradle runs all tests again. Without it, a module whose code has the same inputs as an earlier run takes the result from
                  the build cache. --nightly does it too.
   --one-by-one   Not two parts at the same time.
@@ -52,7 +54,10 @@ part fails.
   --help         This text.
 
 The parts of a merge:
-${PARTS.filter(({ tier }) => tier !== 'nightly').map(line).join('\n')}
+${PARTS.filter(({ tier }) => tier === 'merge' || tier === 'merge-only').map(line).join('\n')}
+
+A part that runs only with --only:
+${PARTS.filter(({ tier }) => tier === 'optional').map(line).join('\n')}
 
 The parts of a night. It also has the parts of a merge, except \`room\`:
 ${PARTS.filter(({ tier }) => tier === 'nightly').map(line).join('\n')}

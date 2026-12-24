@@ -282,6 +282,19 @@ The gateway protects the user against requests from other sites (CSRF):
   415.
 - The gateway sends no CORS headers.
 
+### The room and the gateway
+
+- The gateway serves the built web app from `GATEWAY_WEB_DIR`, on the same port as the API. Both images have the app in `/web`. So the browser has
+  one origin, and the room needs no address of a server.
+- `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
+- The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
+  library again. So two tabs or two devices don't overwrite the changes of each other.
+- The server sends no news. When the page becomes visible again, the room asks for the session and loads the library in the background. A room that
+  stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
+- When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
+  back.
+- `tools/e2e.sh` runs the user stories of `web/e2e` on the image in real browsers, see [Web app](../web/README.md#user-stories).
+
 ### Content Security Policy
 
 The gateway sends the header `Content-Security-Policy` with each response:
@@ -761,7 +774,7 @@ Each work package changes only its own paths:
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.
-- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the four real services
+- The end-to-end tests of the features belong to WP6: `web/e2e` has the user stories in a browser. The tests in `services/all-in-one` run the four real services
   with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
 ## Modules
@@ -960,7 +973,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `letter` | The letters that aren't a friend request: a used invite |
 | `user_block` | Account, user name and domain. A block without a user name is for the complete domain. |
 | `friend_invite` | ID, account, the hash of the code with the address of its maker (absent after the use), last 4 characters of the code, times of the start, the use, and the expiry. A revoked link has no row. |
-| `inbox` | The requests and ends from other instances that the service answered and didn't handle yet |
+| `inbox` | The requests and ends from other instances that the service answered and didn't handle yet, with the registrable domain of the sender. At most 10,000 rows, and 1,000 for one registrable domain. |
 | `stranger_message` | The number of messages from domains without a friendship, for one registrable domain and one day. A row stays for 31 days. |
 | `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite and the key ID of its link, time of the first document without this key, sent one time or not, next try, failures, expiry, user name of a deleted sender |
 | `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
@@ -1024,6 +1037,12 @@ Validation:
 - Each ink has a contrast of at least 4.5 on its papers with the brightness `light.day-page`. The inks of the night have it on a page with the brightness
   `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
+- A cloth or leather spine has at most the chroma `color.cloth.max-chroma`, with the luminance of its cover color. A printed spine keeps its color.
+  With 0.4, no color changes.
+- The ink of a spine is matt (`material.spine-ink.roughness`), and the relief of the cloth or the leather doesn't go through it. So neither the grain
+  nor the light on the cover cuts a letter.
+- The soft edge of a shadow has the same five reads of the shadow picture in each pixel (`world/materials/shadows.ts`). The filter of three.js turns them
+  by a noise, and the tops of the books looked like loose dots. The reads are one texel apart. With a longer distance, the texels show as steps.
 - `web/firstPicture.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
 
 How the tokens become a room:
@@ -1041,7 +1060,7 @@ How the tokens become a room:
   - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
     dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
     with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
-  - At the levels 3 to 5 of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
+  - At the levels 1 to 5 of `quality.ts`, the picture of the light around the furniture changes only in some of the frames.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -1090,20 +1109,28 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
-- `quality.ts` has six levels of the quality. It goes one level down after several slow phases in a row, and tries the higher
-  one again later:
+- `quality.ts` has six levels of the quality:
 
   | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
   |---|---|---|---|---|---|
-  | 0 | 2 | 2048 | Each frame | Each frame | The start with a graphics card |
-  | 1 | 1.5 | 2048 | Each frame | Each frame | A slower graphics card |
-  | 2 | 1.25 | 1024 | Each frame | Each frame | A slower graphics card |
-  | 3 | 1 | 1024 | Each frame | Each third frame | The last level that a graphics card reaches step by step |
+  | 0 | 2 | 2048 | Each frame | Each frame | A fast graphics card |
+  | 1 | 1.5 | 2048 | Each frame | Each second frame | A slower graphics card |
+  | 2 | 1.25 | 2048 | Each frame | Each second frame | A slower graphics card |
+  | 3 | 1 | 2048 | Each frame | Each third frame | The last level for a graphics card |
   | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
   | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
 
   A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
   sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
+
+  On a screen with one pixel for one CSS pixel, the levels 1 to 3 have a density of 0.75.
+- The choice of the level:
+  - Before the shutter goes up, `Engine.measureFrame` draws some frames with all shadows and measures them. The room takes the
+    first level that needs 11 ms or less.
+  - When level 0 is too slow, the duster gets fewer and wider plumes before the first loss of pixels. It keeps them, so nobody
+    sees a change.
+  - Later, the level goes down after 4 groups of 24 frames with a mean time of more than 20 ms. When that doesn't help, the level
+    comes back. After a longer smooth time, the room tries the higher level again.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
   computer shows a motion in fewer frames, and it still shows all of it (P-103).
 - A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
@@ -1257,6 +1284,55 @@ Test hook:
   parts outside of the window. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
   `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.
+
+### Performance budgets
+
+The room must be smooth on an average computer: a laptop that is 4 to 6 years old, with the graphics chip of its processor and
+a screen with 60 Hz.
+
+| What | Target with 2,000 books |
+|---|---|
+| Frames of a motion | 60 in a second, and none longer than 33 ms |
+| First changed frame after an input | 50 ms |
+| Shutter with the sign of progress | 1 s with a warm cache, 2.5 s with a cold one |
+| Room ready, the shutter goes up | 4 s |
+| Room at rest | No frames |
+| Memory | Less than 500 MB, and no growth when a book opens and closes 50 times |
+
+The stand-in for this computer runs in Chromium on a fast one:
+
+- Scripts: Chromium runs them 4 times slower (`--slow 4`).
+- Graphics: the room draws each frame 10 times (`--graphics 10`). In public benchmarks, an Apple M4 Max is 6 to 9 times as fast as
+  an Intel Iris Xe and about 12 times as fast as an AMD Vega 8. An Intel UHD 620 is 21 to 27 times slower, so the stand-in doesn't
+  cover it.
+- Use one of them at a time. Together, the script would also make all calls of the graphics card 10 times.
+
+To measure all motions, run this on a quiet computer:
+
+```sh
+tools/heavy-run.sh --measure -- node web/scale/frames.ts --slow 4
+tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
+```
+
+`web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
+
+| Budget | Bound | Counts |
+|---|---|---|
+| `drawCalls` | 195 | The most in one frame of a motion |
+| `triangles` | 760,000 | The most in one frame, with all shadows |
+| `shadows` | 2 | Pictures of the shadows in one frame |
+| `bufferBytes`, `textureBytes` | 750 KB, 3.3 MB | Bytes that go to the graphics card in one frame, with one pixel for one |
+| `programs` | 0 | Shaders that compile in a motion |
+| `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
+| Commits of React | 30 | One motion |
+
+The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured".
+
+To raise a budget on purpose:
+
+1. Measure the motions before and after the change with both commands.
+2. Change the bound in `budgets.spec.ts` and in the table above.
+3. Write both measurements into the commit.
 
 ## Federation (milestone 2)
 

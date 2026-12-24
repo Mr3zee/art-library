@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /** The loads of documents, which a stranger can watch on an own web server. */
@@ -147,8 +148,10 @@ class DocumentLoadSchedulerTest {
                 assertEquals(timers + 1, clock.scheduled)
             }
             assertEquals(0, looks)
+            clock.advance(99.milliseconds)
+            assertEquals(0, looks)
             assertEquals(List(3) { emptyList() }, loads.map { it.toList() })
-            clock.advance(DocumentLoadScheduler.LOAD_DELAY)
+            clock.advance(1.milliseconds)
             assertEquals(listOf(listOf(victim), listOf(friend), emptyList()), loads.map { it.toList() })
         }
     }
