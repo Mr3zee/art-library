@@ -102,7 +102,7 @@ private fun lookOf(edition: BookEdition?, editionId: String, shape: BookcaseShap
 private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, CustomStatus>, shape: BookcaseShape) = BookFace(
     itemId = id,
     edition = edition,
-    look = lookOf(edition, editionId, shape),
+    look = lookOf(edition, recordId, shape),
     ribbon = when (val status = status) {
         null -> null
         is StatusRef.BuiltIn -> Ribbon.BuiltIn(status.status)

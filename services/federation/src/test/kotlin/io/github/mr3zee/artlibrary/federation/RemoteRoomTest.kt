@@ -252,7 +252,7 @@ class RemoteRoomTest {
         assertNull(read(unchanged))
         assertNull(read(unchanged, known = ByteString(ByteArray(16))))
         assertNull(read(unchanged, batch(), known = version))
-        assertNull(read(start { unchanged = true; wing = Wing.GAMES }, known = version))
+        assertNull(read(start { this.unchanged = true; wing = Wing.GAMES }, known = version))
     }
 
     @Test

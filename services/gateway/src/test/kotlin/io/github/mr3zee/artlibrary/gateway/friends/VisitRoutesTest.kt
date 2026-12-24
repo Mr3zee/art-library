@@ -224,12 +224,14 @@ class VisitRoutesTest {
                 firstItem = 7
                 continuedReads = listOf(SharedRead { ratingQuarters = 12 })
                 items = listOf(item("i8"))
+                unknownItems = listOf(1)
             })
         }
         val visits = FakeVisits({ page }, { page }, { closed(RoomClosedReason.CHANGED) })
         testGateway(visits = visits) {
             val expected = VisitPage(
                 VERSION, firstItem = 7, continuedReads = listOf(VisitedRead(ratingQuarters = 12)), items = listOf(VisitedItem("i8", VisitedEdition("i8"))),
+                unknownItems = listOf(1),
             )
             assertEquals(expected, client.visit("?page=__4").read())
             // The page names its version, so another version has no effect.
