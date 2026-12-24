@@ -1,6 +1,7 @@
 import { DoubleSide, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type WebGLProgramParametersWithUniforms } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Baker } from './bake.ts'
+import { shareShadow } from './shadows.ts'
 
 /** The different feathers in the picture, side by side. */
 export const FEATHER_KINDS = 4
@@ -80,6 +81,7 @@ export function createFeatherMaterials(baker: Baker, tokens: Tokens) {
   look.customProgramCacheKey = () => 'feather'
   const shadow = new MeshDepthMaterial({ side: DoubleSide })
   shadow.onBeforeCompile = (shader) => {
+    shareShadow(shader, true)
     bendFeathers(shader, bend)
     shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', 'if (diffuseColor.a < 0.45) discard;')
   }

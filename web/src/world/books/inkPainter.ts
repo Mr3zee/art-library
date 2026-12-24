@@ -18,7 +18,7 @@ export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: nu
   const top = Math.floor(area.top * scale)
   canvas.width = Math.max(1, Math.ceil(area.right * scale) - left)
   canvas.height = Math.max(1, Math.ceil(area.bottom * scale) - top)
-  const context = canvas.getContext('2d')
+  const context = canvas.getContext('2d', { willReadFrequently: true })
   if (context) {
     context.setTransform(scale, 0, 0, scale, -left, -top)
     paintElement(context, root)
