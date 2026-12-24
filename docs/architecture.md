@@ -849,7 +849,7 @@ lines, first the reads in the order of the card, and then the opinions and the n
 Each call that changes the library returns a `LibraryChange` with each changed entity and each changed
 list. The client applies it with `Library.with`.
 
-- The library of an account has a revision. It starts at 0, and each successful change increases it by 1.
+- Each wing of an account has a revision. It starts at 0, and each successful change of the wing increases it by 1.
 - `Library.with` applies only the change with the next revision. For all other changes it returns
   `ReloadNeeded`, for example when another device changed the library.
 - A view model sends the changes one at a time. It loads the library again after `ReloadNeeded`.
@@ -1099,22 +1099,26 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter, off or not, time of the last used password link, and the same time until the user puts the letter away |
+| `account` | User name, display name, password hash, role, time of creation, the four sharing switches, mark that the owner saved the switches, off or not, time of the last used password link, and the same time until the user puts the letter away |
 | `session` | Session token hash, account, expiry |
 | `invite` | Invite code hash, expiry, administrator who made it. A registration deletes the invite that it uses. |
 | `password_link` | The open link for a new password of an account: hash of the code, expiry. The use, a change of the password, and "off" delete it. |
 | `account_deletion` | The deleted accounts whose data in the other services isn't gone yet: ID, user name |
 | `reserved_user_name` | The hashes of the user names of deleted accounts |
-| `shelf` | Account, name, position in the bookcase |
-| `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion |
-| `old_shelf`, `old_shelf_item` | The labels of the deleted shelves that had books: account, name, position, order of deletion. The items that come back, with their old positions. |
-| `cut_status`, `cut_status_item` | The deleted own statuses: account, name, color, order of creation, order of deletion. The items that get the status back. |
+| `wing_state` | The wings that an account opened: account, wing, position in the order of the rooms, revision, sharing counter, shared with friends or not. An empty value for "shared" means that the owner has no answer yet. |
+| `shelf` | Account, wing, name, position in the bookcase |
+| `custom_status` | Account, wing, name, color, order of creation |
+| `item` | Account, wing, kind, ID of the record in the catalog, shelf, position, ID of its stack or null when it stands, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion |
+| `old_shelf`, `old_shelf_item` | The labels of the deleted shelves that had books: account, wing, name, position, order of deletion. The items that come back, with their old positions. |
+| `cut_status`, `cut_status_item` | The deleted own statuses: account, wing, name, color, order of creation, order of deletion. The items that get the status back. |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 | `private_notes` | Item, text. The row goes away with its item. |
 | `crossed_out_line` | Item, kind (read, opinion, or notes), the values, the order of the read, the order of the crossings. A row never changes. It goes away with its item. |
 
-- An item without a shelf is on the cart (T-063), or in the crate when `crated` is true. The position is the place in its list.
+- A wing is a room of the library: books, films and series, or games. It has its own shelves, cart, crate, statuses, revision, and sharing counter. Only the
+  books are open. See [Films, series, and video games](media-model.md).
+- The kind of an item decides its wing. Foreign keys with the wing reject an item on a shelf of another wing.
+- An item without a shelf is on the cart of its wing (T-063), or in the crate when `crated` is true. The position is the place in its list.
 - An item in the crate has its old position, and its old shelf until somebody deletes the shelf. An item from a shelf has a status, and an item from the
   cart has none. So an item with a status and without an old shelf lost its shelf.
 - Each query for a friend, for a count, or for a list must have a condition on `crated`. Without it, an item in the crate looks like an item on the cart.
@@ -1125,13 +1129,12 @@ the demo friends. `simulateFriend` lets something happen on another instance.
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
 - Only the calls of the owner read `crossed_out_line`. The package `library.sharing` must not name this table, and `SharingServiceTest` checks it.
-- An account has at most one item for each edition.
-- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
-  the library, of the switches, and of the display name, but not with a change of the private notes or when the user rubs a crossed-out line out, empties the crate, throws an old label away, or throws a cut
+- An account has at most one item for each kind and record. The record of a book is its edition.
+- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter of a wing increases with each change of
+  the wing, of the switches, of the display name, and of the order of the rooms, but not with a change of the private notes or when the user rubs a crossed-out line out, empties the crate, throws an old label away, or throws a cut
   status away. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
   100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
-- The tables have no column for the art form. It comes with the second art form.
 
 `catalog` database:
 

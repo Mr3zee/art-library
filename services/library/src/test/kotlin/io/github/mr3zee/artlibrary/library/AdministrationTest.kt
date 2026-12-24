@@ -15,7 +15,7 @@ import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
-import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsRequest
 import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
@@ -277,7 +277,7 @@ class AdministrationTest {
         val bob = register("bob").account.id
         val item = AccountCalls(library, bob).addItem(CART, 0).itemId
         val calls = SharingCalls(sharing, bob)
-        val reads = listOf<suspend () -> Unit>({ calls.outline() }, { calls.items() }, { calls.edition(item) }, { calls.counter() })
+        val reads = listOf<suspend () -> Unit>({ calls.outline() }, { calls.items() }, { calls.record(item) }, { calls.counter() })
         setOff(ann, bob)
         for (read in reads) assertStatus(GrpcStatusCode.FAILED_PRECONDITION, read)
         setOff(ann, bob, value = false)
@@ -510,8 +510,8 @@ class AdministrationTest {
         assertEquals(listOf(id to "canary-user"), deletions())
         for (text in listOf("canary", id)) assertEquals(listOf("account_deletion"), database.tablesWith(text))
 
-        val used = administration.findUsedEditions(FindUsedEditionsRequest { editionIds = listOf(edition, shared, "x") })
-        assertEquals(listOf(shared), used.usedEditionIds)
+        val used = administration.findUsedRecords(FindUsedRecordsRequest { recordIds = listOf(edition, shared, "x") })
+        assertEquals(listOf(shared), used.usedRecordIds)
         repeat(2) { administration.finishAccountDeletion(FinishAccountDeletionRequest { accountId = id }) }
         administration.finishAccountDeletion(FinishAccountDeletionRequest { accountId = "x" })
         assertEquals(emptyList(), deletions())
@@ -536,7 +536,7 @@ class AdministrationTest {
         val edition = Uuid.random().toString()
         AccountCalls(library, ann).addItem(CART, 0, edition)
         val ids = List(70_000) { Uuid.random().toString() } + edition
-        assertEquals(listOf(edition), administration.findUsedEditions(FindUsedEditionsRequest { editionIds = ids }).usedEditionIds)
+        assertEquals(listOf(edition), administration.findUsedRecords(FindUsedRecordsRequest { recordIds = ids }).usedRecordIds)
     }
 
     // The log.

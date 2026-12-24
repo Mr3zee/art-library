@@ -1355,8 +1355,8 @@ What stays visible:
 - With the dates off, the order of the reads and their number stay visible.
 - With the dates, the ratings, or the reviews off, a hidden value looks the same as a missing one.
 
-`library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
-name, also when a friend can't see the change. A change of the private notes, rubbing a crossed-out line out, and emptying the crate are the only exceptions: see below. `federation` reads the state of the friendship and this counter
+`library` has a counter for each wing of an account. It increases with each change of the wing, of the switches, of the display
+name, and of the order of the rooms, also when a friend can't see the change. A change of the private notes, rubbing a crossed-out line out, and emptying the crate are the only exceptions: see below. `federation` reads the state of the friendship and this counter
 (`GetSharingCounter`) before a page leaves and before its signature. After a change of the counter, it filters the library again and compares the
 `version` of the visible data:
 
@@ -1765,7 +1765,7 @@ has the implementation.
 | Part | Change |
 |---|---|
 | `federation` (new) | All of this document. Database `federation`. |
-| `library` | A counter for the changes of everything that a friend can see or that is hidden. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedOutline`, `GetSharedItems`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
+| `library` | A counter in each wing for the changes of everything that a friend can see or that is hidden. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedOutline`, `GetSharedItems`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
 | `catalog` | `ImportEdition` has its own error for a source that the instance doesn't have. `GetEditions`, `ReadCover`, and `UploadCover` have no change. |
 | `gateway` | The [routes](architecture.md#friends-and-visits), the document, and the administrator routes. `federation` isn't part of its readiness. |
 | `services/common` | The server and the client for other instances, with signatures, limits, and TLS. The policy of the verifier, and the check of the address. |

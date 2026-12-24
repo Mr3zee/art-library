@@ -16,7 +16,6 @@ import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
-import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -107,7 +106,7 @@ class AccountServiceTest {
     @Test
     fun newAccountHasOneEmptyShelf() = test {
         val account = register("ann").account.id
-        val created = library.getLibrary(GetLibraryRequest { accountId = account })
+        val created = AccountCalls(library, account).get()
         assertEquals(listOf(FIRST_SHELF_NAME), created.shelves.map { it.name })
         assertEquals(0, created.shelves.single().itemIds.size + created.items.size + created.cart.itemIds.size)
         assertEquals(0, created.customStatuses.statuses.size)

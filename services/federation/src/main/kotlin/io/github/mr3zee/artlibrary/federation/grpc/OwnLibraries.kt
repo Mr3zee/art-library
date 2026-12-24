@@ -29,6 +29,7 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharingService
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
@@ -144,6 +145,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
 
     private fun itemsAfter(owner: Owner, builder: PageBuilder) = GetSharedItemsRequest {
         accountId = owner.id.toString()
+        wing = owner.asked.wing.toLibrary()
         builder.lastReadItem?.let { afterItemId = it.toString() }
         builder.place.readsOfLastItem?.let { readsOfItem = it }
     }
@@ -180,8 +182,11 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     suspend fun stateOf(owner: Owner, place: PagePlace, beforeComparison: () -> Unit = {}): SnapshotState {
         var current = place
         repeat(MAX_TRIES) {
-            val answer = findOfOwner { sharing.getSharingCounter(GetSharingCounterRequest { accountId = owner.id.toString() }) }
-                ?: return SnapshotState.NO_OWNER
+            val request = GetSharingCounterRequest {
+                accountId = owner.id.toString()
+                wing = owner.asked.wing.toLibrary()
+            }
+            val answer = findOfOwner { sharing.getSharingCounter(request) } ?: return SnapshotState.NO_OWNER
             if (answer.sharingCounter == current.counter) return SnapshotState.CURRENT
             when (val found = findCurrent(owner, current, beforeComparison)) {
                 is Current.Same -> current = found.place
@@ -226,10 +231,10 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             }
             addContinued(part)
             for (items in part.items.chunked(EDITIONS_OF_PAGE_PART)) {
-                val editions = readEditions(items.map { it.editionId })
+                val editions = readEditions(items.map { it.recordId })
                 for (item in items) {
                     val hasMore = part.hasMoreReads && item === part.items.last()
-                    if (!add(item, editions[item.editionId], hasMore)) return
+                    if (!add(item, editions[item.recordId], hasMore)) return
                 }
             }
             isComplete = hasContent || place.isAtEnd
@@ -294,9 +299,13 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             GrpcStatusCode.FAILED_PRECONDITION,
             timeLimit = READ_TIME_LIMIT,
         ) {
-            libraryReads.withPermit { sharing.getSharedOutline(GetSharedOutlineRequest { accountId = owner.id.toString() }) }
+            val request = GetSharedOutlineRequest {
+                accountId = owner.id.toString()
+                wing = owner.asked.wing.toLibrary()
+            }
+            libraryReads.withPermit { sharing.getSharedOutline(request) }
         }
-        OutlineRead.Open(if (owner.asked.isShown) response.ofBooks(owner.asked) else response.withoutContent())
+        OutlineRead.Open(if (owner.asked.isShown) response else response.withoutContent())
     } catch (e: GrpcStatusException) {
         when (e.status.statusCode) {
             GrpcStatusCode.NOT_FOUND -> OutlineRead.NoOwner
@@ -338,7 +347,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             accountId = ownerId.toString()
             this.itemId = itemId
         })
-    }?.editionId
+    }?.recordId
 
     /** @param onMissing the catalog has no image for the key */
     fun readCover(key: String, size: SharedCoverSize, onMissing: () -> Nothing): Flow<ReadCoverResponse> =
@@ -353,8 +362,8 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
 }
 
 /**
- * The answer for each wing that the friend doesn't see (P-046). It has only the name of the owner. The work before it is the same as for the books, and
- * the counter stays for the checks of the owner.
+ * The answer for each wing that the friend doesn't see (P-046). It has only the name of the owner, as the answer of `library` for a wing that the owner
+ * doesn't share.
  */
 private fun GetSharedOutlineResponse.withoutContent() = GetSharedOutlineResponse {
     val response = this@withoutContent
@@ -363,10 +372,12 @@ private fun GetSharedOutlineResponse.withoutContent() = GetSharedOutlineResponse
     sharingCounter = response.sharingCounter
 }
 
-/** `library` has only books until step M2 of `docs/media-model.md`. So a wing that opens too early fails, and it never shows the books. */
-private fun GetSharedOutlineResponse.ofBooks(asked: AskedWing): GetSharedOutlineResponse {
-    check(asked.wing == Wing.BOOKS) { "No content for this wing." }
-    return this
+/** For a value that this release doesn't know, `library` has the answer of a wing that the owner doesn't share. */
+private fun Wing.toLibrary(): LibraryWing = when (this) {
+    Wing.BOOKS -> LibraryWing.BOOKS
+    Wing.VIDEO -> LibraryWing.VIDEO
+    Wing.GAMES -> LibraryWing.GAMES
+    Wing.UNSPECIFIED, is Wing.UNRECOGNIZED -> LibraryWing.UNSPECIFIED
 }
 
 private fun SharedCoverSize.toCatalog(): CoverSize = when (this) {

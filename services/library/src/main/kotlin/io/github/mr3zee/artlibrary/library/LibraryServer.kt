@@ -40,8 +40,8 @@ fun startLibrary(
         passwordLinkLimiter = InMemoryAttemptLimiter(config.passwordLinkLimits, time),
         clock = clock,
     )
-    val libraries = Libraries(database, clock, config.maxCrateItems, config.maxCrossedOutLines)
-    val sharing = Sharing(database)
+    val libraries = Libraries(database, clock, config.maxCrateItems, config.maxCrossedOutLines, config.releasedWings)
+    val sharing = Sharing(database, config.releasedWings)
     registerService<AccountService> { AccountServiceImpl(accounts) }
     registerService<AccountAdministrationService> { AccountAdministrationServiceImpl(Administration(database, accounts::forget, clock)) }
     registerService<LibraryService> { LibraryServiceImpl(libraries) }

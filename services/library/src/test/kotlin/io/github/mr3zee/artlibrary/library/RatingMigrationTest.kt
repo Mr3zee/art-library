@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import java.sql.DriverManager
 import kotlin.test.Test
@@ -33,7 +34,7 @@ class RatingMigrationTest {
         }
 
         ServiceDatabase.open("library", config).use { database ->
-            val saved = Libraries(database, Clock.System).get("$account").items.single().reads
+            val saved = Libraries(database, Clock.System).get("$account", Wing.BOOKS).items.single().reads
             val expected = ratings.map { Triple("${2000 + (it ?: 0)}", it?.times(4), "Review $it") }
             assertEquals(expected.reversed(), saved.map { Triple(it.date, it.ratingQuarters, it.review) })
         }

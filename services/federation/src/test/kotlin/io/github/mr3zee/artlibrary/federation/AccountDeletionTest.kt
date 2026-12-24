@@ -130,7 +130,7 @@ class AccountDeletionTest {
         val ann = person("ann")
         val used = Uuid.random().toString()
         catalog.manualEditions[ann.owner.id] = listOf(Uuid.random().toString(), used)
-        library.usedEditions += used
+        library.usedRecords += used
         delete(ann)
         assertEquals(listOf(ann.owner.id to listOf(used)), catalog.deletedAccounts.toList())
     }

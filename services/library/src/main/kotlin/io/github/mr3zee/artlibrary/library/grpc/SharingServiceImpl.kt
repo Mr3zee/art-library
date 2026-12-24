@@ -65,7 +65,7 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
     }
 
     override suspend fun getSharedOutline(message: GetSharedOutlineRequest): GetSharedOutlineResponse = answer {
-        val snapshot = sharing.sharedOutline(message.accountId)
+        val snapshot = sharing.sharedOutline(message.accountId, message.wing.toCoreOrNull())
         val visible = snapshot.content.toProto()
         GetSharedOutlineResponse {
             outline = visible
@@ -77,6 +77,7 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
     override suspend fun getSharedItems(message: GetSharedItemsRequest): GetSharedItemsResponse = answer {
         val snapshot = sharing.sharedItems(
             message.accountId,
+            message.wing.toCoreOrNull(),
             afterItem = if (message.presence.hasAfterItemId) message.afterItemId else null,
             readsOfItem = if (message.presence.hasReadsOfItem) message.readsOfItem.coerceAtLeast(0) else null,
         )
@@ -92,12 +93,12 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
     }
 
     override suspend fun getSharedItem(message: GetSharedItemRequest): GetSharedItemResponse = answer {
-        val edition = sharing.sharedEdition(message.accountId, message.itemId)
-        GetSharedItemResponse { editionId = edition.toString() }
+        val record = sharing.sharedRecord(message.accountId, message.itemId)
+        GetSharedItemResponse { recordId = record.toString() }
     }
 
     override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse = answer {
-        val counter = sharing.counter(message.accountId)
+        val counter = sharing.counter(message.accountId, message.wing.toCoreOrNull())
         GetSharingCounterResponse { sharingCounter = counter }
     }
 
@@ -142,7 +143,7 @@ private fun SharedOutline.toProto() = ProtoSharedOutline {
     }
     outline.cartItemCount?.let { cartItemCount = it }
     customStatuses = outline.customStatuses.map { it.toProto() }
-    editionIds = ByteString(outline.editionIds)
+    recordIds = ByteString(outline.recordIds)
     customStatusNumbers = ByteString(outline.customStatusNumbers)
     itemHashes = ByteString(outline.itemHashes)
 }
@@ -150,7 +151,7 @@ private fun SharedOutline.toProto() = ProtoSharedOutline {
 private fun SharedItem.toProto() = ProtoSharedItem {
     val item = this@toProto
     id = item.id.toString()
-    editionId = item.editionId.toString()
+    recordId = item.recordId.toString()
     item.status?.let { status = it.toProto() }
     item.format?.let { format = it.toProto() }
     reads = item.reads.map { it.toProto() }

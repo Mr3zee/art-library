@@ -74,7 +74,7 @@ class CompressionTest {
             items = List(books) {
                 Item {
                     id = "i$it"
-                    editionId = "e$it"
+                    recordId = "e$it"
                     place = Place { kind = Place.Kind.Cart(OnCart {}) }
                 }
             }.let { if (isReversed) it.reversed() else it }
