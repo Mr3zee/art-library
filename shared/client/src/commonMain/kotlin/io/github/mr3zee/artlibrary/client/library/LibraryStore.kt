@@ -123,6 +123,29 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
     }
 
     /**
+     * Gets the changes from other devices while the room is open. The user didn't ask for it, so the state doesn't show the load. After
+     * a failure, the library stays, and the next change loads it again first.
+     */
+    internal suspend fun catchUp() {
+        turn.withLock {
+            val loading = state.value.loading
+            if (loading != Loading.Done && loading !is Loading.Failed) return
+            val session = session
+            val library = try {
+                api.getLibrary()
+            } catch (_: GatewayException) {
+                if (session == this.session) isOutdated = true
+                return
+            }
+            if (session != this.session) return
+            saved = library
+            isOutdated = false
+            mutableState.value = state.value.copy(loading = Loading.Done)
+            publish()
+        }
+    }
+
+    /**
      * Shows the result of [preview] at once and sends the change after all changes before it. When the
      * change fails, the preview disappears. When the change has its turn, it also ends without its caller, for example
      * when a view model closes.

@@ -99,6 +99,7 @@ export class DusterObject implements Body {
   private next: (() => void) | null = null
   /** The depth of the duster in front of a shelf. */
   private depth = LAY_Z
+  private isLight = false
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
@@ -107,8 +108,8 @@ export class DusterObject implements Body {
     this.x = new Spring(this.hook.x, 0.15, tokens['motion.follow'])
     this.y = new Spring(this.hook.y, 0.15, tokens['motion.follow'])
     this.z = new Spring(this.hook.z, 0.2, { ...tokens['motion.settle'], bounce: 0 })
-    const { wood, brass, feathers, handle } = buildDuster(materials.isSlow)
-    this.feathers = new Mesh(feathers, materials.feather)
+    const { wood, brass, handle } = buildDuster()
+    this.feathers = new Mesh(buildFeathers(materials.isSlow), materials.feather)
     this.feathers.customDepthMaterial = materials.featherShadow
     this.feathers.position.y = -handle
     this.body.add(new Mesh(wood, materials.wood), new Mesh(brass, materials.brass), this.feathers)
@@ -282,6 +283,14 @@ export class DusterObject implements Body {
   private travel() {
     this.x.configure(tokens['motion.travel'])
     this.y.configure(tokens['motion.travel'])
+  }
+
+  /** Gives the duster a head with fewer plumes. Its plumes are transparent and cover each other, so they cost up to a third of a frame. */
+  simplify() {
+    if (this.materials.isSlow || this.isLight) return
+    this.isLight = true
+    this.feathers.geometry.dispose()
+    this.feathers.geometry = buildFeathers(true)
   }
 
   /**
@@ -529,9 +538,8 @@ function buildHook(): BufferGeometry {
 }
 
 /** The duster hangs with the handle up. The origin is the ring at the end of the handle. */
-function buildDuster(isSlow: boolean) {
-  const length = tokens['size.duster']
-  const handle = length * 0.42
+function buildDuster() {
+  const handle = handleLength()
   const wood = new SolidBuilder()
   // A turned handle: a ball, rings, a long grip, and beads at the lower end.
   const profile = [
@@ -547,8 +555,13 @@ function buildDuster(isSlow: boolean) {
     at(0, -handle, 0),
   )
   brass.add(new CylinderGeometry(0.6, 0.6, 4, 8), lying(0, 0.6, 0))
-  return { wood: wood.build(), brass: brass.build(), feathers: buildFeatherHead(length - handle - FERRULE, isSlow).translate(0, -FERRULE, 0), handle }
+  return { wood: wood.build(), brass: brass.build(), handle }
 }
+
+const handleLength = () => tokens['size.duster'] * 0.42
+
+/** @param isLight a head with fewer and wider plumes, for a slow graphics card */
+const buildFeathers = (isLight: boolean) => buildFeatherHead(tokens['size.duster'] - handleLength() - FERRULE, isLight).translate(0, -FERRULE, 0)
 
 /** The feathers begin in the ferrule. */
 const FERRULE = 8

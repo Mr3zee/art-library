@@ -29,16 +29,38 @@ export async function setSoundOn(value: boolean): Promise<void> {
 /** Without sounds, the page has no audio context, so the audio thread of the browser has no work. */
 async function open() {
   if (!hasPressed || document.hidden) return
-  if (!player) {
-    try {
-      const context = new AudioContext()
-      player = { context, output: createOutput(context, tokens), noise: createNoiseBuffer(context) }
-    } catch {
-      // A computer without an audio device has no sounds.
-      return
-    }
+  player ??= createPlayer()
+  if (player?.context.state === 'suspended') await player.context.resume()
+}
+
+function createPlayer(): Player | null {
+  try {
+    const context = new AudioContext()
+    return { context, output: createOutput(context, tokens), noise: createNoiseBuffer(context) }
+  } catch {
+    // A computer without an audio device has no sounds.
+    return null
   }
-  if (player.context.state === 'suspended') await player.context.resume()
+}
+
+/** The lift of the shutter runs for this long before the audio starts, in milliseconds. */
+const LIFT_MS = 100
+
+/**
+ * Creates the audio before the first press. Chrome and Firefox stop the page for 100 to 200 ms to do it, so it must not come with the first
+ * motion. The audio is suspended until the press, so it has no work.
+ *
+ * Call it when the shutter starts to go up. The browser moves the shutter without the page, and nothing else moves.
+ */
+export function prepareAudio(): () => void {
+  const timer = setTimeout(() => {
+    if (player || hasPressed || !isOn || document.hidden) return
+    player = createPlayer()
+    player?.context.suspend().catch(() => undefined)
+  }, LIFT_MS)
+  return () => {
+    clearTimeout(timer)
+  }
 }
 
 async function close() {

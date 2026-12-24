@@ -1,5 +1,5 @@
 import type { RowView } from 'art-library-client'
-import { DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, SphereGeometry, type BufferGeometry, type Material } from 'three'
+import { Group, InstancedBufferAttribute, Matrix4, PlaneGeometry, SphereGeometry, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
@@ -7,25 +7,13 @@ import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addFrame, addKnob, addScrew, at } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
+import { ShelfInstances } from './ShelfInstances.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
 const MAX_LABELS = 512
 const MAX_DOORS = 256
-
-function instances(geometry: BufferGeometry, material: Material, count: number, shadow: Material | null) {
-  const mesh = new InstancedMesh(geometry, material, count)
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-  mesh.count = 0
-  mesh.frustumCulled = false
-  mesh.receiveShadow = true
-  if (shadow) {
-    mesh.castShadow = true
-    mesh.customDepthMaterial = shadow
-  }
-  return mesh
-}
 
 interface Label {
   shelfId: string
@@ -58,9 +46,8 @@ const OVER_Z = { down: 20, up: 23.3 }
 export class ShelfLabels implements Body {
   readonly group = new Group()
   readonly area = 'bookcase'
-  private readonly brass: InstancedMesh
-  private readonly paper: InstancedMesh
-  private readonly rects = new InstancedBufferAttribute(new Float32Array(MAX_LABELS * 4), 4)
+  private readonly brass: ShelfInstances
+  private readonly paper: ShelfInstances
   private labels = new Map<string, Label>()
   private hidden: readonly string[] = []
   private dragged: string | null = null
@@ -79,32 +66,35 @@ export class ShelfLabels implements Body {
     this.room = room
     this.motor = motor
     const { width, height } = labelSize()
-    this.brass = instances(buildHolder(), materials.shelfBrass, MAX_LABELS, materials.shelfShadow.bookcase)
+    this.brass = new ShelfInstances(buildHolder(), materials.shelfBrass, MAX_LABELS, materials.shelves.bookcase, materials.shelfShadow.bookcase)
     const paper = new PlaneGeometry(width - HOLDER_SIDE * 2 + 1, height - 2).translate(0, 0, 0.8)
     paper.setAttribute('tint', new InstancedBufferAttribute(new Float32Array(MAX_LABELS).fill(1), 1))
-    paper.setAttribute('pictureRect', this.rects)
-    this.paper = instances(paper, materials.label, MAX_LABELS, null)
+    this.paper = new ShelfInstances(paper, materials.label, MAX_LABELS, materials.shelves.bookcase, null, true)
     this.group.add(this.brass, this.paper)
   }
 
   /** @param density pixels for one millimeter */
   arrange(sections: readonly Section[], rows: readonly RowView[], density: number) {
     this.sections = sections
-    const names = JSON.stringify([density, rows.map((row) => row.name)])
-    if (names !== this.names) {
-      this.names = names
+    // The picture doesn't depend on the order of the shelves, so a new order prints nothing.
+    const names = [...new Set(rows.map((row) => row.name))].sort()
+    const key = JSON.stringify([density, names])
+    if (key !== this.names) {
+      this.names = key
       this.sheet?.texture.dispose()
       const { width, height } = labelSize()
       this.sheet = new TextSheet(
-        rows.map((row): PaperText => ({ text: row.name, width: width - HOLDER_SIDE * 2 + 1, height: height - 2, size: tokens['size.label-text'] * 1.12, font: 'font.label', lines: 1 })),
+        names.map((text): PaperText => ({ text, width: width - HOLDER_SIDE * 2 + 1, height: height - 2, size: tokens['size.label-text'] * 1.12, font: 'font.label', lines: 1 })),
         density,
       )
+      // Only the first picture changes the program of the material.
+      this.materials.label.needsUpdate = !this.materials.label.map
       this.materials.label.map = this.sheet.texture
-      this.materials.label.needsUpdate = true
     }
     const before = this.labels
     const isFirst = before.size === 0
     this.labels = new Map()
+    const pictures = new Map(names.map((name, index) => [name, index]))
     const { bays, row: height, plank, visibleRows } = this.room
     for (const { row, bay, start } of sections) {
       const place = bays[bay]
@@ -116,7 +106,7 @@ export class ShelfLabels implements Body {
         const x = (place.left + place.right) / 2
         const settle = tokens['motion.settle']
         const label = before.get(key) ?? { shelfId: row.id, picture: 0, x: new Spring(x, 0.1, settle), y: new Spring(y, 0.1, settle), z: new Spring(0, 0.1, settle), in: new Spring(isFirst ? 1 : 0, 0.002, settle), isLeaving: false, isWaiting: !isFirst }
-        label.picture = rows.indexOf(row)
+        label.picture = pictures.get(row.name) ?? -1
         label.in.aim(1)
         label.isLeaving = false
         if (label.x.target !== x || label.y.target !== y) label.isWaiting = true
@@ -153,14 +143,10 @@ export class ShelfLabels implements Body {
       this.brass.setMatrixAt(index, matrix)
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
       this.paper.setMatrixAt(index, matrix)
-      this.rects.setXYZW(index, ...(this.sheet?.rectOf(label.picture) ?? [0, 0, 0, 0]))
+      this.paper.setRectAt(index, this.sheet?.rectOf(label.picture) ?? [0, 0, 0, 0])
       index++
     }
-    for (const mesh of [this.brass, this.paper]) {
-      mesh.count = index
-      mesh.instanceMatrix.needsUpdate = true
-    }
-    this.rects.needsUpdate = true
+    for (const mesh of [this.brass, this.paper]) mesh.setTotal(index)
     this.onMove()
     return isMoving
   }
@@ -322,8 +308,8 @@ const GONE = 0.95
 export class CabinetDoors implements Body {
   readonly group = new Group()
   readonly area = 'bookcase'
-  private readonly wood: readonly [InstancedMesh, InstancedMesh]
-  private readonly brass: readonly [InstancedMesh, InstancedMesh]
+  private readonly wood: readonly [ShelfInstances, ShelfInstances]
+  private readonly brass: readonly [ShelfInstances, ShelfInstances]
   private cabinets = new Map<string, Cabinet>()
   private readonly room: Room
   private readonly motor: Motor
@@ -337,7 +323,7 @@ export class CabinetDoors implements Body {
     this.motor = motor
     const shadow = materials.shelfShadow.bookcase
     const leaves = [buildLeaf(room, 1), buildLeaf(room, 2)] as const
-    const mesh = (geometry: BufferGeometry, material: Material) => instances(geometry, material, MAX_DOORS, shadow)
+    const mesh = (geometry: BufferGeometry, material: Material) => new ShelfInstances(geometry, material, MAX_DOORS, materials.shelves.bookcase, shadow)
     this.wood = [mesh(leaves[0].wood, materials.shelfWood.bookcase), mesh(leaves[1].wood, materials.shelfWood.bookcase)]
     this.brass = [mesh(leaves[0].brass, materials.shelfBrass), mesh(leaves[1].brass, materials.shelfBrass)]
     this.group.add(...this.wood, ...this.brass)
@@ -445,10 +431,7 @@ export class CabinetDoors implements Body {
       }
     }
     for (const kind of [0, 1] as const) {
-      for (const mesh of [this.wood[kind], this.brass[kind]]) {
-        mesh.count = counts[kind] ?? 0
-        mesh.instanceMatrix.needsUpdate = true
-      }
+      for (const mesh of [this.wood[kind], this.brass[kind]]) mesh.setTotal(counts[kind] ?? 0)
     }
     this.onMove()
     return isMoving

@@ -4,7 +4,7 @@ import { hash } from '../../design/noise.ts'
 import { FEATHER_KINDS, SOLID_UV } from '../materials/featherMaterial.ts'
 
 const FEATHERS = 400
-/** Without a graphics card, fewer and wider plumes fill the same head. */
+/** For a slow graphics card, or without one, fewer and wider plumes fill the same head. */
 const FEW = { feathers: 170, width: 1.45 }
 const STEPS = 9
 /** The feathers at the back are behind the others for each place of the camera. */
@@ -28,10 +28,10 @@ interface Vertex {
  * at the outside. The order of the triangles is from the back to the front, because the material is transparent.
  *
  * @param length from the ferrule, which is the origin, to the lowest tips
- * @param isSlow the computer has no graphics card
+ * @param isLight the head has fewer plumes, because the computer is slow
  */
-export function buildFeatherHead(length: number, isSlow: boolean): BufferGeometry {
-  const { feathers, width } = isSlow ? FEW : { feathers: FEATHERS, width: 1 }
+export function buildFeatherHead(length: number, isLight: boolean): BufferGeometry {
+  const { feathers, width } = isLight ? FEW : { feathers: FEATHERS, width: 1 }
   const plumes = Array.from({ length: feathers }, (_, index) => createPlume(index, length, index / feathers, width)).filter((plume) => plume !== null)
   plumes.sort((one, other) => one.depth - other.depth)
   const vertices = [createHeart(length), ...plumes]

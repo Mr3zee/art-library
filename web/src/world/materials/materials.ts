@@ -7,7 +7,9 @@ import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbo
 import { createEnvironment } from './environment.ts'
 import { createEye, OWN_LIGHT } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
+import { skipDarkLights } from './lights.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
+import { smoothShadows } from './shadows.ts'
 import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeSurfaces } from './surfaces.ts'
 
@@ -30,9 +32,11 @@ function nightPage(tokens: Tokens): Color {
  * @param isSlow the computer has no graphics card
  */
 export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow: boolean) {
+  smoothShadows()
   const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
   const environment = createEnvironment(renderer, tokens)
+  skipDarkLights()
   const eye = createEye(renderer, tokens)
   const shelves: Record<'bookcase' | 'cart', ShelfUniforms> = {
     bookcase: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },

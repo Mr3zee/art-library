@@ -205,4 +205,24 @@ private fun generatedStatus(random: Random, custom: List<CustomStatus>, hasReads
     else -> StatusRef.BuiltIn(BuiltInStatus.entries.filter { it != BuiltInStatus.READ }.random(random))
 }
 
-private fun hexColor(random: Random): String = "#" + random.nextInt(0x1000000).toString(16).padStart(6, '0')
+/** One of the [bookColors], a little lighter, darker, or warmer, because no two printings have the same ink. */
+private fun hexColor(random: Random): String {
+    val value = random.nextInt(0x1000000)
+    val base = bookColors[(value ushr 12) * bookColors.size / 0x1000]
+    val channels = listOf(16, 8, 0).map { shift ->
+        val change = (value ushr shift / 2 and 0xf) - 8
+        ((base ushr shift and 0xff) + change).coerceIn(0, 0xff)
+    }
+    return "#" + channels.joinToString("") { it.toString(16).padStart(2, '0') }
+}
+
+/** The colors that publishers use. A dark cloth and a pale paper are common, and a strong color is rare. */
+private val bookColors: List<Int> = run {
+    val cloth = listOf(
+        0x7a2e2a, 0x8f4530, 0x2f5142, 0x2b3f5c, 0x1f2c44, 0x51405e, 0x5b4636, 0x1d1b1a, 0x3a3b3d, 0x5e6b3a, 0x2f5d62, 0x5a1f2a,
+    )
+    val paper = listOf(0xefe6d2, 0xf4efe2, 0xddd2ba, 0xa9bcc4, 0xa7b096, 0xd3aaa0, 0xb5ab98, 0xe4e3de, 0xd8c08e, 0x7fa3b5)
+    val medium = listOf(0xb98a3e, 0xb5622f, 0x5f7180, 0x7c8450, 0xb8694c, 0x8d7488, 0x4a6a86)
+    val strong = listOf(0xc8371f, 0xd9692a, 0xe3b02e, 0x1f4f96, 0x1f7a55, 0xa82c56, 0x2a93a0)
+    cloth + cloth + cloth + paper + paper + paper + medium + medium + strong
+}

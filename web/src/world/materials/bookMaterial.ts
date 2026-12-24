@@ -128,6 +128,15 @@ const shelfOcclusion = /* glsl */ `
   }`
 
 /**
+ * A side that turns away from the reader shows its relief smaller than a pixel, and single threads in the light then look like loose dots on
+ * a dark side. So its relief fades. The spines and an open cover look at the reader and keep it.
+ */
+const relief = /* glsl */ `
+  float reliefShare(vec3 normal, vec3 toReader) {
+    return clamp((abs(dot(normal, normalize(toReader))) - 0.2) / 0.75, 0.0, 1.0);
+  }`
+
+/**
  * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
  * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
  * the cart, and 2 is free space; 4 more means that the book has the focus, and 8 more that it flies to a hidden board). `coverRect` is the
@@ -153,6 +162,7 @@ export function createCoverMaterial(
     normalMap: surface.normal,
     side: DoubleSide,
     shadowSide: DoubleSide,
+    specularIntensity: binding === 'PAPER' ? tokens['material.jacket.shine'] : 1,
   })
   if (binding === 'CLOTH' && tokens['material.cloth.sheen'] > 0) {
     material.sheen = tokens['material.cloth.sheen']
@@ -164,6 +174,7 @@ export function createCoverMaterial(
     uTile: { value: [surface.tile.width, surface.tile.height] },
     uFoil: { value: [tokens['material.foil.metalness'], tokens['material.foil.roughness']] },
     uPrint: { value: tokens['material.cover.roughness'] },
+    uInkRoughness: { value: tokens['material.spine-ink.roughness'] },
     uGold: { value: new Color(tokens['color.ink.gold']) },
     uStamp: { value: tokens['material.stamp-depth'] * (binding === 'PAPER' ? 0.1 : 1) },
     uTone: { value: binding === 'PAPER' ? 0.6 : 1 },
@@ -204,11 +215,13 @@ export function createCoverMaterial(
         /* glsl */ `#include <common>
         ${clipPars}
         ${shelfOcclusion}
+        ${relief}
         uniform sampler2D uAtlas;
         uniform vec2 uAtlasTexel;
         uniform sampler2D uDetail;
         uniform vec2 uFoil;
         uniform float uPrint;
+        uniform float uInkRoughness;
         uniform vec3 uGold;
         uniform float uStamp;
         uniform float uTone;
@@ -241,6 +254,8 @@ export function createCoverMaterial(
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.75 + vec3(0.11, 0.095, 0.075), rubbed);
         diffuseColor.rgb *= 1.0 + (detail.r - 0.5) * uTone;
         float ink = 0.0;
+        // The part of the ink that is a letter, a line, or the label. The panel behind a title is only a tint of the cloth, with its threads.
+        float letter = 0.0;
         float foil = 0.0;
         vec2 dent = vec2(0.0);
         if (vPart < 0.5 && vShares.y > 0.0 && vNormal.z > -2.0) {
@@ -249,6 +264,7 @@ export function createCoverMaterial(
           vec4 text = texture2D(uAtlas, at);
           vec3 color = toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0));
           ink = text.a * vShares.y;
+          letter = ink * smoothstep(0.32, 0.5, distance(sqrt(color), sqrt(vColor.rgb)));
           foil = ink * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold)));
           dent = vec2(
             texture2D(uAtlas, at + vec2(uAtlasTexel.x, 0.0)).a - texture2D(uAtlas, at - vec2(uAtlasTexel.x, 0.0)).a,
@@ -271,6 +287,7 @@ export function createCoverMaterial(
         '#include <roughnessmap_fragment>',
         /* glsl */ `
         float roughnessFactor = mix(roughness * detail.g, 1.0, rubbed * 0.5);
+        roughnessFactor = mix(roughnessFactor, uInkRoughness, letter);
         roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
         roughnessFactor = mix(roughnessFactor, uPrint, print * (1.0 - foil));`,
       )
@@ -279,11 +296,20 @@ export function createCoverMaterial(
         '#include <normal_fragment_maps>',
         /* glsl */ `
         vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
-        // The stamp presses the threads flat.
-        mapN.xy *= 1.0 - 0.8 * max(foil, ink * uStamp);
+        // The stamp presses the grain and the threads flat, so they don't cut the letters.
+        mapN.xy *= 1.0 - max(foil * 0.8, min(1.0, letter * 1.6));
         mapN.xy *= 1.0 - 0.8 * print;
+        mapN.xy *= reliefShare(normal, vViewPosition);
         mapN.xy += dent;
         normal = normalize(tbn * mapN);`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `#include <lights_physical_fragment>
+        #ifdef USE_SHEEN
+          // The fibers shine, and the ink on them doesn't.
+          material.sheenColor *= 1.0 - letter;
+        #endif`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -340,14 +366,25 @@ export function createPagesMaterial(surface: Surface, uniforms: BookUniforms, to
         vNormalMapUv = onEdge / uTile + fract(traits.x * 5.77);`,
     )
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${clipPars}\n${shelfOcclusion}\nuniform sampler2D uDetail; uniform vec3 uBand[2]; uniform float uSpace; varying vec3 vInBook;`)
+      .replace('#include <common>', `#include <common>\n${clipPars}\n${shelfOcclusion}\n${relief}\nuniform sampler2D uDetail; uniform vec3 uBand[2]; uniform float uSpace; varying vec3 vInBook;`)
       .replace('#include <clipping_planes_fragment>', 'clipToFurniture();')
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
         vec4 detail = texture2D(uDetail, vNormalMapUv);
         diffuseColor.rgb *= 0.5 + detail.r;
-        if (vInBook.z > -2.6) diffuseColor.rgb = uBand[int(step(0.5, fract(vInBook.x / 1.9)))];`,
+        // The threads of the headband. When they are thinner than a pixel, the band has the color between both.
+        float thread = vInBook.x / 1.9;
+        float blur = fwidth(thread);
+        float isDark = mix(clamp((0.25 - abs(fract(thread) - 0.75)) / max(blur, 0.001) + 0.5, 0.0, 1.0), 0.5, smoothstep(0.3, 0.7, blur));
+        if (vInBook.z > -2.6) diffuseColor.rgb = mix(uBand[0], uBand[1], isDark);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `
+        vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+        mapN.xy *= reliefShare(normal, vViewPosition);
+        normal = normalize(tbn * mapN);`,
       )
       .replace(
         '#include <aomap_fragment>',
