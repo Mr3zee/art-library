@@ -68,7 +68,7 @@ const CART_ROWS = 2
 /** The note stands completely above the first bay and not in front of the bell. */
 /** The picture rail is this far below the upper edge of the room. */
 export const PICTURE_RAIL_MM = 18
-const NOTE_BESIDE_BELL_MM = 255
+const NOTE_BESIDE_BELL_MM = 263
 
 export type Shape = Pick<ShapeView, 'bays' | 'boardMm' | 'visibleBoards' | 'spaceMm' | 'cartBoardMm'>
 
