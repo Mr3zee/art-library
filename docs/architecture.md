@@ -20,7 +20,7 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
 |---|---|---|
 | `gateway` | The session cookie, static files of the web app | HTTP and JSON for the browser (T-008) |
 | `library` | Accounts, sessions, items, reads, statuses, shelves, positions | gRPC (T-001) |
-| `catalog` | Editions, works, cover files, lookup providers | gRPC (T-001) |
+| `catalog` | Editions, works, films, series, games, cover files, lookup providers | gRPC (T-001) |
 | `federation` | Friendships, blocks, invite links, the keys and the rules for other instances | gRPC (T-001) |
 
 `federation` is the only service that other instances call (T-017). It has two ports (T-087). Port 8484 is open only with a
@@ -152,6 +152,7 @@ in 8 seconds, the answer is `RESOURCE_EXHAUSTED` (T-071).
 
 Rules for the download of a cover from a source (T-069):
 
+- The address of a cover comes only from an answer of a source, never from a user. `SourceHttp` checks each one.
 - The catalog uses only HTTPS, and only the hosts `covers.openlibrary.org`, `archive.org`,
   `*.us.archive.org`, and `books.google.com`. It checks the address of each redirect too.
 - When the download fails, the edition has no cover. The next lookup or import of the edition tries the
@@ -418,8 +419,8 @@ active administrator. The changes run one after the other, so two administrators
 1. `library` deletes the account with its data in one transaction, and stores a row in `account_deletion`. From this moment, the account
    is gone for the user, the friends, and the administrator.
 2. `federation` looks for these rows every 5 seconds. It ends the friendships and deletes its data of the account.
-3. `federation` asks `catalog` for the manual editions of the account, and `library` for the ones that another account has.
-4. `catalog` deletes the jobs, the other manual editions, and the uploaded covers that no edition uses.
+3. `federation` asks `catalog` for the manual records of the account (books, films, series, and games), and `library` for the ones that another account has.
+4. `catalog` deletes the jobs, the other manual records, and the uploaded covers that no record uses.
 5. `library` deletes the row in `account_deletion`.
 
 - Each step has no effect when it runs again. So after a crash or an outage, the next run starts at step 2 again.
@@ -428,7 +429,7 @@ active administrator. The changes run one after the other, so two administrators
 - `catalog` and `federation` keep the ID of the account for 1 day. It stops a call that started before the deletion.
 - No new account can have the user name, because the friends on other instances trust the old one. `library` keeps only its SHA-256 hash.
   This name is reserved, but not anonymous: names are short, so a person with the database can find them with a list of words.
-- A manual edition that another account has stays, without its creator.
+- A manual record that another account has stays, without its creator.
 
 **The link for a new password:**
 
@@ -593,6 +594,38 @@ All these routes need a session.
   `ETag: "{key}-{size}"`, and `X-Content-Type-Options: nosniff`.
 - A fallback has the header `Cache-Control: private, max-age=60` and no `ETag`, so the browser soon asks for the smaller
   image again.
+
+### Films, series, and games
+
+All these routes need a session. The types are in `api.records`. One route is for all three kinds: `details.type` in the JSON is `FILM`, `SERIES`,
+or `GAME`.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /records/search` | Query: `kind`, `query`, `year` (optional), `limit` (1 to 50, default 20) | `RecordSearchResponse` | |
+| `GET /records/{recordId}` | | `RecordResponse` | 404 `NOT_FOUND` |
+| `POST /records/manual` | `ManualRecordRequest` | 201 `RecordResponse` | 409 `PLATFORM_CODE_USED`, 409 `COVER_NOT_FOUND` |
+| `PUT /records/manual/{recordId}` | `ManualRecordRequest` | `RecordResponse` | 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `PLATFORM_CODE_USED`, 409 `COVER_NOT_FOUND` |
+| `GET /records/platforms` | | `OwnPlatformsResponse` | |
+
+- A kind whose wing isn't in `OPEN_WINGS` doesn't exist: each route answers 404 `NOT_FOUND`. Only a release opens a wing.
+- `RecordLimits` and `validateManualRecord` in `shared/domain` have the limits of the values. The body has at most 512 KiB.
+- A series is one record with all its seasons (P-146). An update sends all seasons again.
+- `GamePlatform` and `GameStore` in `shared/domain` are the list of the platforms with their codes (P-150). For a platform that isn't in the list,
+  the user writes a name and a code. One code is one platform for each user, else the answer is `PLATFORM_CODE_USED`.
+- The search ignores case, accents, and punctuation (`searchText` in `shared/domain`).
+- `hasSource` in the answer of the search is `false` when no outside source has the kind. No kind has one yet.
+
+Rules against misuse, each with its tests:
+
+| Rule | Where |
+|---|---|
+| The search finds records from sources and the user's own records by hand. It never finds the ones of another user, because they would show what somebody else has. | `RecordRepository.visibleTo` |
+| No answer has the creator of a record, or a hint that somebody else has it. An entry by hand always makes a new record. | `records.proto`, `RecordsRoutesTest.answerHasNoAccount` |
+| Only the creator can change a record. | `RecordService.updateManual` |
+| All routes together: 60 requests at once and 2 in a second for each account. Above it, the answer is 429. | `AccountRequestLimits` |
+| 500 new records in 24 hours for each account (`CATALOG_MAX_NEW_RECORDS_PER_DAY`). Above it, the answer is 429. Calls at the same time can't pass the limit together. | `RecordRepository.requirePlaceToday` |
+| No field is an address that the server reads. A poster comes only from `POST /covers`, with its limits. The rules of [Cover files](#cover-files) are for the addresses from sources, and the table has a check: a record by hand has no such address. | `SourceHttp`, `V6__films_series_games.sql` |
 
 ### Friends and visits
 
@@ -1108,6 +1141,13 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `edition` | Work, source, key at the source, ISBN-13, title, subtitle, authors, publisher, date, page count, size, language, cover, address of the cover at the source, account that created a manual edition |
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
+| `record` | A film, a series, or a game: kind, source, key at the source, account that created a manual record, original title and its language, year, minutes of a film, cover, address of the cover at the source, all titles in the form for the search, time of the last values |
+| `record_title` | Record, language tag, title, title for the order. Today each record has one row: `en-US`. |
+| `record_credit` | Record, role (director, creator, developer, publisher), position, name. The role must match the kind. |
+| `record_identifier` | Record, kind, outside database, key. Several for one record, also of one database, so a source can join two records. Manual records have none. |
+| `season` | Series, number (0 is the specials), name, episodes, year |
+| `game_edition` | Game, position, platform, kind of the case, and for "Other" the name and the code from the user |
+| `game_part` | Game, position, kind (DLC, expansion), name |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
 | `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
