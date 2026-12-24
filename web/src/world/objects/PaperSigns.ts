@@ -1,10 +1,11 @@
 import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addFrame, addScrew, at, CART_POST_MM } from './furniture.ts'
+import { behind, PICTURE_RAIL_MM } from '../room.ts'
+import { addFrame, addScrew, at, CART_POST_MM, WALL_Z } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
-import { TextSheet, type PaperText } from './TextSheet.ts'
+import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
 
 /** A sheet that shows a part of a picture. The middle of its upper edge is the origin. */
 export function createPaper(width: number, height: number, rect: readonly [number, number, number, number]): PlaneGeometry {
@@ -29,7 +30,7 @@ export class CartSign implements Body {
   private readonly turn = new Spring(0, 0.003, tokens['motion.swing'])
   private readonly near = new Spring(0, 0.01, tokens['motion.settle'])
   private readonly motor: Motor
-  private readonly material: MeshStandardMaterial
+  private readonly sides: readonly [front: MeshStandardMaterial, back: MeshStandardMaterial]
   private sheet: TextSheet | null = null
   private readonly geometries: PlaneGeometry[] = []
   private readonly papers: Mesh[] = []
@@ -38,7 +39,7 @@ export class CartSign implements Body {
 
   constructor({ materials, room, cart, motor }: BodyParts) {
     this.motor = motor
-    this.material = materials.sign
+    this.sides = [materials.sign, materials.refusal]
     this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + CART_POST_MM - 1 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
     this.group.position.copy(this.rest)
     const wood = new SolidBuilder()
@@ -65,20 +66,22 @@ export class CartSign implements Body {
     const size = { width: SIGN.width - 16, height: SIGN.height - 6 }
     const texts: PaperText[] = [
       { ...size, text: 'Wishlist', size: tokens['size.sign-text'], font: 'font.label', lines: 1 },
-      { ...size, text: REFUSAL, size: tokens['size.sign-note'] * 0.72, font: 'font.label', lines: 2 },
+      { ...size, text: REFUSAL, size: tokens['size.sign-note'] * 0.72, font: 'font.label', color: 'color.night-ink.print', lines: 2 },
     ]
     this.sheet?.texture.dispose()
     // The back is larger for the reader, so it needs more pixels.
     this.sheet = new TextSheet(texts, density * 1.6)
-    this.material.map = this.sheet.texture
-    this.material.needsUpdate = true
+    for (const side of this.sides) {
+      side.map = this.sheet.texture
+      side.needsUpdate = true
+    }
     for (const paper of this.papers.splice(0)) this.board.remove(paper)
     for (const geometry of this.geometries.splice(0)) geometry.dispose()
     texts.forEach((_, index) => {
       const geometry = createPaper(size.width, size.height, this.sheet?.rectOf(index) ?? [0, 0, 1, 1]).translate(0, size.height / 2, 2.4)
       // The back is upside down, because the sign turns around its long side.
       if (index === 1) geometry.rotateX(Math.PI)
-      const paper = new Mesh(geometry, this.material)
+      const paper = new Mesh(geometry, this.sides[index === 0 ? 0 : 1])
       paper.receiveShadow = true
       this.geometries.push(geometry)
       this.papers.push(paper)
@@ -120,13 +123,18 @@ export const sign = defineObject({
   },
 })
 
-const NOTE = { width: 250, height: 96 }
-/** The pin is this far over the lower edge of the note. */
-const PIN_MM = 9
+/** The largest width of the note, and the size of its words in ink and in pencil. */
+const NOTE = { width: 330, ink: 18, pencil: 16.2 }
+/** The pin is this far below the upper edge of the note, and the words begin below its head. */
+const PIN_MM = 7
+const HEAD_MM = 13
+/** The pin is in the wall above the picture rail, and the note hangs down in front of the rail. The cornice doesn't cover its lower edge. */
+const NOTE_Z = WALL_Z + 13
+const OVER_RAIL_MM = 36
 /** Nobody pins a note exactly level. */
 const TILT = 0.016
 
-/** A stiff slip of paper with a pin on the cornice: a message about the whole library. It stands over the books. A press takes it away. */
+/** A message about the whole library: a paper with a pin in the wall. It hangs over the bookcase. A press takes it away. */
 export class PinnedNote implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
@@ -138,14 +146,14 @@ export class PinnedNote implements Body {
   private sheet: TextSheet | null = null
   private text: string | null = null
   private density = 0
+  private readonly place: Vector3
   onMove: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.note
-    const { top } = room.bookcase
-    const place = new Vector3(room.note.x, top - tokens['size.cornice'] + PIN_MM + (TILT * NOTE.width) / 2, 24)
-    this.group.position.copy(place)
+    this.place = behind(room, room.note.x, 0, NOTE_Z).setY(room.height - PICTURE_RAIL_MM + OVER_RAIL_MM)
+    this.group.position.copy(this.place)
     this.group.visible = false
     const pin = new SolidBuilder()
     pin.add(new SphereGeometry(4.4, 24, 14), at(0, 0, 3.4))
@@ -154,8 +162,9 @@ export class PinnedNote implements Body {
     this.group.add(this.pin)
     this.hotspot = {
       order: 4,
-      box: new Box3(place.clone().add(new Vector3(-NOTE.width / 2, -PIN_MM, -4)), place.clone().add(new Vector3(NOTE.width / 2, NOTE.height - PIN_MM, 8))),
+      box: new Box3(),
     }
+    this.fitHotspot({ width: NOTE.width, height: 90 })
   }
 
   get isVisible(): boolean {
@@ -166,20 +175,30 @@ export class PinnedNote implements Body {
     this.density = density
   }
 
-  show(text: string | null) {
+  private fitHotspot({ width, height }: { width: number; height: number }) {
+    this.hotspot.box.min.set(-width / 2, PIN_MM - height, -4).add(this.place)
+    this.hotspot.box.max.set(width / 2, PIN_MM, 8).add(this.place)
+  }
+
+  /** @param cause why it happened, as small words in pencil */
+  show(message: string | null, cause: string | null = null) {
     const { density } = this
+    const text = message === null ? null : [message, cause].join('\n')
     if (text === this.text || density === 0) return
     this.text = text
-    if (text !== null) {
+    if (message !== null) {
       this.sheet?.texture.dispose()
-      this.sheet = new TextSheet([{ ...NOTE, text, size: tokens['size.sign-note'] * 1.3, font: 'font.handwriting', color: 'color.ink.pen', lines: 4 }], density * 1.3)
+      const words = { text: message, width: NOTE.width, size: NOTE.ink, font: 'font.handwriting' as const, color: 'color.night-ink.pen' as const, lines: 3, head: HEAD_MM, ...(cause ? { below: { text: cause, size: NOTE.pencil, lines: 2 } } : {}) }
+      const size = fitPaper(words)
+      this.fitHotspot(size)
+      this.sheet = new TextSheet([{ ...words, ...size }], density * 1.3)
       this.material.map = this.sheet.texture
       this.material.needsUpdate = true
       if (this.paper) {
         this.group.remove(this.paper)
         this.paper.geometry.dispose()
       }
-      this.paper = new Mesh(createPaper(NOTE.width, NOTE.height, this.sheet.rectOf(0)).translate(0, NOTE.height - PIN_MM, 0), this.material)
+      this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, PIN_MM, 0), this.material)
       this.paper.castShadow = true
       this.paper.receiveShadow = true
       this.group.add(this.paper)
@@ -193,8 +212,8 @@ export class PinnedNote implements Body {
   private readonly step = (seconds: number): boolean => {
     const isMoving = this.swing.step(seconds)
     const { value } = this.swing
-    // It turns up around its lower edge. A swing to the side would bring a corner in front of the highest books.
-    this.group.rotation.set(Math.abs(value) * 1.3, 0, -TILT)
+    // It swings on its pin. It hangs on the wall, far behind the books.
+    this.group.rotation.z = value * 0.5 - TILT
     this.group.scale.setScalar(Math.max(0.001, 1 - Math.abs(value) ** 1.5))
     if (!isMoving && this.text === null) this.group.visible = false
     this.onMove()
@@ -209,11 +228,15 @@ export class PinnedNote implements Body {
   }
 }
 
+const NOT_OPEN = 'The library didn’t open. Pull the lamp cord to try again.'
+const OLD_SHELVES = 'The shelves can be out of date. Pull the lamp cord to look again.'
+
 export const note = defineObject({
   create: (parts) => new PinnedNote(parts),
-  update: (body, { view: { failure, notice } }) => {
+  update: (body, { view: { failure, notice, isLoaded } }) => {
     // The sign of the cart says the messages of the cart.
-    body.show(failure ? `${failure} Pull the lamp cord to try again.` : notice && !notice.isFromCart ? notice.text : null)
+    if (failure) body.show(isLoaded ? OLD_SHELVES : NOT_OPEN, failure)
+    else body.show(notice && !notice.isFromCart ? notice.text : null)
   },
   describe: (body, { view: { failure, notice }, model }) =>
     failure || !notice || notice.isFromCart

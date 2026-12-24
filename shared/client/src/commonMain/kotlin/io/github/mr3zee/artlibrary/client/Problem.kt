@@ -40,6 +40,20 @@ internal fun GatewayException.toProblem(): Problem {
     }
 }
 
+/** The cause of a failed load, without a code or a technical term. */
+internal fun GatewayException.toLoadFailure(): String {
+    val status = status
+    return when {
+        !isSent -> message
+        status == null -> Messages.NO_CONNECTION
+        status == 401 -> Messages.SIGNED_OUT
+        status == 429 -> Messages.NEEDS_PAUSE
+        // The proxy in front of the library works, and the library behind it doesn't.
+        status in 502..504 -> Messages.NO_ANSWER
+        else -> Messages.IN_TROUBLE
+    }
+}
+
 /** Returns `null` for a saved change. */
 internal fun ChangeResult.toProblem(): Problem? = when (this) {
     is ChangeResult.Saved -> null
