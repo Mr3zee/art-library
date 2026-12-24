@@ -4,7 +4,9 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { points } from '../objects/furniture.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { Spring } from '../springs.ts'
 import { placeOnScreen, type PaperStage } from './Papers.ts'
+import { RatingWheel, WHEEL } from './RatingWheel.ts'
 
 /** `rating` has a round foot for one number, and `format` has a long one for a word. */
 export type StampFoot = 'rating' | 'format'
@@ -26,11 +28,21 @@ const WORD_FOOT = { width: 17, height: 6 }
 /** The hand waits a moment on the paper, lifts the stamp, and takes it away. In parts of the time of the fall. */
 const HOLD = 0.32
 const LEAVE = 1.5
+/** How far the stamp leans on its pad, and the angle around the X axis for a tilt of 1. */
+const REST_TILT = 0.62
+const TILT_X = WHEEL.lean / REST_TILT
+/** A click: the wheel goes a little too far and falls into its notch. */
+const WHEEL_TURN = { duration: 0.2, bounce: 0.34 }
+/** In faces for one second. The wheel comes to about a sixth of a turn between two faces. */
+const REFUSAL_SPEED = 7
 
 /** The rubber stamp. It has its place on the window, like the papers. */
 export class StampTool {
   readonly group = new Group()
   private readonly feet: Record<StampFoot, Group>
+  /** The brass wheel for the quarters of a rating. It counts in faces, and it can go round and round. */
+  private readonly wheel: RatingWheel
+  private readonly turning = new Spring(0, 0.002, WHEEL_TURN)
   private readonly stage: PaperStage
   /** The place where the stamp waits, or `null` when it comes from outside of the window. */
   private rest: { x: number; y: number } | null = null
@@ -48,7 +60,9 @@ export class StampTool {
 
   constructor(stage: PaperStage) {
     this.stage = stage
+    this.wheel = new RatingWheel(stage.materials)
     this.feet = { rating: this.build('rating'), format: this.build('format') }
+    this.feet.rating.add(this.wheel.group)
     this.group.add(...Object.values(this.feet))
     this.group.visible = false
   }
@@ -63,6 +77,7 @@ export class StampTool {
     if (foot === 'rating') {
       rubber.add(new CylinderGeometry(3.5, 3.7, 1.6, 36), lift(0.8))
       wood.add(new CylinderGeometry(4.5, 4.7, 4.4, 40), lift(3.8), 0.9, 7)
+      RatingWheel.addHolder(brass)
     } else {
       rubber.add(new BoxGeometry(31, 1.6, 9.4), lift(0.8))
       wood.block({ x: -17, y: -6, z: 1.6, width: 34, height: 12, depth: 6, bevel: 1, grain: 'x', seed: 11 })
@@ -93,8 +108,10 @@ export class StampTool {
     this.unit = unit
     if (!rest) this.ground = PAGE_Z
     if (this.target) return
-    if (rest) this.show('rating', { ...rest, height: PAD_MM, tilt: 0.62 })
-    else this.group.visible = false
+    if (rest) {
+      this.wheel.print()
+      this.show('rating', { ...rest, height: PAD_MM, tilt: REST_TILT })
+    } else this.group.visible = false
     this.stage.onChange()
   }
 
@@ -102,7 +119,7 @@ export class StampTool {
   follow(offsetX: number, offsetY: number, z: number) {
     this.ground = z
     if (this.target || !this.rest) return
-    this.show('rating', { x: this.rest.x + offsetX, y: this.rest.y + offsetY, height: PAD_MM, tilt: 0.62 })
+    this.show('rating', { x: this.rest.x + offsetX, y: this.rest.y + offsetY, height: PAD_MM, tilt: REST_TILT })
   }
 
   /** Presses the stamp on a point of the window. The ink must appear after `motion.stamp`. */
@@ -123,6 +140,45 @@ export class StampTool {
     this.stage.motor.start(this.step)
   }
 
+  /**
+   * Turns the brass wheel by some faces, until it has the face `face`. A wheel that nobody sees has it at once.
+   *
+   * @param face from 0 for .00 to 3 for .75. The book before this one can have left the wheel on another face.
+   */
+  turnWheel(face: number, steps: number) {
+    const target = this.turning.target + steps
+    const missing = (((face - target) % 4) + 4) % 4
+    const next = target + (missing > 2 ? missing - 4 : missing)
+    if (next === this.turning.target) return
+    if (!this.group.visible) {
+      this.turning.jump(next)
+      this.wheel.turnTo(next)
+      return
+    }
+    playSound('ratchet')
+    this.turning.aim(next)
+    this.stage.motor.start(this.stepWheel)
+  }
+
+  /** The wheel moves a little and springs back: its number has no other face. */
+  refuseTurn(steps: number) {
+    playSound('ratchet')
+    this.turning.push(steps * REFUSAL_SPEED)
+    this.stage.motor.start(this.stepWheel)
+  }
+
+  /** For the tests: the face that the wheel shows to the reader, or a number between two faces. */
+  get face(): number {
+    return ((this.turning.value % 4) + 4) % 4
+  }
+
+  private readonly stepWheel = (seconds: number): boolean => {
+    const isTurning = this.turning.step(seconds)
+    this.wheel.turnTo(this.turning.value)
+    this.stage.onChange()
+    return isTurning
+  }
+
   /** The book goes away, so the hand takes the stamp off the page. */
   withdraw() {
     if (!this.target) return
@@ -135,7 +191,7 @@ export class StampTool {
 
   /** The place before and after a press. */
   private away(): Pose {
-    return this.rest ? { ...this.rest, height: PAD_MM, tilt: 0.62 } : { x: window.innerWidth * 0.62, y: window.innerHeight + 120, height: 60, tilt: 1 }
+    return this.rest ? { ...this.rest, height: PAD_MM, tilt: REST_TILT } : { x: window.innerWidth * 0.62, y: window.innerHeight + 120, height: 60, tilt: 1 }
   }
 
   private readonly step = (seconds: number): boolean => {
@@ -187,7 +243,7 @@ export class StampTool {
     const { x, y, height, tilt } = this.now
     // The height is in millimeters of the book, and the first call tells their size in the room.
     placeOnScreen(this.group, this.stage, x, y, this.ground, this.unit)
-    const [turnX, turnY] = [tilt * 0.95, tilt * 0.42]
+    const [turnX, turnY] = [tilt * TILT_X, tilt * 0.42]
     // A tilted stamp stands on the edge of its foot.
     const foot = this.feet.rating.visible ? RATING_FOOT : WORD_FOOT
     const edge = foot.width * Math.sin(turnY) + foot.height * Math.sin(turnX)
@@ -197,6 +253,8 @@ export class StampTool {
 
   dispose() {
     this.stage.motor.stop(this.step)
+    this.stage.motor.stop(this.stepWheel)
+    this.wheel.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })

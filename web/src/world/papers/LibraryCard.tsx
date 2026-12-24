@@ -7,20 +7,20 @@ import { dateText, surnames } from '../books/text.ts'
 import { localDay } from '../dates.ts'
 import { EntryForm, NoteForm, Numbers, PRIVATE_WORDS } from './EntryForm.tsx'
 import { firstLines, nextLines, type Line } from './lines.ts'
+import type { RatingStamp } from './RatingStamp.ts'
 
 interface LibraryCardProps {
   book: BookView
   view: OpenBookView
   model: OpenBookViewModel
-  /** Presses the stamp on an element. */
-  onStamp: (element: HTMLElement) => void
+  stamp: RatingStamp
 }
 
 /**
  * The lines of the library card (P-097). The free line is the first one. The reads follow from the newest to the oldest, and
  * the line "Not finished" is below them. The private note is the last line, also for a book on the cart.
  */
-export function LibraryCard({ book, view, model, onStamp }: LibraryCardProps) {
+export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
   const { entry, notesDraft, privateNotes, shelfOnlyReason, offersOpinion } = view
   const isSavingOpinion = entry?.isOpinion === true && entry.isSaving
   const isSavingNote = notesDraft?.isSaving === true
@@ -83,7 +83,7 @@ export function LibraryCard({ book, view, model, onStamp }: LibraryCardProps) {
         // The user types over the date of today.
         if (openKey === NEW) field?.select()
       }
-    } else if (document.activeElement === document.body || document.activeElement?.closest('.page')) {
+    } else if (document.activeElement === document.body || document.activeElement?.closest('.page, .ink-pad')) {
       const line = before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"]:not([data-state="leaving"]) button:enabled`)
       const words = before === OPINION && list.current?.querySelector<HTMLElement>('[data-opinion]')
       ;(line || words || free.current)?.focus({ preventScroll: true })
@@ -134,7 +134,7 @@ export function LibraryCard({ book, view, model, onStamp }: LibraryCardProps) {
       key={openKey}
       entry={open}
       model={model}
-      onStamp={onStamp}
+      stamp={stamp}
       onRemove={
         openKey === NEW || (open.isOpinion && !hasLine)
           ? null
