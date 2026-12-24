@@ -14,12 +14,12 @@ export interface KnownRound {
 }
 
 export const KNOWN_ROUNDS: readonly KnownRound[] = [
-  { rule: 'a book on its way holds the doors', books: 0, seed: 1, rounds: 5 },
-  { rule: 'the card of the catalog goes away before a book passes', books: 2000, seed: 1, rounds: 2 },
-  { rule: 'the duster waits in front of a book in the hand', books: 2000, seed: 9, rounds: 1, haste: 0 },
+  { rule: 'a book on its way holds the doors', books: 2000, seed: 7, rounds: 6 },
+  { rule: 'the card of the catalog goes away before a book passes', books: 2000, seed: 1, rounds: 1 },
+  { rule: 'the duster waits in front of a book in the hand', books: 2000, seed: 10, rounds: 1 },
   { rule: 'a book opens only while the duster is on its hook', books: 2000, seed: 16, rounds: 2 },
   { rule: 'a refused book looks for its boards where it is', books: 2000, seed: 19, rounds: 5 },
-  { rule: 'a new book flies in front of a hand that starts in the same change', books: 2000, seed: 89, rounds: 2, haste: 0 },
+  { rule: 'a new book flies in front of a hand that starts in the same change', books: 2000, seed: 15, rounds: 4, haste: 0 },
   { rule: 'the duster has a margin in front of a book that swings', books: 2000, seed: 115, rounds: 2, haste: 0.05 },
   { rule: 'a book lands only on a shelf in the window', books: 2000, seed: 2, rounds: 8, haste: 0 },
   { rule: 'only a book in the crate holds the old shelves', books: 0, seed: 133, rounds: 8, haste: 0.05 },
