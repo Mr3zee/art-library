@@ -272,7 +272,9 @@ test('a shelf gets another name, a new shelf comes, and a shelf with books goes 
   await page.getByRole('button', { name: 'Take the shelf away' }).click()
   await page.getByRole('button', { name: 'Poetry', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Poetry, 8 books' })).toHaveCount(1)
-  await expectSound(page)
+  // Not `expectSound`: it waits until the slip is gone, and then nothing is left to take back.
+  await rest(page)
+  expect(await findProblems(page)).toEqual([])
   await page.keyboard.press('Control+z')
   await expect(page.getByRole('region', { name: 'Ideas, 8 books' })).toHaveCount(1)
   await expectSound(page)
