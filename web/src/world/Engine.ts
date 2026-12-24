@@ -1,7 +1,7 @@
 import type { BookcaseView, BookView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type Material, type MeshStandardMaterial, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { tokens } from '../design/design.ts'
+import { areFontsLoaded, tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
 import { BookField } from './books/BookField.ts'
@@ -173,6 +173,8 @@ export class Engine {
   private watcher: FrameWatcher | null = null
   /** The number of fonts that were there for the last texts. */
   private fontCount = 0
+  /** A slow font was not there when the objects got their texts. */
+  private isPrintedEarly = false
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
@@ -797,11 +799,17 @@ export class Engine {
     if (density === this.density) return
     this.density = density
     this.fontCount ||= countFonts()
+    this.print()
+    if (this.view) this.arrange(this.view)
+  }
+
+  /** Draws the texts of the objects. */
+  private print() {
+    this.isPrintedEarly = !areFontsLoaded()
     for (const body of this.bodies) {
-      body.print?.(density)
+      body.print?.(this.density)
       this.builds++
     }
-    if (this.view) this.arrange(this.view)
   }
 
   /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
@@ -1234,6 +1242,7 @@ export class Engine {
     forgetWidths()
     forgetLines()
     this.field.repaint()
+    if (this.isPrintedEarly) this.print()
   }
 
   dispose() {
