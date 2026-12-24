@@ -73,6 +73,7 @@ The design is [Friends and federation](federation.md).
 | PF3 | The full picture at 30 frames per second or more on an average laptop from 2015 and a phone from 2020 (P-123), and the note for a browser without a graphics card (P-122) | Performance round 2 | Planned |
 | AD | The administration as objects in the room (P-108): a design note first | F11, A1, F12 | Planned |
 | HB | The help book on the front desk (P-114) | WB | Planned |
+| MG0 | Movies and series, and video games: three explorations for the stakeholder: the look and the rooms (with sketches), the outside services for data, import, and sync, and the model and the services beside the book library. Then the decisions, then the build. Music waits (P-130). | – | In work |
 
 ## Work stream: the physical room
 

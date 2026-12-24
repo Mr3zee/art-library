@@ -138,6 +138,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-127 | 2026-12-24 | A move has no special way back: the user drags the thing back. The room has no mark on the old place and no key for undo. A book that comes back from the cart gets its status from the user again. | Stakeholder, answers to `docs/ways-back.md`, 2026-12-24 |
 | P-128 | 2026-12-24 | When a book that a user wrote by hand falls through the trapdoor, its details and its cover picture stay in the catalog of the instance. | Stakeholder, answers to `docs/ways-back.md`, 2026-12-24 |
 | P-129 | 2026-12-24 | The app gets ready for other languages and regions, but its only language stays English (USA) for now. | Stakeholder: "prepare the app to i18n and l11n, but only keep do english usa for now (as it is now)" |
+| P-130 | 2026-12-24 | The work on the libraries for movies and series, and for video games, starts: first sketches and ideas for the stakeholder, with the questions of the visual design, of import and sync with outside services, and of living together with the book library. Music waits. | Stakeholder: "you can start planning and executing movies and video games libs (no music for now). Besides obvious questions about what should be the visual design, explore important questions of exporting and syncing from external services, and of coexistance with the current book library. Present me sketches and ideas when ready" |
 
 ## Technical decisions
 
