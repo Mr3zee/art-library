@@ -371,7 +371,10 @@ export class Engine {
     floor.name = 'floor'
     // Most of the wall is behind the furniture. After it, the graphics card computes only the visible part.
     for (const each of [wall, wainscot, floor, rail]) each.renderOrder = DRAW_ORDER.wall
-    this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
+    const bookcase = this.add(buildCase(room, tokens).wood, materials.wood)
+    bookcase.name = 'bookcase'
+    // Its base is behind the drawers.
+    bookcase.renderOrder = DRAW_ORDER.bookcase
     const cart = buildCart(room, this.cart, tokens)
     this.cartParts.push(this.add(cart.wood, materials.wood), this.add(cart.brass, materials.brass), this.add(cart.rubber, materials.rubber))
     for (const part of this.cartParts) part.name = 'cart'
@@ -401,6 +404,7 @@ export class Engine {
       this.boardRows = rows
       this.boards = this.add(buildBoards(this.room, rows, tokens).wood, this.materials.shelfWood.bookcase, true, this.contents.bookcase)
       this.boards.name = 'bookcase boards'
+      this.boards.renderOrder = DRAW_ORDER.bookcase
       this.boards.customDepthMaterial = this.materials.shelfShadow.bookcase
     }
     if (this.cart.boards > this.cartRows) {
