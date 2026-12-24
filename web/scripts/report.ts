@@ -4,7 +4,7 @@ export interface Spec {
   file: string
   line: number
   tags: string[]
-  tests: { projectName: string; results: Result[] }[]
+  tests: { projectName: string; annotations?: { type: string; description?: string }[]; results: Result[] }[]
 }
 interface Result {
   status: string

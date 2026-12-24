@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { ALONE, expectReady, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
+import { expectReady, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, pass, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -219,7 +219,7 @@ test('a book from the edge of its board does not start the shelves', { tag: NIGH
   const book = await someBook(page, 'bookcase', 1)
   const bottom = await page.evaluate(() => window.room.openings.bookcase.bottom)
   await lift(page, { x: book.x, y: bottom - 40 })
-  await page.waitForTimeout(500)
+  await pass(page, 500)
   expect(await shelfOf(page)).toBe(0)
   await page.keyboard.press('Escape')
   await page.mouse.up()
@@ -231,7 +231,7 @@ test('a key that stays down does its action one time', async ({ page }) => {
   await open(page, 0)
   const hold = async (key: string) => {
     for (let count = 0; count < 6; count++) await page.keyboard.down(key)
-    await page.waitForTimeout(100)
+    await pass(page, 100)
     await page.keyboard.up(key)
   }
   const lamp = page.getByRole('switch', { name: 'Lamp' })
@@ -271,17 +271,17 @@ test('after a travel, the book under the resting pointer is the one that is out'
   await expectStill(page)
 })
 
-test('the shelves stay under a slow finger, and a flick goes on to a whole shelf', { tag: ALONE }, async ({ page }) => {
+test('the shelves stay under a slow finger, and a flick goes on to a whole shelf', async ({ page }) => {
   await open(page)
   const { x, y } = await someBook(page)
   // The middle of the bookcase front is 1 to 1 under the finger.
   const pixels = () => page.evaluate(() => (window.room.scroll.bookcase * window.innerHeight) / window.room.engine.rig.view.height)
   await touch(page, 'pointerdown', x, y)
   for (let step = 1; step <= 10; step++) await touch(page, 'pointermove', x, y - step * 4)
-  await page.waitForTimeout(500)
+  await pass(page, 500)
   expect(Math.abs((await pixels()) - 40)).toBeLessThan(1.5)
   await touch(page, 'pointermove', x, y - 75)
-  await page.waitForTimeout(300)
+  await pass(page, 300)
   expect(Math.abs((await pixels()) - 75)).toBeLessThan(1.5)
   await expectStill(page)
   await touch(page, 'pointerup', x, y - 75)

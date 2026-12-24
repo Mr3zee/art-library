@@ -81,7 +81,7 @@ class TestFederation internal constructor(
     mode: FederationMode = FederationMode.OPEN,
     clock: TestClock? = TestClock(),
     val telemetry: OpenTelemetry = OpenTelemetry.noop(),
-    val database: DatabaseConfig = TestPostgres.createDatabase(),
+    val database: DatabaseConfig = TestPostgres.createDatabase("federation"),
     internal val network: TestNetwork = TestNetwork(),
     val keyFile: Path = createTempDirectory("federation-test").resolve("instance.key"),
     hasJobs: Boolean = domain == null,

@@ -56,7 +56,7 @@ class TestServer(
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     passwordLinkLimits: AttemptLimits = limits,
 ) : AutoCloseable {
-    val database = TestPostgres.createDatabase()
+    val database = TestPostgres.createDatabase("library")
     private val server = startLibrary(
         LibraryConfig(
             GrpcServiceConfig(LOOPBACK, port = 0, database),

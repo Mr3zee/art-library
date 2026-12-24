@@ -1,15 +1,15 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { pagePolicy } from './csp.ts'
-import { ALONE, announced, expectStill, rest, test } from './room.ts'
+import { announced, expectStill, pass, rest, test } from './room.ts'
 
 /** What a page wrote down about its shutter. */
 interface Log {
   lifts: { duration: number; properties: string[]; isFinished: boolean; elapsed: number }[]
   /** The place of the rail at each quarter of the lift. */
   rail: number[]
-  /** The places where the knob came to rest, from 0 to 1. The last one can be before the lift, on a slow machine. */
-  knobRests: number[]
+  /** How the knob goes on from the start of the lift: its last place from 0 to 1, and the milliseconds until then. */
+  knobAtLift: { end: number; left: number } | null
   /** The place of the knob in each frame, from 0 to 1. */
   knob: number[]
   /** The largest distance in a frame between the end of the filled part of the slot and the middle of the knob, in pixels. */
@@ -50,7 +50,7 @@ function watch() {
       papers: [...document.querySelectorAll('.desk-paper')].map((paper) => paper.getAttribute('style')),
     })
   }
-  const log: Log = { lifts: [], rail: [], knobRests: [], knob: [], fillError: 0, opacity: 1, room: null, runningAtLift: [], isMovingAtLift: false, status: [], announcedEarly: '', focusEarly: '' }
+  const log: Log = { lifts: [], rail: [], knobAtLift: null, knob: [], fillError: 0, opacity: 1, room: null, runningAtLift: [], isMovingAtLift: false, status: [], announcedEarly: '', focusEarly: '' }
   window.log = log
   const animate = Reflect.get(Element.prototype, 'animate')
   Element.prototype.animate = function (this: Element, frames, options) {
@@ -72,6 +72,18 @@ function watch() {
           return document.querySelector('.first-rail')?.getBoundingClientRect().bottom ?? 0
         })
         motion.currentTime = 0
+        const knob = document.querySelector('.first-knob')
+        const run = document.querySelector('.first-run')?.getBoundingClientRect()
+        const way = knob?.getAnimations().find((each) => each instanceof CSSTransition)
+        if (knob && run) {
+          const place = () => (knob.getBoundingClientRect().left - run.left) / run.width
+          const now = Number(way?.currentTime ?? 0)
+          const end = Number(way?.effect?.getComputedTiming().endTime ?? 0)
+          if (way) way.currentTime = end - 0.01
+          // Without a motion, the knob is at its last place already.
+          log.knobAtLift = { end: place(), left: way ? (end - now) / way.playbackRate : 0 }
+          if (way) way.currentTime = now
+        }
       }
       if (log.room === null && 'room' in window) {
         log.room = window.describe()
@@ -81,11 +93,6 @@ function watch() {
     }
     return motion
   }
-  document.addEventListener('transitionend', ({ target }) => {
-    if (!(target instanceof Element && target.matches('.first-knob'))) return
-    const run = target.closest('.first-run')?.getBoundingClientRect()
-    if (run) log.knobRests.push((target.getBoundingClientRect().left - run.left) / run.width)
-  })
   const look = () => {
     const root = document.getElementById('first')
     if (root) {
@@ -136,9 +143,10 @@ async function openWithHold(page: Page, query: string) {
 
 const releaseLibrary = (page: Page) => page.evaluate(() => { window.releaseLibrary?.() })
 
+// The lift is a motion of the browser itself, and these tests look at its time.
+test.use({ clock: 'real' })
+
 test.beforeEach(async ({ page }) => {
-  // The room must not need another server.
-  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
   await page.addInitScript(watch)
 })
 
@@ -280,16 +288,17 @@ test('the light between the slats is the sign of progress in the other form', as
   await expect(page.locator('.first-leaks').first()).not.toHaveCSS('clip-path', 'none')
 })
 
-test('a fast load has the same whole lift in less time', { tag: ALONE }, async ({ page }) => {
+test('a fast load has the same whole lift in less time', async ({ page }) => {
   // No test machine is always fast enough, so the page gets a first paint that was a moment ago.
   await setFirstPaint(page, 100)
   await page.goto('/')
   await rest(page)
   const result = await log(page)
   expectLift(result, 320, 650)
-  // The knob goes its whole way too.
+  // The knob goes its whole way too. A long frame can have the end of both motions, so the test looks at the motion of the knob itself.
   expect(result.knob[0]).toBeLessThan(0.2)
-  expect(result.knobRests.at(-1)).toBeGreaterThan(0.95)
+  expect(result.knobAtLift?.end).toBeGreaterThan(0.95)
+  expect(result.knobAtLift?.left).toBeLessThan(320)
 })
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {
@@ -418,13 +427,13 @@ test('the page works with the policy of the gateway', async ({ page }) => {
 })
 
 for (const query of ['', '?signedOut=1']) {
-  test(`the room draws no frames after the shutter is gone, with "${query}"`, { tag: ALONE }, async ({ page }) => {
+  test(`the room draws no frames after the shutter is gone, with "${query}"`, async ({ page }) => {
     await page.goto(`/${query}`)
     await rest(page)
     await page.mouse.move(0, 0)
     await rest(page)
     const frames = await page.evaluate(() => window.room.frames)
-    await page.waitForTimeout(10_000)
+    await pass(page, 10_000)
     expect(await page.evaluate(() => window.room.frames)).toBe(frames)
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
   })

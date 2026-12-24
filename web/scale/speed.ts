@@ -1,7 +1,7 @@
 import { chromium } from '@playwright/test'
 import { SOFTWARE_ARGS, SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
 import type {} from './room.ts'
-import { silence } from './silent.ts'
+import { prepare } from './silent.ts'
 
 const FRAMES = 12
 const MAX_WAIT_MS = 120_000
@@ -17,8 +17,7 @@ async function measureFrame(url: string): Promise<number> {
   try {
     const page = await browser.newPage({ viewport: { width: 1150, height: 650 }, deviceScaleFactor: SOFTWARE_DENSITY })
     page.setDefaultTimeout(MAX_WAIT_MS)
-    await page.addInitScript(silence)
-    await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
+    await prepare(page.context())
     await page.goto(`${url}/?books=2000`)
     // Behind the shutter, a motion ends in a few frames.
     await page.waitForFunction(() => !document.getElementById('first') && 'room' in window && window.room.books.length > 0 && window.room.isSettled)

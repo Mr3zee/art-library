@@ -1,10 +1,9 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
-import { findPackageProblem } from './kotlinPackage.ts'
+import { builtApp } from './builtApp.ts'
 
 const web = fileURLToPath(new URL('..', import.meta.url))
-const vite = `${web}node_modules/.bin/vite`
 const START_MS = 30_000
 /** `localhost` can be the IPv6 address for the server and the IPv4 address for a client. */
 export const HOST = '127.0.0.1'
@@ -21,16 +20,12 @@ export const freePort = () =>
 
 const isUp = (url: string) => fetch(url).then(({ ok }) => ok, () => false)
 
-/** Builds the app with demo data one time and serves it. All parts of a run use the same server. */
+/** Serves the app with demo data. All parts of a run use the same server. The built app never changes, so other runs can serve it too. */
 export async function serveRoom(): Promise<{ url: string; stop: () => void }> {
-  const problem = findPackageProblem()
-  if (problem) throw new Error(problem)
-  const app = 'node_modules/.scale/app'
-  const build = spawnSync(vite, ['build', '--outDir', app, '--emptyOutDir', '--logLevel', 'error'], { cwd: web, env: { ...process.env, VITE_GATEWAY: 'demo' }, stdio: 'inherit' })
-  if (build.status !== 0) throw new Error('The build of the app failed.')
+  const app = builtApp()
   const port = Number(process.env['SCALE_PORT'] ?? (await freePort()))
   const url = `http://${HOST}:${String(port)}`
-  const server: ChildProcess = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, 'preview', '--outDir', app, '--host', HOST, '--port', String(port), '--strictPort', '--logLevel', 'error'], { cwd: web, stdio: ['ignore', 'inherit', 'inherit'] })
+  const server: ChildProcess = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, 'preview', '--outDir', app, '--host', HOST, '--port', String(port), '--strictPort', '--bypass-lock', '--logLevel', 'error'], { cwd: web, stdio: ['ignore', 'inherit', 'inherit'] })
   const stop = () => { server.kill() }
   process.once('exit', stop)
   const start = performance.now()

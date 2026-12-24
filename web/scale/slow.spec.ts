@@ -1,6 +1,9 @@
 import { expect } from '@playwright/test'
 import { expectReady, expectStill, findProblems, NIGHTLY, open, pointOf, rest, slowFrames, test } from './room.ts'
 
+// The fast clock would hide the slow frames.
+test.use({ clock: 'real' })
+
 /** One frame of a computer without a graphics card. */
 const FRAME_MS = 250
 /** The way to the reader and the turn of the cover need about 1.7 seconds, and a slow frame shows a tenth of a second. */

@@ -1,6 +1,9 @@
 import { expect, type Page } from '@playwright/test'
 import { item, labelOf, NIGHTLY, objectOf, open, openBook, press, slip, slowFrames, test } from './room.ts'
 
+// These tests measure the time of a slip, and the fast clock would hide the slow frames.
+test.use({ clock: 'real' })
+
 /** One frame of a computer without a graphics card. The way of a slip then takes some seconds. */
 const FRAME_MS = 300
 const WINDOW_MS = 8000

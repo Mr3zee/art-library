@@ -6,6 +6,8 @@ import type { RoomProbe } from '../src/world/testHook.ts'
 declare global {
   interface Window {
     room: RoomProbe
+    /** Only with the fast clock: 1 starts and -1 ends a wait that nobody has to see. */
+    setHurry?: (change: 1 | -1) => void
   }
 }
 
@@ -17,7 +19,10 @@ export const IS_FULL = Boolean(process.env['SCALE_FULL'])
 /** The CI has no graphics card and needs about 20 seconds only to load the room, so it skips these tests in a pull request. */
 export const NIGHTLY = '@nightly'
 
-/** A test that measures times or frames. It runs when no other test does, see `scripts/scale.ts`. */
+/**
+ * A test that measures how fast the room is. It has the real clock, and it runs when no other test does. On a busy machine it is "not
+ * measured", see `measure.ts`. A test that only counts frames or that waits for a time of the page doesn't need this tag.
+ */
 export const ALONE = '@alone'
 
 export const BOOKS = 2000
@@ -31,13 +36,19 @@ const ALL_WINDOWS = [
 export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
 
 export async function open(page: Page, books = BOOKS) {
-  // The room must not need another server.
-  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
   await page.goto(books > 0 ? `/?books=${String(books)}` : '/')
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
 }
+
+/** Lets time pass for the page. `page.waitForTimeout` waits for real time, and the page can have a faster clock, see `scale/clock.ts`. */
+export const pass = (page: Page, milliseconds: number) =>
+  page.evaluate(async (time) => {
+    window.setHurry?.(1)
+    await new Promise((resolve) => setTimeout(resolve, time))
+    window.setHurry?.(-1)
+  }, milliseconds)
 
 /** Waits until the shutter is gone, and the canvas has the size of the window and its last picture, and draws no frames anymore. */
 export async function rest(page: Page) {
@@ -50,6 +61,7 @@ export async function rest(page: Page) {
     const start = performance.now()
     let frames = -1
     const first = 'room' in window ? window.room.frames : 0
+    window.setHurry?.(1)
     for (let still = 0; still < 10; ) {
       const time = performance.now() - start
       if (time > limit) {
@@ -60,6 +72,7 @@ export async function rest(page: Page) {
       still = isStill() && window.room.frames === frames ? still + 1 : 0
       frames = 'room' in window ? window.room.frames : -1
     }
+    window.setHurry?.(-1)
   }, within(90_000, 300))
 }
 
@@ -175,7 +188,7 @@ export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => p
 export async function expectStill(page: Page) {
   await rest(page)
   const frames = await page.evaluate(() => window.room.frames)
-  await page.waitForTimeout(700)
+  await pass(page, 700)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
 }
 
