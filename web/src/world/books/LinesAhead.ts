@@ -13,6 +13,12 @@ export class LinesAhead {
   private readonly context = document.createElement('canvas').getContext('2d')
   private books: BookView[] = []
   private cancel: (() => void) | null = null
+  private readonly chores: (() => void)[]
+
+  /** @param chores work that a first motion needs one time. It comes before the lines. */
+  constructor(chores: (() => void)[]) {
+    this.chores = chores
+  }
 
   /** @param books the books in the order in which the reader can come to them */
   start(books: BookView[]) {
@@ -44,6 +50,11 @@ export class LinesAhead {
     const { context } = this
     if (!context) return
     while (hasTime()) {
+      const chore = this.chores.shift()
+      if (chore) {
+        chore()
+        continue
+      }
       const book = this.books.pop()
       if (!book) return
       planSpine(context, book)

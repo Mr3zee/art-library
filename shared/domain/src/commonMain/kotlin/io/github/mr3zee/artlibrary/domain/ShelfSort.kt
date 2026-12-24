@@ -82,12 +82,15 @@ private fun titleSortKey(title: String): String {
 }
 
 private fun words(text: String): List<String> =
-    text.lowercase()
-        .filterNot { it in COMBINING_MARKS }
-        .map(::withoutAccent)
-        .joinToString("")
-        .split(' ', '\t', '\u00a0')
-        .filter { it.isNotEmpty() }
+    buildList {
+        val plain = withoutAccents(text.lowercase())
+        var start = 0
+        // The function `split` is slow in a browser.
+        for (end in 0..plain.length) if (end == plain.length || plain[end] == ' ' || plain[end] == '\t' || plain[end] == '\u00a0') {
+            if (end > start) add(plain.substring(start, end))
+            start = end + 1
+        }
+    }
 
 // The accents of a decomposed text, where a letter and its accent are two characters.
 private val COMBINING_MARKS = '\u0300'..'\u036f'
@@ -101,4 +104,13 @@ private val ACCENTS: Map<Char, String> = buildMap {
     )) for (letter in letters) put(letter, base)
 }
 
-private fun withoutAccent(char: Char): String = ACCENTS[char] ?: char.toString()
+private fun withoutAccents(text: String): String {
+    // Most names have no accents, and a tidy-up of a large shelf needs the keys of all its books at once.
+    if (text.all { it < FIRST_ACCENT }) return text
+    return buildString(text.length) {
+        for (char in text) if (char !in COMBINING_MARKS) append(ACCENTS[char] ?: char)
+    }
+}
+
+/** No letter with an accent and no combining mark is before it. */
+private const val FIRST_ACCENT = '\u00a1'

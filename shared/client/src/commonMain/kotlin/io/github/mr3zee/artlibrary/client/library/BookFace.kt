@@ -61,6 +61,7 @@ internal class BookFaces private constructor(
 
     fun update(next: Library?): BookFaces {
         if (next == null) return BookFaces(shape)
+        if (next === library) return this
         val editions = next.editions.associateBy { it.id }
         val statuses = next.customStatuses.associateBy { it.id }
         val isSameContext = next.customStatuses == library?.customStatuses

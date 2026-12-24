@@ -16,8 +16,10 @@ export function preloadRoom(): Plugin {
       handler: (_, { bundle = {} }) => {
         const chunks = Object.values(bundle).filter((file) => file.type === 'chunk')
         const room = chunks.find(({ facadeModuleId }) => facadeModuleId !== null && ROOM.test(facadeModuleId))
-        if (!room) throw new Error('The build has no file for the room: compare `src/App.tsx` with `scripts/preloadRoom.ts`.')
         const entry = chunks.find(({ isEntry }) => isEntry)
+        // `firstPicture.test.ts` builds the page without the app.
+        if (!room && entry?.dynamicImports.length === 0) return []
+        if (!room) throw new Error('The build has no file for the room: compare `src/App.tsx` with `scripts/preloadRoom.ts`.')
         const known = new Set([entry?.fileName, ...(entry?.imports ?? [])])
         return [room.fileName, ...room.imports].filter((name) => !known.has(name)).map((name) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${name}` }, injectTo: 'head' }))
       },

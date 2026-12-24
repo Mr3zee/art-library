@@ -2,7 +2,7 @@ import { createBookcaseViewModel, createCardCatalogViewModel, createSettingsView
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
-import { chooseReducedMotion } from '../design/reducedMotion.ts'
+import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
@@ -43,6 +43,7 @@ import { useLabels } from './useLabels.ts'
 import { useNotices } from './useNotices.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
+import { useSecondFrame } from './useSecondFrame.ts'
 import { useSession } from './useSession.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
 import './world.css'
@@ -77,6 +78,10 @@ export default function World() {
   const openBook = useOpenBook(engine)
   const shownView = openBook.shown
   const shown = shownView?.book ?? null
+  const isAfterStart = useSecondFrame(shown?.itemId ?? null)
+  // The browser computes the style of each book in the lists when they stop being active, so it waits until the book is open.
+  const [isRoomInert, setIsRoomInert] = useState(false)
+  if (isRoomInert !== (shown !== null && (isRoomInert || openBook.isReading))) setIsRoomInert(!isRoomInert)
   const catalog = useCatalog({ engine, view, catalog: catalogView, model: catalogModel, undo, undoModel }, focus)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
@@ -365,7 +370,7 @@ export default function World() {
         view={view}
         items={items}
         tabStops={focus.tabStops}
-        isInert={shown !== null}
+        isInert={shown !== null && (isRoomInert || !hasScene)}
         isVisible={!hasScene}
         isAtDesk={isAtDesk}
         isClosed={isOut}
@@ -389,7 +394,7 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {shownView && shown && (
+      {shownView && shown && (isAfterStart || !hasScene || prefersReducedMotion()) && (
         <Page
           key={shown.itemId}
           ref={page}

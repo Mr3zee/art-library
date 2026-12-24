@@ -86,6 +86,8 @@ export class BookField {
   private readonly actors = new Map<string, Actor>()
   private readonly moving = new Set<Actor>()
   private hasBooks = false
+  /** The frame that answers the reader has no slow work, so the texts of the new boards wait for the next one. */
+  private isPaintLater = false
   /** The first texts are there before their books are visible. */
   private isTextMissing = true
   private hoveredId: string | null = null
@@ -611,7 +613,10 @@ export class BookField {
       this.isTextMissing = false
       this.atlas.paint(Infinity)
     }
-    if (this.atlas.hasWork) this.motor.start(this.paint)
+    if (this.atlas.hasWork) {
+      this.isPaintLater = true
+      this.motor.start(this.paint)
+    }
     this.showTexts()
   }
 
@@ -622,6 +627,10 @@ export class BookField {
 
   /** Draws some of the missing texts in each frame. */
   private readonly paint = (seconds: number): boolean => {
+    if (this.isPaintLater) {
+      this.isPaintLater = false
+      return true
+    }
     if (this.atlas.paint(seconds)) this.showTexts()
     return this.atlas.hasWork
   }

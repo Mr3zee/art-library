@@ -51,7 +51,8 @@ export interface FrameWatcher {
   keepLevel: (level: number) => void
 }
 
-const countFonts = () => [...document.fonts].filter(({ status }) => status === 'loaded').length
+/** The fonts that the pictures of the texts can have. Only the page of an open book has italic letters. */
+const countFonts = () => [...document.fonts].filter(({ status, style }) => status === 'loaded' && style === 'normal').length
 
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
@@ -145,7 +146,7 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
-  private readonly linesAhead = new LinesAhead()
+  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }])
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
@@ -1017,7 +1018,7 @@ export class Engine {
   }
 
   fontsChanged() {
-    // The browser also tells about the fonts that the first texts already have.
+    // The browser also tells about the fonts that the first texts already have, and about the italic ones.
     if (this.fontCount === countFonts()) return
     this.fontCount = countFonts()
     forgetWidths()
