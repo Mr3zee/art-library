@@ -13,9 +13,9 @@ const FIRST: Limits = {
   index: [7.1, 3.5],
   design: [20.5, 6.2],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [357.5, 127.1],
-  /** What the engine, the rooms, and the late scripts build their things with. */
-  parts: [51.2, 18.2],
+  World: [315.7, 111.1],
+  /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
+  parts: [94.1, 34.6],
   /** The room that the reader sees first. */
   bookRoom: [188.7, 62.9],
   client: [1415, 395],
@@ -62,4 +62,6 @@ void test('each script of the app keeps its limit, and its name changes with its
   for (const { name, imports } of scripts) if (!isLate(name)) assert.deepEqual(imports.filter((each) => late.includes(each)), [], `"${name}" needs a late script at once. ${RAISE}`)
   const rooms = scripts.filter(({ name }) => ROOMS.includes(name)).map(({ fileName }) => fileName)
   for (const { name, imports } of scripts) assert.deepEqual(imports.filter((each) => rooms.includes(each)), [], `"${name}" imports the code of a room. Take the shared part out of the files of the room.`)
+  const engine = scripts.find(({ name }) => name === 'World')?.fileName ?? ''
+  for (const { name, imports } of scripts) if (ROOMS.includes(name)) assert.ok(!imports.includes(engine), `"${name}" imports the engine, so the page can't load both at the same time: see \`scripts/sharedParts.ts\`.`)
 })

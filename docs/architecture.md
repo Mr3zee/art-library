@@ -1324,13 +1324,13 @@ Scripts:
 |---|---|---|
 | `index`, `design` | The entry, the shutter, and the design tokens | First |
 | `World`, `three`, `react`, `client`, `texts` | The engine, the papers, the desk, and what they need | Together with the entry |
-| `parts` | The modules that the engine, the rooms, and the late scripts have in common | Together with the entry |
+| `parts` | The modules that a room shares with the engine or with a late script (`scripts/sharedParts.ts`) | Together with the entry |
 | `bookRoom` | The first room: its furniture, its objects, and its items | Together with the entry |
 | Each further room (none today) | Its own furniture and objects | One after the other, while the first room is at rest after the lift (`useLateScripts.ts`) |
 | `BookPages` | The open address book | At rest after the lift |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
-- `World` imports no code of a room. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
+- `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
 - `scripts/preloadRoom.ts` names the scripts of the first view in the page. `chunks.test.ts` has a limit for each one.
 
 Engine and React:

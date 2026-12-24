@@ -5,14 +5,18 @@ import { firstPicture } from './firstPicture.ts'
 import { kotlinPackage } from './scripts/kotlinPackage.ts'
 import { messages } from './scripts/messages.ts'
 import { preloadRoom } from './scripts/preloadRoom.ts'
+import { sharedParts } from './scripts/sharedParts.ts'
 
 /** The drawer of the desk shows the version (P-080). A build can give its own one. */
 process.env['VITE_APP_VERSION'] ??= (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version
 
 const gateway = process.env.GATEWAY_URL ?? 'http://127.0.0.1:8480'
 
+const parts = sharedParts()
+
 export default defineConfig({
   plugins: [
+    parts.plugin,
     react(),
     firstPicture(),
     kotlinPackage(),
@@ -32,9 +36,8 @@ export default defineConfig({
             { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 1 },
             { name: 'three', test: /node_modules\/.*\.m?js$/ },
             // The entry, the engine, and each room read the same tokens.
-            // What the engine, the rooms, and the later scripts have in common. Without it, each combination of them gets a small script.
-            { name: 'parts', test: /\/src\/(world|sound)\/.*\.tsx?$/, minShareCount: 2 },
-            { name: 'design', test: /\/src\/design\/.*\.(ts|json)$/ },
+            { name: 'design', test: /\/src\/design\/.*\.(ts|json)$/, priority: 1 },
+            { name: parts.nameOf },
           ],
         },
       },
