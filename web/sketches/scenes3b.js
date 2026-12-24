@@ -9,12 +9,13 @@ import { figure3 } from './figures3.js'
 import { GROOVE, grooved } from './groove3.js'
 import { Group, brassy, card, gloss, put, range, slab, soft, tube } from './kit3.js'
 import { CODES, FACE, GROUPS, SIZE, along, inline, plateLength, propose, stacked } from './marks3.js'
-import { NEAR, openStage, sheet } from './open.js'
+import { NEAR, openStage } from './open.js'
 import { overlaps } from './overlaps3.js'
 import { race } from './race3.js'
 import { M, veil } from './rooms.js'
 import { BAYS, EXT, PITCH3, ROOM_W, VIEW3, boardAt, walnutWood } from './rooms3.js'
-import { LONG, MOST, caseSize, cardOf, openCase, outCan, travelCase, volumes } from './series3.js'
+import { LONG, MOST, caseSize, travelCase, volumes } from './series3.js'
+import { openSeries } from './layout3.js'
 import { F, name3 } from './objects3.js'
 import { matter, mesh, solid, texture } from './things.js'
 
@@ -25,8 +26,6 @@ const page = (h, places, draw) => (pics) => { const c = document.createElement('
 /** Seasons with some of their episodes seen. */
 const seasonsOf = (s, counts) => Array.from({ length: s.n }, (_, i) => { const count = counts[i % counts.length]; const seen = Math.round(Math.max(0, Math.min(1, s.seen - i)) * count); const done = seen === count; return { count, seen, date: done ? `${['Jan', 'May', 'Oct'][i % 3]} ${2025 - Math.floor((Math.floor(s.seen) - i) / 3)}` : seen ? 'now' : '', rating: done ? [8.25, 7, 9, 8.5, 6.75, 8][i % 6] : 0 } })
 const COUNTS = [22, 24, 22, 23, 13, 22, 24, 22]
-/** The paper label that hangs on the case: the title of a long series. */
-const tag = (g, x, y, title, lines) => { const w = 178; const h = 34 + lines.length * 13; put(g, tube([[x - w / 2 + 9, y + h / 2, 4], [x - w / 2 - 4, y + h / 2 + 12, 5], [x - w / 2 - 14, y + h / 2 + 6, 6]], 0.8, soft({ color: '#8f3324', own: true })), 0, 0, 0); put(g, sheet(w, h, (c, a, b) => { P.paper(c, a, b, '#f4ecd8', 4); P.disc(c, 9, b / 2, 2.6, '#3a2414'); P.text(c, title, a / 2 + 6, 15, 14, P.F.old, INK, 'center', 600); lines.forEach((t, i) => P.text(c, t, a / 2 + 6, 31 + i * 13, 9.4, P.F.type, P.INKS.FADED, 'center')) }, { k: 11 }), x - w / 2, y, 4, 0.012) }
 
 export const make3b = ({ filmRoom, gameRoom, bookRoom3, way, ground, single, oakTop, sheet3 }) => {
   const at = (view, night, build, o = {}) => ({ r2: true, night: Boolean(night), k: 6, view, build, ...o })
@@ -56,9 +55,11 @@ export const make3b = ({ filmRoom, gameRoom, bookRoom3, way, ground, single, oak
     'game-marks-b': { shots: () => ({ list: [], sheet: () => marks() }) },
     'series-sizes-b': { r2: true, k: 6, shots: (all) => { filmRoom(all, { plan: [[], [], [], []], fill: sizes }); ground(all); const V = { x: 492, y: 452, height: 516 }; return { list: [{ ...V, size: [1600, 900] }], sheet: page(960, [[0, 0, 1600, 900]], (x) => { const s = 900 / V.height; const X = (v) => 800 + (v - V.x) * s; const Y = (v) => 450 - (v - V.y) * s; const bar = (a, b, y, t) => { x.fillStyle = '#fff3cf'; x.fillRect(X(a), Y(y), (b - a) * s, 1.6); for (const q of [a, b]) x.fillRect(X(q) - 0.8, Y(y) - 5, 1.6, 11); x.save(); x.shadowColor = '#000'; x.shadowBlur = 5; words(x, t, X((a + b) / 2), Y(y) - 13, 17, { to: 'center', ink: '#fff3cf' }); x.restore() }
       const [a, b] = BAYS; const top = boardAt(0) + 208; const w = (n) => caseSize(n).w; bar(a.left + 1, a.left + 1 + w(1), top, '1: 31 mm'); bar(a.left + 3.4 + w(1), a.left + 3.4 + w(1) + w(5), top, '5 seasons: 109 mm'); bar(b.left + 1, b.left + 1 + w(20), top, '20 seasons: 400 mm'); const low = boardAt(1) + 207; bar(a.left + 1, a.left + 1 + w(20), low, '40 seasons, case 1: 400 mm'); bar(b.left + 1, b.left + 1 + w(20), low, 'case 2: 400 mm'); words(x, 'Each can of a season is 19 mm thick, as the can of a short film. All things stand at one level: the cans in the groove of the board, and the cases on it.', 24, 930, 18, { w: 500 }) }) } } },
-    'series-open-b': stage(440, (g) => { const s = show(0); const W5 = [{ count: 10, seen: 10, rating: 8.5, date: 'Mar 2025' }, { count: 10, seen: 10, rating: 9, date: 'Jun 2025' }, { count: 12, seen: 12, rating: 7.75, date: 'Dec 2025' }, { count: 10, seen: 4, date: 'now' }, { count: 8, seen: 0 }]; const c = cardOf(s, W5, '5 seasons · 2009 – 2014', 4); put(g, sheet(c.w, c.h, c.paint, { k: 11 }), -288, 20, 1.4, -0.005); openCase(g, s, W5, { chosen: 4, x: -30, card: 'none' }); outCan(g, s, 4, 192, 106) }),
-    'series-long-b': stage(440, (g) => { const s = LONG[0]; const q = seasonsOf(s, COUNTS); openCase(g, s, q, { chosen: 13, first: 9, x: -310 }); outCan(g, s, 13, 206, 106); tag(g, 214, -92, s.title, ['20 seasons', '1998 – 2017']) }),
-    'series-40-b': stage(470, (g) => { const s = LONG[1]; const q = seasonsOf(s, [13, 13, 12, 13, 10, 13, 13, 12]); openCase(g, s, q, { from: 21, to: 40, chosen: 29, first: 25, x: -196 }); outCan(g, s, 29, 311, 106); tag(g, 316, -92, s.title, ['40 seasons', '1974 – 2013']); endOfCase(g, s, -407, 6) }),
+    'series-1-c': stage(440, (g) => series(g, 1)), 'series-open-c': stage(440, (g) => series(g, 5)), 'series-long-c': stage(440, (g) => series(g, 20)), 'series-40-c': stage(470, (g) => series(g, 40)),
+    'series-layout-c': { r2: true, k: 4, shots: (all) => { filmRoom(all, { wide: 900 }); all.scene.add(veil(0.82)); const st = openStage(all.scene, 560, 420, 300); const N = [1, 5, 20, 40]; const groups = N.map((n) => { const g = new Group(); st.add(g); return { g, wide: series(g, n).wide } }); const k = 1.28; const H = 424
+      const size = groups.map((q) => [Math.round((q.wide + 24) * k), Math.round(H * k)]); const places = []; let a = 20; size.forEach(([w, h], i) => { places.push(i < 3 ? [a, 56, w, h] : [20, 688, w, h]); a += w + 17 })
+      return { list: groups.map((_, i) => ({ x: 560, y: 423, z: NEAR, height: H, size: size[i], show: () => groups.forEach((q, j) => { q.g.visible = i === j }) })), sheet: page(1290, places, (x) => { words(x, 'One layout for each number of seasons, at one scale', 20, 30, 24); N.forEach((n, i) => { const [p, q, , h] = places[i]; words(x, ['1 season: case of 31 mm', '5 seasons: case of 109 mm', '20 seasons: case of 400 mm', '40 seasons: two cases of 400 mm. The closed one shows its short side.'][i], p, q + h + 22, 19) })
+        const r = 1130; ['Upper row: the case at its real width, and at its right the can that is out, with its poster.', 'Lower row: one punch strip. It lies in the lid, and it goes out sideways until it is as wide as the upper row.', 'Head of the strip: the title, the number of seasons, and the years. No other part repeats them.'].forEach((t, i) => { const l = P.words(x, t, 430, 21, P.F.old, { upper: false, max: 5, weight: 500, spacing: 0 }); l.lines.forEach((v, j) => words(x, v, r, 730 + i * 150 + j * 27, 21, { w: 500 })) }) }) } } },
     'can-out-strip-b': { r2: true, night: false, k: 8, shots: (all) => { bookRoom3(all, { signs: [null, null] }); ground(all); const g = openStage(all.scene, 560, 420, 360); motion(g); const { one } = g.userData; const pose = [[0, 0, 0, 0], [0, 7, 0, 0], [0, 9, 215, 0], [26, 16, 268, -0.95]]
       return { list: pose.map(([x, y, z, turn]) => ({ x: 560, y: 505, z: NEAR + 40, height: 292, side: 210, rise: 430, size: [780, 400], show: () => { one.position.set(one.userData.at[0] + x, one.userData.at[1] + y, one.userData.at[2] + z); one.rotation.y = turn } })), sheet: page(960, [[14, 14, 780, 400], [806, 14, 780, 400], [14, 486, 780, 400], [806, 486, 780, 400]], (x) => { [['1  At rest', 'The can is 3 mm deep in the groove. It can’t roll.'], ['2  It goes up by 7 mm', 'Its rim is free. The neighbors stay in the groove.'], ['3  It comes forward over the board', 'It doesn’t touch the board or the can beside it.'], ['4  It turns to the reader', 'The groove goes on through the free place.']].forEach(([a, b], i) => { const [p, q] = [18 + (i % 2) * 792, 434 + Math.floor(i / 2) * 472]; words(x, a, p, q, 20); words(x, b, p, q + 23, 16, { w: 500, ink: '#5a4630' }) }) }) } } },
     'way-books-films-b': { r2: true, night: false, k: 5, view: { ...VIEW3, x: ROOM_W + EXT + 59 }, build: (all) => { way(all, 'books', 'films') } },
@@ -78,10 +79,12 @@ function keyAndTag(g, X, y, z, i, lift) {
   const key = new Group(); const m = brassy({ own: true, color: lift ? '#e8c060' : '#b98f48' }); put(key, slab(30, 30, 4, m, 14.9, { bevel: 1.2, holes: [[15, 15, 8.6]] }), -15, -22, 0); put(key, slab(7, 40, 4, m, 2, { bevel: 1.2 }), -3.5, -60, 0); for (const [b, w] of [[-58, 15], [-49, 11]]) put(key, slab(w, 6, 3.4, m, 1), 2, b, -0.2); put(g, key, X - 30, y, z, lift ? 0.1 : 0.02)
   put(g, tube([[X - 26, y - 14, z + 3], [X - 14, y - 26, z + 5], [X - 4, y - 28, z + 5], [X + 4, y - 24, z + 4.6]], 0.8, soft({ color: '#8f3324', own: true })), 0, 0, 0); put(g, slab(66, 30, 2.4, gloss(['#1f4a3b', '#e2591b', '#138a98'][i], { own: true }), 6), X - 1, y - 40, z + 2, 0.02); put(g, card(56, 20, (x, w, h) => { P.paper(x, w, h, '#f7efda', 9); P.text(x, ['Books', 'Films', 'Games'][i], w / 2, h / 2 + 0.6, 13.6, P.F.old, INK, 'center', 600) }, { own: true, shelf: false, k: 12 }), X + 4, y - 35, z + 3.4, 0.02)
 }
-/** The other case of a long series stands beside the open one. The reader sees its short side with the handle. */
-function endOfCase(g, s, x, y) {
-  const c = travelCase({ ...s, n: 10 }, { from: 1, to: 10, own: true, shelf: false }); void c; const n = { own: true, shelf: false }; const fibre = matter({ color: '#26302c', surface: 'leather', rough: 0.7, relief: 1.2, ...n }); const metal = matter({ color: '#b9b2a2', surface: 'brass', rough: 0.4, metal: 0.85, relief: 1.4, ...n }); put(g, solid(196, 200, 16, fibre, 3), x, y, 14); for (const a of [0, 1]) for (const b of [0, 1]) put(g, solid(13, 13, 5, metal, 2.6), x + a * 183.4 - 0.2, y + b * 187.4 - 0.2, 16)
-  put(g, slab(74, 12, 7, matter({ color: '#4a2a1a', surface: 'leather', rough: 0.5, relief: 1, ...n }), 6, { bevel: 3 }), x + 61, y + 152, 26); for (const a of [58, 126]) put(g, solid(12, 16, 12, metal, 2.4), x + a, y + 150, 27); put(g, sheet(150, 78, (q, w, h) => { P.paper(q, w, h, '#f1e5c6', 8); q.strokeStyle = '#8f3324'; q.lineWidth = 1; q.strokeRect(4, 4, w - 8, h - 8); P.text(q, s.title, w / 2, 27, 17, P.F.old, INK, 'center', 600); P.text(q, 'Seasons 1 – 20', w / 2, 53, 14, P.F.type, INK, 'center') }, { k: 10 }), x + 23, y + 50, 15)
+/** The four examples of an open series. */
+function series(g, n) {
+  if (n === 1) return openSeries(g, { ...show(3), seen: 0.4 }, [{ count: 10, seen: 4, date: 'now' }], { chosen: 1, years: '2021' })
+  if (n === 5) return openSeries(g, show(0), [{ count: 10, seen: 10, rating: 8.5, date: 'Mar 2025' }, { count: 10, seen: 10, rating: 9, date: 'Jun 2025' }, { count: 12, seen: 12, rating: 7.75, date: 'Dec 2025' }, { count: 10, seen: 4, date: 'now' }, { count: 8, seen: 0 }], { chosen: 4, years: '2009 – 2014' })
+  if (n === 20) return openSeries(g, LONG[0], seasonsOf(LONG[0], COUNTS), { chosen: 13, first: 9, years: '1998 – 2017' })
+  return openSeries(g, LONG[1], seasonsOf(LONG[1], [13, 13, 12, 13, 10, 13, 13, 12]), { from: 21, to: 40, chosen: 29, first: 25, years: '1974 – 2013', other: '1 – 20' })
 }
 /** A piece of the shelf board from the side: four cans in the groove. One of them leaves the row. */
 function motion(g) {

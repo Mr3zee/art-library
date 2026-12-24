@@ -11,7 +11,7 @@ const STATES = {
 
 const isKnown = (condition: string): condition is keyof typeof STATES => condition in STATES
 
-const dayOf = (millis: number) => {
+export const dayOf = (millis: number) => {
   const date = new Date(millis)
   return writeDay([date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-'))
 }
@@ -41,3 +41,6 @@ export function speakCard(card: AddressCardView): string {
   const name = nameOnCard(card)
   return name === null ? t('friends.card.take-sent.spoken', { address, state: stateOf(card) }) : t('friends.card.take.spoken', { name, address, state: stateOf(card) })
 }
+
+/** The focus goes back to the line of a calling card with this name. */
+export const focusOfInvite = (id: string): string => `invite-${id}`

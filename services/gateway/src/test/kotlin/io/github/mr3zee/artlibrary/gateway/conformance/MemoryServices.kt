@@ -513,6 +513,8 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }
     }
 
+    val records = MemoryRecords(memory.records, ::checkAccount)
+
     // The gateway doesn't call the functions for the deletion of an account.
     val catalog: CatalogService = object : CatalogService by unused() {
         private val api = memory.books
@@ -625,7 +627,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
     }
 }
 
-private suspend fun <T> call(block: suspend () -> T): T = try {
+internal suspend fun <T> call(block: suspend () -> T): T = try {
     block()
 } catch (e: GatewayException) {
     val code = when (e.status) {
@@ -634,7 +636,7 @@ private suspend fun <T> call(block: suspend () -> T): T = try {
         403 -> GrpcStatusCode.PERMISSION_DENIED
         404 -> GrpcStatusCode.NOT_FOUND
         409 -> when (e.error?.code) {
-            ApiErrorCode.ALREADY_IN_LIBRARY, ApiErrorCode.USER_NAME_TAKEN -> GrpcStatusCode.ALREADY_EXISTS
+            ApiErrorCode.ALREADY_IN_LIBRARY, ApiErrorCode.USER_NAME_TAKEN, ApiErrorCode.PLATFORM_CODE_USED -> GrpcStatusCode.ALREADY_EXISTS
             ApiErrorCode.OLD_SHELVES_CHANGED, ApiErrorCode.CUT_STATUSES_CHANGED -> GrpcStatusCode.ABORTED
             else -> GrpcStatusCode.FAILED_PRECONDITION
         }
@@ -846,7 +848,7 @@ private fun BookEdition.toProto(): Edition {
     }
 }
 
-private fun RecordCover.toProto(): Cover {
+internal fun RecordCover.toProto(): Cover {
     val api = this
     return Cover {
         key = api.key

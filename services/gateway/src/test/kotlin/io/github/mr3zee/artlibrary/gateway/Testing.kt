@@ -5,6 +5,7 @@ import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
@@ -19,6 +20,7 @@ import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.grpc.health.v1.Health
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
@@ -83,7 +85,7 @@ internal fun testAccount(accountRole: AccountRole) = Account {
     role = accountRole
 }
 
-internal val testConfig = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused")
+internal val testConfig = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", openWings = Wing.entries.toSet())
 
 /** Runs the gateway with fake backends. [extraRoutes] adds routes that exist only in the test. */
 internal fun testGateway(
@@ -100,12 +102,14 @@ internal fun testGateway(
     accountAdministration: AccountAdministrationService = unused(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
+    records: RecordService = unused(),
+    recordRequests: AccountRequestLimits = AccountRequestLimits(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
-        val backends = Backends(catalog, library, accounts, sharing, friends, visits, instanceSettings, accountAdministration, health)
-        gatewayModule(backends, config, telemetry, limits, publicRequests = publicRequests)
+        val backends = Backends(catalog, records, library, accounts, sharing, friends, visits, instanceSettings, accountAdministration, health)
+        gatewayModule(backends, config, telemetry, limits, publicRequests = publicRequests, recordRequests = recordRequests)
         routing { extraRoutes() }
     }
     test()
@@ -114,7 +118,7 @@ internal fun testGateway(
 /** Returns each route of the gateway as `METHOD path`. [parameter] is the value of each path parameter. */
 internal fun gatewayRoutes(parameter: String): List<String> {
     lateinit var nodes: List<RoutingNode>
-    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
+    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
     testApplication {
         application {
             gatewayModule(backends, testConfig, OpenTelemetry.noop())

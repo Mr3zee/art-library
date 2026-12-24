@@ -1,25 +1,36 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countLines, findByLetter, initialOf, isAtRight, lastSpread, layOutPages, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab } from './addressPages.ts'
+import { countLines, EMPTY_CARD, findByLetter, followCards, initialOf, isAtRight, lastSpread, layOutPages, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab } from './addressPages.ts'
 import { BOOK, planBook } from './bookPlan.ts'
 
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
+const EMPTY = 50
 const compare = (one: string, other: string) => collator.compare(one, other)
 const cardsOf = (names: readonly string[], height = 56) => names.map((sortName, index) => ({ id: String(index), sortName, height }))
-const lay = (names: readonly string[], height = 547) => layOutPages({ cards: cardsOf(names), hidden: [], blocks: [] }, height, compare)
+const lay = (names: readonly string[], height = 547) => layOutPages({ cards: cardsOf(names), hidden: [], blocks: [], empty: EMPTY }, height, compare)
 const many = Array.from({ length: 200 }, (_, index) => `${String.fromCharCode(65 + Math.floor((index * 26) / 200))}name ${String(index)}`)
 
-void test('a book without friends has its cover, the card "What friends see", and the last page', () => {
+void test('a book without friends has the empty card beside the pocket, then "What friends see", and the last page', () => {
   const { pages, tabs } = lay([])
-  assert.deepEqual(pages.map(({ kind }) => kind), ['cover', 'sharing', 'blocked'])
+  assert.deepEqual(pages.map(({ kind }) => kind), ['cover', 'cards', 'sharing', 'blocked'])
   assert.deepEqual(tabs, [])
+})
+
+void test('the tabs of an open book stay, and each one leads to its first card after a new card came', () => {
+  const before = lay(many)
+  const after = lay([...many, 'Aa new one', 'Zz new one'].sort(compare))
+  const tabs = followCards(before.tabs, after.letters, compare)
+  assert.deepEqual(tabs.map(({ letter }) => letter), before.tabs.map(({ letter }) => letter))
+  assert.deepEqual(tabs, after.letters)
+  // The only card with a letter is gone.
+  assert.equal(followCards([{ letter: 'B', page: 9 }], [{ letter: 'A', page: 2 }, { letter: 'C', page: 3 }], compare)[0]?.page, 3)
 })
 
 void test('200 friends have 8 cards on a page, in their order, and each letter has a tab', () => {
   const { pages, tabs } = lay(many)
   const cards = pages.flatMap((page) => (page.kind === 'cards' ? [page.cards] : []))
-  assert.equal(cards.length, 25)
-  assert.deepEqual(cards.flat().map(({ id }) => id), many.map((_, index) => String(index)))
+  assert.equal(cards.length, 26)
+  assert.deepEqual(cards.flat().map(({ id }) => id), [EMPTY_CARD, ...many.map((_, index) => String(index))])
   assert.equal(tabs.length, 26)
   for (const { letter, page } of tabs) {
     const leaf = pages[page]
@@ -29,7 +40,7 @@ void test('200 friends have 8 cards on a page, in their order, and each letter h
 
 void test('no card leaves its page, also with a long address', () => {
   for (const height of [300, 413, 547]) {
-    const { pages } = layOutPages({ cards: many.map((sortName, index) => ({ id: String(index), sortName, height: index % 7 === 0 ? 170 : 56 })), hidden: [], blocks: [] }, height, compare)
+    const { pages } = layOutPages({ cards: many.map((sortName, index) => ({ id: String(index), sortName, height: index % 7 === 0 ? 170 : 56 })), hidden: [], blocks: [], empty: EMPTY }, height, compare)
     for (const page of pages) {
       if (page.kind !== 'cards') continue
       let bottom = PAGE_HEAD - 1

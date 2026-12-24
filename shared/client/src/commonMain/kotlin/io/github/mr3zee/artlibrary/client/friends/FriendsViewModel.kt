@@ -135,9 +135,9 @@ class FriendsViewModel(
         scope.launch { store.load() }
     }
 
-    /** Call it each time that the address book opens. */
+    /** Call it each time that the address book opens. The reason why a request in the draft wasn't sent stays, because the book can be closed when it comes. */
     fun refresh() {
-        show(problem = null)
+        if (state.value.draft.phase != DraftPhase.CHECKING) show(problem = null)
         scope.launch { store.refresh() }
     }
 
@@ -162,6 +162,11 @@ class FriendsViewModel(
             is Validation.Valid -> result.value
         }
         if (recipient.address == own) return show(draft.copy(problem = Messages.OWN_ADDRESS), problem = null)
+        val isHere = recipient.address.substringAfter('@', "").ifEmpty { null } == ownDomain
+        if (!isHere && !state.value.otherInstancesAllowed) {
+            ticket = null
+            return show(draft.copy(problem = Messages.NO_CONTACT), problem = null)
+        }
         show(draft.copy(phase = DraftPhase.CHECKING, recipient = recipient, problem = null), problem = null)
     }
 

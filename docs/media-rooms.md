@@ -5,6 +5,168 @@ Status: proposal. Nothing in this document is built. Sections 1 to 4 are for the
 
 The pictures are sketches in [media-sketches/round-3](media-sketches/round-3). All titles, names, and covers are invented.
 
+## Games shelves: concepts
+
+You rejected the last look of the games shelves. This section has four new concepts, the exact red cabinet, a painted wall, a lamp and a console in the style of the cabinet, and items with
+the front cover to the reader. The pictures are in [media-sketches/round-4](media-sketches/round-4). Where an older section differs from this one, this section is right.
+
+**Recommendation:** shelves A (floating boxes on a lift), wall B (color block), and friends 1 (memory cards in a card case). The reasons are below.
+
+[All four concepts at one scale](media-sketches/round-4/games-shelves-concepts.jpg)
+
+### Your comments, and what changed
+
+| Your comment | What changed | Picture |
+|---|---|---|
+| "Keep the ikea thing in the bottom without disks (and match its visual style precisely - not round corners for example)" | We measured each part in your photo: the thin top, the flat doors, two groups of five vents, the round locks, and the silver frame with square legs. All folds are sharp. It holds no games. | [cabinet](media-sketches/round-4/games-cabinet-exact.jpg) |
+| "The shine was too soapy looking, not metalic. Make less blicks, but the ones that stay - to be actually metalic" | One small, hard highlight of the lamp. One faint, long reflection low on the doors, which follows the uneven sheet. Thin lines of light on the folds. No glow over a complete door. | [lamp on, night, close](media-sketches/round-4/games-cabinet-exact.jpg) |
+| "Above to have maybe some shelfs [...] in world scrolling" | Four concepts, each with its own mechanism | The next table |
+| "A diffrent wallpaper for games", "maybe not a wallpaper in general but painted wall" | Five painted walls | [walls](media-sketches/round-4/games-wall-options.jpg) |
+| "Also match the lamp to the red thingy" | A flat box of the same red steel. Light falls through the same vents. A silver arm holds it at the wall. The ring of the round lock is the end of the cord. | [on and off](media-sketches/round-4/games-lamp-close.jpg) |
+| "Instead of a book for friends - a console for two players" | A console of our own design. Each friend is a memory card. | [console](media-sketches/round-4/games-friends-console.jpg) |
+| "For playstation we can do ps2, ps3, etc" | The codes are PS1, PS2, PS3, PS4, and PS5. PSP and PSV stay. | All pictures |
+| "For all media give an option to put it front cover to viewer" | A third way to stand: face-out | [games](media-sketches/round-4/face-out-games.jpg), [books](media-sketches/round-4/face-out-books.jpg), [films](media-sketches/round-4/face-out-films.jpg), [room](media-sketches/round-4/face-out-room.jpg) |
+
+### The four concepts
+
+All concepts keep the numbers of the book room: two shelves of 440 mm beside each other, and two rows in the view. So one view shows about 125 games on the shelves. That is less than "a few hundred", because the
+cases have their real size and the codes must stay readable. 2,000 games need at least 33 full rows.
+
+| | A Floating boxes on a lift | B Black wall unit | C Shop wall on a belt | D Tall rack through the floor |
+|---|---|---|---|---|
+| Pictures | [room](media-sketches/round-4/games-shelves-a.jpg), [move](media-sketches/round-4/games-shelves-a-scroll.jpg), [night](media-sketches/round-4/games-shelves-night.jpg) | [room](media-sketches/round-4/games-shelves-b.jpg), [move](media-sketches/round-4/games-shelves-b-scroll.jpg) | [room](media-sketches/round-4/games-shelves-c.jpg), [move](media-sketches/round-4/games-shelves-c-scroll.jpg) | [room](media-sketches/round-4/games-shelves-d.jpg), [move](media-sketches/round-4/games-shelves-d-scroll.jpg) |
+| What you see | Black boxes on a petrol wall, as in your first picture. Each box is one shelf. | One black frame with two windows, as in your second picture | Maple slats with white steel shelves, as in a shop of 2000 | Silver ladders with thin red trays |
+| How it scrolls | Each box hangs on two chains in rails at the wall. The chains pull all boxes up or down. | The boards hang on belts at the sides, behind the frame | The slats are one belt that turns over two rollers. The shelves hook into it. | The rack is one rigid body. It slides through slots in the floor and the ceiling. |
+| What moves | Boxes, games, labels | Boards, games, labels | The complete wall, shelves, games, labels | Ladders, trays, games, labels |
+| What stays still | Wall and rails | The frame | Two silver guides | The wall |
+| Where the rows go | Up into a box of the wall below the ceiling, and down behind the red cabinets | Behind the frame, which goes from the floor to the ceiling | The same as A | The same as A |
+
+**Why each one is consistent with the book room.** The control, the gesture, and the counter are the same in all four: hold a key of the terminal, turn the dial, or use the keyboard. Rows move as wholes and stop at a complete
+row. The label is fixed to its shelf and travels with it. No game changes its shelf. Something fixed hides the end of the row: in B it is a frame, as in the book room. In A, C, and D it is a part of the house.
+
+**The box of the wall (A, C, D).** The wall comes forward by about 180 mm at two places: below the ceiling, and behind the red cabinets up to their top. The shelves go behind these two parts. So the red cabinets stand in
+front of the wall, and no shelf passes through them. A script compared all parts with their enclosing boxes at five moments of a move. The shelves touch no other thing in A, B, and D. In C, the ends of the slats run in the two silver
+guides, as they should.
+
+**The terminal** hangs at a silver post beside the shelves, and its cable goes into the side of the red cabinet, where the motor is. In B it is fixed to the side of the unit.
+
+### What each concept costs while it moves
+
+These numbers are estimates for the product. Nothing is measured. The sketch has about 1,000 draw calls for the room, because it doesn't merge anything.
+
+At rest, all concepts draw zero frames. During a move, all of them draw three rows: two that you see, and one that comes or goes. That is about 190 cases, as instances: one draw call for each form of a case, 8 to 10 in
+total, and one or two for the labels. The table has the rest.
+
+| | More draw calls | The part of the picture that changes | Shadows | Risk |
+|---|---|---|---|---|
+| A | 1 (six boxes as instances) | About 42% | The shadows of the boxes move over the wall | The user sees that a box goes into the wall. The slot must be exact. In a tall window, the box of the wall is a large, plain area. |
+| B | 1 (boards) | About 36%, only the two windows | Only inside the unit | The least risk. But it looks most like the other rooms, and black beside the cases is dark at night. |
+| C | 2 (slats and shelves) | About 42%, and no part of it is still | On the slats, and they move too | The slats move as a pattern. At a high speed they can seem to stand still or to go back. |
+| D | 2 (ladders and trays) | About 42% | On the wall, through the open rack | The rungs have the same problem as the slats. The open rack shows the sides and the upper edges of all cases, so its picture is busy. |
+
+The slats and the rungs repeat every 30 mm. So the product draws one short piece and moves it by less than 30 mm.
+
+### Why A
+
+1. It is nearest to your first picture, and it is the lightest one: you see the wall between the boxes.
+2. A box is a clear thing: one name, one box. It travels as a whole, so nobody asks where a shelf comes from.
+3. It differs from the closed cabinets of the other two rooms, but its control and its motion are the same.
+4. It costs only a little more than B. If the measurement on a slow graphics card says no, B is the way back: the rows, the labels, and the terminal are the same.
+
+### The red cabinet
+
+- **Size:** the real cabinet is 1,190 × 630 × 360 mm. At that size, it would fill the height of the view. So two cabinets stand beside each other at 37% of the real size, with the exact proportions. Each one is 440 mm wide and 233 mm high.
+- **The four doors keep their functions:** Catalog A – M, Catalog N – Z, + New game, and Light table. The labels on the doors are the only parts that the photo doesn't have.
+- **The surface:** a red metal ground with a thin, hard coat. The reflection is one stored picture of a dark room with a pale ceiling, one strip of light, and the lamp (P-153). It costs no second drawing of the room.
+- The crate and the spare label have sharp folds and the same vents and locks now.
+
+### The painted wall
+
+| Wall | Against red | Against the cases | By night | Beside the other rooms |
+|---|---|---|---|---|
+| A One strong color, petrol | Strong | Good. Blue and green cases are near to it, but the black boxes separate them. | The wall gets dark as one area | Near to the green of the book room in warm light |
+| **B Color block: petrol behind the shelves, warm white beside them** | Strong | The same as A. The things at the right side read best on white. | The white part keeps some light | Clearly different from both rooms, because of the hard painted edge |
+| C Dark feature wall, ink blue | Strong | The best for pale and bright cases. Black boxes and black cases disappear. | Very dark | Different, but heavy |
+| D Pale gray with two stripes | Good | Good | The brightest | Calm. The boxes hide most of the stripes. |
+| E Fade from mist to petrol | Good at the lower part | Changes from row to row | Fine | Different. A fade is hard to paint, and it can show steps on a screen. |
+
+We recommend B. All walls have a matte coat with a light, uneven roller texture, a white skirting board, and no pattern.
+
+### Friends: a console for two players
+
+Player two is a friend. The console is 30 mm high, so it hides no game on the lower shelf. [The two variants](media-sketches/round-4/games-friends-options.jpg)
+
+| Function | 1 Memory cards in a card case (recommended) | 2 A wallet with pockets |
+|---|---|---|
+| Find a friend | The case shows 12 cards. Tabs with letters go to the others. | Pages with 12 pockets. You turn them, as in the address book. |
+| Visit | Put the card into slot two. The lamp P2 becomes green, and the screen of the terminal says "Player two: Mira". | The same |
+| Remove or block | Take the card. "Remove" and "Block" are on its back. The second pull breaks the card (P-109). | The same |
+| What friends see | A flap in the lid of the console with four switches: ratings, dates, reviews, wishlist | The same |
+| Add a friend | The blank card at the side of the case. Write an address on its label. A sent request is a card with pencil writing. | A blank card in the last pocket |
+| Invite link | The tag at the cable of the second controller. Press it, and it gives a new link. | The same |
+| Only for you (hidden items) | A black card behind the last tab | The last page |
+
+- **0 friends:** the case is empty, and the blank card stands out of it. **1 friend:** one card. **12 friends:** one full case. **200 friends:** 17 groups of 12. The tabs select a letter, and typing a name goes to its card.
+- **In the room** you read "Friends" on the case, not the names. A press brings the case and the console to the reader, as the address book. There, the smallest name is more than 20 px high.
+- We chose the case, because its cards look like the games beside it, and because it needs no pages.
+- The motion of a visit isn't designed: today the user goes through the door. Both ways should start the same visit.
+
+### Face-out: the front cover to the reader
+
+An item has three positions now: standing, lying, and face-out.
+
+| Item | How it stands | Places of a spine that it takes |
+|---|---|---|
+| Game | Upright at the front edge. The case stands on its own. | 135 mm: about 10. A Switch case has 104 mm: also about 10. |
+| Book | The same | 142 to 162 mm: 4 or 5 |
+| Film can | A disc on a small plate stand of brass wire, which leans back by 7 degrees. The stand comes with the can and goes with it. The can doesn't use the groove, because it would roll along it. | 190 mm: 8 |
+| Series case | On its lower side, with its wide side and a pasted poster to the reader | 200 mm. Only up to 9 seasons: a longer case is deeper than the shelf, and its spine is already wide enough for a poster. |
+
+**The rules**
+
+1. **Anywhere.** An item can be face-out at each place of a row. A display part, as in your picture, comes when the user puts several beside each other. We build no special shelf for it.
+2. **The same control.** The key R, a right click, or a tap with a second finger goes from standing to lying to face-out, and back to standing.
+3. **Nothing is behind it.** The room says no place for a second item there, because the user would forget it.
+4. **No space, no turn.** When the shelf has too little free space, the item goes back to its old position, and the shelf label shows the missing millimeters. No other item leaves the shelf (P-037).
+5. **The tidy-up** keeps the position and the order. It only closes the gaps.
+6. **Sorting** treats a face-out item as all others.
+7. A new item stands. The lower shelf of the trolley and the crate don't have face-out.
+
+**The motion,** always complete and never through a neighbor (P-089, P-103):
+
+| Step | What moves |
+|---|---|
+| 1 | The item slides forward until it is free |
+| 2 | It makes a quarter turn about its vertical axis, so the cover comes to the reader. For a can, the stand unfolds below it. |
+| 3 | At the same time, the neighbors at its right slide sideways and make room |
+| 4 | It goes back to the front edge of the shelf |
+
+The way back is the same in the opposite order.
+
+**What is new in the data model:** the position of an item has the values `standing`, `lying`, and `face-out`. The width of an item on its shelf comes from its position. A friend sees the same position.
+
+**Cost:** a face-out item needs its cover as a picture of about 220 × 310 px. A view has space for about 12 of them. The spines need no change.
+
+### The smallest text
+
+The shelves are 88 mm farther from the reader than the old ones. So the characters of the codes are 14.2 mm high now, not 13.6 mm, and the text of the shelf labels is 14.3 mm high. Both are about 11 px in a window of 1150 × 650, by calculation.
+
+### Open choices
+
+| # | Question | Default |
+|---|---|---|
+| 1 | Which shelves? | A, floating boxes on a lift |
+| 2 | Which wall? | B, the color block. A, C, D, and E are the others. |
+| 3 | Where can an item be face-out? | Anywhere in a row. The other way is a special display shelf. |
+| 4 | Which form has the list of friends? | Memory cards in a card case. The other way is a wallet with pages. |
+| 5 | Two small cabinets, or one? | Two, because the room has four functions. One would be 880 mm wide and 466 mm high and leave space for only one row. |
+| 6 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
+
+### The sketch code of this round
+
+The names start with `4/`, for example `?scene=4/games-shelves-a`. `games4.js` has the scenes, `shelves4.js` the concepts, `steel4.js` and `gloss4.js` the cabinet and its surface, `wall4.js` the walls, `lamp4.js` the lamp,
+`friends4.js` the console, and `face4.js` the face-out items. `?scene=4/check-a` finds parts that touch.
+
 ## Corrections after the final round
 
 You looked at the final pictures and wrote more comments. This table has each comment and its correction. The new pictures have the suffix `-b`. The older pictures stay for a comparison. Where
@@ -29,8 +191,9 @@ an older picture or line differs from this section, this section is right.
 | "Lever is not attached to anything" | A chrome plate and two arms carry the lever. The loop of film goes through two chrome slots into the cabinet. | [lever](media-sketches/round-3/lever-films-close-b.jpg), [room](media-sketches/round-3/film-room-b.jpg) |
 | "how would it work that the cases for series are lower than film cans?", "Cans are on some kind of a small wooden base" | The wooden base is gone. The shelf board has one shallow groove, and the cans sink 3 mm into it. Cans, cases, stacks, and separators stand at one level. | [room](media-sketches/round-3/film-room-b.jpg), [sizes](media-sketches/round-3/series-sizes-b.jpg) |
 | "make sure that animations for inserting/adding/removing cans and cases look ok with these cradles" | The groove goes through the complete shelf without a break, so each motion works at each place, see "The groove and the motions" | [a can leaves the row](media-sketches/round-3/can-out-strip-b.jpg) |
-| The open case showed thicker cans than the closed one | A can of a season has one size: 184 mm in diameter and 19 mm thick, as the can of a short film. The case is as wide as its cans need. | [sizes](media-sketches/round-3/series-sizes-b.jpg), [5 seasons open](media-sketches/round-3/series-open-b.jpg) |
-| "Text can get quite small, how do we account for that?" | The punch card of a long series is a folded strip that shows eight seasons at a time, see "Long series" | [20 seasons](media-sketches/round-3/series-long-b.jpg), [40 seasons](media-sketches/round-3/series-40-b.jpg) |
+| The open case showed thicker cans than the closed one | A can of a season has one size: 184 mm in diameter and 19 mm thick, as the can of a short film. The case is as wide as its cans need. | [sizes](media-sketches/round-3/series-sizes-b.jpg), [5 seasons open](media-sketches/round-3/series-open-c.jpg) |
+| "Text can get quite small, how do we account for that?" | The punch card is a folded strip that shows at most eight seasons in a column, see "The open case" | [20 seasons](media-sketches/round-3/series-long-c.jpg), [40 seasons](media-sketches/round-3/series-40-c.jpg) |
+| "I don't like the inconsistency between these two, and the fact that in the first one there is much empty space" (5 and 20 seasons) | One layout for each number of seasons, see "The open case". The pictures with `-c` replace `series-open-b`, `series-long-b`, and `series-40-b`. | [all four at one scale](media-sketches/round-3/series-layout-c.jpg), [1 season](media-sketches/round-3/series-1-c.jpg), [5](media-sketches/round-3/series-open-c.jpg), [20](media-sketches/round-3/series-long-c.jpg), [40](media-sketches/round-3/series-40-c.jpg) |
 
 ### The way between the rooms, the front desk, and all rooms
 
@@ -88,7 +251,7 @@ The trolley has the same panel in small. It shows only the counter.
 
 | Group | Color | Codes |
 |---|---|---|
-| PlayStation | Blue | P1, P2, P3, P4, P5, PSP, PSV |
+| PlayStation | Blue | PS1, PS2, PS3, PS4, PS5, PSP, PSV |
 | Xbox | Green | X, X360, X1, XS |
 | Nintendo, at the television | Red | NES, SNES, N64, GC, WII, WIIU, NS, NS2 |
 | Nintendo, in the hand | Violet | GB, GBC, GBA, DS, 3DS |
@@ -120,12 +283,29 @@ The trolley has the same panel in small. It shows only the counter.
 - **A deeper case with two rows doesn't work:** two rows of cans need 370 mm, and the shelf is 200 mm deep. So the case has one row, and the open case is the same object as the closed one.
 - The case is 16 mm higher than a can. More isn't possible, because the space above a board is 205 mm.
 
-### Long series
+### The open case
 
-- The front wall of the case falls down to the reader. In it, a strip of folded paper runs over two rollers. It shows eight seasons.
-- Press a can: the can comes out, and the strip runs until its season is between the two orange pointers. The wheel and the arrow keys move the strip too.
-- Up to eight seasons don't need the strip. Their card comes out of the lid and lies beside the case.
-- For 40 seasons, the case with the current season opens. The other one stands beside it and shows its short side. Press it, and it opens in place of the first one.
+**The rule:** The upper row has the case at its real width, and at its right the can that is out, with its poster. The lower row is one punch strip that lies in the lid and goes out sideways until it is as wide as the
+upper row. The title, the number of seasons, and the years are only in the head of the strip.
+
+| Seasons | Width of both rows | The strip |
+|---|---|---|
+| 1 | 225 mm | One high row: two lines of large holes, and a line with "4 of 10", the date, and the rating |
+| 5 | 303 mm | Five rows that fill the height |
+| 20 | 594 mm | Eight rows. It runs to the pressed season. |
+| 40 | 804 mm | Two columns with eight rows each. The closed case stands at the left and shows its short side, so the strip goes out at both sides. |
+
+- The rows divide the height of the strip, so no part of the paper or the lid stays empty. With more than eight seasons, a row keeps its height, and the strip runs.
+- The can always has its full size and touches the same side of the case. The group is in the middle of the view, so the can is further to the left for a short series.
+
+| Motion | Steps |
+|---|---|
+| Open | 1. The front wall falls down and is now the lid. The folded strip lies in it. 2. The can comes out to the right and turns to the reader. 3. The leather bar at the end of the strip moves out sideways. Two brass rods come out of the lid with it, and the folds open one after the other. |
+| Another season | 1. The can goes back, and the pressed one comes out. 2. The orange tips move to its row. With more than eight seasons, the strip runs over the rods until its row is in the view. The wheel and the arrow keys move the strip too. |
+| The other case of a long series | 1. The strip goes back into the lid. 2. The open case closes, turns to its short side, and changes places with the other one. 3. The other one opens. |
+| Close | 1. The bar moves back, and the paper folds itself between the rods, last fold first. 2. The can goes back. 3. The lid goes up with the strip in it. |
+
+The paper has a fold at the edge of the lid. The distance between two folds is never larger than the lid, so the strip fits also into the lid of 31 mm.
 
 ### The groove and the motions
 
@@ -175,9 +355,9 @@ Pixels in a window of 1150 × 650 with density 1. The limit of the room is 11 px
 | `game-room-b`, `game-room-night-b`, `film-room-b`, `film-room-night-b` | 11.0 px (labels, counters, codes) |
 | `way-books-films-b`, `way-films-games-b` | 11.0 px (labels) |
 | `game-marks-b` | 11.1 px (a code on a spine) |
-| `series-open-b` | 11.5 px (the line below the title) |
-| `series-40-b` | 12.5 px (number on a can) |
-| `series-long-b` | 13.4 px (number on a can) |
+| `series-40-c` | 12.5 px (number on a can) |
+| `series-long-c` | 13.4 px (number on a can) |
+| `series-1-c`, `series-open-c` | 13.9 px (the line below the title) |
 | `first-room-choice-b` | 15.9 px (name plate) |
 | `series-sizes-b` | 17 px (shelf name) |
 | `rooms-miniature-b` | 19.7 px (name plate) |
@@ -471,7 +651,7 @@ Each motion plays completely (P-103), and no solid passes through another (P-089
 |---|---|
 | Film | 1. The can goes up 7 mm out of the groove and comes forward. 2. It turns until the lid looks to the reader. 3. The tape goes off and becomes the leader. 4. The lid goes to the left. 5. The card goes to the right. 6. The leader falls down in a curve. |
 | Film in a stack | 1. The cans above it go up 6 mm. 2. It comes out. 3. The cans above it go down. 4. The same steps as for a standing can. |
-| Series | 1. The case slides out. 2. The strap opens. 3. The front wall falls down with the strip in it. 4. The current season comes out to the right. |
+| Series | 1. The case slides out. 2. The strap opens. 3. The front wall falls down with the strip in it. 4. The current season comes out to the right. 5. The strip goes out sideways. |
 | Another season | 1. The can goes back to its place. 2. The pressed can comes out and turns. |
 | Game in plastic | 1. The case comes out and turns. 2. The front opens to the left. 3. The booklet slides out, and the play card is below it. |
 | Cartridge game | 1. The box comes out and turns. 2. The flap opens. 3. The tray comes out. 4. The play card comes from behind the tray. |
@@ -557,7 +737,7 @@ Measure F3 with 2,000 films before the work on F4 to F10. This is the largest ri
 - Draw files without a window: `SKETCH_PORT=5430 node sketches/shoot.mjs OUT_DIR 3/film-room …`
 - The final round is in the files with a `3` in their names. The corrections are in `scenes3b.js`. The code draws the corrected rooms, so an older name now gives a new picture. The older pictures are only in
   `media-sketches/round-3`.
-- `gloss3.js` is the lacquer, `marks3.js` has the codes, `panel3.js` and `filmLever3.js` are the levers, `series3.js` is the travel case, `figures3.js` has the figures, and `overlaps3.js` finds things that touch:
+- `gloss3.js` is the lacquer, `marks3.js` has the codes, `panel3.js` and `filmLever3.js` are the levers, `series3.js` is the travel case, `layout3.js` is the open case, `figures3.js` has the figures, and `overlaps3.js` finds things that touch:
   `?scene=3/check-games`.
 
 ### Proposals for the model

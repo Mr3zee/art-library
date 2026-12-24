@@ -4,7 +4,7 @@ description: After this page, you know what a friend will see, and what they nev
 ---
 
 > [!COMING]
-> You can't add a friend in the room yet. The empty card and the letters will do this. The address book, the card "What friends see", and the visit are there.
+> You can't answer a friend request in the room yet. The letters will do this. You can already send a request, give away an invite link, and visit a friend.
 
 ## Who can visit
 
@@ -35,7 +35,7 @@ A friend can look, open a book, and read its card. They can put a copy of a book
 
 You don't learn when a friend visits you, and they don't learn when you visit them.
 
-## The address book {objects: Address book in the brass rack; Card of a friend; Card "What friends see" in the address book; Page "Only for you" in the address book}
+## The address book {objects: Address book in the brass rack; Card of a friend; Card "What friends see" in the address book; Page "Only for you" in the address book; Empty card in the address book; Pencil card of a sent request; Calling cards in the pocket of the address book}
 
 The red book "Friends" stands in a brass rack on top of the bookcase, beside the bell. Press it. It comes to you and opens.
 
@@ -54,6 +54,38 @@ Each friend has a card with the name and the complete address. The cards are in 
 | Not open at the moment | An administrator paused the contact between the two libraries. Try later. |
 | Doesn't know you any more | The friendship is over on the other side. Remove the card. |
 
+### Add a friend with an address
+
+1. Press the empty card. It is before the first name.
+2. Write the address of your friend, or paste an invite link. A name without `@` is a reader of your own library.
+3. Press "Turn the card over". The back shows the complete address and what this person will see. You can change the boxes here.
+4. Press "Send the card". It takes a moment, and then the card is among your friends, in pencil.
+
+The pencil card has the day when it goes away, 30 days later. It becomes a normal card when your friend accepts.
+
+The card looks the same when the address doesn't exist, when the person declines, or when they block you. So ask your friend when nothing happens.
+
+To take a request back, press the pencil card and "Rub it out", then "Rub it all out". The letter disappears at the other person, if they didn't answer it. Nobody gets a message about it.
+
+You can send 20 requests in one day.
+
+### Add a friend with a calling card
+
+A calling card has an invite link for one person. This person is your friend at once, without a letter. Use it when you can send your friend a private message.
+
+1. Turn to the first page and press "Take a calling card".
+2. Press "Write a link", then "Copy the link". The card shows its link only this time.
+3. Send the link to your friend. They paste it on an empty card in their own address book.
+
+The link works one time, for 7 days. Your cards are in a list above the pocket, each with the last 4 characters of its link. A card with a punched hole is used.
+
+To stop a link, press its line, then "Tear it up" and "Tear the card". This is final.
+
+At most 20 links work at the same time. Then the pocket is empty until you tear one up or one ends.
+
+> [!NOTE]
+> When your library has no contact with other libraries, the empty card and the calling cards work only for readers of your own library. The card says so before you write.
+
 ### Remove or block a friend
 
 1. Take the card and press "Remove" or "Block". The card says what will happen. Nothing has changed yet.
@@ -71,13 +103,12 @@ When you hide books, the next page has a list of them. There you can show a book
 
 You can end a friendship at any time. The other person can't visit you from this moment on. What they saw before, they can remember or have copied.
 
-## The objects that will come {objects: Door with a mail slot; Empty card in the address book; The door; Letter; Wide sliding door; Edge of the door with a brass handle; Folded card on the bookcase; Note pinned to the shut door}
+## The objects that will come {objects: Door with a mail slot; The door; Letter; Wide sliding door; Edge of the door with a brass handle; Folded card on the bookcase; Note pinned to the shut door}
 
-- An **empty card** in the address book to add a friend.
 - **Letters**: a friend request arrives as a letter. You open it and accept or decline. Another letter comes when something about the library of a friend changed and you should ask them about it.
 - A **wide sliding door** to the room of a friend. It comes from the right and covers your room. Then it opens as far as the library of your friend is loaded. Press the gap to go in early.
 - In the room of a friend, a **folded card on the bookcase** has the name and the address of your friend. The wallpaper is blue, so that you never take their books for yours. You can take a book and read its card. You can't change anything.
 - The **edge of the door** stays in view. Pull it, or press Escape, to go home. Your room is as you left it.
 - When a visit isn't possible, the door stays shut, and a **note pinned to the door** has the reason.
 
-The door and the room of a friend are built. The empty card and the letters aren't built yet.
+The door and the room of a friend are built. The letters aren't built yet.

@@ -1,10 +1,12 @@
 package io.github.mr3zee.artlibrary.gateway.conformance
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.grpcServer
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.Gateway
@@ -28,10 +30,12 @@ internal class RunningGateway(
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     trustedProxies: TrustedProxies = TrustedProxies.NONE,
     administration: AccountAdministrationService = unused(),
+    records: RecordService = unused(),
 ) : AutoCloseable {
     private val services = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
             registerService<CatalogService> { catalog }
+            registerService<RecordService> { records }
             registerService<LibraryService> { library }
             registerService<AccountService> { accounts }
             registerService<AccountAdministrationService> { administration }
@@ -40,7 +44,9 @@ internal class RunningGateway(
         }
     }.start()
     private val gateway = "$LOOPBACK:${services.port}".let { address ->
-        val config = GatewayConfig(LOOPBACK, port = 0, address, address, federationAddress = address, trustedProxies = trustedProxies)
+        val config = GatewayConfig(
+            LOOPBACK, port = 0, address, address, federationAddress = address, trustedProxies = trustedProxies, openWings = Wing.entries.toSet(),
+        )
         Gateway.start(config, telemetry, limits)
     }
 

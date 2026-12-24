@@ -1,6 +1,7 @@
 import { useLatest } from '../../useLatest.ts'
 import { rowsOfInk, strokeOf } from '../books/rubbing.ts'
 import type { Engine } from '../Engine.ts'
+import type { RubbingJob } from './RubberTool.ts'
 
 /** The ink of the first words after the first press. */
 const FAINT = 0.4
@@ -18,7 +19,7 @@ export interface Rubbing {
 
 type Stroke = ReturnType<typeof strokeOf>
 
-interface RubbingOptions {
+interface RubbingOptions extends Pick<RubbingJob, 'z' | 'onPlace'> {
   /** `null` without the 3D scene. The ink goes away at once then. */
   engine: Engine | null
   unit: number
@@ -31,7 +32,7 @@ interface RubbingOptions {
 
 export const useRubbing = (options: RubbingOptions): Rubbing => useLatest({ ...createRubbing(options) })
 
-function createRubbing({ engine, unit, rest, holdsPad, onRub: show }: RubbingOptions): Rubbing {
+function createRubbing({ engine, unit, rest, holdsPad, z, onPlace, onRub: show }: RubbingOptions): Rubbing {
   const rub = (strokes: Stroke[], waits: boolean, onRub: (rubbed: number) => void, onDone: () => void) => {
     if (!engine) {
       onRub(strokes.length)
@@ -44,6 +45,8 @@ function createRubbing({ engine, unit, rest, holdsPad, onRub: show }: RubbingOpt
       unit,
       rest: waits ? rest : null,
       holdsPad,
+      ...(z === undefined ? {} : { z }),
+      ...(onPlace ? { onPlace } : {}),
       onRub: (rubbed) => {
         const step = Math.floor(rubbed * PICTURES)
         if (step === last) return

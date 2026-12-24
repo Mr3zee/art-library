@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
-import { expectStill, lift, objectOf, pointOf, press, rest, test } from './room.ts'
+import { announced, expectStill, lift, objectOf, pointOf, press, rest, test } from './room.ts'
 import { doorAt, heading, isHome, openHome, refused } from './visits.ts'
 import { LEAST_SIZE, readSizes } from './words.ts'
 
@@ -20,7 +20,7 @@ const CARDS: Record<string, { name: string | null; state: RegExp | null }> = {
 }
 
 const book = (page: Page) => page.locator('.address-book')
-const cardOn = (page: Page, address: string) => book(page).locator('.book-card').filter({ hasText: address })
+const cardOn = (page: Page, address: string) => book(page).locator('.book-card:not([data-empty])').filter({ hasText: address })
 const taken = (page: Page) => page.locator('.friend-card:not([inert])')
 const word = (page: Page, name: string) => taken(page).getByRole('button', { name, exact: true })
 const inRack = (page: Page) => page.evaluate(() => window.room.addressBook)
@@ -67,7 +67,7 @@ async function walk(page: Page, look: (name: string) => Promise<void>) {
   throw new Error('The book has no last page.')
 }
 
-const readCards = (page: Page) => book(page).locator('.book-side:not([inert]) .book-card').evaluateAll((cards) => cards.map((card) => ({
+const readCards = (page: Page) => book(page).locator('.book-side:not([inert]) .book-card:not([data-empty])').evaluateAll((cards) => cards.map((card) => ({
   address: card.querySelector('.book-address')?.textContent ?? '',
   name: card.querySelector('.book-name')?.textContent ?? null,
   state: card.querySelector('.book-state')?.textContent ?? null,
@@ -139,9 +139,11 @@ for (const count of [0, 1, 12, 200]) {
   })
 }
 
-test('the book without friends opens at its inviting page', async ({ page }) => {
+test('the book without friends opens at the empty card, with the pocket beside it', async ({ page }) => {
   await openAt(page, 'friends=0')
   await openBook(page)
+  await expect(emptyCard(page)).toBeFocused()
+  await expect(pocket(page)).toBeVisible()
   await expect(book(page).getByRole('heading', { name: 'Nobody yet' })).toBeVisible()
   await expect(book(page).locator('.book-tab')).toHaveCount(0)
 })
@@ -345,7 +347,7 @@ test('the book shows no difference between a request to a reader who blocks, to 
       const inside = await page.locator('.friend-card-text').evaluate((element) => element.outerHTML)
       await page.keyboard.press('Escape')
       await rest(page)
-      found[address] = `${outside}${inside}`.replaceAll(address, 'ADDRESS').replace(/data-card="[^"]*"/, '').replace(/top: [\d.]+px/, '')
+      found[address] = `${outside}${inside}`.replaceAll(address, 'ADDRESS').replaceAll(address.replace(/@.*/, ''), 'NAME').replaceAll(address.replace(/^[^@]*/, ''), 'DOMAIN').replace(/data-card="[^"]*"/, '').replace(/top: [\d.]+px/, '')
     }
   })
   expect(Object.keys(found)).toHaveLength(3)
@@ -483,4 +485,665 @@ test('the open address book draws no frames', async ({ page }) => {
   await openBook(page)
   await moveAway(page)
   await expectStill(page)
+})
+
+const emptyCard = (page: Page) => book(page).locator('.book-side:not([inert]) [data-card="empty"]')
+const pocket = (page: Page) => book(page).locator('.book-side:not([inert]) .pocket')
+const line = (page: Page) => taken(page).getByRole('textbox')
+const requests = (page: Page) => page.evaluate(() => window.room.requestsOnServer)
+const openLinks = (page: Page) => page.evaluate(() => window.room.openInvitesOnServer)
+
+/** Goes to the page with the empty card. The book of the demo opens at the card "What friends see". */
+async function toEmptyCard(page: Page) {
+  for (let count = 0; count < 4 && (await emptyCard(page).count()) === 0; count++) {
+    await page.keyboard.press('ArrowRight')
+    await rest(page)
+  }
+}
+
+/** Writes an address on the empty card, and turns the card over. */
+async function write(page: Page, address: string) {
+  await toEmptyCard(page)
+  await emptyCard(page).click()
+  await rest(page)
+  await line(page).fill(address)
+  await word(page, 'Turn the card over').click()
+  await rest(page)
+}
+
+/** Sends the card. @returns the time of the page until the pencil card is in its slits, and until the leaf lies */
+async function sendCard(page: Page, address: string) {
+  await page.evaluate((address) => {
+    const times: { card?: number; still?: number } = {}
+    Object.assign(window, { times })
+    const button = [...document.querySelectorAll<HTMLElement>('.friend-card button')].find((each) => each.textContent === 'Send the card')
+    button?.addEventListener('click', () => {
+      const start = performance.now()
+      const look = () => {
+        const card = [...document.querySelectorAll('.book-card:not([data-empty])')].find((each) => each.textContent.startsWith(address))
+        if (card && times.card === undefined) times.card = performance.now() - start
+        if (card && window.room.addressBook.isStill && !card.closest('[inert]')) times.still = performance.now() - start
+        else requestAnimationFrame(look)
+      }
+      look()
+    }, { once: true })
+  }, address)
+  await word(page, 'Send the card').click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { times: { still?: number } }).times.still ?? 0)).toBeGreaterThan(0)
+  await rest(page)
+  return page.evaluate(() => (window as unknown as { times: { card: number; still: number } }).times)
+}
+
+async function rubOut(page: Page, address: string) {
+  await cardOn(page, address).click()
+  await rest(page)
+  await word(page, 'Rub it out').click()
+  await rest(page)
+  await word(page, 'Rub it all out').click()
+  await rest(page)
+  await expect(taken(page)).toHaveCount(0)
+}
+
+test('a card with an address becomes a pencil card with its two days', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await write(page, ' ben ')
+  await expect(taken(page).locator('.friend-address')).toHaveText('ben@a.example')
+  await word(page, 'Write it again').click()
+  await rest(page)
+  await expect(line(page)).toBeFocused()
+  await line(page).fill('ben@b.example')
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await expect(taken(page).locator('.friend-address')).toHaveText('ben@b.example')
+  await expect(taken(page).getByRole('switch')).toHaveCount(4)
+  expect(await requests(page)).not.toContain('ben@b.example')
+  await sendCard(page, 'ben@b.example')
+  expect(await requests(page)).toContain('ben@b.example')
+  await expect(cardOn(page, 'ben@b.example')).toHaveCount(1)
+  await expect(cardOn(page, 'ben@b.example').locator('.book-state')).toHaveText(/^Sent on \S+ \d+, goes away on \S+ \d+$/)
+  await expect(cardOn(page, 'ben@b.example')).toBeFocused()
+  await expect(announced(page)).toHaveText('The card to ben@b.example is sent.')
+  // The pile has the next empty card, and the cards are in their order.
+  await expect(emptyCard(page)).toContainText('Empty card')
+  const names = (await readCards(page)).map(({ name, address }) => name ?? address)
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })))
+})
+
+test('no card jumps to another place when a new card comes: only a leaf shows the new places', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await write(page, 'ben@b.example')
+  await page.evaluate(() => {
+    const jumps: string[] = []
+    Object.assign(window, { jumps })
+    // What the reader sees at the left and at the right hand. At the start of a turn, the front of the leaf covers the new page at the right. At its end, the
+    // back of the leaf covers the old page at the left.
+    let [left, right] = ['', '']
+    let wasTurning = false
+    const placesOf = (side: string) => [...document.querySelectorAll<HTMLElement>(`.book-side[data-side="${side}"] .book-card:not([data-empty])`)].map((card) => `${card.dataset['card'] ?? ''} ${card.style.top}`).join()
+    const compare = (when: string, before: string, now: string) => { if (before !== now) jumps.push(`${when}: ${before} | ${now}`) }
+    const look = () => {
+      const isTurning = document.querySelector('.book-side[data-side="front"], .book-side[data-side="back"]') !== null
+      if (isTurning && !wasTurning) {
+        compare('start, left', left, placesOf('left'))
+        compare('start, right', right, placesOf('front'))
+      }
+      if (!isTurning && wasTurning) {
+        compare('end, left', left, placesOf('left'))
+        compare('end, right', right, placesOf('right'))
+      }
+      if (!isTurning && !wasTurning && left !== '') {
+        compare('still, left', left, placesOf('left'))
+        compare('still, right', right, placesOf('right'))
+      }
+      ;[left, right] = isTurning ? [placesOf('back'), placesOf('right')] : [placesOf('left'), placesOf('right')]
+      wasTurning = isTurning
+      requestAnimationFrame(look)
+    }
+    look()
+    const turns = { count: 0 }
+    Object.assign(window, { turns })
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLElement && node.dataset['side'] === 'front') turns.count++
+    }).observe(document.querySelector('.address-book') as Element, { childList: true })
+  })
+  await sendCard(page, 'ben@b.example')
+  expect(await page.evaluate(() => (window as unknown as { jumps: string[] }).jumps)).toEqual([])
+  expect(await page.evaluate(() => (window as unknown as { turns: { count: number } }).turns.count)).toBe(1)
+})
+
+test('the sender sees no difference between a reader who is there, one who blocks, one who declines, nobody, and a silent library', async ({ page }) => {
+  test.slow()
+  const seen: { address: string; words: string; time: { card: number; still: number } }[] = []
+  for (const address of ['ben@b.example', 'olga@a.example', 'rosa@a.example', 'missing@b.example', 'who@offline.example']) {
+    await openHome(page)
+    await openBook(page)
+    await toEmptyCard(page)
+    // The demo has a request to Olga already.
+    await rubOut(page, 'olga@a.example')
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await openBook(page)
+    await write(page, address)
+    const time = await sendCard(page, address)
+    const said = await announced(page).innerText()
+    if (address === 'rosa@a.example') {
+      await page.evaluate(() => { window.room.declineRequest('rosa@a.example') })
+      await page.keyboard.press('Escape')
+      await rest(page)
+      await openBook(page)
+      await page.keyboard.press('r')
+      await rest(page)
+    }
+    const outside = await cardOn(page, address).evaluate((element) => element.outerHTML)
+    await cardOn(page, address).click()
+    await rest(page)
+    const inside = await page.locator('.friend-card-text').evaluate((element) => element.outerHTML)
+    const words = `${said}|${outside}|${inside}`.replace(/data-card="[^"]*"/, '').replace(/top: [\d.]+px/, '').replaceAll(address, 'ADDRESS').replaceAll(address.replace(/@.*/, ''), 'NAME').replaceAll(address.replace(/^[^@]*/, ''), 'DOMAIN')
+    seen.push({ address, words, time })
+  }
+  for (const { address, words } of seen) expect(words, address).toBe(seen[0]?.words)
+  for (const part of ['card', 'still'] as const) {
+    const times = seen.map(({ time }) => time[part])
+    expect(Math.min(...times), part).toBeGreaterThanOrEqual(1000)
+    expect(Math.max(...times) - Math.min(...times), `${part}: ${times.join(', ')}`).toBeLessThan(250)
+  }
+})
+
+test('a wrong address gets a note on the card, and nothing goes out', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await write(page, 'kim@')
+  await expect(taken(page).locator('.friend-note')).toHaveAttribute('data-problem', 'true')
+  await expect(line(page)).toBeFocused()
+  await expect(word(page, 'Send the card')).toHaveCount(0)
+  await line(page).fill('reader')
+  await page.keyboard.press('Enter')
+  await expect(taken(page).locator('.friend-note')).toHaveText('This is your own address.')
+  await line(page).fill('https://b.example/invite#to=kim@b.example')
+  await page.keyboard.press('Enter')
+  await expect(taken(page).locator('.friend-note')).toContainText('invite link')
+  expect(await requests(page)).toHaveLength(5)
+})
+
+test('a card that the own library refuses comes back with the reason', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await write(page, 'rude@b.example')
+  await word(page, 'Send the card').click()
+  await expect(taken(page).locator('.friend-note[data-problem]')).toHaveText('You block this address. Remove the block first.')
+  await rest(page)
+  await expect(taken(page).locator('.friend-address')).toHaveText('rude@b.example')
+  expect(await requests(page)).not.toContain('rude@b.example')
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect(emptyCard(page)).toBeFocused()
+  await expect(book(page)).not.toContainText('rude@b.example')
+})
+
+test('only the second press of the rubber takes a sent request back', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await take(page, 'ada', 'ada@b.example')
+  await word(page, 'Rub it out').click()
+  await rest(page)
+  await expect(taken(page).getByRole('alert')).toContainText('You take your request back.')
+  expect(await requests(page)).toContain('ada@b.example')
+  // Anything else leaves the card as it was.
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect(cardOn(page, 'ada@b.example')).toBeFocused()
+  expect(await requests(page)).toContain('ada@b.example')
+  await rubOut(page, 'ada@b.example')
+  expect(await requests(page)).not.toContain('ada@b.example')
+  await expect(cardOn(page, 'ada@b.example')).toHaveCount(0)
+  await expect(emptyCard(page)).toBeFocused()
+})
+
+/** The clipboard of the page. The test reads the link there, because no part of the page has it. */
+const watchClipboard = (page: Page) => page.addInitScript(() => {
+  const copied: string[] = []
+  Object.assign(window, { copied })
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: (text: string) => { copied.push(text); return Promise.resolve() } } })
+})
+
+async function toPocket(page: Page) {
+  await page.keyboard.press('Home')
+  await rest(page)
+}
+
+async function writeLink(page: Page) {
+  await pocket(page).getByRole('button', { name: 'Take a calling card' }).click()
+  await rest(page)
+  await word(page, 'Write a link').click()
+  await expect(word(page, 'Copy the link')).toHaveCount(1)
+  await rest(page)
+}
+
+test('a calling card gives its link one time, and two pulls stop the link', async ({ page }) => {
+  await watchClipboard(page)
+  await openHome(page)
+  await openBook(page)
+  await toPocket(page)
+  const before = await openLinks(page)
+  // A blank card creates nothing.
+  await pocket(page).getByRole('button', { name: 'Take a calling card' }).click()
+  await rest(page)
+  await word(page, 'Put back').click()
+  await rest(page)
+  expect(await openLinks(page)).toBe(before)
+  await writeLink(page)
+  expect(await openLinks(page)).toBe(before + 1)
+  await expect(taken(page)).toContainText(/Works one time, until \S+ \d+/)
+  await word(page, 'Copy the link').click()
+  await expect(taken(page).locator('.friend-print')).toHaveText('Copied')
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0] ?? '')
+  expect(link).toMatch(/^https:\/\/a\.example\/invite#to=reader@a\.example&key=[a-z2-7]{26}&code=[a-z2-7]{26}$/)
+  const code = link.slice(-26)
+  expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(code)
+  await expect(taken(page).locator('.friend-link')).toHaveText(`a.example/…${code.slice(-4)}`)
+  await word(page, 'Put away').click()
+  await rest(page)
+  const stub = book(page).getByRole('button', { name: `Calling card with the end ${code.slice(-4)}` })
+  await stub.click()
+  await rest(page)
+  await word(page, 'Tear it up').click()
+  await rest(page)
+  await expect(taken(page).getByRole('alert')).toContainText('The link stops working at once')
+  expect(await openLinks(page)).toBe(before + 1)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect(stub).toBeFocused()
+  await stub.click()
+  await rest(page)
+  await word(page, 'Tear it up').click()
+  await rest(page)
+  await word(page, 'Tear the card').click()
+  await expect.poll(() => openLinks(page)).toBe(before)
+  await rest(page)
+  await expect(stub).toHaveCount(0)
+  await expect(pocket(page).getByRole('button', { name: 'Take a calling card' })).toBeFocused()
+  // A used card has no word to tear it.
+  await book(page).getByRole('button', { name: 'Somebody used it' }).click()
+  await rest(page)
+  await expect(word(page, 'Tear it up')).toHaveCount(0)
+})
+
+test('without a clipboard, the card shows the complete link, and it is marked', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+  await openHome(page)
+  await openBook(page)
+  await toPocket(page)
+  await writeLink(page)
+  await word(page, 'Copy the link').click()
+  const field = taken(page).getByRole('textbox', { name: 'The complete link' })
+  await expect(field).toBeFocused()
+  const marked = await field.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd))
+  expect(marked).toMatch(/^https:\/\/a\.example\/invite#to=.+&code=[a-z2-7]{26}$/)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  expect(await page.evaluate(() => [...document.querySelectorAll('textarea')].length)).toBe(0)
+})
+
+test('with 20 open links, the pocket has no blank card and says why', async ({ page }) => {
+  test.slow()
+  await openHome(page)
+  await openBook(page)
+  await toPocket(page)
+  for (let count = await openLinks(page); count < 20; count++) {
+    await writeLink(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+  }
+  await expect(pocket(page)).toContainText('20 of your links still work')
+  await expect(pocket(page).getByRole('button')).toHaveCount(0)
+  // The first card of the list and the last one can be reached, and tearing one brings the blank cards back.
+  const last = book(page).locator('.stub').last()
+  await last.focus()
+  await expect(last).toBeInViewport()
+  await book(page).locator('.stub').first().click()
+  await rest(page)
+  await word(page, 'Tear it up').click()
+  await rest(page)
+  await word(page, 'Tear the card').click()
+  await rest(page)
+  await expect(pocket(page).getByRole('button', { name: 'Take a calling card' })).toHaveCount(1)
+})
+
+test('without contact to other libraries, the empty card takes only a reader of this library and says it before', async ({ page }) => {
+  await openHome(page, 'contact=off')
+  await openBook(page)
+  await toEmptyCard(page)
+  await expect(emptyCard(page)).toContainText('a reader of this library')
+  await emptyCard(page).click()
+  await rest(page)
+  await expect(taken(page).locator('.friend-note')).toContainText('This library has no contact with other libraries.')
+  await line(page).fill('ben@b.example')
+  await page.keyboard.press('Enter')
+  await expect(taken(page).locator('.friend-note')).toHaveAttribute('data-problem', 'true')
+  await expect(word(page, 'Send the card')).toHaveCount(0)
+  await line(page).fill('rosa')
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await sendCard(page, 'rosa@a.example')
+  expect(await requests(page)).toContain('rosa@a.example')
+  await toPocket(page)
+  await expect(pocket(page)).toContainText('one reader of this library')
+})
+
+test('the keyboard sends a card, rubs it out, and steps back one thing at a time', async ({ page }) => {
+  await openAt(page, 'friends=1&each=0')
+  await page.locator('[data-object="address-book"]').focus()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  await toEmptyCard(page)
+  await emptyCard(page).focus()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await expect(line(page)).toBeFocused()
+  // The letters are text now, and no jump to a name.
+  await page.keyboard.type('zed@b.example')
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await expect(word(page, 'Send the card')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(cardOn(page, 'zed@b.example')).toBeFocused()
+  await rest(page)
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await expect(word(page, 'Rub it out')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await expect(word(page, 'Rub it all out')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  expect(await requests(page)).toEqual([])
+  await expect(emptyCard(page)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await expect(emptyCard(page)).toBeFocused()
+  await rest(page)
+  await expect(book(page)).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  expect(await focused(page)).toBe('address-book')
+  await rest(page)
+  await expect(book(page)).toHaveCount(0)
+})
+
+for (const light of ['day', 'night'] as const) {
+  test(`all words of the empty card and of the calling cards are readable by ${light}`, async ({ page }) => {
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+    await openHome(page)
+    if (light === 'night') await turnLampOff(page)
+    await openBook(page)
+    const look = async (name: string) => {
+      expect.soft((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
+      expect.soft(await findPaleWords(page, name)).toEqual([])
+    }
+    await toPocket(page)
+    await look('the pocket')
+    await writeLink(page)
+    await word(page, 'Copy the link').click()
+    await look('the calling card')
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await toEmptyCard(page)
+    await emptyCard(page).click()
+    await rest(page)
+    await look('the empty card')
+    await line(page).fill('ben@b.example')
+    await page.keyboard.press('Enter')
+    await rest(page)
+    await look('the back of the card')
+    await sendCard(page, 'ben@b.example')
+    await cardOn(page, 'ben@b.example').click()
+    await rest(page)
+    await look('the pencil card')
+    await word(page, 'Rub it out').click()
+    await rest(page)
+    // The rubber took a part of the ink of the name.
+    expect.soft((await findPaleWords(page, 'the first press')).filter((problem) => !problem.includes('"ben"'))).toEqual([])
+  })
+}
+
+for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
+  test(`in the test language, no word of the new cards leaves its paper, ${String(width)}x${String(height)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+    await openHome(page, 'language=test')
+    // On a phone, the rack is in the second bay, so the keyboard goes there.
+    await page.locator('[data-object="address-book"]').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.room.addressBook.isStill)
+    await rest(page)
+    const look = async (name: string) => {
+      const crowded = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.book-side:not([inert]) :is(p, h2, span, button:not(.book-card)), .friend-card:not([inert]) :is(p, button, span, input)')].flatMap((element) => {
+        const paper = element.closest<HTMLElement>('.pocket, .friend-card, .book-side')
+        if (!paper || element.classList.contains('book-tab')) return []
+        // A long list scrolls. Nothing else is cut.
+        const box = element.closest<HTMLElement>('.friend-says, .stubs')
+        // The words can be wider than their element.
+        const words = document.createRange()
+        words.selectNodeContents(element)
+        const [own, edge] = [words.getBoundingClientRect(), paper.getBoundingClientRect()]
+        if (own.width === 0) return []
+        const isCut = box !== null && box.scrollHeight > box.clientHeight + 2 && !box.classList.contains('stubs')
+        return own.left < edge.left - 1 || own.right > edge.right + 1 || own.bottom > edge.bottom + 1 || isCut ? [element.textContent || element.tagName] : []
+      }))
+      expect.soft(crowded, name).toEqual([])
+    }
+    const press = async (selector: string) => {
+      await page.locator(selector).first().click()
+      await rest(page)
+    }
+    await toPocket(page)
+    await look('the pocket')
+    await press('.pocket [data-card="calling"]')
+    await look('the blank calling card')
+    await press('.friend-card .paper-word')
+    await expect(taken(page).locator('.friend-link')).toHaveCount(1)
+    await rest(page)
+    await press('.friend-card .paper-word')
+    await look('the calling card with its link')
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await press('.book-side:not([inert]) .stub')
+    await press('.friend-card .paper-word')
+    await look('the first pull')
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await toEmptyCard(page)
+    await emptyCard(page).click()
+    await rest(page)
+    await look('the empty card')
+    await line(page).fill('ben@b.example')
+    await page.keyboard.press('Enter')
+    await rest(page)
+    await look('the back of the card')
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await cardOn(page, 'ada@b.example').click()
+    await rest(page)
+    await press('.friend-card .paper-word')
+    await look('the pencil card')
+  })
+}
+
+test('nothing goes through another thing while a card is written, sent, and rubbed out', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await page.evaluate(() => { window.room.watchCollisions() })
+  await write(page, 'ben@b.example')
+  await sendCard(page, 'ben@b.example')
+  await rubOut(page, 'ben@b.example')
+  await toPocket(page)
+  await writeLink(page)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await book(page).locator('.stub').first().click()
+  await rest(page)
+  await word(page, 'Tear it up').click()
+  await rest(page)
+  await word(page, 'Tear the card').click()
+  await rest(page)
+  const report = await page.evaluate(() => window.room.stopCollisions())
+  expect(report?.samples).toBeGreaterThan(50)
+  expect(report?.collisions).toEqual([])
+})
+
+test('the open pocket and a card in the hand draw no frames', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await toPocket(page)
+  await moveAway(page)
+  await expectStill(page)
+  await writeLink(page)
+  await moveAway(page)
+  await expectStill(page)
+})
+
+test('no address and no link stays after the end of the session', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await toEmptyCard(page)
+  await emptyCard(page).click()
+  await rest(page)
+  await line(page).fill('secret@b.example')
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await page.evaluate(() => {
+    window.desk.endSession()
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(book(page)).toHaveCount(0)
+  await rest(page)
+  expect(await page.evaluate(() => /secret|@(?!keyframes)[a-z]+\.example/.exec(document.body.innerHTML)?.[0] ?? null)).toBeNull()
+  expect((await inRack(page)).isHome).toBe(true)
+})
+
+/** The script of the open book: in a build, and in a dev server. */
+const isBookScript = (url: URL) => /\/BookPages(-[\w-]+\.js|\.tsx)$/.test(url.pathname)
+const hasBookScript = (page: Page) => page.evaluate(() => performance.getEntriesByType('resource').some(({ name }) => /\/BookPages(-[\w-]+\.js|\.tsx)/.test(name)))
+
+/** Holds the script of the open book. @returns lets it go */
+async function holdBookScript(page: Page) {
+  let release: () => void = () => undefined
+  const isReleased = new Promise<void>((resolve) => { release = resolve })
+  await page.route(isBookScript, async (route) => {
+    await isReleased
+    await route.continue()
+  })
+  return () => { release() }
+}
+
+/** Presses the book and waits until it is in front of the reader, without its pages. */
+async function bringShutBook(page: Page) {
+  await press(page, 'address-book')
+  await page.waitForFunction(() => window.room.addressBook.way === 1)
+  await rest(page)
+}
+
+test('the script of the open book loads by itself after the shutter is gone, so a press doesn\'t wait for the network', async ({ page }) => {
+  const early: string[] = []
+  await page.route(isBookScript, async (route) => {
+    if (await page.evaluate(() => document.getElementById('first') !== null)) early.push(route.request().url())
+    await route.continue()
+  })
+  await openHome(page)
+  await expect.poll(() => hasBookScript(page)).toBe(true)
+  expect(early).toEqual([])
+  // From here on, there is no network.
+  await page.waitForLoadState('networkidle')
+  await page.route('**/*', (route) => route.abort())
+  await openBook(page)
+  await expect(book(page).getByRole('heading', { name: 'What friends see' })).toHaveCount(1)
+})
+
+test('a press before the script is there brings the shut book, and it opens when the script comes', async ({ page }) => {
+  const release = await holdBookScript(page)
+  await openHome(page)
+  await page.evaluate(() => {
+    const seen: { way: number; openness: number }[] = []
+    Object.assign(window, { seen })
+    const look = () => {
+      const { way, openness } = window.room.addressBook
+      seen.push({ way, openness })
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await bringShutBook(page)
+  expect(await inRack(page)).toMatchObject({ way: 1, openness: 0, isStill: false })
+  await expect(book(page)).toHaveCount(0)
+  await moveAway(page)
+  // The book waits without a frame.
+  await expectStill(page)
+  release()
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  await expect(book(page)).toHaveCount(1)
+  expect(await page.evaluate(() => document.activeElement?.closest('.address-book') !== null)).toBe(true)
+  const seen = await page.evaluate(() => (window as unknown as { seen: { way: number; openness: number }[] }).seen)
+  // Each part of the motion has its frames, and nothing jumps or goes back.
+  for (const part of ['way', 'openness'] as const) {
+    const values = seen.map((each) => each[part])
+    const steps = values.slice(1).map((value, index) => value - (values[index] ?? 0))
+    expect(Math.min(...steps), part).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...steps), part).toBeLessThan(0.25)
+    expect(values.filter((value) => value > 0 && value < 1).length, part).toBeGreaterThan(8)
+  }
+  await page.keyboard.press('Escape')
+  await rest(page)
+  expect((await inRack(page)).isHome).toBe(true)
+})
+
+test('the pages come only after the book is in front of the reader, also when the script comes on its way', async ({ page }) => {
+  const release = await holdBookScript(page)
+  await openHome(page)
+  await page.evaluate(() => {
+    Object.assign(window, { wayAtPages: null })
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('.address-book')) return
+      Object.assign(window, { wayAtPages: window.room.addressBook.way })
+      observer.disconnect()
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await press(page, 'address-book')
+  await page.waitForFunction(() => window.room.addressBook.way > 0)
+  release()
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  expect(await page.evaluate(() => (window as unknown as { wayAtPages: number | null }).wayAtPages)).toBe(1)
+})
+
+test('Escape puts the shut book back while its script is on its way', async ({ page }) => {
+  const release = await holdBookScript(page)
+  await openHome(page)
+  await bringShutBook(page)
+  await page.keyboard.press('Escape')
+  expect(await focused(page)).toBe('address-book')
+  await rest(page)
+  expect((await inRack(page)).isHome).toBe(true)
+  release()
+  await openBook(page)
+  await expect(book(page)).toHaveCount(1)
+})
+
+test('when the script doesn\'t load, the book goes back and a slip gives the reason', async ({ page }) => {
+  let isOffline = true
+  await page.route(isBookScript, (route) => (isOffline ? route.abort() : route.continue()))
+  await openHome(page)
+  await press(page, 'address-book')
+  const slip = page.locator('.clasp-slip')
+  await expect(slip).toContainText('The address book doesn’t open at the moment.')
+  await rest(page)
+  expect((await inRack(page)).isHome).toBe(true)
+  isOffline = false
+  await slip.getByRole('button', { name: 'Try again' }).click()
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  await expect(slip).toHaveCount(0)
+  await expect(book(page).getByRole('heading', { name: 'What friends see' })).toHaveCount(1)
 })

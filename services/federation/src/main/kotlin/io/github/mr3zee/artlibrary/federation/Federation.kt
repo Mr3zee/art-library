@@ -176,7 +176,7 @@ internal fun startFederation(
             friends = Friends(
                 database, accounts, instance,
                 OtherInstances(peers, contact?.keys, onNewMessage = { contact?.onNewMessage?.send() }),
-                clock, options.equalTime,
+                clock, EqualTime(options.equalTime),
             )
             val visits = VisitServiceImpl(
                 friends, libraries, contact?.visits,
@@ -253,7 +253,7 @@ internal class InstanceContact private constructor(
     private val onReceived = Background.Signal()
     private val loads = DocumentLoadScheduler(peers, network::createLoader, telemetry) { domain, load -> peers.update(domain, load) }
     val messages = ReceivedMessages(
-        database, accounts, instance, peers, clock, options.equalTime, options.inboxPlacesOfOwner, onReceived::send, onNewMessage::send,
+        database, accounts, instance, peers, clock, EqualTime(options.equalTime), options.inboxPlacesOfOwner, onReceived::send, onNewMessage::send,
     )
     val capabilities = InstanceServiceImpl(database, clock)
     val sharedLibraries = SharedLibraryServiceImpl(

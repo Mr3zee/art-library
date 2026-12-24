@@ -657,7 +657,7 @@ export class BookField {
       if (isSingle) this.expected = null
       this.queue.set(itemId, { place, drawer, isMany: !isSingle, since: performance.now() })
       this.materials.book.uDrawer.value = drawer.bottom
-      this.covers.request(place.book)
+      this.covers.request(place.book, true)
     }
     if (this.queue.size === 0) return
     this.hadBooksInDrawer = true
@@ -911,9 +911,12 @@ export class BookField {
     if (isNew) this.isTextMissing = true
   }
 
-  /** @param stop the first board at the end of the travel, or `null` while it isn't known */
-  scroll(area: Area, position: number, stop: number | null) {
-    const { distance, hasMoved, hasNewRange, hasNewStop } = this.boards.scroll(area, position, stop)
+  /**
+   * @param stop the first board at the end of the travel, or `null` while it isn't known
+   * @param isHeld a finger holds the shelves, also between two stops
+   */
+  scroll(area: Area, position: number, stop: number | null, isHeld = false) {
+    const { distance, hasMoved, hasNewRange, hasNewStop } = this.boards.scroll(area, position, stop, isHeld)
     if (hasNewStop && stop !== null) this.requestTexts()
     if (!hasMoved) return
     if (hasNewRange) {

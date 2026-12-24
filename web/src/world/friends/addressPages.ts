@@ -23,7 +23,8 @@ export type Leaf =
   /** The card "What friends see". */
   | { kind: 'sharing' }
   | { kind: 'hidden'; books: readonly HiddenBookView[]; isLast: boolean }
-  | { kind: 'cards'; cards: readonly PlacedCard[] }
+  /** @property isNobody the page of a book without friends: only the empty card, below some words */
+  | { kind: 'cards'; cards: readonly PlacedCard[]; isNobody?: boolean }
   | { kind: 'blocked'; blocks: readonly BlockView[]; isFirst: boolean }
 
 export interface Tab {
@@ -35,8 +36,14 @@ export interface Tab {
 export interface AddressPages {
   pages: readonly Leaf[]
   tabs: readonly Tab[]
+  /** The first page of each letter, also of a letter without a tab. */
+  letters: readonly Tab[]
 }
 
+/** The ID of the empty cards. They lie in a pile before the first friend. */
+export const EMPTY_CARD = 'empty'
+/** The words above the empty card in a book without friends. */
+export const NOBODY_HEAD = 120
 /** The free space of a page above and below its cards. */
 export const PAGE_HEAD = 30
 export const PAGE_FOOT = 34
@@ -62,6 +69,8 @@ interface Contents {
   cards: readonly CardText[]
   hidden: readonly HiddenBookView[]
   blocks: readonly BlockView[]
+  /** The height of the empty card. */
+  empty: number
 }
 
 /**
@@ -70,14 +79,16 @@ interface Contents {
  * @param height the height of a page in CSS pixels
  * @param compare the alphabet of the language. Two letters that are equal in it have one tab.
  */
-export function layOutPages({ cards, hidden, blocks }: Contents, height: number, compare: (one: string, other: string) => number): AddressPages {
-  const pages: Leaf[] = [{ kind: 'cover' }, { kind: 'sharing' }]
+export function layOutPages({ cards, hidden, blocks, empty }: Contents, height: number, compare: (one: string, other: string) => number): AddressPages {
+  const isNobody = cards.length === 0
+  // Without friends, the empty card is beside the pocket with the calling cards.
+  const pages: Leaf[] = [{ kind: 'cover' }, ...(isNobody ? [{ kind: 'cards', cards: [{ id: EMPTY_CARD, top: NOBODY_HEAD, height: empty }], isNobody } as const] : []), { kind: 'sharing' }]
   const linesOf = (line: number) => Math.max(1, Math.floor((height - LIST_HEAD - PAGE_FOOT) / line))
   const lists = chunks(hidden, linesOf(LINE.hidden))
   lists.forEach((books, index) => pages.push({ kind: 'hidden', books, isLast: index === lists.length - 1 }))
   const tabs: Tab[] = []
-  let page: PlacedCard[] = []
-  let top = PAGE_HEAD
+  let page: PlacedCard[] = isNobody ? [] : [{ id: EMPTY_CARD, top: PAGE_HEAD, height: empty }]
+  let top = isNobody ? PAGE_HEAD : PAGE_HEAD + empty + CARD_GAP
   const end = height - PAGE_FOOT
   for (const card of cards) {
     if (page.length > 0 && top + card.height > end) {
@@ -94,7 +105,12 @@ export function layOutPages({ cards, hidden, blocks }: Contents, height: number,
   if (page.length > 0) pages.push({ kind: 'cards', cards: page })
   const listed = chunks(blocks, linesOf(LINE.blocked))
   ;(listed.length > 0 ? listed : [[]]).forEach((blocks, index) => pages.push({ kind: 'blocked', blocks, isFirst: index === 0 }))
-  return { pages, tabs: thinOut(tabs, Math.floor(height / LEAST_TAB)) }
+  return { pages, tabs: thinOut(tabs, Math.floor(height / LEAST_TAB)), letters: tabs }
+}
+
+/** The tabs of an open book keep their letters and their places. Each one goes to the page that its first card has now. */
+export function followCards(tabs: readonly Tab[], letters: readonly Tab[], compare: (one: string, other: string) => number): readonly Tab[] {
+  return tabs.map(({ letter, page }) => ({ letter, page: letters.find((each) => compare(each.letter, letter) >= 0)?.page ?? letters.at(-1)?.page ?? page }))
 }
 
 /** Many alphabets together have more letters than the edge of the book. A tab then stands for the letters up to the next one. */

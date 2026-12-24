@@ -67,7 +67,7 @@ export function phone3(kind, x, y) {
 export function spare3(kind, x, y) {
   const g = new Group(); const z = WALL_Z + (kind === 'films' ? 8 : 4)
   if (kind === 'films') { put(g, slab(126, 28, 4, gloss(IVORY), 6), x - 63, y - 6, z); put(g, tape('+ New shelf', { w: 106, h: 16.8, size: 14.8, color: HAND.films }), x - 53, y, z + 0.9); for (const a of [-58, 58]) put(g, lathe([[0, 1.4], [1.7, 1], [2, 0]], chrome(), 'z', 20), x + a, y + 8, z); return g }
-  put(g, slab(118, 32, 4, red(), 6, { bevel: 1.6 }), x - 59, y - 8, z); put(g, strip3('+ New shelf', 92, 17.4, 14.6, '#5fd6e0'), x - 37, y - 0.5, z + 0.6); lock(g, x - 47, y + 8, z, 5); return g
+  put(g, slab(118, 32, 4, red(), 0.6, { bevel: 0.5, seg: 2 }), x - 59, y - 8, z); put(g, strip3('+ New shelf', 92, 17.4, 14.6, '#5fd6e0'), x - 37, y - 0.5, z + 0.6); lock(g, x - 47, y + 8, z, 5); return g
 }
 /** The name of a shelf at the front edge of its board. */
 export function name3(kind, x, y, t) {
@@ -85,7 +85,7 @@ export function crate3(kind, items) {
     put(g, solid(w - 66, 5, 0.6, gloss(HAND.films), 0), x + 15, F + 12, z + 0.4); put(g, solid(w - 66, 2, 0.6, gloss(HAND.films), 0), x + 15, F + 20, z + 0.4)
   } else {
     // The same sheet steel as the cabinet, with a silver edge.
-const m = red(); for (const q of [z, z - d + 4]) put(g, slab(w, h, 4, m, 6, { bevel: 1.6 }), x, F + 4, q); for (const a of [x, x + w - 4]) put(g, solid(4, h, d - 8, m, 1), a, F + 4, z - 4); for (const [a, b, ww, hh] of [[x - 1.4, F + h - 1, w + 2.8, 6], [x - 1.4, F, w + 2.8, 6]]) put(g, solid(ww, hh, 5, steel(), 1.2), a, b, z + 1.2); louvers(g, x + 12, F + 15, z, 62, 4, 8.6)
+const m = red(); for (const q of [z, z - d + 4]) put(g, slab(w, h, 4, m, 0.6, { bevel: 0.5, seg: 2 }), x, F + 4, q); for (const a of [x, x + w - 4]) put(g, solid(4, h, d - 8, m, 1), a, F + 4, z - 4); for (const [a, b, ww, hh] of [[x - 1.4, F + h - 1, w + 2.8, 6], [x - 1.4, F, w + 2.8, 6]]) put(g, solid(ww, hh, 5, steel(), 1.2), a, b, z + 1.2); louvers(g, x + 12, F + 15, z, 62, 4, 8.6)
   }
   const bottom = put(g, solid(w - 16, 1, d - 16, new MeshBasicMaterial({ color: '#0d0805' }), 0), x + 8, F + 6, z - 8); bottom.castShadow = false
   let a = x + 12; for (const it of items ?? []) { it.position.set(a, F + 8, z - 12); g.add(it); a += it.userData.w + 1.4 }

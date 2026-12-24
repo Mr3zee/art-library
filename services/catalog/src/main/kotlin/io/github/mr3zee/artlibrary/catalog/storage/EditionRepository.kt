@@ -5,7 +5,6 @@ import io.github.mr3zee.artlibrary.catalog.core.Edition
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
-import io.github.mr3zee.artlibrary.catalog.core.noCover
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -14,7 +13,6 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.nextLongVal
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
-import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
@@ -154,16 +152,6 @@ internal class EditionRepository(private val database: ServiceDatabase) {
             it[authors] = data.authors
         }
         selectById(id)
-    }
-
-    /** The cover stays until the transaction ends. Returns `false` when it doesn't exist. */
-    private fun JdbcTransaction.shareCover(key: String): Boolean {
-        shareCovers()
-        return Covers.select(Covers.key).where { Covers.key eq key }.any()
-    }
-
-    private fun JdbcTransaction.requireCover(key: String) {
-        if (!shareCover(key)) noCover()
     }
 
     private fun selectById(id: UUID): Edition =
