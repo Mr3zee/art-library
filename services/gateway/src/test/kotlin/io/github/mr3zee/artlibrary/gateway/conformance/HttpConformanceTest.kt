@@ -67,6 +67,10 @@ class HttpConformanceTest {
         /** For results that are random. Both calls must succeed. */
         suspend fun <T> each(call: suspend GatewayApi.() -> T): Pair<T, T> = memory.call() to http.call()
 
+        /** The same result, with an own [value] for each one. */
+        suspend fun <T, R> eachSame(value: Pair<T, T>, call: suspend GatewayApi.(T) -> R) =
+            assertEquals(memory.call(value.first), http.call(value.second))
+
         /** The same error, with an own [value] for each one. */
         suspend fun <T> eachError(status: Int, code: ApiErrorCode, value: Pair<T, T>, call: suspend GatewayApi.(T) -> Any?) {
             assertEquals(status to code, memory.error { call(value.first) }, "in memory")
@@ -88,7 +92,11 @@ class HttpConformanceTest {
                 change = result.change.copy(editions = result.change.editions.map { withoutCoverUrl(it) as BookEdition }),
             )
 
-            is Library -> result.copy(editions = result.editions.map { withoutCoverUrl(it) as BookEdition })
+            // The items and the editions have no order.
+            is Library -> result.copy(
+                items = result.items.sortedBy { it.id },
+                editions = result.editions.map { withoutCoverUrl(it) as BookEdition }.sortedBy { it.id },
+            )
             else -> result
         }
     }
@@ -228,6 +236,10 @@ class HttpConformanceTest {
         same { this.library.removeItem(added.itemId) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.removeItem("a/b?c#d ü") }
         same { this.library.getLibrary() }
+        // Each side has its own tag.
+        val (inMemory, overHttp) = each { this.library.loadLibrary(null)?.tag }
+        assertTrue(inMemory != null && overHttp != null)
+        eachSame(inMemory to overHttp) { tag -> this.library.loadLibrary(tag) }
     }
 
     @Test
