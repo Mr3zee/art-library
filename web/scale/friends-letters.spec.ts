@@ -89,7 +89,8 @@ test('letters that wait at the start stand in the rack before the shutter goes u
     const falls: number[] = []
     Object.assign(window, { falls })
     const look = () => {
-      if ('room' in window && !document.getElementById('first')) falls.push(...window.room.letters.standing.filter(({ slot, lift }) => slot < 8 && lift > 0).map(({ lift }) => lift))
+      // Also behind the shutter: a fall there would make the reader wait.
+      if ('room' in window) falls.push(...window.room.letters.standing.filter(({ slot, lift }) => slot < 8 && lift > 0).map(({ lift }) => lift))
       requestAnimationFrame(look)
     }
     look()
@@ -254,6 +255,20 @@ test('a letter goes back behind the others, and a press on the room does the sam
 test('a full rack brings each letter down, also the ones above the window', async ({ page }) => {
   await openHome(page, `${QUIET}&letters=10`)
   const seen = new Set((await rack(page)).map(({ id }) => id))
+  // One letter goes up the chute, and the next one comes down in the same place. The chute has space for one.
+  await page.evaluate(() => {
+    const meetings: string[] = []
+    Object.assign(window, { meetings })
+    const top = Math.max(...window.room.letters.standing.map(({ lift }) => lift))
+    const look = () => {
+      const { standing } = window.room.letters
+      const isUp = standing.some(({ state }) => state === 'leaving')
+      const down = standing.find(({ state, lift }) => state === 'in' && lift > top + 5 && lift < 480)
+      if (isUp && down) meetings.push(`${down.id} at ${String(down.lift)}`)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
   for (let count = 0; count < 3; count++) {
     await openLetter(page)
     await page.keyboard.press('Escape')
@@ -263,6 +278,7 @@ test('a full rack brings each letter down, also the ones above the window', asyn
     for (const { id } of standing) seen.add(id)
   }
   expect(seen.size).toBe(11)
+  expect(await page.evaluate(() => Reflect.get(window, 'meetings') as string[])).toEqual([])
 })
 
 test('a letter about a new lock shows both keys and leads to an open friend', async ({ page }) => {
