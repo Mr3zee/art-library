@@ -76,7 +76,7 @@ class CrateTest {
 
     /** An item without its place, for a comparison. */
     private fun Item.content() =
-        listOf(id, editionId, if (presence.hasStatus) status else null, format, reads, addedAt, hidden, opinion, privateNotes, crossedOut)
+        listOf(id, kind, recordId, if (presence.hasStatus) status else null, format, reads, addedAt, hidden, opinion, privateNotes, crossedOut)
 
     private suspend fun invalid(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.INVALID_ARGUMENT, call)
     private suspend fun notFound(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.NOT_FOUND, call)
@@ -293,7 +293,7 @@ class CrateTest {
     @Test
     fun anEditionInTheCrateIsNotAddedAgain() = test {
         val item = add()
-        val edition = client.items.getValue(item).editionId
+        val edition = client.items.getValue(item).recordId
         val inLibrary = assertStatus(GrpcStatusCode.ALREADY_EXISTS) { calls.addItem(CART, 0, edition) }
         put(item)
         val inCrate = assertStatus(GrpcStatusCode.ALREADY_EXISTS) { calls.addItem(CART, 0, edition) }
@@ -348,7 +348,7 @@ class CrateTest {
             val item = calls.addItem(shelf(calls.get().shelves.single().id), 0).itemId
             calls.addRead(item, content("2020", review = "Mine"))
             for (text in listOf("Mine", null, "Mine")) calls.setPrivateNotes(item, text)
-            val edition = calls.putInCrate(item).crate.items.single().item.editionId
+            val edition = calls.putInCrate(item).crate.items.single().item.recordId
             suspend fun used() = server.administration.findUsedEditions(FindUsedEditionsRequest { editionIds = listOf(edition) }).usedEditionIds
             assertEquals(listOf(edition), used())
 
@@ -367,21 +367,21 @@ class CrateTest {
     fun aFriendGetsTheSameAnswerForEachBookThatIsNotThere() = test {
         val (item, wish, hidden, deleted) = listOf(add(), add(CART), add(), add())
         val neighbor = add()
-        val editions = calls.get().items.associate { it.id to it.editionId }
-        assertEquals(editions[wish], sharing.edition(wish))
+        val editions = calls.get().items.associate { it.id to it.recordId }
+        assertEquals(editions[wish], sharing.record(wish))
         sharing.setHidden(hidden).applied()
         calls.removeItem(deleted).applied()
         put(item)
         put(wish)
         val gone = listOf(item, wish, hidden, deleted, Uuid.random().toString())
-        assertEquals(1, gone.map { notFound { sharing.edition(it) } }.distinct().size)
+        assertEquals(1, gone.map { notFound { sharing.record(it) } }.distinct().size)
         // A page of a visit that ended with one of these books.
         assertEquals(1, gone.map { sharing.items(after = it) }.distinct().size)
         assertTrue(sharing.items(after = item).unknownItem)
         assertEquals(listOf(neighbor), sharing.visit().library.items.map { it.id })
         assertEquals(emptyList(), sharing.visit().library.cart?.itemIds)
         takeBack(item)
-        assertEquals(editions[item], sharing.edition(item))
+        assertEquals(editions[item], sharing.record(item))
     }
 
     @Test

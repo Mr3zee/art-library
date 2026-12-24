@@ -97,6 +97,7 @@ import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
 import io.github.mr3zee.artlibrary.library.v1.CrossOutReadResponse
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
@@ -188,6 +189,7 @@ import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
 import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkResponse
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.test.assertEquals
@@ -360,7 +362,8 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }
     }
 
-    val library: LibraryService = object : LibraryService {
+    // The gateway doesn't open or order wings yet: step M3 of `docs/media-model.md`.
+    val library: LibraryService = object : LibraryService by unused() {
         private val api = memory.library
 
         override suspend fun getLibrary(message: GetLibraryRequest) = call {
@@ -377,6 +380,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 crate = library.crate.toProto()
                 oldShelves = library.oldShelves.toOldShelves()
                 cutStatuses = library.cutStatuses.toCutStatuses()
+                wing = Wing.BOOKS
             }
         }
 
@@ -388,7 +392,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun addItem(message: AddItemRequest) = call {
             checkAccount(message.accountId)
-            val result = api.addItem(message.editionId, message.target.toApi())
+            val result = api.addItem(message.recordId, message.target.toApi())
             AddItemResponse {
                 itemId = result.itemId
                 change = result.change.toProto()
@@ -756,7 +760,8 @@ private fun LibraryItem.toProto(): Item {
     val api = this
     return Item {
         id = api.id
-        editionId = api.recordId
+        kind = ItemKind.BOOK
+        recordId = api.recordId
         place = api.place.toProto()
         api.status?.let { ref ->
             status = ItemStatus {

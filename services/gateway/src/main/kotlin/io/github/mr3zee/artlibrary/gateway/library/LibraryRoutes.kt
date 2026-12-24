@@ -52,6 +52,7 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
@@ -59,6 +60,7 @@ import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
@@ -114,8 +116,15 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
 }
 
 private suspend fun readLibrary(library: LibraryService, catalog: CatalogService, account: String): Library {
-    val response = grpcCall { library.getLibrary(GetLibraryRequest { accountId = account }) }
-    val editionIds = (response.items + response.crate.items.map { it.item }).map { it.editionId }.distinct()
+    val response = grpcCall {
+        library.getLibrary(
+            GetLibraryRequest {
+                accountId = account
+                wing = Wing.BOOKS
+            },
+        )
+    }
+    val editionIds = (response.items + response.crate.items.map { it.item }).map { it.recordId }.distinct()
     val editions = catalog.editions(editionIds)
     if (editions.size < editionIds.size) {
         log.error("The catalog doesn't have {} editions of a library", editionIds.size - editions.size)
@@ -151,7 +160,8 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
             library.addItem(
                 ProtoAddItemRequest {
                     accountId = call.accountId
-                    editionId = edition.id
+                    kind = ItemKind.BOOK
+                    recordId = edition.id
                     target = validTarget
                 },
             )
@@ -343,6 +353,7 @@ private fun Route.shelfRoutes(library: LibraryService) = route("/shelves") {
             library.createShelf(
                 ProtoCreateShelfRequest {
                     accountId = call.accountId
+                    wing = Wing.BOOKS
                     name = validName
                     index = validIndex
                 },
@@ -456,6 +467,7 @@ private fun Route.statusRoutes(library: LibraryService) = route("/statuses") {
             library.createCustomStatus(
                 CreateCustomStatusRequest {
                     accountId = call.accountId
+                    wing = Wing.BOOKS
                     name = validName
                     color = validColor
                 },

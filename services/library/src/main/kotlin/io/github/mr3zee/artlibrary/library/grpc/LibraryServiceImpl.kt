@@ -26,10 +26,14 @@ import io.github.mr3zee.artlibrary.library.v1.EmptyCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.ListWingsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListWingsResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.OpenWingRequest
+import io.github.mr3zee.artlibrary.library.v1.OpenWingResponse
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
@@ -38,6 +42,8 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsResponse
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
@@ -64,8 +70,23 @@ import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 
 internal class LibraryServiceImpl(private val libraries: Libraries) : LibraryService {
+    override suspend fun listWings(message: ListWingsRequest): ListWingsResponse = answer {
+        val opened = libraries.wings(message.accountId)
+        ListWingsResponse { wings = opened.map { it.toProto() } }
+    }
+
+    override suspend fun openWing(message: OpenWingRequest): OpenWingResponse = answer {
+        val opened = libraries.openWing(message.accountId, message.wing.toCore())
+        OpenWingResponse { wings = opened.map { it.toProto() } }
+    }
+
+    override suspend fun reorderWings(message: ReorderWingsRequest): ReorderWingsResponse = answer {
+        val opened = libraries.reorderWings(message.accountId, message.wings.map { it.toCore() })
+        ReorderWingsResponse { wings = opened.map { it.toProto() } }
+    }
+
     override suspend fun getLibrary(message: GetLibraryRequest): GetLibraryResponse = answer {
-        val library = libraries.get(message.accountId)
+        val library = libraries.get(message.accountId, message.wing.toCore())
         GetLibraryResponse {
             shelves = library.shelves.map { it.toProto() }
             cart = library.cart.toCart()
@@ -76,11 +97,12 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
             crate = library.crate.toCrate()
             oldShelves = library.oldShelves.toOldShelves()
             cutStatuses = library.cutStatuses.toCutStatuses()
+            wing = library.wing.toProto()
         }
     }
 
     override suspend fun addItem(message: AddItemRequest): AddItemResponse = answer {
-        val created = libraries.addItem(message.accountId, message.editionId, message.target.toCore())
+        val created = libraries.addItem(message.accountId, message.kind.toCore(), message.recordId, message.target.toCore())
         AddItemResponse {
             itemId = created.id.toString()
             change = created.change.toProto()
@@ -166,7 +188,7 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     }
 
     override suspend fun createShelf(message: CreateShelfRequest): CreateShelfResponse = answer {
-        val created = libraries.createShelf(message.accountId, message.name, message.index)
+        val created = libraries.createShelf(message.accountId, message.wing.toCore(), message.name, message.index)
         CreateShelfResponse {
             shelfId = created.id.toString()
             change = created.change.toProto()
@@ -206,7 +228,7 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     }
 
     override suspend fun createCustomStatus(message: CreateCustomStatusRequest): CreateCustomStatusResponse = answer {
-        val created = libraries.createCustomStatus(message.accountId, message.name, message.color)
+        val created = libraries.createCustomStatus(message.accountId, message.wing.toCore(), message.name, message.color)
         CreateCustomStatusResponse {
             statusId = created.id.toString()
             change = created.change.toProto()

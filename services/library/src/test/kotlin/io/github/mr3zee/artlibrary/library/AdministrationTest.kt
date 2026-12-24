@@ -277,7 +277,7 @@ class AdministrationTest {
         val bob = register("bob").account.id
         val item = AccountCalls(library, bob).addItem(CART, 0).itemId
         val calls = SharingCalls(sharing, bob)
-        val reads = listOf<suspend () -> Unit>({ calls.outline() }, { calls.items() }, { calls.edition(item) }, { calls.counter() })
+        val reads = listOf<suspend () -> Unit>({ calls.outline() }, { calls.items() }, { calls.record(item) }, { calls.counter() })
         setOff(ann, bob)
         for (read in reads) assertStatus(GrpcStatusCode.FAILED_PRECONDITION, read)
         setOff(ann, bob, value = false)

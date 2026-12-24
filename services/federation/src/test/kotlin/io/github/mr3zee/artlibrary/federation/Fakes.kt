@@ -50,6 +50,7 @@ import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
 import io.github.mr3zee.artlibrary.library.v1.SharingService
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.awt.image.BufferedImage
@@ -150,7 +151,7 @@ class FakeOwner(val id: String, val userName: String) {
             }) + List(extraShelves) { SharedShelf { id = "extra-$it"; name = "Extra" } }
             if (showsCart) cartItemCount = visible.count { it.isOnCart }
             customStatuses = usedStatuses.map { CustomStatus { id = it; name = "Status"; color = "#112233" } }
-            editionIds = ByteString(bytesOfIds(visible.map { Uuid.parse(it.editionId) }))
+            recordIds = ByteString(bytesOfIds(visible.map { Uuid.parse(it.editionId) }))
             customStatusNumbers = ByteString(ByteArray(visible.size) { (usedStatuses.indexOf(visible[it].statusId) + 1).toByte() })
             itemHashes = ByteString(visible.fold(ByteArrayOutputStream()) { all, book -> all.apply { write(hash(book.toShared().toString()), 0, 16) } }.toByteArray())
         }
@@ -205,7 +206,7 @@ class FakeOwner(val id: String, val userName: String) {
     private fun FakeBook.toShared(someReads: List<SharedRead>? = null) = SharedItem {
         val book = this@toShared
         id = book.id
-        editionId = book.editionId
+        recordId = book.editionId
         if (!book.isOnCart) status = ItemStatus {
             kind = book.statusId?.let { ItemStatus.Kind.CustomStatusId(it) } ?: ItemStatus.Kind.BuiltIn(BuiltInStatus.UNREAD)
         }
@@ -352,9 +353,13 @@ class FakeLibrary {
         }
     }
 
+    /** The wings of all calls for the outline, the items, and the counter. This fake has the books for each wing, so only `federation` protects them. */
+    val askedWings: MutableList<Pair<String, Wing>> = CopyOnWriteArrayList()
+
     val sharingService = object : SharingService by unused() {
         override suspend fun getSharedOutline(message: GetSharedOutlineRequest): GetSharedOutlineResponse {
             outlineReads.incrementAndGet()
+            askedWings += "outline" to message.wing
             val owner = visibleOwner(message.accountId)
             return aroundRead {
                 if (owner.extraShelves >= 2_000 || owner.books.size > 200_000) throw GrpcStatusCode.RESOURCE_EXHAUSTED.asException("Too large")
@@ -363,6 +368,7 @@ class FakeLibrary {
         }
 
         override suspend fun getSharedItems(message: GetSharedItemsRequest): GetSharedItemsResponse {
+            askedWings += "items" to message.wing
             val owner = visibleOwner(message.accountId)
             return aroundRead {
                 owner.items(
@@ -378,11 +384,12 @@ class FakeLibrary {
             owners.values.find { it.id == message.accountId }?.let { visibleOwner(it.id) }
             val book = owners.values.find { it.id == message.accountId }?.visible()?.find { it.id == message.itemId }
                 ?: notFound("This book doesn't exist.")
-            return GetSharedItemResponse { editionId = book.editionId }
+            return GetSharedItemResponse { recordId = book.editionId }
         }
 
         override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse {
             beforeCounter(counterCalls.incrementAndGet())
+            askedWings += "counter" to message.wing
             return GetSharingCounterResponse { sharingCounter = visibleOwner(message.accountId).counter }
         }
     }

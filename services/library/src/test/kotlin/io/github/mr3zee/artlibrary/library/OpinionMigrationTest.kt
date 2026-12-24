@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.collection.Opinion
 import io.github.mr3zee.artlibrary.library.collection.OpinionValues
@@ -37,7 +38,7 @@ class OpinionMigrationTest {
 
         ServiceDatabase.open("library", config).use { database ->
             val libraries = Libraries(database, Clock.System)
-            suspend fun items() = libraries.get("$account").items.associateBy { it.id }
+            suspend fun items() = libraries.get("$account", Wing.BOOKS).items.associateBy { it.id }
             val before = items()
             assertEquals(setOf(onShelf, onCart), before.keys)
             for (item in before.values) assertNull(item.opinion)

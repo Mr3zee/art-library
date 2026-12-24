@@ -5,7 +5,9 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.Pose
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.random.Random
 
@@ -44,8 +46,9 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
             in 3..5 -> {
                 val place = if (item.reads.isEmpty() && !item.presence.hasOpinion) randomPlace(library) else shelfIndex
                 val target = random.nextInt(6)
-                calls.moveItem(item.id, library.place(place), target)
-                done("move", index, place, target)
+                val pose = poseFor(place, target)
+                calls.moveItem(item.id, library.place(place), target, pose)
+                done("move", index, place, target, pose?.kind?.let { it::class.simpleName })
             }
             6 -> {
                 calls.removeItem(item.id)
@@ -77,7 +80,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
             }
             16 -> {
                 val format = listOf(null, BookFormat.PAPER, BookFormat.EBOOK).random(random)
-                calls.setFormat(item.id, format)
+                if (item.kind == ItemKind.BOOK) calls.setFormat(item.id, format)
                 done("format", index, format?.number)
             }
             17 -> {
@@ -205,9 +208,13 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
     private suspend fun add(library: GetLibraryResponse): String {
         val place = randomPlace(library)
         val target = random.nextInt(8)
-        calls.addItem(library.place(place), target)
-        return done("add", place, target)
+        val pose = poseFor(place, target)
+        calls.addItem(library.place(place), target, pose = pose)
+        return done("add", place, target, pose?.kind?.let { it::class.simpleName })
     }
+
+    /** Only an item on a shelf has one. */
+    private fun poseFor(place: Int, target: Int): Pose? = if (place < 0) null else listOf(null, NEW_STACK, null, STANDING)[target % 4]
 
     /** Returns the position of a shelf, or -1 for the cart. */
     private fun randomPlace(library: GetLibraryResponse): Int =

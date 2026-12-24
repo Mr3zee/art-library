@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.SharingSettings
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.test.assertEquals
@@ -39,8 +40,8 @@ fun switches(ratings: Boolean = true, dates: Boolean = true, reviews: Boolean = 
         showWishlist = wishlist
     }
 
-/** The sharing calls for one account. */
-class SharingCalls(private val service: SharingService, private val account: String) {
+/** The sharing calls for one account and one wing. */
+class SharingCalls(private val service: SharingService, private val account: String, private val ownWing: Wing = Wing.BOOKS) {
     suspend fun settings(): SharingSettings =
         service.getSharingSettings(GetSharingSettingsRequest { accountId = account }).settings
 
@@ -61,11 +62,15 @@ class SharingCalls(private val service: SharingService, private val account: Str
         }).change
 
     suspend fun outline(): GetSharedOutlineResponse =
-        service.getSharedOutline(GetSharedOutlineRequest { accountId = account })
+        service.getSharedOutline(GetSharedOutlineRequest {
+            accountId = account
+            wing = ownWing
+        })
 
     suspend fun items(after: String? = null, reads: Int? = null): GetSharedItemsResponse =
         service.getSharedItems(GetSharedItemsRequest {
             accountId = account
+            wing = ownWing
             after?.let { afterItemId = it }
             reads?.let { readsOfItem = it }
         })
@@ -122,18 +127,21 @@ class SharingCalls(private val service: SharingService, private val account: Str
                 part.items.mapTo(this) { ByteString(grpcMarshallerOf<SharedItem>().encode(it).readByteArray()) }
                 part.continuedReads.mapTo(this) { ByteString(grpcMarshallerOf<SharedRead>().encode(it).readByteArray()) }
                 add(ByteString("${part.items.size} ${part.continuedReads.size} ${part.hasMoreReads} ${part.unknownItem}".encodeToByteArray()))
-                for (item in part.items) add(ByteString(edition(item.id).encodeToByteArray()))
+                for (item in part.items) add(ByteString(record(item.id).encodeToByteArray()))
             }
         }
     }
 
-    suspend fun edition(item: String): String = service.getSharedItem(GetSharedItemRequest {
+    suspend fun record(item: String): String = service.getSharedItem(GetSharedItemRequest {
         accountId = account
         itemId = item
-    }).editionId
+    }).recordId
 
     suspend fun counter(): Long =
-        service.getSharingCounter(GetSharingCounterRequest { accountId = account }).sharingCounter
+        service.getSharingCounter(GetSharingCounterRequest {
+            accountId = account
+            wing = ownWing
+        }).sharingCounter
 }
 
 /** @property pages the number of calls for the items */
@@ -158,8 +166,8 @@ data class SharedLibrary(
 }
 
 private fun sharedLibrary(outline: SharedOutline, items: List<SharedItem>): SharedLibrary {
-    val editions = outline.editionIds.toByteArray().toList().chunked(16) { Uuid.fromByteArray(it.toByteArray()).toString() }
-    assertEquals(items.map { it.editionId }, editions)
+    val records = outline.recordIds.toByteArray().toList().chunked(16) { Uuid.fromByteArray(it.toByteArray()).toString() }
+    assertEquals(items.map { it.recordId }, records)
     val statuses = outline.customStatusNumbers.toByteArray().map { outline.customStatuses.getOrNull(it - 1)?.id }
     assertEquals(items.map { (it.status.kind as? ItemStatus.Kind.CustomStatusId)?.value }, statuses)
     val ids = ArrayDeque(items.map { it.id })
@@ -173,7 +181,7 @@ private fun sharedLibrary(outline: SharedOutline, items: List<SharedItem>): Shar
 private fun SharedItem.withMoreReads(more: List<SharedRead>) = SharedItem {
     val item = this@withMoreReads
     id = item.id
-    editionId = item.editionId
+    recordId = item.recordId
     if (item.presence.hasStatus) status = item.status
     if (item.presence.hasFormat) format = item.format
     reads = item.reads + more
@@ -185,7 +193,7 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): Sh
     val visible = items.filter { !it.hidden }.associate { item ->
         item.id to SharedItem {
             id = item.id
-            editionId = item.editionId
+            recordId = item.recordId
             if (item.presence.hasStatus) status = item.status
             if (item.presence.hasFormat) format = item.format
             reads = item.reads.map { read ->

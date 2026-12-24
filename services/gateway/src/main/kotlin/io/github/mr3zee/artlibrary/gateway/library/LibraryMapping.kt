@@ -78,7 +78,7 @@ internal fun ProtoCustomStatus.toApi() = CustomStatus(id, name, color)
 
 internal fun Item.toApi() = LibraryItem(
     id = id,
-    recordId = editionId,
+    recordId = recordId,
     place = place.toApi(),
     status = if (presence.hasStatus) status.toApi() else null,
     format = if (presence.hasFormat) format.toApi() else null,
