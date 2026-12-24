@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
-import { expectFaster } from './measure.ts'
+import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
+import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
@@ -202,5 +203,21 @@ test.describe('on the stand-in for an average computer', () => {
     expectFaster(`the first frame after an input (${worstDelay.motion}) with slow scripts`, worstDelay.milliseconds, 110)
     expectFaster('a slow frame (95 %) with slow scripts', p95, 20)
     expectFaster('a slow frame (99 %) with slow scripts', p99, 60)
+  })
+})
+
+test.describe('on the stand-in for the average laptop from 2015', () => {
+  test.use({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 })
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Only Chromium can draw with a known card.')
+
+  test('at least 95 of 100 frames of the motions come in time for 30 in a second', { tag: [NIGHTLY, ALONE] }, async ({ page, context, browser }) => {
+    const card = await measureCard(browser)
+    test.skip(card.isBusy, `${NOT_MEASURED}: other programs use the graphics card.`)
+    await slowGraphics(context, copiesFor(CARDS['from 2015'], card))
+    await open(page)
+    const { p95, ratios } = await measureMotions(page)
+    expect(ratios, 'A slow card draws fewer pixels.').toEqual([1])
+    // The screen has 60 pictures in a second, so a frame that comes in time needs 33.4 ms, and the next longer one 50 ms.
+    expectFaster('a slow frame (95 %) on a laptop from 2015', p95, 40)
   })
 })

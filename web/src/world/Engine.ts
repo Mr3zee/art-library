@@ -207,10 +207,10 @@ export class Engine {
    */
   constructor(renderer: WebGLRenderer, description: RoomDescription, shape: Shape, isSlow: boolean) {
     this.renderer = renderer
+    this.picture = new Picture(renderer, !isSlow)
     const compiler = new PatientCompiler(renderer)
     const shared = createSharedMaterials(renderer, tokens, isSlow, compiler)
     this.shared = shared
-    this.picture = new Picture(renderer, !isSlow)
     this.papers = new Papers({ motor: this.motor, materials: shared, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
       this.changeShadows()
       this.field.tipOutAgain()
@@ -242,7 +242,6 @@ export class Engine {
     this.veil = new Mesh(createVeil(this.room), shared.veil)
     this.focusLine.visible = this.veil.visible = false
     this.root.add(this.standing.group, this.desk.group, this.focusLine, this.veil, this.papers.group)
-    this.picture.enterRoom({ mesh: this.veil, z: VEIL_Z, floor: this.room.floor })
     this.connect()
     this.compiler = compiler
   }
@@ -485,7 +484,6 @@ export class Engine {
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
-    compiler.add(this.picture.behind.mesh, camera, { scene })
     return target
   }
 
@@ -866,7 +864,6 @@ export class Engine {
     root.add(next.group)
     veil.geometry.dispose()
     veil.geometry = createVeil(next.room)
-    this.picture.enterRoom({ mesh: veil, z: VEIL_Z, floor: next.room.floor })
     this.detours.clear()
     this.followed = null
     this.connect()

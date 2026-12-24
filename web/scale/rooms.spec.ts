@@ -58,7 +58,7 @@ const difference = (page: Page) => page.evaluate(() => {
  * shelves over 6 rows, the difference is 6 of 255, also without another room.
  */
 const MOST_AFTER_JUMP = 8
-/** The edge of the shadow of an open book, where it crosses the edge of a thing behind it. The line is one pixel wide. */
+/** Thin lines of the shadows, see `picture.spec.ts`. */
 const THIN_LINES = 24
 
 test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
@@ -99,7 +99,7 @@ test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ 
   expect(errors).toEqual([])
 })
 
-test('behind an open book is the new room, not a kept picture of the last one', async ({ page }) => {
+test('behind an open book is the new room, not the kept picture of the last one', async ({ page }) => {
   await open(page)
   await restTexts(page)
   const title = await page.evaluate(() => {
@@ -116,7 +116,7 @@ test('behind an open book is the new room, not a kept picture of the last one', 
       const wall = engine.project(room.width - 40, room.height * 0.9, 0)
       const scale = canvas.width / canvas.clientWidth
       const [red = 0, green = 0] = picture.read(Math.round(wall.x * scale), canvas.height - Math.round(wall.y * scale), 1, 1)
-      return { isRed: red > green * 1.3, isKept: picture.hasTwoLayers }
+      return { isRed: red > green * 1.3 }
     })
     const most = await difference(page)
     await page.keyboard.press('Escape')
@@ -128,10 +128,7 @@ test('behind an open book is the new room, not a kept picture of the last one', 
   const second = await lookBehind()
   await enter(page, 'the first room')
   const third = await lookBehind()
-  for (const each of [first, second, third]) {
-    expect(each.isKept, 'The room behind the book is a kept picture.').toBe(true)
-    expect(each.most).toBeLessThanOrEqual(THIN_LINES)
-  }
+  for (const { most } of [first, second, third]) expect(most, 'The picture on the screen is not the room.').toBeLessThanOrEqual(THIN_LINES)
   expect([first, second, third].map(({ isRed }) => isRed)).toEqual([false, true, false])
 })
 

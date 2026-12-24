@@ -1,13 +1,9 @@
 import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three'
 import type { PixelArea } from './areas.ts'
-import { RoomBehind } from './RoomBehind.ts'
-import { SceneWatch, type Veil } from './SceneWatch.ts'
+import { SceneWatch } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
 const SAMPLES = 4
-
-/** The kept room has 8 bits for a color, so its mix with the veil can differ by this from a complete drawing. */
-const ROUNDING = 2
 
 /** What the last frame cost, for the tests. */
 export interface PictureCost {
@@ -33,12 +29,6 @@ export class Picture {
   /** The next frames leave the shadows as they are. The first frame without it has them all. */
   keepsShadows = false
   private areShadowsOld = false
-  /** The room behind the veil as pixels. Only the veil and the things in front of it change while a book opens, so the room stays. */
-  readonly behind = new RoomBehind()
-  private isBehindOld = true
-  /** The last frame drew the room behind the veil and the things in front of it one after the other. */
-  hasTwoLayers = false
-  private behindAreas: readonly PixelArea[] = []
   cost: PictureCost = { share: 0, areas: 0, shadows: 0, drawCalls: 0, triangles: 0 }
   private readonly renderer: WebGLRenderer
   private readonly gl: WebGL2RenderingContext
@@ -64,18 +54,6 @@ export class Picture {
     this.stores = { colors: gl.createRenderbuffer(), depths: gl.createRenderbuffer(), pixels: gl.createRenderbuffer() }
   }
 
-  /** For the tests: the pictures of the room behind the veil are still right. */
-  get hasRoomBehind(): boolean {
-    return !this.isBehindOld
-  }
-
-  /** Another room is there. The pictures of the last one, also the ones behind its veil, are of no use. */
-  enterRoom(veil: Veil) {
-    this.watch.veil = veil
-    this.isBehindOld = true
-    this.watch.forget()
-  }
-
   /**
    * Draws the parts that changed.
    *
@@ -98,11 +76,6 @@ export class Picture {
       if (!hasNewShadows) areas.addAll()
       this.areShadowsOld = false
     }
-    this.hasTwoLayers = !this.isPlain && areas.pixels === next.x * next.y && watch.room.pixels < areas.pixels && watch.hasTwoLayers
-    if (this.hasTwoLayers) {
-      this.behindAreas = this.isBehindOld ? [{ left: 0, bottom: 0, right: next.x, top: next.y }] : [...watch.room.list]
-      this.isBehindOld = false
-    } else if (watch.room.list.length > 0) this.isBehindOld = true
     this.cost = { share: areas.pixels / (next.x * next.y), areas: areas.list.length, shadows: needsShadows ? watch.lights.length : 0, drawCalls: 0, triangles: 0 }
     if (areas.list.length === 0) {
       if (isEmptied) this.show()
@@ -117,61 +90,15 @@ export class Picture {
     this.show()
   }
 
-  private renewShadows(isNeeded: boolean) {
-    this.renderer.shadowMap.needsUpdate = isNeeded
-    // A light that nobody sees gets its shadows when it is visible. Its first light is a change of the complete picture.
-    if (isNeeded) for (const { shadow } of this.watch.lights) shadow.needsUpdate = true
-  }
-
-  /** Only the veil and the things in front of it changed, and in some places the shadows on the room behind it. */
-  private workInLayers(scene: Scene, camera: Camera, hasShadows: boolean) {
-    const { renderer, watch, target, behind, behindAreas, gl, size } = this
-    const { target: room } = behind
-    if (room.width !== size.x || room.height !== size.y) room.setSize(size.x, size.y)
-    renderer.initRenderTarget(room)
-    const { __webglFramebuffer: store } = renderer.properties.get(room) as { __webglFramebuffer: WebGLFramebuffer }
-    let needsShadows = hasShadows
-    for (const area of behindAreas) {
-      this.renewShadows(needsShadows)
-      needsShadows = false
-      target.scissorTest = true
-      target.scissor.set(area.left, area.bottom, area.right - area.left, area.top - area.bottom)
-      renderer.setRenderTarget(target)
-      watch.showLayer(false, area)
-      renderer.render(scene, camera)
-      watch.showAll()
-    }
-    renderer.setRenderTarget(null)
-    target.scissorTest = false
-    this.copy(this.points, store, () => {
-      for (const { left, bottom, right, top } of behindAreas) gl.blitFramebuffer(left, bottom, right, top, left, bottom, right, top, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST)
-    })
-    renderer.setRenderTarget(target)
-    this.renewShadows(needsShadows)
-    watch.showLayer(true)
-    behind.prepare(camera, watch.veil)
-    scene.add(behind.mesh)
-    renderer.render(scene, camera)
-    scene.remove(behind.mesh)
-    watch.showAll()
-    const { glow } = watch
-    this.renewShadows(false)
-    if (glow) this.drawArea(scene, camera, glow, false)
-    renderer.setRenderTarget(null)
-    this.resolve([{ left: 0, bottom: 0, right: size.x, top: size.y }])
-  }
-
   /** The work of the graphics card for one frame. */
   private work(scene: Scene, camera: Camera, hasShadows: boolean) {
-    const { watch } = this
-    if (this.hasTwoLayers) {
-      this.workInLayers(scene, camera, hasShadows)
-      return
-    }
+    const { renderer, watch } = this
     const { list } = watch.areas
     for (const [index, area] of list.entries()) {
-      this.renewShadows(hasShadows && index === 0)
-      this.drawArea(scene, camera, area, watch.areas.isWhole)
+      renderer.shadowMap.needsUpdate = hasShadows && index === 0
+      // A light that nobody sees gets its shadows when it is visible. Its first light is a change of the complete picture.
+      if (hasShadows && index === 0) for (const { shadow } of watch.lights) shadow.needsUpdate = true
+      this.drawArea(scene, camera, area)
     }
     this.resolve(list)
   }
@@ -193,16 +120,15 @@ export class Picture {
     return (performance.now() - start) / times
   }
 
-  private drawArea(scene: Scene, camera: Camera, area: PixelArea, isWhole: boolean) {
+  private drawArea(scene: Scene, camera: Camera, area: PixelArea) {
     const { renderer, target, watch } = this
-    target.scissorTest = !isWhole
+    target.scissorTest = !watch.areas.isWhole
     target.scissor.set(area.left, area.bottom, area.right - area.left, area.top - area.bottom)
     renderer.setRenderTarget(target)
-    if (!isWhole) watch.showOnly(area)
+    if (!watch.areas.isWhole) watch.showOnly(area)
     renderer.render(scene, camera)
-    if (!isWhole) watch.showAll()
+    if (!watch.areas.isWhole) watch.showAll()
     renderer.setRenderTarget(null)
-    target.scissorTest = false
   }
 
   private resize(size: Vector2) {
@@ -232,7 +158,6 @@ export class Picture {
     target.viewport.set(0, 0, width, height)
     // The types of three.js don't have this function for headsets.
     ;(renderer as unknown as { setRenderTargetFramebuffer: (target: WebGLRenderTarget, framebuffer: WebGLFramebuffer | null) => void }).setRenderTargetFramebuffer(target, this.points)
-    this.isBehindOld = true
     this.watch.forget()
   }
 
@@ -280,27 +205,25 @@ export class Picture {
   /**
    * Compares the picture with a complete new one, for the tests.
    *
-   * @returns the number of the values that differ, the number of those that differ by more than the rounding, the largest difference, and the
-   *   place of the differences in pixels
+   * @returns the number of the values that differ, the largest difference, and the place of the differences in pixels
    */
   compareWithPlain(scene: Scene, camera: Camera) {
     const kept = this.read()
     this.watch.forget()
     this.draw(scene, camera, true)
     const plain = this.read()
-    let [count, visible, most] = [0, 0, 0]
+    let [count, most] = [0, 0]
     const place = { left: Infinity, bottom: Infinity, right: -1, top: -1 }
     for (let index = 0; index < plain.length; index++) {
       const difference = Math.abs((kept[index] ?? 0) - (plain[index] ?? 0))
       if (difference === 0 || index % 4 === 3) continue
       count++
-      if (difference > ROUNDING) visible++
       most = Math.max(most, difference)
       const pixel = index >> 2
       const [x, y] = [pixel % this.size.x, Math.floor(pixel / this.size.x)]
       Object.assign(place, { left: Math.min(place.left, x), bottom: Math.min(place.bottom, y), right: Math.max(place.right, x), top: Math.max(place.top, y) })
     }
-    return { count, visible, most, place }
+    return { count, most, place }
   }
 
   dispose() {
@@ -308,6 +231,5 @@ export class Picture {
     for (const buffer of Object.values(stores)) gl.deleteRenderbuffer(buffer)
     for (const each of [this.points, this.pixels]) gl.deleteFramebuffer(each)
     this.target.dispose()
-    this.behind.dispose()
   }
 }
