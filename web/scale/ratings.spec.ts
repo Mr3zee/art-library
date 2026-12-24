@@ -298,9 +298,11 @@ test('the mouse wheel, a drag, and a finger turn the wheel in both directions', 
   await expect(face(page, '.75')).toHaveAttribute('aria-checked', 'true')
   await page.mouse.move(x, y - 18, { steps: 3 })
   await expect(face(page, '.50')).toHaveAttribute('aria-checked', 'true')
+  // The end of a drag isn't a click, also outside of the pad, and a pointer that only passes turns nothing.
+  await page.mouse.move(x + box.width, y - 18)
   await page.mouse.up()
-  // The end of a drag isn't a click, and a pointer that only passes turns nothing.
-  await page.mouse.move(x, y + 20, { steps: 4 })
+  await page.mouse.move(x, y + 20)
+  await page.mouse.move(x, y - 18, { steps: 4 })
   await expect(face(page, '.50')).toHaveAttribute('aria-checked', 'true')
   await rest(page)
   expect(await shownFace(page)).toBe(2)

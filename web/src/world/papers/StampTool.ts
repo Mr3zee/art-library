@@ -6,7 +6,8 @@ import { points } from '../objects/furniture.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring } from '../springs.ts'
 import { placeOnScreen, type PaperStage } from './Papers.ts'
-import { RatingWheel, WHEEL } from './RatingWheel.ts'
+import { RatingWheel } from './RatingWheel.ts'
+import { WHEEL } from './wheelShape.ts'
 
 /** `rating` has a round foot for one number, and `format` has a long one for a word. */
 export type StampFoot = 'rating' | 'format'

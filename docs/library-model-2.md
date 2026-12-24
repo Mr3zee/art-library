@@ -373,20 +373,25 @@ Details of A:
 | Turn the wheel before the first press | The wheel clicks to the next face. Nothing is printed. |
 | Turn the wheel after a press | The wheel clicks. The stamp then falls again on the same number, and the new print replaces the old one. During fast turns, the stamp waits for the last face. |
 | Press the stamped number again | The print fades, and the line has no rating. This is the behavior of today. |
-| Press 10 | The wheel turns back to `.00` and prints 10. On 10, the wheel moves a little and springs back, because no rating is above 10. |
+| Press 10 | The wheel turns back to `.00` and the stamp prints 10. On 10, the wheel moves a little and springs back, because no rating is above 10. |
+| Remove the rating | The wheel turns back to `.00`, so the next whole rating is one press again. |
 | Open a new line | The wheel is on `.00`. For an existing line, it has the face of the rating. |
 
+- **Form.** The wheel is a brass drum at the back of the round foot. Two brass cheeks hold it, and a window shows one
+  engraved face. Two toothed rims are at its sides. The stamp leans on its pad, so the window looks at the reader, and
+  the handle doesn't cover it.
 - **Place.** The stamp waits on the ink pad, at the pocket of the card. The complete stamp on its pad is the target for the
-  wheel, about 80 × 54 pixels on a laptop. The small wheel alone is too small for a finger.
-- **Print.** A whole rating prints the round ring of today. A quarter prints an oval of 13 × 6 mm with the complete value,
-  for example `8.75`, in the place of the number. The pale printed numbers under the oval aren't visible. The oval is
-  the same in the form and on the saved line, so nothing jumps.
-- **Direction of the wheel.** Clicks go forward: `.00`, `.25`, `.50`, `.75`, `.00`. The mouse wheel goes in both
+  wheel, about 69 × 55 pixels in a window of 1150 × 650. The small wheel alone is too small for a finger.
+- **Print.** Each rating prints the round ring around the printed number. The ring is thin, and a thick arc shows the
+  quarters, as on the sticker: one quarter of the ring for each 0.25, clockwise from the top. The form, the saved line, and
+  the sticker draw the same path (`ringFill`), so nothing jumps. The card doesn't print the text `8.75`. The names in the
+  DOM have it.
+- **Direction of the wheel.** Clicks go forward: `.00`, `.25`, `.50`, `.75`, `.00`. The mouse wheel and a drag go in both
   directions. The wheel never changes the number.
 - **Keyboard.** A digit stamps its number, and `0` stamps 10. The left and right arrows move between the numbers. The up
   and down arrows turn the wheel.
-- **Screen reader.** Two groups: "Rating" with ten numbers, and "Quarter" with four faces. After each stamp, the app
-  announces "8.75 of 10".
+- **Screen reader.** Two groups: "Rating" with ten numbers, and "Quarter" with four faces. After each stamp and each turn,
+  the form announces "8.75 of 10", or the face of the wheel when the line has no rating.
 - **Sound.** The wheel has a short click, and the stamp has its sound of today.
 - **Reduced motion.** The wheel and the print change at once.
 
@@ -404,12 +409,12 @@ ring shows the quarters.
 
 - Each sticker has the ring, so all stickers have one shape and one size.
 - The fill starts at the top and goes clockwise.
-- The number keeps the size of today, because the sticker never holds more than two digits.
-- The filled part and the empty part of the ring need a contrast that is visible from the distance of the room, with the
-  lamp on and off. On the thinnest spine (6 mm) the ring is about 4.4 mm wide.
+- The ring takes the place of the red frame. The sticker is 0.9 mm narrower than the spine, and at most 13 mm wide.
+- The filled part is a solid arc in the red of the stamp, and the empty part is a thin line. On a thin spine, the strokes
+  are thicker in comparison with the sticker: at least 1 mm for the fill and 0.22 mm for the line.
+- The number fits in the ring, so it is smaller than before on a thin spine. On the thinnest spine (6 mm), the ring is
+  4.6 mm wide. At 1 pixel for each millimeter, the quarters are visible there, but the number isn't legible.
 - The label of the book in the DOM mirror and the open book have the complete number, such as `8.75`.
-
-The step L2b checks the ring in screenshots with 1 and 2 device pixels for each CSS pixel.
 
 ### The date line
 
@@ -488,6 +493,10 @@ The step L1c is done. It also has the plain line "Not finished" and the order of
 The step L1d is done, so L1 is complete. It also has the private note as a plain last line of the card, with the words "Only you see this", for a
 book on a shelf and on the cart. L2d replaces this line with the folded note.
 
+The step L2a is done: the brass wheel on the stamp, and the ring with the quarters on the card.
+
+The step L2b is done: the ring on the sticker of the spine.
+
 L1 needs F10, which changes the filter and the contracts for friends. L1 also needs the merge of the web branch of WP5b-2,
 because the JavaScript types change.
 
@@ -504,7 +513,7 @@ because the JavaScript types change.
 
 | Step | Content | Needs | Tests that must exist |
 |---|---|---|---|
-| L2a. Stamp with the quarter wheel | The wheel, the oval print, keys, screen reader, sound | L1a | Each of the 37 values by mouse, touch, and keyboard. The wheel on 10. Fast turns save only the last value. Reduced motion. |
+| L2a. Stamp with the quarter wheel | The wheel, the print with the ring, keys, screen reader, sound | L1a | Each of the 37 values by mouse, touch, and keyboard. The wheel on 10. Fast turns save only the last value. Reduced motion. |
 | L2b. Sticker | The number with the ring, the fill for the quarters | L1c | Screenshots of spines with 6, 12, 22, and 40 mm and the ratings 8, 8.25, 8.5, 8.75, and 10, with 1 and 2 device pixels, with the lamp on and off. The scene with 2,000 books keeps its frame time (P-030). |
 | L2c. Lines of the card | The date of today, "No date", the empty date line, the line "Not finished" with its form and undo | L1b, L1c, L2a | The two pencil lines for each status. The order of the lines after a save. The focus after each action. |
 | L2d. Folded note | The sheet, its corner in the pocket, the draft | L1d | The corner is there only with notes. The note on a book of the cart. The room of a friend has no corner. |
