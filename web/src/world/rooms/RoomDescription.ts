@@ -1,0 +1,121 @@
+import type { BufferGeometry, Material } from 'three'
+import type { Tokens } from '../../design/schema.ts'
+import type { SoundName } from '../../sound/recipes.ts'
+import type { ItemKind } from '../books/itemKind.ts'
+import type { Materials } from '../materials/materials.ts'
+import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
+import type { CartPlan } from '../objects/plans.ts'
+import type { RoomObject } from '../objects/RoomObject.ts'
+import type { Role, RoomObjects } from '../objects/roles.ts'
+import type { Room, Shape } from '../room.ts'
+
+/** The part of the library that a room shows. The server has the same names. */
+export type Wing = 'BOOKS' | 'VIDEO' | 'GAMES'
+
+/**
+ * Everything that differs between two rooms. The engine draws a description and never asks which room it is. The value of a room and the code
+ * that only this room needs are in a folder beside this file, and they load as a script of their own, see `rooms.ts`.
+ */
+export interface RoomDescription {
+  readonly id: string
+  readonly wing: Wing
+  /** What stands on the boards. */
+  readonly items: ItemKind
+  /** The places and the measures of the furniture: the bays, the rows, the base, the cart, and the place of each object. */
+  readonly layout: (shape: Shape, tokens: Tokens) => Room
+  readonly look: RoomLook
+  readonly furniture: FurnitureBuilders
+  /** The objects that the user can use, in the order of the Tab key. The desk of the reader comes after them: it is the same in all rooms. */
+  readonly objects: RoomObjects
+  /** What holds each object. Nothing hangs in the air. */
+  readonly fixings: Readonly<Record<Role, Fixing>>
+  readonly sounds: RoomSounds
+  readonly visit: VisitDescription
+  /** The wall beside the room, up to the column of the next room. It is `null` while nothing stands there. */
+  readonly extensions: Readonly<Record<'left' | 'right', Extension | null>>
+  readonly budgets: RoomBudgets
+}
+
+export interface WallColors {
+  wall: string
+  lowerWall: string
+}
+
+export interface RoomLook {
+  /** The paper on the wall. */
+  wall: { surface: SurfaceRecipe; color: string }
+  /** The boards or the paint below it. */
+  lowerWall: { surface: SurfaceRecipe; color: string }
+  floor: string
+  /** The wood of the furniture. A room with the wood of the desk needs no picture of its own. */
+  wood: WoodColors | 'as the desk'
+  lampShade: string
+  /** The mark of the things that the hand uses. */
+  hand: { color: string; metalness: number; roughness: number }
+  /** How strong the light around the furniture is with the lamp off. */
+  nightLight: number
+}
+
+/** A solid part of the room that no hand moves. */
+export interface Piece {
+  geometry: BufferGeometry
+  material: Material
+  /** The collision checks know the piece by this name. A piece without a name isn't solid. */
+  name?: string
+  /** See `DRAW_ORDER`. */
+  order?: number
+  castsShadow?: boolean
+  receivesShadow?: boolean
+}
+
+/** Each builder gives new pieces. The engine puts them into the room and releases them. */
+export interface FurnitureBuilders {
+  /** The wall, its lower part, the rails, and the floor. */
+  walls(room: Room, materials: Materials): Piece[]
+  /** The parts of the cabinet that don't move with its boards: the sides, the base with its feet, and the top. */
+  cabinet(room: Room, materials: Materials, tokens: Tokens): Piece[]
+  /** The boards and the back, from the top of the first board down. */
+  boards(room: Room, rows: number, tokens: Tokens): BufferGeometry
+  /** The cart or trolley of the wishlist. */
+  cart(room: Room, plan: CartPlan, materials: Materials, tokens: Tokens): Piece[]
+  cartBoards(room: Room, rows: number, tokens: Tokens): BufferGeometry
+  /** The dark places where the furniture stands on the floor, and where metal lies on the wall. */
+  shades(room: Room, materials: Materials, tokens: Tokens): Piece[]
+}
+
+export type Fixing = 'wall' | 'floor' | 'ceiling' | 'cabinet' | 'cart' | 'boards'
+
+export interface RoomSounds {
+  /** The shelves pass a row, and they stop. */
+  row: SoundName
+  stop: SoundName
+}
+
+/** The room of a friend is the same room with these differences. */
+export interface VisitDescription {
+  colors: WallColors
+  /** The tools and the signs of the own room. A friend's room has none of them. */
+  hidden: readonly Role[]
+  /** The names of the items that a guest can use. The other things are only furniture. */
+  usable: readonly string[]
+}
+
+/** At most a third of the room (P-139). It has one thing. */
+export interface Extension {
+  widthMm: number
+  thing: RoomObject
+}
+
+/** The most that the room costs. See "Performance budgets" in `docs/architecture.md`. */
+export interface RoomBudgets {
+  /** Each light costs time in each pixel, also a light without shadows. */
+  lights: number
+  textures: number
+  /** Bytes of the pictures of the texts on the items. */
+  textBytes: number
+  /** The shaders of the whole visit. Firefox needs up to 250 ms for each of them on the first one. */
+  programs: number
+  /** In one frame. */
+  drawCalls: number
+  triangles: number
+}

@@ -7,7 +7,9 @@ import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
 import type { Travel } from '../Travel.ts'
 import type { DeskControls } from '../useDesk.ts'
-import type { CartPlan } from './furniture.ts'
+import type { RoomLook } from '../rooms/RoomDescription.ts'
+import type { LampObject } from './LampObject.ts'
+import type { CartPlan } from './plans.ts'
 import type { WaitingLetter } from './Letters.ts'
 
 /** The place where an item reacts to the pointer, in millimeters of the room. The focus draws a line of light around it. */
@@ -34,9 +36,12 @@ export interface Body {
 export interface BodyParts {
   materials: Materials
   room: Room
+  look: RoomLook
   cart: CartPlan
   motor: Motor
   travels: Record<Area, Travel>
+  /** The lamp of the room that leaves. The light goes on as it was there. */
+  lampBefore: Pick<LampObject, 'light'> | null
 }
 
 /** What the labels of the shelves do. A label that is still on its way to the server ends first. */
@@ -186,14 +191,16 @@ export type RoomItem = Item | MenuItem
  * pointer, the keyboard, and the screen reader all use the items of `describe`.
  */
 export interface RoomObject<B extends Body = Body> {
-  create: (parts: BodyParts) => B
+  create(parts: BodyParts): B
   /** Gives the state of the app to the 3D part, after each render. The same state again must change nothing. */
-  update?: (body: B, state: RoomState) => void
+  update?(body: B, state: RoomState): void
   /**
    * What the user can do with the object. Without the 3D scene, the body is `null`, and the items are in a plain list. An
    * object that makes no sense there has no items then.
    */
-  describe?: (body: B | null, state: RoomState) => RoomItem[]
+  describe?(body: B | null, state: RoomState): RoomItem[]
+  /** The object moves through the room, so the collision checks compare it with the other things. */
+  readonly isMover?: boolean
 }
 
 /** Keeps the type of the 3D part. */

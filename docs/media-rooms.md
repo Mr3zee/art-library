@@ -724,7 +724,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | Step | Content | Size | Needs |
 |---|---|---|---|
 | F1 | Make the item general: size, faces, painter, and opening motion come from a description of the kind. Books look the same as before. | L | – |
-| F2 | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
+| F2 (done) | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
 | F3 | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
 | F4 | Wall, cabinet, and functional objects of the film room | M | F2 |
 | F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
@@ -735,6 +735,16 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | F10 | The keys at the first sign-in, and the models on the desk | M | F2, F8 |
 | G1 | The games: plastic cases, "Other", the open case, then cardboard | L | F1, F5 |
 | G2 | The games room: the lockers, four doors, the functional objects | M | F2 |
+
+What F2 gives to the next steps, all in `web/src/world`:
+
+- **F1** widens `ItemKind` in `books/itemKind.ts`. A room names its kind in `items`, and `materials/itemMaterials.ts` has the materials.
+- **F4** adds the folder `rooms/films` with a `RoomDescription`, and an entry in `rooms/rooms.ts`. It can take each builder and object of the book
+  room, or give another one with the same role (`objects/roles.ts`). The code that both rooms use then becomes a script of its own, and
+  `chunks.test.ts` asks for its limit.
+- **F8** gets `extensions` in the description, the list `ROOMS`, and `Engine.enterRoom`. During the move, two rooms are in the view. The engine holds
+  one `StandingRoom` today, and each room brings the three lights of its lamp. F8 must hold two with one set of lights: another number of
+  lights would compile all shaders again.
 
 ### New and reused
 
@@ -754,13 +764,13 @@ What is specific to books today, all in `web/src/world`:
 
 | File | What must become general |
 |---|---|
-| `Engine.ts`, `room.ts`, `sections.ts`, `framing.ts`, `CameraRig.ts` | One room, one bookcase, one cart, one origin |
+| `room.ts`, `sections.ts`, `framing.ts`, `CameraRig.ts` | One room, one bookcase, one cart, one origin |
 | `books/BookField.ts`, `books/Actor.ts`, `books/pose.ts` | `BookView` as the type of the item, and items that only stand |
 | `books/caseGeometry.ts`, `books/BookInstances.ts`, `materials/bookMaterial.ts` | The rounded spine, the pages, cloth and leather |
 | `books/paintSpine.ts`, `books/spineLayout.ts`, `books/bookStyle.ts` | The binding and the ornaments, and one layout for each spine |
 | `books/PulledBook.ts`, `books/spread.ts` | The book opens to a title page |
 | `books/SpineAtlas.ts`, `books/CoverShelf.ts` | The keys are `BookView`, and the covers have the ratio 2:3 |
-| `objects/furniture.ts`, `objects/LampObject.ts`, `materials/surfaces.ts`, `warm-study.design.json` | One cabinet, one shade, one set of colors |
+| `objects/LampObject.ts`, `objects/LeverObject.ts`, `papers/LabelEditor.tsx`, `warm-study.design.json` | One shade, one lever, one label holder, one set of colors |
 
 ### Sizes in millimeters
 

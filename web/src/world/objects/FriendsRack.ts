@@ -3,7 +3,7 @@ import { t } from '../../texts/texts.ts'
 import { BOOK } from '../friends/bookPlan.ts'
 import type { Room } from '../room.ts'
 import { SOLID } from '../solids.ts'
-import { addScrew, WALL_Z } from './furniture.ts'
+import { addScrew, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 

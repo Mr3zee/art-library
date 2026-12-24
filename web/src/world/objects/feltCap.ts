@@ -1,5 +1,5 @@
 import { LatheGeometry, type BufferGeometry } from 'three'
-import { points } from './furniture.ts'
+import { points } from './parts.ts'
 
 /** The folds of the soft cloth, in parts of the radius. */
 const FOLD = 0.085

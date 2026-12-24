@@ -1,11 +1,11 @@
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, Scene, SphereGeometry, Vector3, type BufferGeometry } from 'three'
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import { PatientCompiler } from '../materials/patience.ts'
 import { roundedSheet } from '../objects/DeskCards.ts'
-import { at } from '../objects/furniture.ts'
+import { at } from '../objects/parts.ts'
 import type { Hotspot } from '../objects/RoomObject.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring } from '../springs.ts'
@@ -110,9 +110,8 @@ export class SlidingDoor implements RoomExtra {
 
   /** Compiles the shaders of the door while the room is still. A compile during the first motion would stop it. */
   async prepare() {
-    const { renderer, rig } = this.engine
-    const scene = this.group.parent?.parent
-    if (!(scene instanceof Scene)) return
+    const { renderer, rig, stage: scene } = this.engine
+    if (!scene) return
     this.group.visible = true
     this.place()
     const compiler = new PatientCompiler(renderer)

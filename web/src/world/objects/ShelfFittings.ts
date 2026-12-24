@@ -5,7 +5,8 @@ import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addFrame, addKnob, addScrew, at } from './furniture.ts'
+import { addKnob, at } from './parts.ts'
+import { buildHolder, HOLDER_SIDE, labelSize } from './labelForm.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
 import { ShelfInstances } from './ShelfInstances.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -326,33 +327,6 @@ export class ShelfLabels implements Body {
   }
 }
 
-const HOLDER_SIDE = 9
-
-export function labelSize() {
-  return { width: tokens['size.label-width'] + 18, height: Math.min(tokens['size.plank'] * 0.78, 17) }
-}
-
-/** The size of the paper in its holder. */
-export function labelPaper() {
-  const { width, height } = labelSize()
-  return { width: width - HOLDER_SIDE * 2 + 1, height: height - 2 }
-}
-
-/** The holder with the middle of its back at the origin. */
-export function buildHolder(): BufferGeometry {
-  const brass = new SolidBuilder()
-  const { width, height } = labelSize()
-  addFrame(brass, -width / 2 + HOLDER_SIDE - 1, -height / 2, 0, width - 2 * HOLDER_SIDE + 2, height, 1.6)
-  for (const side of [-1, 1]) {
-    const x = side * (width / 2 - HOLDER_SIDE / 2)
-    // The inner corners of the tab are behind the frame.
-    const tab = HOLDER_SIDE + 0.4
-    brass.plate({ x: side === 1 ? width / 2 - tab : -width / 2, y: -height / 2 + 1.4, z: 0, width: tab, height: height - 2.8, depth: 1.5, bevel: 0.6, round: 3, crown: 0.26, corners: 2 })
-    addScrew(brass, x, 0, 1.4, 2, side * 0.6)
-  }
-  return brass.build()
-}
-
 interface Cabinet {
   bay: number
   board: number
@@ -561,6 +535,7 @@ function buildLeaf(room: Room, rows: number) {
 }
 
 export const labels = defineObject({
+  isMover: true,
   create: (parts) => new ShelfLabels(parts),
   describe: (_, { engine, shelves, labelActions, isReady }): ButtonItem[] =>
     isReady

@@ -5,12 +5,11 @@ import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { planRack } from './FriendsRack.ts'
-import { at } from './furniture.ts'
+import { at } from './parts.ts'
+import { ENVELOPE } from './plans.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder, type SolidPart } from './SolidBuilder.ts'
 
-/** An envelope in the rack, in millimeters. */
-export const ENVELOPE = { width: 73, height: 52, thickness: 1.1, flap: 0.56 }
 /** The letters stand one behind the other. Each one is a little further to the right, so its edge is visible. */
 const STEP = { x: 1.45, z: 1.75 }
 const FIRST_X = 3.6
@@ -308,6 +307,7 @@ function mergeEnvelopes(meshes: readonly Mesh[]): BufferGeometry {
 }
 
 export const letters = defineObject({
+  isMover: true,
   create: (parts) => new Letters(parts),
   update: (body, { letters }) => {
     body.setLetters(letters.waiting)

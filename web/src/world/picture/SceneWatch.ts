@@ -1,5 +1,5 @@
 import { Box3, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, SpotLight, Texture, Vector3, type BufferGeometry, type Camera, type Light, type Material, type Scene } from 'three'
-import { WALL_Z } from '../objects/furniture.ts'
+import { WALL_Z } from '../objects/parts.ts'
 import { Areas, isTouching, type PixelArea } from './areas.ts'
 import { drawingsOf, reachOf, uniformsOf } from './reach.ts'
 

@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Shape, SRGBColorSpace } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
-import type { Materials } from '../materials/materials.ts'
+import type { SharedMaterials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { FACES } from './RatingStamp.ts'
 import { WHEEL } from './wheelShape.ts'
@@ -26,7 +26,7 @@ export class RatingWheel {
   private readonly material: MeshStandardMaterial
   private isPrinted = false
 
-  constructor(materials: Materials) {
+  constructor(materials: SharedMaterials) {
     this.canvas.width = Math.ceil(WHEEL.width * DENSITY)
     this.canvas.height = Math.ceil(2 * Math.PI * WHEEL.radius * DENSITY)
     this.texture = new CanvasTexture(this.canvas)
@@ -41,7 +41,7 @@ export class RatingWheel {
     for (const x of [-side - RIM, side]) rims.add(createRim(), new Matrix4().makeTranslation(x, 0, 0).multiply(new Matrix4().makeRotationY(Math.PI / 2)))
     // The axle.
     rims.add(new CylinderGeometry(0.9, 0.9, 2 * side + 2 * RIM + 0.8, 20), new Matrix4().makeRotationZ(Math.PI / 2))
-    this.group.add(new Mesh(this.drum, this.material), new Mesh(rims.build(), materials.brass))
+    this.group.add(new Mesh(this.drum, this.material), new Mesh(rims.build(), materials.toolBrass))
     this.group.position.set(0, WHEEL.y, WHEEL.z)
     this.turnTo(0)
   }

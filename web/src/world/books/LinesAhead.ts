@@ -1,5 +1,4 @@
 import type { BookView } from 'art-library-client'
-import { planSpine } from './paintSpine.ts'
 
 /** The work comes in parts of this time. An input waits for the end of a part, and the last spine of a part can need 20 ms on a slow computer. */
 const PART_MS = 4
@@ -18,14 +17,17 @@ export class LinesAhead {
   private cancel: (() => void) | null = null
   private readonly chores: (() => void)[]
   private readonly paint: (end: number) => boolean
+  private readonly plan: (context: CanvasRenderingContext2D, book: BookView) => void
 
   /**
    * @param chores work that a first motion needs one time. It comes before the lines.
    * @param paint draws texts of the boards next to the view until the time `end`, and returns `false` when none is missing
+   * @param plan finds the lines of one book
    */
-  constructor(chores: (() => void)[], paint: (end: number) => boolean) {
+  constructor(chores: (() => void)[], paint: (end: number) => boolean, plan: (context: CanvasRenderingContext2D, book: BookView) => void) {
     this.chores = chores
     this.paint = paint
+    this.plan = plan
   }
 
   /** @param books the books in the order in which the reader can come to them */
@@ -64,7 +66,7 @@ export class LinesAhead {
       if (this.paint(end)) continue
       const book = this.books.pop()
       if (!book) return
-      planSpine(context, book)
+      this.plan(context, book)
     }
     this.cancel = this.wait()
   }

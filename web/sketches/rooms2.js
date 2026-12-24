@@ -2,8 +2,9 @@
 import { BufferAttribute, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, RepeatWrapping, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three'
 import { tokens } from '../src/design/design.ts'
 import { hash } from '../src/design/noise.ts'
-import { WALL_Z, planCart } from '../src/world/objects/furniture.ts'
-import { LampObject } from '../src/world/objects/LampObject.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
+import { planCart } from '../src/world/objects/plans.ts'
+import { createLamp } from './bookRoom.js'
 import { SolidBuilder } from '../src/world/objects/SolidBuilder.ts'
 import * as P from './paint.js'
 import { cradle } from './cans.js'
@@ -156,7 +157,7 @@ function phone(kind, x = 1062, y = F + 280) {
 }
 /** Two half balls of enamel, as a lamp of 1968, and a ball of rice paper. */
 export function epochLamp(kind, motor, night) {
-  const lamp = new LampObject({ materials: M.materials, room: ROOMS[kind], motor }); lamp.setShadowSize(4096); lamp.setOn(!night); for (let i = 0; i < 400; i++) motor.tick(0.05); lamp.key.visible = lamp.cone.visible = !night; lamp.moon.visible = night
+  const lamp = createLamp({ materials: M.materials, room: ROOMS[kind], motor }); lamp.setShadowSize(4096); lamp.setOn(!night); for (let i = 0; i < 400; i++) motor.tick(0.05); lamp.key.visible = lamp.cone.visible = !night; lamp.moon.visible = night
   const { body, drop } = lamp; for (const i of [0, 1, 2]) body.children[i].visible = false
   const half = (r, up) => { const g = new SphereGeometry(r, 64, 28, 0, Math.PI * 2, 0, Math.PI / 2); if (!up) g.rotateX(Math.PI); return measured(g) }
   if (kind === 'films') { const m = plastic('#c4511c', { shelf: false, double: true, rough: 0.3 }); const inside = new MeshStandardMaterial({ color: '#ffe6c0', emissive: '#ffb060', emissiveIntensity: night ? 0 : 0.8, side: DoubleSide }); const q = [[half(58, true), m, -46], [half(28, false), m, -52]]; for (const [g, mm, y] of q) { const s = mesh(g, mm, [0, -drop + y, 0]); s.castShadow = false; body.add(s) } const c = mesh(half(56.6, true), inside, [0, -drop - 46.4, 0]); c.castShadow = false; body.add(c); const rim = mesh(measured(new TorusGeometry(58, 1.2, 8, 80).rotateX(Math.PI / 2)), chrome(), [0, -drop - 46, 0]); body.add(rim); for (let i = 0; i < 3; i++) { const a = i * 2.09 + 0.5; body.add(mesh(measured(new CylinderGeometry(0.8, 0.8, 34, 8)), chrome(), [Math.cos(a) * 24, -drop - 36, Math.sin(a) * 24])) } }
