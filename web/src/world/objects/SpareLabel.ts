@@ -24,6 +24,11 @@ export class SpareLabel implements Body {
   private readonly material: MeshStandardMaterial
   private readonly motor: Motor
   private sheet: TextSheet | null = null
+  private density = 1
+  /** The names on the ring of old labels. They are in the same picture, so the ring needs no texture of its own. */
+  private names: readonly string[] = []
+  /** The picture is a new one. */
+  onPrint: () => void = () => undefined
   private paper: Mesh | null = null
   onMove: () => void = () => undefined
 
@@ -66,19 +71,32 @@ export class SpareLabel implements Body {
 
   /** @param density pixels for one millimeter */
   print(density: number) {
+    this.density = density
     this.sheet?.texture.dispose()
     if (this.paper) {
       this.swinging.remove(this.paper)
       this.paper.geometry.dispose()
     }
     const size = labelPaper()
-    this.sheet = new TextSheet([{ ...size, text: 'New shelf', size: tokens['size.label-text'] * 1.12, font: 'font.label', lines: 1 }], density)
+    this.sheet = new TextSheet(['New shelf', ...this.names].map((text) => ({ ...size, text, size: tokens['size.label-text'] * 1.12, font: 'font.label', lines: 1 })), density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, size.height / 2, 0), this.material)
     this.paper.position.set(0, -TWINE, 5.2)
     this.paper.receiveShadow = true
     this.swinging.add(this.paper)
+    this.onPrint()
+  }
+
+  setNames(names: readonly string[]) {
+    if (names.join('\n') === this.names.join('\n')) return
+    this.names = names
+    if (this.sheet) this.print(this.density)
+  }
+
+  /** The part of the picture with a name of `setNames`. */
+  rectOf(name: string) {
+    return this.sheet?.rectOf(this.names.indexOf(name) + 1) ?? null
   }
 
   touch(strength = 1) {

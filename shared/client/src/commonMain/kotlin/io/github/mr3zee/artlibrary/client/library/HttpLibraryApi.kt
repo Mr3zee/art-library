@@ -7,6 +7,10 @@ import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.CutStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
+import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -19,6 +23,7 @@ import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -28,7 +33,6 @@ import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
-import io.ktor.client.request.parameter
 
 internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun loadLibrary(known: String?): TaggedLibrary? =
@@ -84,8 +88,16 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun reorderShelf(shelfId: String, itemIds: List<String>): LibraryChange =
         http.put("${shelf(shelfId)}/items") { jsonBody(ReorderShelfRequest(itemIds)) }
 
-    override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?): LibraryChange =
-        http.delete(shelf(shelfId)) { parameter("moveItemsTo", moveItemsToShelfId) }
+    override suspend fun restoreShelfOrder(shelfId: String): LibraryChange = http.post("${shelf(shelfId)}/restore-order")
+
+    override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?, expectedOldShelfIds: List<String>): LibraryChange =
+        http.post("${shelf(shelfId)}/remove") { jsonBody(DeleteShelfRequest(moveItemsToShelfId, expectedOldShelfIds)) }
+
+    override suspend fun restoreShelf(oldShelfId: String, index: Int?, expectedOldShelfIds: List<String>): LibraryChange =
+        http.post("${oldShelf(oldShelfId)}/restore") { jsonBody(RestoreShelfRequest(index, expectedOldShelfIds)) }
+
+    override suspend fun deleteOldShelf(oldShelfId: String, expectedOldShelfIds: List<String>): LibraryChange =
+        http.post("${oldShelf(oldShelfId)}/discard") { jsonBody(DeleteOldShelfRequest(expectedOldShelfIds)) }
 
     override suspend fun createCustomStatus(request: CustomStatusRequest): CreateCustomStatusResponse =
         http.post("library/statuses") { jsonBody(request) }
@@ -93,12 +105,20 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest): LibraryChange =
         http.put(status(statusId)) { jsonBody(request) }
 
-    override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus): LibraryChange =
-        http.delete(status(statusId)) { parameter("replacement", replacement.name) }
+    override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus, expectedCutStatusIds: List<String>): LibraryChange =
+        http.post("${status(statusId)}/cut") { jsonBody(DeleteCustomStatusRequest(replacement, expectedCutStatusIds)) }
+
+    override suspend fun restoreCustomStatus(cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange =
+        http.post("${cutStatus(cutStatusId)}/restore") { jsonBody(CutStatusRequest(expectedCutStatusIds)) }
+
+    override suspend fun deleteCutStatus(cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange =
+        http.post("${cutStatus(cutStatusId)}/discard") { jsonBody(CutStatusRequest(expectedCutStatusIds)) }
 
     private fun item(id: String) = "library/items/${pathPart(id)}"
     private fun read(id: String) = "library/reads/${pathPart(id)}"
     private fun line(id: String) = "library/crossed-out/${pathPart(id)}"
     private fun shelf(id: String) = "library/shelves/${pathPart(id)}"
+    private fun oldShelf(id: String) = "library/old-shelves/${pathPart(id)}"
     private fun status(id: String) = "library/statuses/${pathPart(id)}"
+    private fun cutStatus(id: String) = "library/cut-statuses/${pathPart(id)}"
 }

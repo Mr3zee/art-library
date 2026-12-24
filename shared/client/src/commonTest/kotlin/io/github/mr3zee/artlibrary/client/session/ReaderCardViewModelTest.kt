@@ -371,7 +371,7 @@ class ReaderCardViewModelTest {
         val session = desk.session
         val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
         val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
-        val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
+        val shelves = ShelvesViewModel(session.library, session.drafts, desk.dispatcher).apply { subscribe {} }
         val book = desk.library!!.shelves[0].itemIds[0]
         val otherBook = desk.library!!.shelves[0].itemIds[1]
         open.pullOut(book)
@@ -538,7 +538,7 @@ class ReaderCardViewModelTest {
         val book = "edition-9780142410370"
         val actions = listOf<suspend Desk.() -> Unit>(
             {
-                val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                val shelves = ShelvesViewModel(session.library, session.drafts, dispatcher).apply { subscribe {} }
                 shelves.addShelf()
                 shelves.typeLabel("New")
                 server.auth.logout()
@@ -680,7 +680,7 @@ class ReaderCardViewModelTest {
                 loseThenSwitch("createCustomStatus") { open.saveStatus() }
             },
             {
-                val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                val shelves = ShelvesViewModel(session.library, session.drafts, dispatcher).apply { subscribe {} }
                 shelves.addShelf()
                 shelves.typeLabel("Private")
                 loseThenSwitch("createShelf") { shelves.commitLabel() }
@@ -720,7 +720,7 @@ class ReaderCardViewModelTest {
         for (error in listOf(noConnection, apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))) {
             val desk = Desk(this, InMemoryGateway()).start()
             val session = desk.session
-            val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
+            val shelves = ShelvesViewModel(session.library, session.drafts, desk.dispatcher).apply { subscribe {} }
             shelves.addShelf()
             shelves.typeLabel("New")
             desk.api.reject("me", error)

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { enter, object, press, row, slip, test } from './story.ts'
+import { enter, object, press, row, test } from './story.ts'
 
 const label = (page: Page, name: string) => page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` })
 const field = (page: Page) => page.getByRole('textbox', { name: 'Name of the shelf' })
@@ -35,9 +35,13 @@ test('a reader makes, names, and moves shelves, and takes one away', async ({ pa
   await page.getByRole('button', { name: 'Take the shelf away' }).click()
   await page.getByRole('button', { name: 'Poetry', exact: true }).click()
   await expect(row(page, 'Poetry', 1)).toBeAttached()
-  await expect(slip(page)).toContainText('The shelf is removed.')
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect.poll(names).not.toContain('Old friends')
+  // The old label waits on the ring, also after the page loads again.
+  await page.reload()
+  await press(object(page, 'old-labels'))
+  await page.getByRole('button', { name: 'Hang it up again' }).click()
   await expect(row(page, 'Old friends', 1)).toBeAttached()
+  await expect.poll(names).toContain('Old friends')
   expect((await api.places())['Old friends']).toEqual(['Verses'])
   await page.reload()
   await expect(row(page, 'Old friends', 1)).toBeAttached()
@@ -54,4 +58,10 @@ test('the feather duster sorts a shelf for good', async ({ page, api }) => {
   await expect(menu).toBeVisible()
   await press(menu.getByRole('menuitem', { name: 'Title' }))
   await expect.poll(async () => (await api.places())[name]).toEqual(['Alder', 'Birch', 'Cedar'])
+
+  await press(object(page, 'duster'))
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await press(menu.getByRole('menuitem', { name: /^As it was/ }))
+  await expect.poll(async () => (await api.places())[name]).toEqual(['Cedar', 'Alder', 'Birch'])
 })

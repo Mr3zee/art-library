@@ -1,6 +1,6 @@
 # The sentences for the user that are still in the Kotlin code, for each file. `TextRulesTest` of `shared/client` checks it.
 # The list only gets shorter: a new sentence goes into en-US.json.
-76 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/Messages.kt
+74 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/Messages.kt
 2 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/friends/VisitApi.kt
 1 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/library/BookFace.kt
 1 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/library/BookcaseState.kt
