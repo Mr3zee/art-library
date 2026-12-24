@@ -9,6 +9,7 @@ import type { pagesOf, Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
 import type { CrossedLines } from './crossedLines.ts'
 import { CrossedLine } from './CrossedLine.tsx'
+import { holdStill } from './holdStill.ts'
 import { GrowingText } from './EntryForm.tsx'
 import { firstLines, nextLines } from './lines.ts'
 import { useFollow } from './useFollow.ts'
@@ -227,7 +228,7 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
     current.scrollTop = 0
     if (prefersReducedMotion()) return
     const from = `translateY(${String(current.getBoundingClientRect().top - line.getBoundingClientRect().top)}px)`
-    line.animate([{ transform: from }, { transform: from, offset: 0.5 }, { transform: 'none' }], { duration: tokens['motion.strike'] * 1.6, easing: 'ease-in-out' })
+    holdStill(line, line.animate([{ transform: from }, { transform: from, offset: 0.5 }, { transform: 'none' }], { duration: tokens['motion.strike'] * 1.6, easing: 'ease-in-out' }))
   }, [crossing])
   useVisibleLine(rows, '.crossed[data-open="true"]', `${crossed.openKey ?? ''} ${String(crossedNotes.length)}`)
   const { problem, remaining } = draft

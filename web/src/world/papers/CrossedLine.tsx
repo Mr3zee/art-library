@@ -5,6 +5,7 @@ import { playSound } from '../../sound/player.ts'
 import { useLatest } from '../../useLatest.ts'
 import { dateText } from '../books/text.ts'
 import { NotFinished, Numbers } from './EntryForm.tsx'
+import { holdStill } from './holdStill.ts'
 import type { Line } from './lines.ts'
 import type { Rubbing } from './useRubbing.ts'
 import { describeWriting, type Writing } from './writing.ts'
@@ -88,13 +89,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
     const now = place.offsetHeight
     height.current = now
     if (before === null || before === now || prefersReducedMotion()) return
-    const motion = place.animate([{ height: `${String(before)}px` }, { height: `${String(now)}px` }], { duration: tokens['motion.write'], easing: 'ease-in-out' })
-    // The buttons move under the pointer, so a press waits until they are at their place.
-    place.style.pointerEvents = 'none'
-    const end = () => {
-      place.style.pointerEvents = ''
-    }
-    motion.finished.then(end, end)
+    holdStill(place, place.animate([{ height: `${String(before)}px` }, { height: `${String(now)}px` }], { duration: tokens['motion.write'], easing: 'ease-in-out' }))
   }, [isFull, isOpen])
   const isOff = read.isSaving || isLeaving
   const { kind, date, rating, text } = read

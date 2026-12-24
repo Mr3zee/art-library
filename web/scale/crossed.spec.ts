@@ -193,6 +193,7 @@ test('the private note is crossed out, written again, and rubbed out, and the no
   await writeAgain(book).click()
   await expect(field).toHaveValue('Bob has it.')
   await expect(crossed).toHaveAccessibleName(/Ann has it\./)
+  await expectDry(crossed)
   await expect(field).toBeFocused()
   await rest(page)
 
