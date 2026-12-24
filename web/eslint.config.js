@@ -7,7 +7,8 @@ import tseslint from 'typescript-eslint'
 import { texts } from './scripts/lintTexts.js'
 
 export default defineConfig([
-  globalIgnores(['dist', '**/*.gen.ts']),
+  // A spike is a measurement, and no product file imports it.
+  globalIgnores(['dist', '**/*.gen.ts', 'spikes']),
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
