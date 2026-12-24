@@ -85,12 +85,7 @@ export default function World() {
     onPush: () => {
       engine?.objects.desk.pushCard()
     },
-    onHome: (item) => {
-      // The mirror is active again after the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
-    },
+    onHome: focus.giveBack,
     toggleSound: () => {
       settingsModel.toggleSound()
       if (!settings.isSoundOn) void setSoundOn(true).then(() => {
@@ -154,21 +149,11 @@ export default function World() {
     if (isClosing) focusAtClose.current = document.activeElement
   }, [isClosing])
   const { onReturned, onLanded, onLabelClosed, onDrawerFree } = useLatest({
-    onLabelClosed: (item: string) => {
-      if (isOut) return
-      // The item of a new shelf comes with the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
-    },
+    onLabelClosed: focus.giveBack,
     onReturned: (itemId: string) => {
       openBook.forget()
-      // The session ended, and the pen goes to the card.
-      if (isOut) return
       // The mirror is active again after the next render. The user can already be in a label or on the slip then.
-      requestAnimationFrame(() => {
-        focus.offerFocus(itemId, focusAtClose.current)
-      })
+      focus.giveBackToBook(itemId, focusAtClose.current)
     },
     onLanded: (itemId: string) => {
       focus.offerFocus(itemId)
@@ -224,6 +209,12 @@ export default function World() {
   const items = describeItems(state).filter((item) => !isAtDesk || isDeskItem(item.name))
   useLayoutEffect(() => {
     engine?.setItems(items)
+  })
+  // The papers close in this render, and the elements of the room are active again.
+  useLayoutEffect(() => {
+    // The session ended, and the pen goes to the card.
+    if (isOut) focus.forgetOwed()
+    else focus.settle()
   })
   useEffect(() => {
     if (engine) updateBodies(engine.objects, state)

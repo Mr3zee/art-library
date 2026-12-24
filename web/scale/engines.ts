@@ -23,6 +23,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: [
       'the keyboard reaches, opens, and moves each book', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
       'the focus goes to the free line', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label', 'the keyboard sets, changes, and hears', 'the mouse wheel, a drag, and a finger',
+      'the next key after Escape', 'a paper that opens right after Escape',
     ],
   },
   {
