@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
 import { MOTIONS } from './motions.ts'
-import { NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { labelOf, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
@@ -223,5 +223,40 @@ test('the frames of the address book are the same as complete new pictures', { t
     const { checked, differences } = await result(page)
     expect(checked, name).toBeGreaterThan(5)
     expect(differences.filter(tooLarge), name).toEqual([])
+  }
+})
+
+test('the frames of the old labels and of a cut ribbon are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await compareFrames(page)
+  const label = await labelOf(page, 'Ideas')
+  const fan = page.getByRole('dialog', { name: 'Old labels' })
+  const book = page.getByRole('dialog', { name: 'Dune' })
+  const card = page.locator('.ribbon-card')
+  const steps = [
+    ['the label goes to the ring', async () => {
+      await press(page, label)
+      await page.getByRole('button', { name: 'Take the shelf away' }).click()
+      await page.locator('.targets').getByRole('button', { name: 'Other worlds' }).click()
+      await expect(page.locator('[data-object="old-labels"]')).toHaveCount(1)
+    }],
+    ['the ring opens', () => press(page, 'old-labels')],
+    ['the label goes back', () => fan.getByRole('button', { name: 'Hang it up again' }).click()],
+    ['the ribbons come', async () => {
+      await openBook(page, 'Dune')
+      await book.getByRole('button', { name: /^Status/ }).click()
+    }],
+    ['the ribbon is cut', async () => {
+      await card.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
+      await card.getByRole('button', { name: 'Cut it off' }).click()
+    }],
+    ['the ribbon is sewn on', () => card.getByRole('button', { name: 'Sew the ribbon Lent out on again' }).click()],
+  ] as const
+  for (const [name, start] of steps) {
+    await start()
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect.soft(checked, name).toBeGreaterThan(5)
+    expect.soft(differences.filter(tooLarge), name).toEqual([])
   }
 })

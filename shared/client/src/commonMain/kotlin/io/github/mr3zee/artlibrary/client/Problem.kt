@@ -63,7 +63,7 @@ internal fun ChangeResult.toProblem(): Problem? = when (this) {
         null -> Problem(ProblemKind.UNAVAILABLE, message)
         ApiErrorCode.UNAUTHENTICATED -> Problem(ProblemKind.SIGNED_OUT, Messages.SIGNED_OUT)
         ApiErrorCode.NOT_FOUND, ApiErrorCode.EDITION_NOT_FOUND, ApiErrorCode.ITEM_NOT_IN_LIBRARY,
-        ApiErrorCode.SHELF_NOT_DELETABLE,
+        ApiErrorCode.SHELF_NOT_DELETABLE, ApiErrorCode.OLD_SHELVES_CHANGED, ApiErrorCode.CUT_STATUSES_CHANGED,
         -> Problem(ProblemKind.NOT_FOUND, Messages.CHANGED_ELSEWHERE)
 
         else -> Problem(ProblemKind.REJECTED, message)

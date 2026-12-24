@@ -32,7 +32,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'It measures the places and the sizes of the letters.',
-    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space', 'the words below a crossed-out line stay on the card', 'in the test language, no word of the address book leaves its paper'],
+    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space', 'the words below a crossed-out line stay on the card', 'in the test language, no word of the address book leaves its paper', 'all words about old labels and cut ribbons have a place'],
   },
   {
     reason: 'It measures the contrast and the size of the words.',
@@ -47,13 +47,14 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'It checks the budgets of the picture. The lowest level of quality has other ones: the first frame of a motion draws all shadows again.',
-    tests: ['the scene stays in its budgets', 'the duster is one drawing with few triangles'],
+    tests: ['the scene stays in its budgets', 'the duster is one drawing with few triangles', 'the ring with its labels needs no texture'],
   },
   {
     reason: 'It compares two pictures of the room, or it counts the pixels that a motion draws. The picture without a graphics card has other pixels.',
     tests: [
       'each frame of a scroll is the same as a complete new picture', 'the frames of all motions are the same as complete new pictures',
       'the rubber and its crumbs are complete in each frame', 'the frames of the address book are the same as complete new pictures',
+      'the frames of the old labels and of a cut ribbon are the same as complete new pictures',
       'a small motion draws only a small part of the picture', 'the kept picture notices the pictures that go directly to the graphics card',
       'the feathers look as if each pixel had its own light', 'the light of the lamp and the size of the window draw a new picture',
       'no book shows above the bookcase while the shelves move',

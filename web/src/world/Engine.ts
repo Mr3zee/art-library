@@ -286,6 +286,9 @@ export class Engine {
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
     const { duster, doors, labels } = this.objects
+    duster.onTags = () => {
+      this.placeFocusLine()
+    }
     duster.frontOf = () => this.field.front
     const hook = room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
@@ -295,7 +298,11 @@ export class Engine {
     labels.canMove = () => !doors.isInWay && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth + SWING_MM, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
+    labels.onLeave = (shelfId, place) => {
+      this.objects.oldLabels.moveLeaving(shelfId, place)
+    }
     this.field.areLabelsStill = () => !labels.isCrossing
+    this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     this.objects.desk.project = (x, y, z) => this.project(x, y, z)
@@ -1309,6 +1316,12 @@ export class Engine {
     this.objects.labels.drag(shelfId, x, y - this.contents.bookcase.position.y)
   }
 
+  /** The label of a shelf comes from the ring on the wall when the shelf is there. @param from its place in the room */
+  bringLabel(shelfId: string, from: Vector3) {
+    this.objects.oldLabels.leave(shelfId, from)
+    this.objects.labels.comeFrom(shelfId, from)
+  }
+
   /** The position of the shelf at a point of the bookcase front. The free space after the last shelf counts as the end. */
   shelfIndexAt(x: number, y: number): number | null {
     const { opening } = this.room
@@ -1341,7 +1354,7 @@ export class Engine {
 
 const VEIL_Z = 96
 /** The tools and the signs of the own room. A friend's room has none of them. */
-const PRIVATE_THINGS = ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'crate', 'note'] as const
+const PRIVATE_THINGS = ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'] as const
 /** The way home covers the right side of the window during a visit, in CSS pixels. So the last place of the camera is further to the right. */
 const EDGE_PX = 21
 const besideEdge = (framing: Framing): Framing => ({

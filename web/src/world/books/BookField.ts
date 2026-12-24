@@ -96,6 +96,8 @@ export class BookField {
   areDoorsStill: () => boolean = () => true
   /** No label is between two boards, where the books come out and go in. */
   areLabelsStill: () => boolean = () => true
+  /** A label from the hand waits in front of the shelves. It goes to its board before a group of books starts. */
+  isLabelBefore: () => boolean = () => false
   /** The duster is on its hook, or in front of books that go up to this depth. */
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
@@ -1148,7 +1150,9 @@ export class BookField {
       }
     }
     this.fitRows(rows, seconds)
-    for (const [actor, state] of states) {
+    for (const [actor, stepped] of states) {
+      // With reduced motion, a book is at its place after one step, but a book that is half in its gap can hold it back.
+      const state = stepped === 'rest' && actor.isHeldBack ? 'moving' : stepped
       if (state === 'rest') {
         actor.rememberPlace()
         this.moving.delete(actor)
@@ -1199,6 +1203,7 @@ export class BookField {
     }
     const isBlocked =
       !this.areLabelsStill() ||
+      this.isLabelBefore() ||
       !this.isWayFree(depthOf(shuffle), true) ||
       [...this.actors.values()].some((actor) => {
         if (actor.isRiding) return actor.isLifting
@@ -1314,6 +1319,8 @@ export class BookField {
       const row = this.rowOf(place).map(({ book }) => book).sort((a, b) => a.x - b.x)
       for (const sides of this.boards.sides[place.area]) {
         const inside = row.filter(({ x, thickness }) => x + thickness / 2 > sides.left && x + thickness / 2 < sides.right)
+        // With reduced motion, the books change their places in one frame, so none of them is in the way of another one.
+        if (prefersReducedMotion() && !inside.some(({ isFixed }) => isFixed)) continue
         moveRow(inside, sides)
         for (const book of inside) {
           if (book.isFixed || !book.owner || !this.moving.has(book.owner)) continue

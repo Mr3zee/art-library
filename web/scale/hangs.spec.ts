@@ -81,7 +81,7 @@ const readEnds = (page: Page) =>
     const half = wide(rail) / 2
     const threads = all.filter(({ material, userData }) => material === materials.cord && userData['isSolid'] === true)
     // The thread of a tag has its loop at its own origin. A cord goes from the handle to the rail.
-    const tags = threads.filter(({ parent }) => parent !== group)
+    const tags = threads.filter(({ parent }) => parent !== group && parent?.visible === true)
     const cords = threads.filter(({ parent }) => parent === group)
     const fromRail = (point: import('three').Vector3) => {
       const local = rail.worldToLocal(point.clone())
@@ -105,10 +105,10 @@ test('each tag of the duster hangs from the rail, and the rail hangs from the ha
   await expectSolid(page, 'the tags come, one is lifted, and they go', async () => {
     await page.locator('[data-object="duster"]').focus()
     await page.keyboard.press('Enter')
-    const expectHeld = async () => {
+    const expectHeld = async (count = 5) => {
       const { isShown, tags, cords } = await readEnds(page)
       if (!isShown) return false
-      expect(tags).toHaveLength(5)
+      expect(tags).toHaveLength(count)
       expect(cords).toHaveLength(2)
       expect(Math.max(...tags, ...cords.flatMap(({ rail, handle }) => [rail, handle]))).toBeLessThan(1)
       return true
@@ -117,6 +117,18 @@ test('each tag of the duster hangs from the rail, and the rail hangs from the ha
     await rest(page)
     expect(await expectHeld()).toBe(true)
     await page.keyboard.press('ArrowRight')
+    await rest(page)
+    expect(await expectHeld()).toBe(true)
+    // After a tidy-up, one more tag hangs from a longer rail.
+    await page.keyboard.press('Enter')
+    await rest(page)
+    await page.locator('[data-object="duster"]').focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => expectHeld(6)).toBe(true)
+    await rest(page)
+    expect(await expectHeld(6)).toBe(true)
+    // The next shelf has five tags again.
+    await page.keyboard.press('ArrowDown')
     await rest(page)
     expect(await expectHeld()).toBe(true)
     await page.keyboard.press('Escape')

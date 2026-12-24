@@ -88,6 +88,13 @@ Each book on a shelf has a ribbon. Its color is the status of the book.
 
 To change the status, press the ribbon in the open book and choose another one. "New ribbon" makes a status of your own, with a name and a color, for example "Lent out". You can have 20 of them. "Change" next to a ribbon that you made gives it another name or cuts it off.
 
+### Sew a ribbon on again {objects: Cut ribbon on the ribbon card}
+
+A ribbon that you cut off stays on the paper, with loose threads at its end. "Sew it on again" brings it back, and its books get it again. A book that got another ribbon since then keeps
+the new one.
+
+To throw a cut ribbon away, press its name. Then choose "Throw it away" and "Throw it away for good".
+
 ## A book that you didn't finish {objects: Foot of the library card}
 
 You can keep a rating and a review for a book that you never finished. Press "Not finished? Write why" at the foot of the card. The line gets the mark "Not finished" and has no date.
