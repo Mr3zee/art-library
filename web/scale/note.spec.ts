@@ -160,7 +160,7 @@ test('the note, the line of the card, and the ink pad never cover each other', a
     const lost = await book.evaluate((page) => {
       const papers = [...page.querySelectorAll('.page-card, .page-title, .note-sheet')].map((each) => each.getBoundingClientRect())
       return [...page.querySelectorAll('button:not(.page-back, .page-ribbon), input, textarea')]
-        .filter((each) => getComputedStyle(each).visibility === 'visible')
+        .filter((each) => each.getClientRects().length > 0 && getComputedStyle(each).visibility === 'visible')
         .filter((each) => {
           const { left, right, top, bottom } = each.getBoundingClientRect()
           return !papers.some((paper) => left > paper.left - 1 && right < paper.right + 1 && top > paper.top - 1 && bottom < paper.bottom + 1)
