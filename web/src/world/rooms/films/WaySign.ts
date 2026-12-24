@@ -45,7 +45,7 @@ class WaySign implements Body {
 
   print(density: number) {
     this.dispose(false)
-    this.sheet = new TextSheet([{ width: TEXT.width, height: TEXT.height, text: t('films.sign.books'), size: 17, font: 'font.label', tape: { ground: PAINTS.green.color, ink: PAINTS.ivory.color }, lines: 1 }], density)
+    this.sheet = new TextSheet([{ width: TEXT.width, height: TEXT.height, text: t('films.sign.books'), size: 17, font: 'font.label', tape: { ground: PAINTS.green.color, ink: '#fbf5e6' }, lines: 1 }], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.label = new Mesh(createPaper(TEXT.width, TEXT.height, this.sheet.rectOf(0)).translate(-SIGN.width / 2 + TEXT.left + TEXT.width / 2, TEXT.height / 2, 4.05), this.material)

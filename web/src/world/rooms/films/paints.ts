@@ -17,7 +17,7 @@ export const PAINTS = {
   orange: { color: ORANGE, metalness: 0, roughness: 0.4 },
   /** Each drawer has a color of its own on it. */
   white: { color: '#ffffff', metalness: 0, roughness: 0.42 },
-  green: { color: '#1d4a38', metalness: 0, roughness: 0.32 },
+  green: { color: '#123528', metalness: 0, roughness: 0.32 },
 } as const satisfies Record<string, PaintLook>
 
 type Paint = keyof typeof PAINTS
@@ -30,5 +30,6 @@ export function paintOf({ paints }: Materials, name: Paint): Material {
 }
 
 /** Embossed tape: the letters are white where the tool stretched it. */
-export const TAPE = { ground: '#171413', ink: '#efe7d3', roughness: 0.62 }
-export const HAND_TAPE = { ground: ORANGE, ink: '#fff4df' }
+export const TAPE = { ground: '#171413', ink: '#fbf5e6', roughness: 0.62 }
+/** White letters are too pale on orange, so they are dark. */
+export const HAND_TAPE = { ground: '#ff8a4c', ink: '#160702' }

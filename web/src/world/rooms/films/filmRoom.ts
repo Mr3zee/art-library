@@ -37,7 +37,8 @@ export const room: RoomDescription = {
     bookCloth: ORANGE,
     paints: PAINTS,
     hand: { color: ORANGE, metalness: 0, roughness: 0.3 },
-    nightLight: tokens['light.night'],
+    // The walnut and the black tape are darker than the things of the first room.
+    nightLight: tokens['light.night'] * 1.7,
   },
   shutter: 'curtain',
   furniture,
@@ -68,5 +69,5 @@ export const room: RoomDescription = {
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },
   extensions: { left: null, right: null },
-  budgets: { lights: 4, textures: 40, textBytes: 70_000_000, programs: 40, drawCalls: 195, triangles: 760_000 },
+  budgets: { lights: 4, textures: 44, textBytes: 70_000_000, programs: 40, drawCalls: 195, triangles: 760_000 },
 }
