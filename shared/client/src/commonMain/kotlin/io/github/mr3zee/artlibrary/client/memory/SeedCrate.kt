@@ -18,7 +18,7 @@ internal fun MemoryState.fillCrate(count: Int) {
     val account = accounts.getValue(InMemoryGateway.DEMO_USER_NAME)
     val old = account.library
     val bookcase = BookcaseShape()
-    val editions = old.items.mapNotNull { editions[it.editionId]?.edition }
+    val editions = old.items.mapNotNull { editions[it.recordId]?.edition }
     val shelves = old.shelves.map { it.itemIds.asReversed() }
     val candidates = List(shelves.maxOf { it.size }) { index -> shelves.mapNotNull { it.getOrNull(index) } }.flatten()
         .associateWith { id -> old.copy(editions = editions).bookFace(id, bookcase)!! }.toMutableMap()

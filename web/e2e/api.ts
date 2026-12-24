@@ -14,7 +14,7 @@ export interface Library {
     privateNotes?: string | null; crossedOut?: { kind: string; text?: string | null }[]
   }[]
   /** The books in the crate. The server leaves an empty list out. */
-  crate?: { item: { id: string; editionId: string } }[]
+  crate?: { item: { id: string; recordId: string } }[]
   editions: { id: string; title: string; authors: string[]; isbn13: string | null; cover?: { coverUrl: string } | null }[]
   revision: number
   accountId: string
@@ -88,7 +88,7 @@ export class Api {
   /** The titles in the crate, from the oldest to the newest book. */
   async crate(): Promise<string[]> {
     const { crate = [], editions } = await this.library()
-    return crate.map(({ item }) => editions.find(({ id }) => id === item.editionId)?.title ?? '?')
+    return crate.map(({ item }) => editions.find(({ id }) => id === item.recordId)?.title ?? '?')
   }
 
   async itemOf(title: string) {
