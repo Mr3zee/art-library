@@ -23,8 +23,13 @@ request() {
     method=$1 path=$2
     shift 2
   fi
-  curl --fail-with-body --silent --show-error --max-time 20 \
-    --cookie "$cookies" --cookie-jar "$cookies" --request "$method" "$@" "$path"
+  failure=0
+  answer=$(curl --fail-with-body --silent --show-error --max-time 20 \
+    --cookie "$cookies" --cookie-jar "$cookies" --request "$method" "$@" "$path") || failure=$?
+  # The caller often gives the answer to jq, which hides the reason of a failure.
+  if [ $failure -ne 0 ]; then echo "The answer to $method $path: $answer" >&2; fi
+  printf '%s\n' "$answer"
+  return $failure
 }
 
 expect() {

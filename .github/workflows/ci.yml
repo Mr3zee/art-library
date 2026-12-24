@@ -205,6 +205,12 @@ jobs:
       - name: Run the timing tests
         run: ./gradlew ${{ matrix.tasks }} --continue --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
+      # Also after a success: the numbers of several runs show if a difference is near its limit.
+      - name: Show the measured times
+        if: ${{ !cancelled() }}
+        run: |
+          find . -path '*/build/test-results/timingTest/*.xml' -exec grep -hE '<testcase |standard deviations|the test finds|Request to an|of work: median|medians differ' {} +
+
       - name: Upload test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
