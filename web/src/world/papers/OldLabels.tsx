@@ -222,6 +222,7 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
             className="old-label"
             aria-pressed={id === chosen?.id}
             aria-label={t('ring.label.spoken', { name, count: bookCount })}
+            title={name}
             style={styleOf(index)}
             onClick={() => {
               choose(id)

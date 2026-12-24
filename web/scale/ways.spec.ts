@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, places, press, rest, rowOf, slip, test } from './room.ts'
 import { expectSolid } from './watch.ts'
+import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
 
 /** The three ways back without a time limit: the ring of old labels, the cut ribbons, and the tag "As it was" (docs/ways-back.md). */
 
@@ -31,10 +32,10 @@ async function carry(page: Page, title: string, steps: readonly string[], place:
   await rest(page)
 }
 
-async function openRing(page: Page) {
+async function openRing(page: Page, papers = '[role="dialog"]') {
   await rest(page)
   await page.locator(RING).press('Enter')
-  await expect(fan(page).locator('button.old-label').first()).toBeFocused()
+  await expect(page.locator(papers).locator('button.old-label').first()).toBeFocused()
   await rest(page)
 }
 
@@ -343,3 +344,63 @@ test('the duster comes back to the same depth after a tidy-up', { tag: NIGHTLY }
   await rest(page)
   expect(await depth()).toBeCloseTo(first, 0)
 })
+
+/** The test language makes each text longer, The items and the parts of the papers have the same names in each language. */
+for (const [width, height] of [[1150, 650], [820, 600]] as const) {
+  test(`all words about old labels and cut ribbons have a place, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/?language=test')
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+    await page.evaluate(() => document.fonts.ready)
+    await rest(page)
+    const look = async (name: string, papers: string) => {
+      await rest(page)
+      expect.soft(await findCrowded(page, papers), name).toEqual([])
+      const sizes = await readSizes(page)
+      expect(sizes.length, name).toBeGreaterThan(0)
+      expect.soft(sizes.filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
+    }
+    const tag = page.locator('.label-tag')
+    await page.locator('[data-object^="label "]').nth(1).press('Enter')
+    await page.locator('.label-editor input').fill('Books for long evenings')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.label-editor')).toHaveCount(0)
+    for (let count = 0; count < 2; count++) {
+      await rest(page)
+      await page.locator('[data-object^="label "]').nth(1).press('Enter')
+      await tag.locator('button').last().press('Enter')
+      await page.locator('.targets button').first().press('Enter')
+      await expect(page.locator('.label-editor')).toHaveCount(0)
+    }
+    await openRing(page, '.old-labels')
+    await look('the old labels', '.old-labels .old-label, .old-labels .label-tag')
+    await page.locator('.old-labels .label-tag button').last().click()
+    await look('a loose label', '.old-labels .label-tag')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.old-labels')).toHaveCount(0)
+    await rest(page)
+
+    await item(page, 'Dune').press('Enter')
+    await expect(page.locator('.page')).toHaveCount(1)
+    await rest(page)
+    await page.locator('.page-ribbon').click()
+    const card = page.locator('.ribbon-card')
+    await look('the ribbons', '.ribbon-card')
+    await card.locator('.ribbon-row .paper-word').first().click()
+    await rest(page)
+    await card.getByRole('button', { name: 'Cut it off' }).click()
+    await rest(page)
+    await card.locator('.ribbon-pick').first().click()
+    await expect(card.locator('[data-cut]')).toHaveCount(1)
+    await look('a cut ribbon', '.ribbon-card')
+    const parts = await card.locator('[data-cut]').evaluate((row) => [row, ...row.querySelectorAll('small, .paper-word')].map((part) => part.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })))
+    for (const { top, bottom } of parts.slice(1)) {
+      expect(top).toBeGreaterThanOrEqual((parts[0]?.top ?? 0) - 1)
+      expect(bottom).toBeLessThanOrEqual((parts[0]?.bottom ?? 0) + 1)
+    }
+    await card.locator('[data-cut] .ribbon-pick').click()
+    await card.locator('footer .paper-word').first().click()
+    await look('a ribbon that goes away', '.ribbon-card')
+  })
+}

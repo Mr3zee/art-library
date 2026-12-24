@@ -92,3 +92,40 @@ export const findInkOnOtherPapers = (page: Page) =>
     }
     return [...new Set(problems)]
   })
+
+/**
+ * Looks at the words on papers: each one is complete, on its paper, above the slot of the desk, and not on another word.
+ *
+ * @param papers a CSS selector
+ * @returns one sentence for each problem
+ */
+export const findCrowded = (page: Page, papers = '.desk-paper:not([inert])') =>
+  page.evaluate((papers) => {
+    const problems: string[] = []
+    for (const paper of document.querySelectorAll<HTMLElement>(papers)) {
+      const area = paper.getBoundingClientRect()
+      const slot = paper.matches('.reader-card') ? (window.desk.slotLine ?? Infinity) : area.bottom
+      const words: { text: string; of: Element; left: number; right: number; top: number; bottom: number }[] = []
+      for (const element of paper.querySelectorAll<HTMLElement>('*')) {
+        if (element.closest('.visually-hidden, .card-tab') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+        if (element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0 && getComputedStyle(element).overflowX !== 'visible') problems.push(`"${element.textContent}" is cut.`)
+        if (element.matches('.card-note') && element.scrollHeight > element.clientHeight + 3) problems.push(`The last lines of "${element.textContent}" are cut.`)
+        for (const node of element.childNodes) {
+          if (!(node instanceof Text) || !node.data.trim()) continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const size = parseFloat(getComputedStyle(element).fontSize)
+          // The letters without the free space of the line.
+          for (const { left, right, top, bottom } of range.getClientRects()) words.push({ text: node.data.trim(), of: element, left, right, top: (top + bottom - size * 0.7) / 2, bottom: (top + bottom + size * 0.7) / 2 })
+        }
+      }
+      words.forEach((word, index) => {
+        if (word.left < area.left - 1 || word.right > area.right + 1 || word.top < area.top - 1 || word.bottom > slot + 1) problems.push(`"${word.text}" leaves its paper.`)
+        for (const other of words.slice(index + 1)) {
+          const isOver = Math.min(word.right, other.right) - Math.max(word.left, other.left) > 1.5 && Math.min(word.bottom, other.bottom) - Math.max(word.top, other.top) > 1.5
+          if (isOver && word.of !== other.of) problems.push(`"${word.text}" is on "${other.text}".`)
+        }
+      })
+    }
+    return [...new Set(problems)]
+  }, papers)

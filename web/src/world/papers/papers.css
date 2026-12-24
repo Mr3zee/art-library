@@ -213,7 +213,17 @@
 }
 
 .ribbon-row[data-cut] .paper-word {
+  align-self: stretch;
+  max-width: 36%;
+  padding-block: 0;
   text-align: end;
+}
+
+/* The second line has the number of the books. */
+.ribbon-row[data-cut] .ribbon-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ribbon-more {
@@ -423,7 +433,9 @@
 }
 
 .old-label span {
+  box-sizing: border-box;
   flex: none;
+  padding-inline: 0.4em;
   overflow: hidden;
   font-weight: 600;
   line-height: 1.3;

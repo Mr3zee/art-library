@@ -939,7 +939,9 @@ Rules for the modules:
 - `CrateViewModel` deletes books only after two calls of the room: `openFloor`, then `empty` or `dropOne`. The second one sends exactly the books of the
   first one. When the crate changes between them, the floor closes. The books stay in the state until the server answers, so no book falls that the
   server still has.
-- `UndoStore` shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
+- `KeptThingsViewModel` throws a thing away only after two calls of the room: `loosen`, then `tearOff`. When the kept things change between them, nothing is
+  thrown away.
+- `UndoStore` works for the removal of a book, a read, the line "Not finished", and the private note. It shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
   rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
   because the positions in that change don't count the removed object. A new text that replaces an older one is different: the server gets it at
   once, and the undo sends the old text. The next change of the library ends this undo.
@@ -1343,7 +1345,11 @@ Papers in front of the reader:
 - `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
 - `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
-- `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
+- `LabelRing` is the ring on the wall. It uses the names and the material of the spare label holder, so it needs no texture. A label that comes back is drawn by the ring until it is in
+  front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
+- `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
+- `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
+- `UndoSlip` shows each removal with an undo, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
   right after a new start of the graphics card too.
 - The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
