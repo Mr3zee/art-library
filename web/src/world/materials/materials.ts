@@ -90,8 +90,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     deskBrass: brass(undefined, true),
     /** The sliding door in front of the reader. */
     door: {
-      wood: inDoorLight(Object.assign(wood(undefined, true), { normalScale: new Vector2(0.5, 0.5) }), doorLight),
-      brass: inDoorLight(brass(undefined, true), doorLight),
+      wood: inDoorLight(Object.assign(wood(), { normalScale: new Vector2(0.5, 0.5) }), doorLight),
+      brass: inDoorLight(brass(), doorLight),
       paper: inDoorLight(
         createSolidMaterial(
           { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
