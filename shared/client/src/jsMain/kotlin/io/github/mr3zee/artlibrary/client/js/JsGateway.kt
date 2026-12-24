@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
@@ -115,6 +116,42 @@ fun simulateFriend(gateway: JsGateway, event: String, address: String) {
         "NEW_LOCK" -> instances.changeLock(domain)
         else -> error("The event $event doesn't exist.")
     }
+}
+
+/** The administrator turns the contact with other instances off. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun turnContactOff(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.turnContactOff()
+}
+
+/** Hides one book of a shelf and one of the cart from friends. Only a gateway of [createInMemoryGateway] with a session can do it. */
+@JsExport
+fun hideSomeBooks(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.hideSomeBooks()
+}
+
+/** The calls for friends fail, or they work again. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun failFriends(gateway: JsGateway, isFailing: Boolean) {
+    (gateway.api as? InMemoryGateway)?.isFriendsFailing = isFailing
+}
+
+/** The own library as each friend sees it now. `null` without a gateway of [createInMemoryGateway] and without a session. */
+@JsExport
+fun seeAsFriend(gateway: JsGateway): SeenLibrary? = (gateway.api as? InMemoryGateway)?.seeAsFriend()?.let(::SeenLibrary)
+
+/** The addresses of the friends that the demo server has. */
+@JsExport
+fun friendsOnServer(gateway: JsGateway): Array<String> = (gateway.api as? InMemoryGateway)?.friendAddresses().orEmpty().toTypedArray()
+
+/** Which data of the own library a friend sees. For the tests. */
+@JsExport
+class SeenLibrary internal constructor(library: VisitedLibrary) {
+    val titles: Array<String> = library.items.map { it.edition.title }.toTypedArray()
+    val hasRatings: Boolean = library.items.any { item -> item.reads.any { it.ratingQuarters != null } || item.opinion?.ratingQuarters != null }
+    val hasDates: Boolean = library.items.any { item -> item.reads.any { it.date != null } }
+    val hasReviews: Boolean = library.items.any { item -> item.reads.any { it.review != null } || item.opinion?.review != null }
+    val hasWishlist: Boolean = library.cart != null
 }
 
 @JsExport
