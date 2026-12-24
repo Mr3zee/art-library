@@ -6,6 +6,8 @@ import type { Paper, PaperSpec, ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import './papers.css'
 
+const NOWHERE = { x: 0, y: 0 }
+
 export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay' | 'tilt'>
 
 export interface PaperLayerProps {
@@ -21,6 +23,7 @@ export interface PaperLayerProps {
   home: (engine: Engine) => ScreenPose
   build: (materials: Materials) => PaperParts
   stands?: PaperSpec['stands']
+  drift?: PaperSpec['drift']
   /** Gets the paper of the 3D scene, for a caller that turns it over. */
   handleRef?: RefObject<Paper | null>
   onGone?: () => void
@@ -49,20 +52,20 @@ export function PaperLayer(props: PaperLayerProps) {
   )
 }
 
-function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, handleRef, onGone, onStill, style, children }: PaperLayerProps) {
+function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, drift, handleRef, onGone, onStill, style, children }: PaperLayerProps) {
   const element = useRef<HTMLDivElement>(null)
   const paper = useRef<Paper | null>(null)
   const isNight = useNight(engine)
-  const latest = useRef({ rect, unit, home, stands, onGone, onStill })
+  const latest = useRef({ rect, unit, home, stands, drift, onGone, onStill })
   useLayoutEffect(() => {
-    latest.current = { rect, unit, home, stands, onGone, onStill }
+    latest.current = { rect, unit, home, stands, drift, onGone, onStill }
   })
   const { left, top, width, height } = rect
   useLayoutEffect(() => {
     const { current } = element
     if (!engine || !current) return
     const { rect, unit, stands } = latest.current
-    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), onStill: (isStill) => latest.current.onStill?.(isStill), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? 0 } } : {}), ...build(engine.materials) })
+    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), onStill: (isStill) => latest.current.onStill?.(isStill), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? NOWHERE } } : {}), ...(latest.current.drift ? { drift: () => latest.current.drift?.() ?? NOWHERE } : {}), ...build(engine.materials) })
     paper.current = added
     if (handleRef) handleRef.current = added
     return () => {

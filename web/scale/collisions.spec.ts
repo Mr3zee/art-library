@@ -314,6 +314,55 @@ for (const books of LIBRARIES) {
   })
 }
 
+/** Gives a book of the first bay to the crate, `delay` milliseconds after the hand lets the book before it go. The page does it, so each machine starts it at the same time. */
+const giveAfterDrop = (page: Page, delay: number) =>
+  page.evaluate((delay) => {
+    const send = (type: string, x: number, y: number) =>
+      document.querySelector('canvas')?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1 }))
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const frames = async (count: number) => { for (let index = 0; index < count; index++) await nextFrame() }
+    const give = async () => {
+      const start = performance.now()
+      while (performance.now() - start < delay) await nextFrame()
+      const { bays } = window.room.engine.room
+      const board = Math.round(window.room.scroll.bookcase / window.room.scroll.row)
+      const row = window.room.books.filter((each) => each.area === 'bookcase' && each.mode === 'shelf' && each.board === board && each.x < (bays[0]?.right ?? 0) && each.left > 4).sort((a, b) => a.x - b.x)
+      const book = row.slice(Math.floor(row.length / 3)).find((each) => each.thickness > 14)
+      const crate = window.room.object('crate')
+      if (!book || !crate) throw new Error('There is no book or no crate.')
+      const [x, y] = [(book.left + book.right) / 2, (book.top + book.bottom) / 2]
+      send('pointerdown', x, y)
+      for (let step = 1; step <= 8; step++) {
+        send('pointermove', x + ((crate.x - x) * step) / 8, y + ((crate.y - 60 - y) * step) / 8)
+        await nextFrame()
+      }
+      await frames(40)
+      const isHeld = window.room.books.some(({ mode }) => mode === 'hand')
+      send('pointerup', crate.x, crate.y - 60)
+      return isHeld
+    }
+    Object.assign(window, { given: new Promise((resolve) => { window.addEventListener('pointerup', () => { resolve(give()) }, { once: true }) }) })
+  }, delay)
+
+for (const seconds of [0.2, 0.4, 0.6]) {
+  test(`the crate takes a book ${String(seconds)} s after another one opened the doors of a new shelf`, async ({ page }) => {
+    await open(page, 0)
+    // The shelf on the right becomes full, so the next book needs one more board, and the doors there open.
+    for (let count = 0; count < 2; count++) {
+      await drag(page, await middleBook(page, 0), await middleBook(page, 1), 6)
+      await rest(page)
+    }
+    const ends = () => page.evaluate(() => window.room.engine.plan.ends.join())
+    const before = await ends()
+    await expectSolid(page, 'the crate takes a book while the doors open', async () => {
+      await giveAfterDrop(page, seconds * 1000)
+      await drag(page, await middleBook(page, 0), await middleBook(page, 1), 6)
+      await expect.poll(ends, 'No doors opened.').not.toBe(before)
+      expect(await page.evaluate(() => (window as unknown as { given: Promise<boolean> }).given)).toBe(true)
+    })
+  })
+}
+
 test.describe('with slow frames', () => {
   // The fast clock would hide them.
   test.use({ clock: 'real' })

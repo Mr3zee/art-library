@@ -38,7 +38,7 @@ function shuffled(seed: number, count: number): Mover[] {
   const order = books.map((_, index) => index)
   const from = layOut(order)
   const to = layOut(order.map((index) => [random(), index] as const).sort((a, b) => a[0] - b[0]).map(([, index]) => index))
-  return books.map((book, index) => ({ ...book, from: from[index] ?? createPose(), to: to[index] ?? createPose(), isOut: false }))
+  return books.map((book, index) => ({ ...book, from: from[index] ?? createPose(), to: to[index] ?? createPose() }))
 }
 
 void test('books in any order change their places and never touch', () => {

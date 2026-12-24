@@ -66,6 +66,9 @@ The browser tests:
   only. A test that compares pixels needs a `deviceScaleFactor` of 0.5 there.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
 - There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
+- The stress test plays random actions and fails on each contact. `pnpm test:quick stress` is the short form, and
+  `pnpm test:scale:full` has the long one. `STRESS_SEEDS=1-10 STRESS_ROUNDS=10 pnpm test:quick stress --browser chromium`
+  plays other seeds. `headless/README.md` describes the same test without a browser, which is faster.
 
 ## User stories
 

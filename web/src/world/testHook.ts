@@ -86,7 +86,7 @@ function createProbe(engine: Engine) {
       return engine.frames
     },
     get isMoving() {
-      return engine.motor.isMoving
+      return engine.motor.isMoving || engine.hasWaitingChange
     },
     /** Nothing moves, and no sharper picture follows. */
     get isSettled() {
