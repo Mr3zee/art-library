@@ -20,7 +20,7 @@ const soft = (o) => matter({ shelf: false, ...o })
 const steel = () => soft({ color: '#c4c8ca', surface: 'brass', rough: 0.34, metal: 0.9, relief: 0.9 })
 const chrome = () => soft({ color: '#dcdcd8', surface: 'brass', rough: 0.2, metal: 0.95, relief: 0.4 })
 const walnut = () => M.styles.films.wood
-const birch = () => M.styles.games.wood
+export const birch = () => M.styles.games.wood
 const put = (g, o, x, y, z) => { o.position.set(x, y, z); g.add(o); return o }
 const cyl = (r, l, m, axis = 'y', r2 = r) => { const c = new CylinderGeometry(r, r2, l, 40); if (axis === 'x') c.rotateZ(Math.PI / 2); if (axis === 'z') c.rotateX(Math.PI / 2); return mesh(measured(c), m) }
 const tube = (pts, r, m) => mesh(measured(new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3(...p))), pts.length * 14, r, 10)), m)
@@ -30,7 +30,7 @@ export function prepareEpochs() {
   color(M.styles.films.wood, '#b0764c'); color(M.styles.games.wood, '#ffe3bc')
 }
 /** A wallpaper with all its colors. `tile` is the size of the repeat in millimeters. */
-function wallpaper(from, to, y0, y1, tile, paint, rough = 0.95) {
+export function wallpaper(from, to, y0, y1, tile, paint, rough = 0.95) {
   const w = to - from; const h = y1 - y0; const g = new PlaneGeometry(w, h); const uv = g.attributes.uv; const p = g.attributes.position
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + (from + to) / 2) / tile[0], (p.getY(i) + (y0 + y1) / 2) / tile[1])
   const t = texture(P.canvas(tile[0], tile[1], 1024 / tile[0], paint)); t.wrapS = t.wrapT = RepeatWrapping
@@ -43,9 +43,9 @@ const seventies = (x, w, h) => {
   for (const [a, b] of [[0.25, 0.5], [0.75, 0], [0.75, 1]]) drop(w * a, h * b)
 }
 /** Three stripes that run along the wall and turn upward: a painted "supergraphic" in quiet colors. */
-const plainWall = (c) => (x, w, h) => { P.rect(x, 0, 0, w, h, c); for (let i = 0; i < 900; i++) { x.fillStyle = i % 2 ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.035)'; x.fillRect(hash(i, 1, 3) * w, hash(i, 2, 3) * h, 1 + 4 * hash(i, 3, 3), 1) } }
-function stripes(from, to) {
-  const g = new Group(); const cs = ['#d9742a', '#e6cf9a', '#2f7f88']
+export const plainWall = (c) => (x, w, h) => { P.rect(x, 0, 0, w, h, c); for (let i = 0; i < 900; i++) { x.fillStyle = i % 2 ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.035)'; x.fillRect(hash(i, 1, 3) * w, hash(i, 2, 3) * h, 1 + 4 * hash(i, 3, 3), 1) } }
+export function stripes(from, to, cs = ['#d9742a', '#e6cf9a', '#2f7f88']) {
+  const g = new Group()
   cs.forEach((c, i) => {
     const w = 26; const y = 610 - i * 32; const m = soft({ color: c, surface: 'paint', rough: 0.85, relief: 1 }); const turn = 1010; const r = 150 + i * 32
     const flat = (x0, x1, y0, h) => { if (x1 > x0) put(g, solid(x1 - x0, h, 0.6, m, 0), x0, y0, WALL_Z + 0.7) }
@@ -91,7 +91,7 @@ function wallUnit() {
   g.add(mesh(w.build(), walnut()), mesh(br.build(), M.materials.brass), mesh(dark.build(), new MeshStandardMaterial({ color: '#120a06', roughness: 1 }))); return g
 }
 /** Layers of the edge of birch plywood. */
-function ply(b, { x, y, width, height, z = -200, depth = 200, grain, seed }) {
+export function ply(b, { x, y, width, height, z = -200, depth = 200, grain, seed }) {
   b.block({ x, y, z, width, height, depth, bevel: 1, grain, seed }); const n = 7; const v = grain === 'y'
   for (let i = 0; i < n; i++) if (i % 2) b.block(v ? { x: x + (i * width) / n, y: y + 1, z: z + depth - 1, width: width / n, height: height - 2, depth: 1.25, bevel: 0.1, grain: 'z', seed: seed + i, tint: 0.52 } : { x: x + 1, y: y + (i * height) / n, z: z + depth - 1, width: width - 2, height: height / n, depth: 1.25, bevel: 0.1, grain: 'z', seed: seed + i, tint: 0.52 })
 }
@@ -119,7 +119,7 @@ export function shelfName(x, y, t, kind) {
   else { put(g, solid(w, 14, 2, plastic('#e6ebea', { shelf: false }), 1), x, y, 1.6); g.add(label(x + 5, y + 2, 2.1, w - 10, 10, t, { font: 'Avenir Next', size: 7.4, color: '#f4f4f0' })) } return g
 }
 /** A tea trolley on two large wheels, and a trolley of steel tube. */
-function trolley(kind, items = [[], []]) {
+export function trolley(kind, items = [[], []]) {
   const g = new Group(); const c = bookRoom.cart; const plan = planCart(1, bookRoom, tokens); const film = kind === 'films'; const w = new SolidBuilder(); const br = new SolidBuilder(); const metal = film ? soft({ color: '#c9a04c', surface: 'brass', rough: 0.36, metal: 0.8, relief: 0.8 }) : steel(); const { left: L, right: R } = c; const topY = plan.top + 16; const D = 190
   const ys = [0, 1].map((r) => plan.top - (r + 1) * bookRoom.row + bookRoom.plank)
   for (const x of [L + 9, R - 9]) for (const z of [-12, -D + 12]) { if (film) w.add(new CylinderGeometry(6, 4.4, topY - F - 36, 28), at(x, (topY + F + 36) / 2, z), 1, 5); else br.add(new CylinderGeometry(6, 6, topY - F - 34, 28), at(x, (topY + F + 34) / 2, z)) }
@@ -155,7 +155,7 @@ function phone(kind, x = 1062, y = F + 280) {
   const book = solid(58, 66, 9, soft({ color: kind === 'films' ? '#6b1f1c' : '#2a5560', surface: 'leather', rough: 0.6 }), 2); put(g, book, x - 27, y - 98, z + 12); g.add(label(x - 21, y - 62, z + 12.6, 46, 17, 'Friends', { font: kind === 'films' ? 'Futura' : 'Avenir Next', size: 8 })); return g
 }
 /** Two half balls of enamel, as a lamp of 1968, and a ball of rice paper. */
-function epochLamp(kind, motor, night) {
+export function epochLamp(kind, motor, night) {
   const lamp = new LampObject({ materials: M.materials, room: ROOMS[kind], motor }); lamp.setShadowSize(4096); lamp.setOn(!night); for (let i = 0; i < 400; i++) motor.tick(0.05); lamp.key.visible = lamp.cone.visible = !night; lamp.moon.visible = night
   const { body, drop } = lamp; for (const i of [0, 1, 2]) body.children[i].visible = false
   const half = (r, up) => { const g = new SphereGeometry(r, 64, 28, 0, Math.PI * 2, 0, Math.PI / 2); if (!up) g.rotateX(Math.PI); return measured(g) }
@@ -236,7 +236,7 @@ function tv2(x, night) {
   // The console stands upright in the bench beside two cases.
   put(g, solid(170, 44, 130, plastic('#23262c', { shelf: false }), 6, 5), x - 150, F + 41, -56); put(g, solid(90, 3, 1, soft({ color: '#0b0c0e', rough: 0.3 }), 0), x - 130, F + 66, -55.4); sign2(g, x - 10, F + 50); const cable = []; for (let i = 0; i < 60; i++) cable.push([x + 66 + Math.cos(i * 0.62) * (26 - i * 0.12), F + 44 + i * 0.12, -80 + Math.sin(i * 0.62) * 20]); g.add(tube(cable, 2.2, plastic('#2b2f34', { shelf: false }))); put(g, solid(8, 10, 9, soft({ color: '#e8762a', surface: 'cloth' }), 2), x + 88, F + 42, -58); g.add(gamepad(x + 94, y + 1, -26)); return g
 }
-function sign2(g, x, y) { put(g, solid(10, 10, 0.5, matter({ map: texture(P.canvas(10, 10, 12, (c) => { P.rect(c, 0, 0, 10, 10, '#23262c'); sign(c, 'steps', 5, 5, 3.4, '#9ac4ff') })), shelf: false }), 0), x, y, -55.2) }
+function sign2(g, x, y) { put(g, solid(10, 10, 0.5, matter({ map: texture(P.canvas(10, 10, 12, (c) => { P.rect(c, 0, 0, 10, 10, '#23262c'); sign(c, 'ps2', 5, 5, 3.4, '#9ac4ff') })), shelf: false }), 0), x, y, -55.2) }
 /** A bag filled with beads, in wide corduroy. */
 function beanbag(x) { const g = new SphereGeometry(150, 96, 64); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { let [a, b, c] = [p.getX(i) / 150, p.getY(i) / 150, p.getZ(i) / 150]; const t = Math.atan2(c, a); const w = 1 + 0.045 * Math.sin(t * 3 + b * 4) + 0.03 * Math.sin(t * 7); const top = b > 0 ? 1 - 0.36 * b * b : 1.04; a *= w * top * 1.12; c *= w * top * 0.72; b = b > 0 ? b * 0.98 - 0.16 * Math.exp(-((a + 0.1) ** 2) * 9) * b : b * 0.56; const rib = 1 + 0.008 * Math.sin(t * 70); p.setXYZ(i, a * 150 * rib, b * 150, c * 150 * rib) } g.computeVertexNormals(); return mesh(measured(g), soft({ color: '#c8602a', surface: 'cloth', rough: 1, sheen: 0.5, relief: 1.4 }), [x, F + 84, 40]) }
 function pegs(x, y) { const g = new Group(); const b = new SolidBuilder(); ply(b, { x, y: y + 46, width: 330, height: 20, z: WALL_Z, depth: 14, grain: 'x', seed: 5 }); g.add(mesh(b.build(), birch())); for (const [i, c] of ['#c9ced0', '#3a2f74', '#e8762a', '#e8e8e6'].entries()) { const a = x + 20 + i * 78; put(g, cyl(4, 34, steel(), 'z'), a + 29, y + 54, WALL_Z + 28); g.add(tube([[a + 29, y + 14, WALL_Z + 24], [a + 22, y + 40, WALL_Z + 30], [a + 29, y + 60, WALL_Z + 34], [a + 37, y + 40, WALL_Z + 34], [a + 34, y - 60, WALL_Z + 30], [a + 24, y - 96, WALL_Z + 28], [a + 44, y - 100, WALL_Z + 28]], 1.6, plastic('#2b2f34', { shelf: false }))); g.add(gamepad(a, y - 18, WALL_Z + 34, c)) } return g }

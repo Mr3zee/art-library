@@ -12,7 +12,8 @@ for (const name of names) {
   page.on('console', (message) => { if (message.type() === 'error') console.log(name, message.text().slice(0, 600)) })
   await page.goto(`http://127.0.0.1:${process.env.SKETCH_PORT ?? 5430}/sketches/index.html?scene=${name}`)
   await page.waitForFunction(() => Reflect.get(window, 'ready') === true, null, { timeout: 120_000 }).catch(() => { console.log(name, 'not ready') })
-  writeFileSync(`${out}/${name.replace('2/', '')}.png`, await page.screenshot({ fullPage: true }))
+  const sheet = await page.evaluate(() => { const r = window.document.querySelector('canvas').getBoundingClientRect(); return { x: 0, y: 0, width: Math.min(1600, Math.ceil(r.width)), height: Math.floor(r.height) } })
+  writeFileSync(`${out}/${name.replace(/^\d\//, '')}.png`, await page.screenshot({ fullPage: true, clip: sheet }))
   console.log(name, JSON.stringify(await page.evaluate(() => Reflect.get(window, 'info'))))
   await page.close()
 }
