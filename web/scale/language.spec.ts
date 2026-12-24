@@ -162,10 +162,11 @@ test('the words below a crossed-out line stay on the card in the test language',
     await rest(page)
     await expect(words).toHaveText([/^\[.*\]$/, /^\[.*\]$/])
     const { cut, lines } = await page.locator('.crossed-actions').evaluate((all) => {
-      const area = all.getBoundingClientRect()
+      // The row gets wider with its words, and the list doesn't.
+      const area = all.closest('ol')?.getBoundingClientRect() ?? new DOMRect()
       return {
         cut: [...all.children].filter((each) => each.scrollWidth > each.clientWidth + 1 || each.getBoundingClientRect().right > area.right + 1 || each.getBoundingClientRect().left < area.left - 1).map((each) => each.textContent),
-        lines: area.height / parseFloat(getComputedStyle(all).lineHeight),
+        lines: all.getBoundingClientRect().height / parseFloat(getComputedStyle(all).lineHeight),
       }
     })
     expect(cut).toEqual([])
