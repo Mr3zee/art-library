@@ -81,7 +81,7 @@
   align-items: center;
   text-align: center;
   font-family: var(--font-typewriter);
-  font-size: calc(var(--size-page-type) * 0.92);
+  font-size: max(calc(var(--size-page-type) * 0.92), var(--least));
   line-height: 1.25;
 }
 

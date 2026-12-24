@@ -82,7 +82,7 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
 - The CI runs no test about the look of the room, because no person sees the picture of the lowest quality (P-122). `scale/notInCi.ts` has the list
   with the reasons. A new test that reads pixels, colors, or shadows, or that counts the frames or the draw calls of a level of quality, belongs there.
 - `tools/ci-like.sh` runs the tests as the CI does, in a Linux container with two processors.
-- The CI job `room` has six runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/6`. `CI_PARTS` in
+- The CI job `room` has seven runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/7`. `CI_PARTS` in
   `scripts/scale.ts` has the number of tests in each part. For another part, add a number there and to `matrix.part` in
   `.github/workflows/ci.yml`, and change the 6 of `--shard`.
 - The runners are not equally fast: in the first three runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on

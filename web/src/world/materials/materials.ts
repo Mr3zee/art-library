@@ -4,6 +4,7 @@ import type { Area } from '../books/Actor.ts'
 import type { Binding } from '../books/caseGeometry.ts'
 import { Baker } from './bake.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
+import { createDoorLight, inDoorLight } from './doorMaterials.ts'
 import { createEnvironment } from './environment.ts'
 import { createEye, OWN_LIGHT } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
@@ -75,6 +76,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     lightLowPages()
   }
   const feathers = createFeatherMaterials(baker, tokens)
+  const doorLight = createDoorLight(tokens)
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
   const wood = (shelf?: ShelfUniforms, isOnDesk = false) =>
@@ -117,6 +119,20 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     deskWood: Object.assign(wood(undefined, true), { normalScale: new Vector2(0.45, 0.45) }),
     brass: brass(),
     deskBrass: brass(undefined, true),
+    /** The sliding door in front of the reader. */
+    door: {
+      wood: inDoorLight(Object.assign(wood(), { normalScale: new Vector2(0.5, 0.5) }), doorLight),
+      brass: inDoorLight(brass(), doorLight),
+      paper: inDoorLight(
+        createSolidMaterial(
+          { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+          { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
+        ),
+        doorLight,
+      ),
+    },
+    /** The card with the name of a friend on the bookcase. */
+    nameCard: message(),
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
     shelfBrass: brass(shelves.bookcase),
     label: paper(shelves.bookcase),
@@ -282,8 +298,15 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     material.needsUpdate = true
     return material
   }
+  /** Paints the wall for the own room or for the room of a friend. The colors are values of the materials, so nothing compiles again. */
+  const paintWalls = (isFriend: boolean) => {
+    all.wall.color.set(tokens[isFriend ? 'color.wall.friend' : 'color.wall.base'])
+    all.wainscot.color.set(tokens[isFriend ? 'color.wall.friend-dark' : 'color.wall.dark'])
+  }
   return {
     ...all,
+    doorLight,
+    paintWalls,
     counterOf,
     createOwnCover,
     covers,

@@ -12,6 +12,7 @@ interface Entry extends CoverCell {
   url: string
   /** The book of a drawn title, or `null` for the picture of an edition. */
   title: BookView | null
+  /** The number of its cell. */
   index: number
   usedAt: number
   state: 'waiting' | 'loading' | 'ready' | 'missing'
@@ -173,6 +174,49 @@ export class CoverShelf {
   imageOf(book: BookView): HTMLImageElement | null {
     if (this.inHand?.image && this.inHand.url === book.mediumCoverUrl) return this.inHand.image
     return (book.smallCoverUrl && this.entries.get(book.smallCoverUrl)?.image) || null
+  }
+
+  /**
+   * Drops the pictures of a friend's books after the visit, and all drawn titles. A drawn title of an own book comes back when the reader sees it.
+   */
+  drop(urls: Iterable<string>) {
+    const titles = [...this.entries.values()].filter(({ title }) => title !== null).map(({ url }) => url)
+    const dropped = [...new Set([...urls, ...titles])].flatMap((url) => this.entries.get(url) ?? [])
+    const painted: Entry[] = []
+    dropped.forEach((entry) => {
+      this.entries.delete(entry.url)
+      this.queue.delete(entry)
+      const wasPainted = entry.state === 'ready'
+      entry.image = null
+      entry.title = null
+      if (wasPainted) painted.push(entry)
+      this.free.push(entry.index)
+    })
+    this.clear(painted)
+    this.inHand = null
+  }
+
+  /** The graphics card empties the cells, so no empty picture goes to it for each of them. */
+  private clear(entries: readonly Entry[]) {
+    const last = entries.at(-1)
+    if (!last) return
+    const { renderer, target } = this
+    const before = renderer.getRenderTarget()
+    target.scissorTest = true
+    for (const { index } of entries) {
+      target.scissor.set((index % COLUMNS) * CELL.width, Math.floor(index / COLUMNS) * CELL.height, CELL.width, CELL.height)
+      renderer.setRenderTarget(target)
+      renderer.clear()
+    }
+    target.scissorTest = false
+    renderer.setRenderTarget(before)
+    // One copy computes the small versions of the texture again.
+    this.paintEntry(last, true)
+  }
+
+  /** For the tests: the addresses of the pictures in the memory. */
+  get urls(): string[] {
+    return [...this.entries.keys()]
   }
 
   private removeOldest(): number | null {

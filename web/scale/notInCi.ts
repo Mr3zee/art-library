@@ -27,6 +27,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     ],
   },
   {
+    reason: 'It measures the contrast and the size of the words.',
+    tests: ['all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable'],
+  },
+  {
     reason: 'It sets how often the light changes in a motion. On a slow computer, the quality control sets its own value during the test.',
     tests: ['on the lowest level, the light around the furniture changes in fewer frames'],
   },

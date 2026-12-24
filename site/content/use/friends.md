@@ -39,8 +39,13 @@ You don't learn when a friend visits you, and they don't learn when you visit th
 
 You can end a friendship at any time. The other person can't visit you from this moment on. What they saw before, they can remember or have copied.
 
-## The objects that will come {objects: Door with a mail slot; Address book next to the door; Empty card in the address book; The door; Letter}
+## The objects that will come {objects: Door with a mail slot; Address book next to the door; Empty card in the address book; The door; Letter; Wide sliding door; Edge of the door with a brass handle; Folded card on the bookcase; Note pinned to the shut door}
 
 - An **address book** with one card for each friend, and an empty card to add one.
 - **Letters**: a friend request arrives as a letter. You open it and accept or decline. Another letter comes when something about the library of a friend changed and you should ask them about it.
-- A **door** to the room of a friend, and back.
+- A **wide sliding door** to the room of a friend. It comes from the right and covers your room. Then it opens as far as the library of your friend is loaded. Press the gap to go in early.
+- In the room of a friend, a **folded card on the bookcase** has the name and the address of your friend. The wallpaper is blue, so that you never take their books for yours. You can take a book and read its card. You can't change anything.
+- The **edge of the door** stays in view. Pull it, or press Escape, to go home. Your room is as you left it.
+- When a visit isn't possible, the door stays shut, and a **note pinned to the door** has the reason.
+
+The door and the room of a friend are built. The address book that starts a visit isn't built yet.

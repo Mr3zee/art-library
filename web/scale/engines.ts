@@ -38,6 +38,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     reason: 'One contact check for each engine shows that the check itself works there.',
     tests: ['1: a book comes out of a full row and goes back, a small library'],
   },
+  {
+    reason: 'The door of a visit has its own shaders and papers, it takes and returns the focus, and a pointer pulls its edge.',
+    tests: ['a friend\'s book opens', 'the door stays shut', 'at home, the room is', 'nothing goes through another thing during a complete visit', 'a pull of the door edge', 'at night, all words in a friend\'s room', 'all words of a visit', 'Backspace never leaves'],
+  },
 ]
 
 export const ENGINES = GROUPS.flatMap(({ tests }) => tests)
