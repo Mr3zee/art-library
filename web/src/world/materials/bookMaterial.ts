@@ -35,8 +35,8 @@ const vertexPars = /* glsl */ `
   attribute vec3 part;
   attribute vec3 bookSize;
   attribute vec4 traits;
-  varying float vHeight;
-  varying float vDepth;
+  centroid varying float vHeight;
+  centroid varying float vDepth;
   varying float vIsCut;
   varying float vArea;
   varying float vFocus;
@@ -51,12 +51,15 @@ const vertexPars = /* glsl */ `
 /**
  * The part of a book outside of the opening of its furniture isn't visible. A book that flies to a hidden board is in front
  * of the furniture, so it is cut where the reader sees the edge of the opening.
+ *
+ * At a smooth edge, the middle of a pixel can be outside of the triangle. On a side that the reader sees from its edge, the height there is
+ * wrong by many centimeters, and the book shows as a line above the opening. `centroid` reads the height inside of the triangle.
  */
 const clipPars = /* glsl */ `
   uniform vec4 uClip;
   uniform float uDrawer;
-  varying float vHeight;
-  varying float vDepth;
+  centroid varying float vHeight;
+  centroid varying float vDepth;
   varying float vIsCut;
   varying float vArea;
   varying float vFocus;
