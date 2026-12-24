@@ -245,16 +245,12 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     // Shelves.
 
-    fun shelf(id: String): Uuid = ShelfTable.ownId(id, "This shelf is in another room.") { shelfNotFound() }
+    fun shelf(id: String): Uuid = ShelfTable.ownId(id) { shelfNotFound() }
 
-    /** @param inOtherWing the message for an entity of the account in another wing */
-    private fun WingTable.ownId(text: String, inOtherWing: String, onMissing: () -> Nothing): Uuid {
+    /** An entity of the account in another wing is missing too. */
+    private fun WingTable.ownId(text: String, onMissing: () -> Nothing): Uuid {
         val id = parseId(text) ?: onMissing()
-        return when (wingOf(this@AccountLibrary.accountId, id)) {
-            this@AccountLibrary.wing -> id
-            null -> onMissing()
-            else -> fail(ErrorKind.WRONG_STATE, inOtherWing)
-        }
+        return if (wingOf(this@AccountLibrary.accountId, id) == this@AccountLibrary.wing) id else onMissing()
     }
 
     fun shelfIds(): List<Uuid> = shelfRows().map { it[ShelfTable.id] }
@@ -418,7 +414,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     // Custom statuses.
 
     fun customStatus(id: String): Uuid =
-        CustomStatusTable.ownId(id, "This status is in another room.") { statusNotFound() }
+        CustomStatusTable.ownId(id) { statusNotFound() }
 
     fun customStatuses(): List<CustomStatus> = CustomStatusTable.selectAll()
         .where { CustomStatusTable.isOwn() }

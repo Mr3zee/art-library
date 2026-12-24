@@ -3,13 +3,14 @@ package io.github.mr3zee.artlibrary.client.memory
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
-import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -79,12 +80,13 @@ private val formats: Map<String, BookFormat> = mapOf(
 
 internal fun MemoryState.addDemoAccount(signIn: Boolean) {
     val account = createAccount(InMemoryGateway.DEMO_USER_NAME, InMemoryGateway.DEMO_PASSWORD, "Demo Reader")
+    val books = openWing(account, Wing.BOOKS)
     if (signIn) signedIn = account
 
-    val books = seedLibraryBooks.iterator()
+    val rest = seedLibraryBooks.iterator()
     val items = mutableListOf<LibraryItem>()
     fun addItem(place: ItemPlace): String {
-        val item = seedItem(account, books.next(), place, number = items.size)
+        val item = seedItem(books, rest.next(), place, number = items.size)
         items += item
         return item.id
     }
@@ -93,11 +95,9 @@ internal fun MemoryState.addDemoAccount(signIn: Boolean) {
         val id = nextId("shelf")
         Shelf(id, seed.name, itemIds = List(seed.size) { addItem(ItemPlace.OnShelf(id)) })
     }
-    val cart = buildList { while (books.hasNext()) add(addItem(ItemPlace.Cart)) }
-    account.apply(
-        LibraryChange(
-            // The account sets the revision.
-            revision = 0,
+    val cart = buildList { while (rest.hasNext()) add(addItem(ItemPlace.Cart)) }
+    books.apply(
+        MemoryChange(
             items = items,
             shelves = seedShelves,
             shelfOrder = seedShelves.map { it.id },
@@ -107,10 +107,10 @@ internal fun MemoryState.addDemoAccount(signIn: Boolean) {
     )
 }
 
-private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: ItemPlace, number: Int): LibraryItem {
+private fun MemoryState.seedItem(wing: MemoryWing, book: SeedBook, place: ItemPlace, number: Int): LibraryItem {
     val bookReads = reads[book.isbn13].orEmpty().map { seed ->
         Experience(nextId("read"), seed.date, seed.ratingQuarters, seed.review)
-            .also { account.readNumbers[it.id] = nextNumber() }
+            .also { wing.readNumbers[it.id] = nextNumber() }
     }
     val status = when {
         place == ItemPlace.Cart -> null
@@ -119,6 +119,7 @@ private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: 
     }
     return LibraryItem(
         id = nextId("item"),
+        kind = ItemKind.BOOK,
         recordId = store(book.toEdition()).id,
         place = place,
         status = status,

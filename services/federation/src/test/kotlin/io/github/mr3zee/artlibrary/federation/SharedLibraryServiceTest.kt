@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
+import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
@@ -412,7 +413,7 @@ class SharedLibraryServiceTest {
         owner.setBooks { List(3) { largeBook() } }
         val memory = VisitMemory(16, 8, 100.milliseconds) { throw FederationException(FederationError.RATE_LIMITED) }
         val libraries = SharedLibraryServiceImpl(
-            app.contact.messages, OwnLibraries(app.library.sharingService, app.catalog), memory, PageTokens(), sendTimeLimit = 1.seconds,
+            app.contact.messages, OwnLibraries(app.library.sharingService, app.catalog, InstanceWings(app.library.accountService)), memory, PageTokens(), sendTimeLimit = 1.seconds,
         )
         val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve"; wing = Wing.BOOKS }
         val time = measureTime {

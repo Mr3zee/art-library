@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.session.SessionStore
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -41,6 +42,7 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param domain the domain of the instance, or `null` when only friends on this instance are possible
  * @param demoFriends `NONE`, `EACH_STATE`, or `EACH_SWITCH`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
  * @param friendCount the number of more friends, for a large address book. They need a [domain].
+ * @param openWings the wings that the instance has, for example `BOOKS` and `VIDEO`. The account opened them all.
  */
 @JsExport
 fun createInMemoryGateway(
@@ -52,6 +54,7 @@ fun createInMemoryGateway(
     domain: String? = null,
     demoFriends: String = DemoFriends.NONE.name,
     friendCount: Int = 0,
+    openWings: Array<String> = arrayOf(Wing.BOOKS.name),
 ): JsGateway = JsGateway(
     InMemoryGateway(
         seed = if (isNew) MemorySeed.EMPTY else MemorySeed.DEMO,
@@ -63,6 +66,7 @@ fun createInMemoryGateway(
         domain = domain,
         demoFriends = DemoFriends.valueOf(demoFriends),
         friendCount = friendCount,
+        openWings = openWings.map(Wing::valueOf).toSet(),
     ),
 )
 

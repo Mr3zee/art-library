@@ -1,16 +1,20 @@
 package io.github.mr3zee.artlibrary.api.library
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 
-/** The response of `GET /api/v1/library`: everything that the room of the account needs. */
+/** The response of `GET /api/v1/library?wing=BOOKS`: everything that one room of the account needs. */
 @Serializable
 data class Library(
+    val wing: Wing,
     /** In the order of the bookcase. At least one. */
     val shelves: List<Shelf>,
     /** The IDs of the wishlist items, in the order of the cart. */
@@ -20,11 +24,11 @@ data class Library(
     /** The oldest is first. */
     val customStatuses: List<CustomStatus>,
     /**
-     * The editions of the items and of the crate, in no order. An edition that the catalog doesn't have is absent: show a
+     * The editions of the books and of the crate, in no order. Empty in the other wings. An edition that the catalog doesn't have is absent: show a
      * placeholder for its items.
      */
     val editions: List<BookEdition>,
-    /** The number of the last change of the library. */
+    /** The number of the last change of this wing. */
     val revision: Long,
     /**
      * The ID of the account that owns the library. Another tab of the browser can sign in another account, so compare it
@@ -37,6 +41,8 @@ data class Library(
     val oldShelves: List<OldShelf> = emptyList(),
     /** The oldest one is first. */
     val cutStatuses: List<CutStatus> = emptyList(),
+    /** The same as [editions] for the films, the series, and the games. */
+    val records: List<MediaRecord> = emptyList(),
 )
 
 /**
@@ -89,7 +95,9 @@ data class CustomStatus(
 @Serializable
 data class LibraryItem(
     val id: String,
-    /** What the item is about. For a book, the ID of an edition in [Library.editions]. */
+    /** A client needs it when the catalog doesn't have the record. */
+    val kind: ItemKind,
+    /** What the item is about. For a book, the ID of an edition in [Library.editions]. For another kind, the ID of a record in [Library.records]. */
     val recordId: String,
     val place: ItemPlace,
     /** `null` for each item on the cart, and for an item in the crate that was on the cart. */

@@ -1,12 +1,12 @@
 package io.github.mr3zee.artlibrary.library.collection
 
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.firstShelfName
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.WingStateTable
 import io.github.mr3zee.artlibrary.library.fail
+import io.github.mr3zee.artlibrary.library.notFound
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -22,31 +22,39 @@ import org.jetbrains.exposed.v1.jdbc.update
  */
 data class WingState(val wing: Wing, val revision: Long, val sharingCounter: Long, val isShared: Boolean?)
 
-/** The wing that a new account opens. Step M12 of `docs/media-model.md` asks the user (P-143, Q-056). */
-internal fun firstWingOfNewAccount(): Wing = Wing.BOOKS
+/**
+ * @property opened in the order of the rooms
+ * @property openable the other wings of the instance
+ */
+data class WingsOfAccount(val opened: List<WingState>, val openable: List<Wing>)
 
 /**
- * The wings of one account, inside a transaction. A change needs the lock of the account.
+ * The wings of one account, inside a transaction. A new account has none, because its user chooses the first room (P-163). A change needs the lock
+ * of the account.
  *
- * @param released the wings that this release has. The account can't use another one, also when it opened it before.
+ * @param ofInstance the wings that this instance has. The account can't use another one, also when it opened it before.
  */
-internal class AccountWings(private val accountId: Uuid, private val released: Set<Wing> = OPEN_WINGS) {
-    /** In the order of the rooms. Empty only when the account doesn't exist. */
-    fun all(): List<WingState> = stored().filter { it.wing in released }
+internal class AccountWings(private val accountId: Uuid, private val ofInstance: Set<Wing>) {
+    /** In the order of the rooms. */
+    fun all(): List<WingState> = stored().filter { it.wing in ofInstance }
 
     fun opened(wing: Wing): WingState = all().find { it.wing == wing } ?: wingNotOpen()
 
-    /** For a new account. Its friends see the books without a question. Each other first wing waits for the answer of the owner. */
-    fun openFirst() {
-        val wing = firstWingOfNewAccount()
-        insert(wing, position = 0, isShared = if (wing == Wing.BOOKS) true else null)
+    fun withOpenable(): WingsOfAccount {
+        val opened = all()
+        return WingsOfAccount(opened, Wing.entries.filter { it in ofInstance } - opened.map { it.wing }.toSet())
     }
 
-    /** Does nothing when the wing is open. */
+    /**
+     * Does nothing when the wing is open.
+     *
+     * Friends see the books without a question when they are the first room. Each other room waits for the answer of the owner.
+     */
     fun open(wing: Wing) {
-        if (wing !in released) fail(ErrorKind.WRONG_STATE, "This library doesn't have this room yet.")
+        if (wing !in ofInstance) wingNotOpen()
         val stored = stored()
-        if (stored.none { it.wing == wing }) insert(wing, position = stored.size, isShared = null)
+        if (stored.any { it.wing == wing }) return
+        insert(wing, position = stored.size, isShared = if (stored.isEmpty() && wing == Wing.BOOKS) true else null)
     }
 
     /** The cart and the crate need no row: they are the items of the wing that have no shelf. */
@@ -70,7 +78,7 @@ internal class AccountWings(private val accountId: Uuid, private val released: S
         // The size also finds a wing that is in the request twice.
         val open = all().map { it.wing }
         if (wings.size != open.size || wings.toSet() != open.toSet()) fail(ErrorKind.WRONG_STATE, "Your rooms changed. Try again.")
-        val order = wings + stored().map { it.wing }.filter { it !in released }
+        val order = wings + stored().map { it.wing }.filter { it !in ofInstance }
         for ((index, wing) in order.withIndex()) {
             WingStateTable.update({ isOwn(wing) }) { it[position] = index }
         }
@@ -97,4 +105,5 @@ internal class AccountWings(private val accountId: Uuid, private val released: S
         .map { WingState(it[WingStateTable.wing], it[WingStateTable.revision], it[WingStateTable.sharingCounter], it[WingStateTable.isShared]) }
 }
 
-internal fun wingNotOpen(): Nothing = fail(ErrorKind.WRONG_STATE, "You haven't opened this room yet.")
+/** One answer for a wing that the account didn't open and for one that the instance doesn't have. */
+internal fun wingNotOpen(): Nothing = notFound("You don't have this room.")
