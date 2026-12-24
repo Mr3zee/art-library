@@ -139,7 +139,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
     /** @param text `null` or a blank text deletes the notes */
     suspend fun setPrivateNotes(accountId: String, itemId: String, text: String?): LibraryChange {
         val notes = validatePrivateNotes(text).orInvalid().ifEmpty { null }
-        return change(accountId) {
+        return change(accountId, isOnlyForOwner = true) {
             val item = item(itemId)
             setPrivateNotes(item.id, notes)
             changeOf(items = listOf(item.copy(privateNotes = notes)))
@@ -296,8 +296,17 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
             changeOf(items = items(itemIds)).copy(customStatuses = customStatuses())
         }
 
-    /** Runs one change of an account. Increases the revision and the sharing counter by 1 when [block] doesn't throw. */
-    private suspend fun change(accountId: String, block: AccountLibrary.() -> LibraryChange): LibraryChange =
+    /**
+     * Runs one change of an account. Increases the revision and the sharing counter by 1 when [block] doesn't throw.
+     *
+     * @param isOnlyForOwner no friend can ever see the changed data. Then the sharing counter stays: a friend can find out that it changed, from
+     * the limit and the time of the comparisons that it causes.
+     */
+    private suspend fun change(
+        accountId: String,
+        isOnlyForOwner: Boolean = false,
+        block: AccountLibrary.() -> LibraryChange,
+    ): LibraryChange =
         database.write {
             val account = lockAccount(parseId(accountId))
             val id = account[AccountTable.id]
@@ -305,7 +314,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
             val change = AccountLibrary(this, id).block()
             AccountTable.update({ AccountTable.id eq id }) {
                 it[AccountTable.revision] = revision
-                it[sharingCounter] = account[sharingCounter] + 1
+                if (!isOnlyForOwner) it[sharingCounter] = account[sharingCounter] + 1
             }
             change.copy(revision = revision)
         }

@@ -10,7 +10,9 @@ import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
+import io.github.mr3zee.artlibrary.federation.grpc.Places
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
+import io.github.mr3zee.artlibrary.federation.grpc.VisitServiceImpl
 import io.github.mr3zee.artlibrary.federation.remote.ReadLimits
 import io.github.mr3zee.artlibrary.federation.remote.SharedLibraryServiceImpl
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
@@ -18,12 +20,19 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
+import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
+import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
+import io.github.mr3zee.artlibrary.friends.v1.VisitService
+import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterResponse
+import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
@@ -43,7 +52,16 @@ import kotlinx.rpc.withService
 
 /** The reads of another instance with the real `library` service and its database. */
 class RealLibraryTest {
-    private class Visit(val shared: SharedLibraryServiceImpl, val sharing: SharingService, val eve: Stranger, val id: Uuid, val account: String) {
+    /** Bob is a friend of the owner on the same instance. */
+    private class LocalVisit(private val visits: VisitService, private val bob: Person, private val friend: String) {
+        suspend fun page(token: ByteString?): FriendLibraryPage = visits.readFriendLibrary(ReadFriendLibraryRequest {
+            accountId = bob.owner.id
+            friendId = friend
+            token?.let { from = ReadFriendLibraryRequest.From.PageToken(it) }
+        }).result!!.page()
+    }
+
+    private class Visit(val shared: SharedLibraryServiceImpl, val sharing: SharingService, val eve: Stranger, val id: Uuid, val account: String, private val library: LibraryService, private val local: LocalVisit) {
         val outlines = AtomicInteger()
         val editions = AtomicInteger()
 
@@ -74,6 +92,37 @@ class RealLibraryTest {
             }.groupingBy { it }.eachCount()
         }
 
+        /** All parts of the page after [token] for a friend on another instance. A token has a random part, so only its size counts. */
+        suspend fun remoteAnswer(token: ByteString?): List<Any?> {
+            val request = ReadSharedLibraryRequest {
+                friendshipId = ByteString(id.toByteArray())
+                readerUserName = "eve"
+                token?.let { pageToken = it }
+            }
+            val parts = try {
+                shared.readLibrary(eve.caller, request).toList().map { it.part }
+            } catch (e: FederationException) {
+                return listOf(e.error, e.retryAfter)
+            }
+            val start = assertIs<ReadSharedLibraryResponse.Part.Start>(parts.first()).value
+            return listOf(start.version, start.unchanged, start.presence.hasLibrary, start.library, start.firstItem, start.nextPageToken.size) + parts.drop(1)
+        }
+
+        /** The same for a friend on this instance. */
+        suspend fun localAnswer(token: ByteString?): List<Any?> = local.page(token).let {
+            listOf(it.version, it.unchanged, it.presence.hasLibrary, it.library, it.firstItem, it.nextPageToken.size, it.continuedReads, it.items)
+        }
+
+        suspend fun localToken(): ByteString = local.page(null).nextPageToken
+
+        suspend fun setPrivateNotes(item: String, text: String?) {
+            library.setPrivateNotes(SetPrivateNotesRequest {
+                accountId = account
+                itemId = item
+                text?.let { privateNotes = it }
+            })
+        }
+
         /** The friend can't see it, but the sharing counter changes. */
         suspend fun changeNothingVisible() {
             sharing.updateSharingSettings(UpdateSharingSettingsRequest {
@@ -98,6 +147,8 @@ class RealLibraryTest {
 
     private fun test(block: suspend Visit.(items: List<String>) -> Unit) = federationTest(domain = "b.example") {
         val ann = person("ann")
+        val bob = person("bob")
+        befriend(ann, bob)
         val eve = Stranger(this, "evil.example")
         val id = eve.befriend(ann)
         val database = TestPostgres.createDatabase()
@@ -124,8 +175,12 @@ class RealLibraryTest {
                         catalog.getEditions(message).also { visit.editions.addAndGet(message.ids.size) }
                 }
                 val memory = VisitMemory(64, 64, 1.seconds) { throw FederationException(FederationError.RATE_LIMITED) }
-                val shared = SharedLibraryServiceImpl(contact.messages, OwnLibraries(countingLibrary, countingCatalog), memory, PageTokens())
-                visit = Visit(shared, sharing, eve, id, ann.owner.id)
+                val libraries = OwnLibraries(countingLibrary, countingCatalog)
+                val shared = SharedLibraryServiceImpl(contact.messages, libraries, memory, PageTokens())
+                val places = Places(perKey = 1, 1.seconds) { throw FederationException(FederationError.RATE_LIMITED) }
+                val visits = VisitServiceImpl(server.friends, libraries, remote = null, places, memory, PageTokens(), places)
+                val local = LocalVisit(visits, bob, bob.friendId("ann"))
+                visit = Visit(shared, sharing, eve, id, ann.owner.id, client.withService<LibraryService>(), local)
                 visit.block(items)
             } finally {
                 client.shutdownNow()
@@ -192,5 +247,35 @@ class RealLibraryTest {
         assertEquals(3, pages)
         assertEquals(1, outlines.get())
         assertTrue(start.firstItem in 1 until items.size)
+    }
+
+    /**
+     * A friend repeats each page while the owner writes private notes. The answers are the same, and no comparison runs, so its limit and its
+     * time show nothing.
+     */
+    @Test
+    fun privateNotesChangeNothingForAFriendWhoRepeatsAPage() = test { items ->
+        val remoteToken = page(null).nextPageToken
+        val localToken = localToken()
+        suspend fun answers(): List<List<Any?>> {
+            outlines.set(0)
+            val later = List(100) { remoteAnswer(remoteToken) } + List(100) { localAnswer(localToken) }
+            assertEquals(0, outlines.get())
+            return later + listOf(remoteAnswer(null), localAnswer(null))
+        }
+
+        val before = answers()
+        // Each page has its items, so no answer is an error.
+        assertTrue(before.all { it.size > 6 })
+        for (text in listOf("Bob has it", "x".repeat(10_000), null)) {
+            setPrivateNotes(items.first(), text)
+            setPrivateNotes(items.last(), text)
+            assertEquals(before, answers())
+        }
+
+        // The friend still has all comparisons.
+        changeNothingVisible()
+        val all = ReadLimits.COMPARISONS
+        assertEquals(mapOf<FederationError?, Int>(null to all, FederationError.RATE_LIMITED to 100 - all), results(remoteToken, 100))
     }
 }

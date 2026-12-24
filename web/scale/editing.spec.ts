@@ -139,6 +139,47 @@ test('the private note is written, changed, crossed out, and taken back, on a sh
   }
 })
 
+test('an undo while the form of the private note is open loses no text', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Neuromancer')
+  const words = book.getByRole('button', { name: 'Private note', exact: true })
+  const line = book.getByRole('button', { name: 'Change the private note. Only you see it.' })
+  const field = book.getByRole('textbox', { name: 'Private note' })
+  const saved = book.locator('[data-read="note"]:not([data-state="leaving"]) p')
+  const takeBack = slip(page).getByRole('button', { name: 'Take it back' })
+  const crossOut = async () => {
+    await line.click()
+    await book.getByRole('button', { name: 'Cross out' }).click()
+    await words.click()
+    await expect(field).toHaveValue('')
+  }
+  await words.click()
+  await page.keyboard.type('The old note.')
+  await page.keyboard.press('Control+Enter')
+  await expect(line).toBeEnabled()
+
+  // Without a text, the form closes.
+  await crossOut()
+  await takeBack.click()
+  await expect(field).toHaveCount(0)
+  await expect(saved).toHaveText('The old note.')
+
+  // A form with a text stays. Its save has an undo, and then both texts are there again.
+  await crossOut()
+  await field.fill('The new note.')
+  await takeBack.click()
+  await expect(slip(page)).toHaveCount(0)
+  await expect(field).toHaveValue('The new note.')
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(slip(page)).toContainText('The new private note replaced the old one.')
+  await expect(saved).toHaveText('The new note.')
+  await takeBack.click()
+  await expect(field).toHaveValue('The new note.')
+  await field.press('Escape')
+  await expect(saved).toHaveText('The old note.')
+  await expectSound(page)
+})
+
 test('a line of the card and the private note are two forms at the same time', async ({ page }) => {
   await open(page, 0)
   let book = await openBook(page, 'Foundation')
