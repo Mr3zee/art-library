@@ -111,10 +111,10 @@ function createRenderer(page: Page, pages: Page[]) {
         return `<div class="code">${head}<pre tabindex="0"><code${language ? ` data-language="${language}"` : ''}>${escapeHtml(text)}</code></pre></div>\n`
       },
       table({ header, rows, align }) {
-        const cell = (tag: string, { tokens }: Tokens.TableCell, index: number) => `<${tag}${tag === 'th' ? ' scope="col"' : ''}${align[index] ? ` class="${align[index]}"` : ''}>${this.parser.parseInline(tokens)}</${tag}>`
+        const cell = (tag: string, { tokens }: Tokens.TableCell, index: number) => `<${tag}${tag === 'th' ? ' scope="col"' : ''}${align[index] ? ` class="${align[index]}"` : ''}${tag === 'td' ? ` data-label="${escapeHtml(plain(header[index]?.tokens))}"` : ''}>${this.parser.parseInline(tokens)}</${tag}>`
         const head = header.map((each, index) => cell('th', each, index)).join('')
         const body = rows.map((row) => `<tr>${row.map((each, index) => cell('td', each, index)).join('')}</tr>`).join('\n')
-        return `<div class="table" tabindex="0" role="group" aria-label="Table: ${escapeHtml(header.map(({ tokens }) => plain(tokens)).join(', '))}"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>\n`
+        return `<div class="table${header.length > 2 ? ' wide' : ''}" tabindex="0" role="group" aria-label="Table: ${escapeHtml(header.map(({ tokens }) => plain(tokens)).join(', '))}"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>\n`
       },
       html() {
         throw new Error(`site/content/${page.path}.md has HTML. Write Markdown.`)

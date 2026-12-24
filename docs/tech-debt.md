@@ -186,3 +186,6 @@ runs it.
 | D-V5A-1 | The test "the old print stays until the stamp brings the new one" fails in about 1 of 12 runs in Firefox when the computer is busy: for one frame, no print is there. The cause isn't known. | Web, tests | V5A | Open |
 | D-V5A-2 | The words on the papers have at least 11 CSS pixels only in windows from 820 pixels on. In a phone window, the small words of the library card are smaller. | Web | V5A | Open |
 | D-V5A-3 | After the reader saves a line with a long text, the card mostly shows its end with the oldest lines, and not the new line. It keeps the place of the lower end of the form. | Web | V5A | Open |
+| D-DS-1 | The README describes `FEDERATION_VISIT_MEMORY_MIB`, but no Compose file passes it to `federation`. So a value in `deploy/.env` has no effect. | Deployment | DS | Open |
+| D-DS-2 | `backup.sh` says that the backup has the private key of the instance, also when the instance has no domain and no key. | Deployment | DS | Open |
+| D-DS-3 | The check of the documentation site compares the names in a command with the repository, but it doesn't run the commands. A wrong order of steps in a guide stays unnoticed. | Docs, tests | DS | Open |

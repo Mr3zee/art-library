@@ -4,7 +4,7 @@ short: The room
 description: After this page, you know what each thing in the room does.
 ---
 
-There are no menus and no buttons that float on the screen. Each function is a thing in the room. This page goes through the room from left to right. The things in and on a book have an [own page](library-card.md).
+There are no menus and no buttons that float on the screen. Each function is a thing in the room. This page goes through the room from left to right. The things in and on a book have [their own page](library-card.md).
 
 With a mouse, you press things and drag them. With a finger, you tap. To drag a book with a finger, hold it a short moment first, because a quick swipe moves the shelves. For the keyboard, see [Keyboard and accessibility](keyboard.md).
 

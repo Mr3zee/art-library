@@ -15,7 +15,7 @@ An instance is your own copy of Art Library. It runs in Docker on one computer: 
 |---|---|
 | Try it on this computer | [Quick start](quick-start.md), ten minutes |
 | Use it from each device at home | Quick start, and then [At home, for all your devices](home.md) |
-| Prepare a server with an own domain | Quick start for a first look, and then [On a server](server.md) |
+| Prepare a server with a domain of your own | Quick start for a first look, and then [On a server](server.md) |
 
 ## What you need
 

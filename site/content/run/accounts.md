@@ -56,7 +56,7 @@ id=$(curl --silent --cookie "$cookies" $api/admin/accounts |
 
 ## A lost password
 
-Nobody can read a password, also not you. Make a link for a new one:
+Nobody can read a password, not even you. Make a link for a new one:
 
 ```sh
 curl --silent --cookie "$cookies" --request POST $api/admin/accounts/$id/password-link

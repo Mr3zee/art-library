@@ -5,7 +5,7 @@ description: A home for your books, in a room that you can touch.
 
 Art Library is a personal digital library. It runs in a web browser and looks like a small study: an oak bookcase, a cart, a card catalog, and a lamp. You put your books on the shelves by hand, and each book has a library card for your ratings and reviews.
 
-Nobody runs it for you. You, or somebody you know, runs an own copy on a computer at home or on a rented server. This copy is called an instance. Your books and your notes stay there.
+Nobody runs it for you. You, or somebody you know, runs a copy of it on a computer at home or on a rented server. Such a copy is called an instance. Your books and your notes stay there.
 
 ![The room: a bookcase with two shelves of books on the left, a wishlist cart on the right, and a lamp above it.](room.webp "The room. Each thing in it does something.")
 

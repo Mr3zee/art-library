@@ -175,8 +175,9 @@ function checkCommands() {
   }
 }
 
+/** The sources below a directory, without the files that a build made: the CI doesn't have them. */
 function kotlin(directory: string): string[] {
-  return readdirSync(join(root, directory), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && /\.(kt|conf|yaml)$/.test(entry.name))
+  return readdirSync(join(root, directory), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && /\.(kt|conf|yaml)$/.test(entry.name) && !/\/(?:build|node_modules)(?:\/|$)/.test(entry.parentPath))
     .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8'))
 }
 

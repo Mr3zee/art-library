@@ -61,7 +61,7 @@ A sticker at the foot of the spine shows the rating of your latest read. The rin
 
 Each book on a shelf has a ribbon. Its color is the status of the book.
 
-![A paper with ribbons of different colors: Unread, Reading, Read, Postponed, Dropped, and an own one.](ribbons.webp "Pull the ribbon to choose another one")
+![A paper with ribbons of different colors: Unread, Reading, Read, Postponed, Dropped, and one that the reader made.](ribbons.webp "Pull the ribbon to choose another one")
 
 | Status | Meaning |
 |---|---|
@@ -71,7 +71,7 @@ Each book on a shelf has a ribbon. Its color is the status of the book.
 | Postponed | You stopped and want to go on later. |
 | Dropped | You stopped for good. |
 
-To change the status, press the ribbon in the open book and choose another one. "New ribbon" makes a status of your own, with a name and a color, for example "Lent out". You can have 20 of them. "Change" next to an own ribbon gives it another name or cuts it off.
+To change the status, press the ribbon in the open book and choose another one. "New ribbon" makes a status of your own, with a name and a color, for example "Lent out". You can have 20 of them. "Change" next to a ribbon that you made gives it another name or cuts it off.
 
 ## A book that you didn't finish {objects: Foot of the library card}
 

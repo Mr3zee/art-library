@@ -1,6 +1,6 @@
 ---
 title: On a server
-description: After this page, an instance runs behind a reverse proxy with HTTPS and an own domain.
+description: After this page, an instance runs behind a reverse proxy with HTTPS and a domain of your own.
 ---
 
 This guide is for a rented server, or for a computer at home that the internet reaches. For the home network only, read [At home](home.md): it is shorter.

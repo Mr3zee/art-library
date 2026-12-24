@@ -11,7 +11,7 @@ An instance is closed by default. You decide in three steps who can reach it.
 | Who opens the web app | Only the computer itself | Each device at home or in your VPN | The same. Others only if you allow it. |
 | Contact with other instances | No | No | Yes, after you turn it on |
 | Reverse proxy with HTTPS | No | Yes | Yes |
-| Domain | No | A name in your home network | An own domain on the internet |
+| Domain | No | A name in your home network | A domain of your own on the internet |
 | Open ports of the computer | None | 443, 80, and 8443, for the home network only | 443 and 80 for everybody, 8443 for the home network only |
 | Guide | [Quick start](quick-start.md) | [At home](home.md) | [On a server](server.md) |
 

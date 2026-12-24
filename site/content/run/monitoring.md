@@ -12,7 +12,7 @@ docker compose ps
 curl http://localhost:8480/api/v1/ready
 ```
 
-`{"status":"ready"}` means that the web app, the library, and the catalog work. The service for friends isn't a part of this answer, because the own library works without it.
+`{"status":"ready"}` means that the web app, the library, and the catalog work. The service for friends isn't a part of this answer, because the rest works without it.
 
 ## Logs
 
