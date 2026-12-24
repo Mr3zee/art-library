@@ -1,11 +1,16 @@
 /* global document */
 // Sketch code, not product code. The pictures of the final round: /sketches/index.html?scene=3/film-room
 import { can3, fin, rack, roll3, stack3, windowOf } from './cans3.js'
-import { fibreCase } from './cans.js'
+import { show } from './cans.js'
+import { travelCase } from './series3.js'
+import { GROOVE } from './groove3.js'
+import { chair3 } from './chair3.js'
+import { make3b, setScreen } from './scenes3b.js'
+import { screen3 } from './panel3.js'
 import { boardY, floorOf, veil } from './rooms.js'
 import { F, name3 } from './objects3.js'
 import { lightTable, tableAtRest } from './lightTable3.js'
-import { BAYS, CELL, CHOSEN, COL, EXT, IN, PAPERS, PITCH3, ROOM_W, VIEW3, boardAt, column3, projector3, room3, seat3, steps3, tele3, wash } from './rooms3.js'
+import { BAYS, CELL, CHOSEN, COL, EXT, IN, PAPERS, PITCH3, ROOM_W, VIEW3, boardAt, column3, projector3, room3, seat3, tele3, wash } from './rooms3.js'
 import { Box3, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Vector3 } from 'three'
 import * as P from './paint.js'
 import { Group, brassy, card, gloss, put, range, slab, soft, tube } from './kit3.js'
@@ -25,16 +30,16 @@ let next = 0
 function bay(g, b, y, plan) {
   let x = b.left + 1
   for (const p of plan) {
-    if (p === '|') { put(g, fin(), x, y + 2, -8); x += 3.4; continue }
-    if (p.lie) { const s = stack3(range(p.lie, next, (i) => i)); next += p.lie; put(g, s, x + 1, y + 13, -6); x += s.userData.w + 1; continue }
-    if (p.show !== undefined) { const c = fibreCase(p.show); put(g, c, x, y, -8); x += c.userData.w + 1; continue }
-    const cans = range(p.n, next, (i) => can3(i)); next += p.n; const w = cans.reduce((a, c) => a + c.userData.w + 0.6, 0); const to = Math.min(b.right - 1, x + w + (p.free ?? 6)); rack(g, cans, x, to, y + 2); x = to
+    if (p === '|') { put(g, fin(), x, y, -8); x += 3.4; continue }
+    if (p.lie) { const s = stack3(range(p.lie, next, (i) => i)); next += p.lie; put(g, s, x + 1, y, -6); x += s.userData.w + 1; continue }
+    if (p.show !== undefined) { const c = travelCase(show(p.show)); put(g, c, x, y, 4); x += c.userData.w + 1; continue }
+    const cans = range(p.n, next, (i) => can3(i)); next += p.n; const w = cans.reduce((a, c) => a + c.userData.w + 0.6, 0); const to = Math.min(b.right - 1, x + w + (p.free ?? 6)); rack(g, cans, x, to, y - GROOVE.deep); x = to
   }
 }
 const FILM_PLAN = [
   [{ n: 6 }, '|', { n: 6 }, '|', { n: 6 }],
   [{ n: 5 }, '|', { lie: 8 }, '|', { n: 5 }],
-  [{ show: 0 }, '|', { n: 5 }, '|', { show: 1 }, '|', { n: 6 }],
+  [{ show: 0 }, '|', { n: 5 }, '|', { show: 1 }, '|', { n: 5, free: 3 }],
   [{ n: 6 }, '|', { show: 4 }, '|', { n: 5, free: 9 }, '|'],
 ]
 export const fillFilms = (plan = FILM_PLAN) => (g) => { next = 0; plan.forEach((p, i) => { const b = BAYS[i % 2]; const y = boardAt(Math.floor(i / 2)); bay(g, b, y, p); g.add(name3('films', (b.left + b.right) / 2 - 56, y - 17.4, NAMES[i])) }) }
@@ -43,7 +48,7 @@ const GAME_NAMES = ['Long winters', 'Couch, two players', 'Finished', 'Some day'
 /** Games stand from the left and lean on the last one. `{ lie }` is a stack. */
 const gameBay = (g, b, y, cells, from) => { let i = from; cells.forEach((plan, side) => { const right = side ? b.right : b.left + CELL; let x = (side ? b.left + CELL + 12 : b.left) + 1; for (const [k, p] of plan.entries()) { if (p.lie) { const s = pile(range(p.lie, i, (q) => lie(case3(q, { flat: true })))); put(g, s, x + 2, y, -8); x += s.userData.w + 4 } else x = row(g, range(p.n, i, (q) => case3(q)), x, right - 1, y, { lean: k === plan.length - 1, gap: 0.6 }); i += p.lie ?? p.n } }); return i }
 const GAME_PLAN = [[[{ n: 15 }], [{ n: 14 }]], [[{ n: 13 }], [{ lie: 9 }]], [[{ n: 14 }], [{ lie: 6 }]], [[{ n: 15 }], [{ n: 8 }]]]
-export const fillGames = (plan = GAME_PLAN) => (g) => { let i = 0; plan.forEach((p, n) => { const b = BAYS[n % 2]; const y = boardAt(Math.floor(n / 2)); i = gameBay(g, b, y, p, i); g.add(name3('games', (b.left + b.right) / 2 - 56, y - 17.6, GAME_NAMES[n])) }) }
+export const fillGames = (plan = GAME_PLAN) => (g) => { let i = 0; plan.forEach((p, n) => { const b = BAYS[n % 2]; const y = boardAt(Math.floor(n / 2)); i = gameBay(g, b, y, p, i); g.add(name3('games', (b.left + b.right) / 2 - 56, y - 17.4, GAME_NAMES[n])) }) }
 export const gameRoom = (all, o = {}) => { const g = room3('games', { motor: all.motor, night: all.night, wishes: bare(() => [range(9, 90, (i) => case3(i)), range(8, 101, (i) => case3(i))]), gone: range(5, 204, (i) => case3(i)), fill: fillGames(o.plan), signs: ['Films', null], ...o }); all.scene.add(g); return g }
 const ground = (all) => all.scene.add(floorOf(0, 9000))
 const roomPicture = (night) => ({ r2: true, night, view: VIEW3, k: 5, build: (all) => { filmRoom({ ...all, night }); ground(all) } })
@@ -81,7 +86,7 @@ const bookRoom3 = (all, o = {}) => { const g = room3('books', { motor: all.motor
 function way(all, a, b, night) {
   const q = { ...all, night }; const make = { books: bookRoom3, films: filmRoom, games: gameRoom }; const names = { books: 'Books', films: 'Films', games: 'Games' }
   const A = make[a](q, { ext: [false, true], lampOn: true }); const B = make[b](q, { ext: [true, false], x: PITCH3 }); const extra = new Group(); all.scene.add(extra); extra.add(column3(ROOM_W + EXT + COL / 2, names[a], names[b])); const right = ROOM_W + EXT / 2; const left = PITCH3 - EXT / 2
-  A.add(a === 'books' ? steps3(right) : seat3(right)); B.add(b === 'films' ? projector3(-EXT / 2, night) : tele3(-EXT / 2, play3(12), night)); extra.add(wash(right, { night }), wash(left, { night })); ground(all); return [A, B]
+  A.add(a === 'books' ? chair3(right) : seat3(right)); B.add(b === 'films' ? projector3(-EXT / 2, night) : tele3(-EXT / 2, night)); extra.add(wash(right, { night }), wash(left, { night })); ground(all); return [A, B]
 }
 const MID = ROOM_W + EXT + COL / 2
 const between = (a, b, night) => ({ r2: true, night: Boolean(night), k: 5, view: { ...VIEW3, x: MID }, build: (all) => { way(all, a, b, night) } })
@@ -89,7 +94,7 @@ const between = (a, b, night) => ({ r2: true, night: Boolean(night), k: 5, view:
 function plan3(x, X, Y, W, xs) {
   const s = W / (ROOM_W + PITCH3 + 60); const p = (v) => X + (v + 30) * s; const dark = '#6b4a2c'; const t = (a, b, c, o = {}) => P.text(x, a, b, c, o.size ?? 15, P.F.old, o.ink ?? P.INKS.INK, 'center', o.w ?? 500)
   for (const [i, n] of [[0, 'Book room'], [1, 'Film room']]) { const o = i * PITCH3; P.rect(x, p(o), Y, ROOM_W * s, 7, dark); P.rect(x, p(o + 18), Y + 7, 959 * s, 200 * s * 1.1, i ? '#7a3f1e' : '#8a5a2c'); t(`${n}: cabinet`, p(o + 492), Y + 7 + 100 * s, { ink: '#fff3dc', size: 16, w: 600 }); P.rect(x, p(o + 1113), Y + 7, 212 * s, 200 * s, '#b98d5a'); t(i ? 'trolley' : 'cart', p(o + 1219), Y + 7 + 100 * s, { size: 14 }) }
-  P.rect(x, p(ROOM_W), Y, EXT * s, 7, '#a8763f'); P.rect(x, p(PITCH3 - EXT), Y, EXT * s, 7, '#a8763f'); P.rect(x, p(ROOM_W + EXT), Y, COL * s, 190 * s, dark); P.rect(x, p(ROOM_W + 100), Y + 12, 256 * s, 160 * s, '#c9ad7c'); t('steps', p(ROOM_W + EXT / 2), Y + 12 + 80 * s, { size: 14 }); P.rect(x, p(PITCH3 - 393), Y + 12, 330 * s, 160 * s, '#c9ad7c'); t('projector', p(PITCH3 - EXT / 2), Y + 12 + 80 * s, { size: 14 })
+  P.rect(x, p(ROOM_W), Y, EXT * s, 7, '#a8763f'); P.rect(x, p(PITCH3 - EXT), Y, EXT * s, 7, '#a8763f'); P.rect(x, p(ROOM_W + EXT), Y, COL * s, 190 * s, dark); P.rect(x, p(ROOM_W + 100), Y + 12, 256 * s, 160 * s, '#c9ad7c'); t('chair', p(ROOM_W + EXT / 2), Y + 12 + 80 * s, { size: 14 }); P.rect(x, p(PITCH3 - 393), Y + 12, 330 * s, 160 * s, '#c9ad7c'); t('projector', p(PITCH3 - EXT / 2), Y + 12 + 80 * s, { size: 14 })
   for (const [a, b, n] of [[0, ROOM_W, 'room 1,369'], [ROOM_W, ROOM_W + EXT, 'extension 456'], [PITCH3 - EXT, PITCH3, 'extension 456'], [PITCH3, PITCH3 + ROOM_W, 'room 1,369']]) { P.rect(x, p(a) + 2, Y - 10, (b - a) * s - 4, 1, P.INKS.INK); t(n, p((a + b) / 2), Y - 21, { size: 14 }) } t('118', p(MID), Y - 21, { size: 14 })
   xs.forEach((v, i) => { const y = Y + 200 * s + 34 + i * 25; const a = Math.max(-30, v - 705.5); const b = Math.min(ROOM_W + PITCH3 + 30, v + 705.5); x.fillStyle = i === 2 ? '#1f4a3b' : '#5d7f72'; x.fillRect(p(a), y, (b - a) * s, 18); t(`view ${i + 1}: ${['the book cabinet', 'the end of the book cabinet', 'no complete cabinet, the column in the middle', 'the film cabinet', 'the film cabinet'][i]}`, p((a + b) / 2), y + 10, { size: 14, ink: '#fff3dc' }) })
   const [l, r] = [977, PITCH3 + 6]; const y = Y + 200 * s + 34 + 5 * 25 + 8; P.rect(x, p(l), y + 9, (r - l) * s, 1.4, '#a02a1e'); for (const q of [l, r]) P.rect(x, p(q) - 0.7, y, 1.4, 18, '#a02a1e'); t('from cabinet to cabinet: 1,434 mm. The view is 1,411 mm wide, so it never shows two cabinets.', p((l + r) / 2), y + 28, { ink: '#a02a1e', size: 17, w: 600 })
@@ -177,3 +182,5 @@ export const scenes3 = {
 }
 void IN
 export { CHOSEN, PAPERS }
+setScreen(screen3)
+Object.assign(scenes3, make3b({ filmRoom, gameRoom, bookRoom3, way, ground, single, oakTop, sheet3 }))
