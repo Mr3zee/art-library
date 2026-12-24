@@ -42,10 +42,12 @@ export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
   useEffect(() => {
     if (key === null) return
     playSound('paper')
+    // The ring keeps the focus: one more press is the second pull.
+    if (gap?.isAll) return
     // The keyboard opened the strip from the crate, or it was on the strip before the words changed.
     const active = document.activeElement
     if (active?.closest('[data-group="crate"], .crate-strip') || active === document.body) actions.current?.querySelector('button')?.focus({ preventScroll: true })
-  }, [key])
+  }, [key, gap])
   // While the books fall, the strip leaves upward, so it doesn't hide them.
   const [isFalling, setIsFalling] = useState(false)
   if (gap?.isFinal && !isFalling) setIsFalling(true)

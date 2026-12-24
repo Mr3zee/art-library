@@ -186,3 +186,6 @@ runs it.
 | D-V5A-1 | The test "the old print stays until the stamp brings the new one" fails in about 1 of 12 runs in Firefox when the computer is busy: for one frame, no print is there. The cause isn't known. | Web, tests | V5A | Open |
 | D-V5A-2 | The words on the papers have at least 11 CSS pixels only in windows from 820 pixels on. In a phone window, the small words of the library card are smaller. | Web | V5A | Open |
 | D-V5A-3 | After the reader saves a line with a long text, the card mostly shows its end with the oldest lines, and not the new line. It keeps the place of the lower end of the form. | Web | V5A | Open |
+| D-WB2-1 | `web/src/world/objects/crateLayout.ts` computes the places in the crate. `CrateLayout` of the client must replace it in step 3 of `docs/ways-back.md`, so that each device has the same answer. | Web, client | WB2 | Open |
+| D-WB2-2 | `useDemoCrate.ts` hides books of the demo library from the view. Delete it when the view model gives a `CrateFeed`. The tests in `web/scale/crate.spec.ts` need `?crate=` from the demo gateway then. | Web | WB2 | Open |
+| D-WB2-3 | Without a feed, the crate still has its flow with 8 seconds: `placeFor`, `CrateBook`, and the timers in `BookField`. Step 3 removes them. | Web | WB2 | Open |

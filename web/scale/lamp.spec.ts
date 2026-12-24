@@ -64,8 +64,9 @@ const look = (page: Page): Promise<Light> =>
       'left bay': bay(0),
       'right bay': bay(room.bays.length - 1),
       cart: lightOf(cart.left, cart.right, cart.top, cart.bottom),
-      'above the shade': wall(room.lamp.x - 190, rim + 62),
-      'below the shade': wall(room.lamp.x - 190, rim - 130),
+      // The wall between the duster and the cart.
+      'above the shade': wall(room.lamp.x - 150, rim + 62),
+      'below the shade': wall(room.lamp.x - 150, rim - 130),
     }
   })
 

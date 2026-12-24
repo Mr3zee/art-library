@@ -25,6 +25,8 @@ const TAG = { width: 62, height: 25, x: -34 }
 const TAG_OUT_MM = 14
 /** The ring hangs beside the tag, because the way of a pull has no space below it. */
 const RING = { x: 50, y: 50, radius: 15, wire: 2.4, cord: 15 }
+/** The lower end of the wire in the eyelet of the ring. */
+const WIRE_FOOT = 2
 /** The ring stays here after the first pull, and here after the second one. */
 const PULLED = { first: 20, last: 29 } as const
 /** A hand must pull the ring this far. A shorter pull lets it go back. */
@@ -101,7 +103,10 @@ export class CrateObject implements Body {
   private readonly ring = new Spring(0, 0.05, tokens['motion.settle'])
   private readonly ringSwing = new Spring(0, 0.003, tokens['motion.swing'])
   private readonly ringGroup = new Group()
-  private readonly cord: Mesh
+  private readonly ringMesh: Mesh
+  /** The points at the upper end of its wire. */
+  private readonly wireEnd: readonly number[]
+  private wireLength = 0
   readonly space: CrateSpace
   private shownState = ''
   private refusalTimer: ReturnType<typeof setTimeout> | undefined
@@ -168,10 +173,13 @@ export class CrateObject implements Body {
     const ring = new SolidBuilder()
     ring.add(new TorusGeometry(RING.radius, RING.wire, 14, 44), at(0, -RING.radius, 0))
     ring.add(new TorusGeometry(2.4, 0.9, 8, 18), at(0, 1.8, 0))
-    const ringMesh = new Mesh(ring.build(), materials.brass)
-    this.cord = new Mesh(new CylinderGeometry(0.7, 0.7, 1, 8).translate(0, 0.5, 0), materials.twine)
-    this.cord.position.y = 3
-    this.ringGroup.add(ringMesh, this.cord)
+    // The wire gets longer with the way of the ring. It is a part of the ring, so both are one draw call.
+    ring.add(new CylinderGeometry(0.7, 0.7, RING.cord, 8), at(0, WIRE_FOOT + RING.cord / 2, 0))
+    this.ringMesh = new Mesh(ring.build(), materials.brass)
+    this.ringMesh.userData[SOLID] = true
+    const points = this.ringMesh.geometry.getAttribute('position')
+    this.wireEnd = Array.from({ length: points.count }, (_, index) => index).filter((index) => points.getY(index) > WIRE_FOOT + RING.cord - 0.1)
+    this.ringGroup.add(this.ringMesh)
     const twine = new SolidBuilder()
     // A loop of twine goes from the nail through the eyelet of the tag.
     const loop = [[0, 5.2], [1.5, 4], [1.9, 1], [1.3, -3], [0.4, -8], [-0.6, -8], [-1.4, -3], [-1.8, 1], [-1.3, 4]].map(([x = 0, y = 0]) => new Vector3(x, y, 0.9))
@@ -187,7 +195,8 @@ export class CrateObject implements Body {
       object.castShadow = true
       object.receiveShadow = true
     })
-    // Nobody sees the bottom, so it throws no shadow.
+    // Nobody sees the bottom, and the ring is thin, so they throw no shadow.
+    this.ringMesh.castShadow = false
     for (const board of [this.closed, ...this.boards]) {
       board.castShadow = false
       board.userData[SOLID] = true
@@ -358,7 +367,12 @@ export class CrateObject implements Body {
 
   private placeRing() {
     this.ringGroup.position.set(RING.x, RING.y - this.ring.value, DEPTH + RING.wire + 0.6)
-    this.cord.scale.y = RING.cord + this.ring.value + RING.radius - 3
+    if (this.wireLength !== this.ring.value) {
+      this.wireLength = this.ring.value
+      const points = this.ringMesh.geometry.getAttribute('position')
+      for (const index of this.wireEnd) points.setY(index, WIRE_FOOT + RING.cord + this.ring.value)
+      points.needsUpdate = true
+    }
     this.ringGroup.rotation.z = this.ringSwing.value * 0.25
   }
 

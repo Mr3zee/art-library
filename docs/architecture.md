@@ -1227,6 +1227,14 @@ Ways of the books (P-089):
   after it came. Then it goes down behind the front
   of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
   crate. The slip takes only the last book back.
+- With a `CrateFeed` (`useCrate.ts`), the books stay in the crate, and its bottom is a trapdoor. Only the demo gives a feed:
+  `?crate=5` or `?crate=full`.
+  - `planCrate` in `crateLayout.ts` gives the places and says what fits. The oldest book is on the right.
+  - The floor has a real hole and a dark shaft (`trapHoles`). `Trapdoor` moves the boards in the same step as the books: a book
+    pushes the boards under it down, and they open when it falls.
+  - The first pull at the ring opens a gap, and only the second one calls `empty`. The books fall when the feed doesn't have
+    them anymore.
+  - The other books in the crate slide only while no book goes in or out and the bottom is shut (`BookField.shiftCrate`).
 
 DOM mirror (T-075):
 

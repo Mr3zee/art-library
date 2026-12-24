@@ -117,11 +117,19 @@ test('the strip puts a book back on its shelf', async ({ page }) => {
   await openCrate(page, 5)
   const before = await crated(page)
   const book = at(before, 2)
+  // The old shelf isn't in the view, so the shelves must go there.
+  await page.evaluate(() => { window.room.scrollTo('bookcase', window.room.scroll.row * 12) })
   await page.mouse.click(book.x, book.y)
   await rest(page)
   await expectSolid(page, 'back to the shelf', () => strip(page).getByRole('button', { name: /^Put it back on / }).click())
   expect(await idsOf(page)).toHaveLength(4)
   await expect(page.locator(`.mirror [data-item="${book.itemId}"]`)).toHaveCount(1)
+  const isInView = await page.evaluate((itemId) => {
+    const { books, openings } = window.room
+    const found = books.find((each) => each.itemId === itemId)
+    return found !== undefined && found.top > openings[found.area].top - 4 && found.bottom < openings[found.area].bottom + 4
+  }, book.itemId)
+  expect(isInView).toBe(true)
   expect(await stateOf(page)).toMatchObject({ isAtRest: true })
 })
 
@@ -208,7 +216,7 @@ test('the keyboard finds the crate as one stop, and does everything there', asyn
     await page.keyboard.press('Enter')
     await expect(ring(page)).toHaveText('Pull again to let 3 books fall. They are gone for good.')
     await rest(page)
-    await expect(strip(page).getByRole('button', { name: 'Let them fall' })).toBeFocused()
+    await expect(ring(page)).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(group(page)).toHaveAttribute('aria-label', 'Crate for books to give away, empty')
     await expect(ring(page)).toBeFocused()
@@ -216,17 +224,18 @@ test('the keyboard finds the crate as one stop, and does everything there', asyn
   expect(await crated(page)).toEqual([])
 })
 
-test('Delete puts a book of a shelf into the crate, and the focus goes with it', async ({ page }) => {
+test('Delete puts a book of a shelf into the crate, and the focus goes to the next book', async ({ page }) => {
   await openCrate(page, 2, 0)
   const book = page.locator('.mirror [data-item]').first()
   const itemId = await book.getAttribute('data-item')
+  const next = await page.locator('.mirror [data-item]').nth(1).getAttribute('data-item')
   await book.focus()
   await page.keyboard.press('Space')
   await rest(page)
   await page.keyboard.press('Delete')
   await rest(page)
   expect(await idsOf(page)).toContain(itemId)
-  await expect(page.locator(`[data-object="crate-book ${String(itemId)}"]`)).toBeFocused()
+  await expect(page.locator(`[data-item="${String(next)}"]`)).toBeFocused()
 })
 
 for (const [width, height] of [[1150, 650], [820, 600], [1440, 900]] as const) {

@@ -238,6 +238,7 @@ export default function World() {
 
   /** The book goes from the hand into the crate. The slip can bring it back. */
   const giveAway = (itemId: string) => {
+    const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
     if (feed) {
       const book = findBook(view, itemId)?.placed.book ?? engine?.field.bookOf(itemId)
       if (!book) return
@@ -249,11 +250,12 @@ export default function World() {
       }
       engine?.give(itemId)
       announce(`${book.title} is in the crate.`)
-      focus.giveBack(`crate-book ${itemId}`)
+      if (isCrated(itemId)) focus.giveBack(`crate-book ${itemId}`)
+      else if (next !== null) focus.focusBook(next)
+      else focus.giveBack(`crate-book ${itemId}`)
       feed.put(itemId)
       return
     }
-    const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
     setGiven({ title: findBook(view, itemId)?.placed.book.title ?? engine?.field.bookOf(itemId)?.title ?? '', place: engine?.field.lastPlaceOf(itemId) ?? null })
     engine?.give(itemId)
     undoModel.removeBook(itemId)

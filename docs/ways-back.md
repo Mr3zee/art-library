@@ -1,6 +1,6 @@
 # Ways back without a time limit
 
-Status: proposal. Nothing in this document is built. It follows P-116 and P-117: the room has no undo with a time limit, and each
+Status: step 2 is built and shows only with `?crate=5` or `?crate=full` in the demo. The rest is a proposal. It follows P-116 and P-117: the room has no undo with a time limit, and each
 action has its own way back in the world.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -75,6 +75,19 @@ These need no special way back.
 | 10 | When a book that the user wrote by hand falls, do its details and its cover picture go too? | **Yes**, unless another reader of the library uses them. Today they stay on the server for good. | "Final" isn't completely true: the own picture stays on the server. |
 
 ## 3. The crate
+
+Step 2 differs from the design in these points. The tables below still have the numbers and the words of the design.
+
+| Design | Built | Reason |
+|---|---|---|
+| "Discarded" on the tag | "Give away" | P-124 |
+| The back of the crate at z = -240 | It stays at -122 | The room draws no book deeper than a board of the bookcase, so also a book of 300 mm width fits between the posts |
+| The ring below the tag, at the lowest slat | Beside the tag, on a wire of brass | The way of 20 mm has no space below the tag |
+| The boards swing for the gap | They go down level by 25 mm, and they swing only for the fall | A board with a hinge at its rear would lower a wide book only at its front |
+| Only the tag says what falls | A strip on the crate says it too, with "Let them fall" and "Close the floor" | The words on the tag are small, and a finger needs a larger target |
+| The holder of the spare label stays | It hangs 173 mm higher, above the rail of the wall | The books in the crate would cover it |
+| The ring says "Let 4 books fall for good" | "Pull again to let 4 books fall. They are gone for good." | The name says what the hand does |
+| Fades for reduced motion | The books and the boards go to their places at once | All other motions of the room do the same |
 
 ### Size and capacity
 
@@ -393,7 +406,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | Step | Content | API and database | Tests | After | Size |
 |---|---|---|---|---|---|
 | 1. Crate on the server | The third place, the calls, the filter for friends, `CrateShape` and `CrateLayout`, the in-memory gateway. The app doesn't change. | Migration for `crated`, `PutInCrate`, `EmptyCrate`, `MoveItem` from the crate, `CRATE_CHANGED` | Migration with data. Each call on a crated item. `RandomOwner` puts books into the crate, so the property tests prove that friends see no difference to a deleted book. The conformance test of the two gateways. | – | M |
-| 2. Crate object | The wide aisle, the deep crate, the ring, the boards, the hole in the floor, the tag with its sides, the strip, the sounds. Shown only through the test hook. | None | Collisions for a full crate, the fall, a book of 262 mm height, and a book of 300 mm width. Both lamp states. Zero frames at rest. | – (parallel with 1) | L |
+| 2. Crate object (done) | The wide aisle, the deep crate, the ring, the boards, the hole in the floor, the tag with its sides, the strip, the sounds. Shown only through the test hook. | None | Collisions for a full crate, the fall, a book of 262 mm height, and a book of 300 mm width. Both lamp states. Zero frames at rest. | – (parallel with 1) | L |
 | 3. Crate in use | A removed book goes into the crate for good. Refusal, take back, both pulls, one book alone, keyboard, mirror, the card catalog and the copy with a crated book. The slip for books ends here. | None | View models: full, changed on another device, an unknown result of the second pull. Browser: remove, reload, take back, empty. | 1, 2 | L |
 | 4. Crossed-out lines | Card and note, the rubber, the text from another device. The slip for lines and notes ends here. | Migration for `crossed_out_line`, cross out, restore, delete, the field with the expected values | A friend never gets a crossed-out line. Two devices write one line. The order after a restore. | 1 | L |
 | 5. Old labels and cut ribbons | The ring, the foot of the ribbon card. The slip for shelves and statuses ends here. | Migration for `old_shelf`, the cut status, their calls | A book that the user moved stays. The full ring. The limit of the statuses. | 1. Parallel with 4 when the migrations have fixed numbers. | M |
