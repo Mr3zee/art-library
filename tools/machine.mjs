@@ -10,13 +10,24 @@ export const place = basename(root)
 /** The code of a run that didn't start because it waited too long, or because the machine isn't quiet. */
 export const TIMED_OUT = 75
 const UNAVAILABLE = 69
-export const POLL_MS = Number(process.env.TEST_SLOTS_POLL_MS ?? 1000)
-export const LINE_MS = Number(process.env.TEST_SLOTS_LINE_MS ?? 30_000)
+export const POLL_MS = Number(process.env.TEST_SLOTS_POLL_MS || 1000)
+export const LINE_MS = Number(process.env.TEST_SLOTS_LINE_MS || 30_000)
 
 const user = String(process.getuid?.() ?? 0)
-/** An agent can have another TMPDIR, so the variable doesn't count. Only the tests set TEST_SLOTS_DIR. */
-const temporary = () => process.env.TEST_SLOTS_DIR ?? (process.platform === 'darwin' ? execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim() : '/tmp')
-export const directory = () => process.env.TEST_SLOTS_DIR ?? join(temporary(), `test-slots-${user}`)
+/**
+ * The directory of a test of these scripts, or null for the state of the machine. An empty variable counts as a missing one: a Gradle daemon keeps an
+ * empty one after a build that had it.
+ *
+ * A test sets TEST_SLOTS_PRIVATE_ONLY for all its processes. Then a process without a directory fails, and it doesn't touch the state of the machine.
+ */
+function testDirectory() {
+  if (process.env.TEST_SLOTS_DIR) return process.env.TEST_SLOTS_DIR
+  if (process.env.TEST_SLOTS_PRIVATE_ONLY) throw new Error('A test of the tools started a process without TEST_SLOTS_DIR, so this process would use the test slots of the machine.')
+  return null
+}
+/** An agent can have another TMPDIR, so the variable doesn't count. */
+const temporary = () => testDirectory() ?? (process.platform === 'darwin' ? execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim() : '/tmp')
+export const directory = () => testDirectory() ?? join(temporary(), `test-slots-${user}`)
 const lockFile = () => join(temporary(), `heavy-run-${user}.lock`)
 /** One line about the run that has the lock of the heavy runs: `NAME, in DIRECTORY, since HH:MM:SS, process ID`. */
 export const infoFile = () => `${lockFile()}.info`
@@ -37,9 +48,10 @@ export function lockCommand() {
 
 /** The run in the file beside the lock, or null when its process is gone. A script of an older version writes only this file. */
 export function readInfo() {
+  const file = infoFile()
   let text
   try {
-    text = readFileSync(infoFile(), 'utf8')
+    text = readFileSync(file, 'utf8')
   } catch {
     return null
   }
@@ -49,7 +61,8 @@ export function readInfo() {
 
 /** A number that a test of these scripts sets in its private state. */
 function testValue(name) {
-  const file = process.env.TEST_SLOTS_DIR && join(process.env.TEST_SLOTS_DIR, name)
+  const place = testDirectory()
+  const file = place && join(place, name)
   return file && existsSync(file) ? Number(readFileSync(file, 'utf8')) : null
 }
 /** The load of the last minute. */
@@ -57,7 +70,7 @@ export const currentLoad = () => testValue('load') ?? loadavg()[0]
 /** A test moves the clock forward, so it never depends on the speed of the machine. */
 export const currentTime = () => Date.now() + (testValue('clock') ?? 0)
 /** A measurement of times starts only below this load. */
-export const loadLimit = () => Number(process.env.HEAVY_RUN_MAX_LOAD ?? Math.floor(availableParallelism() / 3))
+export const loadLimit = () => Number(process.env.HEAVY_RUN_MAX_LOAD || Math.floor(availableParallelism() / 3))
 
 /**
  * The operating system locks the file of SQLite during a change, and it releases the lock when a process crashes. So two runs never

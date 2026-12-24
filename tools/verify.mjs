@@ -128,6 +128,10 @@ const minutes = (milliseconds) => {
 }
 const load = () => loadavg()[0].toFixed(0)
 
+/** Only the tests of the tools set these. A Gradle daemon serves all worktrees, so the commands never get them. */
+const TEST_VARIABLES = ['TEST_SLOTS_DIR', 'TEST_SLOTS_POLL_MS', 'TEST_SLOTS_LINE_MS']
+const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !TEST_VARIABLES.includes(name)))
+
 /** The processes that run now. A stop of this script stops them too. */
 const running = new Set()
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
@@ -140,7 +144,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 function run([command, ...rest], cwd, log) {
   return new Promise((resolve) => {
     log.write(`\n$ ${[command, ...rest].join(' ')}\n`)
-    const child = spawn(command, rest, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...slotsEnv, FORCE_COLOR: '0' } })
+    const child = spawn(command, rest, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...environment, ...slotsEnv, FORCE_COLOR: '0' } })
     running.add(child)
     for (const stream of [child.stdout, child.stderr]) stream.pipe(log, { end: false })
     child.once('error', (error) => {

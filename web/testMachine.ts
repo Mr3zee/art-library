@@ -8,6 +8,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+// Each process that a test starts inherits it, and `budget` keeps it. Without a directory of its own, a tool then fails.
+process.env['TEST_SLOTS_PRIVATE_ONLY'] = '1'
+
 export const root = fileURLToPath(new URL('..', import.meta.url))
 export const tool = join(root, 'tools/slots.mjs')
 export const MINUTE = 60_000
@@ -15,12 +18,13 @@ export const MINUTE = 60_000
 export const LIMIT_MS = 120_000
 const sleep = (milliseconds: number) => new Promise((resolve) => { setTimeout(resolve, milliseconds) })
 
+/** The variables without the slots of the run in which these tests work. */
+export const outside = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => name === 'TEST_SLOTS_PRIVATE_ONLY' || (!name.startsWith('TEST_SLOTS') && name !== 'HEAVY_RUN')))
+
 /** A budget of its own for one test, with the runs as real processes. */
 export function budget(count: number) {
   const directory = mkdtempSync(join(tmpdir(), 'slots-test-'))
-  // These tests run inside a run with slots.
-  const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TEST_SLOTS') && name !== 'HEAVY_RUN'))
-  const env = { ...outer, TEST_SLOTS_DIR: directory, TEST_SLOTS_POLL_MS: '50', TEST_SLOTS_LINE_MS: '200' }
+  const env = { ...outside(), TEST_SLOTS_DIR: directory, TEST_SLOTS_POLL_MS: '50', TEST_SLOTS_LINE_MS: '200' }
   const call = (...args: string[]) => spawnSync(process.execPath, [tool, ...args], { env, encoding: 'utf8', timeout: LIMIT_MS })
   assert.equal(call('set', String(count)).status, 0)
   const file = join(directory, 'slots.db')
