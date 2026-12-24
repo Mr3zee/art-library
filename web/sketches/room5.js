@@ -1,7 +1,7 @@
 /* global document */
 // Sketch code, not product code. The games room at its real size, in millimeters: a plain white wall, two rails, boxes that go through a slot in the floor and one in the ceiling, and the red cabinet in front.
 import { AmbientLight, BackSide, BoxGeometry, CanvasTexture, HemisphereLight, Mesh, MeshBasicMaterial, PMREMGenerator, PlaneGeometry, Scene, SpotLight } from 'three'
-import { WALL_Z } from '../src/world/objects/furniture.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
 import { Group, card, chrome, cyl, gloss, put, range, soft, steel, tube } from './kit3.js'
 import { F, duster3, phone3, spare3 } from './objects3.js'
 import { cartPanel, panel3 } from './panel3.js'

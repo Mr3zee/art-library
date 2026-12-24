@@ -4,12 +4,15 @@ import { Box3, Vector3 } from 'three'
 import * as P from './paint.js'
 import { Group, put } from './kit3.js'
 import { F } from './objects3.js'
-import { WALL_Z } from '../src/world/objects/furniture.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
 import { cabinet5 } from './steel5.js'
 import { BASE, CAB, COLS, DEEP, LID5, PITCH, box5, cabinetAt, house5, light5, room5, smudge } from './room5.js'
 import { FACED, PLAN } from './shelves4.js'
 import { FLOORS, PALETTES5, SURFACES } from './wall5.js'
 import { S } from './things.js'
+import { openStage } from './open.js'
+import { veil } from './rooms.js'
+import { wayA, wayB } from './status5.js'
 
 export const SURFACE = 'roller'
 export const PALETTE = 'white'
@@ -63,6 +66,13 @@ export const scenes5 = {
     })(pics) } } },
   'games-depth-side': { r2: true, night: false, k: 6, shots: (all) => { const mood = light5(all); room5(all, { surface: SURFACE, palette: PALETTE, moments: [0.4] }); return { list: [{ x: 60, y: 610, z: -60, height: 760, side: -1900, rise: 1050, size: [1040, 560], ratio: 3, night: false, show: () => mood(false) }], sheet: page(1000, [[546, 60, 1040, 560]], (x) => {
     words(x, 'From the side: what is in front of what', 14, 30, 24); side(x, 14, 60, 516, 926); words(x, 'The same place in the room, while the boxes move', 546, 646, 18); let y = 686; for (const t of ['1  The wall is plain. Only two flat rails are on it: 12 mm.', '2  A box hangs on the rails by a carriage of 6 mm. The box is 154 mm deep.', '3  Then 18 mm of air. Nothing touches.', '4  The red cabinet is in front of the boxes. It hides the row that comes next.', '5  The boxes come out of a slot in the floor, 164 mm deep. The cabinet stands in front of the slot.', '6  The cabinet stands on legs. Below it, in the shade, the lower box can be seen.', '7  At the top, the boxes go into a slot in the ceiling, 2,400 mm above the floor.']) y = para(x, t, 546, y, 1040, 18, { ink: INK }) + 10 }) } } },
+  'game-status-options': { r2: true, night: false, k: 4, shots: (all) => { const mood = light5(all); room5(all, { surface: SURFACE, palette: PALETTE }); all.scene.add(veil(0.8)); const stage = openStage(all.scene, 690, 985, 270); const sets = [...wayA, ...wayB].map((make) => { const g = new Group(); make(g); stage.add(g); return g }); const [w, h] = [780, 440]; const [fw, fh] = [250, 150]; const z = 2007
+    const places = [0, 1].flatMap((n) => { const X = 13 + n * 794; return [[X, 52, w, h], ...[0, 1, 2].map((i) => [X + i * 265, 506, fw, fh])] }); const near5 = [[{ x: 578, y: 992, height: 196 }], [{ x: 680, y: 1000, height: 100 }]]
+    return { list: [0, 1].flatMap((n) => [{ x: 682, y: 985, z, height: 272, size: [w, h], ratio: 4, night: false, show: () => { mood(false, { even: 0.5 }); only(sets, n * 3 + 1 + n) } }, ...[0, 1, 2].map((i) => ({ ...near5[n][0], z, size: [fw, fh], ratio: 6, night: false, show: () => only(sets, n * 3 + i) }))]), sheet: page(860, places, (x) => {
+      words(x, 'A  One way in all rooms: pull the cloth', 13, 30, 23); words(x, 'B  Printed row: draw a ring', 807, 30, 23)
+      const steps = [['1  The cloth shows the status', '2  Pull it, and draw a ring', '3  The cloth is new'], ['1  A ring shows the status', '2  Draw a new ring', '3  The old ring is gone']]
+      const lines = [['How you set it: pull the cloth at the case. The status card comes out. Ring a word, and the card goes back.', 'Your own statuses: on the same card, below the six printed ones.', '“Finished everything”: a small stamp on the line of that play, “Story” or “Everything”. The status is “Completed”.'], ['How you set it: ring a printed word on the play card. You don’t pull anything.', 'Your own statuses: on a second small card, because the printed row has no space for them.', '“Finished everything”: a status, “All done”. It is a seventh word that only games have.']]
+      for (const n of [0, 1]) { const X = 13 + n * 794; steps[n].forEach((t, i) => words(x, t, X + i * 265, 676, 16)); let y = 718; for (const t of lines[n]) y = para(x, t, X, y, 770, 18, { ink: INK }) + 8 } }) } } },
   'games-wall-surfaces': { r2: true, night: false, k: 4, shots: (all) => { const mood = light5(all, [1560, 1330, 60]); const soft = { even: 0.68, lamp: 1050 }; const keys = Object.keys(SURFACES); const sets = keys.map((k) => sample(all, { surface: k, palette: 'white' })); const [w, h] = [515, 300]; const v = { x: 930, y: 800, height: 640, size: [w, h], ratio: 3 }; const places = keys.flatMap((_, i) => { const [a, b] = [14 + (i % 3) * 529, 50 + Math.floor(i / 3) * 690]; return [[a, b, w, h], [a, b + h + 6, w, h], [a + w - 176, b + 8, 168, 168]] })
     return { list: keys.flatMap((_, i) => [...[false, true].map((n) => ({ ...v, night: n, show: () => { mood(n, soft); only(sets, i) } })), { x: 1080, y: 960, z: -262, height: 300, size: [168, 168], ratio: 5, night: false, show: () => { mood(false, soft); only(sets, i) } }]), sheet: page(1430, places, (x) => { words(x, 'The white wall: six surfaces, each with the lamp on and at night. The small picture is 300 mm of the wall.', 14, 27, 23); keys.forEach((k, i) => { const [a, b] = places[i * 3]; x.strokeStyle = '#1d2830'; x.lineWidth = 1.5; x.strokeRect(...places[i * 3 + 2]); words(x, SURFACES[k][0] + (k === SURFACE ? '  (recommended)' : ''), a, b + 626, 19); words(x, SURFACES[k][1], a, b + 650, 16, { w: 500, ink: '#4a5862' }) }) }) } } },
   'games-wall-palette': { r2: true, night: false, k: 4, shots: (all) => { const mood = light5(all); const keys = Object.keys(PALETTES5); const g = new Group(); const sets = keys.map((k) => { const s = house5({ surface: SURFACE, palette: k }); g.add(s); return s }); all.scene.add(g); const r = room5(all, { surface: SURFACE, palette: PALETTE, top: 6 }); r.userData.house.visible = false; const [w, h] = [515, 400]; const v = { x: 480, y: 730, height: 1560 }

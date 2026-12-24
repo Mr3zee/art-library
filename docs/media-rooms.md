@@ -254,6 +254,24 @@ The way back is the same in the opposite order.
 
 **Cost:** a face-out item needs its cover as a picture of about 220 × 310 px. A view has space for about 12 of them. The spines need no change.
 
+### The status of a game: two ways
+
+You asked for renders to compare. [Both ways, side by side](media-sketches/round-4/game-status-options.jpg)
+
+| | A One way in all rooms | B Printed row |
+|---|---|---|
+| How you set the status | Pull the cloth at the case. The status card comes out. Draw a ring around a word, and the card goes back. | Draw a ring around a printed word on the play card. The old ring goes away. |
+| Your own statuses | On the same card, below the six printed ones, with "New status" | On a second small card with a paper clip |
+| "Finished everything" | A small stamp "Story" or "Everything" on the line of a finished play. The status is "Completed". | A status, "All done". It is a seventh word that the model doesn't have. |
+| Good | The same gesture for books, films, series, and games. The play card keeps its space for reviews. | You see all words without a pull |
+| Weak | One pull more | The row takes the space of about three lines, and only games work this way |
+
+We recommend A. Both use the six statuses of the model for games: Not played, Playing, Completed, Postponed, Abandoned, and No end. The violet of "No end" is a proposal.
+
+- **One game on two platforms is one case.** Its card has a stamp for each copy, for example "PS2 disc" and "PS5 digital".
+- **No card has a purchase line,** so there is no "Bought" and no name of a shop.
+- **A face-out item keeps its status cloth and its rating sticker** at the edge of the cover. The picture of the games shows it. The pictures of the books and the films don't show it yet.
+
 ### The smallest text
 
 The characters of the codes are 14.2 mm high, and the text of the shelf labels is 14.3 mm high. Both are about 11 px in a window of 1150 × 650, by calculation.
@@ -265,11 +283,12 @@ The characters of the codes are 14.2 mm high, and the text of the shelf labels i
 | 1 | Which view? | View 3: near, and one step down |
 | 2 | Which surface has the white wall? | Roller paint. The second choice is painted wood paneling. |
 | 3 | Which palette? | A, cool white with pale ash boards |
-| 4 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
+| 4 | How do you set the status of a game? | A, pull the cloth, as in all rooms |
+| 5 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
 
 ### The sketch code of this round
 
-The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, and `wall5.js` the surfaces, palettes, and floors.
+The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, and `wall5.js` the surfaces, palettes, and floors, and `status5.js` the two ways to set a status.
 `?scene=5/check-a` finds parts that touch.
 
 The names start with `4/`, for example `?scene=4/games-shelves-a`. `games4.js` has the scenes, `shelves4.js` the concepts, `steel4.js` and `gloss4.js` the cabinet and its surface, `wall4.js` the walls, `lamp4.js` the lamp,
@@ -429,11 +448,13 @@ You asked: "where do I do reviews in new concepts?" The answer has two cards. Bo
 |---|---|---|
 | Where it is | In the can of the season | Behind the head of the strip, where the title is |
 | How to open it | Press the can that is out | Press the head |
-| What is on it | The dates, the episodes, the rating, the review, and the private note | The dates, the rating, the review, and the private note |
+| What is on it | The episodes, one entry for each showing, and the private note | One entry for each time through the series, and the private note |
+| One entry | The day you finished, the rating, and the review. The newest entry is at the top. | The same. While you still watch, a "So far" entry in pencil has a rating and a review, but no date. |
 | Smallest text at 1150 × 650 | 13.9 px | 13.9 px |
 | Picture | [season 3 of 5](media-sketches/round-3/series-season-review-c.jpg) | [the whole series](media-sketches/round-3/series-review-c.jpg) |
 
-- **The strip is the overview.** It shows the same facts for all seasons and leads to a can. One action stays on it: punch the next episode, which has an orange ring.
+- **No start dates.** A finished showing has one date: the day you finished. A season that you still watch has "now" on the strip, and no date. This is also right for films and games, so older pictures with "Jan – Mar 2026" or "Nov 2026 – now" are not valid there.
+- **The strip is the overview.** It shows the newest entry of each season and leads to a can. One action stays on it: punch the next episode, which has an orange ring.
 - **A small card with two lines of a pen** on a row or on the head says that a review is there.
 - **One place for both cards:** the lower row, at the right of the strip. So a card never covers a season, and only one card is out at a time.
 - **The space:** the group with a card is 583 mm wide for 5 seasons. It fits beside the strip in a window of 1150 × 650 for up to 13 seasons.
