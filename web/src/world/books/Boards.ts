@@ -11,6 +11,9 @@ export interface Opening {
   bottom: number
 }
 
+/** Each text needs a little more space than its book. For thin books, this is this part of a full board. */
+const WITH_GAPS = 1.12
+
 /** The boards near the view: the first one and the last one. */
 type Range = [number, number]
 
@@ -150,13 +153,22 @@ export class Boards {
     return places[places.findIndex((each) => each.book.itemId === book.itemId) + step]
   }
 
+  /** The boards that `fullest` counts: the visible ones, and the ones that a travel brings next. */
+  private countNear(area: Area): number {
+    return this.rowsOf(area) + 3
+  }
+
+  /** The most that `fullest` can be with this furniture, for a library that isn't complete yet. */
+  get capacity(): number {
+    return AREAS.reduce((sum, area) => sum + this.countNear(area) * this.sides[area].reduce((width, { left, right }) => width + right - left, 0) * WITH_GAPS, 0)
+  }
+
   /** The thickness of the books in the fullest part of the library, in millimeters. */
   get fullest(): number {
     let sum = 0
     for (const area of AREAS) {
-      const { top, bottom } = this.openings[area]
       const sums = this.boards[area].map((places) => places.reduce((total, { book }) => total + book.thicknessMm + 3, 0))
-      const count = Math.round((top - bottom) / this.row) + 3
+      const count = this.countNear(area)
       let largest = 0
       for (let first = 0; first < Math.max(1, sums.length); first++) {
         largest = Math.max(largest, sums.slice(first, first + count).reduce((total, each) => total + each, 0))

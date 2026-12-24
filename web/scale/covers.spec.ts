@@ -1,6 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { expectStill, open, openBook, pass, rest, test } from './room.ts'
+import { goHome, openHome, visit } from './visits.ts'
 
 /** A picture of one strong color, so each place that shows it is easy to see. */
 const PICTURE = png(80, 120, [255, 0, 200])
@@ -154,4 +155,67 @@ test('a cover picture that is there before the shutter lifts is on its book', as
   const books = await page.evaluate(() => window.room.books.map(({ hasPicture, isPictureReady }) => ({ hasPicture, isPictureReady })))
   expect(books.filter((book) => book.isPictureReady && !book.hasPicture)).toEqual([])
   expect(books.filter((book) => book.hasPicture).length).toBeGreaterThan(0)
+})
+
+/** The books that have their picture in the texture and don't show it. */
+const plainBooks = (page: Page) => page.evaluate(() => window.room.books.filter(({ hasPicture, isPictureReady }) => isPictureReady && !hasPicture).map(({ title }) => title))
+
+test('in a friend\'s room, a late cover picture changes no book on its shelf either', async ({ page }) => {
+  const arrive = await coversOf(page)
+  await openHome(page)
+  await visit(page, 'mila', 'Mila Stern')
+  const title = await standing(page)
+  await page.mouse.move(0, 0)
+  await rest(page)
+  const before = await picture(page)
+  const frames = await page.evaluate(() => window.room.frames)
+
+  arrive()
+  await coversLoaded(page)
+  await pass(page, 1000)
+  expect(await shelfOf(page, title)).toEqual({ hasPicture: false, isPictureReady: true })
+  expect(await page.evaluate(() => window.room.frames), 'frames for covers that arrived').toBe(frames)
+  expect((await picture(page)).equals(before), 'the room looks as before the pictures arrived').toBe(true)
+
+  await openBook(page, title)
+  expect(await isPictureInHand(page)).toBe(true)
+  await closeBook(page)
+  expect(await shelfOf(page, title)).toEqual({ hasPicture: true, isPictureReady: true })
+
+  // Behind the shut door, nobody sees the own books, so they get the pictures that arrived during the visit.
+  await goHome(page)
+  await coversLoaded(page)
+  expect(await plainBooks(page)).toEqual([])
+})
+
+test('a cover picture that is there before the door opens is on the book of the friend', async ({ page }) => {
+  const arrive = await coversOf(page)
+  arrive()
+  await openHome(page)
+  // The own library of the demo has some of the same books, so their pictures are there already.
+  await coversLoaded(page)
+  await visit(page, 'mila', 'Mila Stern')
+  const ready = await page.evaluate(() => window.room.books.filter(({ hasPicture }) => hasPicture).length)
+  expect(ready).toBeGreaterThan(0)
+})
+
+test('after a visit, no own book shows the place of a title that is gone', async ({ page }) => {
+  await page.route('https://covers.openlibrary.org/**', (route) => route.abort())
+  await openHome(page)
+  const lost = () => page.evaluate(() => {
+    const { field, covers } = window.room.engine
+    const pictures = [...(Reflect.get(field, 'actors') as Map<string, { picture: string | null }>).values()].flatMap(({ picture }) => picture ?? [])
+    return { titles: pictures.length, lost: pictures.filter((picture) => !covers.urls.includes(picture)) }
+  })
+  // A new book gets the title when it comes out of a drawer.
+  await page.evaluate((title) => {
+    const { field, covers } = window.room.engine
+    const place = field.places.find(({ book }) => book.title === title)
+    if (place) covers.drawTitle(place.book)
+    field.dressAll()
+  }, await standing(page))
+  expect((await lost()).titles).toBeGreaterThan(0)
+  await visit(page, 'mila', 'Mila Stern')
+  await goHome(page)
+  expect((await lost()).lost).toEqual([])
 })

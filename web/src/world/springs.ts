@@ -105,6 +105,8 @@ export class Motor {
   private readonly leading = new Set<Motion>()
   /** Nobody sees the room, so each motion goes to its end in a few frames. */
   isHurried = false
+  /** The number of the frame. A hurried frame has many steps, so a motion with work for the graphics card can do it one time. */
+  frame = 0
   private fastFrames = 0
   private isLimited = false
   private isTicking = false
@@ -147,6 +149,7 @@ export class Motor {
     // Only the frames without the limit show how fast the screen is.
     if (frameMs > 0 && !this.isLimited) this.fastFrames = frameMs < FAST_FRAME_MS ? Math.min(FAST_FRAMES, this.fastFrames + 1) : Math.max(0, this.fastFrames - 1)
     this.isTicking = true
+    this.frame++
     // Behind the shutter, the time of the frame doesn't matter: the motions go on until they end or the frame gets long.
     let left = Math.min(seconds, LONGEST_FRAME)
     do {

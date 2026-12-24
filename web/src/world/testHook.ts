@@ -1,4 +1,4 @@
-import { failNextChange, failNextLookup, type BookView, type RatingView } from 'art-library-client'
+import { failNextChange, failNextLookup, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -383,6 +383,10 @@ function createProbe(engine: Engine) {
     /** The next change of the library fails as if the server had a problem. */
     failNextChange() {
       failNextChange(gateway)
+    },
+    /** A friend of the demo ends the friendship. The next request says so. */
+    endFriendship(address: string) {
+      simulateFriend(gateway, 'END', address)
     },
     /** The next lookup or search fails as if the book sources didn't answer. */
     failNextLookup() {
