@@ -1082,7 +1082,9 @@ export class BookField {
       }
     }
     this.fitRows(rows, seconds)
-    for (const [actor, state] of states) {
+    for (const [actor, stepped] of states) {
+      // With reduced motion, a book is at its place after one step, but a book that is half in its gap can hold it back.
+      const state = stepped === 'rest' && actor.isHeldBack ? 'moving' : stepped
       if (state === 'rest') {
         actor.rememberPlace()
         this.moving.delete(actor)
@@ -1248,6 +1250,8 @@ export class BookField {
       const row = this.rowOf(place).map(({ book }) => book).sort((a, b) => a.x - b.x)
       for (const sides of this.boards.sides[place.area]) {
         const inside = row.filter(({ x, thickness }) => x + thickness / 2 > sides.left && x + thickness / 2 < sides.right)
+        // With reduced motion, the books change their places in one frame, so none of them is in the way of another one.
+        if (prefersReducedMotion() && !inside.some(({ isFixed }) => isFixed)) continue
         moveRow(inside, sides)
         for (const book of inside) {
           if (book.isFixed || !book.owner || !this.moving.has(book.owner)) continue

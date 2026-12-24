@@ -233,6 +233,58 @@ test('the ring isn’t in front of the spare label holder, and nothing is in fro
   expect(await page.evaluate(() => [window.room.coversOf('spareLabel'), window.room.coversOf('oldLabels')])).toEqual([[], []])
 })
 
+test('with reduced motion, each step works, and all books are at their places after it', { tag: NIGHTLY }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open(page, 0)
+  const findStopped = () => page.evaluate(() => {
+    const { boards, actors } = window.room.engine.field as unknown as { boards: { of: (id: string) => { x: number } | undefined }; actors: Map<string, { x: { value: number }; place: { x: number; book: { title: string } } }> }
+    return [...actors.entries()].filter(([id, { x }]) => Math.abs(x.value - (boards.of(id)?.x ?? NaN)) > 0.5).map(([, { place }]) => place.book.title)
+  })
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await rest(page)
+  expect(await findStopped()).toEqual([])
+  await openRing(page)
+  await word(page, 'Throw it away').click()
+  await word(page, 'Tear it up').click()
+  await expect(fan(page).locator('button.old-label')).toHaveCount(1)
+  await word(page, 'Hang it up again').click()
+  await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
+  await rest(page)
+  expect(await findStopped()).toEqual([])
+  const { card } = await openRibbons(page, 'Dune')
+  await card.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
+  await card.getByRole('button', { name: 'Cut it off' }).click()
+  await card.getByRole('button', { name: 'Read', exact: true }).click()
+  await card.getByRole('button', { name: 'Sew the ribbon Lent out on again' }).click()
+  await expect(card.getByRole('button', { name: /^Cut ribbon/ })).toHaveCount(0)
+  await expectStill(page)
+})
+
+test('without WebGL, the ring and the cut ribbons are lists with the same words', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
+    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
+      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
+    })
+  })
+  await page.goto('/')
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await page.getByRole('button', { name: 'Ring with 2 old labels' }).click()
+  await word(page, 'Throw it away').click()
+  await word(page, 'Tear it up').click()
+  await word(page, 'Hang it up again').click()
+  await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
+  await item(page, 'Dune').click()
+  await page.getByRole('button', { name: /^Status/ }).click()
+  await page.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
+  await page.getByRole('button', { name: 'Cut it off' }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
+  await page.getByRole('button', { name: 'Sew the ribbon Lent out on again' }).click()
+  await expect(page.getByRole('button', { name: 'Change the ribbon Lent out' })).toBeVisible()
+})
+
 /** Opens the card with the ribbons. */
 async function openRibbons(page: Page, title: string): Promise<{ book: Locator; card: Locator }> {
   const book = await openBook(page, title)
