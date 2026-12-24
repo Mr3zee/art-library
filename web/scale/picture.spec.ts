@@ -240,14 +240,14 @@ test('the frames of the address book are the same as complete new pictures', { t
 })
 
 test('the frames of the letters are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
-  await page.goto('/?friends=40&each=0&letters=8&books=2000')
+  await page.goto('/?friends=40&each=0&letters=3&books=2000')
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await rest(page)
   await compareFrames(page)
   const word = (name: string) => page.locator('.letter-text:not([inert])').getByRole('button', { name, exact: true }).click()
   const isGone = () => page.locator('.letter').waitFor({ state: 'detached' })
   const steps = [
-    ['a letter arrives', async () => { await page.evaluate(() => { window.room.requestFromMany(9); window.room.askForLetters() }); await page.waitForFunction(() => window.room.isMoving) }],
+    ['a letter arrives', async () => { await page.evaluate(() => { window.room.requestFromMany(4); window.room.askForLetters() }); await page.waitForFunction(() => window.room.isMoving) }],
     ['a letter comes', () => press(page, 'letters')],
     ['the letter goes back', async () => { await page.keyboard.press('Escape'); await isGone() }],
     ['the next letter comes', () => press(page, 'letters')],

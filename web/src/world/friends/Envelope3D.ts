@@ -13,6 +13,7 @@ export const MARGIN = 3.4
 const MOUTH = ENVELOPE.flap - 0.12
 /** The flap opens in this part of the motion. Then the envelope goes down, and the sheet stays. */
 const FLAP = 0.4
+const SHUT = 0.01
 const OPEN = { duration: (tokens['motion.open'] / 1000) * 1.5, bounce: 0 }
 const TINT = { body: 0.92, inside: 0.84, flap: 0.98, line: 0.52 }
 const WHOLE: readonly Point[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
@@ -109,7 +110,9 @@ export class Envelope3D {
   }
 
   private readonly step = (seconds: number): boolean => {
-    const isMoving = this.open.step(seconds)
+    // The last part of the way shows no change, and the next motion waits for its end.
+    const isMoving = this.open.step(seconds) && !(this.open.target === 0 && this.open.value < SHUT)
+    if (!isMoving) this.open.jump(this.open.target)
     this.place()
     if (isMoving) return true
     const { onEnd } = this

@@ -21,6 +21,7 @@ const ASKEW = 0.055
 /** Above this height, a letter is free of the others in the rack. */
 const FREE_MM = ENVELOPE.height + 8
 const FALL = { duration: tokens['motion.arrival'] / 1000, bounce: 0 }
+const LANDING_MM = 90
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
 const SHIFT = { duration: tokens['motion.shelf'].duration / 2, bounce: 0 }
 /** The next letter falls when the one before it is so far down. */
@@ -216,8 +217,11 @@ export class Letters implements Body {
         isMoving = lift.step(seconds) || isMoving || lift.target !== plan.rise
       } else {
         const canFall = Math.abs(slot.value - index) < 0.1 && before < NEXT_FALL_MM && leaving.length === 0
-        if (canFall) lift.aim(rest)
-        isMoving = lift.step(seconds) || isMoving || lift.target !== rest
+        // It aims below its place, so it lands with its speed and doesn't float down.
+        if (canFall && lift.value > rest) lift.aim(rest - LANDING_MM)
+        lift.step(seconds)
+        if (lift.value <= rest) lift.jump(rest)
+        isMoving ||= lift.target !== rest
         // It stands on its corner only on the tray.
         askew.aim(isNew && rest === 0 && lift.target === 0 && lift.value < 1 ? 1 : 0)
       }
