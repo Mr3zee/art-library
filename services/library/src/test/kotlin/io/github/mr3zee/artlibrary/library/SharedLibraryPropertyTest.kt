@@ -176,7 +176,7 @@ class SharedLibraryPropertyTest {
     @Test
     fun answerDoesNotShowPrivateNotes() = runBlocking {
         var deleted = 0
-        for (seed in 1..20) with(owner("notes", seed)) {
+        for (seed in 1..35) with(owner("notes", seed)) {
             repeat(80) { actions.act() }
             val before = sharing.answers()
             assertFalse(before.any { PRIVATE_NOTES_HEX in it.toByteArray().toHexString() }, "seed $seed")

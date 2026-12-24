@@ -231,6 +231,7 @@ export class CollisionCheck {
     }
     if (engine.pulled.note.isAway) for (const mesh of this.solidMeshes(engine.pulled.note.group)) yield { mesh, kind: 'paper', name: 'private note', owner: 'private note', clip: none }
     for (const mesh of this.solidMeshes(engine.stamp.group)) yield { mesh, kind: 'stamp', name: 'stamp', owner: 'stamp', clip: none }
+    for (const mesh of this.solidMeshes(engine.rubber.group)) yield { mesh, kind: 'stamp', name: 'rubber', owner: 'rubber', clip: none }
   }
 
   /** The visible meshes that throw a shadow, and the ones with the mark `SOLID`. Feathers, strings, and ribbons bend, so they aren't solid without the mark. */

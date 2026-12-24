@@ -98,6 +98,7 @@ export class PulledBook {
   /** The elements with the real text. */
   private layer: HTMLElement | null = null
   private isCovered = false
+  private isNoteCovered = false
   private start: Pose | null = null
   private book: BookView | null = null
   private isOpen = false
@@ -274,8 +275,9 @@ export class PulledBook {
   }
 
   /** A paper or the stamp is over the pages, so the 3D scene must have the text. */
-  setCovered(isCovered: boolean) {
+  setCovered(isCovered: boolean, isNoteCovered: boolean) {
     this.isCovered = isCovered
+    this.isNoteCovered = isNoteCovered
     this.motor.redraw()
   }
 
@@ -304,11 +306,11 @@ export class PulledBook {
     this.showNote(ratio)
   }
 
-  /** The same for the private note. The open note lies over the pages, so nothing that covers them covers it. */
+  /** The same for the private note. The open note lies over the pages, so only the rubber on it covers it. */
   private showNote(ratio: number) {
     const { note } = this
     const { uInkShare, uInkPlace } = this.materials.noteInk
-    const isPicture = !this.isReading || note.isOnItsWay || (this.isCovered && !note.isOpen)
+    const isPicture = !this.isReading || note.isOnItsWay || (note.isOpen ? this.isNoteCovered : this.isCovered)
     uInkShare.value = isPicture ? 1 : 0
     const { inkPlace, layer } = note
     const isAtRest = this.isReading && !note.isOnItsWay && this.rig.isStill && inkPlace?.width === window.innerWidth && inkPlace.height === window.innerHeight

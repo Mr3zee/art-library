@@ -254,6 +254,9 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     wheelFace: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.35, roughness: 0.6 }),
     cord: new MeshStandardMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
     rubber: new MeshStandardMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
+    eraser: new MeshStandardMaterial({ color: tokens['color.eraser.base'], roughness: 1 }),
+    eraserSleeve: new MeshStandardMaterial({ color: tokens['color.eraser.sleeve'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal }),
+    eraserCrumb: new MeshStandardMaterial({ color: tokens['color.eraser.crumb'], roughness: 1 }),
     felt: new MeshStandardMaterial({
       color: tokens['color.ribbon.dropped'],
       roughness: tokens['material.felt.roughness'],

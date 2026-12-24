@@ -19,6 +19,7 @@ export type SoundName =
   | 'stamp'
   | 'pen'
   | 'strike'
+  | 'rub'
   | 'label'
   | 'paper'
   | 'crate'
@@ -130,6 +131,12 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
   /** One long stroke of the pen through a line. */
   strike: (stage) => {
     rub(stage, { from: 1150, to: 1600, sharpness: 1.8, attack: 0.05, release: 0.2, gain: 0.2 })
+  },
+  /** A rubber goes back and forth on paper: soft and dull. */
+  rub: (stage) => {
+    for (let stroke = 0; stroke < 4; stroke++) {
+      rub(stage, { at: stroke * 0.1 + around(0, 0.012), from: around(620, 70), to: 480, sharpness: 1.3, attack: 0.03, release: 0.055, gain: 0.2 })
+    }
   },
   /** A card slides into a brass holder: a rub and a small click. */
   label: (stage) => {

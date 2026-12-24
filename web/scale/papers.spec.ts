@@ -124,13 +124,13 @@ for (const isOn of [true, false]) {
     const look = async () => (await page.screenshot({ clip })).toString('base64')
     const text = await look()
     await page.evaluate(() => {
-      window.room.engine.pulled.setCovered(true)
+      window.room.engine.pulled.setCovered(true, false)
     })
     await rest(page)
     expect(await page.evaluate(() => window.room.pageText)).toEqual({ picture: 1, elements: 0 })
     const picture = await look()
     await page.evaluate(() => {
-      window.room.engine.pulled.setCovered(false)
+      window.room.engine.pulled.setCovered(false, false)
     })
     await rest(page)
     const { mean, tone } = await page.evaluate(async (images) => {

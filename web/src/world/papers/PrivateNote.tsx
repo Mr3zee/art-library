@@ -1,13 +1,20 @@
 import type { OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
+import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { paintInk } from '../books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
 import type { pagesOf, Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
+import type { CrossedLines } from './crossedLines.ts'
+import { CrossedLine } from './CrossedLine.tsx'
 import { GrowingText } from './EntryForm.tsx'
+import { firstLines, nextLines } from './lines.ts'
+import { useFollow } from './useFollow.ts'
 import { useKept } from './useKept.ts'
 import { moreWords, useWholeLines } from './useWholeLines.ts'
+import { linesOfNote } from './writing.ts'
 
 export interface NoteHandle {
   /**
@@ -31,8 +38,11 @@ interface PrivateNoteProps {
   /** The note can be out now: the book lies open, and it doesn't go back. */
   canOpen: boolean
   isClosing: boolean
-  /** The stamp is on its way over the card, so the note waits. */
-  isStampBusy: boolean
+  /** The stamp or the rubber is on its way, so the note waits in its pocket. */
+  isToolBusy: boolean
+  /** The rubber can lie on the open note, so the note folds after it is gone. */
+  isRubberAway: boolean
+  crossed: CrossedLines
   /** Another paper is over the book. */
   isInert: boolean
   /** Something covers the pages, so the 3D scene must have the words of the corner. */
@@ -46,8 +56,9 @@ export type NoteState = 'in' | 'moving' | 'out'
 /**
  * The private note of the reader: a folded slip in the pocket of the library card (P-084). One line of it stands out of the
  * pocket. The open note lies on the title page and is always ready for the pen. Friends never see it.
+ * The notes that the user crossed out are below the text (P-125).
  */
-export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, canOpen, isClosing, isStampBusy, isInert, isCovered, onState }: PrivateNoteProps) {
+export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, isInert, isCovered, onState }: PrivateNoteProps) {
   const { notesDraft, privateNotes } = view
   const root = useRef<HTMLDivElement>(null)
   const corner = useRef<HTMLButtonElement>(null)
@@ -91,18 +102,18 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
   }, [isClosing, isCovered, restState, kept?.text, pixelRatio])
 
   const isUp = state !== 'in'
-  const canLeave = isWanted && (isUp || !isStampBusy)
+  const canLeave = isWanted && (isUp || !isToolBusy)
   useLayoutEffect(() => {
     const note = engine?.pulled.note
     if (!note || canLeave === (note.isAway && note.isWanted)) return
     if (canLeave) {
       latest.current.change('moving')
       note.pull()
-    } else if (!isWanted) {
+    } else if (!isWanted && (isRubberAway || isClosing)) {
       latest.current.change('moving')
       note.putBack(isClosing)
     }
-  }, [engine, canLeave, isWanted, isClosing])
+  }, [engine, canLeave, isWanted, isClosing, isRubberAway])
 
   const wasWanted = useRef(false)
   /** The user pressed the corner. Safari doesn't give the focus to a button that the mouse presses. */
@@ -162,13 +173,15 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
           draft={kept}
           isOpen={isWanted}
           style={at(open)}
+          view={view}
           model={model}
+          crossed={crossed}
           onPutBack={putBack}
           onRemove={
             isWritten
               ? () => {
                   playSound('strike')
-                  model.removeNotes()
+                  model.crossOutNotes()
                 }
               : null
           }
@@ -182,15 +195,41 @@ interface NoteSheetProps {
   draft: NonNullable<OpenBookView['notesDraft']>
   isOpen: boolean
   style: CSSProperties
+  view: OpenBookView
   model: OpenBookViewModel
+  crossed: CrossedLines
   onPutBack: () => void
   /** `null` when the book has no saved note. */
   onRemove: (() => void) | null
 }
 
-function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteSheetProps) {
+function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRemove }: NoteSheetProps) {
   const rows = useRef<HTMLDivElement>(null)
-  const lines = useWholeLines(rows, isOpen)
+  const { privateNotes, crossedOutNotes } = view
+  const [shown, setShown] = useState({ privateNotes, crossedOutNotes })
+  const [notes, setNotes] = useState(() => firstLines(linesOfNote(privateNotes ?? null, crossedOutNotes)))
+  if (shown.privateNotes !== privateNotes || shown.crossedOutNotes !== crossedOutNotes) {
+    setShown({ privateNotes, crossedOutNotes })
+    setNotes(nextLines(notes, linesOfNote(privateNotes ?? null, crossedOutNotes)))
+  }
+  const crossedNotes = notes.filter(({ read }) => read.isCrossed)
+  const lines = useWholeLines(rows, `${String(isOpen)} ${String(crossedNotes.length)}`)
+  const follow = useFollow(rows, () => rows.current?.querySelector('textarea') ?? null)
+  const crossing = crossedNotes.find(({ state }) => state === 'crossing')?.key
+  // The pen strikes the text through at its place, and then the text goes down to the other ones.
+  useLayoutEffect(() => {
+    const { current } = rows
+    const line = crossing === undefined ? null : current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(crossing)}"]`)
+    if (!current || !line) return
+    current.scrollTop = 0
+    if (prefersReducedMotion()) return
+    const from = `translateY(${String(current.getBoundingClientRect().top - line.getBoundingClientRect().top)}px)`
+    line.animate([{ transform: from }, { transform: from, offset: 0.5 }, { transform: 'none' }], { duration: tokens['motion.strike'] * 1.6, easing: 'ease-in-out' })
+  }, [crossing])
+  // The open line of the note is visible: the rows go down to it.
+  useEffect(() => {
+    rows.current?.querySelector('.crossed[data-open="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [crossed.openKey])
   const { problem, remaining } = draft
   return (
     <div
@@ -207,7 +246,7 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
     >
       <p className="note-head">Only you see this</p>
       <div className="note-place">
-        <div ref={rows} className="note-rows" data-clip>
+        <div ref={rows} className="note-rows" data-clip data-crossed={crossedNotes.length > 0}>
           <GrowingText
             name="Private note"
             text={draft.text}
@@ -217,6 +256,22 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
               model.typeNotes(text)
             }}
           />
+          {crossedNotes.length > 0 && (
+            <ol className="crossed-notes" aria-label="Crossed-out private notes">
+              {crossedNotes.map((line) => (
+                <CrossedLine
+                  key={line.key}
+                  {...crossed.props(line, model, crossedNotes, follow)}
+                  onCrossed={() => {
+                    setNotes((all) => all.map((each) => (each.key === line.key ? { ...each, state: 'still' } : each)))
+                  }}
+                  onGone={() => {
+                    setNotes((all) => all.filter(({ key }) => key !== line.key))
+                  }}
+                />
+              ))}
+            </ol>
+          )}
         </div>
       </div>
       <p id="note-remark" className="note-remark" data-problem={!!problem} aria-live="polite">

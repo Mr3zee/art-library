@@ -28,12 +28,16 @@ function Ring({ rating, change }: RingProps) {
   )
 }
 
-/** The printed numbers of a line with the print of the stamp. The complete rating is in the name of the row. */
-export function Numbers({ rating }: { rating: RatingView }) {
+/**
+ * The printed numbers of a line with the print of the stamp. The complete rating is in the name of the row.
+ *
+ * @param isShort only the stamped number
+ */
+export function Numbers({ rating, isShort = false }: { rating: RatingView; isShort?: boolean }) {
   const stamped = wholeOf(rating)
   return (
     <span className="page-rating" role="img" aria-label={`Rated ${rating.text} of 10`}>
-      {RATINGS.map((value) => (
+      {RATINGS.filter((value) => !isShort || value === stamped).map((value) => (
         <i key={value} data-stamped={value === stamped}>
           {value}
           {value === stamped && <Ring rating={rating.quarters} />}

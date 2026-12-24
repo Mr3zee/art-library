@@ -333,7 +333,7 @@ class HttpConformanceTest {
         wrong { library.addItem("no", ItemTarget(ItemPlace.Cart, -1)) }
         wrong { library.moveItem("no", ItemTarget(ItemPlace.Cart, -1)) }
         wrong { library.addRead("no", ReadRequest("2015-02-30")) }
-        wrong { library.updateRead("no", ReadRequest("2015", ratingQuarters = 0)) }
+        wrong { library.updateRead("no", UpdateReadRequest(ReadRequest("2015", ratingQuarters = 0), ReadRequest())) }
         wrong { library.createShelf("", 0) }
         wrong { library.renameShelf("no", "a\nb") }
         wrong { library.moveShelf("no", -1) }
