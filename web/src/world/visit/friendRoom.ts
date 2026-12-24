@@ -1,4 +1,4 @@
-import type { BookcaseView, createBookcaseViewModel, VisitView } from 'art-library-client'
+import type { createBookcaseViewModel, VisitView } from 'art-library-client'
 import type { RoomItem } from '../objects/RoomObject.ts'
 import type { Visit } from './useVisit.ts'
 
@@ -44,5 +44,3 @@ export function loadedText({ phase, progress }: VisitView): string | null {
   if (phase !== 'LOADING' || !progress) return null
   return `${number.format(progress.books)} of ${number.format(progress.bookCount)} books`
 }
-
-export const isEmpty = ({ shelves, cart }: BookcaseView) => cart.books.length === 0 && shelves.every(({ books }) => books.length === 0)
