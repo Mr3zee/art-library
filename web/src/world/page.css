@@ -2,7 +2,7 @@
 .page {
   --line: calc(var(--mm) * 9.4);
   /* No word is smaller than this. A window for a phone has a smaller book, and its words get smaller too. */
-  --least: min(11px, 1.35vw);
+  --least: min(var(--size-page-least), 1.35vw);
   position: absolute;
   color: var(--color-ink-print);
   font-family: var(--font-print);

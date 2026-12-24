@@ -106,7 +106,7 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
         for (const problem of await findInkOnOtherPapers(page)) over.add(`${name}: ${problem}`)
       })
       expect(count).toBeGreaterThan(80)
-      expect([...small]).toEqual([])
+      expect.soft([...small]).toEqual([])
       expect([...over]).toEqual([])
     })
   })

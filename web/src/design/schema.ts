@@ -208,6 +208,8 @@ export const tokenSchema = {
   'size.page-title-long': number('mm', 6, 10),
   'size.page-type': number('mm', 4, 7),
   'size.page-small': number('mm', 3, 5),
+  /** No word on a paper in front of the reader is smaller, in a window from 820 pixels on. */
+  'size.page-least': number('px', 11, 14),
   'size.page-hand': number('mm', 6, 9),
   'size.page-pencil': number('mm', 5, 8),
   'size.sign-text': number('mm', 9, 18),
