@@ -1265,11 +1265,21 @@ First picture (P-102):
 - `web/firstPicture.ts` puts a wooden shutter into `index.html`: HTML and a `<style>` element, without a script and without
   `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
-  only when one of them ends. It never goes back.
+  when one of them ends, and with each part of the shaders that is ready. It never goes back. With reduced motion, it moves only
+  when a wait ends.
 - Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, at each
   level of the quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
+- The page names all scripts of the room, so the browser loads them at the same time (`scripts/preloadRoom.ts`). three.js,
+  React, and the Kotlin client have their own files. Their names change only with their content.
+- `Engine.prepare` compiles all shaders before the first frame, also the ones of the objects that come later, so no motion
+  waits for a shader. `PatientCompiler` in `materials/patience.ts` gives three programs at a time to the graphics card and asks
+  later whether they are ready. A question that must wait would stop the page: Firefox compiles one program after the other.
+- Meanwhile, the library comes, and `BookField` draws the first texts of the spines in parts of about 30 ms. The shutter
+  waits for the last part.
+- All solid things have one shader, and all parts of a book have another one. A thing chooses its parts with uniforms and not
+  with `#define`, because each new source is a new program. Put a new surface into `solidMaterial.ts` as a uniform.
 - When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
   sheet shows the paper after 20 seconds.
 
@@ -1479,20 +1489,38 @@ pnpm frames --graphics 10
 | `drawCalls` | 195 | The most in one frame of a motion |
 | `triangles` | 760,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
-| `bufferBytes`, `textureBytes` | 750 KB, 3.3 MB | Bytes that go to the graphics card in one frame, with one pixel for one |
+| `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
 | `programs` | 0 | Shaders that compile in a motion |
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
+| `MAX_PROGRAMS` | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
 | Commits of React | 30 | One motion |
+| Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
 The address book with 200 friends, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
-The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured".
+`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip.
+
+The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured":
+
+| Time | Limit |
+|---|---|
+| The longest stop of the page behind the shutter, with `--slow 4` | 900 ms |
+| The first frame after an input, with `--slow 4` | 110 ms |
+| Frames with `--slow 4`: 95 %, 99 % | 20 ms, 60 ms |
+| Frames with `--graphics 10`: 95 % | 20 ms |
+
+`web/scale/load.ts` measures a first visit in each browser, with the time of each step. A cold visit has a new profile and
+shaders that no cache of the system knows:
+
+```sh
+node web/scale/load.ts --runs 5
+```
 
 To raise a budget on purpose:
 
 1. Measure the motions before and after the change with both commands.
-2. Change the bound in `budgets.spec.ts` and in the table above.
+2. Change the bound in `budgets.spec.ts` or `chunks.test.ts`, and in the table above.
 3. Write both measurements into the commit.
 
 ## Federation (milestone 2)

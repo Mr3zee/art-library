@@ -776,7 +776,7 @@ test('the drawer has the bell and the slide, and the next visit remembers them',
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
   await expect(page.locator('[data-object="desk-slide"]')).toHaveAttribute('aria-valuetext', /^Calm/)
   // The floor of the room doesn't lie in front of the desk.
-  expect(await page.evaluate(() => { const { materials, objects } = window.room.engine; return Math.abs((materials.floor.clippingPlanes?.[0]?.constant ?? 1e6) - objects.desk.group.position.z) })).toBeLessThan(1)
+  expect(await page.evaluate(() => { const { materials, objects } = window.room.engine; return Math.abs(materials.floorEnd.value - objects.desk.group.position.z) })).toBeLessThan(1)
   const releases = page.locator('.drawer-list a')
   await expect(releases).toHaveAttribute('rel', 'noopener noreferrer')
   await expect(releases).toHaveAttribute('target', '_blank')
