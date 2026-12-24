@@ -39,6 +39,57 @@ test('a read is written, stamped, changed, crossed out, and written again', asyn
   await expectSound(page)
 })
 
+test('a long card stands still under a press, and the press counts', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  const list = book.locator('.page-lines ol')
+  const down = book.getByRole('button', { name: 'Write it down' })
+  const write = async (date: string) => {
+    await book.getByRole('button', { name: 'Write a line' }).click()
+    await book.getByRole('textbox', { name: 'Date read' }).fill(date)
+    // The form is longer than the card, so the button is out of sight.
+    await book.getByRole('textbox', { name: 'Review' }).fill('Better the second time. The mayor is the best part of it, and I read the end two times.')
+    await rest(page)
+  }
+  const partOfLine = () => list.evaluate((all) => (all.scrollTop / parseFloat(getComputedStyle(all).lineHeight)) % 1)
+
+  // The last movement of a scroll comes while the pointer is down. The slide to a whole line waits for the release.
+  await write('May 2024')
+  await down.scrollIntoViewIfNeeded()
+  await rest(page)
+  await expect.poll(async () => Math.abs((await partOfLine()) - Math.round(await partOfLine()))).toBeLessThan(0.1)
+  const box = await down.boundingBox()
+  if (!box) throw new Error('The button has no place.')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  const moved = await list.evaluate(async (all) => {
+    const end = new Promise((resolve) => { all.addEventListener('scrollend', resolve, { once: true }) })
+    all.scrollTop -= parseFloat(getComputedStyle(all).lineHeight) * 0.4
+    const before = all.scrollTop
+    await end
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    return all.scrollTop - before
+  })
+  expect(moved).toBe(0)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2)
+  await page.mouse.up()
+  await expect(editOf(book, 'May 2024')).toBeEnabled()
+
+  // The press comes directly after the scroll, when the slide starts.
+  await write('June 2024')
+  await down.click({ delay: 400 })
+  await expect(editOf(book, 'June 2024')).toBeEnabled()
+
+  // After the release, the card goes on to a whole line.
+  await write('July 2024')
+  await page.mouse.move(box.x, box.y)
+  await list.hover()
+  await page.mouse.down()
+  await list.evaluate((all) => { all.scrollTop += parseFloat(getComputedStyle(all).lineHeight) * 0.4 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.abs((await partOfLine()) - Math.round(await partOfLine()))).toBeLessThan(0.1)
+})
+
 test('the line "Not finished" is written, changed, crossed out, and written again', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Neuromancer')

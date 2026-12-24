@@ -11,7 +11,7 @@ export interface WholeLines {
 
 /**
  * A text on ruled lines that is longer than its paper. It slides by whole lines, so no line is cut in the middle. The text has
- * one empty line more at its end.
+ * one empty line more at its end. While a pointer is down on it, it stands still: a button that slides away gets no click.
  *
  * @param key changes with the text, because a longer text doesn't change the size of its place
  */
@@ -28,10 +28,27 @@ export function useWholeLines(ref: RefObject<HTMLElement | null>, key: unknown):
       }
       setIsHidden((last) => (last.isAbove === next.isAbove && last.isBelow === next.isBelow ? last : next))
     }
+    let isPressed = false
+    let release = 0
     const settle = () => {
+      if (isPressed) return
       const line = parseFloat(getComputedStyle(current).lineHeight)
       const whole = Math.round(current.scrollTop / line) * line
       if (Math.abs(whole - current.scrollTop) > 1) slide(current, whole)
+    }
+    const press = () => {
+      cancelAnimationFrame(release)
+      isPressed = true
+      // Stops a slide that is on its way.
+      current.scrollTo({ top: current.scrollTop, behavior: 'instant' })
+    }
+    const letGo = () => {
+      if (!isPressed) return
+      // The click comes after the release.
+      release = requestAnimationFrame(() => {
+        isPressed = false
+        settle()
+      })
     }
     read()
     const observer = new ResizeObserver(read)
@@ -39,10 +56,17 @@ export function useWholeLines(ref: RefObject<HTMLElement | null>, key: unknown):
     for (const child of current.children) observer.observe(child)
     current.addEventListener('scroll', read)
     current.addEventListener('scrollend', settle)
+    current.addEventListener('pointerdown', press)
+    window.addEventListener('pointerup', letGo)
+    window.addEventListener('pointercancel', letGo)
     return () => {
       observer.disconnect()
       current.removeEventListener('scroll', read)
       current.removeEventListener('scrollend', settle)
+      current.removeEventListener('pointerdown', press)
+      window.removeEventListener('pointerup', letGo)
+      window.removeEventListener('pointercancel', letGo)
+      cancelAnimationFrame(release)
     }
   }, [ref, key])
   return {
