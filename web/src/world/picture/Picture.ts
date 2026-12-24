@@ -1,5 +1,7 @@
-import { DoubleSide, GLSL3, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three'
+import { DoubleSide, MeshBasicMaterial, SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type SpotLight, type WebGLRenderer } from 'three'
+import type { Tokens } from '../../design/schema.ts'
 import type { PixelArea } from './areas.ts'
+import { RoomMix } from './RoomMix.ts'
 import { SceneWatch } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
@@ -29,28 +31,15 @@ export class Picture {
   /** The next frames leave the shadows as they are. The first frame without it has them all. */
   keepsShadows = false
   private areShadowsOld = false
-  /** The room behind the veil without the veil, as pixels. Only the light of the veil changes while a book opens, so the room stays. */
-  private readonly behind = new WebGLRenderTarget(1, 1, { depthBuffer: false, magFilter: NearestFilter, minFilter: NearestFilter })
+  /** The room behind the veil as pixels. Only the veil and the things in front of it change while a book opens, so the room stays. */
+  readonly mix: RoomMix
   private isBehindOld = true
   /** The last frame drew the room behind the veil and the things in front of it one after the other. */
   hasTwoLayers = false
   private behindAreas: readonly PixelArea[] = []
-  /** Draws `behind` into the picture. */
-  readonly backdrop = new Mesh(
-    new PlaneGeometry(2, 2),
-    new ShaderMaterial({
-      glslVersion: GLSL3,
-      uniforms: { behind: { value: this.behind.texture } },
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: 'uniform sampler2D behind; out vec4 color; void main() { color = texelFetch(behind, ivec2(gl_FragCoord.xy), 0); }',
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  )
-  cost: PictureCost = { share: 0, areas: 0, shadows: 0, drawCalls: 0, triangles: 0 }
   /** Draws only depths. */
   readonly cover = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide })
+  cost: PictureCost = { share: 0, areas: 0, shadows: 0, drawCalls: 0, triangles: 0 }
   private readonly renderer: WebGLRenderer
   private readonly gl: WebGL2RenderingContext
   private readonly samples: number
@@ -64,7 +53,8 @@ export class Picture {
   private readonly next = new Vector2()
 
   /** @param isSmooth without it, the edges have steps, for a computer without a graphics card */
-  constructor(renderer: WebGLRenderer, isSmooth: boolean) {
+  constructor(renderer: WebGLRenderer, isSmooth: boolean, tokens: Tokens) {
+    this.mix = new RoomMix(tokens)
     this.renderer = renderer
     const gl = (this.gl = renderer.getContext() as WebGL2RenderingContext)
     this.samples = isSmooth ? Math.min(SAMPLES, Number(gl.getParameter(gl.MAX_SAMPLES))) : 0
@@ -72,8 +62,6 @@ export class Picture {
     this.target.texture.colorSpace = SRGBColorSpace
     // three.js then gives the target the tone mapping and the colors of the canvas, as for a headset.
     Object.assign(this.target, { isXRRenderTarget: true })
-    this.backdrop.frustumCulled = false
-    this.backdrop.renderOrder = -1000
     this.stores = { colors: gl.createRenderbuffer(), depths: gl.createRenderbuffer(), pixels: gl.createRenderbuffer() }
   }
 
@@ -90,6 +78,10 @@ export class Picture {
     if (camera.parent === null) camera.updateMatrixWorld()
     if (!this.size.equals(next)) this.resize(next)
     if (this.isPlain) watch.forget()
+    // At night, the eye takes most of the color away, so nobody can find the light of a pixel again.
+    const isMixed = !this.isPlain && !this.keepsShadows && renderer.toneMappingExposure === 1
+    if (isMixed !== watch.isMixed) this.isBehindOld = true
+    watch.isMixed = isMixed
     watch.compare(scene, camera, next.x, next.y, renderer.toneMappingExposure)
     const { areas, hasNewShadows } = watch
     this.areShadowsOld ||= hasNewShadows
@@ -124,45 +116,81 @@ export class Picture {
     if (isNeeded) for (const { shadow } of this.watch.lights) shadow.needsUpdate = true
   }
 
-  /** Only the veil and the things in front of it changed, and in some places the shadows on the room behind it. */
-  private workInLayers(scene: Scene, camera: Camera, hasShadows: boolean) {
-    const { renderer, watch, target, behind, behindAreas, backdrop, gl, size } = this
-    if (behind.width !== size.x || behind.height !== size.y) behind.setSize(size.x, size.y)
-    renderer.initRenderTarget(behind)
-    const { __webglFramebuffer: store } = renderer.properties.get(behind) as { __webglFramebuffer: WebGLFramebuffer }
-    let needsShadows = hasShadows
-    for (const area of behindAreas) {
-      this.renewShadows(needsShadows)
-      needsShadows = false
+  /** Draws the parts of the room behind the veil that changed, and puts their pixels into a picture. */
+  private keepRoom(scene: Scene, camera: Camera, into: WebGLRenderTarget, hasNewShadows: boolean, hasFrontShadows: boolean) {
+    const { renderer, watch, target, behindAreas, gl } = this
+    renderer.initRenderTarget(into)
+    const { __webglFramebuffer: store } = renderer.properties.get(into) as { __webglFramebuffer: WebGLFramebuffer }
+    for (const [index, area] of behindAreas.entries()) {
+      this.renewShadows(hasNewShadows && index === 0)
       target.scissorTest = true
       target.scissor.set(area.left, area.bottom, area.right - area.left, area.top - area.bottom)
       renderer.setRenderTarget(target)
-      watch.showLayer(false, area)
+      watch.showLayer(false, hasFrontShadows, area)
       renderer.render(scene, camera)
       watch.showAll()
     }
     renderer.setRenderTarget(null)
-    this.copy(this.points, store, () => {
-      for (const { left, bottom, right, top } of behindAreas) gl.blitFramebuffer(left, bottom, right, top, left, bottom, right, top, gl.COLOR_BUFFER_BIT, gl.NEAREST)
-    })
     target.scissorTest = false
+    const parts = gl.COLOR_BUFFER_BIT | (into.depthTexture ? gl.DEPTH_BUFFER_BIT : 0)
+    this.copy(this.points, store, () => {
+      for (const { left, bottom, right, top } of behindAreas) gl.blitFramebuffer(left, bottom, right, top, left, bottom, right, top, parts, gl.NEAREST)
+    })
+  }
+
+  /** The next picture of the room has a shadow on each thing that can have one. */
+  private darken({ shadow }: SpotLight) {
+    const { renderer } = this
+    if (!(shadow.map instanceof WebGLRenderTarget)) return
+    const { depth } = renderer.state.buffers
+    renderer.setRenderTarget(shadow.map)
+    depth.setMask(true)
+    depth.setClear(0)
+    renderer.clearDepth()
+    depth.setClear(1)
+    renderer.setRenderTarget(null)
+  }
+
+  /** Only the veil and the things in front of it changed, and their shadows on the room behind it. */
+  private workInLayers(scene: Scene, camera: Camera, hasShadows: boolean) {
+    const { renderer, watch, target, mix, behindAreas, size } = this
+    // Two lights with shadows need two pictures without them. In the light of the lamp, there is one.
+    const [light, ...others] = watch.isMixed ? watch.lights : []
+    const mixed = others.length === 0 ? (light ?? null) : null
+    let needsShadows = hasShadows
+    mix.setSize(size.x, size.y, mixed !== null)
+    if (behindAreas.length > 0) {
+      this.keepRoom(scene, camera, mix.lit, mixed !== null || needsShadows, mixed === null)
+      needsShadows = mixed !== null
+      if (mixed) {
+        this.darken(mixed)
+        this.keepRoom(scene, camera, mix.dark, false, true)
+      }
+    }
     renderer.setRenderTarget(target)
-    const hasCovers = watch.showCovers()
-    if (hasCovers) {
+    // First the shadows of the things in front and the kept room. Then the edges that hide a part of the light around the bulb. Then the things.
+    const glow = watch.lightInFront
+    this.renewShadows(needsShadows)
+    watch.showLayer(true, mixed === null)
+    watch.showShadows()
+    mix.prepare(camera, mixed, watch.veil, glow)
+    scene.add(mix.mesh)
+    renderer.render(scene, camera)
+    scene.remove(mix.mesh)
+    renderer.autoClear = false
+    if (glow) {
+      watch.showCovers(glow)
       scene.overrideMaterial = this.cover
       renderer.render(scene, camera)
       scene.overrideMaterial = null
     }
-    watch.showAll()
-    this.renewShadows(needsShadows)
-    watch.showLayer(true)
-    scene.add(backdrop)
-    renderer.autoClear = !hasCovers
+    watch.showLayer(true, true)
     renderer.render(scene, camera)
     renderer.autoClear = true
-    scene.remove(backdrop)
     watch.showAll()
     renderer.setRenderTarget(null)
+    // The pictures of the shadows have only the things in front of the veil now.
+    if (mixed) this.areShadowsOld = true
     this.resolve([{ left: 0, bottom: 0, right: size.x, top: size.y }])
   }
 
@@ -310,9 +338,7 @@ export class Picture {
     for (const buffer of Object.values(stores)) gl.deleteRenderbuffer(buffer)
     for (const each of [this.points, this.pixels]) gl.deleteFramebuffer(each)
     this.target.dispose()
-    this.behind.dispose()
-    this.backdrop.geometry.dispose()
-    this.backdrop.material.dispose()
+    this.mix.dispose()
     this.cover.dispose()
   }
 }

@@ -217,10 +217,11 @@ export class Engine {
   constructor(renderer: WebGLRenderer, room: Room, isSlow: boolean) {
     this.renderer = renderer
     this.room = room
-    this.picture = new Picture(renderer, !isSlow)
     this.compiler = new PatientCompiler(renderer)
     const materials = createMaterials(renderer, tokens, isSlow, this.compiler)
     this.materials = materials
+    // After the materials: they change the shadows and the tone curve of three.js, and the picture uses both.
+    this.picture = new Picture(renderer, !isSlow, tokens)
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
     this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row, { bookcase: room.bays, cart: [{ left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth }] })
@@ -520,8 +521,8 @@ export class Engine {
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
-    const { backdrop, cover } = this.picture
-    compiler.add(backdrop, camera, { scene })
+    const { mix, cover } = this.picture
+    compiler.add(mix.mesh, camera, { scene })
     compiler.add(this.focusLine, camera, { material: cover, scene })
     return target
   }
