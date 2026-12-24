@@ -333,11 +333,10 @@ test('a crossed-out line is faded and still readable, by day and by night', { ta
   await check('night')
 })
 
-test('the rubber passes through nothing, also while the stamp is on its pad', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page, 0)
-  for (const [width, height] of [[1150, 650], [820, 600]] as const) {
+for (const [width, height] of [[1150, 650], [820, 600]] as const) {
+  test(`the rubber passes through nothing, also while the stamp is on its pad, at ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
     await page.setViewportSize({ width, height })
-    await rest(page)
+    await open(page, 0)
     const book = await openWithKeys(page)
     await writeLine(book, 'May 2024', 9, REVIEW)
     await crossOut(book, 'May 2024')
@@ -407,6 +406,31 @@ test('the rubber passes through nothing, also while the stamp is on its pad', { 
       await book.getByRole('button', { name: 'Leave it and drop the changes', exact: true }).click()
       await rest(page)
     })
+    await expectSolid(page, `the note comes while the rubber waits ${at}`, async () => {
+      await crossedLine(book, 'read of').click()
+      await rubOut(book).click()
+      await rest(page)
+      // The note comes out of the pocket only after the rubber is away.
+      await page.evaluate(() => {
+        const seen: boolean[] = []
+        Object.assign(window, { seen })
+        const look = () => {
+          const state = document.querySelector<HTMLElement>('.note-layer')?.dataset['state']
+          if (state === 'moving') seen.push(window.room.engine.rubber.group.visible)
+          if (state !== 'out') requestAnimationFrame(look)
+        }
+        look()
+      })
+      await page.locator('.note-corner').focus()
+      await page.keyboard.press('Enter')
+      await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+      const seen = await page.evaluate(() => Reflect.get(window, 'seen') as boolean[])
+      expect(seen.length).toBeGreaterThan(0)
+      expect(seen.includes(true)).toBe(false)
+      await rest(page)
+      await page.keyboard.press('Escape')
+      await rest(page)
+    })
     await expectSolid(page, `the ribbon card comes while the rubber waits ${at}`, async () => {
       await crossedLine(book, 'read of').click()
       await rubOut(book).click()
@@ -439,8 +463,8 @@ test('the rubber passes through nothing, also while the stamp is on its pad', { 
     await page.mouse.click(12, 320)
     await expect(book).toHaveCount(0)
     await rest(page)
-  }
-})
+  })
+}
 
 test.describe('with calm motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })

@@ -342,7 +342,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         pixelRatio={pixelRatio}
         canOpen={(isReading || !hasScene) && !isClosing}
         isClosing={isClosing}
-        isToolBusy={isStampBusy || rubber.isBusy}
+        isToolBusy={isStampBusy || !rubber.isAway}
         isRubberAway={rubber.isAway}
         crossed={crossedOnNote}
         isInert={isChoosing || isClosing}
