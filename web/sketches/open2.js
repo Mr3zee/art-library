@@ -142,4 +142,4 @@ function caseHalves(g, f, card, color) {
   slip(g, x0 + d - 62, y - 9, 6.5, -0.02)
 }
 function discCase(g, f, card) { caseHalves(g, f, card, f.on.case); const cx = right(f); const cy = 10; const m = plastic(f.on.case, near); put(g, ring(62.5, 1.1, m), cx, cy, 2.6); put(g, hub(m), cx, cy, 2.4); put(g, gameDisc(f), cx, cy, 3.2, -0.14); put(g, solid(34, 40, 3, m, 2), cx + f.shape.d / 2 - 44, -f.shape.h / 2 + 7, 4.6); put(g, solid(26, 32, 0.6, matter({ color: '#0b0c10', ...near, rough: 0.6 }), 0), cx + f.shape.d / 2 - 40, -f.shape.h / 2 + 11, 5) }
-export { look, clip }
+export { look, clip, slip, stampTool, lid, openCan, rows, manual, gameDisc, metal, board, near }

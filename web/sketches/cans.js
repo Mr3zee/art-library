@@ -69,7 +69,7 @@ export function cradle(b, x, y, w, seed = 1) { b.block({ x, y, z: -39, width: w,
 const SHOWS = [['The Weather Station', 5, 'forest', 2009], ['Harrow & Pike', 3, 'duo', 2016], ['Lower Deck Nine', 7, 'space', 1994], ['The Orchard House', 1, 'summer', 2021], ['Midnight Switchboard', 2, 'neon', 2019], ['Heron Lane', 20, 'city', 1998], ['Saltmarsh', 4, 'storm', 2012], ['The Understudies', 6, 'desert', 2003]]
 export const show = (i) => { const [t, n, scene, year] = SHOWS[i % SHOWS.length]; const seed = 540 + i; return { title: t, n, scene, year, by: 'Lanternworks', seed, status: ['reading', 'read', 'read', 'unread', 'reading', 'reading', 'dropped', 'read'][i % 8], seen: [3.4, 3, 7, 0, 1, 12.5, 2, 6][i % 8], rating: [8.5, 9, 7.75, 0, 0, 8.25, 5, 9.25][i % 8], pal: 8, font: P.F.modern, art: 4 } }
 /** How thick a can is in a series: many seasons need thin rolls. */
-const reelT = (n) => (n > 8 ? 8.6 : n > 5 ? 14 : 18)
+export const reelT = (n) => (n > 8 ? 8.6 : n > 5 ? 14 : 18)
 export const caseW = (n) => Math.max(38, 14 + n * reelT(n))
 /** The small row that shows the seasons: a full circle for a season that the user saw. */
 export function marks(x, s, a, b, w, ink, pitch = 7) {
