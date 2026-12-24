@@ -163,16 +163,36 @@ export class CoverShelf {
   drop(urls: Iterable<string>) {
     const titles = [...this.entries.values()].filter(({ title }) => title !== null).map(({ url }) => url)
     const dropped = [...new Set([...urls, ...titles])].flatMap((url) => this.entries.get(url) ?? [])
-    dropped.forEach((entry, index) => {
+    const painted: Entry[] = []
+    dropped.forEach((entry) => {
       this.entries.delete(entry.url)
       this.queue.delete(entry)
       const wasPainted = entry.state === 'ready'
       entry.image = null
       entry.title = null
-      if (wasPainted) this.paintEntry(entry, index === dropped.length - 1)
+      if (wasPainted) painted.push(entry)
       this.free.push(entry.index)
     })
+    this.clear(painted)
     this.inHand = null
+  }
+
+  /** The graphics card empties the cells, so no empty picture goes to it for each of them. */
+  private clear(entries: readonly Entry[]) {
+    const last = entries.at(-1)
+    if (!last) return
+    const { renderer, target } = this
+    const before = renderer.getRenderTarget()
+    target.scissorTest = true
+    for (const { index } of entries) {
+      target.scissor.set((index % COLUMNS) * CELL.width, Math.floor(index / COLUMNS) * CELL.height, CELL.width, CELL.height)
+      renderer.setRenderTarget(target)
+      renderer.clear()
+    }
+    target.scissorTest = false
+    renderer.setRenderTarget(before)
+    // One copy computes the small versions of the texture again.
+    this.paintEntry(last, true)
   }
 
   /** For the tests: the addresses of the pictures in the memory. */

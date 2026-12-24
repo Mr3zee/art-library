@@ -5,38 +5,48 @@ import type { Engine, RoomExtra } from '../Engine.ts'
 import { at } from '../objects/furniture.ts'
 import { createPaper } from '../objects/PaperSigns.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { fitText } from './fitText.ts'
+import { planTent, TENT, type TentPlan } from './fitText.ts'
 
-/** A folded card, as the one with the words "Front desk", but larger. It stands in the place of the bell. */
-const TENT = { width: 134, height: 37, lean: 0.24, thickness: 0.7 }
+/** The feet of the folded card are this far apart, so it stands on the bookcase behind the front edge, also when it is high. */
+const FOOT_MM = 17.6
+const THICKNESS = 0.7
 const Z = -14
-const INSET = 5
-const LINE = 1.14
 
-/** The card on the bookcase that says whose room it is: the name and the complete address (T-101). */
+const fontOf = (family: string) => `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+const PRINT = fontOf(tokens['font.typewriter'])
+
+/**
+ * The card on the bookcase that says whose room it is: the name and the complete address (T-101). It is a folded card, as the one with the words
+ * "Front desk", but larger, and it stands in the place of the bell.
+ */
 export class NameCard implements RoomExtra {
   readonly group = new Group()
   readonly kind = 'thing'
+  /** The sizes of the card and of its letters, in millimeters. */
+  readonly plan: TentPlan
   private readonly engine: Engine
-  private readonly name: string
-  private readonly address: string
   private readonly halves: Mesh
+  private readonly lean: number
   private front: Mesh<PlaneGeometry> | null = null
   private texture: CanvasTexture | null = null
   private density = 0
   private status: string | null = null
 
-  constructor(engine: Engine, name: string, address: string) {
+  /** @param isLoading the card has a line for the number of the loaded books */
+  constructor(engine: Engine, name: string, address: string, isLoading: boolean) {
     this.engine = engine
-    this.name = name
-    this.address = address
+    const context = document.createElement('canvas').getContext('2d')
+    if (context) context.font = `600 100px ${PRINT}`
+    this.plan = planTent(name, address, isLoading, (text) => (context?.measureText(text).width ?? 0) / 100)
     const { room, materials } = engine
-    const { width, height, thickness, lean } = TENT
+    const { width, height } = this.plan
+    const lean = Math.asin(FOOT_MM / 2 / height)
+    this.lean = lean
     const paper = new SolidBuilder()
     for (const side of [1, -1]) {
       const half = new SolidBuilder()
-      half.block({ x: -width / 2, y: -height, z: 0, width, height, depth: thickness, bevel: 0.15, grain: 'x', seed: 31 })
-      paper.add(half.build(), at(0, height * Math.cos(lean), 0).multiply(at(0, 0, 0).makeRotationX(-lean * side)).multiply(at(0, 0, side > 0 ? 0 : -thickness)))
+      half.block({ x: -width / 2, y: -height, z: 0, width, height, depth: THICKNESS, bevel: 0.15, grain: 'x', seed: 31 })
+      paper.add(half.build(), at(0, height * Math.cos(lean), 0).multiply(at(0, 0, 0).makeRotationX(-lean * side)).multiply(at(0, 0, side > 0 ? 0 : -THICKNESS)))
     }
     this.halves = new Mesh(paper.build(), materials.bellPaper)
     this.halves.castShadow = this.halves.receiveShadow = true
@@ -55,7 +65,8 @@ export class NameCard implements RoomExtra {
 
   print(density: number) {
     this.density = density
-    const [width, height] = [TENT.width - 1, TENT.height - 1]
+    const { plan } = this
+    const [width, height] = [plan.width - 1, plan.height - 1]
     const canvas = document.createElement('canvas')
     // The address has small letters, so the card has more pixels than the other papers of the room.
     const pixels = density * 1.5
@@ -66,24 +77,17 @@ export class NameCard implements RoomExtra {
     context.scale(canvas.width / width, canvas.height / height)
     context.fillStyle = tokens['color.leather.light']
     context.fillRect(0, 0, width, height)
-    context.fillStyle = tokens['color.ink.print']
+    context.fillStyle = tokens['color.night-ink.print']
     context.textAlign = 'center'
     context.textBaseline = 'middle'
-    const fontOf = (family: string) => `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
-    const write = (text: string, top: number, space: number, size: number, font = fontOf(tokens['font.typewriter'])) => {
-      context.font = `600 100px ${font}`
-      const { lines, size: used } = fitText(text, { width: width - 2 * INSET, height: space, size, line: LINE }, (part) => context.measureText(part).width / 100)
-      context.font = `600 ${String(used)}px ${font}`
-      lines.forEach((line, index) => {
-        context.fillText(line, width / 2, top + space / 2 + (index - (lines.length - 1) / 2) * used * LINE)
-      })
+    for (const { lines, size, y } of [plan.name, plan.address]) {
+      context.font = `600 ${String(size)}px ${PRINT}`
+      for (const [index, line] of lines.entries()) context.fillText(line, width / 2, y + index * size * TENT.line)
     }
-    const { status } = this
-    write(this.name, 3.2, status ? 12.4 : 15.6, 14)
-    write(this.address, status ? 15.4 : 19, status ? 11 : 14, status ? 9 : 10.6)
-    if (status) {
-      context.fillStyle = tokens['color.ink.pencil']
-      write(status, 26, 8, 7.4, fontOf(tokens['font.handwriting']))
+    if (this.status && plan.statusY !== null) {
+      context.fillStyle = tokens['color.night-ink.pencil']
+      context.font = `600 ${String(TENT.status)}px ${fontOf(tokens['font.handwriting'])}`
+      context.fillText(this.status, width / 2, plan.statusY)
     }
 
     this.texture?.dispose()
@@ -95,8 +99,8 @@ export class NameCard implements RoomExtra {
     nameCard.needsUpdate = true
     if (this.front) return
     this.front = new Mesh(createPaper(width, height, [0, 0, 1, 1]), nameCard)
-    this.front.position.set(0, TENT.height * Math.cos(TENT.lean), TENT.thickness + 0.1)
-    this.front.rotation.x = -TENT.lean
+    this.front.position.set(0, plan.height * Math.cos(this.lean), THICKNESS + 0.1)
+    this.front.rotation.x = -this.lean
     this.front.receiveShadow = true
     this.group.add(this.front)
   }

@@ -132,7 +132,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       ),
     },
     /** The card with the name of a friend on the bookcase. */
-    nameCard: paper(),
+    nameCard: message(),
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
     shelfBrass: brass(shelves.bookcase),
     label: paper(shelves.bookcase),

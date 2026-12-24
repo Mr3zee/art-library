@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test'
-import { findPaleWords, turnLampOff } from './contrast.ts'
+import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectReady, findProblems, objectOf, openBook, pass, places, pointOf, press, rest, someBook, test } from './room.ts'
 import { doorAt, goHome, goTo, heading, isHome, openHome, openWithHeldAnswers, refused, releaseAnswer, visit } from './visits.ts'
+import { LEAST_SIZE, readSizes } from './words.ts'
 
 /** The books of Mila. The friend hides the third one. */
 const HIDDEN = 'The Little Prince'
@@ -340,4 +341,158 @@ test('at night, all words in a friend\'s room are readable', async ({ page }) =>
   await goTo(page, 'lee')
   await refused(page)
   expect(await findPaleWords(page, 'the door')).toEqual([])
+})
+
+/** The front of the card with the name of the friend: its place on the window, and its smallest letters in CSS pixels. */
+const nameCard = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  const card = engine.extras.get('name card')
+  if (!card || !('plan' in card)) throw new Error('There is no card.')
+  const { width, height, name, address, statusY } = card.plan as { width: number; height: number; name: { size: number }; address: { size: number }; statusY: number | null }
+  const { x, y, z } = card.group.position
+  const upper = engine.project(x - width / 2, y + height, z)
+  const lower = engine.project(x + width / 2, y, z)
+  return {
+    clip: { x: upper.x + 6, y: upper.y + 4, width: lower.x - upper.x - 12, height: lower.y - upper.y - 8 },
+    hasStatus: statusY !== null,
+    least: Math.min(name.size, address.size) * upper.scale,
+  }
+})
+
+for (const [width, height] of [[1150, 650], [820, 600]] as const) {
+  test.describe(`at ${String(width)}x${String(height)}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: 2 })
+    test(`all words of a visit are large and dark enough by day and at night, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openHome(page)
+      for (const light of ['day', 'night']) {
+        if (light === 'night') {
+          // In a small window, the lamp is beside the view.
+          await page.setViewportSize({ width: 1150, height: 650 })
+          await rest(page)
+          await turnLampOff(page)
+          await page.setViewportSize({ width, height })
+          await rest(page)
+        }
+        const small: string[] = []
+        const look = async (name: string) => {
+          const words = await readSizes(page)
+          expect(words.length, name).toBeGreaterThan(0)
+          for (const { text, size } of words) if (size < LEAST_SIZE - 0.05) small.push(`${name}: "${text}" has ${size.toFixed(1)} px`)
+          expect.soft(await findPaleWords(page, `${name}, ${light}`)).toEqual([])
+        }
+        await goTo(page, 'lee')
+        await refused(page)
+        await look('the shut door')
+        await goHome(page)
+        await visit(page, 'mila', 'Mila Stern')
+        const { clip, least } = await nameCard(page)
+        expect(clip.y).toBeGreaterThan(0)
+        expect.soft(least, 'the name card').toBeGreaterThanOrEqual(LEAST_SIZE)
+        const { contrast } = await readSheet(page, clip)
+        if (process.env['CONTRAST_LOG']) console.log(`name card, ${light}: ${contrast.toFixed(1)}, ${least.toFixed(1)} px`)
+        expect.soft(contrast, `the name card, ${light}`).toBeGreaterThan(4.5)
+        await expectReady(page, await openBook(page, (await someBook(page)).title))
+        await look('the open book')
+        await page.keyboard.press('Escape')
+        await expect(page.locator('.page')).toHaveCount(0)
+        await rest(page)
+        await goHome(page)
+        expect.soft(small).toEqual([])
+      }
+    })
+  })
+}
+
+test('the work for a large library comes in parts, and the texture of the titles keeps its size', async ({ page }) => {
+  await openHome(page, 'books=2000')
+  const own = await page.locator('.mirror [data-item]').count()
+  await page.evaluate(() => {
+    const { atlas } = window.room.engine
+    const work = { complete: 0, textures: 0, most: 0, last: 0 }
+    const [paint, prepare] = [atlas.paint.bind(atlas), atlas.prepare.bind(atlas)]
+    atlas.paint = (seconds) => {
+      if (seconds === Infinity) work.complete++
+      return paint(seconds)
+    }
+    atlas.prepare = (...values) => {
+      const isNew = prepare(...values)
+      if (isNew) work.textures++
+      return isNew
+    }
+    const count = () => {
+      const now = document.querySelectorAll('.mirror [data-item]').length
+      work.most = Math.max(work.most, now - work.last)
+      work.last = now
+      requestAnimationFrame(count)
+    }
+    work.last = document.querySelectorAll('.mirror [data-item]').length
+    requestAnimationFrame(count)
+    Object.assign(window, { work })
+  })
+  const work = () => page.evaluate(() => (window as unknown as { work: { complete: number; textures: number; most: number } }).work)
+  const longest = () => page.evaluate(() => Math.max(...[...document.querySelectorAll('.mirror [data-row]')].map((row) => row.querySelectorAll('[data-item]').length)))
+  const rows = [await longest()]
+  await visit(page, 'bea', 'Bea')
+  await expect(page.locator('.mirror [data-item]')).toHaveCount(2105)
+  rows.push(await longest())
+  const there = await work()
+  expect(there.complete, 'All visible titles were drawn in one frame.').toBe(0)
+  expect(there.textures).toBeLessThanOrEqual(1)
+  await goHome(page)
+  await expect(page.locator('.mirror [data-item]')).toHaveCount(own)
+  const { complete, textures, most } = await work()
+  expect(complete).toBe(0)
+  expect(textures).toBeLessThanOrEqual(2)
+  // A part has at most 100 books, or one long row.
+  expect(most).toBeLessThanOrEqual(100 + Math.max(...rows))
+})
+
+test('behind the shut door, the labels and the doors of the shelves start at their places', async ({ page }) => {
+  await openHome(page, 'books=600')
+  await page.evaluate(() => {
+    const { engine } = window.room
+    const moving: string[] = []
+    let isNew = false
+    const [change, arrange] = [engine.changeLibrary.bind(engine), engine.arrange.bind(engine)]
+    let last = 0
+    engine.changeLibrary = (isFriend, number, isGrowing) => {
+      if (number !== last) isNew = true
+      last = number
+      change(isFriend, number, isGrowing)
+    }
+    engine.arrange = (view) => {
+      arrange(view)
+      if (!isNew) return
+      isNew = false
+      const { labels, doors } = engine.objects
+      moving.push(`labels ${String(labels.isInWay || labels.isWaiting)}, doors ${String(doors.isInWay)}`)
+    }
+    Object.assign(window, { moving })
+  })
+  await visit(page, 'kim', 'Kim')
+  await goHome(page)
+  expect(await page.evaluate(() => (window as unknown as { moving: string[] }).moving)).toEqual(Array(2).fill('labels false, doors false'))
+})
+
+test('Backspace never leaves the page during a visit', async ({ page }) => {
+  // The browser has a page to go back to.
+  await page.goto('/?books=10')
+  await openHome(page)
+  const url = page.url()
+  const press = async () => {
+    await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+    await page.keyboard.press('Backspace')
+    await rest(page)
+    expect(page.url()).toBe(url)
+  }
+  await goTo(page, 'lee')
+  await refused(page)
+  await press()
+  await expect(page.getByRole('group', { name: 'Note on the door' })).toBeAttached()
+  await goHome(page)
+  await visit(page, 'mila', 'Mila Stern')
+  await press()
+  await openBook(page, (await someBook(page)).title)
+  await press()
+  await expect(heading(page, 'Mila Stern')).toBeAttached()
 })

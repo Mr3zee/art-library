@@ -59,7 +59,7 @@
 }
 
 .door-address[data-long='3'] {
-  font-size: calc(var(--u) * 6);
+  font-size: max(calc(var(--u) * 6), var(--size-page-least));
 }
 
 .door-pencil {

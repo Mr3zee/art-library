@@ -382,8 +382,8 @@ export default function World() {
   useKeys((key) => {
     if (!isOpen) return false
     if (key === 'Escape') return escape()
-    // Some browsers go to the last page with this key. A visit has no text field, so the key does nothing.
-    if (key === 'Backspace' && isFriendRoom) return true
+    // Some browsers go to the last page with this key. A visit has no text field, so the key does nothing, also in front of the shut door.
+    if (key === 'Backspace' && isVisiting) return true
     if (isReadingBook || isAtDesk || isBlocked) return false
     // The pointer carries its book itself. The page keys then move the boards under it.
     if (isHeld && !pointer?.isDragging) {

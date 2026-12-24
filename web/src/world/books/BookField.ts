@@ -102,6 +102,7 @@ export class BookField {
   private isTextMissing = true
   /** Another library came while something covered the room. Its texts can come in parts until the room is visible. */
   private isCovered = false
+  private readonly paintedFrames = new Map<unknown, number>()
   /** More books of this library come later, so the texture gets its last size now. */
   private isGrowing = false
   private hoveredId: string | null = null
@@ -962,6 +963,7 @@ export class BookField {
 
   /** Draws some of the missing texts in each frame. */
   private readonly paint = (seconds: number): boolean => {
+    if (this.isPaintedInFrame(this.paint)) return this.atlas.hasWork
     if (this.atlas.paint(seconds)) this.showTexts()
     return this.atlas.hasWork
   }
@@ -980,8 +982,18 @@ export class BookField {
     this.instances.uploadPictures()
   }
 
+  /** Behind the shut door, a frame has many steps. Each kind of picture goes to the graphics card one time in a frame, so no frame gets long. */
+  private isPaintedInFrame(motion: unknown): boolean {
+    if (!this.isCovered || !this.motor.isHurried) return false
+    const { frame } = this.motor
+    if (this.paintedFrames.get(motion) === frame) return true
+    this.paintedFrames.set(motion, frame)
+    return false
+  }
+
   private readonly paintCovers = (): boolean => {
-    if (this.covers.paint()) {
+    if (this.isPaintedInFrame(this.paintCovers)) return this.covers.hasWork
+    if (this.covers.paint(this.isCovered ? COVERS_IN_A_FRAME : undefined)) {
       for (const actor of this.actors.values()) {
         const { book } = actor.place
         if (!this.covers.isReady(book)) continue
@@ -1595,6 +1607,8 @@ export class BookField {
   }
 }
 
+/** The covers for one frame behind the shut door. */
+const COVERS_IN_A_FRAME = 8
 /** Many books play the same motion faster. */
 const speedFor = (count: number) => Math.min(MOST_SPEED, Math.max(1, count / CALM_BOOKS))
 
