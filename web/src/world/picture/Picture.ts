@@ -85,19 +85,41 @@ export class Picture {
     }
     renderer.info.autoReset = false
     renderer.info.reset()
-    for (let count = 0; count < this.repeats; count++) {
-      for (const [index, area] of areas.list.entries()) {
-        renderer.shadowMap.needsUpdate = needsShadows && index === 0
-        // A light that nobody sees gets its shadows when it is visible. Its first light is a change of the complete picture.
-        if (needsShadows && index === 0) for (const { shadow } of watch.lights) shadow.needsUpdate = true
-        this.drawArea(scene, camera, area)
-      }
-      this.resolve(areas.list)
-    }
+    for (let count = 0; count < this.repeats; count++) this.work(scene, camera, needsShadows)
     renderer.info.autoReset = true
     this.cost.drawCalls = renderer.info.render.calls / this.repeats
     this.cost.triangles = renderer.info.render.triangles / this.repeats
     this.show()
+  }
+
+  /** The work of the graphics card for one frame. */
+  private work(scene: Scene, camera: Camera, hasShadows: boolean) {
+    const { renderer, watch } = this
+    const { list } = watch.areas
+    for (const [index, area] of list.entries()) {
+      renderer.shadowMap.needsUpdate = hasShadows && index === 0
+      // A light that nobody sees gets its shadows when it is visible. Its first light is a change of the complete picture.
+      if (hasShadows && index === 0) for (const { shadow } of watch.lights) shadow.needsUpdate = true
+      this.drawArea(scene, camera, area)
+    }
+    this.resolve(list)
+  }
+
+  /**
+   * Repeats the work of the last frame until the graphics card has done it.
+   *
+   * @returns the time of one frame in milliseconds
+   */
+  time(scene: Scene, camera: Camera, times: number): number {
+    const { gl, renderer: { state } } = this
+    const pixel = new Uint8Array(4)
+    const start = performance.now()
+    for (let count = 0; count < times; count++) this.work(scene, camera, this.cost.shadows > 0)
+    // The answer comes only after all of it.
+    state.bindFramebuffer(gl.FRAMEBUFFER, this.samples > 0 ? this.pixels : this.points)
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+    state.bindFramebuffer(gl.FRAMEBUFFER, null)
+    return (performance.now() - start) / times
   }
 
   private drawArea(scene: Scene, camera: Camera, area: PixelArea) {
