@@ -70,6 +70,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -130,8 +131,14 @@ fun startFederation(
  * @property hasJobs a test can run the jobs itself
  * @property hasLoadLimit the limit for the loads of own users uses the real time, also with another clock
  * @property random the random part of the delays
+ * @property equalTime a shorter time makes the tests faster that don't check P-046
  */
-internal class FederationOptions(val hasJobs: Boolean = true, val hasLoadLimit: Boolean = true, val random: Random = Random.Default)
+internal class FederationOptions(
+    val hasJobs: Boolean = true,
+    val hasLoadLimit: Boolean = true,
+    val random: Random = Random.Default,
+    val equalTime: Duration = EQUAL_TIME,
+)
 
 internal fun startFederation(
     config: FederationConfig,
@@ -166,7 +173,7 @@ internal fun startFederation(
             friends = Friends(
                 database, accounts, instance,
                 OtherInstances(peers, contact?.keys, onNewMessage = { contact?.onNewMessage?.send() }),
-                clock,
+                clock, options.equalTime,
             )
             val visits = VisitServiceImpl(
                 friends, libraries, contact?.visits,
@@ -242,7 +249,7 @@ internal class InstanceContact private constructor(
     val onNewMessage = Background.Signal()
     private val onReceived = Background.Signal()
     private val loads = DocumentLoadScheduler(peers, network::createLoader, telemetry) { domain, load -> peers.update(domain, load) }
-    val messages = ReceivedMessages(database, accounts, instance, peers, clock, onReceived::send, onNewMessage::send)
+    val messages = ReceivedMessages(database, accounts, instance, peers, clock, options.equalTime, onReceived::send, onNewMessage::send)
     val capabilities = InstanceServiceImpl(database, clock)
     val sharedLibraries = SharedLibraryServiceImpl(
         messages, libraries,

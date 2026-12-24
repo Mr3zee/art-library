@@ -822,7 +822,9 @@ What the caller learns:
   from the reason or from the time whether the two instances know each other. On instances with one user, this is the
   list of friends.
 - After the answer, the service loads the document for an unknown domain or key ID. The loads have limits. They change
-  nothing in the answer.
+  nothing in the answer. Each failed signature waits for 100 ms before the first look at the domain, also when no load is
+  necessary. Without this time, a load starts while the server still sends the answer. The answer is then 1 to 5 microseconds
+  later, and a stranger can measure which domains have contact.
 - All work before a valid signature uses one shared pool, for known and unknown domains. The domain in `keyid` is only a
   claim. A reserved place for a known domain would show a stranger who is known. Reserved capacity exists only after a
   valid signature.
@@ -948,7 +950,7 @@ and is responsible for the user name.
   dynamic DNS service count separately. The release contains a copy.
 - **The loads show nothing about other domains.** A stranger can watch the loads of an own domain on an own web server.
   So a failed signature uses the limits before the service looks at the key, the friendships, and the block list. Each load
-  starts at once and next to the others, because a queue shows a load by the delay of the next one. A common limit for
+  starts next to the others, because a queue shows a load by the delay of the next one. A common limit for
   known domains would show the friends of other users to an account with many own friend domains. Strangers, friends,
   and own users have separate connections and separate threads for DNS.
 - Without a friendship, one registrable domain has at most 200 nonces and 8 calls at the same time. So one owner can't
@@ -1901,7 +1903,7 @@ The real authorization also checks the state before the key.
 |---|---|---|
 | Checks of a request | `RequestVerifier` does all checks in one function. No other code can accept a request. | `FederationGuardTest`, and `rejectsEachChangedByteOfARequest` with changed HTTP/2 frames |
 | General answer | One status without text and trailers for each failure before a valid signature, also for an exception | `givesOneGeneralAnswer`, `hidesAFailureOfTheKeyStore`, `hidesAFailureOfTheGuard` |
-| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: at least 10,000 calls on an idle and 10,000 on a full server, with loads. A noisy machine makes more calls, until the result is exact enough. On each machine, it excludes a difference above about 35 microseconds. One check has about 280 on a laptop and 550 in CI. On a quiet laptop, it finds about 12. |
+| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: at least 10,000 calls on an idle and 10,000 on a full server, with loads. Each domain has a new name in each round, because a repeated name is faster. A noisy machine makes more calls, until the result is exact enough. A machine with too much other work gives no result after 5 minutes, and the test fails: run it alone. On each machine, it excludes a difference above about 35 microseconds. One check has about 280 on a laptop and 550 in CI. On a quiet laptop, it finds about 12. |
 | Equal loads | See [Limits](#limits). | `hidesTheVictimFromTheOwnerOfACanary` |
 | Proof of an error | `isSigned` is true only for an error whose signature this call checked. An error of the own code in the block, or of another call, isn't signed. A block can have only one call. | `countsOnlyTheAnswerOfThisCallAsSigned`, `allowsOneCallInABlock` |
 | A peer that doesn't read | The server resets the stream 2 seconds after the time limit. | `takesThePlaceOfAPeerThatDoesNotRead`, `closesIdleAndOldConnections` |
@@ -2014,10 +2016,23 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 - `Transitions.kt` is the only code that changes a state. It has the complete table [Messages and states](#messages-and-states).
 - The search in `ExplorationTest` uses two users of one instance with the real service. For two instances, see
   [F8](#f8-friends-on-other-instances).
-- P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. Three
+- P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. These
   rules keep the work equal:
-  - The service looks for the recipient after all checks of the sender, and the lookup takes 20 ms in each case. Without this
-    time, a name without an account was 0.1 ms slower.
+  - The service looks for the recipient after all checks of the sender. The lookup and all transactions after it take 50 ms together
+    in each case (`inEqualTime`). This is also true for a cancel and for the block of an address, because the block ends a sent request.
+  - For another instance, a request, a confirmation, an end, and each waiting message have this time. A burst of messages to one name
+    needs one time for each of them. With one time for all, the sum of the small differences would be visible.
+  - The messages of one sender have turns, and a turn ends with the fixed time, not with the work. So a read or a confirmation at the same
+    time as the job can't see when the work was over.
+  - These paths have the fixed time: a request, a cancel, and a block of an address by a user of this instance; a request, a confirmation, and an
+    end from another instance; and each waiting message, in the job and in a call. A read has no fixed time. It has the same statements
+    for each caller who isn't a friend, and its lookup of the owner runs only after both users agreed.
+  - The fixed times of one sender add up. A visit after 60 waiting messages of the same sender, the limit for 1 hour, takes 3.4 seconds. After the
+    deletion of an account with 500 friends on one other instance, that instance needs at least 25 seconds for the 500 messages, in
+    the background. See D-CI3-5 in [tech-debt.md](tech-debt.md).
+  - Equal statements alone aren't enough. PostgreSQL inserts a row for one recipient and changes a row for another one, so the same
+    statements took up to 0.15 ms more or less. Before, only the lookup had a fixed time, of 20 ms, and this difference was visible.
+  - The work needs less than 15 ms in 95% of the calls on 2 busy processors. When it needs more than 50 ms, the small difference stays.
   - The same statements run for each recipient, also for a name without an account. It has the account ID 0.
   - A request without effect stores an `ENDED` row, so that a later cancel finds a row too.
 - The `version` for the friend is a hash of the header and of the items that the friend gets. An item that the catalog doesn't have isn't
@@ -2080,7 +2095,7 @@ Rules of this implementation:
 | Delivery, restart, invites, rules of the administrator | `RemoteFriendsTest` |
 | Hostile instances | `RemoteLimitsTest` |
 | Attacks that look for a user (P-046) | `RecipientSecrecyTest`: known sequences. `SecrecyExplorationTest`: the same random calls to a service with the user and to one without. All answers and loads must be equal. |
-| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a read, and an end, also after 40,000 earlier requests |
+| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. The recipients also include an account that is off, a deleted account, and an open invite link of a user who is off or blocks the sender. Tests with only a lower limit check that each action and each waiting message has the fixed time. |
 | The log, the traces, and the metrics | `TelemetryPrivacyTest` |
 | Two services over TLS with real signatures | `TlsTest` |
 | The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |
@@ -2092,7 +2107,7 @@ declined.
 | Task | Tests |
 |---|---|
 | `:services:federation:test` | All tests except the next two rows, also `SecrecyExplorationTest`. A part of `build`. |
-| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. In CI, the job `timing` runs it. |
+| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. It takes about 23 minutes. On a busy machine, run it alone. In CI, the job `timing` has one runner for it and one for the timing tests of the other modules. |
 | `:services:federation:slowTest` | `RemoteExplorationTest`, `ExplorationTest`, and the tests of `TlsVisitTest` that wait for a time limit. Not a part of `build`. CI runs it on `main`. |
 
 `RemoteExplorationTest` starts with the seed 1. For other walks, set the variable `WALK_SEED` and run the test with `--rerun`.
@@ -2494,7 +2509,7 @@ reaches the catalog.
 |---|---|
 | The list, the revoke, the races, the notice and each neighbor case, the migration | `InviteLinksTest` in `services/federation` |
 | A false instance with the address of a link, before and after the use of the link | `InviteLinksTest`, `TransitionsTest` |
-| The same statements and the same time for a revoked, used, expired, and unknown link | `EqualWorkTest` |
+| The same statements and the same time for a revoked, used, expired, and unknown link, and for an open link of a user who is off or blocks the sender | `EqualWorkTest` |
 | The routes | `FriendsRoutesTest`, `FriendCoverRouteTest` |
 | The rules on one instance | `FriendsApiSuite`, `VisitApiSuite` |
 | The steps of the copy | `WishlistCopyTest` |
