@@ -29,6 +29,8 @@ const LEAF_MM = 0.5
 const ENDPAPER_MM = 0.3
 /** The tabs come out in this first part of the opening. */
 const TABS_OUT = 0.2
+/** The end of the ribbon between the pages. It hangs out below them. */
+const RIBBON = { x: 4, width: 2.6, height: 9 }
 const LABEL = { width: 54, height: 21, top: 14 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
@@ -73,6 +75,7 @@ export class AddressBook implements Body {
   private readonly board: Mesh
   private readonly clasp: Mesh
   private readonly spine: Mesh
+  private readonly ribbon: Mesh
   private label: Mesh | null = null
   private readonly stacks: { left: Mesh; right: Mesh }
   private readonly leaf = new Group()
@@ -118,6 +121,8 @@ export class AddressBook implements Body {
     strap.block({ x: width - 9, y: height * 0.36, z: board, width: 9 + over + 1.2, height: 7, depth: 1.1, bevel: 0.4, grain: 'x', seed: 15 })
     const sheet = new SolidBuilder()
     sheet.block({ x: 0.3, y: 0, z: -0.15, width: width - 0.3, height, depth: 0.3, bevel: 0.05, grain: 'y', seed: 16 })
+    const ribbon = new SolidBuilder()
+    ribbon.block({ x: RIBBON.x, y: -RIBBON.height, z: 0, width: RIBBON.width, height: RIBBON.height, depth: 0.3, bevel: 0.05, grain: 'y', seed: 17 })
     const block = pages.build()
     this.board = new Mesh(front.build(), materials.bookCloth)
     this.clasp = new Mesh(strap.build(), materials.brass)
@@ -135,7 +140,9 @@ export class AddressBook implements Body {
     this.holders = { left: holder(this.cover, true, 0), right: new Group(), front: holder(this.leaf, false, 0.16), back: holder(this.leaf, true, -0.16) }
     this.cover.add(this.board, this.stacks.left, this.clasp)
     this.spine = new Mesh(spine.build(), materials.bookCloth)
-    this.group.add(new Mesh(back.build(), materials.bookCloth), this.spine, this.stacks.right, this.cover, this.leaf, this.holders.right)
+    this.ribbon = new Mesh(ribbon.build(), materials.bookCloth)
+    this.ribbon.name = 'ribbon'
+    this.group.add(this.ribbon, new Mesh(back.build(), materials.bookCloth), this.spine, this.stacks.right, this.cover, this.leaf, this.holders.right)
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
@@ -342,6 +349,11 @@ export class AddressBook implements Body {
     this.holders.left.position.x = this.holders.right.position.x = -TAB.out * (1 - smooth(0, TABS_OUT, opened))
     leaf.position.z = plane + LEAF_MM
     leaf.rotation.y = -OPEN_ANGLE * this.turn.value
+    // The rack has no space below the book, so the ribbon comes out while the book opens.
+    const hanging = smooth(0.1, 0.9, opened)
+    this.ribbon.visible = hanging > 0
+    this.ribbon.scale.y = Math.max(0.01, hanging)
+    this.ribbon.position.z = Math.max(BOOK.board, plane - 0.6)
     group.updateMatrixWorld()
     this.tell()
   }
@@ -353,14 +365,20 @@ export class AddressBook implements Body {
 
   private readonly corner = new Vector3()
 
-  /** The corners of the text on a side. @param isLeftHand the page lies at the left of the fold */
-  private quadOf(holder: Group, isLeftHand: boolean): Quad {
+  /**
+   * The corners of the text on a side.
+   *
+   * @param isLeftHand the page lies at the left of the fold
+   * @param over the millimeters of a board around the page
+   */
+  private quadOf(holder: Group, isLeftHand: boolean, over = 0): Quad {
     const at = (x: number, y: number) => {
       const { x: worldX, y: worldY, z } = holder.localToWorld(this.corner.set(x, y, 0))
       return this.project(worldX, worldY, z)
     }
-    const [from, to] = isLeftHand ? [-BOOK.width, 0] : [0, BOOK.width]
-    return [at(from, BOOK.height), at(to, BOOK.height), at(from, 0), at(to, 0)]
+    const [from, to] = isLeftHand ? [-BOOK.width, 0] : [0, BOOK.width + over]
+    const [top, bottom] = [BOOK.height + over, -over]
+    return [at(from, top), at(to, top), at(from, bottom), at(to, bottom)]
   }
 
   /** Tells the words where their pages are. */
@@ -372,7 +390,7 @@ export class AddressBook implements Body {
     const isTurning = this.onTurned !== null
     const leaf = isTurning ? [outlineOf(quads.front)] : []
     // The cover is over the right page until it stands up.
-    const lid = this.opened.value < 1 ? [outlineOf(quads.left)] : []
+    const lid = this.opened.value < 1 ? [outlineOf(this.quadOf(this.cover, false, BOOK.over))] : []
     const { covered } = this
     listener.onPlace(
       {
