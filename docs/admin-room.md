@@ -477,7 +477,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | All view models of the administration | Steps 1 to 6 | See [What exists](#3-what-exists) |
 | The path `/password` in the web app | Step 4 | The gateway answers it with the web app, and the app ignores the path. Today a password link shows the normal front desk, so nobody can use it in a browser. |
 | Delete only an account that is off | Question 3 | A check in `Administration.delete`, and the code `CONFLICT` |
-| Reasons of a refused rotation | Step 6 | Five causes have the code `CONFLICT`, and only an English sentence tells them apart. The cabinet needs a code. This is also a need of [other languages](roadmap.md). |
+| Reasons of a refused rotation | Step 6 | Five causes have the code `CONFLICT`, and only an English sentence tells them apart. The cabinet needs a code. This is also a need of [other languages](i18n.md#a-service-never-sends-a-sentence). |
 | A route for the registration mode | Step 7 | The mode is only in the environment of `library`. |
 | A list of the open invites for new readers, and a way to cancel one | Not in this design | An invite can't be canceled today. It ends after 7 days, or when its administrator is off. |
 | A second administrator | Question 6 | Only the first registration gives the role. The text "Another administrator can change it" describes a case that can't happen. |
