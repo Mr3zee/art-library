@@ -37,7 +37,7 @@ export function PocketPage({ friends, invites, outId, onTake }: PocketPageProps)
               const invite = invites.links.find((link) => link.id === id)
               return (
                 <li key={id} data-new={!first.has(id)}>
-                  {invite && id !== outId && <Stub invite={invite} onTake={onTake} />}
+                  {invite && <Stub invite={invite} isAway={id === outId} onTake={onTake} />}
                 </li>
               )
             })}
@@ -57,7 +57,8 @@ export function PocketPage({ friends, invites, outId, onTake }: PocketPageProps)
   )
 }
 
-function Stub({ invite, onTake }: { invite: InviteLinkView; onTake: PocketPageProps['onTake'] }) {
+/** While its card is out, the line is empty, but it can have the focus: the card gives it back at the start of its way. */
+function Stub({ invite, isAway, onTake }: { invite: InviteLinkView; isAway: boolean; onTake: PocketPageProps['onTake'] }) {
   const { id, hint, isUsed, expiresAtMillis } = invite
   const values = { end: hint ?? '', day: dayOf(expiresAtMillis) }
   return (
@@ -65,6 +66,7 @@ function Stub({ invite, onTake }: { invite: InviteLinkView; onTake: PocketPagePr
       type="button"
       className="stub"
       data-card={focusOfInvite(id)}
+      data-away={isAway}
       aria-label={isUsed ? t('friends.pocket.stub.used.spoken', { end: values.end }) : t('friends.pocket.stub.spoken', values)}
       onClick={() => { onTake(invite) }}
     >

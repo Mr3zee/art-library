@@ -20,7 +20,7 @@ const CARDS: Record<string, { name: string | null; state: RegExp | null }> = {
 }
 
 const book = (page: Page) => page.locator('.address-book')
-const cardOn = (page: Page, address: string) => book(page).locator('.book-card').filter({ hasText: address })
+const cardOn = (page: Page, address: string) => book(page).locator('.book-card:not([data-empty])').filter({ hasText: address })
 const taken = (page: Page) => page.locator('.friend-card:not([inert])')
 const word = (page: Page, name: string) => taken(page).getByRole('button', { name, exact: true })
 const inRack = (page: Page) => page.evaluate(() => window.room.addressBook)
@@ -347,7 +347,7 @@ test('the book shows no difference between a request to a reader who blocks, to 
       const inside = await page.locator('.friend-card-text').evaluate((element) => element.outerHTML)
       await page.keyboard.press('Escape')
       await rest(page)
-      found[address] = `${outside}${inside}`.replaceAll(address, 'ADDRESS').replace(/data-card="[^"]*"/, '').replace(/top: [\d.]+px/, '')
+      found[address] = `${outside}${inside}`.replaceAll(address, 'ADDRESS').replaceAll(address.replace(/@.*/, ''), 'NAME').replaceAll(address.replace(/^[^@]*/, ''), 'DOMAIN').replace(/data-card="[^"]*"/, '').replace(/top: [\d.]+px/, '')
     }
   })
   expect(Object.keys(found)).toHaveLength(3)
@@ -577,15 +577,28 @@ test('no card jumps to another place when a new card comes: only a leaf shows th
   await page.evaluate(() => {
     const jumps: string[] = []
     Object.assign(window, { jumps })
-    const before = new Map<Element, Map<string, string>>()
+    // What the reader sees at the left and at the right hand. At the start of a turn, the front of the leaf covers the new page at the right. At its end, the
+    // back of the leaf covers the old page at the left.
+    let [left, right] = ['', '']
+    let wasTurning = false
+    const placesOf = (side: string) => [...document.querySelectorAll<HTMLElement>(`.book-side[data-side="${side}"] .book-card:not([data-empty])`)].map((card) => `${card.dataset['card'] ?? ''} ${card.style.top}`).join()
+    const compare = (when: string, before: string, now: string) => { if (before !== now) jumps.push(`${when}: ${before} | ${now}`) }
     const look = () => {
-      for (const side of document.querySelectorAll('.book-side[data-side="left"], .book-side[data-side="right"]')) {
-        const now = new Map([...side.querySelectorAll<HTMLElement>('.book-card')].map((card) => [card.dataset['card'] ?? '', card.style.top]))
-        // While no leaf is in front of a page, its cards stay.
-        if (!document.querySelector('.book-side[data-side="front"]') && !window.room.addressBook.isStill) before.clear()
-        else if (window.room.addressBook.isStill) for (const [id, top] of now) if ((before.get(side)?.get(id) ?? top) !== top) jumps.push(id)
-        before.set(side, now)
+      const isTurning = document.querySelector('.book-side[data-side="front"], .book-side[data-side="back"]') !== null
+      if (isTurning && !wasTurning) {
+        compare('start, left', left, placesOf('left'))
+        compare('start, right', right, placesOf('front'))
       }
+      if (!isTurning && wasTurning) {
+        compare('end, left', left, placesOf('left'))
+        compare('end, right', right, placesOf('right'))
+      }
+      if (!isTurning && !wasTurning && left !== '') {
+        compare('still, left', left, placesOf('left'))
+        compare('still, right', right, placesOf('right'))
+      }
+      ;[left, right] = isTurning ? [placesOf('back'), placesOf('right')] : [placesOf('left'), placesOf('right')]
+      wasTurning = isTurning
       requestAnimationFrame(look)
     }
     look()
@@ -888,9 +901,11 @@ for (const light of ['day', 'night'] as const) {
     await sendCard(page, 'ben@b.example')
     await cardOn(page, 'ben@b.example').click()
     await rest(page)
+    await look('the pencil card')
     await word(page, 'Rub it out').click()
     await rest(page)
-    await look('the pencil card')
+    // The rubber took a part of the ink of the name.
+    expect.soft((await findPaleWords(page, 'the first press')).filter((problem) => !problem.includes('"ben"'))).toEqual([])
   })
 }
 

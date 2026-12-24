@@ -114,7 +114,7 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
     { name: 'the card tears', start: () => word('Tear the card') },
     { name: 'the empty card comes', start: async () => { await page.keyboard.press('Home'); await rest(page); await page.keyboard.press('a'); await rest(page); await page.locator('.book-side:not([inert]) [data-card="empty"]').click() } },
     { name: 'the card turns over', start: async () => { await page.locator('.friend-card input').fill('zoe@b.example'); await word('Turn the card over') } },
-    { name: 'the card is sent', start: async () => { await word('Send the card'); await page.waitForFunction(() => window.room.requestsOnServer.length > 0); await page.locator('.book-card[data-pencil]', { hasText: 'zoe@b.example' }).waitFor() } },
+    { name: 'the card is sent', start: async () => { await word('Send the card'); await page.locator('.book-card:not([data-empty])', { hasText: 'zoe@b.example' }).first().waitFor() } },
     { name: 'the pencil card comes', start: () => page.keyboard.press('Enter') },
     { name: 'the rubber comes', start: () => word('Rub it out') },
     { name: 'the rubber takes the request away', start: () => word('Rub it all out') },
