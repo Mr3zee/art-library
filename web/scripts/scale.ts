@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -20,11 +20,14 @@ const HELP = `Runs the browser tests of the room. Each run uses its own free por
       Repeats tests, 10 times by default, and prints how often each test passed.
 
 Other options go to Playwright, for example: -g <title>, --project=webkit, --shard=1/3.
-Variables: SCALE_PORT (a fixed port), SCALE_URL (a server that runs already), SCALE_WORKERS (the tests at the same time),
+Each run takes slots from the budget of this machine, and it waits when none is free, see tools/slots.sh. It runs as many tests at the same time as
+it has slots.
+Variables: SCALE_PORT (a fixed port), SCALE_URL (a server that runs already), SCALE_WORKERS (the most tests at the same time),
 SCALE_FULL=1 (all sizes of the window), SCALE_SPEED (how fast the clock of the page is while the room moves: 4, or 1 for test:scale and in the CI).`
 
 const web = fileURLToPath(new URL('..', import.meta.url))
 const heavyRun = fileURLToPath(new URL('../../tools/heavy-run.sh', import.meta.url))
+const slots = fileURLToPath(new URL('../../tools/slots.sh', import.meta.url))
 const results = `${web}node_modules/.scale/results.json`
 const isSoftware = Boolean(process.env['CI'])
 // Without a graphics card, a browser draws with all processors, and two tests use the time in which the other one waits.
@@ -55,17 +58,53 @@ function takeCount(name: string, otherwise: number) {
 
 const specsOf = (suite: Suite): Spec[] => [...(suite.specs ?? []), ...(suite.suites ?? []).flatMap(specsOf)]
 
-function playwright(options: string[], env: Record<string, string>, stdio: 'inherit' | 'pipe') {
-  const command = ['exec', 'playwright', 'test', ...options]
-  const run = spawnSync('pnpm', command, { cwd: web, env: { ...process.env, ...env }, stdio: ['ignore', stdio, 'inherit'], encoding: 'utf8', maxBuffer: 1 << 28 })
-  if (run.error) throw run.error
-  return { status: run.status ?? 1, output: run.stdout }
+let running: ChildProcess | null = null
+let isPlaywright = false
+// Without this, a stop of this script leaves the browsers running without slots.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.on(signal, () => {
+    // A terminal sends its signal to the child too.
+    if (running && signal === 'SIGINT' && process.stdin.isTTY) return
+    // Playwright closes its browsers only for SIGINT.
+    if (running) running.kill(isPlaywright ? 'SIGINT' : signal)
+    process.exitCode = 130
+    if (!running) process.exit()
+  })
+}
+
+/** Starts this script again inside a command that waits for the machine, and ends as it ends. */
+async function runInside(command: string, args: string[]): Promise<never> {
+  const child = spawn(command, [...args, '--', process.execPath, fileURLToPath(import.meta.url), ...process.argv.slice(2)], { cwd: web, stdio: 'inherit' })
+  running = child
+  const code = await new Promise<number>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', (each) => { resolve(each ?? 1) })
+  })
+  process.exit(code)
+}
+
+/** Runs Playwright without a package manager between, because that one doesn't pass each signal on. */
+async function playwright(options: string[], env: Record<string, string>, stdio: 'inherit' | 'pipe') {
+  const child = spawn(process.execPath, [`${web}node_modules/@playwright/test/cli.js`, 'test', ...options], { cwd: web, env: { ...process.env, ...env }, stdio: ['ignore', stdio, 'inherit'] })
+  running = child
+  isPlaywright = true
+  let output = ''
+  child.stdout?.setEncoding('utf8').on('data', (text: string) => { output += text })
+  const status = await new Promise<number>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', (code) => { resolve(code ?? 1) })
+  })
+  running = null
+  // A signal came during the run.
+  if (process.exitCode === 130) process.exit()
+  return { status, output }
 }
 
 const minutes = (start: number) => `${((performance.now() - start) / 60_000).toFixed(1)} min`
 
 const times = mode === 'repeat' ? takeCount('--times', 10) : 1
-const workers = takeCount('--workers', mode === 'repeat' ? 1 : Number(process.env['SCALE_WORKERS'] ?? defaultWorkers))
+const granted = Number(process.env['TEST_SLOTS_GRANTED'] ?? Infinity)
+const workers = Math.min(granted, takeCount('--workers', mode === 'repeat' ? 1 : Number(process.env['SCALE_WORKERS'] ?? defaultWorkers)))
 const browser = take('--browser')
 const hasProject = rest.some((each) => each.startsWith('--project'))
 // Playwright looks for a filter in the whole path. The name of a worktree can have the same word, so a name becomes a path.
@@ -84,8 +123,11 @@ if (mode === 'repeat') {
 }
 
 if (mode === 'all' && !process.env['CI'] && !process.env['HEAVY_RUN'] && existsSync(heavyRun)) {
-  const again = [heavyRun, '--no-docker', '--name', `browser tests ${rest.join(' ')}`.trim(), '--', process.execPath, fileURLToPath(import.meta.url), mode, ...process.argv.slice(3)]
-  process.exit(spawnSync('/bin/sh', again, { cwd: web, stdio: 'inherit' }).status ?? 1)
+  await runInside(heavyRun, ['--no-docker', '--name', `browser tests ${rest.join(' ')}`.trim()])
+}
+// The lock of the heavy runs comes first and the slots second, in each script. The other order can block two runs for ever.
+if (!process.env['TEST_SLOTS_GRANTED']) {
+  await runInside(slots, ['run', '--slots', String(workers), '--min', String(Math.ceil(workers / 2)), '--name', `${mode} ${rest.join(' ')}`.trim()])
 }
 
 if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
@@ -93,15 +135,15 @@ if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
 process.env['SCALE_SPEED'] ??= process.env['CI'] || mode === 'all' ? '1' : '4'
 
 /** The tests of a part. With `--shard`, each part has its own share. */
-function listOf(part: string, needsTests: boolean) {
-  const list = playwright([...options, '--list', '--reporter=json', ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }, 'pipe')
+async function listOf(part: string, needsTests: boolean) {
+  const list = await playwright([...options, '--list', '--reporter=json', ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }, 'pipe')
   if (list.status === 0) return specsOf(JSON.parse(list.output) as Suite)
   const { errors } = JSON.parse(list.output || '{"errors":[]}') as { errors: { message?: string }[] }
   for (const { message } of errors) console.error(message)
   process.exit(list.status)
 }
 // A list first: a wrong name of a spec fails here, and a part without tests doesn't start.
-const found = listOf('', true)
+const found = await listOf('', true)
 const unused = mode === 'merge' && !hasFilter && !hasProject && !browser ? findUnused(found.map(({ title }) => title)) : []
 if (unused.length > 0) {
   console.error(`scale/engines.ts names tests that don't exist: ${unused.join(', ')}. Give it the new titles.`)
@@ -109,8 +151,8 @@ if (unused.length > 0) {
 }
 // The measured tests are the first ones, because the load of the machine is still high after the other ones.
 const parts = [
-  { name: 'alone', count: mode === 'merge' ? 0 : listOf('alone', false).length, workers: mode === 'repeat' ? workers : 1 },
-  { name: 'parallel', count: listOf('parallel', false).length, workers },
+  { name: 'alone', count: mode === 'merge' ? 0 : (await listOf('alone', false)).length, workers: mode === 'repeat' ? workers : 1 },
+  { name: 'parallel', count: (await listOf('parallel', false)).length, workers },
 ].filter(({ count }) => count > 0)
 
 const start = performance.now()
@@ -147,7 +189,7 @@ for (const part of parts) {
     ...(frameMs > 0 ? { SCALE_FRAME_MS: String(frameMs * part.workers) } : {}),
   }
   if (existsSync(results)) unlinkSync(results)
-  const run = playwright([...options, `--workers=${String(part.workers)}`, '--reporter=list,json'], env, 'inherit')
+  const run = await playwright([...options, `--workers=${String(part.workers)}`, '--reporter=list,json'], env, 'inherit')
   status = Math.max(status, run.status)
   if (existsSync(results)) ran.push(...specsOf(JSON.parse(readFileSync(results, 'utf8')) as Suite))
 }
