@@ -1,5 +1,5 @@
 import type { BookcaseView } from 'art-library-client'
-import { useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Engine } from './Engine.ts'
 import { findBook } from './library.ts'
 
@@ -11,6 +11,23 @@ export function useFocus(engine: Engine | null, view: BookcaseView, world: RefOb
 
   /** The object that gets the focus back with the next render, see `giveBack`. */
   const owed = useRef<{ selector: string; canTake: ((active: Element | null) => boolean) | null } | null>(null)
+  /** The press that goes on now closed a paper. The browser would then take the focus away from the object of this paper. */
+  const isClosingPress = useRef(false)
+  useEffect(() => {
+    const onPointerDown = () => {
+      isClosingPress.current = false
+    }
+    const onMouseDown = (event: MouseEvent) => {
+      if (isClosingPress.current) event.preventDefault()
+      isClosingPress.current = false
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('mousedown', onMouseDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('mousedown', onMouseDown)
+    }
+  }, [])
 
   const focus = (selector: string) => {
     world.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
@@ -57,6 +74,7 @@ export function useFocus(engine: Engine | null, view: BookcaseView, world: RefOb
       const element = world.current?.querySelector<HTMLElement>(current.selector)
       element?.focus({ preventScroll: true })
       // The object can come with a later render. Until then, the user can take the focus to another place.
+      isClosingPress.current = true
       if (!element || document.activeElement !== element) owed.current = { ...current, canTake: current.canTake ?? isNowhere }
     },
     /** The object of the paper isn't in the room anymore. */
