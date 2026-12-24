@@ -178,6 +178,26 @@ are DOM text on 3D paper.
 | Strike out a line on the last leaf | A stroke of the pen, and the line fades like dry ink | `removeBlock` |
 | Rub out a pencil card | An eraser goes over it, and the card returns to the empty ones. | `cancelRequest`. After `ALREADY_FRIENDS`, the card becomes ink. |
 
+### Built in step 1
+
+The rack, the book, all pages, the removal, the blocks, and the card "What friends see" are built. These parts differ from the design above:
+
+| Design | Built | Why |
+|---|---|---|
+| Without friends, the book opens at the empty card. | It opens at the card "What friends see", with "Nobody yet" above it. | The empty card is step 2. It takes the place of these words. |
+| The pocket has calling cards. | The pocket is there and closed. | Step 2 |
+| The corner of a letter is clipped to the card of a friend with a new lock. | The card has the words "New lock: check with your friend". The card shows both key IDs, and "It is right" confirms the shown one. | The letters are step 3, and a reader must be able to confirm before. |
+| An eraser removes a pencil card. | A pencil card has only its address and its days. | It needs the empty cards of step 2. |
+| The hand keeps the card for the door. | The card goes back into its slits, and the book goes into the rack. Then the door comes. | One motion after the other (P-038). The door has the name of the friend. |
+| The blocks go into a list that anybody can lengthen. | "Block" is on the card of a friend. The last leaf only strikes a line out. | An address without a card comes with the empty card of step 2 and with the letters. |
+| A far tab turns a block of leaves. | One leaf turns, and it goes to the far page. | It is the same time for each tab, and it needs no more parts. |
+| The leaves bend. | They are flat. | See D-FR1-1. |
+| The words of the removal: "Kim can't visit you any more. Kim isn't told why." | "Kim can't visit you any more, and you can't visit Kim. Kim isn't told." | P-109. The end of the friendship counts for both. |
+
+- The list of the hidden books has its own page after the card "What friends see", and only when there are hidden books. A press shows a book to
+  friends again, and the line stays until the next opening, so a second press hides it again.
+- Typing a letter goes to the next friend with it. The arrow keys turn the pages, and Home and End go to the first and to the last page.
+
 ### Empty card and invite links
 
 **Invite in and address.** The empty card has one line: "Address or invite link".
@@ -450,11 +470,11 @@ The services enforce these rules. The room must not break them. Each line is a c
 
 | Step | Content | API | Tests | Needs |
 |---|---|---|---|---|
-| 1. Address book | The rack with the book, the pages with 0, 1, 12, 200, and 500 friends, all states of a card, the removal, the last leaf with the blocks, the card "What friends see" | `FriendsApi.getFriends`, `removeFriend`, `addBlock`, `removeBlock`. `SharingApi.getSharing`, `setSwitches` | View models. The book in 3 windows, collisions with the note and the bell, the mirror with 500 friends. | Nothing |
+| 1. Address book. **Done**, see [Built in step 1](#built-in-step-1). | The rack with the book, the pages with 0, 1, 12, 200, and 500 friends, all states of a card, the removal, the last leaf with the blocks, the card "What friends see" | `FriendsApi.getFriends`, `removeFriend`, `addBlock`, `removeBlock`. `SharingApi.getSharing`, `setSwitches` | View models. The book in 3 windows, collisions with the note and the bell, the mirror with 500 friends. | Nothing |
 | 2. Empty card and calling cards | Address, invite link in, invite link out, stubs, pencil cards | `sendRequest`, `cancelRequest`, `createInvite`, `revokeInvite` | Each error code. The same picture and the same time for each result of a request. The link is never in the test hook. | 1 |
 | 3. Letters | The chute, the envelopes, all kinds of letters, the time of the requests | `acceptLetter`, `declineLetter`, `confirmNewLock`, `cancelRequest`, `removeFriendsLetter`, `removePasswordLetter` | Each row of the table of letters. No number and no sound. `LOCK_CHANGED`. | 1 |
 | 4. Room of a friend. **Done.** | The view model of a visit, the read-only bookcase and book, the other wallpaper, the name card. A demo address opens the room directly, without the door. | `VisitApi.visit` | No action of the own room is possible. No private note in the DOM. A friend with 2,000 books. | Nothing |
-| 5. Sliding door. **Done**, and the visit still starts from the address of the page. | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
+| 5. Sliding door. **Done** | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
 | 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the undo | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
 | 7. Early entry and large libraries | Entry through the gap, the limit of the lever, the number on its plate, cost with two libraries of 2,000 books | `VisitApi.firstPage`, `nextPage` | A library of 20,000 books with slow pages. The rows don't move when a page arrives. Memory after 20 visits. | 5 |
 | 8. Bookplate | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |

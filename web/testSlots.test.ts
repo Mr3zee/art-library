@@ -203,6 +203,80 @@ void test('the run with the lock of the heavy runs gets the next free slots, bef
   await late.closed
 })
 
+void test('a worktree refuses the complete merge check and the complete run as in the CI', () => {
+  const { directory: state } = budget(1)
+  /** Copies the scripts without the ones that they call first, so a run that isn't refused stops before it starts anything. */
+  function place(isMain: boolean) {
+    const [, copy = ''] = checkout(isMain)
+    const directory = join(copy, '../..')
+    const files = ['tools/verify.mjs', 'tools/ci-like.sh', '.github/workflows/ci.yml']
+    mkdirSync(join(directory, '.github/workflows'), { recursive: true })
+    for (const file of files) copyFileSync(join(root, file), join(directory, file))
+    return {
+      run: (command: string, ...args: string[]) => {
+        const { status, stderr } = spawnSync(command, args, { cwd: directory, env: { ...process.env, TEST_SLOTS_DIR: state }, encoding: 'utf8', timeout: 20_000 })
+        return { status, stderr }
+      },
+      remove: () => {
+        for (const file of files) unlinkSync(join(directory, file))
+        rmdirSync(join(directory, '.github/workflows'))
+        rmdirSync(join(directory, '.github'))
+      },
+    }
+  }
+  const [main, tree] = [place(true), place(false)]
+  try {
+    for (const args of [[], ['--nightly']]) {
+      const refused = tree.run(process.execPath, 'tools/verify.mjs', ...args)
+      assert.equal(refused.status, 2)
+      assert.match(refused.stderr, /belongs to the coordinator[\s\S]*--only package,ids,site,web\n[\s\S]*pnpm test:quick/)
+      assert.deepEqual(main.run(process.execPath, 'tools/verify.mjs', ...args), { status: 1, stderr: '' })
+    }
+    assert.deepEqual(tree.run(process.execPath, 'tools/verify.mjs', '--only', 'gradle'), { status: 1, stderr: '' })
+
+    const refused = tree.run('tools/ci-like.sh')
+    assert.equal(refused.status, 2)
+    assert.match(refused.stderr, /about an hour[\s\S]*tools\/ci-like\.sh --part N, from 1 to \d+\./)
+    for (const { stderr } of [main.run('tools/ci-like.sh'), tree.run('tools/ci-like.sh', '--part', '1')]) {
+      assert.match(stderr, /docker-space\.sh/)
+      assert.doesNotMatch(stderr, /about an hour/)
+    }
+  } finally {
+    for (const each of [main, tree]) each.remove()
+  }
+})
+
+void test('the merge check takes slots for its parts only when the room is one of them', () => {
+  const { directory: state } = budget(9)
+  const [, copy = ''] = checkout(false)
+  const directory = join(copy, '../..')
+  const verify = join(directory, 'tools/verify.mjs')
+  const space = join(directory, 'tools/docker-space.sh')
+  copyFileSync(join(root, 'tools/verify.mjs'), verify)
+  writeFileSync(space, '#!/bin/sh\n', { mode: 0o755 })
+  for (const name of ['services', 'shared']) mkdirSync(join(directory, name))
+  try {
+    // The commands of the parts are missing here, so each part fails at once.
+    const slotsOf = (only: string) => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TEST_SLOTS')))
+      const { stdout } = spawnSync(process.execPath, [verify, '--only', only], { env: { ...env, TEST_SLOTS_DIR: state }, encoding: 'utf8', timeout: 20_000 })
+      for (const id of only.split(',')) assert.match(stdout, new RegExp(`^${id}: FAILED`, 'm'))
+      return /^(\d+) of 9 test slots/m.exec(stdout)?.[1] ?? null
+    }
+    assert.equal(slotsOf('ids,site,web'), null)
+    assert.equal(slotsOf('gradle,web'), null)
+    assert.equal(slotsOf('web,room'), '6')
+  } finally {
+    const logs = join(directory, 'build/verify')
+    for (const name of existsSync(logs) ? readdirSync(logs) : []) {
+      for (const file of readdirSync(join(logs, name))) unlinkSync(join(logs, name, file))
+      rmdirSync(join(logs, name))
+    }
+    for (const file of [verify, space]) unlinkSync(file)
+    for (const name of ['build/verify', 'build', 'services', 'shared']) if (existsSync(join(directory, name))) rmdirSync(join(directory, name))
+  }
+})
+
 interface Job { name: string; at: number; want: number; least: number; minutes: number; priority?: number }
 /** Plays a queue with the policy, one minute after the other. The longest wait is in minutes. */
 function play(jobs: Job[], count: number) {

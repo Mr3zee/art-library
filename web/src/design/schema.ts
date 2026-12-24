@@ -228,6 +228,8 @@ export const tokenSchema = {
   'size.slip-text': number('px', 16, 28),
   'size.slip-note': number('px', 11, 18),
   'size.slip-height': number('px', 96, 170),
+  /** The words in the address book. The smallest of them are 0.86 times as large, and they need 11 pixels. */
+  'size.address-text': number('px', 13, 15),
   /** A slip beside the open book can be this narrow. */
   'size.slip-least': number('px', 150, 200),
   'size.near-label': number('px', 200, 340),

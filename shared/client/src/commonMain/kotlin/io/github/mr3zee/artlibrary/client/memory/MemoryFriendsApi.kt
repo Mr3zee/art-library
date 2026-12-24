@@ -32,8 +32,10 @@ internal class MemoryFriendsApi(
     private val state: MemoryState,
     private val friends: MemoryFriends,
     private val call: MemoryCalls,
+    private val isFailing: () -> Boolean,
 ) : FriendsApi {
     private suspend fun change(action: MemoryFriends.(accountId: String) -> Unit): Friends = call {
+        if (isFailing()) fail(503, ApiErrorCode.SERVICE_UNAVAILABLE, "The friends don't answer.")
         val accountId = state.session().account.id
         friends.action(accountId)
         friends.view(accountId)
@@ -222,7 +224,7 @@ internal class MemorySharingApi(
 }
 
 /** Returns the library of [owner] as each friend sees it. "Hidden data" in `docs/federation.md` has the rules. */
-private fun MemoryState.visibleLibrary(owner: MemoryAccount, friends: MemoryFriends): VisitedLibrary {
+internal fun MemoryState.visibleLibrary(owner: MemoryAccount, friends: MemoryFriends): VisitedLibrary {
     val switches = friends.switches[owner.account.id] ?: SharingSwitches.DEFAULT
     return owner.library.visible(owner.account.displayName, switches) { editions[it]?.edition }
 }

@@ -73,6 +73,8 @@ export interface RoomState {
   undoModel: UndoViewModel
   crate: CrateControls
   desk: DeskControls
+  /** The address book "Friends" in its rack. */
+  addressBook: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
   /** The library and the fonts are there. */
   isReady: boolean
   /** The book that had the focus last. */

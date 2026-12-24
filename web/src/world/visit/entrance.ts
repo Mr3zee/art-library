@@ -1,8 +1,7 @@
-import { createFriendsViewModel } from 'art-library-client'
+import type { FriendsView } from 'art-library-client'
 import { useEffect, useState } from 'react'
-import { gateway, isDemo } from '../../gateway.ts'
+import { isDemo } from '../../gateway.ts'
 import { useLatest } from '../../useLatest.ts'
-import { useViewModel } from '../../useViewModel.ts'
 
 declare global {
   interface Window {
@@ -11,15 +10,12 @@ declare global {
   }
 }
 
-const createFriends = () => createFriendsViewModel(gateway)
-
 /**
  * The entrance of the demo: `?visit=kim@b.example` or `?visit=kim` goes to a friend when the room is open, and `visitFriend('kim')` does it later.
  *
- * It is the only part that knows how a visit begins. The address book will call the same `start` with the ID of a card.
+ * The address book calls the same `start` with the ID of a card, see `friends/useAddressBook.ts`.
  */
-export function useEntrance(isRoomOpen: boolean, start: (friendId: string) => void) {
-  const [friends] = useViewModel(createFriends)
+export function useEntrance(isRoomOpen: boolean, friends: FriendsView, start: (friendId: string) => void) {
   const [wanted, setWanted] = useState(() => (isDemo ? new URLSearchParams(window.location.search).get('visit') : null))
   const isKnown = friends.isLoaded || !!friends.failure
   const { go } = useLatest({

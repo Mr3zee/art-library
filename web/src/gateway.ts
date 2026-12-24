@@ -1,4 +1,4 @@
-import { createInMemoryGateway, getHttpGateway, type Gateway } from 'art-library-client'
+import { createInMemoryGateway, failFriends, getHttpGateway, hideSomeBooks, turnContactOff, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 
 const DEMO_DELAY_MS = 120
@@ -21,6 +21,8 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * - `?registration=INVITE` or `CLOSED` limits who can register.
  * - `?language=test` shows the test language, see `App.tsx`, and `?region=DE` another region, see `texts/region.ts`.
  * - `?friends=1` has friends in each state, and `?friends=0` has none. `?visit=<address>` goes to one of them, see `world/visit/entrance.ts`.
+ * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
+ *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two own books from them.
  * - `?delay=1500` makes each answer slower, in milliseconds. So the sliding door shows the load of a large library.
  * - `?http=1` asks the server of the page, and has no demo data. A test gives the answers.
  */
@@ -32,17 +34,23 @@ function createDemoGateway(): Gateway {
   const mode = address.get('registration') ?? ''
   const hasFriends = address.get('friends') !== '0' && (address.has('friends') || address.has('visit'))
   if (address.has('http')) return getHttpGateway()
-  return createInMemoryGateway(
+  const wanted = address.get('friends') ?? ''
+  const count = address.get('each') === '0' ? Number(wanted) : 0
+  const demo = createInMemoryGateway(
     Number.isInteger(delay) && delay > 0 ? Math.min(delay, 10_000) : DEMO_DELAY_MS,
     !address.has('signedOut'),
     Number.isInteger(books) && books > 0 ? Math.min(books, 10_000) : 0,
     MODES.includes(mode) ? mode : 'OPEN',
     address.has('firstRun'),
     hasFriends ? DEMO_DOMAIN : null,
-    hasFriends ? 'EACH_STATE' : 'NONE',
-    0,
+    !hasFriends || count > 0 ? 'NONE' : wanted === 'switches' ? 'EACH_SWITCH' : 'EACH_STATE',
+    count,
     crated === 'full' ? ALL_THAT_FIT : Math.max(0, Math.floor(Number(crated)) || 0),
   )
+  if (address.get('contact') === 'off') turnContactOff(demo)
+  if (address.has('hidden')) hideSomeBooks(demo)
+  if (address.has('friendsFail')) failFriends(demo, true)
+  return demo
 }
 
 export const gateway: Gateway = isDemo ? createDemoGateway() : getHttpGateway()

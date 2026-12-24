@@ -174,6 +174,27 @@ test('a book of the crate shows its crossed-out lines, and nobody can bring them
   await expectStill(page)
 })
 
+test('the strip goes away and the floor closes when the address book comes', async ({ page }) => {
+  await open(page, 0, 'friends=1&crate=2')
+  const before = await idsOf(page)
+  await press(page, 'crate-ring')
+  await rest(page)
+  expect(await page.evaluate(() => window.room.crate.isShut)).toBe(false)
+  await crateBook(page, first(before)).focus()
+  await page.keyboard.press('Enter')
+  await expect(strip(page)).toHaveCount(1)
+  await expectSolid(page, 'the address book comes in front of the crate', async () => {
+    await page.locator('[data-object="address-book"]').focus()
+    await page.keyboard.press('Enter')
+    await rest(page)
+  })
+  await expect(page.getByRole('dialog', { name: 'Address book' })).toHaveCount(1)
+  await expect(strip(page)).toHaveCount(0)
+  expect(await page.evaluate(() => window.room.crate.isShut)).toBe(true)
+  expect(await idsOf(page)).toEqual(before)
+  await expectStill(page)
+})
+
 test('only the keys: remove a book, look at it, take it back, remove it again, and empty the crate', async ({ page, browserName }) => {
   await open(page, 0)
   const book = page.locator('.mirror [data-item]').nth(2)

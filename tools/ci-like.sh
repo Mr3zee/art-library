@@ -15,7 +15,7 @@ Runs the room tests as the job "room" of the CI does: in Chromium, in the Linux 
 with two processors. At the end, it prints the failed tests of all parts and removes its container and its volume.
 All $parts parts need about an hour. Run it before you push a change of the room.
 
-  --part N     Only this part, from 1 to $parts. The CI job has the same parts.
+  --part N     Only this part, from 1 to $parts. The CI job has the same parts. A worktree needs this option.
   --name NAME  The name of the container and of its volume. It starts with "al-".
 
 It checks the free space of Docker first, and it waits until no other heavy run uses the machine, see tools/heavy-run.sh.
@@ -37,6 +37,12 @@ done
 [ -n "$parts" ] || { echo "No --shard in $workflow, so the number of the parts is unknown." >&2; exit 1; }
 case $part in *[!0-9]*) echo "--part needs a number from 1 to $parts." >&2; exit 2 ;; esac
 if [ -n "$part" ] && { [ "$part" -lt 1 ] || [ "$part" -gt "$parts" ]; }; then echo "--part needs a number from 1 to $parts." >&2; exit 2; fi
+# As `isMainCheckout` in tools/slots.mjs: in a worktree, `.git` is a file.
+if [ -z "$part" ] && [ ! -d "$root/.git" ]; then
+  echo "All $parts parts hold the lock of the heavy runs for about an hour, so only the main checkout runs them together." >&2
+  echo "In a worktree, name the part that you need: tools/ci-like.sh --part N, from 1 to $parts." >&2
+  exit 2
+fi
 case $name in al-*[!a-z0-9-]* | al-) name= ;; al-*) ;; *) name= ;; esac
 [ -n "$name" ] || { echo 'The name is "al-" and then a-z, 0-9, and "-".' >&2; exit 2; }
 
