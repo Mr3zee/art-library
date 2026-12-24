@@ -4,7 +4,9 @@ import com.google.protobuf.kotlin.Timestamp
 import com.google.protobuf.kotlin.invoke
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.RequestException
 import io.github.mr3zee.artlibrary.library.account.Account
@@ -20,47 +22,54 @@ import io.github.mr3zee.artlibrary.library.collection.OldShelf
 import io.github.mr3zee.artlibrary.library.collection.Opinion
 import io.github.mr3zee.artlibrary.library.collection.OpinionValues
 import io.github.mr3zee.artlibrary.library.collection.Place
+import io.github.mr3zee.artlibrary.library.collection.Pose
 import io.github.mr3zee.artlibrary.library.collection.Read
 import io.github.mr3zee.artlibrary.library.collection.ReadValues
 import io.github.mr3zee.artlibrary.library.collection.Shelf
 import io.github.mr3zee.artlibrary.library.collection.Target
 import io.github.mr3zee.artlibrary.library.collection.TargetPlace
+import io.github.mr3zee.artlibrary.library.collection.WingState
 import io.github.mr3zee.artlibrary.library.invalid
+import io.github.mr3zee.artlibrary.library.v1.Account as ProtoAccount
+import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountState
+import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine as ProtoCrossedOutLine
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.CutStatus as ProtoCutStatus
 import io.github.mr3zee.artlibrary.library.v1.CutStatuses
 import io.github.mr3zee.artlibrary.library.v1.InCrate
+import io.github.mr3zee.artlibrary.library.v1.Item as ProtoItem
+import io.github.mr3zee.artlibrary.library.v1.ItemKind as ProtoItemKind
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus as ProtoItemStatus
+import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
+import io.github.mr3zee.artlibrary.library.v1.OldShelf as ProtoOldShelf
 import io.github.mr3zee.artlibrary.library.v1.OldShelves
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.OpenedWing
+import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
+import io.github.mr3zee.artlibrary.library.v1.Place as ProtoPlace
+import io.github.mr3zee.artlibrary.library.v1.Pose as ProtoPose
+import io.github.mr3zee.artlibrary.library.v1.Read as ProtoRead
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
 import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
+import io.github.mr3zee.artlibrary.library.v1.Target as ProtoTarget
+import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
+import io.github.mr3zee.artlibrary.library.v1.WingSharing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
-import io.github.mr3zee.artlibrary.library.v1.Account as ProtoAccount
-import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
-import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
-import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
-import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
-import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine as ProtoCrossedOutLine
-import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
-import io.github.mr3zee.artlibrary.library.v1.CutStatus as ProtoCutStatus
-import io.github.mr3zee.artlibrary.library.v1.Item as ProtoItem
-import io.github.mr3zee.artlibrary.library.v1.ItemStatus as ProtoItemStatus
-import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
-import io.github.mr3zee.artlibrary.library.v1.OldShelf as ProtoOldShelf
-import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
-import io.github.mr3zee.artlibrary.library.v1.Place as ProtoPlace
-import io.github.mr3zee.artlibrary.library.v1.Read as ProtoRead
-import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
-import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
-import io.github.mr3zee.artlibrary.library.v1.Target as ProtoTarget
 
 /** Runs one call. A [RequestException] becomes its gRPC status. */
 internal suspend fun <T> answer(call: suspend () -> T): T = try {
@@ -90,7 +99,32 @@ internal fun ProtoTarget.toCore() = Target(
         null -> invalid("The target has no place.")
     },
     index = index,
+    pose = if (presence.hasPose) pose.toCore() else null,
 )
+
+private fun ProtoPose.toCore(): Pose = when (val kind = kind) {
+    is ProtoPose.Kind.Standing -> Pose.Standing
+    is ProtoPose.Kind.NewStack -> Pose.NewStack
+    is ProtoPose.Kind.StackOfItemId -> Pose.InStackOf(kind.value)
+    null -> invalid("The pose is empty.")
+}
+
+internal fun ProtoWing.toCore(): Wing = toCoreOrNull() ?: invalid("The wing is unknown.")
+
+internal fun ProtoWing.toCoreOrNull(): Wing? = when (this) {
+    ProtoWing.BOOKS -> Wing.BOOKS
+    ProtoWing.VIDEO -> Wing.VIDEO
+    ProtoWing.GAMES -> Wing.GAMES
+    ProtoWing.UNSPECIFIED, is ProtoWing.UNRECOGNIZED -> null
+}
+
+internal fun ProtoItemKind.toCore(): ItemKind = when (this) {
+    ProtoItemKind.BOOK -> ItemKind.BOOK
+    ProtoItemKind.FILM -> ItemKind.FILM
+    ProtoItemKind.SERIES -> ItemKind.SERIES
+    ProtoItemKind.GAME -> ItemKind.GAME
+    ProtoItemKind.UNSPECIFIED, is ProtoItemKind.UNRECOGNIZED -> invalid("The kind is unknown.")
+}
 
 internal fun ProtoItemStatus.toCore(): ItemStatus = when (val kind = kind) {
     is ProtoItemStatus.Kind.BuiltIn -> ItemStatus.BuiltIn(kind.value.toCore())
@@ -149,6 +183,29 @@ internal fun RegistrationMode.toProto(): ProtoRegistrationMode = when (this) {
     RegistrationMode.CLOSED -> ProtoRegistrationMode.CLOSED
 }
 
+internal fun Wing.toProto(): ProtoWing = when (this) {
+    Wing.BOOKS -> ProtoWing.BOOKS
+    Wing.VIDEO -> ProtoWing.VIDEO
+    Wing.GAMES -> ProtoWing.GAMES
+}
+
+private fun ItemKind.toProto(): ProtoItemKind = when (this) {
+    ItemKind.BOOK -> ProtoItemKind.BOOK
+    ItemKind.FILM -> ProtoItemKind.FILM
+    ItemKind.SERIES -> ProtoItemKind.SERIES
+    ItemKind.GAME -> ProtoItemKind.GAME
+}
+
+internal fun WingState.toProto() = OpenedWing {
+    val state = this@toProto
+    wing = state.wing.toProto()
+    sharing = when (state.isShared) {
+        null -> WingSharing.NOT_ASKED
+        false -> WingSharing.CLOSED
+        true -> WingSharing.SHARED
+    }
+}
+
 internal fun LibraryChange.toProto() = ProtoLibraryChange {
     val change = this@toProto
     items = change.items.map { it.toProto() }
@@ -161,12 +218,14 @@ internal fun LibraryChange.toProto() = ProtoLibraryChange {
     change.crate?.let { crate = it.toCrate() }
     change.oldShelves?.let { oldShelves = it.toOldShelves() }
     change.cutStatuses?.let { cutStatuses = it.toCutStatuses() }
+    wing = change.wing.toProto()
 }
 
 internal fun Item.toProto() = ProtoItem {
     val item = this@toProto
     id = item.id.toString()
-    editionId = item.editionId.toString()
+    kind = item.kind.toProto()
+    recordId = item.recordId.toString()
     place = item.place.toProto()
     item.status?.let { status = it.toProto() }
     item.format?.let { format = it.toProto() }
@@ -176,6 +235,7 @@ internal fun Item.toProto() = ProtoItem {
     item.opinion?.let { opinion = it.toProto() }
     item.privateNotes?.let { privateNotes = it }
     crossedOut = item.crossedOut.map { it.toProto() }
+    item.stackId?.let { stackId = it.toString() }
 }
 
 private fun CrossedOutLine.toProto() = ProtoCrossedOutLine {

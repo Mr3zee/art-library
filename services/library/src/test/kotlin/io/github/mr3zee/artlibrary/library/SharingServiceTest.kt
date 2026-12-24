@@ -567,27 +567,27 @@ class SharingServiceTest {
     fun findsOnlyVisibleItems() = test {
         val item = add()
         val wish = wish()
-        val editions = calls.get().items.associate { it.id to it.editionId }
-        assertEquals(editions[item], sharing.edition(item))
-        assertEquals(editions[wish], sharing.edition(wish))
+        val editions = calls.get().items.associate { it.id to it.recordId }
+        assertEquals(editions[item], sharing.record(item))
+        assertEquals(editions[wish], sharing.record(wish))
 
         val unknown = Uuid.random().toString()
         val other = newAccount()
         val bobs = AccountCalls(server.library, other).addItem(CART, 0).itemId
         val messages = mutableListOf(
-            notFound { sharing.edition(unknown) },
-            notFound { sharing.edition("x") },
-            notFound { sharing.edition(bobs) },
-            notFound { SharingCalls(server.sharing, unknown).edition(item) },
-            notFound { SharingCalls(server.sharing, other).edition(item) },
+            notFound { sharing.record(unknown) },
+            notFound { sharing.record("x") },
+            notFound { sharing.record(bobs) },
+            notFound { SharingCalls(server.sharing, unknown).record(item) },
+            notFound { SharingCalls(server.sharing, other).record(item) },
         )
         sharing.setHidden(item)
-        messages += notFound { sharing.edition(item) }
+        messages += notFound { sharing.record(item) }
         sharing.setSwitches(switches(wishlist = false))
-        messages += notFound { sharing.edition(wish) }
+        messages += notFound { sharing.record(wish) }
         assertEquals(1, messages.distinct().size)
         sharing.setHidden(item, false)
-        assertEquals(editions[item], sharing.edition(item))
+        assertEquals(editions[item], sharing.record(item))
     }
 
     // Accounts.
@@ -640,7 +640,7 @@ class SharingServiceTest {
         server.duringTransaction(sql) {
             withTimeout(5.seconds) {
                 assertEquals(before.version, sharing.visit().version)
-                sharing.edition(item)
+                sharing.record(item)
                 sharing.counter()
                 sharing.settings()
             }
@@ -707,7 +707,7 @@ class SharingServiceTest {
     fun databaseRejectsBrokenInvariants() = test {
         val statements = listOf(
             "UPDATE account SET show_dates = false WHERE id = '$account'",
-            "UPDATE account SET sharing_counter = -1 WHERE id = '$account'",
+            "UPDATE wing_state SET sharing_counter = -1 WHERE account_id = '$account'",
             "UPDATE item SET hidden = NULL WHERE account_id = '$account'",
         )
         add()

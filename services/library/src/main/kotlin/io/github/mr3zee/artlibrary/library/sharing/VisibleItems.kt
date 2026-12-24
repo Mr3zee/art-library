@@ -1,11 +1,14 @@
 package io.github.mr3zee.artlibrary.library.sharing
 
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
 import io.github.mr3zee.artlibrary.library.ItemTable
 import io.github.mr3zee.artlibrary.library.ReadTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
+import io.github.mr3zee.artlibrary.library.collection.AccountWings
 import io.github.mr3zee.artlibrary.library.collection.CustomStatus
+import io.github.mr3zee.artlibrary.library.collection.WingState
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -51,8 +54,16 @@ internal object SharedItemsLimits {
 }
 
 /**
- * The items that a friend can see. The switches of the owner can only make this smaller. Each query for friends must start with this condition.
+ * The wings that friends see: only the ones for which the owner answered "yes" to "Can your friends see this room?" (P-146). A wing without an
+ * answer, a closed one, and one that the owner never opened are all absent, so nothing tells a friend which of them it is.
+ */
+internal fun wingsForFriends(wings: AccountWings): List<WingState> = wings.all().filter { it.isShared == true }
+
+/**
+ * The items that a friend can see in one of the [wingsForFriends]. The switches of the owner can only make this smaller. Each query for friends must
+ * start with this condition.
  *
+ * - An item of another wing is absent, so a visit to the books never shows a film.
  * - A hidden item is absent (P-044).
  * - An item in the crate is out of the library (P-116). It has no shelf, so without its condition it looks like an item on the cart.
  *
@@ -62,35 +73,35 @@ internal object SharedItemsLimits {
  * Both are the same condition of the same query. So a friend gets one answer for a hidden, a crated, a deleted, and an unknown item, after the
  * same work (P-046).
  */
-internal fun itemsForFriends(accountId: Uuid): Op<Boolean> =
-    (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false) and (ItemTable.crated eq false)
+internal fun itemsForFriends(accountId: Uuid, wing: Wing): Op<Boolean> =
+    (ItemTable.accountId eq accountId) and (ItemTable.wing eq wing) and (ItemTable.hidden eq false) and (ItemTable.crated eq false)
 
 /**
- * The filter for the friends of an account, inside a transaction. It selects only the rows and the columns that a friend can
+ * The filter for the friends of an account who visit one of its [wingsForFriends], inside a transaction. It selects only the rows and the columns that a friend can
  * see, so hidden data never leaves the database. One exception: [outline] selects all custom statuses and keeps the used
  * ones.
  *
  * The limits count only visible data. Otherwise the error tells a friend that hidden books exist.
  */
-internal class VisibleItems(private val accountId: Uuid, private val switches: SharingSwitches) {
+internal class VisibleItems(private val accountId: Uuid, private val wing: Wing, private val switches: SharingSwitches) {
     private val isVisible: Op<Boolean> =
-        if (switches.showWishlist) itemsForFriends(accountId) else itemsForFriends(accountId) and ItemTable.shelfId.isNotNull()
+        if (switches.showWishlist) itemsForFriends(accountId, wing) else itemsForFriends(accountId, wing) and ItemTable.shelfId.isNotNull()
     private val opinionReviewHash = hashOf(ItemTable.opinionReview).takeIf { switches.showReviews }
     private val opinionReviewBytes = CustomLongFunction("octet_length", ItemTable.opinionReview).takeIf { switches.showReviews }
     /** With the size of the review and not the review: the answer can have no place for it. */
     private val itemColumns = ITEM_COLUMNS + listOfNotNull(opinionReviewBytes)
     private val itemsOnShelves = ItemTable.join(ShelfTable, JoinType.INNER, ItemTable.shelfId, ShelfTable.id)
 
-    fun edition(itemId: Uuid): Uuid? = ItemTable.select(ItemTable.editionId)
+    fun record(itemId: Uuid): Uuid? = ItemTable.select(ItemTable.recordId)
         .where { isVisible and (ItemTable.id eq itemId) }
-        .singleOrNull()?.get(ItemTable.editionId)
+        .singleOrNull()?.get(ItemTable.recordId)
 
     // The outline.
 
     /** Holds about 33 bytes for each item, also when the library has many long reviews. */
     fun outline(ownerDisplayName: String): SharedOutline {
         val shelves = ShelfTable.select(ShelfTable.id, ShelfTable.name)
-            .where { ShelfTable.accountId eq accountId }
+            .where { ShelfTable.isIn(accountId, wing) }
             .orderBy(ShelfTable.position)
             .limit(SharedLibraryLimits.MAX_SHELVES + 1)
             .map { it[ShelfTable.id] to it[ShelfTable.name] }
@@ -112,14 +123,14 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
             shelves = shelves.map { (id, name) -> SharedShelf(id, name, entries.countOfShelf[id] ?: 0) },
             cartItemCount = if (switches.showWishlist) entries.countOfShelf[null] ?: 0 else null,
             customStatuses = statuses,
-            editionIds = entries.editions.toByteArray(),
+            recordIds = entries.records.toByteArray(),
             customStatusNumbers = numbersOfItems,
             itemHashes = entries.hashes.toByteArray(),
         )
     }
 
     private inner class Entries {
-        val editions = ByteArrayOutputStream()
+        val records = ByteArrayOutputStream()
         val hashes = ByteArrayOutputStream()
         val countOfShelf = HashMap<Uuid?, Int>()
 
@@ -133,7 +144,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
             val reads = hashesOfReads(rows.map { it[ItemTable.id] })
             for (row in rows) {
                 if (count == SharedLibraryLimits.MAX_ITEMS) tooLarge()
-                editions.write(row[ItemTable.editionId].toByteArray())
+                records.write(row[ItemTable.recordId].toByteArray())
                 hashes.write(row.hash(reads[row[ItemTable.id]]))
                 countOfShelf.merge(row[ItemTable.shelfId], 1, Int::plus)
                 row[ItemTable.customStatusId]?.let { status ->
@@ -201,7 +212,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
 
     private fun customStatuses(): List<CustomStatus> = CustomStatusTable
         .select(CustomStatusTable.id, CustomStatusTable.name, CustomStatusTable.color)
-        .where { CustomStatusTable.accountId eq accountId }
+        .where { CustomStatusTable.isIn(accountId, wing) }
         .orderBy(CustomStatusTable.sequence)
         .map { CustomStatus(it[CustomStatusTable.id], it[CustomStatusTable.name], it[CustomStatusTable.color]) }
 
@@ -283,7 +294,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
     }
 
     private fun onShelves(isNext: Op<Boolean>): List<ResultRow> = itemsOnShelves.select(itemColumns)
-        .where { isVisible and (ShelfTable.accountId eq accountId) and isNext }
+        .where { isVisible and ShelfTable.isIn(accountId, wing) and isNext }
         .orderBy(ShelfTable.position to SortOrder.ASC, ItemTable.position to SortOrder.ASC)
         .limit(SharedItemsLimits.ITEMS)
         .toList()
@@ -345,7 +356,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
 
     private fun ResultRow.toItem(reads: List<SharedRead>, opinions: Map<Uuid, SharedOpinion>) = SharedItem(
         id = this[ItemTable.id],
-        editionId = this[ItemTable.editionId],
+        recordId = this[ItemTable.recordId],
         status = toStatus(),
         format = this[ItemTable.format],
         reads = reads,
@@ -358,7 +369,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
     private companion object {
         val ITEM_COLUMNS = listOf(
             ItemTable.id,
-            ItemTable.editionId,
+            ItemTable.recordId,
             ItemTable.shelfId,
             ItemTable.builtInStatus,
             ItemTable.customStatusId,

@@ -170,11 +170,12 @@ class Administration(
             .map { AccountDeletion(it[AccountDeletionTable.accountId], it[AccountDeletionTable.userName]) }
     }
 
-    suspend fun usedEditions(editionIds: List<String>): List<Uuid> = database.query {
-        // One parameter for all IDs, so the number of editions has no limit.
-        ItemTable.select(ItemTable.editionId).withDistinct()
-            .where { ItemTable.editionId eq anyFrom(editionIds.mapNotNull(::parseId)) }
-            .map { it[ItemTable.editionId] }
+    /** The query has no condition on the kind or the wing: a record of any kind stays in the catalog as long as one account has it. */
+    suspend fun usedRecords(recordIds: List<String>): List<Uuid> = database.query {
+        // One parameter for all IDs, so the number of records has no limit.
+        ItemTable.select(ItemTable.recordId).withDistinct()
+            .where { ItemTable.recordId eq anyFrom(recordIds.mapNotNull(::parseId)) }
+            .map { it[ItemTable.recordId] }
     }
 
     suspend fun finishDeletion(accountId: String) {

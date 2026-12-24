@@ -1,6 +1,6 @@
 # Films, series, and video games: the model
 
-Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0, M1, and M5a of section 10 are built. The rest isn't.
+Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0, M1, M2, and M5a of section 10 are built. The rest isn't.
 The decisions P-132 to P-154 are newer than the first text. Section 14 lists what they change here.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -154,13 +154,25 @@ Load time doesn't decide. A trial ran the queries of one wing with 2,000 items a
 | C, games | 18 ms, 19 ms |
 
 The trial measured SQL only, one account with 6,000 items, on a machine with other heavy work. The 95th percentile was between 22 ms and 95 ms.
-So the table shows the size of the cost, not an exact order. Step M2 must measure the complete load.
+So the table shows the size of the cost, not an exact order.
+
+Step M2 measured the complete load of 2,000 books and 4,000 reads in `library`, before and after V14. `LibraryLoadTest` prints the values.
+There were nine runs of each version in turns, on a machine with other heavy work:
+
+| Call | Queries | Fastest 10%, middle run | Median, middle run | Median, best run |
+|---|---|---|---|---|
+| `GetLibrary` before | 12 | 20.5 ms | 22.5 ms | 20.3 ms |
+| `GetLibrary` after | 12 | 20.7 ms | 25.6 ms | 20.2 ms |
+| `GetSharedOutline` before | – | 15.4 ms | 17.7 ms | 13.9 ms |
+| `GetSharedOutline` after | – | 14.1 ms | 15.5 ms | 13.7 ms |
+
+The medians of the runs differ by more than the two versions do, because of the other work. A test with both schemas in one process showed 0.3 ms
+more for the query of all items, which reads three more columns. The plans of the queries are the same.
 
 ## 4. The tables
 
-The library migrations V10 to V13 are reserved for `docs/ways-back.md`. The new ones start at V14.
-The trial ran the complete form of V14 and V15 after V9 and the draft of the crate migration V10. This section shows the main parts.
-In the trial, `is_shared` had no NULL. V11 to V13 don't exist yet, so V14 can need changes.
+The library migrations V10 to V13 belong to `docs/ways-back.md`. The new ones start at V14.
+The trial ran a draft of V14 and V15 after V9 and a draft of the crate migration V10. V14 is built, and this section shows its main parts. V15 is a design.
 
 ### `library`, V14: wings and kinds
 
@@ -168,22 +180,29 @@ In the trial, `is_shared` had no NULL. V11 to V13 don't exist yet, so V14 can ne
 CREATE TABLE wing_state (
     account_id      uuid    NOT NULL REFERENCES account ON DELETE CASCADE,
     wing            text    NOT NULL CHECK (wing IN ('BOOKS', 'VIDEO', 'GAMES')),
+    -- The order of the rooms (P-151): 0, 1, 2.
+    position        integer NOT NULL,
     revision        bigint  NOT NULL DEFAULT 0,
     sharing_counter bigint  NOT NULL DEFAULT 0,
     -- NULL: the owner has no answer yet, and friends don't see the wing.
     is_shared       boolean,
-    PRIMARY KEY (account_id, wing)
+    PRIMARY KEY (account_id, wing),
+    UNIQUE (account_id, position) DEFERRABLE INITIALLY DEFERRED
 );
 
--- `shelf` and `custom_status` get `wing`.
+-- `shelf`, `custom_status`, `old_shelf`, and `cut_status` get `wing`, with a foreign key to `wing_state`.
 -- `edition_id` of `item` becomes `record_id`.
 ALTER TABLE item
     ADD COLUMN kind text NOT NULL CHECK (kind IN ('BOOK', 'FILM', 'SERIES', 'GAME')),
     ADD COLUMN wing text NOT NULL,
+    -- NULL: the item stands. Neighbors with the same value lie in one stack (P-140).
+    ADD COLUMN stack_id uuid,
     ADD CONSTRAINT item_wing_of_kind
         CHECK (wing = CASE kind WHEN 'BOOK' THEN 'BOOKS' WHEN 'GAME' THEN 'GAMES' ELSE 'VIDEO' END),
-    ADD CONSTRAINT item_shelf_of_wing
-        FOREIGN KEY (account_id, wing, shelf_id) REFERENCES shelf (account_id, wing, id),
+    ADD CONSTRAINT item_format_of_book CHECK (format IS NULL OR kind = 'BOOK'),
+    ADD CONSTRAINT item_record_key UNIQUE (account_id, kind, record_id),
+    ADD FOREIGN KEY (account_id, wing) REFERENCES wing_state ON DELETE CASCADE,
+    ADD FOREIGN KEY (account_id, wing, shelf_id) REFERENCES shelf (account_id, wing, id),
     ADD CONSTRAINT item_place_key
         UNIQUE NULLS NOT DISTINCT (account_id, wing, shelf_id, crated, position) DEFERRABLE INITIALLY DEFERRED,
     ADD CONSTRAINT item_id_kind UNIQUE (id, kind);
@@ -193,6 +212,17 @@ ALTER TABLE item
 - `revision` and `sharing_counter` move from `account` to `wing_state`.
 - The foreign keys for the own status and for the old shelf of a crated item also get `wing`.
 - `wing` is a normal column with a check. PostgreSQL rejects a generated column in a foreign key with `ON DELETE SET NULL`, and the crate needs that action.
+- A row in `wing_state` means that the account opened the wing. The foreign keys to it reject a shelf, a status, or an item in a wing that isn't open.
+- `crossed_out_line` doesn't change. Its item has the kind and the wing. V15 adds the kinds of the lines.
+
+**Standing or lying (P-140).** An item has the ID of its stack, not a flag. With a flag, two stacks beside each other become one. When the user then takes an item
+out of a full stack, an item of the next stack moves into it, and the app never moves an item without the user (P-037).
+The position stays one number for the complete shelf. The first item of a stack is at the bottom.
+
+- `Target.pose` says how the user puts an item down: standing, as a new stack, or on the stack of a neighbor. Without it, an item keeps its stack, and a new item stands.
+- The stack stays with the item on the cart, in the crate, on the shelf that gets the books of a deleted shelf, and during a tidy-up. So each way back also restores the stacks.
+- A stack of one item is possible: the item lies alone.
+- `library` has no limit for the height of a stack. The room has it, because it depends on the sizes of the objects.
 
 ### `library`, V15: experiences and side tables
 
@@ -314,14 +344,20 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 
 | Message | New |
 |---|---|
-| `GetLibraryRequest` | `wing`. When it is empty, the answer has the books. |
-| `GetLibraryResponse`, `LibraryChange` | `wing`. The revision is the revision of the wing. |
-| `Item` | `kind`, `holdings`, `season_progress`, `play_progress` |
-| `Read`, later `Experience` | `started`, `season`, `venue`, `extent` |
-| `AddItemRequest` | `kind` |
-| `CreateShelfRequest`, `CreateCustomStatusRequest` | `wing` |
+| `GetLibraryRequest` | M2: `wing` |
+| `GetLibraryResponse`, `LibraryChange` | M2: `wing`. The revision is the revision of the wing. |
+| `Item` | M2: `kind`, `record_id`, `stack_id`. M4: `holdings`, `season_progress`, `play_progress` |
+| `Read`, later `Experience` | M4: `started`, `season`, `venue`, `extent` |
+| `AddItemRequest` | M2: `kind` |
+| `Target` | M2: `pose` |
+| `CreateShelfRequest`, `CreateCustomStatusRequest` | M2: `wing` |
+| `ListWings`, `OpenWing`, `ReorderWings` | M2: new calls for the rooms of an account |
+| `FindUsedRecords` | M2: the new name of `FindUsedEditions`. It looks at the items of all kinds, so the deletion of an account keeps a film that another user has. |
 
-A call with an item ID or a shelf ID needs no wing. The service reads the wing from the row.
+- A call with an item ID or a shelf ID needs no wing. The service reads the wing from the row.
+- An empty or unknown wing or kind is an error. Only an old client needed "empty means books", and none exists (T-148).
+- `OpenWing` puts the new room last and gives it one shelf. A second call changes nothing. No friend sees the room until the owner answers (P-146).
+- `ReorderWings` increases the sharing counter of each wing, because a friend sees the order (P-151). The revisions stay.
 
 ### Routes of `gateway`
 
@@ -339,8 +375,10 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 
 - `shared/domain` has the constant `OPEN_WINGS`. It starts with `BOOKS`.
 - `GatewayConfig.openWings` replaces the constant in tests of the routes for films, series, and games. M3 replaces it.
-- `library` rejects an add to a closed wing. `gateway` answers for a closed wing as for an unknown one.
-- The setting `LIBRARY_OPEN_WINGS` replaces the constant for tests and development. `library` reads it, and the other services ask `library`.
+- `library` rejects each call for a wing that the release doesn't have, and `OpenWing` too. `gateway` answers for a closed wing as for an unknown one.
+- The tests of `library` open more wings with `LibraryConfig.releasedWings`. No setting of an instance does it yet. The setting `LIBRARY_OPEN_WINGS` comes with the step
+  that first needs a running instance with a second wing. `library` then reads it, and the other services ask `library`.
+- A new account opens the wing of `firstWingOfNewAccount()` in `AccountWings.kt`. M12 changes this function.
 - `federation` announces the feature of a wing only when the wing is open.
 
 ## 7. The client
@@ -391,7 +429,7 @@ The order that disturbs other work least:
 
 1. Rename directly, without aliases: the product isn't shipped (T-148). Each rename is one commit without a change of behavior.
 2. M1 renamed the types of `shared/api` in all modules that use them: `Experience`, `RecordCover`, and `recordId` of an item. The JSON has `recordId` too.
-3. M2 renames `edition_id` of an item in `library.proto` and in the database. M4 renames `Read` and `ReadContent` in `library.proto`.
+3. M2 renamed `edition_id` of an item in `library.proto` and in the database. M4 renames `Read` and `ReadContent` in `library.proto`.
 4. M4 renames the values of `BuiltInStatus` in one commit with the migration V16, because the database stores the names.
 5. M8 renames and splits `OpenBookViewModel`, together with its JS export and `web`.
 
@@ -449,11 +487,11 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 |---|---|---|---|---|
 | 1 | Only the owner's session reads the owner's library. | G `auth/Session.kt` | None | Suites for both gateways |
 | 2 | Only a confirmed friend reads a shared library. | F `remote/ReceivedMessages.kt`, `authorizeRead` | None. It runs before the wing is read. | `InboxTest`, `SharedLibraryServiceTest` |
-| 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `itemsForFriends` (T-149) | Two conditions more: the wing and the known kinds | `SharedLibraryPropertyTest` |
+| 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `itemsForFriends` (T-149) | M2 added the wing, and `wingsForFriends` in the same file. M6 adds the known kinds. | `SharedLibraryPropertyTest`, `WingsTest` |
 | 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | New visible columns: season, venue, extent, start date, platform, store, minutes played, episodes seen (P-135) | The same |
 | 5 | Private notes, crossed-out lines, and the crate have no field in a message for friends. Hours, stores, and the progress in a series have one (P-135). | `proto`, `PrivateNotesContractTest` | None | The same |
-| 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | It increases the counter of one wing | `SharedLibraryPropertyTest` |
-| 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, `AskedWing` | Built in M0 for the wings that a release has. M6 adds the answer of the owner. | `SharedWingsTest`, `eachClosedWingHasTheSameAnswer` in `SharedLibraryServiceTest` |
+| 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | Built in M2: it increases the counter of one wing | `eachWingHasItsOwnCounters` in `WingsTest`, `SharedLibraryPropertyTest` |
+| 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, `AskedWing`. L `sharing/VisibleItems.kt`, `wingsForFriends` | M0 built the part of the instance, and M2 the part of the owner. M6 adds the question, and the list of the shared wings for `SharedWings.kt`. | `SharedWingsTest`, `eachClosedWingHasTheSameAnswer` in `SharedLibraryServiceTest`, `allWingsThatFriendsDoNotSeeGiveOneAnswer` in `WingsTest` |
 | 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `remote/SharedLibraryServiceImpl.kt`, `Reader.visitTo` | Built in M0. M7 adds the wing to the two tokens in `VisitServiceImpl`. | `aTokenWorksOnlyForItsWing` in `SharedLibraryServiceTest` |
 | 9 | The limits count all wings of a friendship together. | F `remote/SharedLibraryServiceImpl.kt`, `ReadLimits` | None. The numbers must be checked for three wings. | `RemoteLimitsTest` |
 | 10 | An answer from another instance is checked and cleaned before use. | F `remote/RemoteRoom.kt` | One small file for each kind, with the same helper functions | `RemoteRoomTest`, `RemoteExplorationTest` |
@@ -467,6 +505,8 @@ platform and the store are always visible, as the format of a book is.
 
 ### The filter after the change
 
+M2 built it without `kindsOfReader`. M6 adds this parameter.
+
 ```kotlin
 internal fun itemsForFriends(accountId: Uuid, wing: Wing, kindsOfReader: Set<ItemKind>): Op<Boolean> =
     (ItemTable.accountId eq accountId) and
@@ -477,7 +517,9 @@ internal fun itemsForFriends(accountId: Uuid, wing: Wing, kindsOfReader: Set<Ite
 ```
 
 `GetSharedOutline` and the item pages both use this condition, so the counts and the items come from the same rule.
-The query starts only when `wing_state.is_shared` is true. The check is in `Sharing.visitedAccount`, beside the check of the account. The call for a cover uses the same condition and the same check.
+The query starts only when `wing_state.is_shared` is true. This check is `wingsForFriends`, beside the filter, and each call for a friend goes through it in `Sharing.shownWings`.
+The call for a cover has no wing. It looks for the item in each shared wing, with the same condition and the same check.
+For all other wings, the answer has only the name of the owner, and the sharing counter is always 0.
 
 ### Instances with different versions
 
@@ -538,7 +580,24 @@ Read in this order. Each file has one question.
 | 6 | `shared/client/.../friends/VisitBuilder.kt`: `places`, `part` | Can a wrong place break the room? |
 | 7 | `SharedWingsTest`, `SharedLibraryServiceTest`, `RemoteRoomTest`, `VisitApiTest` | The tests have the names of the rules. |
 
-`VisibleItems.kt` didn't change. It is still the only rule for which items a friend sees.
+M0 didn't change `VisibleItems.kt`. It is the only rule for which items a friend sees.
+
+### Reading guide for the security review of M2
+
+Read in this order. Each file has one question.
+
+| # | File | Question |
+|---|---|---|
+| 1 | L `sharing/VisibleItems.kt`: `wingsForFriends`, `itemsForFriends`, the constructor of `VisibleItems` | Both rules stand together: which wings, and which items in a wing. Does each query start with them, also the ones for shelves and statuses? |
+| 2 | L `sharing/Sharing.kt`: `shownWings`, `shownWing`, `closedWing`, and the four functions for friends | Can a friend's call reach `VisibleItems` without `shownWings`? Do all closed cases give one answer, with one counter? |
+| 3 | L `collection/AccountWings.kt`, complete (about 110 lines) | Who sees a new wing? Only the first wing of a new account is shared at once, and only when it is the books. |
+| 4 | L `collection/Libraries.kt`: `change`, `WingOfCall` | Does a call change only the wing of its entity, and only the counters of this wing? Is each entity looked up with the account? |
+| 5 | L `db/library/V14__wings_and_kinds.sql` | Do the foreign keys keep the wings apart when the code has a mistake? |
+| 6 | F `grpc/OwnLibraries.kt`: `readOutline`, `itemsAfter`, `stateOf`, `toLibrary` | Does `library` get the wing of the request in each call? `federation` also still removes the content of a wing that it doesn't show. |
+| 7 | `proto/.../library/v1/sharing.proto`: the comments about the wing | Does the contract say the rules? |
+| 8 | `WingsTest`, `SharedLibraryPropertyTest`, `theLibraryGetsTheWingOfTheRequest` in `SharedLibraryServiceTest` | The tests have the names of the rules. The property test runs in the books and in a second wing. |
+
+A friend doesn't get `stack_id` yet. M6 adds it to the visible columns and to the hash of an item.
 
 ### Limits and time
 
@@ -565,7 +624,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 |---|---|---|---|
 | M0 | Federation contract: wing, use of the features in the request, reserved numbers, the reader drops unknown kinds. **Before the first release with federation.** **Done.** | – | M |
 | M1 | Neutral types in `shared/domain` and `shared/api`, without aliases (T-148), `wingOf`, `OPEN_WINGS`. **Done.** | – | M, not S: the names are in 60 files |
-| M2 | Library V14: wings, kinds, counters for each wing, the order of the rooms (P-151), standing or lying (P-140). All items are books. Measure the load. | M1, V10 to V13 of `docs/ways-back.md` | L |
+| M2 | Library V14: wings, kinds, counters for each wing, the order of the rooms (P-151), standing or lying (P-140). All items are books. Measure the load. **Done.** | M1, V10 to V13 of `docs/ways-back.md` | L |
 | M3 | `gateway`, `LibraryStore`, and `InMemoryGateway` for each wing, with its own tag | M2 | M |
 | M4 | Library V15 and V16: experiences, side tables, status names | M2 | L |
 | M5a | Catalog tables, split of `BookSource`, entry by hand for films, series, and games. **Done.** | M1 | M |
@@ -625,7 +684,7 @@ English (USA) stays the only language of the app (P-129). The model still stores
 
 From `docs/media-rooms.md`:
 
-- One bookcase for each wing, or a mixed one. This is needed before M2.
+- One bookcase for each wing, or a mixed one. M2 built one for each wing.
 - Films and series in one room, or in two.
 - One cart and one crate for each room, or common ones.
 - The facts that the object on the shelf shows, for example the platform or the size of a box. The first load must have them.
@@ -643,7 +702,7 @@ From `docs/media-services.md`:
 
 - The trial of the tables has no measurement on an idle machine, and none of the complete path through `gateway`.
 - The sizes of the steps don't come from similar work in the past.
-- V11 is written: `crossed_out_line`. It must get the kinds too. V12 and V13 are written too: old labels, cut ribbons, and the order before a tidy-up. They must get the wing.
+- `crossed_out_line` must get the kinds in V15. V14 gave the wing to the old labels and the cut ribbons.
 - An anime can be a show in one source and a season in another. The model stores what the source of the record has.
 - A source can split or join records. `record_identifier` can have several keys of one source for a joined record. M5b must decide what a split does.
 - A holding has no own date and no price.
@@ -657,10 +716,10 @@ Where this document and `docs/DECISIONS.md` differ, the decision log is right.
 | P-135 | Friends don't see hours, episodes seen, and stores | They see them, under the switches that exist. Corrected in sections 2 and 9. |
 | T-148 | Aliases for old names, two JSON names at the same time, tests of migrated rows, stored answers of the old version | None of them. Corrected in sections 7, 9, and 10. |
 | T-149 | The filter is `isVisible` | The filter is `itemsForFriends`. Corrected in section 9. |
-| P-143 | Each account starts with the books, and the books are always shared | The user chooses the first room. M2 must decide what `is_shared` of the books is for an account that starts with films. |
+| P-143 | Each account starts with the books, and the books are always shared | The user chooses the first room. When it is the books, friends see it at once. Each other first room, and the books when the user opens them later, wait for the answer of the owner. |
 | P-146 | A new library is closed to friends until the owner answers | The same. The question is "Can your friends see this room?" |
-| P-151 | No order of the wings | A friend sees the rooms in the owner's order. M2 needs a position in `wing_state`. |
-| P-140 | An item has only a position | It also stands or lies. M2 needs a column, and a friend must see it. |
+| P-151 | No order of the wings | A friend sees the rooms in the owner's order. `wing_state` has the position. M6 sends it to friends. |
+| P-140 | An item has only a position | It also stands or lies, with `stack_id` (section 4). M6 must send it to friends. |
 | P-141 | A record has a cover | An item also has the part of the cover that its spine shows. M4 needs columns for it. |
 | P-142, P-150 | `holding` has a platform | It can be "Other", with a code of 2 to 3 characters that the user writes. M4 needs a column for the code. |
 | P-144 | Adapters and imports follow the tables | Entry by hand and one abstract interface come first. M5b, M5c, and M11 wait. |
