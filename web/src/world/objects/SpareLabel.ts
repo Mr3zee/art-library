@@ -3,10 +3,10 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { at, facing, WALL_Z } from './furniture.ts'
-import { createPaper } from './PaperSigns.ts'
+import { at, facing, WALL_Z } from './parts.ts'
+import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
-import { buildHolder, labelPaper, labelSize } from './ShelfFittings.ts'
+import { buildHolder, labelPaper, labelSize } from './labelForm.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
@@ -121,6 +121,7 @@ export class SpareLabel implements Body {
 }
 
 export const spareLabel = defineObject({
+  isMover: true,
   create: (parts) => new SpareLabel(parts),
   describe: (body, { labelActions, isReady }) =>
     isReady

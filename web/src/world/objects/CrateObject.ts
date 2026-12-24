@@ -5,16 +5,14 @@ import { playSound } from '../../sound/player.ts'
 import { createPose, type Pose } from '../books/pose.ts'
 import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addScrew, at } from './furniture.ts'
-import { createPaper } from './PaperSigns.ts'
+import { CRATE_BOTTOM_MM, CRATE_FORM } from './crateForm.ts'
+import { addScrew, at } from './parts.ts'
+import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
-/** The crate stands between the bookcase and the cart. Its front is behind the veil of an open book, so it gets dark too. */
-const BACK = -122
-const DEPTH = 198
-const BOARD = 5
+const { back: BACK, depth: DEPTH, board: BOARD } = CRATE_FORM
 const POST = 9
 const TAG = { width: 62, height: 25 }
 /** The hand finds the crate also a little above and beside it. */
@@ -23,8 +21,6 @@ const REACH = { beside: 26, above: 210 }
 /** The books lean a little to the right, on the side of the crate or on each other. */
 const LEAN = -0.045
 const BETWEEN_BOOKS = 0.3
-/** The upper side of the bottom, from the floor of the room. */
-export const CRATE_BOTTOM_MM = 0.8 + 2 + BOARD
 /** A book that is wider than this stands between the posts and not in front of them. */
 const BETWEEN_POSTS = DEPTH - 2 * (BOARD + POST) - 2
 
@@ -38,12 +34,6 @@ export interface CrateBook {
   /** The left end of its foot. */
   x: number
   isSinking: boolean
-}
-
-/** The front of the crate with its tag, for the papers that must not cover it. */
-export function crateFront({ crate, floor }: Room) {
-  const half = tokens['size.crate-width'] / 2
-  return { box: { left: crate.x - half, right: crate.x + half, bottom: floor, top: floor + tokens['size.crate-height'] }, z: BACK + DEPTH + 4 }
 }
 
 /** A wooden crate for the books that the user gives away. Each book stands in it for its 8 seconds. */

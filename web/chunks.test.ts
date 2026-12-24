@@ -6,12 +6,18 @@ import { build } from 'vite'
 type Limits = Record<string, [raw: number, gzip: number]>
 
 /**
- * The most that each script of the app has, in thousands of bytes: without compression, because the browser reads all of it, and with gzip, as the
- * gateway sends it. A bound is about 5 percent above the size of today. The one of the room is only 2 percent above it.
+ * The most that each script of the first view has, in thousands of bytes: without compression, because the browser reads all of it, and with gzip,
+ * as the gateway sends it. The bounds of the engine, its parts, and of a room are 2 percent above the size of today, and the other ones about 5 percent.
  */
 const FIRST: Limits = {
-  index: [28, 10],
-  World: [589, 203],
+  index: [7.1, 3.5],
+  design: [20.5, 6.2],
+  /** The engine, the papers, and the desk: everything that all rooms share. */
+  World: [315.7, 111.1],
+  /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
+  parts: [94.1, 34.6],
+  /** The room that the reader sees first. */
+  bookRoom: [188.7, 62.9],
   client: [1415, 395],
   three: [980, 255],
   react: [230, 71],
@@ -19,13 +25,15 @@ const FIRST: Limits = {
   texts: [21.5, 6.6],
 }
 /**
- * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` loads after the shutter is gone, see
+ * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` and each further room load after the shutter is gone, see
  * `src/world/useLateScripts.ts`. Only a browser without a graphics card needs `NoCard`, the note.
  */
 const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [40, 14],
 }
+/** Each room is a script of its own, and the engine doesn't need any of them to start. */
+const ROOMS = ['bookRoom']
 const LIMITS = { ...FIRST, ...LATE }
 const RAISE = 'Load the new code only when somebody needs it, or raise the limit on purpose: see "Performance budgets" in docs/architecture.md.'
 
@@ -52,4 +60,8 @@ void test('each script of the app keeps its limit, and its name changes with its
   for (const { name, fileName } of scripts) assert.equal(String(page.source).includes(`/${fileName}"`), !isLate(name), isLate(name) ? `The page names "${fileName}", so the first view loads it.` : `The page doesn't name "${fileName}".`)
   const late = scripts.filter(({ name }) => isLate(name)).map(({ fileName }) => fileName)
   for (const { name, imports } of scripts) if (!isLate(name)) assert.deepEqual(imports.filter((each) => late.includes(each)), [], `"${name}" needs a late script at once. ${RAISE}`)
+  const rooms = scripts.filter(({ name }) => ROOMS.includes(name)).map(({ fileName }) => fileName)
+  for (const { name, imports } of scripts) assert.deepEqual(imports.filter((each) => rooms.includes(each)), [], `"${name}" imports the code of a room. Take the shared part out of the files of the room.`)
+  const engine = scripts.find(({ name }) => name === 'World')?.fileName ?? ''
+  for (const { name, imports } of scripts) if (ROOMS.includes(name)) assert.ok(!imports.includes(engine), `"${name}" imports the engine, so the page can't load both at the same time: see \`scripts/sharedParts.ts\`.`)
 })

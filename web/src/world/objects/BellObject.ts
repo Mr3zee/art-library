@@ -3,7 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound, setSoundOn } from '../../sound/player.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addScrew, at, WALL_Z } from './furniture.ts'
+import { addScrew, at, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
@@ -55,7 +55,7 @@ export class BellObject implements Body {
       materials.felt,
     )
     this.clapper.add(new Mesh(tongue.build(), materials.brass))
-    this.body.add(new Mesh(bell.build(), materials.brass), this.clapper, this.hood)
+    this.body.add(new Mesh(bell.build(), materials.hand), this.clapper, this.hood)
     this.group.add(new Mesh(bracket.build(), materials.brass), this.body)
     this.group.traverse((object) => {
       object.castShadow = true

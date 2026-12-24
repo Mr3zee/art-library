@@ -3,7 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { createShadeMaterial } from '../materials/softMaterials.ts'
-import { points } from '../objects/furniture.ts'
+import { points } from '../objects/parts.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { SOLID } from '../solids.ts'
 import { Spring } from '../springs.ts'
@@ -102,7 +102,7 @@ export class StampTool {
     const profile = [[0, 0], [2, 0], [1.7, 2], [1.5, 5], [1.9, 9], [3.3, 14], [4.4, 18.6], [4.5, 21.5], [3.7, 24.6], [2, 26.4], [0, 27]] as const
     wood.add(new LatheGeometry(points(profile), 40), lift(start + 1.8), 0.72, 4)
     const group = new Group()
-    group.add(new Mesh(wood.build(), materials.wood), new Mesh(rubber.build(), materials.rubber), new Mesh(brass.build(), materials.brass))
+    group.add(new Mesh(wood.build(), materials.toolWood), new Mesh(rubber.build(), materials.rubber), new Mesh(brass.build(), materials.toolBrass))
     group.visible = false
     return group
   }

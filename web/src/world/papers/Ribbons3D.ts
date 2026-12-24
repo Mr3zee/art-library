@@ -5,7 +5,7 @@ import { createTail } from '../books/caseGeometry.ts'
 import { smooth } from '../books/pose.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { Materials } from '../materials/materials.ts'
-import { at, points } from '../objects/furniture.ts'
+import { at, points } from '../objects/parts.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { Motor } from '../springs.ts'
 

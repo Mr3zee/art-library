@@ -19,37 +19,57 @@ export interface Surface {
   normal: Texture
 }
 
+/** A surface that isn't drawn yet. */
+export interface SurfaceRecipe {
+  /** GLSL, see `Bake.source`. */
+  source: string
+  tile: Tile
+  /** The size of the picture in pixels. */
+  size: readonly [width: number, height: number]
+  /** How strong the relief is. */
+  strength: number
+}
+
+/** Wood with its color. */
+export interface Oak {
+  tile: Tile
+  color: Texture
+  normal: Texture
+}
+
+/** The colors of a wood, from its bright rays to its dark pores. */
+export interface WoodColors {
+  light: string
+  base: string
+  dark: string
+  grain: string
+}
+
+/** The surfaces that all rooms share. */
 export interface Surfaces {
-  oak: { tile: Tile; color: Texture; normal: Texture }
+  oak: Oak
   cloth: Surface
   leather: Surface
   paper: Surface
   brass: Surface
-  wallpaper: Surface
-  paint: Surface
   pages: Surface
 }
 
 const linear = (color: string) => ({ value: new Color(color) })
 
+export function bakeSurface(baker: Baker, { source, tile, size, strength }: SurfaceRecipe): Surface {
+  const { look, normal } = baker.draw({ width: size[0], height: size[1], source, relief: { widthMm: tile.width, heightMm: tile.height, strength } })
+  return { tile, detail: look, normal }
+}
+
 export function bakeSurfaces(baker: Baker, tokens: Tokens): Surfaces {
-  const relief = (source: string, tile: Tile, size: [number, number], strength: number): Surface => {
-    const { look, normal } = baker.draw({
-      width: size[0],
-      height: size[1],
-      source,
-      relief: { widthMm: tile.width, heightMm: tile.height, strength },
-    })
-    return { tile, detail: look, normal }
-  }
+  const relief = (source: string, tile: Tile, size: [number, number], strength: number) => bakeSurface(baker, { source, tile, size, strength })
   return {
-    oak: bakeOak(baker, tokens),
+    oak: bakeOak(baker, tokens, { light: tokens['color.oak.light'], base: tokens['color.oak.base'], dark: tokens['color.oak.dark'], grain: tokens['color.oak.grain'] }),
     cloth: relief(clothSource(tokens), CLOTH_TILE, [1024, 1024], 2.2 * tokens['texture.cloth.strength']),
     leather: relief(leatherSource(tokens), LEATHER_TILE, [1024, 1024], 2.4 * tokens['texture.leather.strength']),
     paper: relief(paperSource(tokens), PAPER_TILE, [512, 512], 1.2 * tokens['texture.paper.strength']),
     brass: relief(brassSource(tokens), BRASS_TILE, [512, 512], 0.5 * tokens['texture.brass.strength']),
-    wallpaper: relief(wallpaperSource(), WALLPAPER_TILE, [1024, 1448], 1.5 * tokens['texture.wall.strength']),
-    paint: relief(paintSource, PAINT_TILE, [512, 512], 1.2 * tokens['texture.wall.strength']),
     pages: relief(pagesSource(tokens), PAGES_TILE, [512, 256], 0.16 * tokens['texture.pages.strength']),
   }
 }
@@ -58,8 +78,6 @@ const CLOTH_TILE = { width: 64, height: 64 }
 const LEATHER_TILE = { width: 72, height: 72 }
 const PAPER_TILE = { width: 90, height: 90 }
 const BRASS_TILE = { width: 60, height: 60 }
-const WALLPAPER_TILE = { width: 170, height: 240 }
-const PAINT_TILE = { width: 240, height: 240 }
 const PAGES_TILE = { width: 36, height: 120 }
 const OAK_TILE = { width: 1300, height: 325 }
 
@@ -141,62 +159,6 @@ function brassSource(tokens: Tokens) {
     }`
 }
 
-/**
- * Old wallpaper: a printed ornament of leaves and a flower that repeats with a half drop, on a paper with a fine laid
- * structure. The ornament is a little higher and has a silky shine.
- */
-function wallpaperSource() {
-  return /* glsl */ `
-    float leaf(vec2 point, vec2 at, float angle, vec2 size) {
-      point -= at;
-      float c = cos(angle);
-      float s = sin(angle);
-      point = vec2(c * point.x + s * point.y, -s * point.x + c * point.y);
-      // Pointed at both ends, with a vein in the middle.
-      float along = clamp(point.y / size.y, -1.0, 1.0);
-      float half_ = size.x * (1.0 - along * along);
-      float body = half_ - abs(point.x);
-      return min(body, size.y - abs(point.y));
-    }
-    float ornament(vec2 point) {
-      point.x = abs(point.x);
-      float shape = leaf(point, vec2(0.0, 0.2), 0.0, vec2(0.045, 0.13));
-      shape = max(shape, leaf(point, vec2(0.07, 0.15), -0.55, vec2(0.036, 0.12)));
-      shape = max(shape, leaf(point, vec2(0.12, 0.05), -1.0, vec2(0.034, 0.12)));
-      shape = max(shape, leaf(point, vec2(0.1, -0.09), -1.9, vec2(0.03, 0.1)));
-      shape = max(shape, leaf(point, vec2(0.05, -0.2), -2.6, vec2(0.026, 0.1)));
-      shape = max(shape, leaf(point, vec2(0.0, -0.3), 0.0, vec2(0.016, 0.08)));
-      shape = max(shape, 0.024 - length(point - vec2(0.0, 0.04)));
-      shape = max(shape, 0.011 - length(point - vec2(0.17, 0.17)));
-      shape = max(shape, 0.008 - length(point - vec2(0.2, -0.02)));
-      // The stems are thin lines.
-      shape = max(shape, 0.0045 - abs(length(point - vec2(0.17, -0.02)) - 0.12) - step(0.0, point.y - 0.09));
-      return shape;
-    }
-    vec4 surface(vec2 uv) {
-      vec2 stretched = vec2(1.0, 1.4);
-      vec2 first = (fract(uv) - 0.5) * stretched;
-      vec2 second = (fract(uv + 0.5) - 0.5) * stretched;
-      float shape = max(ornament(first), ornament(second * vec2(1.0, 1.0)));
-      float print = smoothstep(0.0, 0.004, shape);
-      float vein = smoothstep(0.0, 0.012, shape);
-      float laid = noise(uv * vec2(24.0, 420.0), ivec2(24, 420), 51);
-      float pulp = layers(uv, ivec2(30), 3, 53);
-      float age = layers(uv, ivec2(3), 4, 57);
-      float rubbed = smoothstep(0.35, 0.6, layers(uv, ivec2(24), 4, 59));
-      float light = 0.5 + print * (0.1 + 0.1 * vein) * (0.55 + 0.45 * rubbed) + (age - 0.5) * 0.16 + (pulp - 0.5) * 0.1 + (laid - 0.5) * 0.05;
-      return vec4(light, 1.0 - 0.36 * print, print, print * 0.5 + vein * 0.3 + laid * 0.05 + pulp * 0.12);
-    }`
-}
-
-/** Paint on wood: soft brush strokes along the board. */
-const paintSource = /* glsl */ `
-  vec4 surface(vec2 uv) {
-    float strokes = noise(uv * vec2(5.0, 150.0), ivec2(5, 150), 71) * 0.6 + noise(uv * vec2(11.0, 260.0), ivec2(11, 260), 73) * 0.4;
-    float clouds = layers(uv, ivec2(3), 4, 75);
-    return vec4(0.5 + (strokes - 0.5) * 0.1 + (clouds - 0.5) * 0.14, 0.86 + (strokes - 0.5) * 0.3, clouds, strokes * 0.3);
-  }`
-
 /** The cut edges of the sheets. U goes through the thickness of the book. */
 function pagesSource(tokens: Tokens) {
   const strength = tokens['texture.pages.strength']
@@ -214,7 +176,7 @@ function pagesSource(tokens: Tokens) {
  * Oak with the grain along U: broad tones, growth rings that bend to flames, short dark pores, and bright rays.
  * The texture has the color, because the tones have different hues.
  */
-function bakeOak(baker: Baker, tokens: Tokens): Surfaces['oak'] {
+export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
   const strength = tokens['texture.oak.strength']
   const figure = Math.max(3, Math.round(tokens['texture.oak.figure'] * 2100))
   const source = /* glsl */ `
@@ -248,10 +210,10 @@ function bakeOak(baker: Baker, tokens: Tokens): Surfaces['oak'] {
       return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);
     }`
   const uniforms = {
-    uLight: linear(tokens['color.oak.light']),
-    uBase: linear(tokens['color.oak.base']),
-    uDark: linear(tokens['color.oak.dark']),
-    uGrain: linear(tokens['color.oak.grain']),
+    uLight: linear(colors.light),
+    uBase: linear(colors.base),
+    uDark: linear(colors.dark),
+    uGrain: linear(colors.grain),
   }
   const { look, normal } = baker.draw({
     width: 2048,

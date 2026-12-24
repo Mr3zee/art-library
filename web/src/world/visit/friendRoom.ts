@@ -1,12 +1,6 @@
 import type { createBookcaseViewModel, VisitView } from 'art-library-client'
 import { formats } from '../../texts/texts.ts'
-import type { RoomItem } from '../objects/RoomObject.ts'
 import type { Visit } from './useVisit.ts'
-
-/** What the reader can use in the room of a friend. All other things of the own room aren't there, or they are only furniture. */
-const FRIEND_ITEMS = new Set(['lever', 'cart-lever', 'lamp', 'bell'])
-
-export const isInFriendRoom = ({ name }: RoomItem) => FRIEND_ITEMS.has(name)
 
 type BookcaseModel = ReturnType<typeof createBookcaseViewModel>
 

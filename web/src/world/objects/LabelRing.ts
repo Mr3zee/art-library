@@ -1,22 +1,19 @@
-import { Box3, BufferGeometry, CylinderGeometry, Group, Mesh, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { Box3, BufferGeometry, CylinderGeometry, Group, Mesh, SphereGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { at, facing, WALL_Z } from './furniture.ts'
-import { createPaper } from './PaperSigns.ts'
+import { at, facing, WALL_Z } from './parts.ts'
+import { createPaper } from './paperSheet.ts'
 import { RING_HANG_MM, ringPlace } from './ringPlace.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
-import { labelPaper } from './ShelfFittings.ts'
+import { labelPaper } from './labelForm.ts'
+import { buildLoop, hangOf, RING } from './ringForm.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import type { SpareLabel } from './SpareLabel.ts'
 
-/** The ring, the length of its twine, and the place of a label below the hook. */
-export const RING = { radius: 7, wire: 0.9, twine: 17, label: -35 }
-/** An older label hangs a little lower and farther back. Only a few of them are visible behind the newest one. */
-const BEHIND = { low: 3.4, deep: 0.6, visible: 4 }
 const FRONT_Z = 5.2
 /** A label in the hand is in front of the books and of the crate. */
 const HAND_Z = 82
@@ -31,26 +28,13 @@ export interface OldLabel {
   name: string
 }
 
-/** How far the label with this number is below the newest one, and how far behind it. The newest one has the number 0. */
-export const hangOf = (index: number) => ({ low: Math.min(index, BEHIND.visible) * BEHIND.low, deep: index * BEHIND.deep })
-
-/** The ring with two threads to the ends of a label. The origin is the hook. */
-export function buildLoop(width: number) {
-  const brass = new SolidBuilder()
-  brass.add(new TorusGeometry(RING.radius, RING.wire, 10, 40), at(0, -RING.radius, 2))
-  const twine = new SolidBuilder()
-  const reach = width / 2 - 5
-  const length = Math.hypot(reach, RING.twine)
-  const from = -2 * RING.radius
-  for (const side of [-1, 1]) twine.add(new CylinderGeometry(0.5, 0.5, length, 8), at((side * reach) / 2, from - RING.twine / 2, 4).multiply(at(0, 0, 0).makeRotationZ(side * Math.atan2(reach, RING.twine))))
-  twine.add(new TorusGeometry(1.7, 0.6, 8, 20), at(0, from, 2.4))
-  return { brass: brass.build(), twine: twine.build() }
-}
-
 /**
  * The labels of the removed shelves on a brass ring. The ring hangs on a hook on the wall, and it is there only while it has a label. A label
  * comes from its shelf, and the user can pull the newest one back to a shelf.
  */
+/** The spare label prints the names of the old ones. */
+type SpareText = Pick<SpareLabel, 'onPrint' | 'setNames' | 'rectOf'>
+
 export class LabelRing implements Body {
   readonly group = new Group()
   /** The middle of the newest label. */
@@ -83,7 +67,7 @@ export class LabelRing implements Body {
   /** A label on its way to a shelf. The ring shows it until it is in front of the furniture, because the labels of the shelves have the light of the bookcase. */
   private leaving: (OldLabel & { place: Vector3 }) | null = null
   private readonly leavingPaper: Mesh
-  private spare: SpareLabel | null = null
+  private spare: SpareText | null = null
   private isFirst = true
   private printed = ''
   /** The newest label has a mesh of its own. */
@@ -150,7 +134,7 @@ export class LabelRing implements Body {
   }
 
   /** @param labels the newest one first @param spare it has the picture with the names */
-  setLabels(labels: readonly OldLabel[], spare: SpareLabel, isAway: boolean) {
+  setLabels(labels: readonly OldLabel[], spare: SpareText, isAway: boolean) {
     if (this.spare !== spare) {
       this.spare = spare
       spare.onPrint = () => {
@@ -300,6 +284,7 @@ export class LabelRing implements Body {
 }
 
 export const oldLabels = defineObject({
+  isMover: true,
   create: (parts) => new LabelRing(parts),
   update: (body, { engine, oldLabels }) => {
     if (engine) body.setLabels([...oldLabels.view.things].reverse(), engine.objects.spareLabel, oldLabels.isInFront)
