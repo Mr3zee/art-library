@@ -50,10 +50,10 @@ export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine
   )
 }
 
-/** The way of a finger and of the mouse wheel for one face, in CSS pixels. */
+/** The way of a finger and of the mouse wheel for one face, in CSS pixels. One notch of a mouse is 3 lines or about 100 pixels. */
 const DRAG_PX = 16
-const SCROLL_PX = 50
-const LINE_PX = 16
+const SCROLL_PX = 100
+const LINE_PX = 34
 
 /**
  * The brass wheel for the quarters. The complete pad is its place for the finger, because the wheel alone is too small. A
@@ -71,7 +71,7 @@ function Wheel({ stamp }: { stamp: RatingStamp }) {
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey) return
       event.preventDefault()
-      stamp.turn(steps.add(event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX * 3), event.timeStamp))
+      stamp.turn(steps.add(event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX), event.timeStamp))
     }
     current.addEventListener('wheel', onWheel, { passive: false })
     return () => {
@@ -123,10 +123,9 @@ function Wheel({ stamp }: { stamp: RatingStamp }) {
       onClick={({ target }) => {
         const hasTurned = drag.current?.hasTurned
         drag.current = null
-        if (hasTurned) return
         // A pointer never reaches the faces, but a screen reader presses one of them.
-        const pressed = target instanceof HTMLButtonElement ? Number(target.value) : null
-        turn(pressed === null ? 1 : pressed - face)
+        if (target instanceof HTMLButtonElement) turn(Number(target.value) - face)
+        else if (!hasTurned) turn(1)
       }}
     >
       {FACES.map((text, index) => (

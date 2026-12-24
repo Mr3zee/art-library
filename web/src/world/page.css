@@ -466,11 +466,11 @@
 /* The next print takes the place of the old one in the moment in which the stamp hits the paper. */
 .page-ring[data-change='covered'] {
   opacity: 0;
-  animation: ring-goes 1ms var(--motion-stamp) backwards;
+  animation: ring-goes var(--motion-stamp) step-end;
 }
 
 .page-rating button[data-change='covered'] {
-  animation: number-goes 1ms var(--motion-stamp) backwards;
+  animation: number-goes var(--motion-stamp) step-end;
 }
 
 /* A removed print fades. */

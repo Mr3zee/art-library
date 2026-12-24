@@ -32,8 +32,6 @@ const LEAVE = 1.5
 /** How far the stamp leans on its pad, and the angle around the X axis for a tilt of 1. */
 const REST_TILT = 0.62
 const TILT_X = WHEEL.lean / REST_TILT
-/** A click: the wheel goes a little too far and falls into its notch. */
-const WHEEL_TURN = { duration: 0.2, bounce: 0.34 }
 /** In faces for one second. The wheel comes to about a sixth of a turn between two faces. */
 const REFUSAL_SPEED = 7
 
@@ -43,7 +41,7 @@ export class StampTool {
   private readonly feet: Record<StampFoot, Group>
   /** The brass wheel for the quarters of a rating. It counts in faces, and it can go round and round. */
   private readonly wheel: RatingWheel
-  private readonly turning = new Spring(0, 0.002, WHEEL_TURN)
+  private readonly turning = new Spring(0, 0.002, tokens['motion.wheel'])
   private readonly stage: PaperStage
   /** The place where the stamp waits, or `null` when it comes from outside of the window. */
   private rest: { x: number; y: number } | null = null

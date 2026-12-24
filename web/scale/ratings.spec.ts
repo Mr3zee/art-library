@@ -280,7 +280,7 @@ test('the keyboard sets, changes, and hears each part of a rating', { tag: NIGHT
   await expect(book.locator('button:focus')).toHaveCount(1)
 })
 
-test('the mouse wheel, a drag, and a finger turn the wheel in both directions', { tag: NIGHTLY }, async ({ page }) => {
+test('the mouse wheel, a drag, and a finger turn the wheel in both directions', { tag: NIGHTLY }, async ({ page, browserName }) => {
   await open(page, 0)
   const book = await openBook(page, 'Hyperion')
   await book.getByRole('button', { name: 'Write a line' }).click()
@@ -289,9 +289,13 @@ test('the mouse wheel, a drag, and a finger turn the wheel in both directions', 
   if (!box) throw new Error('There is no wheel.')
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
   await page.mouse.move(x, y)
-  await page.mouse.wheel(0, 120)
+  // With two pixels for one CSS pixel, Playwright sends a half of the way to Chromium.
+  const notch = browserName === 'chromium' ? 200 : 100
+  await page.mouse.wheel(0, notch)
+  await expect(face(page, '.25')).toHaveAttribute('aria-checked', 'true')
+  await page.mouse.wheel(0, notch)
   await expect(face(page, '.50')).toHaveAttribute('aria-checked', 'true')
-  await page.mouse.wheel(0, -60)
+  await page.mouse.wheel(0, -notch)
   await expect(face(page, '.25')).toHaveAttribute('aria-checked', 'true')
   await page.mouse.down()
   await page.mouse.move(x, y - 36, { steps: 6 })
@@ -307,7 +311,23 @@ test('the mouse wheel, a drag, and a finger turn the wheel in both directions', 
   await rest(page)
   expect(await shownFace(page)).toBe(2)
   await expect(book).toHaveCount(1)
-  // A screen reader presses a face, and not the wheel.
+  // A browser sends no click after the way of a finger. The pointer that comes next must not turn the wheel.
+  await page.evaluate(([x, y]) => {
+    const target = document.querySelector<HTMLElement>('.stamp-wheel')
+    // Only a pointer that exists can be captured, so the finger has the number of the mouse.
+    target?.addEventListener('pointermove', ({ pointerId }) => {
+      const send = (type: string, clientY: number, buttons: number, pointerType = 'touch') =>
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, pointerType, clientX: x, clientY, buttons, button: 0 }))
+      send('pointerdown', y, 1)
+      send('pointermove', y - 20, 1)
+      send('pointerup', y - 20, 0)
+      send('pointermove', y + 40, 0, 'mouse')
+    }, { once: true })
+  }, [x, y] as const)
+  await page.mouse.move(x, y)
+  await expect(face(page, '.75')).toHaveAttribute('aria-checked', 'true')
+  await expect(face(page, '.75')).toHaveAttribute('tabindex', '0')
+  // A screen reader presses a face, and not the wheel. The finger before it doesn't matter.
   await face(page, '.25').dispatchEvent('click')
   await expect(face(page, '.25')).toHaveAttribute('aria-checked', 'true')
 })
@@ -347,11 +367,18 @@ test('the wheel and the stamp go through nothing', { tag: NIGHTLY }, async ({ pa
     await stampRating(page, book, 14)
     await wheel(page).click()
     await rest(page)
-    await number(book, 10).click()
-    // The wheel turns while the stamp is in the air.
-    await page.waitForFunction(() => window.room.isMoving)
-    await wheel(page).click()
+    // The wheel turns while the stamp is in the air. Both presses are in the page, because the way of the stamp is short.
+    await page.evaluate(async () => {
+      document.querySelectorAll<HTMLElement>('.entry .page-rating button')[4]?.click()
+      for (let frame = 0; frame < 5; frame++) await new Promise((resolve) => requestAnimationFrame(resolve))
+      if (!window.room.isMoving) throw new Error('The stamp is not on its way.')
+      document.querySelector<HTMLElement>('.stamp-wheel')?.click()
+    })
     await rest(page)
+    // The stamp falls again after the last turn.
+    await expect(number(book, 5).locator('.page-ring[data-change="lands"] path')).toHaveCount(0)
+    await rest(page)
+    expect(await shownFace(page)).toBe(0)
     await save(page, book)
     const report = await page.evaluate(() => window.room.stopCollisions())
     expect(report?.samples).toBeGreaterThan(100)
