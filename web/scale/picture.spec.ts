@@ -249,6 +249,8 @@ test('the frames of the old labels and of a cut ribbon are the same as complete 
     ['the ribbon is cut', async () => {
       await card.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
       await card.getByRole('button', { name: 'Cut it off' }).click()
+      await card.getByRole('button', { name: 'Postponed', exact: true }).click()
+      await expect(card.getByRole('button', { name: 'Cut ribbon Lent out, 2 books' })).toBeVisible()
     }],
     ['the ribbon is sewn on', () => card.getByRole('button', { name: 'Sew the ribbon Lent out on again' }).click()],
   ] as const
