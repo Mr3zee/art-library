@@ -133,6 +133,8 @@ export const tokenSchema = {
   'material.cloth.sheen': number('ratio', 0, 1),
   'material.leather.roughness': number('ratio', 0.3, 0.9),
   'material.jacket.roughness': number('ratio', 0.25, 0.9),
+  /** The strength of the reflection on a paper jacket. With 1, it is as strong as on plastic, and it covers the print. */
+  'material.jacket.shine': number('ratio', 0, 1),
   'material.wood.roughness': number('ratio', 0.3, 1),
   'material.floor.roughness': number('ratio', 0.2, 1),
   'material.brass.roughness': number('ratio', 0.15, 0.7),

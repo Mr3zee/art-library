@@ -162,6 +162,7 @@ export function createCoverMaterial(
     normalMap: surface.normal,
     side: DoubleSide,
     shadowSide: DoubleSide,
+    specularIntensity: binding === 'PAPER' ? tokens['material.jacket.shine'] : 1,
   })
   if (binding === 'CLOTH' && tokens['material.cloth.sheen'] > 0) {
     material.sheen = tokens['material.cloth.sheen']
@@ -369,7 +370,11 @@ export function createPagesMaterial(surface: Surface, uniforms: BookUniforms, to
         /* glsl */ `
         vec4 detail = texture2D(uDetail, vNormalMapUv);
         diffuseColor.rgb *= 0.5 + detail.r;
-        if (vInBook.z > -2.6) diffuseColor.rgb = uBand[int(step(0.5, fract(vInBook.x / 1.9)))];`,
+        // The threads of the headband. When they are thinner than a pixel, the band has the color between both.
+        float thread = vInBook.x / 1.9;
+        float blur = fwidth(thread);
+        float isDark = mix(clamp((0.25 - abs(fract(thread) - 0.75)) / max(blur, 0.001) + 0.5, 0.0, 1.0), 0.5, smoothstep(0.3, 0.7, blur));
+        if (vInBook.z > -2.6) diffuseColor.rgb = mix(uBand[0], uBand[1], isDark);`,
       )
       .replace(
         '#include <normal_fragment_maps>',

@@ -12,11 +12,11 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
-    tests: ['all words on all papers are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides'],
+    tests: ['all words on all papers are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides', 'the light and the material cut no letter', 'the letters of all scripts'],
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
-    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a computer without a graphics card moves', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards'],
+    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a computer without a graphics card moves', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books'],
   },
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',

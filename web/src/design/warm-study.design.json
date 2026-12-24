@@ -81,6 +81,7 @@
     "material.cloth.sheen": 0.35,
     "material.leather.roughness": 0.52,
     "material.jacket.roughness": 0.56,
+    "material.jacket.shine": 0.55,
     "material.wood.roughness": 0.52,
     "material.floor.roughness": 0.42,
     "material.brass.roughness": 0.3,

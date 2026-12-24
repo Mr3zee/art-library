@@ -9,6 +9,7 @@ import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
 import { progressSums } from './first/shutter.ts'
+import { readLetters } from './spineProbe.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */
@@ -191,6 +192,8 @@ function createProbe(engine: Engine) {
       const pixels = read().reduce((sum, band, index) => sum + band.filter((value, at) => Math.abs(value - (without[index]?.[at] ?? 0)) > VISIBLE).length, 0)
       return { books: ids.length, pixels }
     },
+    /** How whole the letters of each spine are on the screen, see `spineProbe.ts`. */
+    readLetters: (least: number) => readLetters(engine, least),
     /** The texts that don't fit on their spines. */
     findWideTexts(): string[] {
       const context = document.createElement('canvas').getContext('2d')
