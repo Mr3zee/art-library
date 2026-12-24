@@ -1399,9 +1399,9 @@ The nightly tests measure the times on the stand-in. On a busy computer, they en
 
 | Time | Limit |
 |---|---|
-| The longest stop of the page behind the shutter, with `--slow 4` | @BLOCK@ ms |
-| The first frame after an input, with `--slow 4` | 150 ms |
-| Frames with `--slow 4`: 95 %, 99 % | 20 ms, @P99@ ms |
+| The longest stop of the page behind the shutter, with `--slow 4` | 900 ms |
+| The first frame after an input, with `--slow 4` | 110 ms |
+| Frames with `--slow 4`: 95 %, 99 % | 20 ms, 60 ms |
 | Frames with `--graphics 10`: 95 % | 20 ms |
 
 `web/scale/load.ts` measures a first visit in each browser, with the time of each step. A cold visit has a new profile and
