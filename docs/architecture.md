@@ -1271,6 +1271,10 @@ Ways of the books (P-089):
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
   No lane is in front of `LAST_LANE`, because the papers of the reader are there. Without a free lane, the action waits.
+- A book that goes from its row into the crate passes behind the hand (`BookField.laneBehindHand`). The hand can stay in front of the
+  row, so the book would wait forever without this. An example is a book that the server didn't let out of the crate.
+- A book that is still on its way into the crate when the user empties it comes into the crate first. Then it falls
+  (`Actor.mustPlunge`).
 - No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
   on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
   waits only for motions that started before it.
