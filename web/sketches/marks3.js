@@ -8,7 +8,7 @@ export const GROUPS = {
 }
 /** The set: [code, name, group]. */
 export const CODES = [
-  ['P1', 'PlayStation', 'play'], ['P2', 'PlayStation 2', 'play'], ['P3', 'PlayStation 3', 'play'], ['P4', 'PlayStation 4', 'play'], ['P5', 'PlayStation 5', 'play'], ['PSP', 'PSP', 'play'], ['PSV', 'PS Vita', 'play'],
+  ['PS1', 'PlayStation', 'play'], ['PS2', 'PlayStation 2', 'play'], ['PS3', 'PlayStation 3', 'play'], ['PS4', 'PlayStation 4', 'play'], ['PS5', 'PlayStation 5', 'play'], ['PSP', 'PSP', 'play'], ['PSV', 'PS Vita', 'play'],
   ['X', 'Xbox', 'xbox'], ['X360', 'Xbox 360', 'xbox'], ['X1', 'Xbox One', 'xbox'], ['XS', 'Xbox Series', 'xbox'],
   ['NES', 'NES', 'home'], ['SNES', 'Super NES', 'home'], ['N64', 'Nintendo 64', 'home'], ['GC', 'GameCube', 'home'], ['WII', 'Wii', 'home'], ['WIIU', 'Wii U', 'home'], ['NS', 'Switch', 'home'], ['NS2', 'Switch 2', 'home'],
   ['GB', 'Game Boy', 'hand'], ['GBC', 'Game Boy Color', 'hand'], ['GBA', 'Game Boy Advance', 'hand'], ['DS', 'Nintendo DS', 'hand'], ['3DS', 'Nintendo 3DS', 'hand'],
@@ -23,8 +23,8 @@ export function propose(name, taken = CODES.map(([c]) => c)) {
   return tries.find((c) => c.length >= 2 && !taken.includes(c))
 }
 export const FACE = 'Avenir Next Condensed'
-/** Characters of 13.6 mm are 11.1 px in a window of 1150 × 650. */
-export const SIZE = 13.6
+/** Characters of 14.2 mm are more than 11 px in a window of 1150 × 650, also on a shelf that is 88 mm behind the front of the room. */
+export const SIZE = 14.2
 const LINE = SIZE * 0.79
 export const plateLength = (code) => code.length * LINE + 4.4
 const plate = (x, w, h, g) => { x.fillStyle = g.c; x.beginPath(); x.roundRect(0.15, 0.15, w - 0.3, h - 0.3, 2); x.fill(); x.strokeStyle = g.c === '#f0e8d4' ? '#8a7a5e' : 'rgba(255,255,255,.55)'; x.lineWidth = 0.35; x.beginPath(); x.roundRect(0.6, 0.6, w - 1.2, h - 1.2, 1.6); x.stroke() }
@@ -37,4 +37,4 @@ export function along(x, code, group, w) { const g = GROUPS[group]; const size =
 /** The mark of a lying case, of a front, and of a card: one line. `h` is the height of the plate. It returns the width. */
 export function inline(x, code, group, a, b, h, size = Math.min(SIZE, h * 1.28)) { const g = GROUPS[group]; x.font = `700 ${size}px "${FACE}"`; const w = x.measureText(code).width + size * 0.5; x.save(); x.translate(a, b); plate(x, w, h, g); P.text(x, code, w / 2, h / 2 + size * 0.04, size, FACE, g.ink, 'center', 700); x.restore(); return w }
 /** The codes of the platforms of the sketches. */
-export const CODE_OF = { ps1: ['P1', 'play'], ps2: ['P2', 'play'], ps3: ['P3', 'play'], ps4: ['P4', 'play'], ps5: ['P5', 'play'], psp: ['PSP', 'play'], xbox: ['X', 'xbox'], x360: ['X360', 'xbox'], xone: ['X1', 'xbox'], cube: ['GC', 'home'], wii: ['WII', 'home'], wiiu: ['WIIU', 'home'], switch: ['NS', 'home'], switch2: ['NS2', 'home'], ds: ['DS', 'hand'], pocket: ['GB', 'hand'], cart: ['SNES', 'home'], pc: ['PC', 'pc'], pcbox: ['PC', 'pc'], steam: ['STM', 'pc'], other: [propose('Amiga'), 'other'] }
+export const CODE_OF = { ps1: ['PS1', 'play'], ps2: ['PS2', 'play'], ps3: ['PS3', 'play'], ps4: ['PS4', 'play'], ps5: ['PS5', 'play'], psp: ['PSP', 'play'], xbox: ['X', 'xbox'], x360: ['X360', 'xbox'], xone: ['X1', 'xbox'], cube: ['GC', 'home'], wii: ['WII', 'home'], wiiu: ['WIIU', 'home'], switch: ['NS', 'home'], switch2: ['NS2', 'home'], ds: ['DS', 'hand'], pocket: ['GB', 'hand'], cart: ['SNES', 'home'], pc: ['PC', 'pc'], pcbox: ['PC', 'pc'], steam: ['STM', 'pc'], other: [propose('Amiga'), 'other'] }

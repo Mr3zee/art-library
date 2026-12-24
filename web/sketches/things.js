@@ -6,7 +6,7 @@ import { hash } from '../src/design/noise.ts'
 import * as P from './paint.js'
 
 /** `bare`: the items are for the wishlist, so they have no ribbon and no rating. */
-export const S = { surfaces: null, k: 7, bare: false }
+export const S = { surfaces: null, k: 7, bare: false, front: 0 }
 const F = P.F
 
 export function texture(c) {
@@ -14,7 +14,7 @@ export function texture(c) {
 }
 /** A material with the relief and the pulp of a surface of the room, in millimeters, and with the shadow of the shelf. */
 export function matter({ map, color = '#ffffff', surface = 'paper', rough = 0.86, metal = 0, relief = 1, shelf = true, double = false, sheen = 0, own = false, coat = 0, opacity = 1 }) {
-  const s = S.surfaces[surface]
+  const s = S.surfaces[surface]; const front = (S.front - 12).toFixed(1)
   const Kind = sheen || coat ? MeshPhysicalMaterial : MeshStandardMaterial
   const m = new Kind({ map: map ?? null, color, roughness: rough, metalness: metal, normalMap: s.normal, ...(sheen ? { sheen, sheenRoughness: 0.5, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.4) } : {}), ...(coat ? { clearcoat: coat, clearcoatRoughness: 0.16 } : {}), ...(opacity < 1 ? { transparent: true, opacity } : {}), ...(double ? { side: DoubleSide } : {}) })
   m.normalScale.set(relief, relief)
@@ -28,10 +28,10 @@ export function matter({ map, color = '#ffffff', surface = 'paper', rough = 0.86
       .replace('#include <map_fragment>', '#include <map_fragment>\nvec4 detail = texture2D(uDetail, vMm); diffuseColor.rgb *= 0.5 + detail.r;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = min(1.0, roughness * (0.35 + 0.65 * detail.g));')
     if (shelf) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `
-      float deep = max(0.0, -vDeep - 12.0); float shade = mix(0.17, 1.0, exp(-deep / 70.0));
+      float deep = max(0.0, ${front} - vDeep); float shade = mix(0.17, 1.0, exp(-deep / 70.0));
       reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= shade; reflectedLight.directDiffuse *= mix(0.2, 1.0, exp(-deep / 80.0));`)
   }
-  m.customProgramCacheKey = () => `item${shelf}${sheen > 0}${own}${coat > 0}`
+  m.customProgramCacheKey = () => `item${shelf}${sheen > 0}${own}${coat > 0}${front}`
   return m
 }
 /** Adds the millimeters of each face, and moves the origin to the lower left front corner. */

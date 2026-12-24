@@ -373,7 +373,7 @@ class CanceledCallTest {
             val peers = KnownPeers(database, instance, clock)
             peers.strangers.update(documentOf("b.example", key), clock.now())
             var signals = 0
-            val messages = ReceivedMessages(database, OneAccount(), instance, peers, clock, equalTime = Duration.ZERO, onReceived = { signals++ }, onNewMessage = {})
+            val messages = ReceivedMessages(database, OneAccount(), instance, peers, clock, EqualTime(Duration.ZERO), onReceived = { signals++ }, onNewMessage = {})
             val request = RequestFriendshipRequest {
                 friendshipId = ByteString(Uuid.random().toByteArray())
                 senderUserName = "kim"
@@ -397,7 +397,7 @@ class CanceledCallTest {
             val peers = KnownPeers(database, instance, clock)
             peers.strangers.update(documentOf("b.example", key), clock.now())
             var signals = 0
-            val messages = ReceivedMessages(database, OneAccount(), instance, peers, clock, equalTime = Duration.ZERO, onReceived = { signals++ }, onNewMessage = {})
+            val messages = ReceivedMessages(database, OneAccount(), instance, peers, clock, EqualTime(Duration.ZERO), onReceived = { signals++ }, onNewMessage = {})
             val request = EndFriendshipRequest {
                 friendshipId = ByteString(Uuid.random().toByteArray())
                 senderUserName = "kim"

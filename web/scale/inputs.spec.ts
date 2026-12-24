@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { MOTIONS } from './motions.ts'
 import { expectReady, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, places, pointOf, press, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
@@ -305,6 +306,41 @@ test('the shelves stay under a slow finger, and a flick goes on to a whole shelf
   expect((await shelfOf(page)) % 1).toBe(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectStill(page)
+})
+
+test('a finger between two stops shows the texts of each visible board, also when the browser is never idle', async ({ page }) => {
+  await page.addInitScript(() => {
+    const idle = window.requestIdleCallback.bind(window)
+    window.requestIdleCallback = (action, options) => ('room' in window ? 0 : idle(action, options))
+  })
+  await open(page)
+  const { x, y } = await someBook(page)
+  await touch(page, 'pointerdown', x, y)
+  for (let step = 1; step <= 5; step++) await touch(page, 'pointermove', x, y - step * 15)
+  await rest(page)
+  const { boards, without } = await page.evaluate(() => {
+    const { top, bottom } = window.room.openings.bookcase
+    const visible = window.room.books.filter((book) => book.area === 'bookcase' && book.bottom > top + 1 && book.top < bottom - 1)
+    return { boards: new Set(visible.map(({ board }) => board)).size, without: visible.filter(({ hasText }) => !hasText).length }
+  })
+  expect(boards, 'A part of one more board is visible.').toBe(3)
+  expect(without, 'visible books without a text').toBe(0)
+  await expectStill(page)
+})
+
+test('after each motion, the room draws no frames', { tag: NIGHTLY }, async ({ page }) => {
+  test.slow()
+  await open(page)
+  for (const motion of MOTIONS) {
+    await motion.prepare?.(page)
+    await motion.start(page)
+    // The answer of the search comes after the last letter, and it moves the card.
+    if (motion.name === 'typing') await expect(page.locator('.catalog-card:not([inert])')).toContainText('cards fit')
+    await rest(page)
+    const frames = await page.evaluate(() => window.room.frames)
+    await pass(page, 700)
+    expect.soft(await page.evaluate(() => window.room.frames), `frames after the motion "${motion.name}"`).toBe(frames)
+  }
 })
 
 test('the book of the keyboard stays in the view, and a page step moves the focus along', { tag: NIGHTLY }, async ({ page }) => {
