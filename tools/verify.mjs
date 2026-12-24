@@ -8,7 +8,14 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const web = join(root, 'web')
 const heavy = ['tools/heavy-run.sh', '--name']
-const name = `al-${root.split('/').filter(Boolean).at(-1).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+let name = `al-${root.split('/').filter(Boolean).at(-1).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+
+const at = process.argv.indexOf('--project')
+if (at > 0) name = process.argv.splice(at, 2)[1] ?? ''
+if (!/^al-[a-z0-9-]+$/.test(name)) {
+  console.error('The name of a project starts with "al-", and then it has a-z, 0-9, and "-".')
+  process.exit(2)
+}
 
 /**
  * The parts. The parts of one stage run at the same time, and a stage starts when the one before it is over.
@@ -30,7 +37,7 @@ const PARTS = [
   { id: 'ci-like', stage: 8, tier: 'nightly', what: 'Room as the CI runs it, without a graphics card', needs: 'tools/ci-like.sh', commands: [['tools/ci-like.sh', '--name', `${name}-ci`]] },
 ]
 
-const HELP = `Usage: tools/verify.sh [--nightly] [--only PART[,PART...]] [--fresh] [--one-by-one]
+const HELP = `Usage: tools/verify.sh [--nightly] [--only PART[,PART...]] [--fresh] [--one-by-one] [--project NAME]
 
 Checks everything that a merge can break. The coordinator runs it on \`main\` one time after a batch of merges. It needs about 10 to 25
 minutes. At the end, it prints each part with its result and its time, the failed tests, and the log files. It ends with code 1 when a
@@ -41,6 +48,7 @@ part fails.
   --fresh        Gradle runs all tests again. Without it, a module whose code has the same inputs as an earlier run takes the result from
                  the build cache. --nightly does it too.
   --one-by-one   Not two parts at the same time.
+  --project NAME The start of the names of the Compose projects. The default is "al-" and the name of this directory.
   --help         This text.
 
 The parts of a merge:
