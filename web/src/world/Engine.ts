@@ -705,6 +705,7 @@ export class Engine {
   /** The shutter is in front of the room, so nobody sees its motions. */
   setHidden(isHidden: boolean) {
     this.motor.isHurried = isHidden
+    if (!isHidden) this.field.reveal()
   }
 
   /** A reader is here, but the shelves of the last one are still in the case. Nobody can use the room then. */

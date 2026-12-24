@@ -4,6 +4,7 @@ import { layOutSpine, type SpineLayout } from './spineLayout.ts'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
 import { hash } from '../../design/noise.ts'
+import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { BANDS } from './caseGeometry.ts'
 import { breakLines, directionOf, remember, shorten } from './textFit.ts'
@@ -192,7 +193,7 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
 }
 
 /** The paper label at the foot of the spine: the whole part of the rating, and a ring with the quarters (P-083). */
-function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: RatingView) {
+export function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: RatingView) {
   const width = Math.min(13, book.thicknessMm - 0.9)
   const height = Math.min(13, width * 1.3)
   // On a thin spine, the strokes are thicker in parts of the sticker. Otherwise nobody sees them on a screen.
@@ -215,10 +216,11 @@ function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating:
   const text = String(wholeOf(rating))
   // The 10 has no quarters, so it has the complete space in the thin ring.
   const size = Math.min(tokens['size.sticker-text'], text.length > 1 ? (2 * radius - line) * 0.76 : (2 * radius - fill) * 1.12)
-  context.font = `600 ${String(size)}px "${tokens['font.typewriter']}"`
   context.direction = 'ltr'
-  context.letterSpacing = '0px'
+  const ink = inkMiddle(text, '600', `"${tokens['font.typewriter']}"`)
+  context.font = `600 ${String(size)}px "${tokens['font.typewriter']}"`
   context.textAlign = 'center'
-  context.fillText(text, 0, size * 0.08)
+  context.textBaseline = 'alphabetic'
+  context.fillText(text, -ink.x * size, -ink.y * size)
   context.restore()
 }

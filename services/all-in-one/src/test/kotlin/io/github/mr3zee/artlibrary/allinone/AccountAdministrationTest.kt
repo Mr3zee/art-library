@@ -186,7 +186,7 @@ class AccountAdministrationTest {
             assertError(401, ApiErrorCode.UNAUTHENTICATED) { bob.auth.me() }
 
             val expired = newCode()
-            clock.advance(24.hours)
+            clock.advance(1.hours)
             RawBrowser(this).use { browser ->
                 fun use(value: String) = browser.post("/api/v1/auth/password-link", """{"code":"$value","newPassword":"new password"}""")
                 val answers = listOf(code, expired, "A".repeat(43), "").map(::use)
