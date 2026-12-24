@@ -121,6 +121,17 @@ class LettersViewModelTest {
         assertEquals(4, room.api.count("getFriends"))
     }
 
+    /** Somebody uses a password link while the app is open. */
+    @Test
+    fun theLetterAboutAPasswordLinkArrives() = roomTest { room ->
+        val model = room.letters()
+        val account = room.server.state.accounts.getValue(ME)
+        account.account = account.account.copy(passwordLinkUsedAt = room.clock.now())
+        advanceTimeBy(5.minutes + 1.seconds)
+        model.putAway(model.find<MailLetter.PasswordLinkUsed>().id)
+        assertTrue(model.state.value.letters.none { it is MailLetter.PasswordLinkUsed })
+    }
+
     /** The window can get the focus many times in a second. */
     @Test
     fun manyFocusesMakeOneRequest() = roomTest { room ->
