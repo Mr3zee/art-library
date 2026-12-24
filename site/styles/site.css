@@ -1,0 +1,153 @@
+/* The paper side of the library: index cards, thin ruled lines, and a typewriter. All colors come from scripts/palette.ts. */
+* { box-sizing: border-box; }
+html { font-size: 18px; scroll-padding-top: 1.5rem; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 1rem/1.6 "EB Garamond", Georgia, serif;
+  font-variant-numeric: lining-nums;
+}
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+main:focus { outline: none; }
+.skip { position: absolute; left: -999rem; }
+.skip:focus { left: 1rem; top: 1rem; z-index: 3; background: var(--card); padding: 0.4rem 0.8rem; }
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* The head: the name, the two parts as the tabs of guide cards, and the search */
+.top { display: flex; flex-wrap: wrap; align-items: end; gap: 0.4rem 1.6rem; max-width: 74rem; margin: 0 auto; padding: 1.1rem 1.2rem 0; }
+.name { font: 1.35rem/1.2 "Special Elite", Courier, monospace; color: var(--ink); text-decoration: none; padding-bottom: 0.55rem; }
+.tabs { display: flex; gap: 0.35rem; }
+.tabs a {
+  font: 0.89rem/1.2 "Special Elite", Courier, monospace; color: var(--ink); text-decoration: none;
+  padding: 0.62rem 1rem 0.45rem; border: 1px solid var(--edge); border-bottom: 0; border-radius: 9px 9px 0 0; background: var(--code);
+}
+.tabs a:hover { background: var(--card); }
+.tabs a[aria-current] { background: var(--card); color: var(--accent); position: relative; }
+.tabs a[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--card); }
+.search { position: relative; margin-left: auto; padding-bottom: 0.4rem; display: flex; align-items: baseline; gap: 0.5rem; font: 0.89rem/1.2 "Special Elite", Courier, monospace; }
+.search[hidden] { display: none; }
+.search input {
+  font: 1rem/1.3 "EB Garamond", Georgia, serif; color: var(--ink); background: transparent; width: 11rem;
+  border: 0; border-bottom: 1px solid var(--faded); border-radius: 0; padding: 0.15rem 0.2rem; appearance: none;
+}
+#found {
+  position: absolute; z-index: 2; top: 100%; right: 0; width: min(27rem, calc(100vw - 2rem)); max-height: 70vh; overflow: auto;
+  background: var(--card); border: 1px solid var(--edge); padding: 0.4rem 0; font: 1rem/1.4 "EB Garamond", Georgia, serif;
+}
+#found a, #found p { display: block; margin: 0; padding: 0.4rem 1rem; color: var(--ink); text-decoration: none; }
+#found a:hover, #found a:focus { background: var(--code); }
+#found b { color: var(--accent); font-weight: 600; }
+#found small { display: block; color: var(--faded); font-size: 0.89rem; }
+
+/* The sheet */
+.sheet { max-width: 74rem; margin: 0 auto; background: var(--card); border: 1px solid var(--edge); display: grid; grid-template-columns: minmax(0, 1fr); }
+main { padding: 2.2rem 1.4rem 2.6rem; min-width: 0; }
+main > * { max-width: 36rem; }
+main > .table, main > .code { max-width: 46rem; }
+main > .picture { max-width: 42rem; }
+
+h1, h2, h3 { font-family: "Special Elite", Courier, monospace; font-weight: 400; line-height: 1.25; text-wrap: balance; }
+h1 { font-size: 2rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.36rem; margin: 2.8rem 0 0.7rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--margin); }
+h3 { font-size: 1.06rem; margin: 1.9rem 0 0.4rem; }
+.anchor { color: var(--faded); text-decoration: none; opacity: 0; font-size: 0.8em; }
+:is(h2, h3):hover .anchor, .anchor:focus { opacity: 1; }
+/* The pencil line below the title. It is the one place for the handwriting. */
+.lead { font: 500 1.55rem/1.25 "Caveat", cursive; color: var(--faded); margin: 0 0 1.6rem; }
+p, ul, ol { margin: 0 0 1rem; }
+ul, ol { padding-left: 1.4rem; }
+li { margin-bottom: 0.35rem; }
+li > p { margin-bottom: 0.4rem; }
+li::marker { color: var(--brass); }
+strong { font-weight: 650; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 2rem 0; }
+
+/* Pictures */
+.picture { margin: 1.4rem 0; }
+img { display: block; max-width: 100%; height: auto; border: 1px solid var(--edge); }
+.caption { display: block; margin-top: 0.35rem; color: var(--faded); font-size: 0.92rem; line-height: 1.4; }
+
+/* A note is an index card with a red line below its head. */
+.note { margin: 1.6rem 0; background: var(--paper); border: 1px solid var(--edge); padding: 0 1.1rem 0.2rem; }
+.note-head { font: 0.92rem/1.2 "Special Elite", Courier, monospace; margin: 0 -1.1rem 0.7rem; padding: 0.65rem 1.1rem 0.35rem; border-bottom: 1px solid var(--margin); color: var(--accent); }
+.note[data-kind="warning"] { border: 2px solid var(--warning); }
+.note[data-kind="warning"] .note-head { color: var(--warning); }
+.note[data-kind="coming"] { border-style: dashed; }
+.note[data-kind="coming"] .note-head { color: var(--brass); }
+.note p:last-child { margin-bottom: 0.8rem; }
+
+/* A table has the head and the blue lines of the library card. */
+.table { margin: 1.4rem 0; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; line-height: 1.45; }
+th { font: 400 0.84rem/1.25 "Special Elite", Courier, monospace; text-align: left; vertical-align: bottom; padding: 0.4rem 1rem 0.35rem 0; border-bottom: 2px solid var(--margin); }
+td { vertical-align: top; padding: 0.5rem 1rem 0.45rem 0; border-bottom: 1px solid var(--rule); min-width: 6.5rem; }
+:is(th, td):last-child { padding-right: 0; }
+
+/* Code */
+code { font: 0.83em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; background: var(--code); padding: 0.08em 0.3em; border-radius: 2px; overflow-wrap: anywhere; }
+td code { overflow-wrap: normal; }
+.code { position: relative; margin: 1.2rem 0; border: 1px solid var(--edge); background: var(--code); }
+.code-head { font: 0.84rem/1.2 "Special Elite", Courier, monospace; margin: 0; padding: 0.55rem 5rem 0.35rem 1rem; border-bottom: 1px solid var(--edge); color: var(--faded); }
+pre { margin: 0; padding: 0.85rem 1rem; overflow-x: auto; max-height: 34rem; }
+pre code { background: none; padding: 0; font-size: 0.8rem; overflow-wrap: normal; }
+.copy {
+  position: absolute; top: 0.35rem; right: 0.4rem; font: 0.78rem/1.2 "Special Elite", Courier, monospace; color: var(--accent);
+  background: var(--card); border: 1px solid var(--edge); padding: 0.4rem 0.6rem 0.28rem; cursor: pointer;
+}
+.copy:hover { background: var(--accent); color: var(--on-accent); }
+.has-copy:not(:has(.code-head)) pre { padding-right: 5rem; }
+
+/* The list of the pages of a part */
+.pages { padding: 0.9rem 1.4rem; border-bottom: 1px solid var(--rule); font-size: 0.97rem; line-height: 1.35; }
+.pages summary { font: 0.92rem/1.3 "Special Elite", Courier, monospace; cursor: pointer; }
+.pages ul { list-style: none; margin: 0; padding: 0; }
+.pages details > ul { margin-top: 0.7rem; }
+.pages li { margin: 0; }
+.pages a { display: block; padding: 0.3rem 0; text-decoration: none; }
+.pages a:hover { text-decoration: underline; }
+.pages a[aria-current] { font-weight: 650; }
+.pages li ul { border-left: 1px solid var(--margin); margin: 0.1rem 0 0.5rem; padding-left: 0.8rem; font-size: 0.92rem; }
+.pages li ul a { color: var(--ink); padding: 0.18rem 0; }
+
+.turn { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3.2rem; padding-top: 0.9rem; border-top: 1px solid var(--rule); }
+.turn span { display: block; color: var(--faded); font-size: 0.89rem; }
+.turn a[rel="next"] { text-align: right; }
+.foot { max-width: 74rem; margin: 0 auto; padding: 1.1rem 1.4rem 2.4rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 2rem; color: var(--faded); font-size: 0.92rem; }
+.foot p { margin: 0; }
+.foot a { margin-right: 1.1rem; }
+
+@media (min-width: 60rem) {
+  .sheet:has(.pages) { grid-template-columns: 16.5rem minmax(0, 1fr); }
+  main { padding: 2.8rem 3.4rem 3.4rem; }
+  .pages { padding: 3rem 1.2rem 2rem 1.6rem; border-bottom: 0; border-right: 1px solid var(--rule); }
+  /* On a wide window, the list is always open: site.js opens it, and without a script, the reader does. */
+  .pages details > ul { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+}
+@media (max-width: 40rem) {
+  .top { padding: 0.8rem 0.8rem 0; }
+  .name { width: 100%; padding-bottom: 0; }
+  .search { order: 1; width: 100%; margin: 0.3rem 0 0.2rem; }
+  .search input { flex: 1; width: auto; }
+  .tabs { order: 2; width: 100%; }
+  .tabs a { flex: 1; text-align: center; padding-inline: 0.4rem; }
+  .sheet { border-inline: 0; }
+  h1 { font-size: 1.62rem; }
+  main { padding-inline: 1.1rem; }
+}
+@media (prefers-color-scheme: dark) {
+  /* The room is dark, so its pictures are a little darker too. */
+  img { filter: brightness(0.88); }
+}
+
+@media print {
+  html { font-size: 11pt; }
+  .top, .pages, .turn, .foot, .skip, .copy, .anchor { display: none; }
+  .sheet { border: 0; display: block; }
+  main { padding: 0; }
+  main > * { max-width: none !important; }
+  pre { max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .code, .note, tr, img { break-inside: avoid; }
+  h2, h3, .code-head { break-after: avoid; }
+  main a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; overflow-wrap: anywhere; }
+}
