@@ -20,8 +20,15 @@ object LibraryLimits {
     const val MAX_CROSSED_OUT_LINES = 50
 }
 
-/** The name of the shelf that each new account has. */
+/** The name of the shelf that each new wing for books has. */
 const val FIRST_SHELF_NAME = "My books"
+
+/** The name of the shelf that each new wing has. */
+fun firstShelfName(wing: Wing): String = when (wing) {
+    Wing.BOOKS -> FIRST_SHELF_NAME
+    Wing.VIDEO -> "My films"
+    Wing.GAMES -> "My games"
+}
 
 /** Trims the name. */
 fun validateShelfName(text: String): Validation<String> =

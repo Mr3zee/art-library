@@ -51,6 +51,7 @@ import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import org.junit.jupiter.api.Tag
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 
 /** What another instance gets from this one. Eve is a friend of Ann and writes her calls by hand. */
 class SharedLibraryServiceTest {
@@ -168,6 +169,22 @@ class SharedLibraryServiceTest {
         for (number in 1..2) {
             beforeCheck(number) { owner.setBooks { it + FakeBook() } }
             assertEquals(before.toString(), page(wing = Wing.VIDEO).toString(), "check $number")
+        }
+    }
+
+    /** `library` has the second check of the wing. So it must get the wing of the request in each call of a page. */
+    @Test
+    fun theLibraryGetsTheWingOfTheRequest() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        val wings = mapOf(
+            Wing.BOOKS to LibraryWing.BOOKS, Wing.VIDEO to LibraryWing.VIDEO, Wing.GAMES to LibraryWing.GAMES,
+            Wing.UNSPECIFIED to LibraryWing.UNSPECIFIED, Wing.UNRECOGNIZED(9) to LibraryWing.UNSPECIFIED,
+        )
+        for ((wing, expected) in wings) {
+            app.library.askedWings.clear()
+            page(wing = wing)
+            val calls = if (wing == Wing.BOOKS) setOf("outline", "items", "counter") else setOf("outline", "counter")
+            assertEquals(calls.map { it to expected }.toSet(), app.library.askedWings.toSet(), "$wing")
         }
     }
 

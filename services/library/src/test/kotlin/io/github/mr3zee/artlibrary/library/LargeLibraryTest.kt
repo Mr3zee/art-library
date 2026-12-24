@@ -3,7 +3,9 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.AccountLibrary
+import io.github.mr3zee.artlibrary.library.collection.AccountWings
 import io.github.mr3zee.artlibrary.library.sharing.SharedLibraryLimits
 import io.github.mr3zee.artlibrary.library.sharing.SharingSwitches
 import io.github.mr3zee.artlibrary.library.sharing.VisibleItems
@@ -73,8 +75,8 @@ class LargeLibraryTest {
                 val account = Uuid.random()
                 val queries = mutableListOf<String>()
                 database.query {
-                    exec("INSERT INTO account VALUES ('$account', 'ann', 'Ann', 'x', 'MEMBER', 0, now())")
-                    exec("INSERT INTO shelf VALUES ('${Uuid.random()}', '$account', 'S', 0)")
+                    exec("INSERT INTO account VALUES ('$account', 'ann', 'Ann', 'x', 'MEMBER', now())")
+                    AccountWings(account).openFirst()
                     exec(insertItems(account.toString(), count, review = "'Good.'"))
                 }
                 val logger = object : SqlLogger {
@@ -84,13 +86,13 @@ class LargeLibraryTest {
                 }
                 val library = database.query {
                     addLogger(logger)
-                    AccountLibrary(this, account).load(revision = 0)
+                    AccountLibrary(this, account, Wing.BOOKS).load(revision = 0)
                 }
                 assertEquals(count, library.items.sumOf { it.reads.size })
                 val ownQueries = queries.size
                 fun isPrivate(query: String) = "private_notes" in query || "crossed_out_line" in query
                 assertEquals(2, queries.count(::isPrivate))
-                val visible = VisibleItems(account, SharingSwitches(true, true, true, true))
+                val visible = VisibleItems(account, Wing.BOOKS, SharingSwitches(true, true, true, true))
                 val outline = database.query {
                     addLogger(logger)
                     visible.outline("Ann")
@@ -182,7 +184,7 @@ class LargeLibraryTest {
             calls.removeItem(item)
 
             fun addShelves(from: Int, to: Int) = server.execute(
-                "INSERT INTO shelf SELECT gen_random_uuid(), '$account', 'S', n FROM generate_series($from, $to) n",
+                "INSERT INTO shelf (id, account_id, wing, name, position) SELECT gen_random_uuid(), '$account', 'BOOKS', 'S', n FROM generate_series($from, $to) n",
             )
             addShelves(1, SharedLibraryLimits.MAX_SHELVES - 1)
             assertEquals(SharedLibraryLimits.MAX_SHELVES, sharing.visit().library.shelves.size)
@@ -261,8 +263,8 @@ class LargeLibraryTest {
 
     private fun insertItems(account: String, count: Int, review: String) = """
         WITH new_item AS (
-            INSERT INTO item (id, account_id, edition_id, shelf_id, position, built_in_status, added_at)
-            SELECT gen_random_uuid(), '$account', gen_random_uuid(),
+            INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at)
+            SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(),
                 (SELECT id FROM shelf WHERE account_id = '$account'), number - 1, 'READ', now()
             FROM generate_series(1, $count) number
             RETURNING id

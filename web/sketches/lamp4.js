@@ -1,6 +1,6 @@
 // Sketch code, not product code. The lamp of the games room: a flat box of the same red sheet steel as the cabinet.
 import { MeshBasicMaterial, Vector3 } from 'three'
-import { WALL_Z } from '../src/world/objects/furniture.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
 import { epochLamp } from './rooms2.js'
 import { Group, clear, cyl, put, ring, soft, steel, tube } from './kit3.js'
 import { HAND } from './objects3.js'

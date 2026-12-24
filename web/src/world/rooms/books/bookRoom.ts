@@ -1,0 +1,64 @@
+import { tokens } from '../../../design/design.ts'
+import { books } from '../../books/books.ts'
+import { addressBook } from '../../objects/AddressBook.ts'
+import { bell } from '../../objects/BellObject.ts'
+import { drawers } from '../../objects/CatalogDrawers.ts'
+import { crate } from '../../objects/CrateObject.ts'
+import { deskBell } from '../../objects/DeskBell.ts'
+import { duster } from '../../objects/DusterObject.ts'
+import { friendsRack } from '../../objects/FriendsRack.ts'
+import { oldLabels } from '../../objects/LabelRing.ts'
+import { lamp } from '../../objects/LampObject.ts'
+import { cartLever, lever } from '../../objects/LeverObject.ts'
+import { note, sign } from '../../objects/PaperSigns.ts'
+import { doors, labels } from '../../objects/ShelfFittings.ts'
+import { spareLabel } from '../../objects/SpareLabel.ts'
+import { createRoom } from '../../room.ts'
+import type { RoomDescription } from '../RoomDescription.ts'
+import { furniture } from './furniture.ts'
+import { paint, wallpaper } from './surfaces.ts'
+
+/** The room of the books: old wallpaper over painted boards, oak, and brass. */
+export const room: RoomDescription = {
+  id: 'books',
+  wing: 'BOOKS',
+  items: books,
+  layout: createRoom,
+  look: {
+    wall: { surface: wallpaper, color: tokens['color.wall.base'] },
+    lowerWall: { surface: paint, color: tokens['color.wall.dark'] },
+    floor: tokens['color.floor.base'],
+    wood: 'as the desk',
+    lampShade: tokens['color.shade.base'],
+    hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
+    nightLight: tokens['light.night'],
+  },
+  furniture,
+  objects: { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack, addressBook },
+  fixings: {
+    lever: 'cabinet',
+    cartLever: 'cart',
+    lamp: 'ceiling',
+    bell: 'wall',
+    duster: 'wall',
+    drawers: 'cabinet',
+    note: 'wall',
+    sign: 'cart',
+    labels: 'boards',
+    spareLabel: 'wall',
+    oldLabels: 'wall',
+    crate: 'floor',
+    doors: 'boards',
+    deskBell: 'cabinet',
+    friendsRack: 'cabinet',
+    addressBook: 'cabinet',
+  },
+  sounds: { row: 'ratchet', stop: 'stop' },
+  visit: {
+    colors: { wall: tokens['color.wall.friend'], lowerWall: tokens['color.wall.friend-dark'] },
+    hidden: ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'],
+    usable: ['lever', 'cart-lever', 'lamp', 'bell'],
+  },
+  extensions: { left: null, right: null },
+  budgets: { lights: 4, textures: 40, textBytes: 70_000_000, programs: 40, drawCalls: 195, triangles: 760_000 },
+}

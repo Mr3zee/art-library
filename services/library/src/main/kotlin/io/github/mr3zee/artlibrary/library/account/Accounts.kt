@@ -3,7 +3,6 @@ package io.github.mr3zee.artlibrary.library.account
 import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.AccountLimits
-import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
@@ -16,8 +15,8 @@ import io.github.mr3zee.artlibrary.library.PasswordLinkTable
 import io.github.mr3zee.artlibrary.library.RequestException
 import io.github.mr3zee.artlibrary.library.ReservedUserNameTable
 import io.github.mr3zee.artlibrary.library.SessionTable
-import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
+import io.github.mr3zee.artlibrary.library.collection.AccountWings
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.findAccount
 import io.github.mr3zee.artlibrary.library.lockAccount
@@ -140,12 +139,7 @@ class Accounts(
             it[role] = account.role
             it[createdAt] = clock.now().toSql()
         }
-        ShelfTable.insert {
-            it[id] = Uuid.random()
-            it[accountId] = account.id
-            it[name] = FIRST_SHELF_NAME
-            it[position] = 0
-        }
+        AccountWings(account.id).openFirst()
     }
 
     suspend fun createInvite(accountId: String): Invite {
@@ -297,8 +291,8 @@ class Accounts(
             val account = lockAccount(parseId(accountId))
             AccountTable.update({ AccountTable.id eq account[AccountTable.id] }) {
                 it[AccountTable.displayName] = name
-                it[sharingCounter] = account[sharingCounter] + 1
             }
+            AccountWings(account[AccountTable.id]).raiseSharingCounters()
             account.toAccount().copy(displayName = name)
         }
     }

@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.collection.OldPlace
 import io.github.mr3zee.artlibrary.library.collection.Opinion
@@ -48,7 +49,7 @@ class CrateMigrationTest {
 
         ServiceDatabase.open("library", config).use { database ->
             val libraries = Libraries(database, Clock.System)
-            val before = libraries.get("$account")
+            val before = libraries.get("$account", Wing.BOOKS)
             assertEquals(emptyList(), before.crate)
             assertEquals(listOf(items.slice(0..1), items.slice(2..2)), before.shelves.map { it.itemIds })
             assertEquals(items.slice(3..5), before.cart)
@@ -61,7 +62,7 @@ class CrateMigrationTest {
             assertEquals(ItemStatus.BuiltIn(BuiltInStatus.READ) to true, stored.getValue(items[2]).let { it.status to it.hidden })
 
             for ((index, item) in items.withIndex()) libraries.putInCrate("$account", "$item", items.take(index).map { "$it" })
-            val crate = libraries.get("$account").crate
+            val crate = libraries.get("$account", Wing.BOOKS).crate
             val places = listOf(
                 Place.OnShelf(first) to 0, Place.OnShelf(first) to 0, Place.OnShelf(second) to 0,
                 Place.Cart to 0, Place.Cart to 0, Place.Cart to 0,

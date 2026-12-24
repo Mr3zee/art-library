@@ -1,39 +1,34 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type Material, type MeshStandardMaterial, type WebGLRenderer } from 'three'
+import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
-import { BookField } from './books/BookField.ts'
 import { AREAS } from './books/Boards.ts'
-import { CoverShelf } from './books/CoverShelf.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
-import { PulledBook } from './books/PulledBook.ts'
-import { forgetLines } from './books/paintSpine.ts'
-import { SpineAtlas } from './books/SpineAtlas.ts'
-import { forgetWidths } from './books/spineLayout.ts'
 import { CameraRig } from './CameraRig.ts'
 import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
-import { DRAW_ORDER } from './drawOrder.ts'
-import { createMaterials } from './materials/materials.ts'
+import { createSharedMaterials, type Materials } from './materials/materials.ts'
 import { graphicsDone, PatientCompiler } from './materials/patience.ts'
 import { NO_END } from './materials/solidMaterial.ts'
-import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
-import { AddressBook } from './objects/AddressBook.ts'
-import { createBodies, type Bodies } from './objects/index.ts'
-import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
-import { labelSize } from './objects/ShelfFittings.ts'
+import { DeskObject } from './objects/DeskObject.ts'
+import { planCart, type CartPlan } from './objects/plans.ts'
+import type { Bodies } from './objects/roles.ts'
+import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
+import { labelSize } from './objects/labelForm.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers } from './papers/Papers.ts'
 import { RubberTool } from './papers/RubberTool.ts'
 import { StampTool } from './papers/StampTool.ts'
 import { Picture } from './picture/Picture.ts'
 import type { Quality } from './quality.ts'
-import type { Room } from './room.ts'
+import type { RoomDescription } from './rooms/RoomDescription.ts'
+import type { Room, Shape } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
+import { StandingRoom } from './StandingRoom.ts'
 import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
@@ -94,8 +89,6 @@ const idsOf = ({ cart, shelves }: BookcaseView) => new Set([cart, ...shelves].fl
  * on the window: a larger window shows a little softer texts, and a smaller one uses the small versions of the pictures.
  */
 const TEXT_DENSITY = 1.6
-/** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
-const BOARDS_STEP = 8
 const FOCUS_MARGIN = 5
 /** The side of a closed thing that casts its shadow is the one that the light doesn't reach. */
 const SHADOW_SIDES = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const
@@ -111,30 +104,23 @@ export class Engine {
   readonly renderer: WebGLRenderer
   /** What the canvas shows. Each frame draws only the parts of it that change. */
   readonly picture: Picture
-  readonly room: Room
-  readonly materials
+  /** The materials that go from room to room. */
+  private readonly shared
   readonly rig = new CameraRig(this.motor)
-  readonly atlas: SpineAtlas
-  readonly covers: CoverShelf
-  readonly field: BookField
-  readonly pulled: PulledBook
+  /** The current room. */
+  private standing: StandingRoom
+  private readonly desk: DeskObject
   /** The papers in front of the reader, and the stamp. */
   readonly papers: Papers
   readonly stamp: StampTool
   readonly rubber: RubberTool
-  /** The 3D parts of the objects. See `objects/index.ts`. */
-  readonly objects: Bodies
-  readonly travels: Record<Area, Travel>
   readonly extras = new Map<string, RoomExtra>()
   /** The room is the one of a friend. The number is another one for each change of the library behind the door. */
   private guest = { isFriend: false, number: 0 }
   /** Where the reader was in the own room before the visit. */
   private home: { shelves: Record<Area, number>; x: number } | null = null
-  private readonly root = new Group()
-  readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
-  /** Empty boards above the first shelf. They are in the view while nobody is signed in. */
-  private readonly spares: { mesh: Mesh; rows: number }[] = []
-  private readonly cartParts: Mesh[] = []
+  /** All things of the scene: the current room, the desk, and the papers. */
+  readonly root = new Group()
   private isEmpty = false
   /** 0: the shelves of the reader are in the case. 1: they are above it, and the case has empty boards. */
   private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
@@ -149,16 +135,9 @@ export class Engine {
   private deskView: DeskView = 'library'
   private readonly focusLine: Mesh
   private readonly veil: Mesh
-  private readonly geometries = new Set<BufferGeometry>()
   private readonly raycaster = new Raycaster()
   private readonly pointer = new Vector2()
   private readonly touchPoint = new Vector3()
-  private boards: Mesh | null = null
-  private boardRows = 0
-  private cartBoards: Mesh | null = null
-  private cartRows = 0
-  cart: CartPlan
-  plan: Shelving = { sections: [], ends: [], rows: 0 }
   private view: BookcaseView | null = null
   /** The next states of the library. They wait until the motions before them end. */
   private readonly next: Change[] = []
@@ -194,15 +173,15 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
-  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end))
+  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end), (context, book) => { this.standing.items.planText(context, book) })
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
   private isInFrame = false
-  private readonly compiler: PatientCompiler
   /** The scene of the canvas, also while the room isn't in it yet. */
   private scene: Scene | null = null
   private preparation: Promise<void> | null = null
+  private readonly compiler: PatientCompiler
   /** The canvas shows nothing until all shaders and textures are there. */
   private isPreparing = false
   private isDisposed = false
@@ -210,47 +189,36 @@ export class Engine {
   private isCalm = false
   /** The number of the frames since the start. */
   frames = 0
-  /** The number of the geometries and pictures that the engine made, for the tests. */
-  builds = 0
+  /** The number of the times that an object got its texts. */
+  private prints = 0
+  private quality: Quality | null = null
+  private shelfListener: () => void = () => undefined
+  private listeners: EngineListeners | null = null
+  /** Another room is on its way, see `enterRoom`. */
+  private isChanging = false
+  /** Where the reader was in each room. */
+  private readonly leftAt = new Map<string, { shelves: Record<Area, number>; x: number }>()
+  /** The user got another room, so everything that depends on the engine must read it again. */
+  onRoom: () => void = () => undefined
 
-  /** @param isSlow the computer of the tests has no graphics card, so the objects can be simpler */
-  constructor(renderer: WebGLRenderer, room: Room, isSlow: boolean) {
+  /**
+   * @param shape the measures of the library, which are the same in all rooms
+   * @param isSlow the computer of the tests has no graphics card, so the objects can be simpler
+   */
+  constructor(renderer: WebGLRenderer, description: RoomDescription, shape: Shape, isSlow: boolean) {
     this.renderer = renderer
-    this.room = room
-    this.compiler = new PatientCompiler(renderer)
-    const materials = createMaterials(renderer, tokens, isSlow, this.compiler)
-    this.materials = materials
+    const compiler = new PatientCompiler(renderer)
+    const shared = createSharedMaterials(renderer, tokens, isSlow, compiler)
+    this.shared = shared
     // After the materials: they change the shadows and the tone curve of three.js, and the picture uses both.
     this.picture = new Picture(renderer, !isSlow, tokens)
-    this.atlas = new SpineAtlas(renderer)
-    this.covers = new CoverShelf(renderer)
-    this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row, { bookcase: room.bays, cart: [{ left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth }] })
-    this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
-    this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
+    this.papers = new Papers({ motor: this.motor, materials: shared, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
       this.changeShadows()
       this.field.tipOutAgain()
     } })
     this.stamp = new StampTool(this.papers.stage)
     this.rubber = new RubberTool(this.papers.stage)
     this.papers.group.add(this.stamp.group, this.rubber.group)
-    this.cart = planCart(1, room, tokens)
-    const loadPictures = this.covers.onReady
-    this.covers.onReady = () => {
-      loadPictures()
-      this.pulled.coversChanged()
-    }
-    const changed = this.changeShadows
-    this.field.onHiddenTexts = () => {
-      if (!this.motor.isMoving) this.linesAhead.start(this.field.ahead)
-    }
-    this.field.onChange = () => {
-      changed()
-      this.papers.uncover(this.field.carried.map((corners) => ({
-        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
-        z: Math.min(...corners.map(({ z }) => z)),
-      })))
-    }
-    this.pulled.onChange = changed
     this.rig.onMove = () => {
       this.placeDesk()
       this.pulled.place()
@@ -265,33 +233,125 @@ export class Engine {
     this.rig.onStill = () => {
       this.onStill()
     }
-    const travel = (area: Area) =>
-      new Travel(this.motor, tokens['motion.shelf'].duration, () => {
-        this.applyScroll(area)
-        this.objects[area === 'cart' ? 'cartLever' : 'lever'].follow()
-        this.onShift()
-      })
-    this.travels = { bookcase: travel('bookcase'), cart: travel('cart') }
-    for (const each of Object.values(this.travels)) {
-      each.onPass = () => {
-        playSound('ratchet')
-      }
-      each.onStop = () => {
-        playSound('stop')
-        this.onStill()
-      }
-      // Without the motion, the new shelves appear in a short cross-fade.
-      each.onJump = () => {
-        this.renderer.domElement.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: tokens['motion.fade'] })
-      }
+    this.desk = new DeskObject({ materials: shared, motor: this.motor })
+    this.desk.project = (x, y, z) => this.project(x, y, z)
+    this.desk.group.name = 'desk'
+    this.desk.onMove = this.changeShadows
+    this.standing = this.build(description, shape, compiler, null)
+    this.focusLine = new Mesh(new PlaneGeometry(1, 1), shared.focus)
+    this.focusLine.renderOrder = 5
+    this.veil = new Mesh(createVeil(this.room), shared.veil)
+    this.focusLine.visible = this.veil.visible = false
+    this.root.add(this.standing.group, this.desk.group, this.focusLine, this.veil, this.papers.group)
+    this.picture.enterRoom({ mesh: this.veil, z: VEIL_Z, floor: this.room.floor })
+    this.connect()
+    this.compiler = compiler
+  }
+
+  /** The 3D parts of the objects of the current room. See `objects/roles.ts`. */
+  get objects(): Bodies {
+    return this.standing.objects
+  }
+
+  get description(): RoomDescription {
+    return this.standing.description
+  }
+
+  get room(): Room {
+    return this.standing.room
+  }
+
+  get materials(): Materials {
+    return this.standing.materials
+  }
+
+  get atlas() {
+    return this.standing.items.atlas
+  }
+
+  get covers() {
+    return this.standing.items.covers
+  }
+
+  get field() {
+    return this.standing.items.field
+  }
+
+  get pulled() {
+    return this.standing.items.pulled
+  }
+
+  get travels(): Record<Area, Travel> {
+    return this.standing.travels
+  }
+
+  get contents(): Record<Area, Group> {
+    return this.standing.contents
+  }
+
+  get cart(): CartPlan {
+    return this.standing.cart
+  }
+
+  get plan(): Shelving {
+    return this.standing.plan
+  }
+
+  /** The number of the geometries and pictures that the engine made, for the tests. */
+  get builds(): number {
+    return this.prints + this.standing.builds
+  }
+
+  private build(description: RoomDescription, shape: Shape, compiler: PatientCompiler, before: StandingRoom | null): StandingRoom {
+    const { renderer, shared, motor, rig, desk } = this
+    return new StandingRoom(description, shape, { renderer, shared, motor, rig, compiler, desk, before, createTravel: (area) => this.createTravel(area, description) })
+  }
+
+  private createTravel(area: Area, { sounds }: RoomDescription): Travel {
+    const travel = new Travel(this.motor, tokens['motion.shelf'].duration, () => {
+      this.applyScroll(area)
+      this.objects[area === 'cart' ? 'cartLever' : 'lever'].follow()
+      this.onShift()
+    })
+    travel.onPass = () => {
+      playSound(sounds.row)
     }
-    this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
+    travel.onStop = () => {
+      playSound(sounds.stop)
+      this.onStill()
+    }
+    // Without the motion, the new shelves appear in a short cross-fade.
+    travel.onJump = () => {
+      this.renderer.domElement.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: tokens['motion.fade'] })
+    }
+    return travel
+  }
+
+  /** Connects the current room with the reader, the papers, and the library. */
+  private connect() {
+    this.desk.group.position.x = this.room.width / 2
+    const loadPictures = this.covers.onReady
+    this.covers.onReady = () => {
+      loadPictures()
+      this.pulled.coversChanged()
+    }
+    this.field.onHiddenTexts = () => {
+      if (!this.motor.isMoving) this.linesAhead.start(this.field.ahead)
+    }
+    this.field.onChange = () => {
+      this.changeShadows()
+      this.papers.uncover(this.field.carried.map((corners) => ({
+        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
+        z: Math.min(...corners.map(({ z }) => z)),
+      })))
+    }
+    this.pulled.onChange = this.changeShadows
     const { duster, doors, labels } = this.objects
     duster.onTags = () => {
       this.placeFocusLine()
     }
     duster.frontOf = () => this.field.front
-    const hook = room.duster
+    const hook = this.room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
@@ -306,32 +366,18 @@ export class Engine {
     this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
-    this.objects.desk.project = (x, y, z) => this.project(x, y, z)
     const { addressBook, deskBell } = this.objects
     addressBook.view = () => this.rig.view
     addressBook.project = (x, y, z) => this.project(x, y, z)
     // The way of the book goes through the lanes of the other books and through the place of the cards.
     addressBook.canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
     deskBell.neighbor = {
-      text: () => ({ ...AddressBook.label, text: t('friends.book.cover'), size: 17, font: 'font.print', lines: 2 }),
+      text: () => ({ ...addressBook.labelText, text: t('friends.book.cover'), size: 17, font: 'font.print', lines: 2 }),
       onPrint: (rect) => {
         addressBook.setLabel(rect)
       },
     }
-    for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
-      body.group.name = name
-      body.onMove = changed
-      ;(body.area ? this.contents[body.area] : this.root).add(body.group)
-    }
-
-    for (const area of AREAS) {
-      const { uRow } = materials.shelves[area]
-      uRow.value = [room.row, room.plank]
-    }
-    const { opening } = room
-    materials.shelves.bookcase.uRange.value = [opening.bottom, opening.top]
-    // The board above the first visible one would show its cut.
-    materials.shelves.cart.uRange.value = [this.cart.bottom - 1, this.cart.top - 0.6]
+    for (const body of this.standing.bodies) body.onMove = this.changeShadows
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)
     }
@@ -357,89 +403,7 @@ export class Engine {
     }
     this.field.isHeld = (area) => this.travels[area].isWaiting
     this.field.isPaused = () => this.next.length > 0 || this.wanted !== null || !(this.absence.isAtRest || this.isLeaving)
-    this.buildFurniture()
-    this.focusLine = this.add(new PlaneGeometry(1, 1), materials.focus, false)
-    this.focusLine.visible = false
-    this.focusLine.renderOrder = 5
-    this.veil = this.add(createVeil(room), materials.veil, false)
-    this.veil.visible = false
-    this.picture.watch.veil = { mesh: this.veil, z: VEIL_Z, floor: room.floor }
-    this.root.add(this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group, this.papers.group)
     for (const area of AREAS) this.applyScroll(area)
-  }
-
-  private get bodies(): Body[] {
-    return Object.values(this.objects)
-  }
-
-  private add(geometry: BufferGeometry, material: Material, isCaster = true, parent: Group = this.root): Mesh {
-    this.geometries.add(geometry)
-    this.builds++
-    const mesh = new Mesh(geometry, material)
-    mesh.castShadow = isCaster
-    mesh.receiveShadow = true
-    parent.add(mesh)
-    return mesh
-  }
-
-  private buildFurniture() {
-    const { materials, room } = this
-    const place = buildRoom(room)
-    const [wall, wainscot, floor, rail] = [this.add(place.wall, materials.wall, false), this.add(place.wainscot, materials.wainscot, false), this.add(place.floor, materials.floor, false), this.add(place.rail, materials.wood, false)]
-    wall.name = 'wall'
-    floor.name = 'floor'
-    // Most of the wall is behind the furniture. After it, the graphics card computes only the visible part.
-    for (const each of [wall, wainscot, floor, rail]) each.renderOrder = DRAW_ORDER.wall
-    const bookcase = this.add(buildCase(room, tokens).wood, materials.wood)
-    bookcase.name = 'bookcase'
-    // Its base is behind the drawers.
-    bookcase.renderOrder = DRAW_ORDER.bookcase
-    const cart = buildCart(room, this.cart, tokens)
-    this.cartParts.push(this.add(cart.wood, materials.wood), this.add(cart.brass, materials.brass), this.add(cart.rubber, materials.rubber))
-    for (const part of this.cartParts) part.name = 'cart'
-    this.addSpares('bookcase', buildBoards(room, room.visibleRows, tokens).wood, room.visibleRows)
-    this.addSpares('cart', buildCartBoards(room, this.cart.rows, tokens).wood, this.cart.rows)
-    const shades = buildFootShades(room, tokens)
-    for (const [geometry, material] of [[shades.flat, materials.shade], [shades.round, materials.footShade]] as const) {
-      this.add(geometry, material, false).receiveShadow = false
-    }
-  }
-
-  /** @param boards the geometry of the boards from the top of the first shelf down */
-  private addSpares(area: Area, boards: BufferGeometry, rows: number) {
-    const spare = this.add(boards, this.materials.shelfWood[area], true, this.contents[area])
-    spare.customDepthMaterial = this.materials.shelfShadow[area]
-    // The board between the spare ones and the first shelf is there two times. The one of the shelf is in front.
-    spare.position.set(0, rows * this.room.row - 0.3, -0.4)
-    spare.visible = false
-    this.spares.push({ mesh: spare, rows })
-  }
-
-  /** The boards depend only on their number. */
-  private buildBoards() {
-    const rows = Math.ceil(this.plan.rows / BOARDS_STEP) * BOARDS_STEP
-    if (rows > this.boardRows) {
-      this.replace(this.boards)
-      this.boardRows = rows
-      this.boards = this.add(buildBoards(this.room, rows, tokens).wood, this.materials.shelfWood.bookcase, true, this.contents.bookcase)
-      this.boards.name = 'bookcase boards'
-      this.boards.renderOrder = DRAW_ORDER.bookcase
-      this.boards.customDepthMaterial = this.materials.shelfShadow.bookcase
-    }
-    if (this.cart.boards > this.cartRows) {
-      this.replace(this.cartBoards)
-      this.cartRows = this.cart.boards
-      this.cartBoards = this.add(buildCartBoards(this.room, this.cartRows, tokens).wood, this.materials.shelfWood.cart, true, this.contents.cart)
-      this.cartBoards.name = 'cart boards'
-      this.cartBoards.customDepthMaterial = this.materials.shelfShadow.cart
-    }
-  }
-
-  private replace(mesh: Mesh | null) {
-    if (!mesh) return
-    mesh.removeFromParent()
-    mesh.geometry.dispose()
-    this.geometries.delete(mesh.geometry)
   }
 
   readonly changeShadows = () => {
@@ -480,32 +444,33 @@ export class Engine {
    */
   private async prepare() {
     this.isPreparing = true
-    const target = this.compile()
+    // The shaders depend on the lights. The scene of the canvas gets the room only when it is ready.
+    const scene = new Scene()
+    scene.add(this.root)
+    const target = this.compile(this.compiler, this.standing, scene)
     await this.compiler.finish((share) => { this.onPrepared(share) })
     target.dispose()
     if (this.isDisposed) return
     performance.mark('room shaders')
-    this.materials.finish()
+    this.shared.finish()
+    this.standing.finish()
     await graphicsDone(this.renderer)
     performance.mark('room textures')
   }
 
   /**
-   * Names the shaders of the room, also the ones of the objects that come later. Otherwise a compile would stop the first motion of an object.
+   * Names the shaders of a room, also the ones of the objects that come later. Otherwise a compile would stop the first motion of an object.
    *
+   * @param scene has the room and all lights
    * @returns a small picture that the shaders of the shadows need until they are ready
    */
-  private compile(): WebGLRenderTarget {
-    const { compiler, materials, root } = this
+  private compile(compiler: PatientCompiler, { objects, materials }: StandingRoom, scene: Scene): WebGLRenderTarget {
     const { camera } = this.rig
-    // The shaders depend on the lights. The scene of the canvas gets the room only when it is ready.
-    const scene = new Scene()
-    scene.add(root)
-    this.objects.lamp.attach(scene)
+    objects.lamp.attach(scene)
     // The picture of a shadow has other colors than the screen.
     const target = new WebGLRenderTarget(1, 1)
     const plain = new MeshDepthMaterial()
-    root.traverse((object) => {
+    scene.traverse((object) => {
       if (!(object instanceof Mesh)) return
       const mesh = object as Mesh<BufferGeometry, MeshStandardMaterial>
       const { material } = mesh
@@ -582,14 +547,21 @@ export class Engine {
    *
    * @param ratio the pixels for one CSS pixel
    */
-  setQuality({ shadowSize, shadowEvery, lightEvery }: Quality, ratio: number) {
-    const { lamp } = this.objects
+  setQuality(quality: Quality, ratio: number) {
+    this.quality = quality
     this.ratio = ratio
-    this.shadowEvery = shadowEvery
-    lamp.setLightEvery(lightEvery)
-    lamp.setShadowSize(shadowSize)
+    this.shadowEvery = quality.shadowEvery
+    this.lightWell()
     // Outside of a frame, the canvas would be empty until the next one.
     if (this.applyRatio() && !this.isInFrame) this.renderNow()
+  }
+
+  /** Gives the quality to the lamp of the current room. */
+  private lightWell() {
+    if (!this.quality) return
+    const { lamp } = this.objects
+    lamp.setLightEvery(this.quality.lightEvery)
+    lamp.setShadowSize(this.quality.shadowSize)
   }
 
   /** React Three Fiber sets the pixels of the screen after a change of the window. */
@@ -610,7 +582,9 @@ export class Engine {
   }
 
   /** Sets the listeners for the ends of the motions. */
-  listen({ onRead, onReturned, onLanded, onShown, onDrawerFree, onSwitch }: EngineListeners) {
+  listen(listeners: EngineListeners) {
+    const { onRead, onReturned, onLanded, onShown, onDrawerFree, onSwitch } = listeners
+    this.listeners = listeners
     this.onSwitch = onSwitch
     this.onShown = onShown
     // An engine that is on the screen already doesn't tell it again.
@@ -629,6 +603,7 @@ export class Engine {
 
   /** Calls the listener for each new stop of the shelves. */
   listenToShelves(listener: () => void) {
+    this.shelfListener = listener
     for (const travel of Object.values(this.travels)) travel.onGoal = listener
   }
 
@@ -719,7 +694,7 @@ export class Engine {
     // The shelves take their books with them, so each book is at its place first.
     if (this.isLeaving && (this.next.length > 0 || this.field.isInMotion)) return true
     const isMoving = this.absence.step(seconds)
-    for (const { mesh } of this.spares) mesh.visible = this.absence.value > 0
+    for (const { mesh } of this.standing.spares) mesh.visible = this.absence.value > 0
     for (const area of AREAS) this.applyScroll(area)
     const isGone = !isMoving && this.absence.value === 1
     if (!isGone) return isMoving
@@ -738,7 +713,7 @@ export class Engine {
     this.view = null
     this.next.length = 0
     this.detours.clear()
-    this.plan = { sections: [], ends: [], rows: 0 }
+    this.standing.plan = { sections: [], ends: [], rows: 0 }
     this.field.forget()
     for (const travel of Object.values(this.travels)) travel.jumpTo(0)
   }
@@ -747,7 +722,7 @@ export class Engine {
   showEmptyShelves(isEmpty: boolean) {
     if (this.isEmpty === isEmpty) return
     this.isEmpty = isEmpty
-    for (const { mesh, rows } of this.spares) {
+    for (const { mesh, rows } of this.standing.spares) {
       mesh.visible = isEmpty
       mesh.position.y = isEmpty ? 0 : rows * this.room.row - 0.3
     }
@@ -771,7 +746,7 @@ export class Engine {
   }
 
   /** The scene of React Three Fiber, which has the lights and the root of the room. */
-  private get stage(): Scene | null {
+  get stage(): Scene | null {
     const { parent } = this.root
     return parent instanceof Scene ? (parent as Scene) : null
   }
@@ -826,9 +801,9 @@ export class Engine {
   /** Draws the texts of the objects. */
   private print() {
     this.isPrintedEarly = !areFontsLoaded()
-    for (const body of this.bodies) {
+    for (const body of [...this.standing.bodies, this.desk]) {
       body.print?.(this.density)
-      this.builds++
+      this.prints++
     }
     for (const extra of this.extras.values()) extra.print?.(this.density)
   }
@@ -848,6 +823,75 @@ export class Engine {
     }
   }
 
+  /** Nothing is in front of the room and no change waits, so another room can come. */
+  get canLeaveRoom(): boolean {
+    return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && !this.guest.isFriend && this.absence.value === 0 && this.absence.target === 0
+  }
+
+  /**
+   * Another room comes in place of the current one, with the same library. Nobody sees it, because something covers the room. The new room is
+   * complete before the old one leaves, so both use the same shaders and the first frame isn't late. Then the old room releases everything
+   * that it had on the graphics card.
+   */
+  async enterRoom(description: RoomDescription): Promise<void> {
+    if (!this.canLeaveRoom) throw new Error('The room is in use.')
+    this.isChanging = true
+    try {
+      const { renderer, standing: old } = this
+      const compiler = new PatientCompiler(renderer)
+      const next = this.build(description, old.shape, compiler, old)
+      const scene = new Scene()
+      scene.add(next.group)
+      // The desk and its light stay in the room.
+      this.desk.group.traverse((object) => { if ('isLight' in object) scene.add(object.clone()) })
+      const target = this.compile(compiler, next, scene)
+      await compiler.finish(() => undefined)
+      target.dispose()
+      if (!this.isDisposed) {
+        next.finish()
+        await graphicsDone(renderer)
+      }
+      if (this.isDisposed) next.dispose()
+      else this.replaceRoom(old, next)
+    } finally {
+      this.isChanging = false
+    }
+  }
+
+  private replaceRoom(old: StandingRoom, next: StandingRoom) {
+    const { travels, rig, root, veil, view, items } = this
+    this.linesAhead.stop()
+    this.leftAt.set(old.description.id, { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: rig.targetX })
+    this.hover(null)
+    this.focusItem(null)
+    old.dispose()
+    this.standing = next
+    root.add(next.group)
+    veil.geometry.dispose()
+    veil.geometry = createVeil(next.room)
+    this.picture.enterRoom({ mesh: veil, z: VEIL_Z, floor: next.room.floor })
+    this.detours.clear()
+    this.followed = null
+    this.connect()
+    if (this.scene) this.objects.lamp.attach(this.scene)
+    if (this.listeners) this.listen(this.listeners)
+    this.listenToShelves(this.shelfListener)
+    this.lightWell()
+    if (this.density > 0) this.print()
+    this.field.changeLibrary(false)
+    if (view) this.arrange(view)
+    this.field.reveal()
+    if (this.framing) this.frame(this.framing)
+    const place = this.leftAt.get(next.description.id)
+    if (place) {
+      for (const area of AREAS) this.travels[area].jumpTo(place.shelves[area])
+      rig.goTo(place.x)
+    }
+    this.setItems(items)
+    this.changeShadows()
+    this.onRoom()
+  }
+
   /**
    * Another library comes into the room: the one of a friend, or the own one again. Nobody sees it, because something covers the room.
    * The next call is `arrange`, and then `returnHome` for the own library.
@@ -861,7 +905,7 @@ export class Engine {
     if (isFriend && !guest.isFriend) this.home = { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: this.rig.targetX }
     this.guest = { isFriend, number }
     this.view = null
-    this.plan = { sections: [], ends: [], rows: 0 }
+    this.standing.plan = { sections: [], ends: [], rows: 0 }
     // A change of the last library that still waits belongs to nobody now.
     this.next.length = 0
     this.wanted = null
@@ -873,20 +917,10 @@ export class Engine {
     this.objects.doors.forget()
     this.objects.labels.forget()
     for (const travel of Object.values(travels)) travel.jumpTo(0)
-    this.materials.paintWalls(isFriend)
-    this.setPrivateThings(!isFriend)
+    this.standing.receiveGuest(isFriend)
     if (this.framing) this.frame(this.framing)
     if (isFriend) this.rig.goTo(0)
     this.changeShadows()
-  }
-
-  /** The things that only the own room has. */
-  private setPrivateThings(isThere: boolean) {
-    this.objects.drawers.setBlank(!isThere)
-    for (const { group } of PRIVATE_THINGS.map((name) => this.objects[name])) {
-      if (isThere) this.root.add(group)
-      else group.removeFromParent()
-    }
   }
 
   /** The shelves and the camera go to their places from before the visit. */
@@ -900,9 +934,7 @@ export class Engine {
 
   /** The friend doesn't show the wishlist, so no cart stands in the room. */
   private showCart(isThere: boolean) {
-    if (this.contents.cart.visible === isThere) return
-    for (const part of [this.contents.cart, this.objects.cartLever.group, this.objects.sign.group, ...this.cartParts]) part.visible = isThere
-    this.changeShadows()
+    if (this.standing.showCart(isThere)) this.changeShadows()
   }
 
   /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
@@ -978,9 +1010,9 @@ export class Engine {
     if (isBack) this.field.sendBack(back.itemIds, back.drawer)
     this.showEmptyShelves(false)
     this.showCart(view.hasCart)
-    this.plan = plan
-    this.cart = planCart(view.cart.boards, room, tokens)
-    this.buildBoards()
+    this.standing.plan = plan
+    this.standing.cart = planCart(view.cart.boards, room, tokens)
+    this.standing.buildBoards()
     this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
     this.objects.doors.arrange(this.plan.ends, this.plan.rows)
     for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
@@ -1340,8 +1372,7 @@ export class Engine {
     // The browser also tells about the fonts that the first texts already have, and about the italic ones.
     if (this.fontCount === countFonts()) return
     this.fontCount = countFonts()
-    forgetWidths()
-    forgetLines()
+    this.standing.items.forgetFonts()
     this.field.repaint()
     if (this.isPrintedEarly) this.print()
   }
@@ -1349,17 +1380,14 @@ export class Engine {
   dispose() {
     this.isDisposed = true
     this.linesAhead.stop()
-    for (const each of [...Object.values(this.travels), ...this.bodies, ...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
-    for (const geometry of this.geometries) geometry.dispose()
-    this.materials.dispose()
+    for (const each of [...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.standing, this.desk, this.shared]) each.dispose()
+    for (const { geometry } of [this.focusLine, this.veil]) geometry.dispose()
     this.picture.dispose()
     this.motor.dispose()
   }
 }
 
 const VEIL_Z = 96
-/** The tools and the signs of the own room. A friend's room has none of them. */
-const PRIVATE_THINGS = ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'] as const
 /** The way home covers the right side of the window during a visit, in CSS pixels. So the last place of the camera is further to the right. */
 const EDGE_PX = 21
 const besideEdge = (framing: Framing): Framing => ({

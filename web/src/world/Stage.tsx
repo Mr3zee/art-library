@@ -1,11 +1,12 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PCFShadowMap } from 'three'
 import { tokens } from '../design/design.ts'
 import { Engine } from './Engine.ts'
 import { frameRoom } from './framing.ts'
 import { EYE_TONE_MAPPING } from './materials/eye.ts'
-import type { Room } from './room.ts'
+import type { Room, Shape } from './room.ts'
+import type { RoomDescription } from './rooms/RoomDescription.ts'
 import { exposeForTests } from './testHook.ts'
 import { useQuality } from './useQuality.ts'
 
@@ -13,7 +14,9 @@ import { useQuality } from './useQuality.ts'
 const noEvents = () => ({ enabled: false, priority: 0 })
 
 interface EngineOwnerProps {
-  room: Room
+  /** The room in the view. The engine changes it itself, see `Engine.enterRoom`. */
+  description: RoomDescription
+  shape: Shape
   /** The computer of the tests has no graphics card. */
   isSlow: boolean
   onEngine: (engine: Engine | null) => void
@@ -22,6 +25,7 @@ interface EngineOwnerProps {
 
 interface StageProps extends EngineOwnerProps {
   engine: Engine | null
+  room: Room
   /** The pixels for one CSS pixel. */
   maxPixelRatio: number
   /** The first frames can be incomplete, so the canvas isn't visible at once. */
@@ -29,7 +33,7 @@ interface StageProps extends EngineOwnerProps {
 }
 
 /** The canvas of the room. It draws a frame only when the engine asks for one. */
-export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) {
+export function Stage({ engine, room, maxPixelRatio, isShown, ...owner }: StageProps) {
   useQuality(engine, maxPixelRatio)
   return (
     <Canvas
@@ -45,18 +49,22 @@ export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) 
       gl={{ antialias: false, alpha: false, stencil: false, powerPreference: 'default', toneMapping: EYE_TONE_MAPPING }}
     >
       <EngineOwner {...owner} />
-      {engine && <Frames engine={engine} room={owner.room} />}
+      {engine && <Frames engine={engine} room={room} />}
     </Canvas>
   )
 }
 
 /** Creates the engine for the renderer, and a new one after the graphics card lost its data. */
-function EngineOwner({ room, isSlow, onEngine, onLost }: EngineOwnerProps) {
+function EngineOwner({ description, shape, isSlow, onEngine, onLost }: EngineOwnerProps) {
   const renderer = useThree((state) => state.gl)
   const [hasContext, setHasContext] = useState(true)
+  const latest = useRef(description)
+  useLayoutEffect(() => {
+    latest.current = description
+  }, [description])
   useLayoutEffect(() => {
     if (!hasContext) return
-    const engine = new Engine(renderer, room, isSlow)
+    const engine = new Engine(renderer, latest.current, shape, isSlow)
     exposeForTests(engine)
     onEngine(engine)
     const onFonts = () => {
@@ -68,7 +76,7 @@ function EngineOwner({ room, isSlow, onEngine, onLost }: EngineOwnerProps) {
       onEngine(null)
       engine.dispose()
     }
-  }, [renderer, hasContext, room, isSlow, onEngine])
+  }, [renderer, hasContext, shape, isSlow, onEngine])
   useEffect(() => {
     const canvas = renderer.domElement
     const change = (event: Event) => {

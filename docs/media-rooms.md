@@ -7,10 +7,115 @@ The pictures are sketches in [media-sketches/round-3](media-sketches/round-3). A
 
 ## Games shelves: concepts
 
-You rejected the last look of the games shelves. This section has four new concepts, the exact red cabinet, a painted wall, a lamp and a console in the style of the cabinet, and items with
-the front cover to the reader. The pictures are in [media-sketches/round-4](media-sketches/round-4). Where an older section differs from this one, this section is right.
+You chose shelves A, the floating boxes on a lift. You also decided on the console with its card case, and on the items with the front cover to the reader. This section has the second pass: real sizes, a white wall, shadows that show
+the depth, and a better cabinet. The pictures are in [media-sketches/round-4](media-sketches/round-4). The new ones have the suffix `-2`. Where an older section differs from this one, this section is right.
 
-**Recommendation:** shelves A (floating boxes on a lift), wall B (color block), and friends 1 (memory cards in a card case). The reasons are below.
+| Part | State |
+|---|---|
+| Shelves A, floating boxes on a lift | Chosen. The numbers and the wall are in "The second pass". |
+| Shelves B, C, and D | Not chosen. B stays as the way back if A is too slow on a weak graphics card. |
+| The console for two players, with memory cards in a card case | Decided |
+| Face-out: an item with its front cover to the reader, and nothing behind it | Decided |
+| The view, the surface of the wall, and the colors | Open. We recommend view 3, roller paint, and cool white. |
+
+### The second pass
+
+| Your comment | What changed | Picture |
+|---|---|---|
+| "No need for backwall, it can be jus the wall there, and it's color is terrible" | The boxes hang on the plain wall of the room. The parts of the house that came forward are gone. | [room](media-sketches/round-4/games-shelves-a-2.jpg), [night](media-sketches/round-4/games-shelves-night-2.jpg) |
+| "Make options for color pallete, no warm tones" | Five cool palettes, each with its floor | [palettes](media-sketches/round-4/games-wall-palette.jpg) |
+| "The size of the disks is disproportionate to all surroundings" | All things have their real size. One large cabinet replaces the two small ones. | [three views](media-sketches/round-4/games-scale-options.jpg) |
+| "It's hard to say if the red cabinet is actually in front of the thing" | One lamp makes clear shadows down and to the left. Soft shadows are below the cabinet, at its legs, and behind it. The box behind the lid is darker at its lower edge. | [from the side](media-sketches/round-4/games-depth-side.jpg) |
+| "The light still makes the cabinet look plastic, low poly or/and soapy" | Round folds of 1.5 mm, pressed vents, a dark gap around each door, and a sharp reflection in a clear coat | [cabinet](media-sketches/round-4/games-cabinet-exact-2.jpg) |
+| "You forgot wall textures ideas. I'm inclined to just make a white painted wall, swedish style home" | Six white surfaces | [surfaces](media-sketches/round-4/games-wall-surfaces.jpg) |
+
+#### One scale
+
+| Thing | Width × height × depth, mm |
+|---|---|
+| Red cabinet with its legs | 1,190 × 630 × 360 |
+| One box | 458 × 228 × 154, one box each 244 mm |
+| A DVD case | 14 × 190 × 135 |
+| Wishlist cart | 236 × 960 × 300 |
+| "Give away" crate | 340 × 237 × 280 |
+| Lamp | 230 × 105 × 170 |
+| Terminal | 64 × 196 × 26 |
+| Console | 150 × 30 × 84 |
+| Ceiling | 2,400 above the floor |
+
+The real size changes how much fits into a view. All text sizes are calculated for the platform codes on the spines, which are 14.2 mm high.
+
+| | 1 The whole furniture | 2 The cabinet, cut by the lower edge | 3 Near, and one step down (recommended) |
+|---|---|---|---|
+| Height of the view | 2,590 mm | 800 mm | 800 mm. The step down shows 1,130 mm. |
+| Complete rows | 7 | 2 | 3 |
+| Games in the view | about 400 | about 115 | about 175 |
+| Code at 1150 × 650 | 3.5 px | 11.2 px | 11.2 px |
+| Code at 1920 × 1080 | 5.9 px | 18.6 px | 18.6 px |
+| How the user reads a spine | Through a reading glass on an arm that follows the pointer. It makes the spines 4 times as large. | Directly | Directly |
+| The weak point | The glass hides the neighbors, and most of the wall is empty | The cabinet takes a quarter of the view | The doors are out of the view until the user goes down |
+
+**Why view 3.** It shows the most games that can be read without a tool. The lid of the cabinet is the lower edge of the view, and the console stands on it. The front edge of the lid has four labels: Catalog A – M, Catalog N – Z, + New game,
+and Light table. Press a label, and [the view goes down](media-sketches/round-4/games-shelves-a-down-2.jpg) and the door opens. The crate is there too: hold a game at the lower edge, and the view goes down with it. The labels on the doors are 13.6 px high there at
+1150 × 650. The codes on the cart are only about 8 px high there, so the cart comes forward when the user wants to read them.
+
+#### Where the boxes come from
+
+The wall has only two flat rails. The boxes come out of a slot in the floor behind the cabinet and go into a slot in the ceiling.
+
+| From the wall | What is there |
+|---|---|
+| 0 to 12 mm | The rail |
+| 12 to 18 mm | The carriage, which joins the box to the rail |
+| 18 to 172 mm | The box |
+| 172 to 190 mm | Air: 18 mm |
+| 190 to 550 mm | The red cabinet |
+| 14 to 178 mm | The slots in the floor and the ceiling |
+
+- The body of the cabinet hides the next row, from 199 to 630 mm above the floor.
+- The cabinet stands on legs with 181 mm of free space. So in the lower view, you see the lower boxes in the shade below it. They are real rows with real games.
+- In view 3, the ceiling is never in the picture. A row leaves the view at its upper edge. [Four moments](media-sketches/round-4/games-shelves-a-scroll-2.jpg)
+- A script compared all parts with their enclosing boxes at five moments of a move. No part touches another one.
+
+#### The white wall
+
+| Surface | What you see | With this room |
+|---|---|---|
+| 1 Smooth matte paint | An even wall | Calm, but it can look like an empty picture |
+| **2 Roller paint** | Small, soft bumps | Looks like a painted wall when you are near, and stays quiet behind the spines |
+| 3 Brushed limewash | Soft clouds and crossed strokes | The clouds can look like dirt beside a sharp red cabinet |
+| 4 Painted plaster | A gentle wave, a few marks of the trowel | Good for an old house. The marks are easy to see beside the straight boxes. |
+| 5 Painted wood paneling | Upright boards of 95 mm | The most Swedish one, and our second choice. Its lines have the same direction as the spines, so the wall is less quiet. |
+| 6 Painted brick | Bricks below thick paint | More a workshop than a home |
+
+At night, only 5 and 6 differ from a smooth wall.
+
+| Palette | Floor | With red, and beside the other rooms |
+|---|---|---|
+| **A Cool white** | Pale ash boards | The red is the only strong color of the room. The strongest contrast with the two dark rooms. |
+| B White with a cold gray line | Gray linoleum | The line gives the wall a scale. But the boxes cut it. |
+| C Ice blue-gray | White-soaped pine | Calm. The red looks a little darker. |
+| D Pale sage gray | Pale birch boards | Soft. Green cases are nearer to the wall. |
+| E Pale blue lower third | Pale ash boards | Friendly, but the cabinet hides most of the blue |
+
+#### Material proof before the build
+
+The pictures come from a sketch tool. Before the room is built, the renderer of the product must show the cabinet alone, at its real size, with the lamp on and at night. The build step starts when all eight properties are visible:
+
+1. **Round folds.** Each fold has a radius of 1 to 2 mm, and you see no flat facets when the view is near.
+2. **A thin line of light on each fold.** It is brighter than the door, and it doesn't break.
+3. **An even door.** The red doesn't go from bright to dark across one door, except in a real shadow.
+4. **A sharp reflection.** The clear coat shows the window as a small shape with a clear edge, over a matte red. The shape bends a little, because sheet steel is never quite flat.
+5. **Dark gaps.** There is a dark gap of 3 mm around each door, and the door is 1 mm behind the frame.
+6. **Vents with thickness.** Each vent has a round hood, a visible edge of the sheet, and a dark slot below it.
+7. **Locks of metal.** The ring has a bevel with its own highlight, and the slot of the key is dark.
+8. **Contact.** The floor is darker below the cabinet and at each leg, and the cabinet makes a shadow on the wall.
+
+The sketch shows 1 to 5, 7, and 8. The vents are still too soft: their dark slot can't be seen from the front. The product must do this better.
+
+## Games shelves: the first pass
+
+This part has the reasons for A and the details of the console and of face-out. Its walls and its small cabinets are not valid anymore. In the first pass, two cabinets at 37% of their real size stood below the shelves.
 
 [All four concepts at one scale](media-sketches/round-4/games-shelves-concepts.jpg)
 
@@ -32,7 +137,7 @@ the front cover to the reader. The pictures are in [media-sketches/round-4](medi
 All concepts keep the numbers of the book room: two shelves of 440 mm beside each other, and two rows in the view. So one view shows about 125 games on the shelves. That is less than "a few hundred", because the
 cases have their real size and the codes must stay readable. 2,000 games need at least 33 full rows.
 
-| | A Floating boxes on a lift | B Black wall unit | C Shop wall on a belt | D Tall rack through the floor |
+| | A Floating boxes on a lift (chosen) | B Black wall unit (the way back) | C Shop wall on a belt (not chosen) | D Tall rack through the floor (not chosen) |
 |---|---|---|---|---|
 | Pictures | [room](media-sketches/round-4/games-shelves-a.jpg), [move](media-sketches/round-4/games-shelves-a-scroll.jpg), [night](media-sketches/round-4/games-shelves-night.jpg) | [room](media-sketches/round-4/games-shelves-b.jpg), [move](media-sketches/round-4/games-shelves-b-scroll.jpg) | [room](media-sketches/round-4/games-shelves-c.jpg), [move](media-sketches/round-4/games-shelves-c-scroll.jpg) | [room](media-sketches/round-4/games-shelves-d.jpg), [move](media-sketches/round-4/games-shelves-d-scroll.jpg) |
 | What you see | Black boxes on a petrol wall, as in your first picture. Each box is one shelf. | One black frame with two windows, as in your second picture | Maple slats with white steel shelves, as in a shop of 2000 | Silver ladders with thin red trays |
@@ -44,7 +149,7 @@ cases have their real size and the codes must stay readable. 2,000 games need at
 **Why each one is consistent with the book room.** The control, the gesture, and the counter are the same in all four: hold a key of the terminal, turn the dial, or use the keyboard. Rows move as wholes and stop at a complete
 row. The label is fixed to its shelf and travels with it. No game changes its shelf. Something fixed hides the end of the row: in B it is a frame, as in the book room. In A, C, and D it is a part of the house.
 
-**The box of the wall (A, C, D).** The wall comes forward by about 180 mm at two places: below the ceiling, and behind the red cabinets up to their top. The shelves go behind these two parts. So the red cabinets stand in
+**The box of the wall (A, C, D).** Not valid for A anymore, see "Where the boxes come from". The wall comes forward by about 180 mm at two places: below the ceiling, and behind the red cabinets up to their top. The shelves go behind these two parts. So the red cabinets stand in
 front of the wall, and no shelf passes through them. A script compared all parts with their enclosing boxes at five moments of a move. The shelves touch no other thing in A, B, and D. In C, the ends of the slats run in the two silver
 guides, as they should.
 
@@ -73,14 +178,14 @@ The slats and the rungs repeat every 30 mm. So the product draws one short piece
 3. It differs from the closed cabinets of the other two rooms, but its control and its motion are the same.
 4. It costs only a little more than B. If the measurement on a slow graphics card says no, B is the way back: the rows, the labels, and the terminal are the same.
 
-### The red cabinet
+### The red cabinet in the first pass
 
 - **Size:** the real cabinet is 1,190 × 630 × 360 mm. At that size, it would fill the height of the view. So two cabinets stand beside each other at 37% of the real size, with the exact proportions. Each one is 440 mm wide and 233 mm high.
 - **The four doors keep their functions:** Catalog A – M, Catalog N – Z, + New game, and Light table. The labels on the doors are the only parts that the photo doesn't have.
 - **The surface:** a red metal ground with a thin, hard coat. The reflection is one stored picture of a dark room with a pale ceiling, one strip of light, and the lamp (P-153). It costs no second drawing of the room.
 - The crate and the spare label have sharp folds and the same vents and locks now.
 
-### The painted wall
+### The painted wall in the first pass
 
 | Wall | Against red | Against the cases | By night | Beside the other rooms |
 |---|---|---|---|---|
@@ -90,13 +195,13 @@ The slats and the rungs repeat every 30 mm. So the product draws one short piece
 | D Pale gray with two stripes | Good | Good | The brightest | Calm. The boxes hide most of the stripes. |
 | E Fade from mist to petrol | Good at the lower part | Changes from row to row | Fine | Different. A fade is hard to paint, and it can show steps on a screen. |
 
-We recommend B. All walls have a matte coat with a light, uneven roller texture, a white skirting board, and no pattern.
+You rejected these walls. All of them have a matte coat with a light, uneven roller texture, a white skirting board, and no pattern.
 
 ### Friends: a console for two players
 
 Player two is a friend. The console is 30 mm high, so it hides no game on the lower shelf. [The two variants](media-sketches/round-4/games-friends-options.jpg)
 
-| Function | 1 Memory cards in a card case (recommended) | 2 A wallet with pockets |
+| Function | 1 Memory cards in a card case (decided) | 2 A wallet with pockets |
 |---|---|---|
 | Find a friend | The case shows 12 cards. Tabs with letters go to the others. | Pages with 12 pockets. You turn them, as in the address book. |
 | Visit | Put the card into slot two. The lamp P2 becomes green, and the screen of the terminal says "Player two: Mira". | The same |
@@ -112,6 +217,8 @@ Player two is a friend. The console is 30 mm high, so it hides no game on the lo
 - The motion of a visit isn't designed: today the user goes through the door. Both ways should start the same visit.
 
 ### Face-out: the front cover to the reader
+
+Decided. [On the white wall, at the real size](media-sketches/round-4/face-out-games-2.jpg)
 
 An item has three positions now: standing, lying, and face-out.
 
@@ -149,23 +256,24 @@ The way back is the same in the opposite order.
 
 ### The smallest text
 
-The shelves are 88 mm farther from the reader than the old ones. So the characters of the codes are 14.2 mm high now, not 13.6 mm, and the text of the shelf labels is 14.3 mm high. Both are about 11 px in a window of 1150 × 650, by calculation.
+The characters of the codes are 14.2 mm high, and the text of the shelf labels is 14.3 mm high. Both are about 11 px in a window of 1150 × 650, by calculation.
 
 ### Open choices
 
 | # | Question | Default |
 |---|---|---|
-| 1 | Which shelves? | A, floating boxes on a lift |
-| 2 | Which wall? | B, the color block. A, C, D, and E are the others. |
-| 3 | Where can an item be face-out? | Anywhere in a row. The other way is a special display shelf. |
-| 4 | Which form has the list of friends? | Memory cards in a card case. The other way is a wallet with pages. |
-| 5 | Two small cabinets, or one? | Two, because the room has four functions. One would be 880 mm wide and 466 mm high and leave space for only one row. |
-| 6 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
+| 1 | Which view? | View 3: near, and one step down |
+| 2 | Which surface has the white wall? | Roller paint. The second choice is painted wood paneling. |
+| 3 | Which palette? | A, cool white with pale ash boards |
+| 4 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
 
 ### The sketch code of this round
 
+The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, and `wall5.js` the surfaces, palettes, and floors.
+`?scene=5/check-a` finds parts that touch.
+
 The names start with `4/`, for example `?scene=4/games-shelves-a`. `games4.js` has the scenes, `shelves4.js` the concepts, `steel4.js` and `gloss4.js` the cabinet and its surface, `wall4.js` the walls, `lamp4.js` the lamp,
-`friends4.js` the console, and `face4.js` the face-out items. `?scene=4/check-a` finds parts that touch.
+`friends4.js` the console, and `face4.js` the face-out items. These are the files of the first pass. `?scene=4/check-a` finds parts that touch.
 
 ## Corrections after the final round
 
@@ -296,6 +404,7 @@ upper row. The title, the number of seasons, and the years are only in the head 
 | 40 | 804 mm | Two columns with eight rows each. The closed case stands at the left and shows its short side, so the strip goes out at both sides. |
 
 - The rows divide the height of the strip, so no part of the paper or the lid stays empty. With more than eight seasons, a row keeps its height, and the strip runs.
+- **Reviews:** the can is the one place for all facts of its season, see "The cards of a season and of a series".
 - The can always has its full size and touches the same side of the case. The group is in the middle of the view, so the can is further to the left for a short series.
 
 | Motion | Steps |
@@ -303,9 +412,35 @@ upper row. The title, the number of seasons, and the years are only in the head 
 | Open | 1. The front wall falls down and is now the lid. The folded strip lies in it. 2. The can comes out to the right and turns to the reader. 3. The leather bar at the end of the strip moves out sideways. Two brass rods come out of the lid with it, and the folds open one after the other. |
 | Another season | 1. The can goes back, and the pressed one comes out. 2. The orange tips move to its row. With more than eight seasons, the strip runs over the rods until its row is in the view. The wheel and the arrow keys move the strip too. |
 | The other case of a long series | 1. The strip goes back into the lid. 2. The open case closes, turns to its short side, and changes places with the other one. 3. The other one opens. |
-| Close | 1. The bar moves back, and the paper folds itself between the rods, last fold first. 2. The can goes back. 3. The lid goes up with the strip in it. |
+| Close | 1. A card that is out goes back. 2. The bar moves back, and the paper folds itself between the rods, last fold first. 3. The can goes back. 4. The lid goes up with the strip in it. |
+| Open the can | 1. The group moves to the left until the card has its space. 2. The lid with the poster comes off and goes to the right. 3. The card comes out from below the reel, moves down, and lies at the right of the strip. 4. The stamp comes to the side of the card. |
+| Close the can | 1. The private note folds itself. 2. The card goes up and below the reel. 3. The lid goes back onto the can. 4. The group moves back to the middle. |
+| The card of the series, out | 1. The group moves to the left. 2. The card comes out from behind the head of the strip, to the right, and passes behind the leather bar. 3. The stamp comes to its side. If a can is open, it closes first. |
+| The card of the series, back | 1. The card goes to the left, behind the bar and the head. 2. The group moves back to the middle. |
+| Punch the next episode | The punch makes the hole on the strip. The can stays as it is. If it is open, its card gets the same hole at the same time. |
 
 The paper has a fold at the edge of the lid. The distance between two folds is never larger than the lid, so the strip fits also into the lid of 31 mm.
+
+#### The cards of a season and of a series
+
+You asked: "where do I do reviews in new concepts?" The answer has two cards. Both are the inspection card that a film has.
+
+| | The card of a season | The card of the whole series |
+|---|---|---|
+| Where it is | In the can of the season | Behind the head of the strip, where the title is |
+| How to open it | Press the can that is out | Press the head |
+| What is on it | The dates, the episodes, the rating, the review, and the private note | The dates, the rating, the review, and the private note |
+| Smallest text at 1150 × 650 | 13.9 px | 13.9 px |
+| Picture | [season 3 of 5](media-sketches/round-3/series-season-review-c.jpg) | [the whole series](media-sketches/round-3/series-review-c.jpg) |
+
+- **The strip is the overview.** It shows the same facts for all seasons and leads to a can. One action stays on it: punch the next episode, which has an orange ring.
+- **A small card with two lines of a pen** on a row or on the head says that a review is there.
+- **One place for both cards:** the lower row, at the right of the strip. So a card never covers a season, and only one card is out at a time.
+- **The space:** the group with a card is 583 mm wide for 5 seasons. It fits beside the strip in a window of 1150 × 650 for up to 13 seasons.
+- **No space at the right** (more seasons, or a narrow window): the card lies in the upper row, on top of the open can or the case. It has the same height as this row. So the strip stays free here too. Only in a window that is narrower than
+  the strip does the card come to the front, with the room dimmed, as papers do.
+
+We prefer the lower row to a card that unfolds from the can to the right, because that card would need a third column. The card below the lid needs no more height than the open case.
 
 ### The groove and the motions
 
@@ -589,7 +724,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | Step | Content | Size | Needs |
 |---|---|---|---|
 | F1 | Make the item general: size, faces, painter, and opening motion come from a description of the kind. Books look the same as before. | L | – |
-| F2 | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
+| F2 (done) | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
 | F3 | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
 | F4 | Wall, cabinet, and functional objects of the film room | M | F2 |
 | F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
@@ -600,6 +735,16 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | F10 | The keys at the first sign-in, and the models on the desk | M | F2, F8 |
 | G1 | The games: plastic cases, "Other", the open case, then cardboard | L | F1, F5 |
 | G2 | The games room: the lockers, four doors, the functional objects | M | F2 |
+
+What F2 gives to the next steps, all in `web/src/world`:
+
+- **F1** widens `ItemKind` in `books/itemKind.ts`. A room names its kind in `items`, and `materials/itemMaterials.ts` has the materials.
+- **F4** adds the folder `rooms/films` with a `RoomDescription`, and an entry in `rooms/rooms.ts`. It can take each builder and object of the book
+  room, or give another one with the same role (`objects/roles.ts`). The code that both rooms use then becomes a script of its own, and
+  `chunks.test.ts` asks for its limit.
+- **F8** gets `extensions` in the description, the list `ROOMS`, and `Engine.enterRoom`. During the move, two rooms are in the view. The engine holds
+  one `StandingRoom` today, and each room brings the three lights of its lamp. F8 must hold two with one set of lights: another number of
+  lights would compile all shaders again.
 
 ### New and reused
 
@@ -619,13 +764,13 @@ What is specific to books today, all in `web/src/world`:
 
 | File | What must become general |
 |---|---|
-| `Engine.ts`, `room.ts`, `sections.ts`, `framing.ts`, `CameraRig.ts` | One room, one bookcase, one cart, one origin |
+| `room.ts`, `sections.ts`, `framing.ts`, `CameraRig.ts` | One room, one bookcase, one cart, one origin |
 | `books/BookField.ts`, `books/Actor.ts`, `books/pose.ts` | `BookView` as the type of the item, and items that only stand |
 | `books/caseGeometry.ts`, `books/BookInstances.ts`, `materials/bookMaterial.ts` | The rounded spine, the pages, cloth and leather |
 | `books/paintSpine.ts`, `books/spineLayout.ts`, `books/bookStyle.ts` | The binding and the ornaments, and one layout for each spine |
 | `books/PulledBook.ts`, `books/spread.ts` | The book opens to a title page |
 | `books/SpineAtlas.ts`, `books/CoverShelf.ts` | The keys are `BookView`, and the covers have the ratio 2:3 |
-| `objects/furniture.ts`, `objects/LampObject.ts`, `materials/surfaces.ts`, `warm-study.design.json` | One cabinet, one shade, one set of colors |
+| `objects/LampObject.ts`, `objects/LeverObject.ts`, `papers/LabelEditor.tsx`, `warm-study.design.json` | One shade, one lever, one label holder, one set of colors |
 
 ### Sizes in millimeters
 

@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.sharing.Sharing
 import io.github.mr3zee.artlibrary.library.sharing.SharingSettings
@@ -41,23 +42,23 @@ class SharingMigrationTest {
             val sharing = Sharing(database)
             val switches = SharingSwitches(showRatings = true, showDates = true, showReviews = true, showWishlist = true)
             assertEquals(SharingSettings(switches, isReviewed = false, reviewCount = 0, hasFriendsLetter = true), sharing.settings("$account"))
-            val snapshot = sharing.sharedOutline("$account")
+            val snapshot = sharing.sharedOutline("$account", Wing.BOOKS)
             assertEquals(0, snapshot.sharingCounter)
             assertEquals(1, snapshot.content.cartItemCount)
-            assertEquals(listOf(item), sharing.sharedItems("$account", null, null).content?.items?.map { it.id })
-            val library = Libraries(database, Clock.System).get("$account")
+            assertEquals(listOf(item), sharing.sharedItems("$account", Wing.BOOKS, null, null).content?.items?.map { it.id })
+            val library = Libraries(database, Clock.System).get("$account", Wing.BOOKS)
             assertEquals(7, library.revision)
             assertEquals(listOf(false), library.items.map { it.hidden })
 
             // The user saves the switches first, and puts the letter away later. Friends see no change.
             assertTrue(sharing.updateSettings("$account", switches).hasFriendsLetter)
-            val counter = sharing.counter("$account")
+            val counter = sharing.counter("$account", Wing.BOOKS)
             repeat(2) {
                 assertFalse(sharing.removeFriendsLetter("$account").hasFriendsLetter)
                 assertFalse(sharing.settings("$account").hasFriendsLetter)
             }
-            assertEquals(counter, sharing.counter("$account"))
-            assertEquals(7, Libraries(database, Clock.System).get("$account").revision)
+            assertEquals(counter, sharing.counter("$account", Wing.BOOKS))
+            assertEquals(7, Libraries(database, Clock.System).get("$account", Wing.BOOKS).revision)
             val new = Uuid.random()
             execute(config, "INSERT INTO account (id, user_name, display_name, password_hash, role, created_at) VALUES ('$new', 'bob', 'B', 'x', 'MEMBER', now())")
             assertFalse(sharing.settings("$new").hasFriendsLetter)

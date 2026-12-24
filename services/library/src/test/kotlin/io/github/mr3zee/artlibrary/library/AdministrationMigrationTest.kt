@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.account.Administration
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.collection.Opinion
@@ -42,7 +43,7 @@ class AdministrationMigrationTest {
             assertEquals(listOf(null, null), list.accounts.map { it.passwordLinkExpiresAt })
             assertEquals(2, count("account WHERE password_link_used_at IS NULL AND last_password_link_use_at IS NULL"))
             assertEquals(1, count("invite WHERE created_by IS NULL"))
-            assertEquals(Opinion(16, "Slow"), Libraries(database, Clock.System).get("$bob").items.single().opinion)
+            assertEquals(Opinion(16, "Slow"), Libraries(database, Clock.System).get("$bob", Wing.BOOKS).items.single().opinion)
 
             administration.createPasswordLink("$ann", "$bob")
             administration.delete("$ann", "$bob")

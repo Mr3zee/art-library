@@ -3,11 +3,14 @@ package io.github.mr3zee.artlibrary.library.collection
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.afterNewRead
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
@@ -15,15 +18,19 @@ import io.github.mr3zee.artlibrary.domain.validateIndex
 import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.domain.validateShelfName
+import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.library.AccountTable
+import io.github.mr3zee.artlibrary.library.CrossedOutLineTable
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
+import io.github.mr3zee.artlibrary.library.CutStatusTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.ItemTable
+import io.github.mr3zee.artlibrary.library.OldShelfTable
 import io.github.mr3zee.artlibrary.library.ReadTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
+import io.github.mr3zee.artlibrary.library.WingTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
 import io.github.mr3zee.artlibrary.library.fail
-import io.github.mr3zee.artlibrary.library.findAccount
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.lockAccount
 import io.github.mr3zee.artlibrary.library.nowInMicros
@@ -35,49 +42,75 @@ import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.update
 
 /**
- * Items, reads, shelves, the cart, and custom statuses. `library.proto` has the rules of each function.
+ * The wings, and in each wing the items, reads, shelves, the cart, and custom statuses. `library.proto` has the rules of each function.
  *
  * Each function first checks the values. Then it starts the transaction, which checks the IDs and the
  * state, in this order.
+ *
+ * @param releasedWings the wings that this release has
  */
 class Libraries(
     private val database: ServiceDatabase,
     private val clock: Clock,
     private val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     private val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
+    private val releasedWings: Set<Wing> = OPEN_WINGS,
 ) {
-    suspend fun get(accountId: String): Library = database.snapshot {
-        val account = findAccount(accountId) ?: accountNotFound()
-        AccountLibrary(this, account[AccountTable.id]).load(account[AccountTable.revision])
+    // Wings.
+
+    suspend fun wings(accountId: String): List<WingState> = database.snapshot {
+        AccountWings(parseId(accountId) ?: accountNotFound(), releasedWings).all().ifEmpty { accountNotFound() }
+    }
+
+    /** No friend can see a new wing, so this step doesn't raise a sharing counter (T-092). */
+    suspend fun openWing(accountId: String, wing: Wing): List<WingState> = changeWings(accountId) { open(wing) }
+
+    suspend fun reorderWings(accountId: String, wings: List<Wing>): List<WingState> = changeWings(accountId) { reorder(wings) }
+
+    private suspend fun changeWings(accountId: String, block: AccountWings.() -> Unit): List<WingState> = database.write {
+        val wings = AccountWings(lockAccount(parseId(accountId))[AccountTable.id], releasedWings)
+        wings.block()
+        wings.all()
+    }
+
+    suspend fun get(accountId: String, wing: Wing): Library = database.snapshot {
+        val id = parseId(accountId) ?: accountNotFound()
+        val wings = AccountWings(id, releasedWings)
+        // Each account has a wing, so an account without one doesn't exist.
+        val state = wings.all().ifEmpty { accountNotFound() }.find { it.wing == wing } ?: wingNotOpen()
+        AccountLibrary(this, id, wing).load(state.revision)
     }
 
     // Items.
 
-    suspend fun addItem(accountId: String, editionId: String, target: Target): Created {
-        checkIndex(target.index)
-        val edition = parseId(editionId) ?: invalid("The edition ID isn't valid.")
+    suspend fun addItem(accountId: String, kind: ItemKind, recordId: String, target: Target): Created {
+        target.check()
+        val record = parseId(recordId) ?: invalid("The record ID isn't valid.")
         val itemId = Uuid.random()
-        return Created(itemId, change(accountId) {
+        return Created(itemId, change(accountId, inWing(wingOf(kind))) {
             val place = place(target.place)
-            itemWithEdition(edition)?.let { own ->
+            itemWithRecord(kind, record)?.let { own ->
                 val text = if (own.place == Place.Crate) "You have this book already. It is in the crate." else "You have this book already."
                 fail(ErrorKind.ALREADY_EXISTS, text)
             }
             val status = statusAt(place, before = null)
+            val order = itemIds(place).inserted(itemId, target.index)
             val item = Item(
                 id = itemId,
-                editionId = edition,
+                kind = kind,
+                recordId = record,
                 place = place,
                 status = status,
                 format = null,
                 reads = emptyList(),
                 addedAt = clock.nowInMicros(),
                 hidden = false,
+                stackId = stackAt(target.pose, order, itemId, before = null),
             )
-            val order = itemIds(place).inserted(itemId, target.index)
             insertItem(item, order.indexOf(itemId))
             setItemOrder(order)
             forgetHandOrder(place)
@@ -86,8 +119,8 @@ class Libraries(
     }
 
     suspend fun moveItem(accountId: String, itemId: String, target: Target): LibraryChange {
-        checkIndex(target.index)
-        return change(accountId) {
+        target.check()
+        return change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             val place = place(target.place)
             if (place == Place.Cart && (item.reads.isNotEmpty() || item.opinion != null)) {
@@ -96,6 +129,7 @@ class Libraries(
             val status = statusAt(place, item.status)
             val before = itemIds(place)
             val order = (before - item.id).inserted(item.id, target.index)
+            val stack = stackAt(target.pose, order, item.id, item.stackId)
             if (order != before) {
                 forgetOldShelvesOf(item.id)
                 forgetHandOrder(item.place, place)
@@ -108,15 +142,32 @@ class Libraries(
                 it[crated] = false
                 it[cratedFromShelfId] = null
                 it[cratedFromPosition] = null
+                it[stackId] = stack
             }
             setItemOrder(order)
             if (item.place != place) setItemOrder(itemIds(item.place))
-            changeOf(item.place, place, items = listOf(item.copy(place = place, status = status, cratedFrom = null)))
+            changeOf(item.place, place, items = listOf(item.copy(place = place, status = status, cratedFrom = null, stackId = stack)))
+        }
+    }
+
+    /**
+     * The stack of an item at its new place in [order], or `null` when it stands (P-140).
+     *
+     * @param before the stack at the old place. Without a [pose], the item keeps it, also away from the other items of the stack.
+     */
+    private fun AccountLibrary.stackAt(pose: Pose?, order: List<Uuid>, itemId: Uuid, before: Uuid?): Uuid? = when (pose) {
+        null -> before
+        Pose.Standing -> null
+        Pose.NewStack -> Uuid.random()
+        is Pose.InStackOf -> {
+            val index = order.indexOf(itemId)
+            val neighbors = listOfNotNull(order.getOrNull(index - 1), order.getOrNull(index + 1))
+            parseId(pose.itemId)?.takeIf { it in neighbors }?.let(::stackOf) ?: fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.")
         }
     }
 
     /** @param expectedCrateIds the items that the client counted for the space in the crate */
-    suspend fun putInCrate(accountId: String, itemId: String, expectedCrateIds: List<String>): LibraryChange = change(accountId) {
+    suspend fun putInCrate(accountId: String, itemId: String, expectedCrateIds: List<String>): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
         val crate = itemIds(Place.Crate)
         if (item.place == Place.Crate || crate.toSet() != expectedCrateIds.map(::parseId).toSet()) crateChanged()
@@ -141,7 +192,7 @@ class Libraries(
         if (itemIds.isEmpty()) invalid("Select the books that leave the crate.")
         // The books left the view of the friends when they went into the crate, and that step raised the sharing counter. A friend must not learn when
         // the owner deletes them for good, so this step doesn't raise it (T-092, T-104).
-        return change(accountId, isOnlyForOwner = true) {
+        return change(accountId, ofCrate(itemIds), isOnlyForOwner = true) {
             val crate = itemIds(Place.Crate)
             val fallen = itemIds.mapTo(mutableSetOf()) { id -> parseId(id)?.takeIf { it in crate } ?: crateChanged() }
             for (item in fallen) {
@@ -154,7 +205,7 @@ class Libraries(
         }
     }
 
-    suspend fun removeItem(accountId: String, itemId: String): LibraryChange = change(accountId) {
+    suspend fun removeItem(accountId: String, itemId: String): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
         item.checkNotInCrate()
         forgetOldShelvesOf(item.id)
@@ -165,7 +216,7 @@ class Libraries(
         changeOf(item.place).copy(removedItemIds = listOf(item.id))
     }
 
-    suspend fun setStatus(accountId: String, itemId: String, status: ItemStatus): LibraryChange = change(accountId) {
+    suspend fun setStatus(accountId: String, itemId: String, status: ItemStatus): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
         val newStatus = when (status) {
             is ItemStatus.BuiltIn -> status
@@ -177,9 +228,10 @@ class Libraries(
         changeOf(items = listOf(item.copy(status = newStatus)))
     }
 
-    suspend fun setFormat(accountId: String, itemId: String, format: BookFormat?): LibraryChange = change(accountId) {
+    suspend fun setFormat(accountId: String, itemId: String, format: BookFormat?): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
         item.checkNotInCrate()
+        if (item.kind != ItemKind.BOOK) fail(ErrorKind.WRONG_STATE, "Only a book has a format.")
         updateItem(item.id) { it[ItemTable.format] = format }
         changeOf(items = listOf(item.copy(format = format)))
     }
@@ -191,7 +243,7 @@ class Libraries(
      */
     suspend fun setOpinion(accountId: String, itemId: String, values: OpinionValues, shown: Opinion?): LibraryChange {
         val opinion = values.checked()
-        return change(accountId) {
+        return change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             item.checkOnShelf()
             item.opinion?.let { if (isKept(it, opinion, shown)) crossOut(item) { insertLine(item.id, it) } }
@@ -206,7 +258,7 @@ class Libraries(
      */
     suspend fun setPrivateNotes(accountId: String, itemId: String, text: String?, shown: String?): LibraryChange {
         val notes = validatePrivateNotes(text).orInvalid().ifEmpty { null }
-        return change(accountId, isOnlyForOwner = true) {
+        return change(accountId, ofItem(itemId), isOnlyForOwner = true) {
             val item = item(itemId)
             item.checkNotInCrate()
             item.privateNotes?.let { if (isKept(it, notes, shown)) crossOut(item) { insertLine(item.id, it) } }
@@ -215,7 +267,7 @@ class Libraries(
         }
     }
 
-    suspend fun setHidden(accountId: String, itemId: String, hidden: Boolean): LibraryChange = change(accountId) {
+    suspend fun setHidden(accountId: String, itemId: String, hidden: Boolean): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
         item.checkNotInCrate()
         updateItem(item.id) { it[ItemTable.hidden] = hidden }
@@ -227,7 +279,7 @@ class Libraries(
     suspend fun addRead(accountId: String, itemId: String, values: ReadValues): Created {
         val checked = values.checked()
         val readId = Uuid.random()
-        return Created(readId, change(accountId) {
+        return Created(readId, change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             item.checkOnShelf()
             insertRead(readId, item.id, checked)
@@ -241,7 +293,7 @@ class Libraries(
     /** @param shown the values that the user saw. Other stored values stay as a crossed-out line. */
     suspend fun updateRead(accountId: String, readId: String, values: ReadValues, shown: ReadValues): LibraryChange {
         val checked = values.checked()
-        return change(accountId) {
+        return change(accountId, ofRead(readId)) {
             val (item, read) = itemWithRead(readId)
             item.checkNotInCrate()
             if (isKept(read.values(), checked, shown)) crossOut(item) { insertLine(item.id, read) }
@@ -250,7 +302,7 @@ class Libraries(
         }
     }
 
-    suspend fun crossOutRead(accountId: String, readId: String): LibraryChange = change(accountId) {
+    suspend fun crossOutRead(accountId: String, readId: String): LibraryChange = change(accountId, ofRead(readId)) {
         val (item, read) = itemWithRead(readId)
         item.checkNotInCrate()
         crossOut(item) { insertLine(item.id, read) }
@@ -262,7 +314,7 @@ class Libraries(
 
     /** Writes a crossed-out line again. An opinion or a text of the notes that is there now takes its place among the crossed-out lines. */
     suspend fun restoreLine(accountId: String, lineId: String): LibraryChange =
-        change(accountId, isOnlyForOwner = { itemWithLine(lineId).second.kind == CrossedOutKind.NOTES }) {
+        change(accountId, ofLine(lineId), isOnlyForOwner = { itemWithLine(lineId).second.kind == CrossedOutKind.NOTES }) {
             val (item, line) = itemWithLine(lineId)
             if (line.kind == CrossedOutKind.NOTES) item.checkNotInCrate() else item.checkOnShelf()
             val sequence = freeSequenceOf(line.id)
@@ -285,7 +337,7 @@ class Libraries(
      * Deletes a crossed-out line for good. The line left the view of the friends when the user crossed it out, and that step raised the sharing
      * counter. A friend must not learn when the owner rubs it out, so this step doesn't raise it (T-092, T-104).
      */
-    suspend fun rubOutLine(accountId: String, lineId: String): LibraryChange = change(accountId, isOnlyForOwner = true) {
+    suspend fun rubOutLine(accountId: String, lineId: String): LibraryChange = change(accountId, ofLine(lineId), isOnlyForOwner = true) {
         val (item, line) = itemWithLine(lineId)
         item.checkNotInCrate()
         deleteLine(line.id)
@@ -302,11 +354,11 @@ class Libraries(
 
     // Shelves.
 
-    suspend fun createShelf(accountId: String, name: String, index: Int): Created {
+    suspend fun createShelf(accountId: String, wing: Wing, name: String, index: Int): Created {
         checkIndex(index)
         val shelfName = validateShelfName(name).orInvalid()
         val shelfId = Uuid.random()
-        return Created(shelfId, change(accountId) {
+        return Created(shelfId, change(accountId, inWing(wing)) {
             val order = shelfIds().inserted(shelfId, index)
             insertShelf(shelfId, shelfName, order.indexOf(shelfId))
             setShelfOrder(order)
@@ -316,7 +368,7 @@ class Libraries(
 
     suspend fun renameShelf(accountId: String, shelfId: String, name: String): LibraryChange {
         val newName = validateShelfName(name).orInvalid()
-        return change(accountId) {
+        return change(accountId, ofShelf(shelfId)) {
             val shelf = shelf(shelfId)
             ShelfTable.update({ ShelfTable.id eq shelf }) { it[ShelfTable.name] = newName }
             changeOf(Place.OnShelf(shelf))
@@ -325,7 +377,7 @@ class Libraries(
 
     suspend fun moveShelf(accountId: String, shelfId: String, index: Int): LibraryChange {
         checkIndex(index)
-        return change(accountId) {
+        return change(accountId, ofShelf(shelfId)) {
             val shelf = shelf(shelfId)
             val order = (shelfIds() - shelf).inserted(shelf, index)
             setShelfOrder(order)
@@ -334,7 +386,7 @@ class Libraries(
     }
 
     suspend fun reorderShelf(accountId: String, shelfId: String, itemIds: List<String>): LibraryChange =
-        change(accountId) {
+        change(accountId, ofShelf(shelfId)) {
             val place = Place.OnShelf(shelf(shelfId))
             val order = itemIds.map(::parseId)
             // The size also finds an ID that is in the request twice.
@@ -349,7 +401,7 @@ class Libraries(
             changeOf(place)
         }
 
-    suspend fun restoreShelfOrder(accountId: String, shelfId: String): LibraryChange = change(accountId) {
+    suspend fun restoreShelfOrder(accountId: String, shelfId: String): LibraryChange = change(accountId, ofShelf(shelfId)) {
         val place = Place.OnShelf(shelf(shelfId))
         val hand = handOrders()[place.shelfId].orEmpty().ifEmpty { fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.") }
         setItemOrder(hand)
@@ -366,7 +418,7 @@ class Libraries(
     ): LibraryChange {
         val targetId = optionalText(moveItemsToShelfId)
         if (targetId.equals(shelfId, ignoreCase = true)) invalid("The books can't move to the shelf that you delete.")
-        return change(accountId) {
+        return change(accountId, ofShelf(shelfId)) {
             val shelf = shelf(shelfId)
             val target = targetId?.let { Place.OnShelf(shelf(it)) }
             val before = shelfIds()
@@ -413,7 +465,7 @@ class Libraries(
     /** @param index the place among the shelves, or `null` for the old place */
     suspend fun restoreShelf(accountId: String, oldShelfId: String, index: Int?, expectedOldShelfIds: List<String>): LibraryChange {
         index?.let(::checkIndex)
-        return change(accountId) {
+        return change(accountId, ofOldShelf(oldShelfId)) {
             val old = checkOldShelves(expectedOldShelfIds).withId(oldShelfId) { it.id } ?: oldShelvesChanged()
             val shelves = shelfIds().inserted(old.id, index ?: old.index)
             insertShelf(old.id, old.name, shelves.indexOf(old.id))
@@ -440,7 +492,7 @@ class Libraries(
 
     /** The books stay. No friend can see an old shelf, so this step doesn't raise the sharing counter (T-092). */
     suspend fun deleteOldShelf(accountId: String, oldShelfId: String, expectedOldShelfIds: List<String>): LibraryChange =
-        change(accountId, isOnlyForOwner = true) {
+        change(accountId, ofOldShelf(oldShelfId), isOnlyForOwner = true) {
             val old = checkOldShelves(expectedOldShelfIds).withId(oldShelfId) { it.id } ?: oldShelvesChanged()
             deleteOldShelf(old.id)
             changeOf()
@@ -448,11 +500,11 @@ class Libraries(
 
     // Custom statuses.
 
-    suspend fun createCustomStatus(accountId: String, name: String, color: String): Created {
+    suspend fun createCustomStatus(accountId: String, wing: Wing, name: String, color: String): Created {
         val statusName = validateCustomStatusName(name).orInvalid()
         val statusColor = RgbColor.parse(color).orInvalid().toString()
         val statusId = Uuid.random()
-        return Created(statusId, change(accountId) {
+        return Created(statusId, change(accountId, inWing(wing)) {
             checkStatusLimit()
             insertCustomStatus(statusId, statusName, statusColor)
             changeOf().copy(customStatuses = customStatuses())
@@ -462,7 +514,7 @@ class Libraries(
     suspend fun updateCustomStatus(accountId: String, statusId: String, name: String, color: String): LibraryChange {
         val newName = validateCustomStatusName(name).orInvalid()
         val newColor = RgbColor.parse(color).orInvalid().toString()
-        return change(accountId) {
+        return change(accountId, ofStatus(statusId)) {
             val status = customStatus(statusId)
             CustomStatusTable.update({ CustomStatusTable.id eq status }) {
                 it[CustomStatusTable.name] = newName
@@ -479,7 +531,7 @@ class Libraries(
         replacement: BuiltInStatus,
         expectedCutStatusIds: List<String>,
     ): LibraryChange =
-        change(accountId) {
+        change(accountId, ofStatus(statusId)) {
             val status = customStatus(statusId)
             if (checkCutStatuses(expectedCutStatusIds).size >= LibraryLimits.MAX_CUT_STATUSES) {
                 fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.")
@@ -495,7 +547,7 @@ class Libraries(
     // Cut statuses (P-126).
 
     suspend fun restoreCustomStatus(accountId: String, cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange =
-        change(accountId) {
+        change(accountId, ofCutStatus(cutStatusId)) {
             val cut = checkCutStatuses(expectedCutStatusIds).withId(cutStatusId) { it.id } ?: cutStatusesChanged()
             checkStatusLimit()
             insertCustomStatus(cut.id)
@@ -507,41 +559,41 @@ class Libraries(
 
     /** The books keep their status. No friend can see a cut status, so this step doesn't raise the sharing counter (T-092). */
     suspend fun deleteCutStatus(accountId: String, cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange =
-        change(accountId, isOnlyForOwner = true) {
+        change(accountId, ofCutStatus(cutStatusId), isOnlyForOwner = true) {
             val cut = checkCutStatuses(expectedCutStatusIds).withId(cutStatusId) { it.id } ?: cutStatusesChanged()
             deleteCutStatus(cut.id)
             changeOf()
         }
 
     /**
-     * Runs one change of an account. Increases the revision and the sharing counter by 1 when [block] doesn't throw.
+     * Runs one change of one wing. Increases the revision and the sharing counter of this wing by 1 when [block] doesn't throw.
      *
      * @param isOnlyForOwner no friend can ever see the changed data. Then the sharing counter stays: a friend can find out that it changed, from
      * the limit and the time of the comparisons that it causes.
      */
     private suspend fun change(
         accountId: String,
+        wing: WingOfCall,
         isOnlyForOwner: Boolean = false,
         block: AccountLibrary.() -> LibraryChange,
-    ): LibraryChange = change(accountId, { isOnlyForOwner }, block)
+    ): LibraryChange = change(accountId, wing, { isOnlyForOwner }, block)
 
     /** @param isOnlyForOwner sees the library before the change */
     private suspend fun change(
         accountId: String,
+        wing: WingOfCall,
         isOnlyForOwner: AccountLibrary.() -> Boolean,
         block: AccountLibrary.() -> LibraryChange,
     ): LibraryChange =
         database.write {
-            val account = lockAccount(parseId(accountId))
-            val id = account[AccountTable.id]
-            val revision = account[AccountTable.revision] + 1
-            val library = AccountLibrary(this, id)
+            val id = lockAccount(parseId(accountId))[AccountTable.id]
+            val wings = AccountWings(id, releasedWings)
+            val state = wings.opened(wing.find(id))
+            val revision = state.revision + 1
+            val library = AccountLibrary(this, id, state.wing)
             val isPrivate = library.isOnlyForOwner()
             val change = library.block()
-            AccountTable.update({ AccountTable.id eq id }) {
-                it[AccountTable.revision] = revision
-                if (!isPrivate) it[sharingCounter] = account[sharingCounter] + 1
-            }
+            wings.setCounters(state.wing, revision, if (isPrivate) state.sharingCounter else state.sharingCounter + 1)
             change.copy(
                 revision = revision,
                 oldShelves = if (library.hasNewOldShelves) library.oldShelves() else null,
@@ -549,6 +601,41 @@ class Libraries(
             )
         }
 }
+
+/** Finds the wing that a call changes: the one in the request, or the one of the entity that the request names. */
+private fun interface WingOfCall {
+    /** Throws for an entity that the account doesn't have. */
+    fun find(accountId: Uuid): Wing
+}
+
+private fun inWing(wing: Wing) = WingOfCall { wing }
+
+private fun ofItem(id: String) = WingOfCall { ItemTable.wingOf(it, id) ?: itemNotFound() }
+
+private fun ofShelf(id: String) = WingOfCall { ShelfTable.wingOf(it, id) ?: shelfNotFound() }
+
+private fun ofStatus(id: String) = WingOfCall { CustomStatusTable.wingOf(it, id) ?: statusNotFound() }
+
+/** The IDs of these three can be old in a correct client, so an unknown one means that another device changed something. */
+private fun ofCrate(itemIds: List<String>) = WingOfCall { ItemTable.wingOf(it, itemIds.first()) ?: crateChanged() }
+
+private fun ofOldShelf(id: String) = WingOfCall { OldShelfTable.wingOf(it, id) ?: oldShelvesChanged() }
+
+private fun ofCutStatus(id: String) = WingOfCall { CutStatusTable.wingOf(it, id) ?: cutStatusesChanged() }
+
+private fun ofRead(id: String) = WingOfCall { account ->
+    val item = parseId(id)?.let { read -> ReadTable.select(ReadTable.itemId).where { ReadTable.id eq read }.singleOrNull()?.get(ReadTable.itemId) }
+    item?.let { ItemTable.wingOf(account, it) } ?: readNotFound()
+}
+
+private fun ofLine(id: String) = WingOfCall { account ->
+    val item = parseId(id)?.let { line ->
+        CrossedOutLineTable.select(CrossedOutLineTable.itemId).where { CrossedOutLineTable.id eq line }.singleOrNull()?.get(CrossedOutLineTable.itemId)
+    }
+    item?.let { ItemTable.wingOf(account, it) } ?: lineNotFound()
+}
+
+private fun WingTable.wingOf(accountId: Uuid, id: String): Wing? = parseId(id)?.let { wingOf(accountId, it) }
 
 /** @param before the status at the old place, or `null` without one */
 private fun statusAt(place: Place, before: ItemStatus?): ItemStatus? = if (place is Place.OnShelf) before ?: ItemStatus.INITIAL else null
@@ -595,6 +682,11 @@ private fun Item.checkOnShelf() {
 private fun <T : Any> isKept(stored: T, new: T?, shown: T?): Boolean = new == null || (stored != new && stored != shown)
 
 private fun Read.values() = ReadValues(date, ratingQuarters, review)
+
+private fun Target.check() {
+    checkIndex(index)
+    if (pose != null && place == TargetPlace.Cart) invalid("Only an item on a shelf stands or lies.")
+}
 
 private fun checkIndex(index: Int) {
     validateIndex(index, size = 0).orInvalid()

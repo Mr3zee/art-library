@@ -100,8 +100,9 @@ class UpgradeTest {
             )
         }
         val (libraryColumns, catalogColumns) = library.columns() to catalog.columns()
-        // V4 of `library` changes the unit of a rating, so this column has its own check.
-        val sameColumns = libraryColumns - "session" + ("read" to libraryColumns.getValue("read").split(",").minus("rating").joinToString(","))
+        // V4 of `library` changes the unit of a rating, and V14 moves the revision and renames the ID of the edition. So these columns have their own check.
+        fun without(table: String, column: String) = table to libraryColumns.getValue(table).split(",").minus(column).joinToString(",")
+        val sameColumns = libraryColumns - "session" + without("read", "rating") + without("account", "revision") + without("item", "edition_id")
         fun data() = library.rows(sameColumns) + catalog.rows(catalogColumns)
         val before = data()
 
@@ -109,6 +110,8 @@ class UpgradeTest {
             client.auth.login(LoginRequest("ann", password))
             assertEquals(before, data())
             assertEquals(listOf("36"), library.read("SELECT rating_quarters FROM read"))
+            assertEquals(listOf("1", "7"), library.read("SELECT revision FROM wing_state WHERE wing = 'BOOKS' ORDER BY revision"))
+            assertEquals(listOf("$edition"), library.read("SELECT record_id FROM item WHERE kind = 'BOOK'"))
             assertEquals(listOf("$item"), client.library.getLibrary().shelves.single().itemIds)
             val settings = client.federation.getSettings()
             assertEquals(null to FederationMode.OFF, settings.domain to settings.mode)

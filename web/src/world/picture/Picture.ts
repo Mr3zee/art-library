@@ -2,7 +2,7 @@ import { DoubleSide, MeshBasicMaterial, SRGBColorSpace, Vector2, WebGLRenderTarg
 import type { Tokens } from '../../design/schema.ts'
 import type { PixelArea } from './areas.ts'
 import { RoomMix } from './RoomMix.ts'
-import { SceneWatch } from './SceneWatch.ts'
+import { SceneWatch, type Veil } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
 const SAMPLES = 4
@@ -63,6 +63,13 @@ export class Picture {
     // three.js then gives the target the tone mapping and the colors of the canvas, as for a headset.
     Object.assign(this.target, { isXRRenderTarget: true })
     this.stores = { colors: gl.createRenderbuffer(), depths: gl.createRenderbuffer(), pixels: gl.createRenderbuffer() }
+  }
+
+  /** Another room is there. The pictures of the last one, also the ones behind its veil, are of no use. */
+  enterRoom(veil: Veil) {
+    this.watch.veil = veil
+    this.isBehindOld = true
+    this.watch.forget()
   }
 
   /**
@@ -184,6 +191,7 @@ export class Picture {
       renderer.render(scene, camera)
       scene.overrideMaterial = null
     }
+    watch.showAll()
     watch.showLayer(true, true)
     renderer.render(scene, camera)
     renderer.autoClear = true

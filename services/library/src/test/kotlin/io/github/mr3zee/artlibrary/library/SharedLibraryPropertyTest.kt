@@ -1,9 +1,11 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.domain.Wing as Wings
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.security.MessageDigest
 import kotlin.random.Random
@@ -25,7 +27,7 @@ private val PRIVATE_NOTES_HEX = RandomOwner.PRIVATE_NOTES.encodeToByteArray().to
 /** The rules of "Hidden data" in `docs/federation.md`, on random libraries. A failure shows the seed. */
 class SharedLibraryPropertyTest {
     companion object {
-        private val server = TestServer()
+        private val server = TestServer(releasedWings = Wings.entries.toSet())
 
         @AfterAll
         @JvmStatic
@@ -36,9 +38,16 @@ class SharedLibraryPropertyTest {
         val actions = RandomOwner(random, calls, sharing)
     }
 
+    /** Each second owner acts in the second wing, so each rule here holds for each wing. */
     private suspend fun owner(name: String, seed: Int): Owner {
         val account = server.register("$name$seed").account.id
-        return Owner(AccountCalls(server.library, account), SharingCalls(server.sharing, account), Random(seed))
+        val wing = if (seed % 2 == 0) Wing.BOOKS else Wing.VIDEO
+        val calls = AccountCalls(server.library, account, wing)
+        if (wing != Wing.BOOKS) {
+            calls.openWing()
+            server.share(account, wing, true)
+        }
+        return Owner(calls, SharingCalls(server.sharing, account, wing), Random(seed))
     }
 
     @OptIn(ExperimentalRpcApi::class)

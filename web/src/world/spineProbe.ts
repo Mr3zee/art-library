@@ -1,4 +1,4 @@
-import { Matrix4, Scene, Vector3 } from 'three'
+import { Matrix4, Vector3 } from 'three'
 import { tokens } from '../design/design.ts'
 import { CURVE } from './books/caseGeometry.ts'
 import { bindingOf } from './books/bookStyle.ts'
@@ -30,10 +30,9 @@ const BYTES = 4
  * @param least the least contrast of a letter on its cloth, as a ratio of WCAG 2
  */
 export function readLetters(engine: Engine, least: number): SpineLetters[] {
-  const { renderer, rig, field, room } = engine
-  const scene = field.group.parent?.parent
+  const { renderer, rig, field, room, stage: scene } = engine
   const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
-  if (!(scene instanceof Scene) || !context) return []
+  if (!scene || !context) return []
   const picture = engine.takePicture()
   const gl = renderer.getContext()
   const [width, height] = [gl.drawingBufferWidth, gl.drawingBufferHeight]

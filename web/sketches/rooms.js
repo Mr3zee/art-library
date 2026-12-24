@@ -2,9 +2,10 @@
 import { Color, CylinderGeometry, Group, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, SphereGeometry, TorusGeometry } from 'three'
 import { tokens } from '../src/design/design.ts'
 import { createSolidMaterial, createShelfShadow } from '../src/world/materials/solidMaterial.ts'
-import { buildBoards, buildCart, buildCartBoards, buildCase, buildRoom, planCart, addFrame, addKnob, WALL_Z } from '../src/world/objects/furniture.ts'
-import { LampObject } from '../src/world/objects/LampObject.ts'
-import { createBodies } from '../src/world/objects/index.ts'
+import { buildBoards, buildCart, buildCartBoards, buildCase, buildRoom } from '../src/world/objects/furniture.ts'
+import { addFrame, addKnob, WALL_Z } from '../src/world/objects/parts.ts'
+import { planCart } from '../src/world/objects/plans.ts'
+import { createBodies, createLamp } from './bookRoom.js'
 import { SolidBuilder } from '../src/world/objects/SolidBuilder.ts'
 import { createRoom } from '../src/world/room.ts'
 import { Travel } from '../src/world/Travel.ts'
@@ -124,7 +125,7 @@ export function cart(items = [[], []], sign = 'Wishlist') {
 function lampOf(kind, room, motor) {
   const { materials } = M; const st = M.styles[kind]
   const own = st.enamel ? Object.assign(materials.enamel.clone(), { color: new Color(st.enamel) }) : materials.enamel
-  return new LampObject({ materials: { ...materials, enamel: own }, room, motor })
+  return createLamp({ materials: { ...materials, enamel: own }, room, motor })
 }
 export function duster(room, motor) { const travel = () => new Travel(motor, 300, () => undefined); const all = createBodies({ materials: M.materials, room, cart: planCart(1, room, tokens), motor, travels: { bookcase: travel(), cart: travel() } }); return all }
 

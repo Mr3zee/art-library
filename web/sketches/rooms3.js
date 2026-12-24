@@ -1,7 +1,7 @@
 // Sketch code, not product code. The final round: the film room, the games room, the extensions, and the columns.
 import { CylinderGeometry, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, SphereGeometry, SpotLight } from 'three'
 import { hash } from '../src/design/noise.ts'
-import { WALL_Z } from '../src/world/objects/furniture.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
 import { SolidBuilder } from '../src/world/objects/SolidBuilder.ts'
 import * as P from './paint.js'
 import { stack3 } from './cans3.js'

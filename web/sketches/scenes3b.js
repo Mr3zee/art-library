@@ -14,6 +14,7 @@ import { overlaps } from './overlaps3.js'
 import { race } from './race3.js'
 import { M, veil } from './rooms.js'
 import { BAYS, EXT, PITCH3, ROOM_W, VIEW3, boardAt, walnutWood } from './rooms3.js'
+import { seasonReview, seriesReview } from './review3.js'
 import { LONG, MOST, caseSize, travelCase, volumes } from './series3.js'
 import { openSeries } from './layout3.js'
 import { F, name3 } from './objects3.js'
@@ -55,6 +56,7 @@ export const make3b = ({ filmRoom, gameRoom, bookRoom3, way, ground, single, oak
     'game-marks-b': { shots: () => ({ list: [], sheet: () => marks() }) },
     'series-sizes-b': { r2: true, k: 6, shots: (all) => { filmRoom(all, { plan: [[], [], [], []], fill: sizes }); ground(all); const V = { x: 492, y: 452, height: 516 }; return { list: [{ ...V, size: [1600, 900] }], sheet: page(960, [[0, 0, 1600, 900]], (x) => { const s = 900 / V.height; const X = (v) => 800 + (v - V.x) * s; const Y = (v) => 450 - (v - V.y) * s; const bar = (a, b, y, t) => { x.fillStyle = '#fff3cf'; x.fillRect(X(a), Y(y), (b - a) * s, 1.6); for (const q of [a, b]) x.fillRect(X(q) - 0.8, Y(y) - 5, 1.6, 11); x.save(); x.shadowColor = '#000'; x.shadowBlur = 5; words(x, t, X((a + b) / 2), Y(y) - 13, 17, { to: 'center', ink: '#fff3cf' }); x.restore() }
       const [a, b] = BAYS; const top = boardAt(0) + 208; const w = (n) => caseSize(n).w; bar(a.left + 1, a.left + 1 + w(1), top, '1: 31 mm'); bar(a.left + 3.4 + w(1), a.left + 3.4 + w(1) + w(5), top, '5 seasons: 109 mm'); bar(b.left + 1, b.left + 1 + w(20), top, '20 seasons: 400 mm'); const low = boardAt(1) + 207; bar(a.left + 1, a.left + 1 + w(20), low, '40 seasons, case 1: 400 mm'); bar(b.left + 1, b.left + 1 + w(20), low, 'case 2: 400 mm'); words(x, 'Each can of a season is 19 mm thick, as the can of a short film. All things stand at one level: the cans in the groove of the board, and the cases on it.', 24, 930, 18, { w: 500 }) }) } } },
+    'series-season-review-c': stage(440, seasonReview, 11), 'series-review-c': stage(440, seriesReview, 11),
     'series-1-c': stage(440, (g) => series(g, 1)), 'series-open-c': stage(440, (g) => series(g, 5)), 'series-long-c': stage(440, (g) => series(g, 20)), 'series-40-c': stage(470, (g) => series(g, 40)),
     'series-layout-c': { r2: true, k: 4, shots: (all) => { filmRoom(all, { wide: 900 }); all.scene.add(veil(0.82)); const st = openStage(all.scene, 560, 420, 300); const N = [1, 5, 20, 40]; const groups = N.map((n) => { const g = new Group(); st.add(g); return { g, wide: series(g, n).wide } }); const k = 1.28; const H = 424
       const size = groups.map((q) => [Math.round((q.wide + 24) * k), Math.round(H * k)]); const places = []; let a = 20; size.forEach(([w, h], i) => { places.push(i < 3 ? [a, 56, w, h] : [20, 688, w, h]); a += w + 17 })

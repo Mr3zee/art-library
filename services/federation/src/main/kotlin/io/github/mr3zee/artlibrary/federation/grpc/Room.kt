@@ -218,7 +218,7 @@ internal suspend fun measure(
 ): LibraryMeasure {
     val count = outline.itemHashes.size / HASH_BYTES
     // The two values have 6.4 MB for the largest library, so the loop copies only the bytes of one item.
-    val editionIds = outline.editionIds
+    val editionIds = outline.recordIds
     val itemHashes = outline.itemHashes
     val statusNumbers = outline.customStatusNumbers
     val hasCart = outline.presence.hasCartItemCount

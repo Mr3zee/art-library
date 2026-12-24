@@ -72,6 +72,7 @@ import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.InCrate
 import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
@@ -118,6 +119,7 @@ import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.client.HttpClient
 import io.ktor.client.request.put
@@ -282,7 +284,8 @@ class LibraryRoutesTest {
             ADD_ITEM,
             AddItemRequest {
                 accountId = ACCOUNT_ID
-                editionId = "e"
+                kind = ItemKind.BOOK
+                recordId = "e"
                 target = Target {
                     place = Place { kind = Place.Kind.ShelfId("s") }
                     index = 2
@@ -503,6 +506,7 @@ class LibraryRoutesTest {
             """{"name":" Poems ","index":1}""",
             CreateShelfRequest {
                 accountId = ACCOUNT_ID
+                wing = Wing.BOOKS
                 name = "Poems"
                 index = 1
             },
@@ -609,6 +613,7 @@ class LibraryRoutesTest {
             """{"name":" Lent ","color":"#AABBCC"}""",
             CreateCustomStatusRequest {
                 accountId = ACCOUNT_ID
+                wing = Wing.BOOKS
                 name = "Lent"
                 color = "#aabbcc"
             },
@@ -858,7 +863,8 @@ class LibraryRoutesTest {
             ),
             client.send("GET ").read<Library>().run { copy(editions = editions.sortedBy { it.id }) },
         )
-        assertEquals(ACCOUNT_ID, (library.requests.single() as GetLibraryRequest).accountId)
+        val request = library.requests.single() as GetLibraryRequest
+        assertEquals(ACCOUNT_ID to Wing.BOOKS, request.accountId to request.wing)
     }
 
     @Test
@@ -870,7 +876,7 @@ class LibraryRoutesTest {
                 Item {
                     id = "$number"
                     // Two items have the same edition.
-                    editionId = "${number % 1_100}"
+                    recordId = "${number % 1_100}"
                     place = Place { kind = Place.Kind.Cart(OnCart {}) }
                     addedAt = Instant.fromEpochSeconds(0).toTimestamp()
                 }
@@ -924,7 +930,7 @@ class LibraryRoutesTest {
         fun crated(place: Place.Kind?) = CratedItem {
             item = Item {
                 id = "k"
-                editionId = "crated"
+                recordId = "crated"
                 this.place = Place { kind = Place.Kind.Crate(InCrate {}) }
                 privateNotes = "Mine"
                 addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
@@ -944,7 +950,7 @@ class LibraryRoutesTest {
 
     private val fullItem = Item {
         id = "i"
-        editionId = "e"
+        recordId = "e"
         place = Place { kind = Place.Kind.ShelfId("s") }
         status = ItemStatus { kind = ItemStatus.Kind.CustomStatusId("c") }
         format = BookFormat.AUDIOBOOK
@@ -1003,7 +1009,7 @@ class LibraryRoutesTest {
     )
     private val cartItem = Item {
         id = "j"
-        editionId = "missing"
+        recordId = "missing"
         place = Place { kind = Place.Kind.Cart(OnCart {}) }
         addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
     }
