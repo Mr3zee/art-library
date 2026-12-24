@@ -32,6 +32,9 @@ export interface OldLabel {
  * The labels of the removed shelves on a brass ring. The ring hangs on a hook on the wall, and it is there only while it has a label. A label
  * comes from its shelf, and the user can pull the newest one back to a shelf.
  */
+/** The spare label prints the names of the old ones. */
+type SpareText = Pick<SpareLabel, 'onPrint' | 'setNames' | 'rectOf'>
+
 export class LabelRing implements Body {
   readonly group = new Group()
   /** The middle of the newest label. */
@@ -64,7 +67,7 @@ export class LabelRing implements Body {
   /** A label on its way to a shelf. The ring shows it until it is in front of the furniture, because the labels of the shelves have the light of the bookcase. */
   private leaving: (OldLabel & { place: Vector3 }) | null = null
   private readonly leavingPaper: Mesh
-  private spare: SpareLabel | null = null
+  private spare: SpareText | null = null
   private isFirst = true
   private printed = ''
   /** The newest label has a mesh of its own. */
@@ -131,7 +134,7 @@ export class LabelRing implements Body {
   }
 
   /** @param labels the newest one first @param spare it has the picture with the names */
-  setLabels(labels: readonly OldLabel[], spare: SpareLabel, isAway: boolean) {
+  setLabels(labels: readonly OldLabel[], spare: SpareText, isAway: boolean) {
     if (this.spare !== spare) {
       this.spare = spare
       spare.onPrint = () => {
@@ -281,6 +284,7 @@ export class LabelRing implements Body {
 }
 
 export const oldLabels = defineObject({
+  isMover: true,
   create: (parts) => new LabelRing(parts),
   update: (body, { engine, oldLabels }) => {
     if (engine) body.setLabels([...oldLabels.view.things].reverse(), engine.objects.spareLabel, oldLabels.isInFront)

@@ -93,12 +93,20 @@ export class LampObject implements Body {
   private readonly materials: Materials
   private readonly motor: Motor
   private readonly drop: number
+  private readonly nightLight: number
   onMove: () => void = () => undefined
   private readonly listeners = new Set<() => void>()
 
-  constructor({ materials, room, motor }: BodyParts) {
+  constructor({ materials, room, look, motor, lampBefore }: BodyParts) {
     this.materials = materials
     this.motor = motor
+    this.nightLight = look.nightLight
+    if (lampBefore) {
+      const { isOn, eye, heat } = lampBefore.light
+      this.isOn = isOn
+      this.eye = eye
+      Object.assign(this.filament, { isOn, heat })
+    }
     const top = room.lamp.top
     this.drop = top - room.height + VISIBLE_MM - SHADE.height
     this.key = lampBeam(room, tokens, top - this.drop - SHADE.height)
@@ -168,7 +176,7 @@ export class LampObject implements Body {
     const count = Math.round(CORD_MM / 2.7)
     for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 10, 8), at(0, -index * 2.7, 0))
     chain.add(turned([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]], 28), at(0, -CORD_MM, 0))
-    this.string.add(new Mesh(chain.build(), materials.brass))
+    this.string.add(new Mesh(chain.build(), materials.hand))
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
   }
@@ -289,12 +297,17 @@ export class LampObject implements Body {
     const strength = halo.uniforms['uStrength']
     if (strength) strength.value = glow * tokens['light.halo']
     // The last frame of a change always has the right light.
-    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * tokens['light.environment']), tokens['light.night'] * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
+    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * tokens['light.environment']), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
 
     const hasNightInks = light < NIGHT_INKS
     if (this.hasNightInks === hasNightInks) return
     this.hasNightInks = hasNightInks
     for (const listener of this.listeners) listener()
+  }
+
+  /** The switch, the heat of the wire, and the state of the eye. */
+  get light(): { isOn: boolean; eye: number; heat: number } {
+    return { isOn: this.isOn, eye: this.eye, heat: this.filament.heat }
   }
 
   /** For the tests. */

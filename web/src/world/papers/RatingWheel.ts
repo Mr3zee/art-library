@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Shape, SRGBColorSpace } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
-import type { Materials } from '../materials/materials.ts'
+import type { SharedMaterials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { FACES } from './RatingStamp.ts'
 import { WHEEL } from './wheelShape.ts'
@@ -26,7 +26,7 @@ export class RatingWheel {
   private readonly material: MeshStandardMaterial
   private isPrinted = false
 
-  constructor(materials: Materials) {
+  constructor(materials: SharedMaterials) {
     this.canvas.width = Math.ceil(WHEEL.width * DENSITY)
     this.canvas.height = Math.ceil(2 * Math.PI * WHEEL.radius * DENSITY)
     this.texture = new CanvasTexture(this.canvas)

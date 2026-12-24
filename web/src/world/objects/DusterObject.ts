@@ -534,6 +534,7 @@ export class DusterObject implements Body {
 const DRAG_MM = 50
 
 export const duster = defineObject({
+  isMover: true,
   create: (parts) => new DusterObject(parts),
   update: (body, { engine, view }) => {
     const dusted = view.shelves.find((row) => row.id === view.dustedShelfId)

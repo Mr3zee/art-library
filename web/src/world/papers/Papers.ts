@@ -1,6 +1,6 @@
 import { Group, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
-import { setNear, type Materials } from '../materials/materials.ts'
+import { setNear, type SharedMaterials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { smooth } from '../books/pose.ts'
 import { cutOut, type Placement, type Point } from './cutOut.ts'
@@ -57,7 +57,7 @@ const TURN = { duration: tokens['motion.turn'] / 1000, bounce: 0 }
 /** What the papers need from the engine. */
 export interface PaperStage {
   motor: Motor
-  materials: Materials
+  materials: SharedMaterials
   /** A point of the room at the depth `z` under a point of the window from 0 to 1. */
   pointAt: (x: number, y: number, z: number) => { x: number; y: number }
   onChange: () => void

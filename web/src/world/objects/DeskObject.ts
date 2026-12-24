@@ -2,6 +2,7 @@ import { Box3, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh, PlaneGeome
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t, type PlainName } from '../../texts/texts.ts'
+import type { SharedMaterials } from '../materials/materials.ts'
 import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
@@ -9,7 +10,7 @@ import { engrave, type Engraving } from './engraving.ts'
 import { feltCap } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at, facing, points } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
-import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
+import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor } from './TextSheet.ts'
 
@@ -57,6 +58,11 @@ export type PaperName = CardName | 'list'
 type Project = (x: number, y: number, z: number) => { x: number; y: number; scale: number }
 
 /** The front desk with the cards, and its drawer with the switches of the room. */
+interface DeskParts {
+  materials: SharedMaterials
+  motor: Motor
+}
+
 export class DeskObject implements Body {
   readonly group = new Group()
   onMove: () => void = () => undefined
@@ -76,7 +82,7 @@ export class DeskObject implements Body {
   private readonly drawerShade: Mesh
   /** What the closed drawer hides. */
   private readonly inside = new Group()
-  private readonly materials: BodyParts['materials']
+  private readonly materials: SharedMaterials
   /** The label of the drawer, and the words on the plate of the slide. */
   private printed: Mesh[] = []
   private sheet: TextSheet | null = null
@@ -90,10 +96,9 @@ export class DeskObject implements Body {
   private readonly glow = new Spring(0, 0.004, { duration: tokens['motion.light'] / 1000, bounce: 0 })
   private readonly listeners = new Map<PaperName, (place: PaperPlace) => void>()
 
-  constructor({ materials, room, motor }: BodyParts) {
+  constructor({ materials, motor }: DeskParts) {
     this.motor = motor
     this.materials = materials
-    this.group.position.x = room.width / 2
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
     const width = 2 * SIDE
@@ -155,7 +160,7 @@ export class DeskObject implements Body {
     return new Mesh(dark.build(), material)
   }
 
-  private buildDrawer(materials: BodyParts['materials']) {
+  private buildDrawer(materials: SharedMaterials) {
     const { drawer } = this
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
@@ -446,7 +451,7 @@ export class DeskObject implements Body {
 }
 
 /** A soft shadow on a level place. @param turn the angle around the vertical axis, in radians */
-function flatShade(material: BodyParts['materials']['shade'], x: number, y: number, z: number, width: number, depth: number, turn = 0): Mesh {
+function flatShade(material: SharedMaterials['shade'], x: number, y: number, z: number, width: number, depth: number, turn = 0): Mesh {
   const shade = new Mesh(new PlaneGeometry(width, depth).rotateX(-Math.PI / 2), material)
   shade.position.set(x, y, z)
   shade.rotation.y = turn
@@ -488,6 +493,7 @@ const SPEED_TEXTS = ['desk.motion.calm.spoken', 'desk.motion.device', 'desk.moti
 export const isDeskItem = (name: string) => name.startsWith('desk')
 
 export const desk = defineObject({
+  isMover: true,
   create: (parts) => new DeskObject(parts),
   update: (body, { desk, settings }) => {
     const { cards, isDrawerOpen, view } = desk

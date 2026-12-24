@@ -55,7 +55,7 @@ export class BellObject implements Body {
       materials.felt,
     )
     this.clapper.add(new Mesh(tongue.build(), materials.brass))
-    this.body.add(new Mesh(bell.build(), materials.brass), this.clapper, this.hood)
+    this.body.add(new Mesh(bell.build(), materials.hand), this.clapper, this.hood)
     this.group.add(new Mesh(bracket.build(), materials.brass), this.body)
     this.group.traverse((object) => {
       object.castShadow = true

@@ -1,5 +1,6 @@
 import { createBookcaseViewModel, createCardCatalogViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, type BookView } from 'art-library-client'
-import { useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
@@ -11,6 +12,7 @@ import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
+import { firstRoom } from './rooms/rooms.ts'
 import { frameRoom } from './framing.ts'
 import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
@@ -33,7 +35,6 @@ import { placeOnWindow, slipRect } from './papers/slipRect.ts'
 import { UndoSlip } from './papers/UndoSlip.tsx'
 import { useSlip } from './useSlip.ts'
 import { MAX_PIXEL_RATIO } from './quality.ts'
-import { createRoom } from './room.ts'
 import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
 import { useBookNews } from './useBookNews.ts'
@@ -55,7 +56,7 @@ import { useAddressBook } from './friends/useAddressBook.ts'
 import { useEntrance } from './visit/entrance.ts'
 import { DoorPapers } from './visit/DoorPapers.tsx'
 import { FriendPage } from './visit/FriendPage.tsx'
-import { isInFriendRoom, loadedText, nameOf, readOnly } from './visit/friendRoom.ts'
+import { loadedText, nameOf, readOnly } from './visit/friendRoom.ts'
 import { describeDoor, POINTER_ONLY, useSlidingDoor } from './visit/useSlidingDoor.ts'
 import { useNameCard } from './visit/useNameCard.ts'
 import { useVisit } from './visit/useVisit.ts'
@@ -77,6 +78,8 @@ const createUndo = () => createUndoViewModel(gateway)
  * of the room is in `objects`, and it connects itself.
  */
 export default function World() {
+  // The hooks with a state come after it: React forgets them while the script of the room loads.
+  const [description, setDescription] = useState(use(firstRoom))
   const screen = useScreen()
   const [ownView, model] = useViewModel(createBookcase)
   const [shelves, shelvesModel] = useViewModel(createShelves)
@@ -84,6 +87,16 @@ export default function World() {
   const [catalogView, catalogModel] = useViewModel(createCatalog)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
+  const onEngine = useCallback((next: Engine | null) => {
+    setEngine(next)
+    if (!next) return
+    next.onRoom = () => {
+      // Each effect connects itself with the things of the new room.
+      flushSync(() => { setEngine(null) })
+      setDescription(next.description)
+      setEngine(next)
+    }
+  }, [])
   const [webGl] = useState(findWebGl)
   const canDraw = webGl !== 'none'
   const [isLost, setIsLost] = useState(false)
@@ -159,12 +172,10 @@ export default function World() {
     openBook.close()
   }
 
-  // The furniture is the same in all rooms, so a visit never builds another one.
+  // The measures are the same for all friends, so a visit never builds another one.
   const { bays, boardMm, visibleBoards, spaceMm, cartBoardMm } = ownView.shape
-  const room = useMemo(
-    () => createRoom({ bays, boardMm, visibleBoards, spaceMm, cartBoardMm }, tokens),
-    [bays, boardMm, visibleBoards, spaceMm, cartBoardMm],
-  )
+  const shape = useMemo(() => ({ bays, boardMm, visibleBoards, spaceMm, cartBoardMm }), [bays, boardMm, visibleBoards, spaceMm, cartBoardMm])
+  const room = useMemo(() => description.layout(shape, tokens), [description, shape])
 
   // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
   const [hasFonts, setHasFonts] = useState(false)
@@ -301,7 +312,7 @@ export default function World() {
   const framing = frameRoom(screen.width, screen.height, room, tokens)
   const door = useSlidingDoor(engine, framing, visit)
   const items = [
-    ...describeItems(state).filter((item) => !isBlocked && (isFriendRoom ? isInFriendRoom(item) : !isAtDesk || isDeskItem(item.name))),
+    ...describeItems(description, state).filter((item) => !isBlocked && (isFriendRoom ? description.visit.usable.includes(item.name) : !isAtDesk || isDeskItem(item.name))),
     ...describeDoor(door, visit),
   ]
   useLayoutEffect(() => {
@@ -314,7 +325,7 @@ export default function World() {
     else focus.settle()
   })
   useEffect(() => {
-    if (engine) updateBodies(engine.objects, state)
+    if (engine) updateBodies(engine, state)
   })
 
   /** The book goes from the hand into the crate. The slip can bring it back. */
@@ -485,11 +496,13 @@ export default function World() {
       {canDraw && (
         <Stage
           engine={engine}
+          description={description}
+          shape={shape}
           room={room}
           isSlow={webGl === 'tests'}
           maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
-          onEngine={setEngine}
+          onEngine={onEngine}
           onLost={setIsLost}
         />
       )}

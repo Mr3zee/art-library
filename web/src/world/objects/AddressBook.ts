@@ -191,7 +191,8 @@ export class AddressBook implements Body {
     this.place()
   }
 
-  static readonly label = LABEL
+  /** The size and the style of the text on the cover. */
+  readonly labelText = LABEL
 
   /** The friends didn't load, so the book doesn't open. */
   setClasped(isClasped: boolean) {
@@ -426,6 +427,7 @@ export class AddressBook implements Body {
 }
 
 export const addressBook = defineObject({
+  isMover: true,
   create: (parts) => new AddressBook(parts),
   update: (body, state) => {
     body.setClasped(state.addressBook.isClasped)

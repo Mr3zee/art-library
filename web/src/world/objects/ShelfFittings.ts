@@ -535,6 +535,7 @@ function buildLeaf(room: Room, rows: number) {
 }
 
 export const labels = defineObject({
+  isMover: true,
   create: (parts) => new ShelfLabels(parts),
   describe: (_, { engine, shelves, labelActions, isReady }): ButtonItem[] =>
     isReady

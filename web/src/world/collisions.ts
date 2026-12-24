@@ -1,6 +1,7 @@
-import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
+import { InstancedMesh, Matrix4, Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
 import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/crateForm.ts'
+import { objectsOf } from './objects/index.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { SolidPart } from './objects/SolidBuilder.ts'
 import type { Picture } from './picture/Picture.ts'
@@ -132,7 +133,7 @@ export class CollisionCheck {
     const start = performance.now()
     this.samples++
     const { engine } = this
-    engine.field.group.parent?.updateMatrixWorld()
+    engine.root.updateMatrixWorld()
     const fixed: Volume[] = []
     const movers: Volume[] = []
     for (const source of this.sources()) (source.kind === 'fixed' || source.kind === 'thing' ? fixed : movers).push(...this.volumesOf(source))
@@ -208,12 +209,10 @@ export class CollisionCheck {
 
   private *sources(): Generator<Source> {
     const { engine } = this
-    const root = engine.field.group.parent
-    if (!root) return
     const { opening } = engine.room
     const ranges = { bookcase: (): Bounds => [opening.bottom, opening.top], cart: (): Bounds => [engine.cart.bottom, engine.cart.top] }
     const none = () => null
-    for (const child of root.children) {
+    for (const child of engine.field.group.parent?.children ?? []) {
       if (child instanceof Mesh && child.name && child.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: child.name, clip: none }
     }
     for (const [area, group] of Object.entries({ bookcase: engine.contents.bookcase, cart: engine.contents.cart })) {
@@ -221,9 +220,8 @@ export class CollisionCheck {
         if (child instanceof Mesh && child.name && group.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: area, clip: ranges[area as 'cart'] }
       }
     }
-    const { duster, spareLabel, oldLabels, desk, addressBook } = engine.objects
-    for (const [name, body] of Object.entries(engine.objects) as [string, Body][]) {
-      const isMover = body.group === duster.group || body.group === spareLabel.group || body.group === oldLabels.group || body.group === desk.group || body.group === addressBook.group || name === 'labels'
+    for (const [name, { isMover = false }] of objectsOf(engine.description)) {
+      const body = engine.objects[name] as Body
       if (!body.group.parent) continue
       const range = body.area ? ranges[body.area] : none
       for (const mesh of this.solidMeshes(body.group)) yield { mesh, kind: isMover ? 'mover' : 'thing', name, owner: name, clip: range }
@@ -340,11 +338,11 @@ export class CollisionCheck {
   }
 
   private draw(): string | null {
-    const { picture, renderer, rig, field } = this.engine
-    const scene = field.group.parent?.parent
-    if (!(scene instanceof Scene)) return null
+    const { picture, renderer, rig, stage } = this.engine
+    const scene = stage
+    if (!scene) return null
     picture.watch.forget()
-    this.drawRoom(scene as Scene, rig.camera, true)
+    this.drawRoom(scene, rig.camera, true)
     const canvas = Object.assign(document.createElement('canvas'), PICTURE)
     canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0, PICTURE.width, PICTURE.height)
     return canvas.toDataURL('image/jpeg', 0.8)

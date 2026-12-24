@@ -121,6 +121,7 @@ export class SpareLabel implements Body {
 }
 
 export const spareLabel = defineObject({
+  isMover: true,
   create: (parts) => new SpareLabel(parts),
   describe: (body, { labelActions, isReady }) =>
     isReady
