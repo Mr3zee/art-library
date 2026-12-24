@@ -794,24 +794,25 @@ export class Engine {
     return this.absence.value > 0
   }
 
-  private get scene(): Scene | null {
+  /** The scene of React Three Fiber, which has the lights and the root of the room. */
+  private get stage(): Scene | null {
     const { parent } = this.root
     return parent instanceof Scene ? (parent as Scene) : null
   }
 
   /** Draws a frame now. A canvas with a new size is empty until then. */
   renderNow() {
-    const { scene } = this
-    if (this.isPreparing || !scene) return
+    const { stage } = this
+    if (this.isPreparing || !stage) return
     if (this.ratio > 0) this.applyRatio()
     this.pulled.showText(this.renderer.getPixelRatio())
-    this.picture.draw(scene, this.rig.camera, true)
+    this.picture.draw(stage, this.rig.camera, true)
   }
 
   /** Draws what `tick` changed. */
   draw() {
-    const { scene } = this
-    if (!this.isPreparing && scene) this.picture.draw(scene, this.rig.camera)
+    const { stage } = this
+    if (!this.isPreparing && stage) this.picture.draw(stage, this.rig.camera)
   }
 
   /** Draws the texts for the pixel density of the screen. */
