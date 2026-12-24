@@ -1109,6 +1109,11 @@ Papers in front of the reader:
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change when the lamp has a quarter of its light.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
+- `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
+  the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
+  the control for the wheel.
+- `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
+  painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
   right after a new start of the graphics card too.

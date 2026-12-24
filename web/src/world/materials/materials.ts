@@ -201,6 +201,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     bulb: new MeshStandardMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
     halo: createHaloMaterial(tokens['color.light']),
     brassRing: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
+    /** The faces of the wheel on the stamp. They are matt, so a reflection never hides a number. */
+    wheelFace: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.35, roughness: 0.6 }),
     cord: new MeshStandardMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
     rubber: new MeshStandardMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
     felt: new MeshStandardMaterial({
