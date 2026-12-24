@@ -27,6 +27,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     ],
   },
   {
+    reason: 'It needs letters of the full size. With the lowest quality, the titles of both libraries fit into the same texture.',
+    tests: ['the pages of a large library never draw all titles again in one frame'],
+  },
+  {
     reason: 'It measures the contrast and the size of the words.',
     tests: ['all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable'],
   },
