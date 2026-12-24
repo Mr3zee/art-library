@@ -1360,7 +1360,8 @@ Frames:
   again. The pictures go into their texture while the room is at rest, without a new frame. While something moves, no new picture
   starts to load.
 - When a book opens, React builds its page in parts between the frames, and `InkPicture` paints the text for the 3D pages while the cover
-  is still shut. The canvas of this picture stays in the memory of the graphics card where the browser can do that.
+  is still shut. The title page comes one frame after the card, and a condition for the page must be inside of `useDeferredValue`: otherwise, React builds
+  all of it in one frame. The canvas of this picture stays in the memory of the graphics card where the browser can do that.
 - Each graphics card draws the full picture, in a motion too (P-123): up to two pixels for one CSS pixel, smooth edges, and all shadows in
   each frame. A slow card never gets a worse picture. The room saves work that nobody sees instead:
   - `picture/Picture.ts` keeps the last picture with its depth. `SceneWatch` compares the scene with the last frame, and only the rectangles
@@ -1369,6 +1370,14 @@ Frames:
   - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
     computes no light for most of the hidden points.
   - The result is the same as a complete new picture, except for a few points at thin edges. `scale/picture.spec.ts` compares them.
+  - A rectangle still sends all books to the graphics card, because they are one mesh. So a small rectangle on the shelves costs about a quarter of a
+    complete drawing (D-PERF4-1).
+- Two ways to save the room behind an open book were measured, and they are not in the code:
+  - The room as a kept picture, with only its shadows drawn again. The picture was right, but the same frame cost 116 % (1366x768) and 133 % (1440x900,
+    density 2) of a complete drawing while a book comes out. The number of complete drawings went down, and the time didn't.
+  - Two kept pictures, with and without the light of the lamp, and the shadow of the book computed from the depths. This draws no room, but a pixel at the
+    edge of a thing holds two things with different shadows. There, up to 67 of 255 steps were wrong, and the limit is 24.
+  - The lamp can't use kept pictures while it switches: it swings, so all its shadows move.
 - A change that `SceneWatch` can't see stays invisible. It sees matrices, attributes, uniforms, materials, and the versions of textures. When the
   graphics card draws into a texture that a thing already shows, call `countDrawing` in `picture/reach.ts`.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
@@ -1622,6 +1631,8 @@ Nobody measured the room on such computers. Two stand-ins run in Chromium on a f
 - `--graphics` doesn't slow the copy of the picture to the screen, the uploads, the compiler, and the memory, and it has no heat. So a real laptop can
   be slower.
 - Use one of the two switches at a time, so a long frame shows its cause.
+- Don't wait with `expect` while a motion is measured. Until it is fulfilled, it writes a text of the complete page, and with slow scripts this stops the
+  frames for a second.
 
 The lever and the scroll on the stand-ins, with scripts at full speed:
 
@@ -1678,6 +1689,8 @@ The nightly tests measure the times on the stand-in. On a busy computer, they en
 | The first frame after an input, with `--slow 4` | 110 ms |
 | Frames with `--slow 4`: 95 %, 99 % | 20 ms, 60 ms |
 | Frames with `--graphics 10`: 95 % | 20 ms |
+| Frames with the graphics of the laptop from 2015 at 1366x768: 95 % | 33 ms |
+| The longest frame while the first book comes out, with `--slow 6` | 100 ms |
 
 `web/scale/load.ts` measures a first visit in each browser, with the time of each step. A cold visit has a new profile and
 shaders that no cache of the system knows:
