@@ -34,7 +34,6 @@ import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Place
-import io.github.mr3zee.artlibrary.library.v1.Experience
 import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -43,6 +42,7 @@ import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine as ProtoCrossedOutLine
+import io.github.mr3zee.artlibrary.library.v1.Experience as ProtoExperience
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
 import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
@@ -82,7 +82,7 @@ internal fun Item.toApi() = LibraryItem(
     place = place.toApi(),
     status = if (presence.hasStatus) status.toApi() else null,
     format = if (presence.hasFormat) format.toApi() else null,
-    reads = reads.map { it.toApi() },
+    reads = experiences.map { it.toApi() },
     addedAt = addedAt.toInstant(),
     hidden = hidden,
     opinion = if (presence.hasOpinion) opinion.toApi() else null,
@@ -93,7 +93,7 @@ internal fun Item.toApi() = LibraryItem(
 private fun ProtoCrossedOutLine.toApi() = CrossedOutLine(
     id = id,
     kind = when (kind) {
-        ProtoCrossedOutKind.READ -> CrossedOutKind.READ
+        ProtoCrossedOutKind.EXPERIENCE -> CrossedOutKind.READ
         ProtoCrossedOutKind.OPINION -> CrossedOutKind.OPINION
         ProtoCrossedOutKind.NOTES -> CrossedOutKind.NOTES
         ProtoCrossedOutKind.UNSPECIFIED, is ProtoCrossedOutKind.UNRECOGNIZED -> error("The library returned a crossed-out line of the kind $kind.")
@@ -101,7 +101,7 @@ private fun ProtoCrossedOutLine.toApi() = CrossedOutLine(
     date = date.takeIf { presence.hasDate },
     ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
     text = text.takeIf { presence.hasText },
-    readsAbove = readsAbove,
+    readsAbove = experiencesAbove,
 )
 
 private fun ProtoOpinion.toApi() = Opinion(
@@ -109,7 +109,7 @@ private fun ProtoOpinion.toApi() = Opinion(
     review = review.takeIf { presence.hasReview },
 )
 
-private fun Read.toApi() = Experience(
+private fun ProtoExperience.toApi() = Experience(
     id = id,
     date = content.date.takeIf { content.presence.hasDate },
     ratingQuarters = content.ratingQuarters.takeIf { content.presence.hasRatingQuarters },
@@ -135,6 +135,8 @@ private fun ProtoBuiltInStatus.toApi(): BuiltInStatus = when (this) {
     ProtoBuiltInStatus.FINISHED -> BuiltInStatus.FINISHED
     ProtoBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
     ProtoBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
+    ProtoBuiltInStatus.WAITING -> BuiltInStatus.WAITING
+    ProtoBuiltInStatus.ENDLESS -> BuiltInStatus.ENDLESS
     ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> error("The library returned the status $this.")
 }
 
@@ -151,6 +153,8 @@ internal fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
     BuiltInStatus.FINISHED -> ProtoBuiltInStatus.FINISHED
     BuiltInStatus.POSTPONED -> ProtoBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
+    BuiltInStatus.WAITING -> ProtoBuiltInStatus.WAITING
+    BuiltInStatus.ENDLESS -> ProtoBuiltInStatus.ENDLESS
 }
 
 internal fun BookFormat.toProto(): ProtoBookFormat = when (this) {

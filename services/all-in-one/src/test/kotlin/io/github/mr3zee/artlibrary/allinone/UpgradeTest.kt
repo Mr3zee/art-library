@@ -79,7 +79,8 @@ class UpgradeTest {
         val hash = other.read("SELECT password_hash FROM account").single()
         catalog.migrate("catalog", "2")
         library.migrate("library", "2")
-        val (account, member, shelf, work, edition, item) = List(6) { Uuid.random() }
+        val (account, member, shelf, work, edition) = List(5) { Uuid.random() }
+        val (item, read) = List(2) { Uuid.random() }
         catalog.connect {
             it.createStatement().execute(
                 """
@@ -95,21 +96,24 @@ class UpgradeTest {
                 INSERT INTO account VALUES ('$account', 'ann', 'Ann', '$hash', 'ADMINISTRATOR', 7, now()), ('$member', 'bob', 'Bob', '$hash', 'MEMBER', 1, now());
                 INSERT INTO shelf VALUES ('$shelf', '$account', 'Shelf', 0), ('${Uuid.random()}', '$member', 'Shelf', 0);
                 INSERT INTO item VALUES ('$item', '$account', '$edition', '$shelf', 0, 'READ', NULL, 'PAPER', now());
-                INSERT INTO read (id, item_id, date, rating, review) VALUES ('${Uuid.random()}', '$item', '2024-05', 9, 'Good');
+                INSERT INTO read (id, item_id, date, rating, review) VALUES ('$read', '$item', '2024-05', 9, 'Good');
                 """,
             )
         }
         val (libraryColumns, catalogColumns) = library.columns() to catalog.columns()
-        // V4 of `library` changes the unit of a rating, and V14 moves the revision and renames the ID of the edition. So these columns have their own check.
-        fun without(table: String, column: String) = table to libraryColumns.getValue(table).split(",").minus(column).joinToString(",")
-        val sameColumns = libraryColumns - "session" + without("read", "rating") + without("account", "revision") + without("item", "edition_id")
+        // V4 of `library` changes the unit of a rating, V14 moves the revision and renames the ID of the edition, V15 renames the statuses, and V16
+        // renames the table of the reads. So these have their own check.
+        fun without(table: String, vararg columns: String) =
+            table to libraryColumns.getValue(table).split(",").minus(columns.toSet()).joinToString(",")
+        val sameColumns = libraryColumns - "session" - "read" + without("account", "revision") + without("item", "edition_id", "built_in_status")
         fun data() = library.rows(sameColumns) + catalog.rows(catalogColumns)
         val before = data()
 
         run(domain = null) { client ->
             client.auth.login(LoginRequest("ann", password))
             assertEquals(before, data())
-            assertEquals(listOf("36"), library.read("SELECT rating_quarters FROM experience"))
+            assertEquals(listOf("$read $item BOOK 2024-05 36 Good"), library.read("SELECT concat_ws(' ', id, item_id, kind, date, rating_quarters, review) FROM experience"))
+            assertEquals(listOf("FINISHED"), library.read("SELECT built_in_status FROM item"))
             assertEquals(listOf("1", "7"), library.read("SELECT revision FROM wing_state WHERE wing = 'BOOKS' ORDER BY revision"))
             assertEquals(listOf("$edition"), library.read("SELECT record_id FROM item WHERE kind = 'BOOK'"))
             assertEquals(listOf("$item"), client.library.getLibrary().shelves.single().itemIds)

@@ -73,7 +73,7 @@ class SharedLibraryPropertyTest {
     @Test
     fun answerWithHiddenItemsEqualsAnswerAfterTheirDelete() = runBlocking {
         var hiddenItems = 0
-        for (seed in 1..25) with(owner("delete", seed)) {
+        for (seed in 1..32) with(owner("delete", seed)) {
             repeat(60) { actions.act() }
             for (item in calls.get().itemsInOrder()) if (random.nextInt(4) == 0) sharing.setHidden(item.id)
             val withHidden = sharing.visit()
@@ -273,7 +273,7 @@ class SharedLibraryPropertyTest {
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
         val onlyForOwner = listOf("private notes", "season notes", "empty", "rub out", "write notes again", "throw away")
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
-        for (seed in 1..10) with(owner("version", seed)) {
+        for (seed in 1..14) with(owner("version", seed)) {
             val seen = mutableMapOf<ByteString, SharedLibrary>()
             var before = sharing.visit()
             var revision = calls.get().revision

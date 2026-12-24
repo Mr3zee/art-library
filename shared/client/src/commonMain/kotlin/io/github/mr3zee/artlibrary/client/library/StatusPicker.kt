@@ -7,10 +7,11 @@ import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.client.Messages
-import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.Validation
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.clothPalette
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.valueOrNull
@@ -94,7 +95,7 @@ internal fun Library.statusPicker(item: LibraryItem?, input: StatusInput?): Stat
     fun option(status: StatusRef, name: String, color: RgbColor?) =
         StatusOption(status, name, color, isSelected = item?.status == status, bookCount = counts[status] ?: 0)
     return StatusPicker(
-        options = BuiltInStatus.entries.map { option(StatusRef.BuiltIn(it), Messages.nameOf(it), color = null) } +
+        options = builtInStatusesOf(ItemKind.BOOK).map { option(StatusRef.BuiltIn(it), Messages.nameOf(it), color = null) } +
             customStatuses.map { option(StatusRef.Custom(it.id), it.name, RgbColor.parse(it.color).valueOrNull()) },
         limitReason = if (hasStatusLimit()) Messages.STATUS_LIMIT else null,
         draft = input?.toDraft(),

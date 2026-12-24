@@ -4,7 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
-import io.github.mr3zee.artlibrary.api.library.AddExperienceResponse
+import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
@@ -26,7 +26,7 @@ import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
-import io.github.mr3zee.artlibrary.api.library.UpdateExperienceRequest
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
@@ -92,7 +92,7 @@ import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest as ProtoReorde
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest as ProtoRestoreShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest as ProtoSetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest as ProtoSetStatusRequest
-import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest as ProtoUpdateReadRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
 
 private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.library")
 
@@ -247,7 +247,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
         post("/reads") {
             val validContent = call.receiveJson<ReadRequest>().toProto()
             val response = grpcCall(notInLibrary) {
-                library.addRead(
+                library.addExperience(
                     AddExperienceRequest {
                         accountId = call.accountId
                         itemId = id("itemId")
@@ -255,7 +255,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
                     },
                 )
             }
-            call.respond(HttpStatusCode.Created, AddExperienceResponse(response.readId, response.change.toApi()))
+            call.respond(HttpStatusCode.Created, AddReadResponse(response.experienceId, response.change.toApi()))
         }
     }
 }
@@ -296,13 +296,13 @@ private val noSpaceOnCard = mapOf(GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorC
 
 private fun Route.readRoutes(library: LibraryService) = route("/reads/{readId}") {
     put {
-        val request = call.receiveJson<UpdateExperienceRequest>()
+        val request = call.receiveJson<UpdateReadRequest>()
         val validContent = request.content.toProto()
         respondChange(notInLibrary + noSpaceOnCard) {
-            library.updateRead(
-                ProtoUpdateReadRequest {
+            library.updateExperience(
+                UpdateExperienceRequest {
                     accountId = call.accountId
-                    readId = id("readId")
+                    experienceId = id("readId")
                     content = validContent
                     shown = request.shown.toUncheckedProto()
                 },
@@ -311,10 +311,10 @@ private fun Route.readRoutes(library: LibraryService) = route("/reads/{readId}")
     }
     post("/cross-out") {
         respondChange(notInLibrary + noSpaceOnCard) {
-            library.crossOutRead(
+            library.crossOutExperience(
                 CrossOutExperienceRequest {
                     accountId = call.accountId
-                    readId = id("readId")
+                    experienceId = id("readId")
                 },
             ).change
         }

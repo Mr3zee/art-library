@@ -26,7 +26,9 @@ import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -215,7 +217,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
     @Test
     fun setsEveryStatus() = test {
         val item = add()
-        for (status in BuiltInStatus.entries) {
+        for (status in builtInStatusesOf(ItemKind.BOOK)) {
             library.setStatus(item, StatusRef.BuiltIn(status)).applied()
             assertEquals(StatusRef.BuiltIn(status), item(item).status)
         }

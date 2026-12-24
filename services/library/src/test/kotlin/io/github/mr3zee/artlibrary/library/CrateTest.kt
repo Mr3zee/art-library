@@ -241,7 +241,7 @@ class CrateTest {
         fun rows(table: String) = server.select(
             "SELECT count(*) FROM $table WHERE item_id IN (${items.joinToString { "'$it'" }})",
         ) { it.getInt(1) }.single()
-        assertEquals(listOf(4, 1, 1), listOf("read", "private_notes", "crossed_out_line").map(::rows))
+        assertEquals(listOf(4, 1, 1), listOf("experience", "private_notes", "crossed_out_line").map(::rows))
 
         invalid { calls.emptyCrate(emptyList()) }
         val bobs = AccountCalls(server.library, newAccount()).let { bob -> bob.addItem(CART, 0).itemId.also { bob.putInCrate(it) } }
@@ -255,10 +255,10 @@ class CrateTest {
         val change = calls.emptyCrate(listOf(items[0], items[0])).applied()
         assertEquals(emptyList(), change.removedItemIds + change.items.map { it.id } + change.shelves.map { it.id })
         assertEquals(items.slice(1..2), crate())
-        assertEquals(listOf(3, 0, 0), listOf("read", "private_notes", "crossed_out_line").map(::rows))
+        assertEquals(listOf(3, 0, 0), listOf("experience", "private_notes", "crossed_out_line").map(::rows))
         conflict { calls.emptyCrate(items.take(3)) }
         calls.emptyCrate(items.slice(1..2)).applied()
-        assertEquals(1, rows("read"))
+        assertEquals(1, rows("experience"))
         notFound { calls.putInCrate(items[0], emptyList()) }
         notFound { calls.moveItem(items[0], shelf(first), 0) }
     }
@@ -357,7 +357,7 @@ class CrateTest {
                 accountId = bob
             })
             assertEquals(emptyList(), used())
-            assertEquals(listOf(0, 0, 0, 0), listOf("item", "read", "private_notes", "crossed_out_line").map(server::count))
+            assertEquals(listOf(0, 0, 0, 0), listOf("item", "experience", "private_notes", "crossed_out_line").map(server::count))
         }
     }
 

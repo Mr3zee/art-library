@@ -5,7 +5,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
-import io.github.mr3zee.artlibrary.api.library.AddExperienceResponse
+import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
@@ -42,7 +42,7 @@ import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse as ProtoAddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
-import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse as ProtoAddReadResponse
+import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Cart
@@ -85,7 +85,7 @@ import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
-import io.github.mr3zee.artlibrary.library.v1.Experience
+import io.github.mr3zee.artlibrary.library.v1.Experience as ProtoExperience
 import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemResponse
@@ -168,9 +168,9 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
         }
     }
 
-    override suspend fun addRead(message: AddExperienceRequest) = record(message).let {
-        ProtoAddReadResponse {
-            readId = "new"
+    override suspend fun addExperience(message: AddExperienceRequest) = record(message).let {
+        AddExperienceResponse {
+            experienceId = "new"
             change = it
         }
     }
@@ -197,8 +197,8 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
     override suspend fun setFormat(message: SetFormatRequest) = record(message).let { SetFormatResponse { change = it } }
     override suspend fun setOpinion(message: SetOpinionRequest) = record(message).let { SetOpinionResponse { change = it } }
     override suspend fun setPrivateNotes(message: SetPrivateNotesRequest) = record(message).let { SetPrivateNotesResponse { change = it } }
-    override suspend fun updateRead(message: UpdateExperienceRequest) = record(message).let { UpdateExperienceResponse { change = it } }
-    override suspend fun crossOutRead(message: CrossOutExperienceRequest) = record(message).let { CrossOutExperienceResponse { change = it } }
+    override suspend fun updateExperience(message: UpdateExperienceRequest) = record(message).let { UpdateExperienceResponse { change = it } }
+    override suspend fun crossOutExperience(message: CrossOutExperienceRequest) = record(message).let { CrossOutExperienceResponse { change = it } }
     override suspend fun restoreLine(message: RestoreLineRequest) = record(message).let { RestoreLineResponse { change = it } }
     override suspend fun rubOutLine(message: RubOutLineRequest) = record(message).let { RubOutLineResponse { change = it } }
     override suspend fun renameShelf(message: RenameShelfRequest) = record(message).let { RenameShelfResponse { change = it } }
@@ -442,7 +442,7 @@ class LibraryRoutesTest {
             """{"content":{"date":"2015","review":" "},"shown":{"date":"2014","ratingQuarters":8,"review":"Old"}}""",
             UpdateExperienceRequest {
                 accountId = ACCOUNT_ID
-                readId = "r"
+                experienceId = "r"
                 content = ExperienceContent { date = "2015" }
                 shown = ExperienceContent {
                     date = "2014"
@@ -457,7 +457,7 @@ class LibraryRoutesTest {
             """{"content":{"date":null,"ratingQuarters":4},"shown":{}}""",
             UpdateExperienceRequest {
                 accountId = ACCOUNT_ID
-                readId = "r"
+                experienceId = "r"
                 content = ExperienceContent { ratingQuarters = 4 }
                 shown = ExperienceContent {}
             },
@@ -479,7 +479,7 @@ class LibraryRoutesTest {
             null,
             CrossOutExperienceRequest {
                 accountId = ACCOUNT_ID
-                readId = "r"
+                experienceId = "r"
             },
             mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY), fullCard),
         ),
@@ -690,7 +690,7 @@ class LibraryRoutesTest {
         suspend fun post(path: String) = changes.first { it.request == "POST $path" }.let { client.send(it.request, it.body) }
 
         assertEquals(AddItemResponse("new", change.copy(editions = listOf(edition("e")))), post("/items").read())
-        assertEquals(AddExperienceResponse("new", change), post("/items/i/reads").read())
+        assertEquals(AddReadResponse("new", change), post("/items/i/reads").read())
         assertEquals(CreateShelfResponse("new", change), post("/shelves").read())
         assertEquals(CreateCustomStatusResponse("new", change), post("/statuses").read())
     }
@@ -954,8 +954,8 @@ class LibraryRoutesTest {
         place = Place { kind = Place.Kind.ShelfId("s") }
         status = ItemStatus { kind = ItemStatus.Kind.CustomStatusId("c") }
         format = BookFormat.AUDIOBOOK
-        reads = listOf(
-            Read {
+        experiences = listOf(
+            ProtoExperience {
                 id = "r2"
                 content = ExperienceContent {
                     date = "2016"
@@ -963,11 +963,11 @@ class LibraryRoutesTest {
                     review = "Good."
                 }
             },
-            Read {
+            ProtoExperience {
                 id = "r1"
                 content = ExperienceContent { date = "2015-03-14" }
             },
-            Read {
+            ProtoExperience {
                 id = "r0"
                 content = ExperienceContent { review = "Long ago." }
             },
@@ -980,11 +980,11 @@ class LibraryRoutesTest {
         crossedOut = listOf(
             CrossedOutLine {
                 id = "l1"
-                kind = CrossedOutKind.READ
+                kind = CrossedOutKind.EXPERIENCE
                 date = "2014"
                 ratingQuarters = 8
                 text = "Bad."
-                readsAbove = 2
+                experiencesAbove = 2
             },
             CrossedOutLine {
                 id = "l2"

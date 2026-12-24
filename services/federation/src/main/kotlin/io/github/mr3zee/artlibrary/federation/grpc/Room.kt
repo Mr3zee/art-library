@@ -317,6 +317,8 @@ private fun BuiltInStatus.toShared(): SharedBuiltInStatus = when (this) {
     BuiltInStatus.FINISHED -> SharedBuiltInStatus.READ
     BuiltInStatus.POSTPONED -> SharedBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> SharedBuiltInStatus.DROPPED
+    // Friends don't get the wings of films and games yet, so the contract has no value for these two.
+    BuiltInStatus.WAITING, BuiltInStatus.ENDLESS,
     BuiltInStatus.UNSPECIFIED, is BuiltInStatus.UNRECOGNIZED -> SharedBuiltInStatus.UNSPECIFIED
 }
 

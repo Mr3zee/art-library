@@ -203,11 +203,12 @@ import io.github.mr3zee.artlibrary.api.auth.Account as ApiAccount
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest as ApiChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest as ApiRegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest as ApiUsePasswordLinkRequest
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind as ApiCrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
 import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
 import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
 import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
-import io.github.mr3zee.artlibrary.api.library.UpdateExperienceRequest as ApiUpdateReadRequest
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.domain.BookFormat as DomainBookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus as DomainBuiltInStatus
 
@@ -429,21 +430,21 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             )
         }.let { SetPrivateNotesResponse { change = it } }
 
-        override suspend fun addRead(message: AddExperienceRequest) = call {
+        override suspend fun addExperience(message: AddExperienceRequest) = call {
             checkAccount(message.accountId)
             val result = api.addRead(message.itemId, message.content.toApi())
             AddExperienceResponse {
-                readId = result.readId
+                experienceId = result.readId
                 change = result.change.toProto()
             }
         }
 
-        override suspend fun updateRead(message: UpdateExperienceRequest) =
-            change(message.accountId) { api.updateRead(message.readId, ApiUpdateReadRequest(message.content.toApi(), message.shown.toApi())) }
+        override suspend fun updateExperience(message: UpdateExperienceRequest) =
+            change(message.accountId) { api.updateRead(message.experienceId, UpdateReadRequest(message.content.toApi(), message.shown.toApi())) }
                 .let { UpdateExperienceResponse { change = it } }
 
-        override suspend fun crossOutRead(message: CrossOutExperienceRequest) =
-            change(message.accountId) { api.crossOutRead(message.readId) }.let { CrossOutExperienceResponse { change = it } }
+        override suspend fun crossOutExperience(message: CrossOutExperienceRequest) =
+            change(message.accountId) { api.crossOutRead(message.experienceId) }.let { CrossOutExperienceResponse { change = it } }
 
         override suspend fun restoreLine(message: RestoreLineRequest) =
             change(message.accountId) { api.restoreLine(message.lineId) }.let { RestoreLineResponse { change = it } }
@@ -776,8 +777,8 @@ private fun LibraryItem.toProto(): Item {
             }
         }
         api.format?.let { value -> format = BookFormat.entries.single { it.toString() == value.name } }
-        reads = api.reads.map { read ->
-            Read {
+        experiences = api.reads.map { read ->
+            Experience {
                 id = read.id
                 content = ExperienceContent {
                     read.date?.let { date = it }
@@ -789,11 +790,15 @@ private fun LibraryItem.toProto(): Item {
         crossedOut = api.crossedOut.map { line ->
             CrossedOutLine {
                 id = line.id
-                kind = CrossedOutKind.entries.single { it.toString() == line.kind.name }
+                kind = when (line.kind) {
+                    ApiCrossedOutKind.READ -> CrossedOutKind.EXPERIENCE
+                    ApiCrossedOutKind.OPINION -> CrossedOutKind.OPINION
+                    ApiCrossedOutKind.NOTES -> CrossedOutKind.NOTES
+                }
                 line.date?.let { date = it }
                 line.ratingQuarters?.let { ratingQuarters = it }
                 line.text?.let { text = it }
-                readsAbove = line.readsAbove
+                experiencesAbove = line.readsAbove
             }
         }
         addedAt = api.addedAt.toTimestamp()

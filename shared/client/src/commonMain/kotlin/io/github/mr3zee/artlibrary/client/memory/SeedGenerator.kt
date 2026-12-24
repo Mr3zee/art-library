@@ -12,8 +12,10 @@ import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -202,7 +204,7 @@ private fun generatedReads(random: Random): List<Experience> {
 private fun generatedStatus(random: Random, custom: List<CustomStatus>, hasReads: Boolean): StatusRef = when {
     random.nextInt(4) == 0 -> StatusRef.Custom(custom.random(random).id)
     hasReads -> StatusRef.BuiltIn(BuiltInStatus.FINISHED)
-    else -> StatusRef.BuiltIn(BuiltInStatus.entries.filter { it != BuiltInStatus.FINISHED }.random(random))
+    else -> StatusRef.BuiltIn(builtInStatusesOf(ItemKind.BOOK).filter { it != BuiltInStatus.FINISHED }.random(random))
 }
 
 /** One of the [bookColors], a little lighter, darker, or warmer, because no two printings have the same ink. */

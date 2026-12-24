@@ -45,6 +45,7 @@ import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.PasswordLink
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -231,7 +232,7 @@ class HttpConformanceTest {
         sameError(400, ApiErrorCode.BAD_REQUEST) { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest("a".repeat(10_001))) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.setPrivateNotes("a/b", PrivateNotesRequest("Text")) }
         sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(withReads, ItemTarget(ItemPlace.Cart, 0)) }
-        for (status in BuiltInStatus.entries) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
+        for (status in builtInStatusesOf(ItemKind.BOOK)) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
         for (format in BookFormat.entries + null) same { this.library.setFormat(added.itemId, format) }
 
         same { this.library.setOpinion(added.itemId, OpinionRequest(35, " Line 1\nLine 2 ✓ ")) }
