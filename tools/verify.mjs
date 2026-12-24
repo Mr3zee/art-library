@@ -29,6 +29,7 @@ const PARTS = [
   { id: 'web', stage: 1, tier: 'merge', what: 'Web: lint, types, unit tests, build', cwd: web, commands: [['pnpm', 'lint'], ['pnpm', 'typecheck'], ['pnpm', 'test'], ['pnpm', 'build']] },
   { id: 'room', stage: 1, tier: 'merge-only', what: 'Room: all tests in Firefox, the ones that depend on the engine also in WebKit and Chromium, with the fast clock', cwd: web, commands: [['pnpm', 'test:merge']] },
   { id: 'slow', stage: 2, tier: 'nightly', what: 'Kotlin: the slow tests', commands: [['./gradlew', 'slowTest', '--continue', '--console=plain']] },
+  { id: 'stress', stage: 2, tier: 'nightly', what: 'Room without a browser: random actions with a fixed list of seeds, see web/headless', cwd: web, commands: [['pnpm', 'test:stress']] },
   { id: 'timing', stage: 3, tier: 'nightly', what: 'Kotlin: the timed tests, one after the other, on a quiet machine', commands: [[...heavy, 'timing tests', '--', './gradlew', 'timingTest', '--continue', '--max-workers=1', '--console=plain']] },
   { id: 'room-full', stage: 4, tier: 'nightly', what: 'Room: all tests, all sizes of the window, and the stress test in three browsers, with the real clock', cwd: web, commands: [['pnpm', 'test:scale:full']] },
   { id: 'smoke', stage: 5, tier: 'nightly', what: 'Images and a new instance, with separate services and with one container', commands: [['tools/smoke-stack.sh', '--project', `${name}-smoke`], ['tools/smoke-stack.sh', '--project', `${name}-smoke`, '--all-in-one']] },
@@ -91,7 +92,7 @@ if (unknown.length > 0 || only?.length === 0) {
 }
 
 const chosen = PARTS.filter((part) => (only ? only.includes(part.id) : part.tier === 'merge' || part.tier === (isNightly ? 'nightly' : 'merge-only')))
-const needsDocker = chosen.some(({ id }) => !['ids', 'web', 'package', 'room', 'room-full'].includes(id))
+const needsDocker = chosen.some(({ id }) => !['ids', 'web', 'package', 'room', 'room-full', 'stress'].includes(id))
 if (needsDocker && spawnSync('tools/docker-space.sh', ['--check'], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1)
 
 const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim()
