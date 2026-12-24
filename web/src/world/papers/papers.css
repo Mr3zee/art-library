@@ -82,13 +82,13 @@
 
 .slip-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   white-space: nowrap;
 }
 
 /* The strip of a book in the crate. */
 .strip-actions {
-  flex-wrap: wrap;
   row-gap: 0.2em;
 }
 

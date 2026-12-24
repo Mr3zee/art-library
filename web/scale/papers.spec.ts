@@ -372,6 +372,12 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
     const isAbove = paper.bottom <= (await objectOf(page, 'crate')).bottom - 40 && width < height
     expect(paper.left >= crate.right || paper.right <= crate.left || isAbove, size).toBe(true)
     expect(paper.left >= 0 && paper.right <= width && paper.top >= 0 && paper.bottom <= height, size).toBe(true)
+    // A narrow slip has its two actions below each other.
+    const isCut = await page.evaluate(() => {
+      const paper = document.querySelector('.slip')?.getBoundingClientRect()
+      return [...document.querySelectorAll('.slip-actions button')].some((each) => each.getBoundingClientRect().right > (paper?.right ?? 0) - 6)
+    })
+    expect(isCut, size).toBe(false)
     await slip(page).getByRole('button', { name: 'Take it back' }).click()
     await expect(slip(page)).toHaveCount(0)
   }
