@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
 import { MOTIONS } from './motions.ts'
-import { NIGHTLY, open, openBook, press, rest, test } from './room.ts'
+import { NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
@@ -46,12 +46,21 @@ const result = (page: Page) =>
 
 const tooLarge = ({ count, most }: Difference) => most > MOST || count > MOST_VALUES
 
-/** The difference of the picture on the screen now from a new one. */
-const differenceNow = (page: Page) =>
-  page.evaluate(() => {
+/**
+ * The difference of the picture on the screen now from a new one.
+ *
+ * The texts of the hidden boards come at rest, without a frame. They change the visible spines by at most 2 of 255, because the small versions of
+ * the texture mix the texts at their edges. So this asks for one more frame when all texts are there. The frame draws only what the room knows as changed.
+ */
+async function differenceNow(page: Page) {
+  await restTexts(page)
+  await page.evaluate(() => { window.room.engine.motor.redraw() })
+  await rest(page)
+  return page.evaluate(() => {
     const { count, most, place } = window.room.engine.comparePicture()
     return count === 0 ? 'none' : `${String(count)} values, ${String(most)} at most, at ${JSON.stringify(place)}`
   })
+}
 
 test('each frame of a scroll is the same as a complete new picture', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
