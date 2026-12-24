@@ -19,6 +19,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -73,21 +74,17 @@ class GeneralAnswerTest {
 
     private val clock = TestClock()
     private val loads = AtomicInteger()
-
-    /** The failed signatures that the scheduler didn't look at yet. */
-    private val waiting = AtomicInteger()
+    private val clockOfLoads = TestClock()
 
     /** Each load has a result at once. A failed one doesn't change the keys. */
     private val scheduler = DocumentLoadScheduler(
         peers,
-        // The delay of a load is real. With the test clock, all loads would start between two measurements.
-        object : FederationClock by clock {
-            override fun schedule(delay: Duration, task: () -> Unit): () -> Unit {
-                waiting.incrementAndGet()
-                return FederationClock.System.schedule(delay) {
-                    task()
-                    waiting.decrementAndGet()
-                }
+        // The delay of a load is real. With a test clock, all loads would start between two measurements. For the limits, 3 seconds pass
+        // between two failures, so the limit of 30 loads in 1 minute stops none, also on a slow machine.
+        object : FederationClock by clockOfLoads {
+            override fun schedule(delay: Duration, task: () -> Unit) = FederationClock.System.schedule(delay) {
+                clockOfLoads.advance(3.seconds)
+                task()
             }
         },
         createLoader = {
@@ -169,8 +166,6 @@ class GeneralAnswerTest {
                 try {
                     val answers = mutableSetOf<String>()
                     repeat(WARM_UP) { send(channel, domains[it % domains.size], answers) }
-                    // They count for the limits of the loads.
-                    await { waiting.get() == 0 }
                     val forged = checkNotNull(RequestSignature.parse(forgedHeaders(known)))
                     val checks = mutableListOf<Long>()
                     val differences = (domains - known).associateWith { mutableListOf<Long>() }
@@ -181,8 +176,8 @@ class GeneralAnswerTest {
                         val firstRound = checks.size
                         val names = List(BLOCK) { round -> domains.associateWith { newName(it, firstRound + round) } }
                         repeat(BLOCK) { index ->
-                            // Five rounds have 20 failures and 10 loads. The limit is 30, and the delay can move some loads to the next minute.
-                            if ((firstRound + index) % 5 == 0) clock.advance(1.minutes)
+                            // Seven rounds have 28 failures, far below the limit of the guard.
+                            if ((firstRound + index) % 7 == 0) clock.advance(1.minutes)
                             val times = domains.shuffled(order).associateWith { send(channel, it, answers, names[index].getValue(it)) }
                             for ((domain, list) in differences) list += times.getValue(domain) - times.getValue(known)
                             val start = System.nanoTime()
