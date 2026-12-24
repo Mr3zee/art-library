@@ -121,7 +121,7 @@ abstract class RecordsApiSuite : GatewaySuite() {
         assertEquals(3, titles("елка").size)
         assertEquals(listOf("Amelie"), titles("amelie", ItemKind.GAME))
         assertEquals(emptyList(), titles("amelie", ItemKind.SERIES))
-        assertEquals(emptyList(), titles("am%lie"))
+        assertEquals(emptyList(), titles("%"))
         val one = records.search(ItemKind.FILM, "amelie", limit = 1)
         assertEquals(1 to false, one.records.size to one.hasSource)
     }

@@ -61,7 +61,8 @@ class TextRulesTest {
     }
 
     private companion object {
-        val LOCALE_CODE = Regex("""\btoLocale\w+|\blocaleCompare\b|\bIntl\b|\bjava\.text\b|\bjava\.time\.format\b|\bjava\.util\.Locale\b|\bString\.format\b""")
+        /** `Normalizer` of `java.text` has the same result for each locale. */
+        val LOCALE_CODE = Regex("""\btoLocale\w+|\blocaleCompare\b|\bIntl\b|\bjava\.text\b(?!\.Normalizer\b)|\bjava\.time\.format\b|\bjava\.util\.Locale\b|\bString\.format\b""")
 
         /** The start of a call whose text is for a developer. */
         val DEVELOPER_CALL = Regex("""(?:\b(?:require|check|requireNotNull|checkNotNull)\s*\([^\n]*\)\s*\{\s*|\b(?:error|TODO|JsName|Suppress|IllegalStateException|IllegalArgumentException)\s*\(\s*)$""")

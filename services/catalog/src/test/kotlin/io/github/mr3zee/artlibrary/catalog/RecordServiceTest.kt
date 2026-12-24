@@ -286,7 +286,7 @@ class RecordServiceTest {
         create("ann", values("Amélie: 100%", original = "Ёлка"))
         for (query in listOf("amelie", "AMÉLIE", "ame 100", "100, amel", "елка", "ЁЛК")) assertEquals(1, titles("ann", query).size, query)
         // The characters of a pattern are text.
-        for (query in listOf("am_lie", "amelia", "amelie 7")) assertEquals(0, titles("ann", query).size, query)
+        for (query in listOf("%", "_", "amelia", "amelie 7")) assertEquals(0, titles("ann", query).size, query)
         assertEquals(emptyList(), search("ann", "amelie", RecordKind.GAME).records)
         assertFalse(search("ann", "amelie").hasSource)
     }

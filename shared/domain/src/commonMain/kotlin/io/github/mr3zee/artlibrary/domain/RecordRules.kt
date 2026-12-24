@@ -98,7 +98,7 @@ fun validateRecordYear(year: Int): Validation<Int> = validateNumber("Year", year
 fun validateManualRecord(record: ManualRecord): Validation<ManualRecord> = checked {
     record.copy(
         title = line("Title", record.title, RecordLimits.TITLE_MAX_LENGTH),
-        originalTitle = optionalLine("Original title", record.originalTitle, RecordLimits.TITLE_MAX_LENGTH),
+        originalTitle = optionalLine("Title", record.originalTitle, RecordLimits.TITLE_MAX_LENGTH),
         originalLanguage = optionalText(record.originalLanguage)?.let { validateLanguage(it).orStop() },
         year = record.year?.let { number("Year", it, RecordLimits.YEAR) },
         details = when (val details = record.details) {
