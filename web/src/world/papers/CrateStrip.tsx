@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
@@ -36,7 +36,7 @@ export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
   const gap = crate?.gap ?? null
   const raised = crate?.books.find(({ book }) => book.itemId === crate.raisedId) ?? null
   const isOpen = !gap?.isFinal && (raised !== null || gap?.isAll === true)
-  const note: StripNote | null = isOpen ? { crated: gap?.isAll ? null : raised, count: gap?.itemIds.length ?? 1, isOpenFloor: gap !== null } : null
+  const note = useMemo<StripNote | null>(() => (isOpen ? { crated: gap?.isAll ? null : raised, count: gap?.itemIds.length ?? 1, isOpenFloor: gap !== null } : null), [isOpen, gap, raised])
   const kept = useKept(note)
   const key = note && `${note.crated?.book.itemId ?? 'all'} ${String(note.isOpenFloor)}`
   const actions = useRef<HTMLDivElement>(null)
@@ -47,7 +47,11 @@ export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
     const active = document.activeElement
     if (active?.closest('[data-group="crate"], .crate-strip') || active === document.body) actions.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [key])
-  const home = (): ScreenPose => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height + 40, scale: 0.3, angle: 0.08, z: SLIP_Z })
+  // While the books fall, the strip leaves upward, so it doesn't hide them.
+  const [isFalling, setIsFalling] = useState(false)
+  if (gap?.isFinal && !isFalling) setIsFalling(true)
+  if (isOpen && isFalling) setIsFalling(false)
+  const home = (): ScreenPose => ({ x: rect.left + rect.width / 2, y: isFalling ? -rect.height : rect.top + rect.height + 40, scale: isFalling ? 1 : 0.3, angle: 0.08, z: SLIP_Z })
   const { crated, count, isOpenFloor } = kept ?? { crated: null, count: 0, isOpenFloor: false }
   const all = count === 1 ? 'It is gone for good.' : 'They are gone for good.'
   return (
@@ -56,7 +60,7 @@ export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
         <div role="group" aria-label={crated ? `Strip in ${crated.book.title}` : 'Strip on the crate'} className="slip-text">
           <p dir="auto">{crated ? crated.book.title : `${countOf(count)} will fall.`}</p>
           <small>{crated ? (isOpenFloor ? `The book falls${crated.details ? `, and ${crated.details}` : ''}. It is gone for good.` : (crated.details ?? 'Nothing is written on its card.')) : all}</small>
-          <div className="slip-actions" ref={actions}>
+          <div className="slip-actions strip-actions" ref={actions}>
             {!isOpenFloor && crated && (
               <button type="button" className="paper-word" onClick={() => { crate.takeBack(crated.book.itemId) }} disabled={crated.origin === null}>
                 {crated.origin === null ? 'Its shelf is gone. Carry it to a shelf.' : `Put it back on ${crated.origin}`}

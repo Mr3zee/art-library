@@ -116,7 +116,7 @@ export class Trapdoor implements Trap {
       // A book pushes its boards down. Without a book, a board follows the other ones, or it comes back.
       const pushed = above.length > 0 ? Math.max(...above.map((book) => book.depth)) : isGap ? deepest : 0
       if (board.angle === 0 || pushed > depth) board.depth = pushed >= depth ? pushed : Math.max(pushed, depth - RISE_MM * seconds)
-      isMoving ||= board.depth !== depth || board.angle !== angle || (board.angle > 0 && !hasFalling)
+      isMoving ||= board.depth !== depth || board.angle !== angle || board.angle > 0
     }
     return isMoving
   }

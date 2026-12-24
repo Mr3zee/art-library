@@ -218,7 +218,7 @@ export class CrateObject implements Body {
       this.card.remove(paper)
       paper.geometry.dispose()
     }
-    this.sheet = new TextSheet(TAG_TEXTS.map((text) => ({ ...TAG, text, size: tokens['size.tag-text'] * (text === WORDS.empty || text === WORDS.full ? 1 : 0.86), font: 'font.typewriter', lines: text === WORDS.refusal ? 2 : 1 })), density * 1.1)
+    this.sheet = new TextSheet(TAG_TEXTS.map((text) => ({ ...TAG, text, size: tokens['size.tag-text'] * (text === WORDS.empty || text === WORDS.full ? 1 : 0.86), font: 'font.typewriter', lines: text === WORDS.empty || text === WORDS.full ? 1 : 2 })), density * 1.1)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     for (const side of [0, 1]) {

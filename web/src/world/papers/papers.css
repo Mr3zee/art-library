@@ -87,6 +87,17 @@
 }
 
 /* The strip of a book in the crate. */
+.strip-actions {
+  flex-wrap: wrap;
+  row-gap: 0.2em;
+}
+
+.strip-actions .paper-word {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
 .slip-text small {
   flex: none;
   margin-block: 0.3em 0.6em;
