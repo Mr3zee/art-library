@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { objectOf, press, rest, someBook } from './room.ts'
 
 /** An action of the reader that moves the room. The motions depend on each other, so run them in their order. */
@@ -10,6 +10,12 @@ export interface Motion {
 }
 
 const bookPage = (page: Page) => page.locator('.page')
+/**
+ * Waits until an element is in the page, or until none is there. An `expect` that isn't fulfilled yet writes a text of the
+ * complete page. With slow scripts, this work stops the frames for a second, and the measurement shows it as the room's.
+ */
+const waitFor = (page: Page, selector: string, isThere = true) =>
+  page.waitForFunction(({ selector, isThere }) => (document.querySelector(selector) !== null) === isThere, { selector, isThere })
 
 /** All motions of the room that a reader sees often, with a large library. */
 export const MOTIONS: readonly Motion[] = [
@@ -25,7 +31,7 @@ export const MOTIONS: readonly Motion[] = [
       await page.mouse.move(3, 3)
       await page.locator('[data-object="duster"]').focus()
       await page.keyboard.press('Enter')
-      await expect(page.getByRole('menuitem').first()).toBeFocused()
+      await waitFor(page, '[role="menuitem"]:focus')
       await page.keyboard.press('ArrowRight')
       await rest(page)
     },
@@ -36,7 +42,7 @@ export const MOTIONS: readonly Motion[] = [
     start: async (page) => {
       const { x, y } = await someBook(page)
       await page.mouse.click(x, y)
-      await expect(bookPage(page)).toHaveAttribute('data-ready', 'true')
+      await waitFor(page, '.page[data-ready="true"]')
     },
   },
   { name: 'note out', start: (page) => bookPage(page).getByRole('button', { name: /private note/i }).first().click() },
@@ -85,11 +91,11 @@ export const MOTIONS: readonly Motion[] = [
     name: 'drawer',
     start: async (page) => {
       await press(page, 'drawer-2')
-      await expect(page.locator('.catalog-card:not([inert])')).toHaveAttribute('data-still', 'true')
+      await waitFor(page, '.catalog-card:not([inert])[data-still="true"]')
     },
   },
   { name: 'typing', start: (page) => page.keyboard.type('the river', { delay: 90 }) },
-  { name: 'drawer in', start: async (page) => { await press(page, 'drawer-2'); await expect(page.locator('.catalog-card')).toHaveCount(0) } },
+  { name: 'drawer in', start: async (page) => { await press(page, 'drawer-2'); await waitFor(page, '.catalog-card', false) } },
   { name: 'desk', start: (page) => press(page, 'desk-call') },
   { name: 'desk away', start: (page) => page.keyboard.press('Escape') },
   {
