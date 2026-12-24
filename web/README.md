@@ -75,7 +75,7 @@ page, and the failures of the network.
 | Command | Does |
 |---|---|
 | `tools/e2e.sh` | Builds the images, starts a new instance with an empty database, runs all stories, and removes the instance |
-| `tools/e2e.sh --smoke` | Only the shortest story: sign in, open a book, rate it, reload |
+| `tools/e2e.sh --smoke` | Only the shortest story: sign in, add a book, open it, rate it, reload |
 | `tools/e2e.sh --keep` | Keeps the instance. Then `E2E_URL=<address> pnpm test:e2e books` runs one spec again. After a change of the app, start a new instance: the image has the built app. |
 | `tools/e2e.sh --services` | One container for each service, as on a server |
 

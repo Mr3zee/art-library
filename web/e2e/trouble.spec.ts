@@ -143,6 +143,37 @@ test('the desk says that the server does not answer, and keeps what the reader w
   await expectWelcome(page, reader)
 })
 
+test('on a slow network, a second Enter at the desk and a second click in the drawer send nothing', async ({ page }) => {
+  const sent: string[] = []
+  const answers: (() => void)[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    if (isChange(route)) {
+      sent.push(new URL(route.request().url()).pathname)
+      await new Promise<void>((resolve) => { answers.push(resolve) })
+    }
+    await route.continue()
+  })
+  const reader = newReader()
+  await (await Api.create()).register(reader, await invite())
+  await enter(page)
+  await expectAtDesk(page)
+  await handIn(page, reader)
+  await expect(announced(page)).toHaveText('The desk reads your card.')
+  await page.keyboard.press('Enter')
+  answers.shift()?.()
+  await expectWelcome(page, reader)
+  expect(sent.splice(0)).toEqual(['/api/v1/auth/login'])
+
+  await openDrawer(page)
+  await page.keyboard.type('9780142410370')
+  await word(page, ON_CART).dblclick()
+  await expect.poll(() => answers.length).toBe(1)
+  answers.shift()?.()
+  await expect(slip(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(item(page, 'Matilda')).toHaveCount(1)
+  expect(sent).toEqual(['/api/v1/library/items'])
+})
+
 test('a new book waits in the drawer when the server fails, and a second try adds it once', async ({ page, api }) => {
   await page.route('**/api/v1/library/items', (route) => route.fulfill({ status: 500, json: { code: 'INTERNAL', message: 'No.' } }), { times: 1 })
   await enter(page)

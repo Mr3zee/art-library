@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import { closeBook, ENGINE, enter, item, openBook, slip, test } from './story.ts'
 
-test('a reader rates a book, reloads the page, and the rating is there', { tag: [ENGINE, '@smoke'] }, async ({ page, api }) => {
+test('a reader rates a book, reloads the page, and the rating is there', { tag: ENGINE }, async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
   await api.addBook('The Lighthouse', shelf?.name ?? '')
   await enter(page)

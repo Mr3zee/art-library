@@ -16,7 +16,7 @@ book sources. At the end, the script removes the containers, the volumes, and th
 
 It has two steps: the stories over HTTP, and then a few checks over HTTPS behind Caddy with deploy/proxies/Caddyfile.
 
-  --smoke         Only the most important story, in Firefox, over HTTP.
+  --smoke         Only the shortest complete story, in Firefox, over HTTP.
   --services      One container for each service. The default is one container for all services.
   --keep          Keeps the instance. The script then prints how to run the tests again, and how to remove it.
   --project NAME  The name of the Compose project. The default for this worktree is $project.
@@ -150,6 +150,10 @@ elif compose logs --no-color > "$E2E_DIRECTORY/logs" 2>&1 && ! grep -F -c -f "$E
 else
   echo 'A log of the containers has a password, an invite, or a session, or the logs are missing.' >&2
   code=1
+fi
+if [ -n "$keep" ]; then
+  # The stories expect an instance without TLS.
+  GATEWAY_PUBLIC_URL='' compose up --no-build --detach --wait --wait-timeout 240 "$service" || code=1
 fi
 ended=1
 exit $code
