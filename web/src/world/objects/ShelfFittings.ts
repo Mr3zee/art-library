@@ -210,7 +210,10 @@ export class ShelfLabels implements Body {
       this.onLeave(label.shelfId, null)
     }
     const isLifted = isHeld || (!label.origin && label.z.value > over - 1)
-    if (!label.origin && isPlaced(label)) label.holder.aim(1)
+    if (!label.origin && isPlaced(label)) {
+      label.holder.aim(1)
+      label.isFromHand = false
+    }
     const isMoving = [...(isLifted ? [label.x, label.y] : []), label.z, label.in, label.holder].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
     // With reduced motion, each spring is at its target at once, and the next one goes in the next frame.
     return isMoving || (!isHeld && (!isPlaced(label) || label.z.value !== 0 || label.holder.value !== 1))
@@ -229,6 +232,11 @@ export class ShelfLabels implements Body {
   /** A label from the hand is still where a door turns. */
   get isBeforeDoors(): boolean {
     return [...this.labels.values()].some(({ isWaiting, isFromHand, z }) => isWaiting && isFromHand && z.value < this.beforeDoors)
+  }
+
+  /** A label from the hand waits where the books of a group pass. */
+  get isBeforeBooks(): boolean {
+    return [...this.labels.values()].some(({ isWaiting, isFromHand }) => isWaiting && isFromHand)
   }
 
   /** An open door of the widest bay reaches this far. */

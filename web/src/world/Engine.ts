@@ -284,6 +284,7 @@ export class Engine {
       this.objects.oldLabels.moveLeaving(shelfId, place)
     }
     this.field.areLabelsStill = () => !labels.isCrossing
+    this.field.isLabelBefore = () => labels.isBeforeBooks
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     this.objects.desk.project = (x, y, z) => this.project(x, y, z)

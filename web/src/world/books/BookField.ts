@@ -93,6 +93,8 @@ export class BookField {
   areDoorsStill: () => boolean = () => true
   /** No label is between two boards, where the books come out and go in. */
   areLabelsStill: () => boolean = () => true
+  /** A label from the hand waits in front of the shelves. It goes to its board before a group of books starts. */
+  isLabelBefore: () => boolean = () => false
   /** The duster is on its hook, or in front of books that go up to this depth. */
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
@@ -1135,6 +1137,7 @@ export class BookField {
     }
     const isBlocked =
       !this.areLabelsStill() ||
+      this.isLabelBefore() ||
       !this.isWayFree(depthOf(shuffle), true) ||
       [...this.actors.values()].some((actor) => {
         if (actor.isRiding) return actor.isLifting

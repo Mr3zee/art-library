@@ -52,7 +52,6 @@ interface Shown {
   id: string
   name: string
   bookCount: number
-  /** Without the answer of the server, the label can't go anywhere. */
   isSaved: boolean
 }
 
@@ -64,6 +63,8 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
   const [chosenId, setChosenId] = useState<string | null>(null)
   const chosen = things.find(({ id }) => id === chosenId) ?? things[0] ?? null
   const isLoose = chosen !== null && view.looseId === chosen.id
+  /** The server has the label, and doesn't throw one away now. */
+  const isReady = chosen !== null && chosen.isSaved && view.tearingId == null
   /** The labels that fall now. */
   const [torn, setTorn] = useState<readonly Shown[]>([])
   const [known, setKnown] = useState(things)
@@ -259,9 +260,9 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
                 <button
                   type="button"
                   className="paper-word"
-                  aria-disabled={!chosen.isSaved}
+                  aria-disabled={!isReady}
                   onClick={() => {
-                    if (!chosen.isSaved) return
+                    if (!isReady) return
                     playSound('label')
                     setLeaving(chosen.id)
                     onClose()
@@ -273,9 +274,9 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
                   type="button"
                   className="paper-word"
                   data-quiet
-                  aria-disabled={!chosen.isSaved}
+                  aria-disabled={!isReady}
                   onClick={() => {
-                    if (!chosen.isSaved) return
+                    if (!isReady) return
                     playSound('paper')
                     model.loosen(chosen.id)
                   }}
