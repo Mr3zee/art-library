@@ -154,6 +154,8 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.SHELF_CHANGED -> "The books on the shelf changed. Try again."
     ApiErrorCode.SHELF_NOT_DELETABLE -> "This shelf can't be deleted."
     ApiErrorCode.CUSTOM_STATUS_LIMIT -> "You have the maximum number of your own statuses. Delete one first."
+    ApiErrorCode.CRATE_CHANGED -> "The books in the crate changed. Look at them before you try again."
+    ApiErrorCode.CRATE_FULL -> "The crate is full. Empty it, or take a book out."
     ApiErrorCode.INVALID_ADDRESS -> "This isn't a valid address of a friend."
     ApiErrorCode.ALREADY_FRIENDS -> "You are friends already."
     ApiErrorCode.ADDRESS_BLOCKED -> "You block this address. Remove the block first."

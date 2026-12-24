@@ -253,7 +253,8 @@ class CardCatalogViewModel(
             // The item has no ID until the server answers, so the user can't move it before.
             preview = { it },
             send = { addItem(edition.id, target).change },
-            isSaved = { library -> library.owned { it == edition.id } != null },
+            // Not a book in the crate: another device put it there, and it isn't at the place that the user chose.
+            isSaved = { library -> library.items.any { it.editionId == edition.id } },
         )
         val place = target.place
         val isShelfGone = place is ItemPlace.OnShelf &&

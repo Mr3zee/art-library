@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.library.BookView
 import io.github.mr3zee.artlibrary.client.js.library.BookViewCache
 import io.github.mr3zee.artlibrary.client.js.library.getCartRowId
+import io.github.mr3zee.artlibrary.client.js.library.rowId
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.domain.CatalogText
 import io.github.mr3zee.artlibrary.domain.DateOrder
@@ -192,13 +193,13 @@ class ResultCardView internal constructor(card: ResultCard) {
 }
 
 /**
- * @property rowId the ID of the shelf, or [getCartRowId]
+ * @property rowId the ID of the shelf, or [getCartRowId], or `getCrateRowId`
  * @property text the place in words
  */
 @JsExport
 class OwnedBookView internal constructor(owned: OwnedBook) {
     val itemId: String = owned.itemId
-    val rowId: String = (owned.place as? ItemPlace.OnShelf)?.shelfId ?: getCartRowId()
+    val rowId: String = owned.place.rowId
     val text: String = owned.text
 }
 
@@ -219,7 +220,7 @@ class BookInHandView internal constructor(hand: BookInHand, val book: BookView) 
 @JsExport
 class NewItemView internal constructor(item: NewItem) {
     val itemId: String = item.itemId
-    val rowId: String = (item.place as? ItemPlace.OnShelf)?.shelfId ?: getCartRowId()
+    val rowId: String = item.place.rowId
     val index: Int = item.index
     val number: Int = item.number
 }
@@ -269,7 +270,7 @@ class CoverStateView internal constructor(cover: CoverState) {
 @JsExport
 class IsbnListView internal constructor(list: IsbnList) {
     val lines: Array<ListLineView> = list.lines.map(::ListLineView).toTypedArray()
-    val rowId: String = (list.place as? ItemPlace.OnShelf)?.shelfId ?: getCartRowId()
+    val rowId: String = list.place.rowId
     val isRunning: Boolean = list.isRunning
     val waitsForUndo: Boolean = list.waitsForUndo
     val problem: ProblemView? = list.problem?.let(::ProblemView)

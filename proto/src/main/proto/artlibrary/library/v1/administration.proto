@@ -131,7 +131,7 @@ message CreatePasswordLinkRequest {
 message CreatePasswordLinkResponse {
   // Secret, 256 random bits. Letters, digits, `-`, and `_`. The service stores only its hash.
   string code = 1;
-  // 24 hours after the call.
+  // 1 hour after the call.
   google.protobuf.Timestamp expires_at = 2;
 }
 

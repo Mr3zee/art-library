@@ -16,6 +16,8 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
@@ -23,6 +25,8 @@ import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
@@ -54,6 +58,7 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
             customStatuses = library.customStatuses.toProto()
             revision = library.revision
             accountId = library.accountId.toString()
+            crate = library.crate.toCrate()
         }
     }
 
@@ -78,6 +83,16 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     override suspend fun removeItem(message: RemoveItemRequest): RemoveItemResponse = answer {
         val changed = libraries.removeItem(message.accountId, message.itemId)
         RemoveItemResponse { change = changed.toProto() }
+    }
+
+    override suspend fun putInCrate(message: PutInCrateRequest): PutInCrateResponse = answer {
+        val changed = libraries.putInCrate(message.accountId, message.itemId, message.expectedCrateIds)
+        PutInCrateResponse { change = changed.toProto() }
+    }
+
+    override suspend fun emptyCrate(message: EmptyCrateRequest): EmptyCrateResponse = answer {
+        val changed = libraries.emptyCrate(message.accountId, message.itemIds)
+        EmptyCrateResponse { change = changed.toProto() }
     }
 
     override suspend fun setStatus(message: SetStatusRequest): SetStatusResponse = answer {

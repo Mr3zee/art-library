@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway.library
 
 import com.google.protobuf.kotlin.toInstant
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -20,7 +21,9 @@ import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.validateIndex
 import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
+import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
+import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OnCart
@@ -45,7 +48,15 @@ internal fun ProtoLibraryChange.toApi() = LibraryChange(
     shelfOrder = if (presence.hasShelfOrder) shelfOrder.shelfIds else null,
     cart = if (presence.hasCart) cart.itemIds else null,
     customStatuses = if (presence.hasCustomStatuses) customStatuses.statuses.map { it.toApi() } else null,
+    crate = if (presence.hasCrate) crate.toApi() else null,
 )
+
+internal fun Crate.toApi(): List<CratedBook> = items.map { crated ->
+    CratedBook(
+        item = crated.item.toApi(),
+        from = if (crated.presence.hasFrom) ItemTarget(crated.from.place.toApi(), crated.from.index) else null,
+    )
+}
 
 internal fun ProtoShelf.toApi() = Shelf(id, name, itemIds)
 
@@ -79,6 +90,7 @@ private fun Read.toApi() = BookRead(
 private fun Place.toApi(): ItemPlace = when (val kind = kind) {
     is Place.Kind.Cart -> ItemPlace.Cart
     is Place.Kind.ShelfId -> ItemPlace.OnShelf(kind.value)
+    is Place.Kind.Crate -> ItemPlace.Crate
     null -> error("The library returned an item without a place.")
 }
 
@@ -132,6 +144,7 @@ internal fun ItemTarget.toProto(): Target {
     val protoKind = when (val place = place) {
         ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
         is ItemPlace.OnShelf -> Place.Kind.ShelfId(place.shelfId)
+        ItemPlace.Crate -> badRequest("The crate isn't a place for this request.")
     }
     return Target {
         place = Place { kind = protoKind }

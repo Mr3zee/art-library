@@ -74,6 +74,7 @@ The design is [Friends and federation](federation.md).
 | AD | The administration as objects in the room (P-108): a design note first | F11, A1, F12 | Planned |
 | HB | The help book on the front desk (P-114) | WB | Planned |
 | MG0 | Movies and series, and video games: three explorations for the stakeholder: the look and the rooms (with sketches), the outside services for data, import, and sync, and the model and the services beside the book library. Then the decisions, then the build. Music waits (P-130). | – | In work |
+| DS | The documentation website on GitHub Pages, in two parts: for readers and for people who run an instance. Its sources are in `site/`. A change of what a user sees or of what a deployer does updates it in the same branch. | – | In work |
 
 ## Work stream: the physical room
 

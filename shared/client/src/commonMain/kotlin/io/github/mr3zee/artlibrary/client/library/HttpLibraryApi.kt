@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -14,6 +15,7 @@ import io.github.mr3zee.artlibrary.api.library.MoveItemRequest
 import io.github.mr3zee.artlibrary.api.library.MoveShelfRequest
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
+import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
@@ -36,6 +38,12 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
 
     override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange =
         http.put("${item(itemId)}/place") { jsonBody(MoveItemRequest(target)) }
+
+    override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange =
+        http.post("library/crate/items") { jsonBody(PutInCrateRequest(itemId, expectedCrateIds)) }
+
+    override suspend fun emptyCrate(itemIds: List<String>): LibraryChange =
+        http.post("library/crate/empty") { jsonBody(EmptyCrateRequest(itemIds)) }
 
     override suspend fun removeItem(itemId: String): LibraryChange = http.delete(item(itemId))
 

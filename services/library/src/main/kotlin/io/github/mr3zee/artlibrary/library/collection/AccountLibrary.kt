@@ -37,7 +37,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     // The library. The number of queries doesn't depend on the number of entities.
 
     fun load(revision: Long): Library {
-        val items = items(ItemTable.accountId eq accountId)
+        val (crate, items) = items(ItemTable.accountId eq accountId).partition { it.place == Place.Crate }
         val lists = items.groupBy({ it.place }, { it.id })
         return Library(
             accountId = accountId,
@@ -49,6 +49,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             items = items,
             customStatuses = customStatuses(),
             revision = revision,
+            crate = crate,
         )
     }
 
@@ -59,6 +60,9 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     fun items(ids: List<Uuid>): List<Item> =
         items((ItemTable.accountId eq accountId) and (ItemTable.id eq anyFrom(ids)))
+
+    /** The items in the crate, the oldest one first. */
+    fun crate(): List<Item> = items((ItemTable.accountId eq accountId) and (ItemTable.crated eq true))
 
     /** Returns the items in the order of their positions. */
     private fun items(condition: Op<Boolean>): List<Item> {
@@ -73,9 +77,9 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         return rows.map { it.toItem(reads[it[ItemTable.id]].orEmpty(), notes[it[ItemTable.id]]) }
     }
 
-    fun hasEdition(editionId: Uuid): Boolean = !ItemTable.selectAll()
-        .where { (ItemTable.accountId eq accountId) and (ItemTable.editionId eq editionId) }
-        .empty()
+    /** The item with this edition, also in the crate, or `null`. */
+    fun itemWithEdition(editionId: Uuid): Item? =
+        items((ItemTable.accountId eq accountId) and (ItemTable.editionId eq editionId)).singleOrNull()
 
     fun itemsWithStatus(customStatusId: Uuid): List<Uuid> = ItemTable.select(ItemTable.id)
         .where { (ItemTable.accountId eq accountId) and (ItemTable.customStatusId eq customStatusId) }
@@ -114,7 +118,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     }
 
     fun itemIds(place: Place): List<Uuid> = ItemTable.select(ItemTable.id)
-        .where { (ItemTable.accountId eq accountId) and (ItemTable.shelfId eq place.shelfId) }
+        .where { (ItemTable.accountId eq accountId) and (ItemTable.shelfId eq place.shelfId) and (ItemTable.crated eq (place == Place.Crate)) }
         .orderBy(ItemTable.position)
         .map { it[ItemTable.id] }
 
@@ -182,6 +186,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             items = items,
             shelves = shelves,
             cart = if (Place.Cart in places) itemIds(Place.Cart) else null,
+            crate = if (Place.Crate in places) crate() else null,
         )
     }
 
@@ -205,7 +210,7 @@ internal fun UpdateBuilder<*>.setStatus(status: ItemStatus?) {
 private fun ResultRow.toItem(reads: List<Read>, privateNotes: String?) = Item(
     id = this[ItemTable.id],
     editionId = this[ItemTable.editionId],
-    place = this[ItemTable.shelfId]?.let(Place::OnShelf) ?: Place.Cart,
+    place = if (this[ItemTable.crated]) Place.Crate else this[ItemTable.shelfId]?.let(Place::OnShelf) ?: Place.Cart,
     status = this[ItemTable.builtInStatus]?.let(ItemStatus::BuiltIn)
         ?: this[ItemTable.customStatusId]?.let { ItemStatus.Custom(it.toString()) },
     format = this[ItemTable.format],
@@ -214,7 +219,14 @@ private fun ResultRow.toItem(reads: List<Read>, privateNotes: String?) = Item(
     hidden = this[ItemTable.hidden],
     opinion = opinionOf(this[ItemTable.opinionRatingQuarters]?.toInt(), this[ItemTable.opinionReview]),
     privateNotes = privateNotes,
+    cratedFrom = this[ItemTable.cratedFromPosition]?.let { index -> oldPlace()?.let { OldPlace(it, index) } },
 )
+
+/** Only an item from the cart has no status, so a status without a shelf means that the shelf is gone. */
+private fun ResultRow.oldPlace(): Place? {
+    val hasStatus = this[ItemTable.builtInStatus] != null || this[ItemTable.customStatusId] != null
+    return this[ItemTable.cratedFromShelfId]?.let(Place::OnShelf) ?: Place.Cart.takeUnless { hasStatus }
+}
 
 /** Returns `null` without a value. */
 internal fun opinionOf(ratingQuarters: Int?, review: String?): Opinion? =

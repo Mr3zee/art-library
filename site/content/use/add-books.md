@@ -1,0 +1,53 @@
+---
+title: Add books
+description: After this page, you can bring a book into your library in four ways.
+---
+
+The card catalog is the row of small drawers at the foot of the bookcase. Each drawer opens an index card. The tabs on the card select what you want to write: "One book", "By hand", or "A list".
+
+## Find one book {objects: Card catalog drawer}
+
+![An index card in front of an open drawer. The cards of four found books stand behind it.](card-catalog.webp "A search for a title. Each card behind the line is a found book.")
+
+1. Press a drawer. Its card comes out.
+2. Write an ISBN, a title, or an author. The number is on the back of most books, near the bar code.
+3. With a complete ISBN, the book appears at once. With a title or an author, choose one of the cards. "More cards" shows the next ones.
+4. Choose the place: "On the wishlist cart", or "On a shelf" and then the shelf.
+
+The book comes out of the drawer and goes to its place. If you have the book already, the card says where it stands.
+
+> [!NOTE]
+> The titles and covers come from Open Library, a free catalog on the internet. Not every book is in it, and some covers are missing. Your library sends it the words or the number that you search, and nothing about you. See [Privacy](privacy.md).
+
+| With | Work with the card |
+|---|---|
+| Mouse or finger | Press the drawer, the cards, and the words. Press the room beside the card to put it away. |
+| Keyboard | Go to a drawer with Tab and press Enter. Tab goes through the card. Escape puts the card back. |
+
+The drawer keeps what you wrote until you come back.
+
+## Write a card by hand {objects: The card "By hand" in the drawer}
+
+Use this for a book that the catalog doesn't know.
+
+![An index card with lines for the title, the authors, the publisher, and the date, and a place for a picture.](card-by-hand.webp "A card for a book that no catalog knows")
+
+1. Press a drawer, and then the tab "By hand".
+2. Write the title. All other lines are optional. Put commas between the authors.
+3. "Turn it over" shows the other side, with the subtitle, the ISBN, the pages, the language, and the size of the book. With the size, the book in the room has the measures of your real one.
+4. "Glue a picture" adds a cover from your computer: a JPEG, PNG, or WebP picture with at most 2 MiB.
+5. Press "Write it down", and choose the place of the book.
+
+"Tear it up" forgets the card.
+
+## Add many books {objects: The card "A list" in the drawer}
+
+![An index card with three ISBNs, one on each line.](card-list.webp "A list of three books")
+
+1. Press a drawer, and then the tab "A list".
+2. Write or paste one ISBN on each line. The list takes no titles.
+3. Choose the wishlist cart or a shelf. All books of the list go to the same place.
+
+The books arrive one after the other. A large list needs some minutes, because the catalog on the internet answers slowly on purpose. You can close the drawer in the meantime. "Stop here" ends the list.
+
+At the end, the card shows the lines without a book. Correct a number and press "Look again", or write that card by hand.

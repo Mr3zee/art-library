@@ -228,6 +228,27 @@ jobs:
           echo "The timing tests: $RESULT"
           [ "$RESULT" = success ]
 
+  # The documentation: its links, commands, settings, objects, and colors. The workflow `Site` publishes it.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+
+      - name: Build and check the site
+        working-directory: site
+        run: pnpm install --frozen-lockfile && pnpm test
+
   # The browser tests of the room. A runner has no graphics card, so Chromium draws with the processors, and each page needs
   # 20 to 50 seconds to start. Each runner has one of six parts that take about the same time, see `CI_PARTS` in web/scripts/scale.ts.
   room:

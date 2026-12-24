@@ -118,6 +118,10 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun loadLibrary(known: String?) = call("getLibrary") { api.loadLibrary(known) }
         override suspend fun addItem(editionId: String, target: ItemTarget) = call("addItem") { api.addItem(editionId, target) }
         override suspend fun moveItem(itemId: String, target: ItemTarget) = call("moveItem") { api.moveItem(itemId, target) }
+        override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>) =
+            call("putInCrate") { api.putInCrate(itemId, expectedCrateIds) }
+
+        override suspend fun emptyCrate(itemIds: List<String>) = call("emptyCrate") { api.emptyCrate(itemIds) }
         override suspend fun removeItem(itemId: String) = call("removeItem") { api.removeItem(itemId) }
         override suspend fun setStatus(itemId: String, status: StatusRef) = call("setStatus") { api.setStatus(itemId, status) }
         override suspend fun setFormat(itemId: String, format: BookFormat?) = call("setFormat") { api.setFormat(itemId, format) }

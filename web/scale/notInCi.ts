@@ -11,6 +11,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['the light and the material cut no letter of a spine', 'the letters of all scripts and materials are whole'],
   },
   {
+    reason: 'It reads the pixels of the numbers and their rings.',
+    tests: ['each number is in the center of its ring'],
+  },
+  {
     reason: 'It judges the colors of the books.',
     tests: ['the books of the demo have the colors of cloth and paper'],
   },

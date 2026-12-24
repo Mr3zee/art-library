@@ -199,6 +199,30 @@ class CardCatalogViewModelTest {
         val onCart = library().let { library -> library.editions.first { e -> library.items.any { it.editionId == e.id && it.place == ItemPlace.Cart } } }
         room.find(onCart.isbn13!!)
         assertEquals(Messages.ON_CART, room.state.inHand?.owned?.text)
+
+        // A book in the crate isn't in the library, but the user can take it back with its card.
+        val id = dune.owned!!.itemId
+        server.library.putInCrate(id, emptyList())
+        room.store.refresh()
+        room.find(DUNE)
+        assertEquals(OwnedBook(id, ItemPlace.Crate, Messages.IN_CRATE), room.state.inHand?.owned)
+        room.model.placeOnCart()
+        assertEquals(0, api.count("addItem"))
+        room.model.addList(DUNE, ItemPlace.Cart)
+        assertEquals(LineState.OWNED to Messages.IN_CRATE, room.state.list!!.lines.single().let { it.state to it.note })
+    }
+
+    /** Another device added the book and put it into the crate, so it isn't at the place that the user chose. */
+    @Test
+    fun aBookThatIsInTheCrateIsNotPlaced() = runTest {
+        val room = room()
+        room.find(MATILDA)
+        val added = server.library.addItem(room.state.inHand!!.edition.id, ItemTarget(ItemPlace.Cart, 0)).itemId
+        server.library.putInCrate(added, emptyList())
+        api.reject("addItem", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        room.model.placeOnShelf(shelfId())
+        assertEquals(OwnedBook(added, ItemPlace.Crate, Messages.IN_CRATE), room.state.inHand?.owned)
+        assertNull(room.store.state.value.lastPlaced)
     }
 
     @Test

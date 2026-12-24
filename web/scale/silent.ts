@@ -1,4 +1,5 @@
-import { test as base, type BrowserContext } from '@playwright/test'
+import { chromium, firefox, test as base, webkit, type Browser, type BrowserContext, type BrowserContextOptions } from '@playwright/test'
+import { launchOptions, type Engine } from '../scripts/browserArgs.ts'
 import { fastClock } from './clock.ts'
 
 /**
@@ -36,6 +37,20 @@ export async function prepare(context: BrowserContext, { allowOtherHosts = false
   }
   return context
 }
+
+const TYPES = { chromium, firefox, webkit }
+
+/**
+ * Starts the browser of a script. It opens no window, and it draws with the graphics card. Every script uses this function or
+ * `launchProfile`, and `noWindows.test.ts` checks it. Give each context to `prepare`.
+ *
+ * @param options with `software`, Chromium draws with the processor
+ */
+export const launch = (engine: Engine, options: { software?: boolean } = {}): Promise<Browser> => TYPES[engine].launch(launchOptions(engine, options))
+
+/** Starts a browser with a profile that stays on the disk, for a measurement of a second visit. Its context is ready: it is prepared. */
+export const launchProfile = async (engine: Engine, directory: string, { software = false, ...context }: { software?: boolean } & Pick<BrowserContextOptions, 'viewport' | 'deviceScaleFactor'> = {}): Promise<BrowserContext> =>
+  prepare(await TYPES[engine].launchPersistentContext(directory, { ...context, ...launchOptions(engine, { software }) }))
 
 /** How much faster than on a screen the frames of a motion come, see `clock.ts`. `scripts/scale.ts` sets it. */
 const SPEED = Number(process.env['SCALE_SPEED'] ?? 1)

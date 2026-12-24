@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.library.notInLibrary
 import io.github.mr3zee.artlibrary.gateway.library.toApi
 import io.github.mr3zee.artlibrary.gateway.receiveJson
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
@@ -51,7 +52,7 @@ internal fun Route.sharingRoutes(sharing: SharingService) {
     }
     put("/library/items/{itemId}/hidden") {
         val request = call.receiveJson<SetHiddenRequest>()
-        val response = grpcCall {
+        val response = grpcCall(notInLibrary) {
             sharing.setItemHidden(
                 SetItemHiddenRequest {
                     accountId = call.accountId

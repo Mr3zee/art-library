@@ -34,14 +34,34 @@ Other parameters start the demo at the front desk:
 |---|---|
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
+| `pnpm site:shoot` | Takes the pictures of the documentation website again, and says which ones changed: `site/images`. With names, it takes only these: `pnpm site:shoot rating cart`. |
 | `pnpm test:quick` | The most important tests of the room in one browser, Firefox by default. With names of specs, it runs all tests of these specs: `pnpm test:quick papers editing`. `--browser=webkit` selects another browser. |
 | `pnpm test:merge` | All tests of the room in Firefox, and in WebKit and Chromium the ones that depend on the browser engine, see `scale/engines.ts`. `tools/verify.sh` runs it after a merge. |
 | `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
 | `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI doesn't run it. In a pull request, the CI runs only a part of `pnpm test:scale`: the tests without the tag `@nightly`, in Chromium. |
 | `pnpm test:repeat <spec> -g <title>` | The same tests 10 times, or `--times <n>`. It prints how often each test passed. Use it for a new test and for a test that failed one time. |
+| `pnpm look [URL] --out FILE.png` | No check: a picture of the room at rest. `--help` shows the options. |
+| `pnpm frames` | No check: the times of the frames of each motion. It waits for other heavy runs, and it refuses when the load of the machine is high. |
 | `pnpm test` | The default design, the bounds of the tokens, the contrast of the spines, and that the code has no visual values outside of the tokens |
 
-The browser tests:
+### Browsers without a window
+
+No command opens a browser window. `launchOptions` in `scripts/browserArgs.ts` has the options for all tests and scripts, and a script starts
+its browser with `launch` of `scale/silent.ts`. `noWindows.test.ts` fails for each other way. To watch a test, a person sets `SHOW_BROWSER=1`.
+
+All three engines draw with the graphics card without a window. Measured on an Apple M4 Max with macOS 27.3 and Playwright 1.66.1, with 2,000
+books, 1150×650, and a scale of 2:
+
+| Engine | Graphics card without a window | Frames of a motion without and with a window | Pixels that differ from the ones with a window |
+|---|---|---|---|
+| Firefox 162 | Yes, ANGLE with Metal | The rate of the screen in both: 8 ms, or 16.7 ms when the screen has 60 frames in a second | 0.6%, only at the edges of letters |
+| WebKit 27.2 | Yes, "Apple GPU" | 17 ms and 17 ms | None |
+| Chromium 161 | Yes, ANGLE with Metal | 16.7 ms and 8.4 ms | None |
+
+Without a window, Chromium draws at most 60 frames in a second, also on a screen with 120. So the time between two frames can't show a cost
+below 16.7 ms there: read the times of the script and of the graphics card in the table of `pnpm frames`.
+
+### How the browser tests run
 
 - `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure how fast the room is, and they run first, one after the
   other. All others run at the same time, 6 by default, and in the CI a half of the processors. `SCALE_WORKERS` changes the number.
@@ -66,7 +86,7 @@ The browser tests:
   `scripts/scale.ts` has the number of tests in each part. For another part, add a number there and to `matrix.part` in
   `.github/workflows/ci.yml`, and change the 6 of `--shard`.
 - The runners are not equally fast: in the first two runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on another
-  runner. A part takes about 9 minutes on the fastest runner and 17 on the slowest one.
+  runner. A part takes about 9 minutes on the fastest runner and 18 on the slowest one.
 - Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
   only.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.

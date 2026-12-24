@@ -20,7 +20,7 @@ data class Library(
     /** The oldest is first. */
     val customStatuses: List<CustomStatus>,
     /**
-     * The editions of the items, in no order. An edition that the catalog doesn't have is absent: show a
+     * The editions of the items and of the crate, in no order. An edition that the catalog doesn't have is absent: show a
      * placeholder for its items.
      */
     val editions: List<BookEdition>,
@@ -31,7 +31,18 @@ data class Library(
      * with the account that the client shows. `null` only in the response of an older server.
      */
     val accountId: String? = null,
+    /** The books in the crate, the oldest one first. [items] and all lists don't have them. */
+    val crate: List<CratedBook> = emptyList(),
 )
+
+/**
+ * A book in the crate. It is out of the library, also for friends, until the user takes it back or empties the crate.
+ *
+ * @property item complete, with its status, reads, opinion, and private notes. Its place is [ItemPlace.Crate].
+ * @property from the old place, as a target for a move back. `null`: its shelf is deleted, and the user chooses a place.
+ */
+@Serializable
+data class CratedBook(val item: LibraryItem, val from: ItemTarget? = null)
 
 @Serializable
 data class Shelf(
@@ -55,7 +66,7 @@ data class LibraryItem(
     /** The ID of an edition in [Library.editions]. */
     val editionId: String,
     val place: ItemPlace,
-    /** `null` for each item on the cart, and only for these items. */
+    /** `null` for each item on the cart, and for an item in the crate that was on the cart. */
     val status: StatusRef? = null,
     val format: BookFormat? = null,
     /**
@@ -66,7 +77,7 @@ data class LibraryItem(
     val addedAt: Instant,
     /** No friend sees the item. */
     val hidden: Boolean = false,
-    /** Always `null` for an item on the cart. */
+    /** Always `null` for an item from the cart. */
     val opinion: Opinion? = null,
     /** Only the owner gets them. An item on the cart can have notes too. */
     val privateNotes: String? = null,
@@ -103,6 +114,11 @@ sealed interface ItemPlace {
     @Serializable
     @SerialName("SHELF")
     data class OnShelf(val shelfId: String) : ItemPlace
+
+    /** Only [CratedBook.item] has this place. It isn't a target: [PutInCrateRequest] puts an item into the crate. */
+    @Serializable
+    @SerialName("CRATE")
+    data object Crate : ItemPlace
 }
 
 /** The JSON form of [ItemStatus]. */

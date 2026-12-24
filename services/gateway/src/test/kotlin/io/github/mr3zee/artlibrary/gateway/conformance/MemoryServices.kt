@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -61,26 +62,12 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.gateway.covers.coverChunk
 import io.github.mr3zee.artlibrary.gateway.covers.coverHeader
+import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.Account
-import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
+import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AccountState
-import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
-import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkResponse
-import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
-import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
-import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteAccountResponse
-import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
-import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
-import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
-import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
-import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterResponse
-import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
-import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
-import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
-import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
@@ -89,23 +76,33 @@ import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordResponse
+import io.github.mr3zee.artlibrary.library.v1.Crate
+import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteResponse
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteAccountResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.EndSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
@@ -114,12 +111,16 @@ import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.InCrate
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
+import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
+import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
@@ -127,6 +128,8 @@ import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.Read
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
@@ -134,12 +137,16 @@ import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemResponse
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterResponse
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
@@ -157,20 +164,21 @@ import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
-import io.github.mr3zee.artlibrary.gateway.unused
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
+import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
-import kotlin.test.assertEquals
 import io.github.mr3zee.artlibrary.api.admin.AccountState as ApiAccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount as ApiManagedAccount
 import io.github.mr3zee.artlibrary.api.auth.Account as ApiAccount
-import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest as ApiUsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest as ApiChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest as ApiRegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest as ApiUsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
 import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
 import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
@@ -342,8 +350,15 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 customStatuses = CustomStatuses { statuses = library.customStatuses.map { it.toProto() } }
                 revision = library.revision
                 accountId = message.accountId
+                crate = library.crate.toProto()
             }
         }
+
+        override suspend fun putInCrate(message: PutInCrateRequest) =
+            change(message.accountId) { api.putInCrate(message.itemId, message.expectedCrateIds) }.let { PutInCrateResponse { change = it } }
+
+        override suspend fun emptyCrate(message: EmptyCrateRequest) =
+            change(message.accountId) { api.emptyCrate(message.itemIds) }.let { EmptyCrateResponse { change = it } }
 
         override suspend fun addItem(message: AddItemRequest) = call {
             checkAccount(message.accountId)
@@ -608,6 +623,32 @@ private fun ApiLibraryChange.toProto(): LibraryChange {
         api.shelfOrder?.let { shelfOrder = ShelfOrder { shelfIds = it } }
         api.cart?.let { cart = Cart { itemIds = it } }
         api.customStatuses?.let { all -> customStatuses = CustomStatuses { statuses = all.map { it.toProto() } } }
+        api.crate?.let { crate = it.toProto() }
+    }
+}
+
+private fun List<CratedBook>.toProto() = Crate {
+    items = map { crated ->
+        CratedItem {
+            item = crated.item.toProto()
+            crated.from?.let { target ->
+                from = Target {
+                    place = target.place.toProto()
+                    index = target.index
+                }
+            }
+        }
+    }
+}
+
+private fun ItemPlace.toProto(): Place {
+    val api = this
+    return Place {
+        kind = when (api) {
+            ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
+            is ItemPlace.OnShelf -> Place.Kind.ShelfId(api.shelfId)
+            ItemPlace.Crate -> Place.Kind.Crate(InCrate {})
+        }
     }
 }
 
@@ -634,12 +675,7 @@ private fun LibraryItem.toProto(): Item {
     return Item {
         id = api.id
         editionId = api.editionId
-        place = Place {
-            kind = when (val place = api.place) {
-                ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
-                is ItemPlace.OnShelf -> Place.Kind.ShelfId(place.shelfId)
-            }
-        }
+        place = api.place.toProto()
         api.status?.let { ref ->
             status = ItemStatus {
                 kind = when (ref) {
@@ -678,6 +714,7 @@ private fun Target.toApi() = ItemTarget(
     place = when (val kind = place.kind) {
         is Place.Kind.ShelfId -> ItemPlace.OnShelf(kind.value)
         is Place.Kind.Cart -> ItemPlace.Cart
+        is Place.Kind.Crate -> ItemPlace.Crate
         null -> throw GrpcStatusCode.INVALID_ARGUMENT.asException("The target has no place.")
     },
     index = index,
