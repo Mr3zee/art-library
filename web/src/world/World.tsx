@@ -7,6 +7,7 @@ import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
+import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
 import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
@@ -193,6 +194,7 @@ export default function World() {
   useEffect(() => {
     void setSoundOn(settings.isSoundOn)
   }, [settings.isSoundOn])
+  useEffect(() => forgetOldCarets(), [])
   useEffect(() => (isOpen ? prepareAudio() : undefined), [isOpen, settings.isSoundOn])
   useNotices(engine, view, model)
 
