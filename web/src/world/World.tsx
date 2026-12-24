@@ -125,6 +125,7 @@ export default function World() {
   const isRoomBusy = shown !== null || labelCount > 0 || catalog.isCardThere || addressBook.isThere
   const { card, cardModel, desk } = useDesk({
     isRoomBusy: isRoomBusy || isVisiting,
+    isBookLeaving: addressBook.isThere,
     onPush: () => {
       engine?.objects.desk.pushCard()
     },

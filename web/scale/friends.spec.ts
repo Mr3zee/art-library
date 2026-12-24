@@ -454,6 +454,29 @@ test('nothing goes through another thing while the address book comes and goes',
   expect(report?.collisions).toEqual([])
 })
 
+test('the front desk waits until the address book is in its rack', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await page.evaluate(() => {
+    window.room.watchCollisions()
+    const early: boolean[] = []
+    Object.assign(window, { early })
+    const look = () => {
+      if (window.desk.isMoving && !window.room.addressBook.isHome) early.push(true)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await page.keyboard.press('Escape')
+  await page.locator('[data-object="desk-call"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.reader-card:not(.card-behind)')).toHaveCount(1)
+  await rest(page)
+  expect(await page.evaluate(() => (window as unknown as { early: boolean[] }).early)).toEqual([])
+  const report = await page.evaluate(() => window.room.stopCollisions())
+  expect(report?.collisions).toEqual([])
+})
+
 test('the open address book draws no frames', async ({ page }) => {
   await openHome(page)
   await openBook(page)
