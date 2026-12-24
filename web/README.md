@@ -85,7 +85,7 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
 - `tools/ci-like.sh` runs the tests as the CI does, in a Linux container with two processors.
 - The CI job `room` has seven runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/7`. `CI_PARTS` in
   `scripts/scale.ts` has the number of tests in each part. For another part, add a number there and to `matrix.part` in
-  `.github/workflows/ci.yml`, and change the 6 of `--shard`.
+  `.github/workflows/ci.yml`, and change the 7 of `--shard`.
 - The runners are not equally fast: in the first three runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on
   another runner. A part takes about 10 minutes on the fastest runner and 19 on the slowest one.
 - A part took from 1.5 to 2.5 times as long on a runner as in the container of `tools/ci-like.sh` on an Apple M4 Max.
