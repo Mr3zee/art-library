@@ -6,7 +6,7 @@ import { fontFamilies } from '../../design/fonts.ts'
 import { hash } from '../../design/noise.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { BANDS } from './caseGeometry.ts'
-import { breakLines, directionOf, shorten } from './textFit.ts'
+import { breakLines, directionOf, remember, shorten } from './textFit.ts'
 
 /** The colors of a book. A book without data in the catalog is plain. */
 export function colorsOfBook(book: BookView) {
@@ -29,6 +29,27 @@ export function clearSpine(context: CanvasRenderingContext2D) {
 const LETTER_SPACING = 0.03
 const LINE = 1.12
 
+/** The lines of each spine. To find them is the most work of a spine, and a book that comes back into the view has the same ones. */
+let known = new WeakMap<BookView, SpineLine[]>()
+
+function linesOf(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+  let lines = known.get(book)
+  if (!lines) known.set(book, (lines = placeLines(context, book, layout)))
+  return lines
+}
+
+/** Finds the lines of a spine before it needs them. Returns `false` when it knows them already. */
+export function planSpine(context: CanvasRenderingContext2D, book: BookView): boolean {
+  if (known.has(book)) return false
+  linesOf(context, book, layOutSpine(book, tokens))
+  return true
+}
+
+/** A font arrived, so the letters have other widths. */
+export function forgetLines() {
+  known = new WeakMap()
+}
+
 /**
  * Draws all that is printed or stamped on a spine: the ornament, the title, the author, and the rating. One unit is
  * one millimeter, and the origin is the left upper corner. The browser shapes the text, so each script is correct.
@@ -42,7 +63,7 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
   paintOrnament(context, book, layout, ink, panel)
   context.fillStyle = ink
   context.textBaseline = 'middle'
-  const lines = placeLines(context, book, layout)
+  const lines = linesOf(context, book, layout)
   context.save()
   if (!layout.isHorizontal) {
     context.translate(book.thicknessMm / 2, 0)
@@ -99,7 +120,7 @@ function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: s
   context.font = `600 ${String(size)}px "${layout.font}", ${fontFamilies[layout.font]}`
   context.direction = directionOf(text)
   context.letterSpacing = layout.isUppercase ? `${String(size * LETTER_SPACING)}px` : '0px'
-  return (value: string) => context.measureText(value).width
+  return remember((value) => context.measureText(value).width)
 }
 
 const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? text.toUpperCase() : text)

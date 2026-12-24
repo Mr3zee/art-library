@@ -116,6 +116,18 @@ export class Boards {
     return { visible, hidden }
   }
 
+  /** The books on the boards around the view, the nearest ones first. */
+  around(count: number): BookView[] {
+    const books: BookView[] = []
+    for (let step = 1; step <= count; step++) {
+      for (const area of AREAS) {
+        const [first, last] = this.ranges[area]
+        for (const board of [last + step, first - step]) for (const { book } of this.boards[area][board] ?? []) books.push(book)
+      }
+    }
+    return books
+  }
+
   isNearView({ area, board }: Pick<Place, 'area' | 'board'>): boolean {
     const [first, last] = this.ranges[area]
     return board >= first && board <= last

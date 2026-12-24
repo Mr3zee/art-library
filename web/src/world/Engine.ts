@@ -7,7 +7,9 @@ import type { Area, Place } from './books/Actor.ts'
 import { BookField } from './books/BookField.ts'
 import { AREAS } from './books/Boards.ts'
 import { CoverShelf } from './books/CoverShelf.ts'
+import { LinesAhead } from './books/LinesAhead.ts'
 import { PulledBook } from './books/PulledBook.ts'
+import { forgetLines } from './books/paintSpine.ts'
 import { SpineAtlas } from './books/SpineAtlas.ts'
 import { forgetWidths } from './books/spineLayout.ts'
 import { CameraRig } from './CameraRig.ts'
@@ -129,6 +131,7 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
+  private readonly linesAhead = new LinesAhead()
   private shadowEvery = 1
   private hasOldShadows = false
   /** The number of the frames since the start. */
@@ -368,6 +371,8 @@ export class Engine {
     if (this.inspect) this.inspect(time, (part) => { this.motor.tick(part, frameMs) })
     else this.motor.tick(time, frameMs)
     this.wasMoving = this.motor.isMoving
+    if (this.wasMoving) this.linesAhead.stop()
+    else this.linesAhead.start(this.field.ahead)
     this.thinShadows()
     this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
@@ -863,10 +868,12 @@ export class Engine {
 
   fontsChanged() {
     forgetWidths()
+    forgetLines()
     this.field.repaint()
   }
 
   dispose() {
+    this.linesAhead.stop()
     for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()

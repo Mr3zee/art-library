@@ -12,16 +12,33 @@ export function directionOf(text: string): 'ltr' | 'rtl' {
   return letter && /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u.test(letter) ? 'rtl' : 'ltr'
 }
 
+/** Remembers the answers: to break a text into lines asks for the same words many times, and the browser shapes the letters each time. */
+export function remember(measure: (text: string) => number): (text: string) => number {
+  const known = new Map<string, number>()
+  return (text) => {
+    let width = known.get(text)
+    if (width === undefined) known.set(text, (width = measure(text)))
+    return width
+  }
+}
+
 /** Returns the text, or its start with an ellipsis when it is too wide. */
 export function shorten(text: string, width: number, measure: (text: string) => number): string {
-  if (measure(text) <= width) return text
+  const complete = measure(text)
+  if (complete <= width) return text
   const letters = graphemes(text)
   let low = 0
   let high = letters.length
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2)
-    if (measure(`${letters.slice(0, middle).join('').trimEnd()}…`) <= width) low = middle
-    else high = middle - 1
+  // The letters have similar widths, so the first guess is near to the result.
+  let middle = Math.max(1, Math.round((letters.length * width) / complete))
+  for (let step = 2; low < high; step *= 2) {
+    if (measure(`${letters.slice(0, middle).join('').trimEnd()}…`) <= width) {
+      low = middle
+      middle = Math.min(low + step, Math.ceil((low + high) / 2))
+    } else {
+      high = middle - 1
+      middle = Math.max(high - step + 1, Math.ceil((low + high) / 2))
+    }
   }
   return `${letters.slice(0, low).join('').trimEnd()}…`
 }
