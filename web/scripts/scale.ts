@@ -4,7 +4,9 @@ import { availableParallelism, loadavg } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { report, type Spec, type Suite } from './report.ts'
 import { serveRoom } from './serveRoom.ts'
-import { findUnused } from '../scale/engines.ts'
+import { ENGINES } from '../scale/engines.ts'
+import { NOT_IN_CI } from '../scale/notInCi.ts'
+import { findUnused } from '../scale/titles.ts'
 
 const HELP = `Runs the browser tests of the room. Each run uses its own free port. The app is built only when its code is new on this machine.
 
@@ -131,6 +133,12 @@ if (!process.env['TEST_SLOTS_GRANTED']) {
 }
 
 if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
+/**
+ * How many of 163 tests each part of the CI has, in the order of the tests. With these numbers, the parts take about the same time: a test needs from
+ * 1 second to 4 minutes there. When one part takes much longer than the others, move some tests to its neighbor.
+ */
+const CI_PARTS = [21, 17, 21, 24, 18, 16, 17, 29]
+if (process.env['CI'] && options.some((each) => each.startsWith('--shard') && each.endsWith(`/${String(CI_PARTS.length)}`))) process.env['PWTEST_SHARD_WEIGHTS'] ??= CI_PARTS.join(':')
 // Without a graphics card, a frame needs more time than on the screen, so more frames would only make the tests slower.
 process.env['SCALE_SPEED'] ??= process.env['CI'] || mode === 'all' ? '1' : '4'
 
@@ -144,10 +152,14 @@ async function listOf(part: string, needsTests: boolean) {
 }
 // A list first: a wrong name of a spec fails here, and a part without tests doesn't start.
 const found = await listOf('', true)
-const unused = mode === 'merge' && !hasFilter && !hasProject && !browser ? findUnused(found.map(({ title }) => title)) : []
-if (unused.length > 0) {
-  console.error(`scale/engines.ts names tests that don't exist: ${unused.join(', ')}. Give it the new titles.`)
-  process.exit(1)
+if (mode === 'merge' && !hasFilter && !hasProject && !browser) {
+  const titles = found.map(({ title }) => title)
+  for (const [file, starts] of [['engines.ts', ENGINES], ['notInCi.ts', NOT_IN_CI]] as const) {
+    const unused = findUnused(starts, titles)
+    if (unused.length === 0) continue
+    console.error(`scale/${file} names tests that don't exist: ${unused.join(', ')}. Give it the new titles.`)
+    process.exit(1)
+  }
 }
 // The measured tests are the first ones, because the load of the machine is still high after the other ones.
 const parts = [

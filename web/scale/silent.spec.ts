@@ -28,7 +28,8 @@ async function askOutside(context: BrowserContext, home: string) {
       await Promise.all(ends)
       return isText
     }, host)
-    return { asked: asked.sort(), isText }
+    // A browser can send one request of the page two times, for example after a closed connection. Only the addresses count here.
+    return { asked: [...new Set(asked)].sort(), isText }
   } finally {
     server.closeAllConnections()
     server.close()
