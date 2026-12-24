@@ -1,6 +1,8 @@
 /* The 3D scene has the paper, the card, and the light. This layer has only the ink. All lengths follow the size of the book. */
 .page {
   --line: calc(var(--mm) * 9.4);
+  /* No word is smaller than this. A window for a phone has a smaller book, and its words get smaller too. */
+  --least: min(11px, 1.35vw);
   position: absolute;
   color: var(--color-ink-print);
   font-family: var(--font-print);
@@ -99,7 +101,7 @@
   padding-bottom: calc(var(--mm) * 0.8);
   border-bottom: calc(var(--mm) * 0.45) solid var(--color-paper-margin);
   font-family: var(--font-typewriter);
-  font-size: var(--size-page-small);
+  font-size: max(var(--size-page-small), var(--least));
   line-height: 1.2;
   color: var(--color-ink-faded);
 }
@@ -112,7 +114,8 @@
 
 .page-card ol {
   --rule-color: var(--color-paper-rule);
-  /* Only whole lines, because the foot of the card is below them. */
+  /* Only whole lines, because the foot of the card is below them. The empty line at the end of the text is inside of this height. */
+  box-sizing: border-box;
   height: round(down, 100cqh, var(--line));
   overflow: auto;
   list-style: none;
@@ -141,12 +144,15 @@
   flex: none;
   box-sizing: border-box;
   height: calc(var(--mm) * 5.8);
-  padding: 0 0.35em;
+  /* The words and the ten numbers have one line, also on the card of a small book. */
+  margin-block: calc((var(--line) - var(--mm) * 5.8) / 2);
+  padding: 0 0.15em;
+  letter-spacing: -0.05em;
   border: calc(var(--mm) * 0.45) solid var(--color-ink-stamp);
   border-radius: calc(var(--mm) * 0.8);
   color: var(--color-ink-stamp);
   font-family: var(--font-stamp);
-  font-size: min(var(--size-page-small), 4.4cqi);
+  font-size: max(min(var(--size-page-small), 4.4cqi), var(--least));
   line-height: calc(var(--mm) * 4.9);
   white-space: nowrap;
 }
@@ -158,12 +164,13 @@
   font-size: min(var(--size-page-pencil), 7cqi);
 }
 
-/* The foot of the printed form, above the pocket. The private note stands in front of its left part. */
+/* The foot of the printed form, above the pocket. The private note stands in front of its last line, so its words are above the note. */
 .page-foot {
   display: flex;
   flex: none;
   justify-content: flex-end;
-  height: var(--line);
+  align-items: flex-start;
+  height: calc(var(--line) * 2);
 }
 
 .page-foot-words {
@@ -172,7 +179,7 @@
   background: none;
   color: var(--color-ink-faded);
   font-family: var(--font-typewriter);
-  font-size: min(var(--size-page-small), 3.75cqi);
+  font-size: max(var(--size-page-small), var(--least));
   line-height: var(--line);
   white-space: nowrap;
   cursor: pointer;
@@ -452,24 +459,29 @@
   padding-bottom: var(--line);
 }
 
+/* It stands on the line of the remark, which is empty then. */
 .note-more {
   animation: appear var(--motion-write) backwards;
-  position: absolute;
-  right: calc(var(--mm) * 5);
-  bottom: calc(var(--mm) * 4 + var(--line));
+  flex: none;
+  align-self: flex-end;
   height: var(--line);
+  margin-top: calc(var(--line) * -1);
 }
 
 .note-actions,
 .note-more {
-  font-size: min(calc(var(--size-page-type) * 0.92), 5.4cqi);
+  font-size: max(min(calc(var(--size-page-type) * 0.92), 5.4cqi), var(--least));
 }
 
+/* On the note of a small book, the words need two lines. */
 .note-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
+}
+
+.note-actions .paper-word {
   height: var(--line);
 }
 
@@ -611,7 +623,7 @@
   align-items: center;
   height: var(--line);
   font-family: var(--font-typewriter);
-  font-size: min(var(--size-page-small), 5.7cqi);
+  font-size: max(min(var(--size-page-small), 5.7cqi), var(--least));
   line-height: calc(var(--mm) * 5.6);
 }
 
@@ -778,6 +790,14 @@
 
 .page-title h2[data-long='true'] {
   font-size: var(--size-page-title-long);
+}
+
+/* The status is the word of the reader, and the print of the book stands below it. */
+.page-title .page-status {
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-pencil);
+  line-height: calc(var(--size-page-text) * 1.3);
 }
 
 .page-authors {
