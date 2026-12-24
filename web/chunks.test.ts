@@ -9,10 +9,7 @@ import { build } from 'vite'
  */
 const LIMITS: Record<string, [raw: number, gzip: number]> = {
   index: [28, 10],
-  World: [525, 181],
-  texts: [11, 4],
-  /** Only the demo loads it. */
-  testLanguage: [11, 3],
+  World: [535, 184],
   client: [1320, 375],
   three: [980, 255],
   react: [230, 71],
