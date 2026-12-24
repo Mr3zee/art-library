@@ -14,5 +14,5 @@ export function tearLine(seed: number): Point[] {
 
 /** The outline of one half, clockwise on the window. */
 export function halfOf(line: readonly Point[], side: 'left' | 'right'): Point[] {
-  return side === 'left' ? [{ x: 0, y: 0 }, ...line, { x: 0, y: 1 }] : [{ x: 1, y: 1 }, ...[...line].reverse(), { x: 1, y: 0 }].reverse()
+  return side === 'left' ? [{ x: 0, y: 0 }, ...line, { x: 0, y: 1 }] : [{ x: 1, y: 1 }, ...[...line].reverse(), { x: 1, y: 0 }]
 }

@@ -11,7 +11,7 @@ import type { Paper, ScreenPose } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { canVisit, inGroups, nameOnCard, writtenState } from './friendTexts.ts'
 import { halfOf, tearLine } from './tearLine.ts'
-import { TornCard3D } from './TornCard3D.ts'
+import { TornCard3D, type HalfPlace } from './TornCard3D.ts'
 
 /** In front of the pages of the open book, and behind the slip. */
 const CARD_Z = 330
@@ -70,9 +70,14 @@ export function FriendCard({ engine, card, slot, isOpen, asks, isTorn, onAsk, on
   useEffect(() => {
     if (isOpen && !isTorn) text.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [isOpen, asks, isTorn])
+  const latestRect = useRef(rect)
   const latestGone = useRef(onGone)
   useLayoutEffect(() => {
-    latestGone.current = onGone
+    latestRect.current = rect
+    latestGone.current = () => {
+      engine?.objects.addressBook.setCovered([])
+      onGone()
+    }
   })
   useEffect(() => {
     if (!isTorn) return
@@ -87,6 +92,15 @@ export function FriendCard({ engine, card, slot, isOpen, asks, isTorn, onAsk, on
       for (const [half, { x, y, angle }] of [[halves.current.left, left], [halves.current.right, right]] as const) {
         if (half) half.style.transform = `translate(${(x * UNIT).toFixed(2)}px, ${(y * UNIT).toFixed(2)}px) rotate(${angle.toFixed(4)}rad)`
       }
+      const { left: x0, top: y0 } = latestRect.current
+      // The words of the pages have a hole for each half, and the hole moves with it.
+      const holeOf = (side: 'left' | 'right', { x, y, angle }: HalfPlace) =>
+        halfOf(tearLine(seed), side).map((point) => {
+          const [dx, dy] = [(point.x - 0.5) * width, (point.y - 0.5) * height]
+          const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+          return { x: x0 + width / 2 + x * UNIT + dx * cos - dy * sin, y: y0 + height / 2 + y * UNIT + dx * sin + dy * cos }
+        })
+      engine.objects.addressBook.setCovered([holeOf('left', left), holeOf('right', right)])
     }
     sheet.onMove = () => {
       engine.changeShadows()
@@ -94,7 +108,7 @@ export function FriendCard({ engine, card, slot, isOpen, asks, isTorn, onAsk, on
     sheet.tear(() => {
       latestGone.current()
     })
-  }, [engine, isTorn, height])
+  }, [engine, isTorn, width, height, seed])
   const line = tearLine(seed)
   const words = <CardWords card={card} asks={asks} {...{ onAsk, onVisit, onTear, onConfirmLock, onPutBack }} />
   return (

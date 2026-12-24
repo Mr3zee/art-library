@@ -290,7 +290,7 @@ export class Engine {
     // The way of the book goes through the lanes of the other books and through the place of the cards.
     addressBook.canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
     deskBell.neighbor = {
-      text: () => ({ ...AddressBook.label, text: t('friends.book.cover'), size: 17, font: 'font.print', color: 'color.ink.stamp', lines: 2 }),
+      text: () => ({ ...AddressBook.label, text: t('friends.book.cover'), size: 17, font: 'font.print', lines: 2 }),
       onPrint: (rect) => {
         addressBook.setLabel(rect)
       },

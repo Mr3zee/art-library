@@ -5,8 +5,9 @@ import { Spring, type Motor } from '../springs.ts'
 import { halfOf, tearLine } from './tearLine.ts'
 
 const TILE = { width: 1300, height: 325 }
-/** The halves fall below the window. */
-const FALL = { duration: (tokens['motion.turn'] / 1000) * 1.4, bounce: 0 }
+/** The hands pull the halves apart for this part of the motion. Then the halves fall below the window. */
+const APART = 0.42
+const FALL = { duration: (tokens['motion.turn'] / 1000) * 2.2, bounce: 0 }
 
 /** Where a half is, in units of the card. The angle is clockwise. */
 export interface HalfPlace {
@@ -60,9 +61,9 @@ export class TornCard3D {
   private readonly step = (seconds: number): boolean => {
     const isMoving = this.fall.step(seconds)
     const { value } = this.fall
-    // First the paper parts, and then both halves sink.
-    const apart = 1 - (1 - Math.min(1, value * 2.4)) ** 2
-    const place = (side: 1 | -1): HalfPlace => ({ x: side * (3 + 13 * apart) * Math.min(1, value * 12), y: this.depth * value ** 2, angle: side * 0.34 * value })
+    const apart = Math.min(1, value / APART)
+    const sunk = Math.max(0, (value - APART) / (1 - APART))
+    const place = (side: 1 | -1): HalfPlace => ({ x: side * (9 * apart + 14 * sunk), y: this.depth * sunk ** 1.6, angle: side * (0.07 * apart + 0.3 * sunk) })
     const [left, right] = [place(-1), place(1)]
     for (const [group, { x, y, angle }] of [[this.halves.left, left], [this.halves.right, right]] as const) {
       group.position.set(x, -y, 0)

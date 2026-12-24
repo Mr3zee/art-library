@@ -69,7 +69,7 @@ export function buildFace({ cards, tabs }: Face, isLeftHand: boolean): BufferGeo
   const paper = new SolidBuilder()
   for (const [index, card] of cards.entries()) paper.block({ ...card, z: -0.1, depth: 0.45, bevel: 0.12, grain: 'x', seed: 61 + index })
   for (const [index, { y, height }] of tabs.entries()) {
-    paper.block({ x: isLeftHand ? -BOOK.width - TAB.out : BOOK.width - 2, y, z: -0.3, width: TAB.out + 2, height, depth: 0.4, bevel: 0.12, grain: 'x', seed: 91 + index })
+    paper.block({ x: isLeftHand ? -BOOK.width - TAB.out : BOOK.width, y, z: -0.3, width: TAB.out, height, depth: 0.4, bevel: 0.12, grain: 'x', seed: 91 + index })
   }
   return paper.build()
 }

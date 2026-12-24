@@ -172,7 +172,8 @@ export function BookPages({ ref, engine, book, screen }: BookPagesProps) {
   const wantsFocus = useRef<string | null>('')
   useEffect(() => {
     const { current } = wantsFocus
-    if (current === null || !hasOpened || turn || !isOpen) return
+    // The pages take the focus again when the card is on its way into its slits.
+    if (current === null || !hasOpened || turn || !isOpen || taken?.isOpen) return
     wantsFocus.current = null
     const chosen = current === '' ? null : root.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(current)}"]`)
     const first = root.current?.querySelector<HTMLElement>('[data-card], [role="switch"], .book-foot button')
@@ -181,9 +182,8 @@ export function BookPages({ ref, engine, book, screen }: BookPagesProps) {
 
   const putBack = () => {
     if (!taken || taken.isTorn) return
-    wantsFocus.current = null
+    wantsFocus.current = taken.id
     setTaken({ ...taken, isOpen: false, asks: null })
-    root.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(taken.id)}"]`)?.focus({ preventScroll: true })
   }
   const take = (card: AddressCardView) => {
     if (!taken) setTaken({ id: card.id, card, asks: null, isTorn: false, isOpen: true })
@@ -337,7 +337,7 @@ export function BookPages({ ref, engine, book, screen }: BookPagesProps) {
     const isLeftHand = side === 'left' || side === 'back'
     // Only the pages that lie take a press.
     const isActive = !turn && isOpen && !taken?.isOpen && (side === 'left' || side === 'right')
-    if (index === null && !(isLeftHand && tabs.length > 0)) return null
+    if (index === null && !(isLeftHand && tabs.length > 0 && (side === 'left' || turn))) return null
     return (
       <div
         key={side}
@@ -357,7 +357,8 @@ export function BookPages({ ref, engine, book, screen }: BookPagesProps) {
           <div className="book-foot">
             {(isLeftHand || !hasTwoPages) && index > 0 && <button type="button" className="paper-word" data-quiet onClick={() => { goTo(spread - 1) }}>{t('friends.book.previous')}</button>}
             {!hasTwoPages && spread > 1 && <button type="button" className="paper-word" data-quiet onClick={() => { goTo(0) }}>{t('friends.book.first')}</button>}
-            {!isLeftHand && <button type="button" className="paper-word" data-quiet onClick={book.close}>{t('friends.book.close')}</button>}
+            {/* One narrow page has no space for a fourth word. A press beside the book puts it away too. */}
+            {!isLeftHand && (hasTwoPages || spread <= 1) && <button type="button" className="paper-word" data-quiet onClick={book.close}>{t('friends.book.close')}</button>}
             {!isLeftHand && index < pages.length - 1 && <button type="button" className="paper-word" data-quiet onClick={() => { goTo(spread + 1) }}>{t('friends.book.next')}</button>}
           </div>
         )}

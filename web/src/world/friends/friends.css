@@ -15,7 +15,8 @@
   will-change: auto;
 }
 
-.address-book[data-open='true'] .book-side:not([inert]) {
+.address-book[data-open='true'] .book-side:not([inert]),
+.address-book .friend-card:not([inert]) {
   pointer-events: auto;
 }
 
@@ -49,6 +50,11 @@
   font-weight: 400;
 }
 
+
+.book-nobody {
+  margin-bottom: 1.4em;
+}
+
 .book-page p {
   margin: 0 0 0.5em;
 }
@@ -70,12 +76,31 @@
   border: none;
   background: none;
   color: inherit;
+  font-family: inherit;
   text-align: start;
   cursor: pointer;
 }
 
+/* The page cuts everything outside of it. */
+.book-side .book-card:focus-visible,
+.book-side .ink-box:focus-visible {
+  outline-offset: -0.14em;
+}
+
+/* The slits in the page that hold the lower corners of the card. */
+.book-card::after {
+  position: absolute;
+  inset: auto -3px -3px;
+  height: 11px;
+  background:
+    linear-gradient(45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) left / 11px 11px no-repeat,
+    linear-gradient(-45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) right / 11px 11px no-repeat;
+  content: '';
+  opacity: 0.55;
+}
+
 .book-card[data-away='true'] {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .book-name {
@@ -156,6 +181,10 @@
   justify-content: flex-end;
   gap: 1em;
   font-size: 12.5px;
+}
+
+.book-foot .paper-word {
+  white-space: nowrap;
 }
 
 .book-foot > :first-child {

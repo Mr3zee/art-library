@@ -4,7 +4,7 @@ import { playSound } from '../../sound/player.ts'
 import { smooth } from '../books/pose.ts'
 import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
 import { buildFace, SIDES, type Faces, type Side } from '../friends/bookFaces.ts'
-import { BOOK, type BookPlan } from '../friends/bookPlan.ts'
+import { BOOK, TAB, type BookPlan } from '../friends/bookPlan.ts'
 import { isFront, type Quad } from '../friends/quad.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -26,6 +26,9 @@ const HURRY = 2.2
 const BLOCK = BOOK.thickness - 2 * BOOK.board
 /** The leaf that turns lies so far above the page below it, in front of the cards there. */
 const LEAF_MM = 0.5
+const ENDPAPER_MM = 0.3
+/** The tabs come out in this first part of the opening. */
+const TABS_OUT = 0.2
 const LABEL = { width: 54, height: 21, top: 14 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
@@ -69,6 +72,7 @@ export class AddressBook implements Body {
   private readonly cover = new Group()
   private readonly board: Mesh
   private readonly clasp: Mesh
+  private readonly spine: Mesh
   private label: Mesh | null = null
   private readonly stacks: { left: Mesh; right: Mesh }
   private readonly leaf = new Group()
@@ -100,14 +104,14 @@ export class AddressBook implements Body {
     const { book, rise } = planRack(room)
     this.home = book
     this.rise = rise
-    const { width, height, board, over, thickness } = BOOK
+    const { width, height, board, over } = BOOK
     const cloth = { y: -over, height: height + 2 * over, bevel: 0.5, grain: 'y' } as const
     const back = new SolidBuilder()
     back.block({ ...cloth, x: 0, z: 0, width: width + over, depth: board, seed: 11 })
     const front = new SolidBuilder()
     front.block({ ...cloth, x: 0, z: 0, width: width + over, depth: board, seed: 12 })
-    // The spine is a part of the front board, so it goes below the left pages.
-    front.block({ ...cloth, x: -over, z: board - thickness, width: over, depth: thickness, seed: 13 })
+    const spine = new SolidBuilder()
+    spine.block({ ...cloth, x: -over, z: 0, width: over, depth: 1, bevel: 0.05, seed: 13 })
     const pages = new SolidBuilder()
     pages.block({ x: 0.3, y: 0, z: 0, width: width - 0.3, height, depth: 1, bevel: 0.02, grain: 'y', seed: 14 })
     const strap = new SolidBuilder()
@@ -130,7 +134,8 @@ export class AddressBook implements Body {
     }
     this.holders = { left: holder(this.cover, true, 0), right: new Group(), front: holder(this.leaf, false, 0.16), back: holder(this.leaf, true, -0.16) }
     this.cover.add(this.board, this.stacks.left, this.clasp)
-    this.group.add(new Mesh(back.build(), materials.bookCloth), this.stacks.right, this.cover, this.leaf, this.holders.right)
+    this.spine = new Mesh(spine.build(), materials.bookCloth)
+    this.group.add(new Mesh(back.build(), materials.bookCloth), this.spine, this.stacks.right, this.cover, this.leaf, this.holders.right)
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
@@ -299,7 +304,8 @@ export class AddressBook implements Body {
     const out = smooth(0, OUT_WAY, value)
     const turn = smooth(OUT_WAY, 1, value)
     const share = mix(this.share.from, this.share.to, this.turnedShare)
-    const [left, right] = [BLOCK * share, BLOCK * (1 - share)]
+    // The inner side of the cover has a sheet of paper.
+    const [left, right] = [Math.max(ENDPAPER_MM, BLOCK * share), BLOCK * (1 - share)]
     /** The plane of the pages above the back of the book. */
     const plane = BOOK.board + right
     const opened = this.opened.value
@@ -324,13 +330,16 @@ export class AddressBook implements Body {
     group.scale.set(size, size, deep)
     this.stacks.right.position.z = BOOK.board
     this.stacks.right.scale.z = Math.max(0.01, right)
-    this.stacks.left.scale.z = Math.max(0.01, left)
-    this.stacks.left.visible = left > 0.02
+    this.stacks.left.scale.z = left
+    // The spine lies down below the pages while the cover opens.
+    this.spine.scale.z = mix(plane + left + BOOK.board, Math.max(0.2, plane - 0.6), smooth(0, 0.5, opened))
     this.board.position.z = this.clasp.position.z = left
     this.label?.position.set(BOOK.width / 2, BOOK.height - LABEL.top, left + BOOK.board + 0.12)
     cover.position.z = plane
     cover.rotation.y = -OPEN_ANGLE * opened
     this.holders.right.position.z = plane
+    // The tabs are behind the cover of a closed book. In the rack, they have no space beside it.
+    this.holders.left.position.x = this.holders.right.position.x = -TAB.out * (1 - smooth(0, TABS_OUT, opened))
     leaf.position.z = plane + LEAF_MM
     leaf.rotation.y = -OPEN_ANGLE * this.turn.value
     group.updateMatrixWorld()
