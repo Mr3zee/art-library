@@ -191,3 +191,6 @@ runs it.
 | D-WB1-3 | Until step 3 of `docs/ways-back.md`, the room doesn't show the crate. A book that another client puts into it isn't visible in the room, and only the card catalog says where it is. | Web | WB1 | Open |
 | D-ANS-1 | The shutter doesn't wait for the cover pictures. A picture that loses this race stays off its book until the reader takes the book or opens the room again, also when the browser has it in its cache. On a slow connection, most books of the first view can stay in cloth. | Web | ANS | Open. A short wait of the shutter for the covers of the first view needs a decision. |
 | D-ANS-2 | When the small picture of a book changes, for example after a sync of the catalog, the book on its shelf shows cloth until the reader takes it. It doesn't keep the old picture. | Web | ANS | Open |
+| D-DS-1 | The README describes `FEDERATION_VISIT_MEMORY_MIB`, but no Compose file passes it to `federation`. So a value in `deploy/.env` has no effect. | Deployment | DS | Open |
+| D-DS-2 | `backup.sh` says that the backup has the private key of the instance, also when the instance has no domain and no key. | Deployment | DS | Open |
+| D-DS-3 | The check of the documentation site compares the names in a command with the repository, but it doesn't run the commands. A wrong order of steps in a guide stays unnoticed. | Docs, tests | DS | Open |
