@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
+import { crossedLine, crossOut, editOf, expectDry, writeAgain } from './card.ts'
 import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, rowOf, slip, test, WINDOWS } from './room.ts'
 
 async function expectSound(page: Page) {
@@ -121,6 +121,8 @@ test('the line "Not finished" is written, changed, crossed out, and written agai
   const review = book.getByRole('textbox', { name: 'Review' })
   await expect(review).toBeFocused()
   await expect(book.getByRole('textbox', { name: 'Date read' })).toHaveCount(0)
+  // The words take the focus also when they are completely gone before the user presses Escape.
+  await expect(book.locator('.page-foot-words')).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(words).toBeFocused()
   await page.keyboard.press('Enter')
@@ -152,6 +154,7 @@ test('the line "Not finished" is written, changed, crossed out, and written agai
   await line.click()
   await book.getByRole('button', { name: 'Cross out' }).click()
   await expect(line).toHaveCount(0)
+  await expectDry(crossedLine(book, 'the line “Not finished”'))
   await crossedLine(book, 'the line “Not finished”').click()
   await writeAgain(book).click()
   await expect(line).toHaveCount(1)
@@ -342,7 +345,9 @@ test('a shelf gets another name, a new shelf comes, and a shelf with books goes 
   await page.getByRole('button', { name: 'Take the shelf away' }).click()
   await page.getByRole('button', { name: 'Poetry', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Poetry, 8 books' })).toHaveCount(1)
-  await expectSound(page)
+  // Not `expectSound`: it waits until the slip is gone, and then nothing is left to take back.
+  await rest(page)
+  expect(await findProblems(page)).toEqual([])
   await page.keyboard.press('Control+z')
   await expect(page.getByRole('region', { name: 'Ideas, 8 books' })).toHaveCount(1)
   await expectSound(page)
@@ -485,6 +490,7 @@ test.describe('with a finger and calm motion', () => {
     await book.getByRole('button', { name: 'Write it down' }).tap()
     await book.getByRole('button', { name: 'Change the line of 2021' }).tap()
     await book.getByRole('button', { name: 'Cross out' }).tap()
+    await expectDry(crossedLine(book, 'read of 2021'))
     await crossedLine(book, 'read of 2021').tap()
     await writeAgain(book).tap()
     await expect(book.getByRole('button', { name: 'Change the line of 2021' })).toHaveCount(1)
