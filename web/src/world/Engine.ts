@@ -362,6 +362,7 @@ export class Engine {
     this.focusLine.renderOrder = 5
     this.veil = this.add(createVeil(room), materials.veil, false)
     this.veil.visible = false
+    this.picture.watch.veil = { mesh: this.veil, z: VEIL_Z, floor: room.floor }
     this.root.add(this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group, this.papers.group)
     for (const area of AREAS) this.applyScroll(area)
   }
@@ -519,6 +520,9 @@ export class Engine {
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
+    const { backdrop, cover } = this.picture
+    compiler.add(backdrop, camera, { scene })
+    compiler.add(this.focusLine, camera, { material: cover, scene })
     return target
   }
 
