@@ -26,6 +26,7 @@ import { labelSize } from './objects/ShelfFittings.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
+import { Picture } from './picture/Picture.ts'
 import { GRAPHICS_MS, type Quality } from './quality.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
@@ -115,6 +116,8 @@ const NEAR = 1.3
 export class Engine {
   readonly motor = new Motor()
   readonly renderer: WebGLRenderer
+  /** What the canvas shows. Each frame draws only the parts of it that change. */
+  readonly picture: Picture
   readonly room: Room
   readonly materials
   readonly rig = new CameraRig(this.motor)
@@ -203,7 +206,6 @@ export class Engine {
   private ratio = 0
   private isInFrame = false
   private isCardAwake = false
-  private hasOldShadows = false
   private readonly compiler: PatientCompiler
   /** The scene of the canvas, also while the room isn't in it yet. */
   private scene: Scene | null = null
@@ -222,6 +224,7 @@ export class Engine {
   constructor(renderer: WebGLRenderer, room: Room, isSlow: boolean) {
     this.renderer = renderer
     this.room = room
+    this.picture = new Picture(renderer, !isSlow)
     this.compiler = new PatientCompiler(renderer)
     const materials = createMaterials(renderer, tokens, isSlow, this.compiler)
     this.materials = materials
@@ -417,8 +420,6 @@ export class Engine {
   }
 
   readonly changeShadows = () => {
-    this.objects.lamp.changeShadows()
-    this.renderer.shadowMap.needsUpdate = true
     this.motor.redraw()
   }
 
@@ -512,7 +513,7 @@ export class Engine {
     this.wasMoving = this.motor.isMoving
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
-    this.thinShadows()
+    this.picture.keepsShadows = this.wasMoving && this.frames % this.shadowEvery > 0
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
     this.isInFrame = false
@@ -598,8 +599,7 @@ export class Engine {
     const draw = (count: number) => {
       const start = performance.now()
       for (let frame = 0; frame < count; frame++) {
-        this.objects.lamp.changeShadows()
-        renderer.shadowMap.needsUpdate = true
+        this.picture.watch.forget()
         this.renderNow()
       }
       // The answer comes only after the graphics card has drawn all of it.
@@ -614,18 +614,6 @@ export class Engine {
     this.ratio = before
     if (ratio !== before) this.renderNow()
     return time
-  }
-
-  /** A slow computer draws the shadows of a motion in some of the frames only. The last frame has them. */
-  private thinShadows() {
-    const { shadowMap } = this.renderer
-    if (this.wasMoving && this.frames % this.shadowEvery > 0) {
-      this.hasOldShadows ||= shadowMap.needsUpdate
-      shadowMap.needsUpdate = false
-    } else if (this.hasOldShadows) {
-      this.hasOldShadows = false
-      shadowMap.needsUpdate = true
-    }
   }
 
   /** Nothing moves, and the picture has its last quality. */
@@ -811,7 +799,13 @@ export class Engine {
     if (this.isPreparing || !(this.root.parent instanceof Scene)) return
     if (this.ratio > 0) this.applyRatio()
     this.pulled.showText(this.renderer.getPixelRatio())
-    this.renderer.render(this.root.parent, this.rig.camera)
+    this.picture.draw(this.root.parent, this.rig.camera, true)
+  }
+
+  /** Draws what `tick` changed. */
+  draw() {
+    if (this.isPreparing || !(this.root.parent instanceof Scene)) return
+    this.picture.draw(this.root.parent, this.rig.camera)
   }
 
   /** Draws the texts for the pixel density of the screen. */
@@ -1347,6 +1341,7 @@ export class Engine {
     for (const each of [...Object.values(this.travels), ...this.bodies, ...this.extras.values(), this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()
+    this.picture.dispose()
     this.motor.dispose()
   }
 }

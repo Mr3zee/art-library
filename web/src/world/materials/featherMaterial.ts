@@ -1,5 +1,6 @@
 import { DoubleSide, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type WebGLProgramParametersWithUniforms } from 'three'
 import type { Tokens } from '../../design/schema.ts'
+import { setReach, setUniforms } from '../picture/reach.ts'
 import type { Baker } from './bake.ts'
 import { shareShadow } from './shadows.ts'
 
@@ -78,6 +79,9 @@ export function createFeatherMaterials(baker: Baker, tokens: Tokens) {
       'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;\ndiffuseColor.rgb *= 1.0 + 0.5 * pow(1.0 - abs(normal.z), 2.0);',
     )
   }
+  setUniforms(look, { bend })
+  // `soft` is the length of a plume at most, and the tips also go up a little.
+  setReach(look, { spare: () => Math.abs(bend.value) * tokens['size.duster'], isForm: true })
   look.customProgramCacheKey = () => 'feather'
   const shadow = new MeshDepthMaterial({ side: DoubleSide })
   shadow.onBeforeCompile = (shader) => {

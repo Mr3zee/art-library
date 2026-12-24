@@ -23,7 +23,7 @@ import { Spring, type Motor } from '../springs.ts'
 import type { Rect } from '../papers/rect.ts'
 import { drawnWidth } from './Actor.ts'
 import type { BookField } from './BookField.ts'
-import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
+import { HEAD_STIFFNESS, ribbonPlace, setBookReach } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
@@ -487,8 +487,10 @@ export class PulledBook {
       const mesh = new InstancedMesh(geometry, own, 1)
       mesh.setMatrixAt(0, new Matrix4())
       mesh.setColorAt(0, tone)
-      geometry.setAttribute('bookSize', new InstancedBufferAttribute(new Float32Array(size), 3))
-      geometry.setAttribute('traits', new InstancedBufferAttribute(new Float32Array(traits), 4))
+      const [sizes, ownTraits] = [new InstancedBufferAttribute(new Float32Array(size), 3), new InstancedBufferAttribute(new Float32Array(traits), 4)]
+      geometry.setAttribute('bookSize', sizes)
+      geometry.setAttribute('traits', ownTraits)
+      setBookReach(mesh, sizes, ownTraits, materials.book)
       mesh.customDepthMaterial = materials.bookShadow
       mesh.castShadow = true
       mesh.receiveShadow = true

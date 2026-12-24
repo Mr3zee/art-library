@@ -1,5 +1,4 @@
 import type { BrowserContext, Page } from '@playwright/test'
-import type { Object3D, SpotLight } from 'three'
 import type {} from './room.ts'
 
 /** One frame that the room drew. */
@@ -10,6 +9,8 @@ export interface FrameRecord {
   script: number
   drawCalls: number
   triangles: number
+  /** The part of the picture that the frame drew, from 0 to 1. */
+  share: number
   /** The pictures of the shadows that this frame drew again. */
   shadows: number
   /** The bytes that the page gave to the graphics card for the buffers and for the textures. */
@@ -52,7 +53,7 @@ export function countPrograms() {
 }
 
 /**
- * Makes the graphics card `times` slower: it draws each frame so many times. The stand-in for the graphics chip of an average laptop, see
+ * Makes the graphics card `times` slower: it does the work of each frame so many times. The stand-in for the graphics chip of an old laptop, see
  * "Performance budgets" in `docs/architecture.md`. Add it before `installRecorder`.
  */
 export const slowGraphics = (context: BrowserContext, times: number) =>
@@ -61,37 +62,8 @@ export const slowGraphics = (context: BrowserContext, times: number) =>
     const assign = Object.assign
     Object.assign = (target: object, ...sources: object[]) => {
       const result = assign(target, ...sources) as unknown
-      if (target === window && sources.some((source) => 'room' in source)) slowDown()
+      if (target === window && sources.some((source) => 'room' in source)) window.room.engine.picture.repeats = times
       return result
-    }
-    const slowDown = () => {
-      const { engine } = window.room
-      const { renderer } = engine
-      const gl = renderer.getContext() as WebGL2RenderingContext
-      const texture = gl.createTexture()
-      const other = gl.createFramebuffer()
-      renderer.state.bindTexture(gl.TEXTURE_2D, texture)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-      renderer.state.bindFramebuffer(gl.FRAMEBUFFER, other)
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
-      renderer.state.bindFramebuffer(gl.FRAMEBUFFER, null)
-      const draw = renderer.render.bind(renderer)
-      renderer.render = (...values: Parameters<typeof draw>) => {
-        const target = renderer.getRenderTarget()
-        const { shadowMap } = renderer
-        const { key, moon } = engine.objects.lamp as unknown as { key: SpotLight; moon: SpotLight }
-        const [hasShadows, hasKey, hasMoon] = [shadowMap.needsUpdate, key.shadow.needsUpdate, moon.shadow.needsUpdate]
-        draw(...values)
-        for (let count = 1; count < times && target === null; count++) {
-          // Without another target between them, the card may drop a picture that nobody sees.
-          renderer.state.bindFramebuffer(gl.FRAMEBUFFER, other)
-          gl.clear(gl.COLOR_BUFFER_BIT)
-          renderer.state.bindFramebuffer(gl.FRAMEBUFFER, null)
-          shadowMap.needsUpdate = hasShadows
-          ;[key.shadow.needsUpdate, moon.shadow.needsUpdate] = [hasKey, hasMoon]
-          draw(...values)
-        }
-      }
     }
   }, times)
 
@@ -168,34 +140,23 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       tick(seconds)
       shadows = 0
     }
-    const draw = renderer.render.bind(renderer)
-    /** All lights with shadows, also a new one that this file doesn't know. The scene has the same ones all the time. */
-    let lights: SpotLight[] | null = null
-    const findLights = (scene: Object3D) => {
-      const found: SpotLight[] = []
-      scene.traverse((object) => { if ('isLight' in object && object.castShadow) found.push(object as SpotLight) })
-      return found
-    }
-    renderer.render = (...values: Parameters<typeof draw>) => {
-      // Another picture, for example the light around the furniture, isn't a frame.
-      if (renderer.getRenderTarget() !== null) {
-        draw(...values)
-        return
-      }
-      if (renderer.shadowMap.needsUpdate || renderer.shadowMap.autoUpdate) shadows += (lights ??= findLights(values[0])).filter(({ intensity, shadow }) => intensity > 0 && (shadow.needsUpdate || shadow.autoUpdate)).length
+    const { picture } = engine
+    const draw = picture.draw.bind(picture)
+    picture.draw = (...values: Parameters<typeof draw>) => {
       const query = timer ? gl.createQuery() : null
       if (timer && query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
       draw(...values)
       if (timer && query) gl.endQuery(timer.TIME_ELAPSED_EXT)
       if (query) queries.push(query)
+      const { cost } = picture
+      shadows += cost.shadows
       const end = performance.now()
       if (input !== null && inputDelay === null) {
         inputDelay = end - input
         beforeAnswer = { commits: hook.commits - atInput.commits, layoutReads: layoutReads - atInput.layoutReads }
       }
       if (start === 0) return
-      const { info } = renderer
-      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: info.render.calls, triangles: info.render.triangles, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio() })
+      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio() })
       last = engine.motor.isMoving ? time : null
       commits = hook.commits
       bufferBytes = textureBytes = programs = 0

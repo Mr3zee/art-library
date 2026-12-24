@@ -10,6 +10,7 @@ import {
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Binding } from '../books/caseGeometry.ts'
+import { setUniforms } from '../picture/reach.ts'
 import { shareShadow } from './shadows.ts'
 import { blank, shareSides } from './solidMaterial.ts'
 import type { Surface } from './surfaces.ts'
@@ -287,6 +288,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
     ...own,
   }
   material.normalMap ??= blank
+  setUniforms(material, all)
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, all)
     shareSides(shader)

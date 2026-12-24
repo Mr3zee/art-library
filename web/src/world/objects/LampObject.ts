@@ -191,11 +191,6 @@ export class LampObject implements Body {
     this.lightEvery = frames
   }
 
-  /** The shadows are old. A light that nobody sees keeps its old picture until it is visible again. */
-  changeShadows() {
-    for (const each of [this.key, this.moon]) if (each.intensity > 0) each.shadow.needsUpdate = true
-  }
-
   attach(scene: Scene) {
     scene.environment = this.materials.environment.now
   }

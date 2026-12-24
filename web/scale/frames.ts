@@ -58,7 +58,7 @@ async function main() {
     const level = values.level
     if (level !== undefined) await keepLevel(page, Number(level))
     await installRecorder(page, { hasTimer: name === 'chromium' && !isSoftware })
-    const rows: string[][] = [['motion', 'frames', 'median', 'p95', 'p99', 'worst', '>18', '>33', 'script med', 'p95', 'worst', 'gpu med', 'p95', 'input', 'draws', 'shadows', 'buffer KB', 'texture KB', 'commits', 'ratio']]
+    const rows: string[][] = [['motion', 'frames', 'median', 'p95', 'p99', 'worst', '>18', '>33', 'script med', 'p95', 'worst', 'gpu med', 'p95', 'input', 'draws', 'share', 'whole', 'shadows', 'buffer KB', 'texture KB', 'commits', 'ratio']]
     const all: Record<string, unknown> = {}
     const ends = MOTIONS.findLastIndex((motion) => motion.name.includes(values.only))
     for (const motion of MOTIONS.slice(0, ends + 1)) {
@@ -74,7 +74,7 @@ async function main() {
         motion.name, String(frames.length), ...[0.5, 0.95, 0.99].map((share) => number(percentile(intervals, share))), number(Math.max(0, ...intervals)),
         String(intervals.filter((each) => each > 18).length), String(intervals.filter((each) => each > 33.4).length),
         number(percentile(scripts, 0.5)), number(percentile(scripts, 0.95)), number(Math.max(0, ...scripts)), number(percentile(graphics, 0.5)), number(percentile(graphics, 0.95)),
-        inputDelay === null ? '-' : number(inputDelay), String(most('drawCalls')), String(most('shadows')), number(most('bufferBytes') / 1024), number(most('textureBytes') / 1024),
+        inputDelay === null ? '-' : number(inputDelay), String(most('drawCalls')), number(frames.reduce((sum, { share }) => sum + share, 0) / Math.max(1, frames.length) * 100), String(frames.filter(({ share }) => share === 1).length), String(most('shadows')), number(most('bufferBytes') / 1024), number(most('textureBytes') / 1024),
         String(frames.reduce((sum, { commits }) => sum + commits, 0)), String(Math.min(...frames.map(({ ratio }) => ratio))),
       ])
     }
