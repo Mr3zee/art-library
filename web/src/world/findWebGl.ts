@@ -13,6 +13,7 @@ export function findWebGl(): WebGl {
     if (!context) return 'none'
     let name = String(context.getParameter(context.RENDERER))
     // Chrome and Safari give the real name only with the extension, and Firefox warns about the extension.
+    // eslint-disable-next-line texts/catalog-only -- the name of a graphics driver
     if (name === 'WebKit WebGL') {
       const info = context.getExtension('WEBGL_debug_renderer_info')
       if (info) name = String(context.getParameter(info.UNMASKED_RENDERER_WEBGL))

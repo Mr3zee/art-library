@@ -37,7 +37,7 @@ To change a line later, press it. "Cross out" removes the line. Do this only whe
 
 The newest read is at the top of the card. A read without a date is at the bottom.
 
-The date `3/4/2015` can mean March or April. The library reads it as your browser's language does, and shows the date in words before you save.
+The date `3/4/2015` can mean March or April. The library reads it as people in your region do. The region comes from the language of your browser. The library shows the date in words before you save: "March 4, 2015" in the USA, and "3 April 2015" in Germany.
 
 ## Ratings with quarters {objects: Brass wheel on the rating stamp}
 

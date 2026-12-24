@@ -129,6 +129,18 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 - Check your work with `pnpm look`, Firefox first, at odd window sizes, with the lamp on and off. It draws with the real graphics card and opens no window.
 - At rest, the room draws zero frames in 10 seconds. A resize creates no texture.
 
+## Texts
+
+- A new text that the user reads or hears goes into the catalog, `shared/messages/en-US.json`, with a note for the translator in `notes.json`. This includes a label
+  for a screen reader, an announcement, and a painted or engraved word. The rules are in `shared/messages/README.md`.
+- Web app: `t('desk.card.title')`. View model: `ClientMessages.cardNameChanged()` with a name that starts with `client.`, and `say(view.note)` in the web app.
+- `Formats` (`web/src/texts`) writes each date, number, and list, and compares two texts for an order: `writeDate`, `formats().number`, `formats().list`,
+  `formats().compare`. Don't call `Intl`, `toLocaleString`, or `localeCompare`.
+- `pnpm lint` fails for a new text in the code. After you move a text into the catalog, run `pnpm lint:shrink` and commit `eslint-suppressions.json`.
+  For Kotlin, change `shared/messages/kotlin-sentences.txt`. Never make a number larger.
+- `?language=test` on the dev server shows each text longer, with accents and in brackets. A text without brackets isn't in the catalog. `?region=DE` shows
+  another region. A paper must have space for the test language.
+
 ## Docs
 
 - Write plain technical English: short sentences, active voice, no idioms. Update the docs in the same commit as the code.

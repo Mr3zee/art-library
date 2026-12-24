@@ -1,10 +1,4 @@
-let segmenter: Intl.Segmenter | null = null
-
-/** The letters as the reader sees them. An emoji of several characters is one letter. */
-export function graphemes(text: string): string[] {
-  segmenter ??= new Intl.Segmenter()
-  return Array.from(segmenter.segment(text), ({ segment }) => segment)
-}
+import { graphemes } from '../../texts/Formats.ts'
 
 /** The direction of a text is the direction of its first letter with a direction. */
 export function directionOf(text: string): 'ltr' | 'rtl' {

@@ -1,0 +1,18 @@
+# The sentences for the user that are still in the Kotlin code, for each file. `TextRulesTest` of `shared/client` checks it.
+# The list only gets shorter: a new sentence goes into en-US.json.
+80 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/Messages.kt
+2 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/friends/VisitApi.kt
+1 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/library/BookFace.kt
+1 client/src/commonMain/kotlin/io/github/mr3zee/artlibrary/client/library/BookcaseState.kt
+6 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/AccountRules.kt
+16 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/BookRules.kt
+2 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/FriendRules.kt
+2 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/InviteLink.kt
+5 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/Isbn.kt
+7 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/LibraryRules.kt
+2 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/PartialDate.kt
+1 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/PasswordLink.kt
+1 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/Rating.kt
+1 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/RgbColor.kt
+2 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/TypedDate.kt
+4 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/Validation.kt

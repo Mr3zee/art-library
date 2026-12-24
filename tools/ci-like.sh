@@ -57,6 +57,8 @@ fi
 
 cd "$root/web"
 node scripts/kotlinPackage.ts check || pnpm kotlin
+# The container can't write into the sources.
+node scripts/messages.ts
 
 version() { node -p "const p = require('./package.json'); $1"; }
 image=mcr.microsoft.com/playwright:v$(version "p.devDependencies['@playwright/test']")-noble

@@ -29,4 +29,9 @@ class SettingsViewModel(
     fun setMotion(motion: MotionSetting) {
         store.setMotion(motion)
     }
+
+    /** @param region two letters, or `null` for the region of the browser */
+    fun setRegion(region: String?) {
+        store.setRegion(region)
+    }
 }

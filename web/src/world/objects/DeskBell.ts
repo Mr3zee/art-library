@@ -1,20 +1,21 @@
 import { Box3, Group, LatheGeometry, Mesh, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { at, points } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
-import { TextSheet } from './TextSheet.ts'
+import { TextSheet, widthFor } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
 /** The bell stands at the front edge of the top of the bookcase. */
 const Z = -14
 const RADIUS = 21
 const SIZE = 1.18
-/** A folded card beside the bell. */
-const TENT = { width: 84, height: 25, lean: 0.24, gap: 9, thickness: 0.7 }
+/** A folded card beside the bell. A long text gets a wider card, but the note on the cornice keeps its place. */
+const TENT = { width: 84, widest: 150, height: 25, lean: 0.24, gap: 9, thickness: 0.7 }
 
 /** The brass bell of a reception with a small card "Front desk". It calls the front desk with the reader's card. */
 export class DeskBell implements Body {
@@ -27,6 +28,7 @@ export class DeskBell implements Body {
   private readonly motor: Motor
   private readonly material: MeshStandardMaterial
   private readonly tent = new Group()
+  private readonly paper: Mesh
   private front: Mesh | null = null
   private sheet: TextSheet | null = null
   onMove: () => void = () => undefined
@@ -35,7 +37,6 @@ export class DeskBell implements Body {
     this.motor = motor
     this.material = materials.bellCard
     this.group.position.set(room.deskBell.x, room.bookcase.top, Z)
-    const beside = -RADIUS * SIZE - TENT.gap - TENT.width / 2
     const foot = new SolidBuilder()
     foot.add(turned([[0, 0], [RADIUS + 2.4, 0], [RADIUS + 2.8, 1.2], [RADIUS + 1.6, 3.4], [RADIUS - 2, 4.2], [0, 4.2]], 56), at(0, 0, 0))
     const dome = new SolidBuilder()
@@ -47,34 +48,38 @@ export class DeskBell implements Body {
     const bell = new Group()
     bell.scale.setScalar(SIZE)
     bell.add(new Mesh(foot.build(), materials.rubber), this.dome, this.button)
-    // Two halves of a folded card lean on each other.
-    const { width, height, thickness, lean } = TENT
-    const paper = new SolidBuilder()
-    for (const side of [1, -1]) {
-      paper.add(sheet(width, height, thickness), at(0, height * Math.cos(lean), 0).multiply(at(0, 0, 0).makeRotationX(-lean * side)).multiply(at(0, 0, side > 0 ? 0 : -thickness)))
-    }
-    this.tent.position.set(beside, 0.2, 0)
+    this.paper = new Mesh(foldedCard(TENT.width), materials.bellPaper)
     this.tent.rotation.y = 0.05
-    this.tent.add(new Mesh(paper.build(), materials.bellPaper))
+    this.tent.add(this.paper)
     this.group.add(bell, this.tent)
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
-    const place = this.group.position
-    this.hotspot = {
-      order: 1,
-      box: new Box3(place.clone().add(new Vector3(beside - width / 2 - 5, -2, -10)), place.clone().add(new Vector3(RADIUS * SIZE + 5, 42, 12))),
-    }
+    this.hotspot = { order: 1, box: new Box3() }
+    this.place(TENT.width)
+  }
+
+  /** The right end of the card stays beside the bell. */
+  private place(width: number) {
+    const right = -RADIUS * SIZE - TENT.gap
+    this.tent.position.set(right - width / 2, 0.2, 0)
+    const { position } = this.group
+    this.hotspot.box.set(position.clone().add(new Vector3(right - width - 5, -2, -10)), position.clone().add(new Vector3(RADIUS * SIZE + 5, 42, 12)))
   }
 
   print(density: number) {
-    const { width, height, lean } = TENT
+    const { height, lean } = TENT
+    const words = { text: t('desk.bell.tent'), size: 15, font: 'font.typewriter' } as const
+    const width = 1 + widthFor(words, TENT.width - 1, TENT.widest - 1)
+    this.paper.geometry.dispose()
+    this.paper.geometry = foldedCard(width)
+    this.place(width)
     this.sheet?.texture.dispose()
     if (this.front) {
       this.tent.remove(this.front)
       this.front.geometry.dispose()
     }
-    this.sheet = new TextSheet([{ width: width - 1, height: height - 1, text: 'Front desk', size: 15, font: 'font.typewriter', lines: 1 }], density)
+    this.sheet = new TextSheet([{ width: width - 1, height: height - 1, ...words, lines: 1 }], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.front = new Mesh(createPaper(width - 1, height - 1, this.sheet.rectOf(0)), this.material)
@@ -109,6 +114,16 @@ export class DeskBell implements Body {
   }
 }
 
+/** Two halves of a folded card lean on each other. */
+function foldedCard(width: number) {
+  const { height, thickness, lean } = TENT
+  const paper = new SolidBuilder()
+  for (const side of [1, -1]) {
+    paper.add(sheet(width, height, thickness), at(0, height * Math.cos(lean), 0).multiply(at(0, 0, 0).makeRotationX(-lean * side)).multiply(at(0, 0, side > 0 ? 0 : -thickness)))
+  }
+  return paper.build()
+}
+
 /** A sheet that hangs from its upper edge. */
 function sheet(width: number, height: number, thickness: number) {
   const paper = new SolidBuilder()
@@ -122,7 +137,7 @@ export const deskBell = defineObject({
     {
       role: 'button',
       name: 'desk-call',
-      label: 'Bell of the front desk: your card, the sounds, and the motion',
+      label: t('desk.bell.spoken'),
       isExpanded: desk.view !== 'library',
       hotspot: () => body?.hotspot ?? null,
       use: () => {

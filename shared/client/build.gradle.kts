@@ -2,6 +2,14 @@ plugins {
     id("artlibrary.kotlin-multiplatform")
 }
 
+val messages = rootProject.layout.projectDirectory.dir("shared/messages")
+
+val clientMessages by tasks.registering(GenerateClientMessages::class) {
+    description = "Makes the Kotlin functions for the messages of the view models."
+    catalog = messages.file("en-US.json")
+    sources = layout.buildDirectory.dir("generated/messages")
+}
+
 kotlin {
     js {
         outputModuleName = "art-library-client"
@@ -14,6 +22,9 @@ kotlin {
     }
 
     sourceSets {
+        commonMain {
+            kotlin.srcDir(clientMessages)
+        }
         commonMain.dependencies {
             api(projects.shared.domain)
             api(projects.shared.api)
@@ -33,4 +44,15 @@ kotlin {
             implementation(libs.ktor.client.js)
         }
     }
+}
+
+tasks.named<Test>("jvmTest") {
+    // `TextRulesTest` reads the sources.
+    val sources = files("src", "../domain/src", messages.file("kotlin-sentences.txt"))
+    inputs.files(sources).withPropertyName("textRules").withPathSensitivity(PathSensitivity.RELATIVE)
+    pathProperty("shared.directory", file(".."))
+}
+
+tasks.named("check") {
+    dependsOn(gradle.includedBuild("build-logic").task(":test"))
 }

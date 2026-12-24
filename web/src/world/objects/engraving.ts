@@ -1,18 +1,30 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
+import { placeWords } from './wordPlaces.ts'
 
 const PLATE_LIGHT = 0.85
 
+/** The smallest space between two words, in parts of the size of the letters. */
+const GAP = 0.5
+
 export interface EngravedWord {
   text: string
-  /** The middle of the word, from the left edge of the plate in millimeters. */
+  /** The place for the middle of the word, from the left edge of the plate in millimeters. A long word moves away from the other ones. */
   x: number
-  size: number
 }
 
-/** The picture of a metal plate with engraved words. The material gives it the color of the metal. @param density pixels for one millimeter */
-export function engrave(words: readonly EngravedWord[], width: number, height: number, density: number): Texture {
+export interface Engraving {
+  texture: Texture
+  /** The size of the letters in millimeters. It is smaller than the wanted one only when all words together are too long. */
+  size: number
+  /** The left and the right end of each word, in millimeters. */
+  words: { text: string; left: number; right: number }[]
+}
+
+/** The picture of a metal plate with engraved words. The material gives it the color of the metal. @param size the size of the letters in millimeters. @param density pixels for one millimeter */
+export function engrave(words: readonly EngravedWord[], size: number, width: number, height: number, density: number): Engraving {
+  const engraved: Pick<Engraving, 'size' | 'words'> = { size, words: [] }
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(width * density)
   canvas.height = Math.ceil(height * density)
@@ -29,17 +41,27 @@ export function engrave(words: readonly EngravedWord[], width: number, height: n
     const family = tokens['font.print']
     context.textAlign = 'center'
     context.textBaseline = 'middle'
-    for (const { text, x, size } of words) {
+    const setSize = (size: number) => {
       context.font = `600 ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+    }
+    setSize(size)
+    const widths = words.map(({ text }) => context.measureText(text).width)
+    const { places, scale } = placeWords(words.map(({ x }, index) => ({ x, width: widths[index] ?? 0 })), width, size * GAP)
+    engraved.size = size * scale
+    setSize(engraved.size)
+    words.forEach(({ text }, index) => {
+      const x = places[index] ?? 0
+      const half = ((widths[index] ?? 0) * scale) / 2
+      engraved.words.push({ text, left: x - half, right: x + half })
       // The lower edge of a cut takes the light.
       context.fillStyle = 'white'
-      context.fillText(text, x, height / 2 + size * 0.045)
+      context.fillText(text, x, height / 2 + engraved.size * 0.045)
       context.fillStyle = tokens['color.ink.print']
       context.fillText(text, x, height / 2)
-    }
+    })
   }
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 4
-  return texture
+  return { ...engraved, texture }
 }
