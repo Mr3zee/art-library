@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect, type Locator, type Page } from '@playwright/test'
-import { turnLampOff } from '../scale/contrast.ts'
-import { item, labelOf, lift, objectOf, openBook, pointOf, press, rest } from '../scale/room.ts'
-import { prepare } from '../scale/silent.ts'
+import { turnLampOff } from './contrast.ts'
+import { item, labelOf, lift, objectOf, openBook, pointOf, press, rest } from './room.ts'
+import { prepare } from './silent.ts'
 import type { ScreenBox } from '../src/world/testHook.ts'
-import { CARD_ARGS } from './browserArgs.ts'
-import { serveRoom } from './serveRoom.ts'
+import { CARD_ARGS } from '../scripts/browserArgs.ts'
+import { serveRoom } from '../scripts/serveRoom.ts'
 
 /**
  * Takes the pictures of the documentation site from the demo, without a window on the screen. It keeps a picture that looks the same, and it
@@ -294,7 +294,12 @@ async function convert(page: Page, shot: Buffer, before: Buffer | null): Promise
           difference = count / (pixels.data.length / 4)
         } else difference = 1
       }
-      return { data: (await blob.bytes()).toBase64(), difference }
+      const url = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => { resolve(reader.result as string) }
+        reader.readAsDataURL(blob)
+      })
+      return { data: url.slice(url.indexOf(',') + 1), difference }
     },
     [`data:image/png;base64,${shot.toString('base64')}`, before && `data:image/webp;base64,${before.toString('base64')}`] as const,
   )
