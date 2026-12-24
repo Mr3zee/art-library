@@ -512,7 +512,8 @@ test('no private note stays in the room for another reader', async ({ page }) =>
   await words(book).click()
   await page.keyboard.type(saved)
   await page.keyboard.press('Control+Enter')
-  await expect(book.getByRole('button', { name: /^Change the private note/ })).toBeEnabled()
+  await expect(book.getByRole('button', { name: /^Open the private note/ })).toBeEnabled()
+  await rest(page)
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
   await rest(page)
@@ -546,7 +547,9 @@ test('no private note stays in the room for another reader', async ({ page }) =>
   expect(await secrets()).toEqual([])
   await page.keyboard.press('Escape')
   await rest(page)
-  await expect((await openBook(page, 'Neuromancer')).locator('[data-read="note"] p')).toHaveText(saved)
+  await openBook(page, 'Neuromancer')
+  await page.getByRole('button', { name: /^Open the private note/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Private note' })).toHaveValue(saved)
 })
 
 test('the card of the catalog goes into its drawer before the desk comes, and at the end of a session', async ({ page }) => {

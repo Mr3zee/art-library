@@ -566,16 +566,22 @@
   animation: ring-goes var(--motion-write);
 }
 
+.entry-date-row {
+  position: relative;
+}
+
 .page-hint.entry-no-date {
-  flex: none;
+  position: absolute;
+  top: 0;
+  right: 0;
   font-size: min(var(--size-page-pencil), 8cqi);
   line-height: var(--line);
-  transition: opacity var(--motion-write);
+  transition: opacity var(--motion-write), visibility var(--motion-write);
 }
 
 .entry-no-date[data-shown='false'] {
+  visibility: hidden;
   opacity: 0;
-  cursor: default;
 }
 
 .entry-date-note {

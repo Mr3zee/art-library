@@ -106,7 +106,8 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
 
   const wasWanted = useRef(false)
   useEffect(() => {
-    if (wasWanted.current === isWanted) return
+    // The corner can't have the focus while the note lies on the page.
+    if (wasWanted.current === isWanted || (!isWanted && state === 'out')) return
     wasWanted.current = isWanted
     const { activeElement } = document
     if (isWanted) {
@@ -116,12 +117,13 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
         field?.setSelectionRange(field.value.length, field.value.length)
       }
     } else if (activeElement === document.body || activeElement?.closest('.note-sheet')) corner.current?.focus({ preventScroll: true })
-  }, [isWanted])
+  }, [isWanted, state])
 
   const putBack = () => {
     if (!draft) return true
     if (draft.problem) {
-      root.current?.querySelector('textarea')?.focus({ preventScroll: true })
+      // The browser takes the focus from the field after the press.
+      requestAnimationFrame(() => root.current?.querySelector('textarea')?.focus({ preventScroll: true }))
       return false
     }
     if (draft.text !== (privateNotes ?? '')) playSound('pen')
@@ -132,6 +134,7 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
 
   const { folded, open } = noteSheets(pages)
   const isWritten = !!privateNotes
+  const isSaving = notesDraft?.isSaving === true
   return (
     <div ref={root} className="note-layer" data-state={state} inert={isInert}>
       <button
@@ -141,9 +144,10 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
         data-written={isWritten}
         aria-label={isWritten ? 'Open the private note. Only you see it.' : undefined}
         aria-expanded={isUp}
+        aria-disabled={isSaving}
         style={at({ ...folded, height: NOTE_CORNER_MM })}
         onClick={() => {
-          model.openNotes()
+          if (!isSaving) model.openNotes()
         }}
       >
         Private note

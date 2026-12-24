@@ -1,4 +1,4 @@
-import type { Sheet } from './spread.ts'
+import type { Rect } from '../papers/rect.ts'
 
 /** How much of the folded note stands out of the pocket: one line of the card. */
 export const NOTE_CORNER_MM = 9.4
@@ -11,7 +11,7 @@ const POCKET_FLOOR = 1.5
  * The places of the private note in the open book. The sheet has two columns and three rows of panels. Folded, only one panel
  * is visible, and it is at the left side of the pocket. The ink pad lies on the right side.
  */
-export function noteSheets(pages: { width: number; height: number; pocket: Sheet }): { folded: Sheet; open: Sheet } {
+export function noteSheets(pages: { width: number; height: number; pocket: Rect }): { folded: Rect; open: Rect } {
   const { pocket, width, height } = pages
   const panel = { width: pocket.width * 0.385, height: pocket.height - POCKET_FLOOR + NOTE_CORNER_MM }
   const sheet = { width: panel.width * 2, height: panel.height * 3 }

@@ -61,6 +61,8 @@ export function EntryForm({ entry, model, stamp, onRemove }: EntryFormProps) {
   const isUnderstood = entry.understoodDate?.toLowerCase() === entry.date.trim().toLowerCase()
   /** The date whose ink fades, after the user pressed "No date". */
   const [faded, setFaded] = useState<string | null>(null)
+  // A problem takes the complete line.
+  const hasDate = entry.date !== '' && !entry.dateProblem
   const save = () => {
     playSound('pen')
     model.saveEntry()
@@ -109,26 +111,27 @@ export function EntryForm({ entry, model, stamp, onRemove }: EntryFormProps) {
                 {faded}
               </span>
             )}
+          </div>
+          {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
+          <div className="entry-date-row">
+            <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
+              {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
+            </p>
             {/* A key that erases the text does the same, so the Tab key goes past it. */}
             <button
               type="button"
               className="page-hint entry-no-date"
               tabIndex={-1}
-              data-shown={entry.date !== ''}
-              disabled={entry.date === ''}
+              data-shown={hasDate}
               onClick={({ currentTarget }) => {
                 setFaded(prefersReducedMotion() ? null : entry.date)
                 model.typeDate('')
-                currentTarget.parentElement?.querySelector('input')?.focus({ preventScroll: true })
+                currentTarget.closest('.entry')?.querySelector('input')?.focus({ preventScroll: true })
               }}
             >
               No date
             </button>
           </div>
-          {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
-          <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
-            {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
-          </p>
         </>
       )}
       <Stamps rating={entry.rating} stamp={stamp} />

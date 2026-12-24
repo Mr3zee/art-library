@@ -8,7 +8,7 @@ void test('the folded note stands out of the pocket by one line, and it leaves t
   for (const [width, height] of [[95, 150], [136, 210], [200, 300]] as const) {
     const all = pages(width, height)
     const { folded, open } = noteSheets(all)
-    assert.equal(all.pocket.top - folded.top, NOTE_CORNER_MM)
+    assert.ok(Math.abs(all.pocket.top - folded.top - NOTE_CORNER_MM) < 1e-9)
     assert.ok(folded.top + folded.height < all.pocket.top + all.pocket.height)
     assert.ok(folded.left > all.pocket.left)
     // The pad is 25 mm wide with its middle at 84 % of the pocket.
