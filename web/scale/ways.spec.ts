@@ -39,7 +39,7 @@ async function openRing(page: Page, papers = '[role="dialog"]') {
   await rest(page)
 }
 
-const shelvesOf = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+const shelvesOf = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
 
 test('a removed shelf leaves its label on the ring, and it comes back with its books at their places', async ({ page }) => {
   await open(page, 0)
