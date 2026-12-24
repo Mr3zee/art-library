@@ -1426,8 +1426,9 @@ The stand-in for this computer runs in Chromium on a fast one:
 To measure all motions, run this on a quiet computer:
 
 ```sh
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --slow 4
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
+cd web
+pnpm frames --slow 4
+pnpm frames --graphics 10
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
@@ -1437,7 +1438,7 @@ tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
 | `drawCalls` | 195 | The most in one frame of a motion |
 | `triangles` | 760,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
-| `bufferBytes`, `textureBytes` | 750 KB, 3.3 MB | Bytes that go to the graphics card in one frame, with one pixel for one |
+| `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
 | `programs` | 0 | Shaders that compile in a motion |
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
 | `MAX_PROGRAMS` | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
@@ -1459,7 +1460,7 @@ The nightly tests measure the times on the stand-in. On a busy computer, they en
 shaders that no cache of the system knows:
 
 ```sh
-node web/scale/load.ts --headed --runs 5
+node web/scale/load.ts --runs 5
 ```
 
 To raise a budget on purpose:

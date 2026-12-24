@@ -2,11 +2,11 @@ import { mkdtempSync } from 'node:fs'
 import { loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { chromium, firefox, webkit, type BrowserContext, type Page } from '@playwright/test'
-import { CARD_ARGS, SOFTWARE_ARGS } from '../scripts/browserArgs.ts'
+import type { Page } from '@playwright/test'
+import { ENGINES } from '../scripts/browserArgs.ts'
 import { serveRoom } from '../scripts/serveRoom.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
-import { prepare } from './silent.ts'
+import { launchProfile } from './silent.ts'
 
 const HELP = `Measures the first visit: the time until the shutter goes up, and what the browser does until then.
 
@@ -17,7 +17,6 @@ Usage: node scale/load.ts [options]
   --runs N         The number of cold and warm pairs. The default is 1.
   --slow N         Chromium runs the scripts N times slower. The stand-in for an average computer has 4.
   --software       Chromium without a graphics card.
-  --headed         Opens a window.
   --books N        The default is 2000.
   --steps          Prints each long call of the graphics card and the time of each shader.
 
@@ -28,9 +27,12 @@ the same profile and the same numbers.`
 const { values } = parseArgs({
   options: {
     url: { type: 'string' }, browser: { type: 'string', default: 'firefox' }, runs: { type: 'string', default: '1' }, slow: { type: 'string', default: '1' }, software: { type: 'boolean', default: false },
-    headed: { type: 'boolean', default: false }, books: { type: 'string', default: '2000' }, steps: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
+    books: { type: 'string', default: '2000' }, steps: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
   },
 })
+
+const engine = ENGINES.find((name) => name === values.browser)
+if (!engine) throw new Error(`--browser needs one of these names: ${ENGINES.join(', ')}.`)
 
 const seconds = (milliseconds: number | null | undefined) => (typeof milliseconds === 'number' ? (milliseconds / 1000).toFixed(2) : '-')
 
@@ -39,17 +41,12 @@ function steps(stages: LoadRecording['stages']) {
   return stages.filter(({ share }, index) => index === stages.length - 1 || share - (stages[index - 1]?.share ?? 0) > 0.04).map(({ share, at }) => `${String(Math.round(share * 100))}% ${seconds(at)}`).join(', ')
 }
 
-async function launch(profile: string): Promise<BrowserContext> {
-  const options = { headless: !values.headed, viewport: { width: 1440, height: 900 }, deviceScaleFactor: values.software ? 1 : 2 }
-  if (values.browser === 'webkit') return webkit.launchPersistentContext(profile, options)
-  if (values.browser === 'firefox') return firefox.launchPersistentContext(profile, options)
-  return chromium.launchPersistentContext(profile, { ...options, args: values.software ? SOFTWARE_ARGS : CARD_ARGS, ...(values.software ? {} : { channel: 'chromium' }) })
-}
+const launch = (profile: string) =>
+  launchProfile(engine, profile, { software: values.software, viewport: { width: 1440, height: 900 }, deviceScaleFactor: values.software ? 1 : 2 })
 
 async function visit(profile: string, url: string, salt: number): Promise<LoadRecording> {
   const context = await launch(profile)
   try {
-    await prepare(context)
     await context.addInitScript(installLoadRecorder, salt)
     const page = await context.newPage()
     if (Number(values.slow) > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(values.slow) })

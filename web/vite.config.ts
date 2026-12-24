@@ -34,7 +34,10 @@ export default defineConfig({
       },
     },
   },
+  // Neither server opens a browser.
+  preview: { open: false },
   server: {
+    open: false,
     proxy: {
       '/api': gateway,
     },

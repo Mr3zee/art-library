@@ -1,6 +1,8 @@
 import { availableParallelism } from 'node:os'
 import { defineConfig } from '@playwright/test'
-import { CARD_ARGS, SOFTWARE_ARGS } from '../scripts/browserArgs.ts'
+import { launchOptions, refuseWindows } from '../scripts/browserArgs.ts'
+
+refuseWindows()
 
 const url = process.env['E2E_URL']
 if (!url) throw new Error('The user stories need an instance. Run tools/e2e.sh, or set E2E_URL to the address of a test instance that runs already.')
@@ -10,9 +12,9 @@ const https = process.env['E2E_HTTPS_URL']
 const isNew = Boolean(process.env['E2E_NEW'])
 const isSoftware = Boolean(process.env['CI'])
 
-const firefox = { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } as const
-const webkit = { browserName: 'webkit' } as const
-const chromium = { browserName: 'chromium', ...(isSoftware ? {} : { channel: 'chromium' }), launchOptions: { args: isSoftware ? SOFTWARE_ARGS : CARD_ARGS } } as const
+const firefox = { browserName: 'firefox', launchOptions: launchOptions('firefox') } as const
+const webkit = { browserName: 'webkit', launchOptions: launchOptions('webkit') } as const
+const chromium = { browserName: 'chromium', launchOptions: launchOptions('chromium', { software: isSoftware }) } as const
 const stories = { testIgnore: ['first.spec.ts', 'https.spec.ts'], dependencies: isNew ? ['first'] : [] }
 /** The stories that depend on the engine: cookies, storage, uploads, the focus, and the policy of the page. */
 const engine = { ...stories, grep: /@engine/ }

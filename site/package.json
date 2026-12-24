@@ -1,0 +1,26 @@
+{
+  "name": "art-library-site",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "check": "tsc && node scripts/check.ts",
+    "dev": "node scripts/dev.ts",
+    "test": "pnpm build && pnpm check"
+  },
+  "dependencies": {
+    "@fontsource-variable/caveat": "5.3.1",
+    "@fontsource-variable/eb-garamond": "5.3.1",
+    "@fontsource/special-elite": "5.3.1",
+    "marked": "18.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3"
+  }
+}

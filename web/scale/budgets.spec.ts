@@ -18,7 +18,8 @@ const FRAME_BUDGETS = {
   shadows: 2,
   /** Bytes that go to the graphics card in one frame. */
   bufferBytes: 750_000,
-  textureBytes: 3_300_000,
+  /** A late frame can have the picture of the open page and a group of spine texts together. */
+  textureBytes: 4_200_000,
   /** Shaders that compile. One of them can stop a motion for 200 ms, so `Engine.compile` needs all of them before the first frame. */
   programs: 0,
 }

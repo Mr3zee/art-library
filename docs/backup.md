@@ -69,7 +69,7 @@ For an instance in one container, add `all-in-one` to the three commands. On a s
 instance and start again with step 3:
 
 ```sh
-docker compose down --volumes
+docker compose --profile all-in-one down --volumes
 ```
 
 This command deletes the databases, the covers, **and the instance key** of the project, and on a server also
