@@ -1,5 +1,5 @@
 import { failFriends, failNextChange, failNextLookup, friendsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
-import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
+import { Box3, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
@@ -10,6 +10,7 @@ import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
 import { progressSums } from './first/shutter.ts'
+import { createExactFeathers } from './materials/featherMaterial.ts'
 import { readLetters } from './spineProbe.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
@@ -198,6 +199,23 @@ function createProbe(engine: Engine) {
       field.hide(ids, false)
       const pixels = read().reduce((sum, band, index) => sum + band.filter((value, at) => Math.abs(value - (without[index]?.[at] ?? 0)) > VISIBLE).length, 0)
       return { books: ids.length, pixels }
+    },
+    /** Compares the feathers with ones that have all lights in each pixel. The numbers are the color values that are off by more than 2, and the most. */
+    compareFeathers(): { drawn: number; count: number; most: number } {
+      const { materials, field } = engine
+      const { feather, featherBend } = materials
+      const meshes: Mesh[] = []
+      field.group.parent?.traverse((thing) => { if (thing instanceof Mesh && thing.material === feather) meshes.push(thing as Mesh) })
+      const exact = createExactFeathers(feather, featherBend)
+      const show = (material: Material, isVisible = true) => {
+        for (const mesh of meshes) Object.assign(mesh, { material, visible: isVisible })
+        return engine.takePicture(true).read()
+      }
+      const [real, reference, without] = [show(feather), show(exact), show(feather, false)]
+      show(feather)
+      exact.dispose()
+      const off = real.map((value, index) => Math.abs(value - (reference[index] ?? 0)))
+      return { drawn: real.filter((value, index) => value !== without[index]).length, count: off.filter((value) => value > 2).length, most: off.reduce((most, value) => Math.max(most, value), 0) }
     },
     /** How whole the letters of each spine are on the screen, see `spineProbe.ts`. */
     readLetters: (least: number) => readLetters(engine, least),

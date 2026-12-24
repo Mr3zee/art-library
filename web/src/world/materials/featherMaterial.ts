@@ -54,6 +54,15 @@ const bendFeathers = (shader: WebGLProgramParametersWithUniforms, bend: IUniform
     .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += uBend * soft;\ntransformed.y += uBend * uBend * soft * 0.4;')
 }
 
+const shapeFeathers = (shader: WebGLProgramParametersWithUniforms, bend: IUniform<number>) => {
+  bendFeathers(shader, bend)
+  // Both sides of a feather have the light of the whole head, which is round. Light also goes through thin barbs.
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <normal_fragment_begin>',
+    'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;\ndiffuseColor.rgb *= 1.0 + 0.5 * pow(1.0 - abs(normal.z), 2.0);',
+  )
+}
+
 /** Keeps the color of each beam, without the part that the surface reflects at once. */
 const keepBeams = (chunk: string) => {
   const changed = chunk.replace(
@@ -145,12 +154,7 @@ export function createFeatherMaterials(baker: Baker, tokens: Tokens) {
     forceSinglePass: true,
   })
   look.onBeforeCompile = (shader) => {
-    bendFeathers(shader, bend)
-    // Both sides of a feather have the light of the whole head, which is round. Light also goes through thin barbs.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_begin>',
-      'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;\ndiffuseColor.rgb *= 1.0 + 0.5 * pow(1.0 - abs(normal.z), 2.0);',
-    )
+    shapeFeathers(shader, bend)
     lightCorners(shader)
   }
   setUniforms(look, { bend })
@@ -165,4 +169,14 @@ export function createFeatherMaterials(baker: Baker, tokens: Tokens) {
   }
   shadow.customProgramCacheKey = () => 'feather-shadow'
   return { look, shadow, bend }
+}
+
+/** The same feathers with all lights in each pixel. The tests compare the real material with it. */
+export function createExactFeathers(look: MeshStandardMaterial, bend: IUniform<number>): MeshStandardMaterial {
+  const exact = look.clone()
+  exact.onBeforeCompile = (shader) => {
+    shapeFeathers(shader, bend)
+  }
+  exact.customProgramCacheKey = () => 'feather-exact'
+  return exact
 }

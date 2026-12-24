@@ -147,6 +147,24 @@ test('the kept picture notices the pictures that go directly to the graphics car
   expect(await differenceNow(page), 'an empty texture').toBe('none')
 })
 
+/** The light of the feathers comes from the corners of the plumes. At most 12 of 255 were off, with about 1,000 of 8 million values off by more than 2. */
+const MOST_FEATHER = 16
+const MOST_FEATHER_VALUES = 2000
+
+test('the feathers look as if each pixel had its own light', async ({ page }) => {
+  await open(page)
+  for (const lamp of ['on', 'off']) {
+    if (lamp === 'off') {
+      await press(page, 'lamp')
+      await rest(page)
+    }
+    const { drawn, count, most } = await page.evaluate(() => window.room.compareFeathers())
+    expect(drawn, `The lamp is ${lamp}, and the room has no feathers.`).toBeGreaterThan(1000)
+    expect(most, `the largest difference with the lamp ${lamp}`).toBeLessThanOrEqual(MOST_FEATHER)
+    expect(count, `the values that are off with the lamp ${lamp}`).toBeLessThanOrEqual(MOST_FEATHER_VALUES)
+  }
+})
+
 test('the light of the lamp and the size of the window draw a new picture', async ({ page }) => {
   await open(page)
   await press(page, 'lamp')
