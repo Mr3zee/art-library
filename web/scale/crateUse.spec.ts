@@ -122,8 +122,8 @@ test('a book of the crate shows its crossed-out lines, and nobody can bring them
   const title = 'Neuromancer'
   const review = 'The first line of this review is long enough for the card, and the last word is only in the complete text: zebra.'
   const onShelf = await openBook(page, title)
-  await writeLine(onShelf, '3 May 2021', 9, review)
-  await crossOut(onShelf, '3 May 2021')
+  await writeLine(onShelf, 'May 2021', 9, review)
+  await crossOut(onShelf, 'May 2021')
   await onShelf.getByRole('button', { name: /private note/i }).first().click()
   await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
   await onShelf.getByRole('textbox', { name: 'Private note' }).fill('Bob has it.')
@@ -150,7 +150,7 @@ test('a book of the crate shows its crossed-out lines, and nobody can bring them
     await strip(page).getByRole('button', { name: 'Open it' }).click()
     const book = page.getByRole('dialog', { name: `${title}, in the crate “Give away”` })
     await expect(book).toHaveAttribute('data-ready', 'true')
-    const line = crossedLine(book, 'read of 3 May 2021')
+    const line = crossedLine(book, 'read of May 2021')
     await expect(book.locator('.crossed p')).toHaveCount(0)
     await line.click()
     await expect(book.locator('.crossed p')).toHaveText(review)

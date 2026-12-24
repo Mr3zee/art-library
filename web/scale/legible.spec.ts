@@ -121,7 +121,10 @@ async function tour(page: Page, look: (name: string) => Promise<void>) {
   await page.keyboard.press('Escape')
   await expect(page.locator('.crate-strip')).toHaveCount(0)
   await rest(page)
-  await moveShelf(page, 'Classics', 'Other worlds')
+  // A narrow window shows only a part of the bookcase.
+  await page.evaluate(() => { window.room.engine.rig.goTo(0) })
+  await rest(page)
+  await moveShelf(page, 'Other worlds', 'Ideas')
   await expect(slip(page)).toHaveAttribute('data-still', 'true')
   await at('the slip')
 }
