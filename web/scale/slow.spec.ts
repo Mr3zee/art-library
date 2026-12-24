@@ -32,6 +32,33 @@ test('a slow computer opens a book in a few frames, and it still shows the whole
   expect(ways.filter((way) => way > 1.05 && way < 1.95).length, 'The turn of the cover').toBeGreaterThanOrEqual(3)
 })
 
+test('the page of a book comes in parts while the book moves, so no frame has the whole work', async ({ page }) => {
+  await open(page, 0)
+  const parts = await page.evaluate(() => {
+    const parts: { card: number; title: number; ring: number } = { card: 0, title: 0, ring: 0 }
+    Object.assign(window, { parts })
+    let frame = 0
+    const isShown = (selector: string) => (document.querySelector<HTMLElement>(selector)?.offsetWidth ?? 0) > 0
+    const look = () => {
+      frame++
+      if (!parts.card && isShown('.page-card')) parts.card = frame
+      if (!parts.title && isShown('.page-title')) parts.title = frame
+      if (!parts.ring && document.querySelector<SVGElement>('.page-ring')?.style.translate) parts.ring = frame
+      if (document.querySelector('.page')?.getAttribute('data-ready') !== 'true') requestAnimationFrame(look)
+    }
+    look()
+    return parts
+  })
+  expect(parts).toEqual({ card: 0, title: 0, ring: 0 })
+  const { x, y } = await pointOf(page, 'Foundation')
+  await page.mouse.click(x, y)
+  await expectReady(page, page.getByRole('dialog', { name: 'Foundation' }))
+  const { card, title, ring } = await page.evaluate(() => Reflect.get(window, 'parts') as { card: number; title: number; ring: number })
+  expect(card, 'The card never came.').toBeGreaterThan(0)
+  expect(title, 'The title page came with the card.').toBeGreaterThan(card)
+  expect(ring, 'The ring of the rating has no place.').toBeGreaterThan(0)
+})
+
 test('the books of a tidy-up fly in more than one frame, also on a slow computer', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   await slowFrames(page, FRAME_MS)

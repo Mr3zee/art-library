@@ -58,6 +58,8 @@ const difference = (page: Page) => page.evaluate(() => {
  * shelves over 6 rows, the difference is 6 of 255, also without another room.
  */
 const MOST_AFTER_JUMP = 8
+/** Thin lines of the shadows, see `picture.spec.ts`. */
+const THIN_LINES = 24
 
 test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
   const errors: string[] = []
@@ -95,6 +97,39 @@ test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ 
   for (const key of ['textures', 'programs', 'framebuffers', 'texturesOfScene', 'programsOfScene'] as const) expect(back[key], key).toBe(start[key])
   expect(back.geometriesOfScene).toBeLessThanOrEqual(start.geometriesOfScene + 1)
   expect(errors).toEqual([])
+})
+
+test('behind an open book is the new room, not the kept picture of the last one', async ({ page }) => {
+  await open(page)
+  await restTexts(page)
+  const title = await page.evaluate(() => {
+    const { books } = window.room
+    return books.find(({ title, area }) => area === 'bookcase' && books.filter((each) => each.title === title).length === 1)?.title ?? ''
+  })
+  /** Opens a book, and looks at a place of the wall beside the furniture. */
+  const lookBehind = async () => {
+    await openBook(page, title)
+    await rest(page)
+    const seen = await page.evaluate(() => {
+      const { engine } = window.room
+      const { picture, room, renderer: { domElement: canvas } } = engine
+      const wall = engine.project(room.width - 40, room.height * 0.9, 0)
+      const scale = canvas.width / canvas.clientWidth
+      const [red = 0, green = 0] = picture.read(Math.round(wall.x * scale), canvas.height - Math.round(wall.y * scale), 1, 1)
+      return { isRed: red > green * 1.3 }
+    })
+    const most = await difference(page)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    return { ...seen, most }
+  }
+  const first = await lookBehind()
+  await enter(page, 'the test room')
+  const second = await lookBehind()
+  await enter(page, 'the first room')
+  const third = await lookBehind()
+  for (const { most } of [first, second, third]) expect(most, 'The picture on the screen is not the room.').toBeLessThanOrEqual(THIN_LINES)
+  expect([first, second, third].map(({ isRed }) => isRed)).toEqual([false, true, false])
 })
 
 test('the things of the new room work, and the lamp stays as it was', { tag: NIGHTLY }, async ({ page }) => {
