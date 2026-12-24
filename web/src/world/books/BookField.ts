@@ -100,6 +100,8 @@ export class BookField {
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
   onChange: () => void = () => undefined
+  /** The place of the camera from left to right, for the order of the books in a frame. */
+  private middle = 0
   /** Called when a book from the hand is on its board. */
   onLanded: (itemId: string) => void = () => undefined
 
@@ -935,6 +937,13 @@ export class BookField {
     this.uploadMatrices()
   }
 
+  /** The camera has another place, so other books are in the middle of the view. See `BookInstances.fill`. */
+  look(middle: number) {
+    if (middle === this.middle) return
+    this.middle = middle
+    this.instances.fill(this.actors.values(), middle)
+  }
+
   private isBusy(actor: Actor): boolean {
     return actor.mode !== 'shelf' || actor.isAway || actor.hasFocus
   }
@@ -952,7 +961,7 @@ export class BookField {
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.notePlainBooks()
-    this.instances.fill(this.actors.values())
+    this.instances.fill(this.actors.values(), this.middle)
     this.relax()
     if (this.moving.size + this.queue.size > 0) this.motor.start(this.step)
     this.onChange()

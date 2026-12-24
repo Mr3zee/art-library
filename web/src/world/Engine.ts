@@ -667,6 +667,7 @@ export class Engine {
     this.deskPlan = planDesk(framing, tokens)
     this.objects.desk.setPlan(this.deskPlan)
     this.rig.frame(this.guest.isFriend ? besideEdge(framing) : framing)
+    this.field.look(this.rig.targetX)
     this.look(this.deskView, true)
   }
 

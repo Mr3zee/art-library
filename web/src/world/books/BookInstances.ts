@@ -98,10 +98,16 @@ export class BookInstances {
     this.parts = [...Object.values(this.cases), this.pages, this.ribbons]
   }
 
-  /** Gives each book its instances again. */
-  fill(actors: Iterable<Actor>) {
+  /**
+   * Gives each book its instances again. The books in the middle of the view come first: the reader sees only their spines, and they cover the
+   * sides of the books beside them. So the graphics card computes no light for these sides. The picture is the same in each order.
+   *
+   * @param middle the place of the camera from left to right
+   */
+  fill(actors: Iterable<Actor>, middle: number) {
     for (const part of this.parts) part.mesh.count = 0
-    for (const actor of actors) {
+    const inOrder = Array.from(actors).sort((one, other) => Math.abs(one.pose.x - middle) - Math.abs(other.pose.x - middle))
+    for (const actor of inOrder) {
       if (this.pages.mesh.count >= CAPACITY) break
       this.add(actor)
       this.writeMatrices(actor)
