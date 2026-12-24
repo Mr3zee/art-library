@@ -56,6 +56,7 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
 /** Records a motion, and compares each frame and the room after it with the budgets. */
 async function expectInBudgets(page: Page, name: string, start: () => Promise<void>) {
   const { frames } = await record(page, start, rest)
+  expect(frames.length, `The motion "${name}" drew no frames.`).toBeGreaterThan(0)
   const { drawCalls, triangles, shadows, bufferBytes, textureBytes, programs } = Object.fromEntries(KEYS.map((key) => [key, Math.max(...frames.map((frame) => frame[key]))])) as Record<Budget, number>
   const stats = await page.evaluate(() => window.room.stats)
   if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits: frames.reduce((sum, { commits }) => sum + commits, 0), drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
@@ -81,7 +82,7 @@ test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ pag
 
 test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
-  await page.goto('/?friends=200&books=2000')
+  await page.goto('/?friends=200&each=0&books=2000')
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
