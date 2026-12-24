@@ -137,6 +137,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-126 | 2026-12-24 | The label of a removed shelf with books hangs on a ring on the wall, at most 10 labels. A label that the user hangs up again brings the shelf back with the books that the user didn't move since. The duster gets a sixth tag "As it was", which brings back the order before the last tidy-up. A cut ribbon of an own status stays on the ribbon card with "Sew it on again" until the user throws it away. | Stakeholder, answers to `docs/ways-back.md`, 2026-12-24 |
 | P-127 | 2026-12-24 | A move has no special way back: the user drags the thing back. The room has no mark on the old place and no key for undo. A book that comes back from the cart gets its status from the user again. | Stakeholder, answers to `docs/ways-back.md`, 2026-12-24 |
 | P-128 | 2026-12-24 | When a book that a user wrote by hand falls through the trapdoor, its details and its cover picture stay in the catalog of the instance. | Stakeholder, answers to `docs/ways-back.md`, 2026-12-24 |
+| P-129 | 2026-12-24 | The app gets ready for other languages and regions, but its only language stays English (USA) for now. | Stakeholder: "prepare the app to i18n and l11n, but only keep do english usa for now (as it is now)" |
 
 ## Technical decisions
 
