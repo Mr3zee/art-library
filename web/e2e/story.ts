@@ -1,0 +1,148 @@
+import { expect, type Locator, type Page } from '@playwright/test'
+import { test as base } from '../scale/silent.ts'
+import { Api, invite, newAddress, newReader, type Reader } from './api.ts'
+
+/** The story depends on the browser engine, so it also runs in WebKit and Chromium. */
+export const ENGINE = '@engine'
+
+declare global {
+  interface Window {
+    /** The violations of the policy of the page, from its start. */
+    violations: string[]
+  }
+}
+
+/** What a story can expect to go wrong. All other errors in the console fail it. */
+interface Troubles {
+  /** A part of the text of each expected error in the console. */
+  allowed: string[]
+}
+
+interface Fixtures {
+  troubles: Troubles
+  /** A new reader with an empty library. The browser has the session. */
+  reader: Reader
+  /** Another device of the same reader. */
+  api: Api
+}
+
+/** All stories: the page breaks no rule of the policy, throws no error, and asks nobody else. */
+export const test = base.extend<Fixtures>({
+  // Playwright needs a pattern here.
+  // eslint-disable-next-line no-empty-pattern
+  extraHTTPHeaders: async ({}, provide) => {
+    await provide({ 'X-Forwarded-For': newAddress() })
+  },
+  troubles: [
+    async ({ context, baseURL }, provide) => {
+      const troubles: Troubles = { allowed: [] }
+      const problems: string[] = []
+      await context.addInitScript(() => {
+        window.violations = []
+        document.addEventListener('securitypolicyviolation', ({ effectiveDirective, blockedURI }) => {
+          window.violations.push(`${effectiveDirective} ${blockedURI}`)
+        })
+      })
+      context.on('console', (message) => {
+        const text = message.text()
+        if (message.type() === 'error' || /content.security.policy/i.test(text)) problems.push(text)
+      })
+      context.on('weberror', (error) => { problems.push(String(error.error())) })
+      context.on('request', (request) => {
+        const { origin, protocol } = new URL(request.url())
+        if (protocol.startsWith('http') && !origin.startsWith('http://localhost') && !origin.startsWith('https://localhost')) problems.push(`A request to ${request.url()}`)
+      })
+      await provide(troubles)
+      const violations = await Promise.all(context.pages().map((page) => page.evaluate(() => window.violations).catch(() => [])))
+      expect([...problems.filter((text) => !troubles.allowed.some((part) => text.includes(part))), ...violations.flat()], `The console of ${baseURL ?? ''}`).toEqual([])
+    },
+    { auto: true },
+  ],
+  reader: async ({ context }, provide) => {
+    const reader = newReader()
+    await new Api(context.request).register(reader, await invite())
+    await provide(reader)
+  },
+  api: async ({ reader }, provide) => {
+    const api = await Api.signedIn(reader)
+    await provide(api)
+    await api.context.dispose()
+  },
+})
+
+/** The errors that a browser writes for an answer of the server with an error, and for a request without an answer. */
+export const FAILED_REQUESTS = ['Failed to load resource', 'the server responded with a status', 'NetworkError', 'due to access control checks', 'Load failed', 'net::ERR']
+
+/** The room is open: the shutter is gone, and the inputs work. The built app has no test hook, so this is what the page shows. */
+export async function expectOpen(page: Page) {
+  await expect(page.locator('#first')).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator('main.world')).not.toHaveAttribute('inert', /.*/)
+}
+
+export async function enter(page: Page) {
+  await page.goto('/')
+  await expectOpen(page)
+}
+
+/** What a screen reader hears. */
+export const announced = (page: Page) => page.locator('[aria-live]').first()
+export const slip = (page: Page) => page.locator('.slip')
+/** A book in the lists for the keyboard. */
+export const item = (page: Page, title: string) => page.locator('.mirror [data-item]', { hasText: title })
+/** A shelf or the cart with its number of books. */
+export const row = (page: Page, name: string, books: number) => page.getByRole('region', { name: `${name}, ${String(books)} books`, exact: true, includeHidden: true })
+export const object = (page: Page, name: string) => page.locator(`[data-object="${name}"]`)
+/** Uses an object with the keyboard. The mouse has its own tests in `web/scale`. */
+export async function press(target: Locator, key = 'Enter') {
+  await target.focus()
+  await target.press(key)
+}
+
+/** The note on the wall. */
+export const wallNote = (page: Page) => page.locator('[data-object="note"]')
+
+// The front desk.
+export const card = (page: Page) => page.locator('.reader-card:not(.card-behind)')
+export const line = (page: Page, name: string) => card(page).getByLabel(name, { exact: true })
+export const cardNote = (page: Page) => card(page).locator('.card-note')
+export async function expectAtDesk(page: Page) {
+  await expect(line(page, 'User name')).toBeVisible()
+  await expect(line(page, 'User name')).toBeEditable()
+}
+export async function handIn(page: Page, { userName, password }: Pick<Reader, 'userName' | 'password'>) {
+  await line(page, 'User name').fill(userName)
+  await line(page, 'Password').fill(password)
+  await line(page, 'Password').press('Enter')
+}
+export async function expectWelcome(page: Page, { displayName }: Reader) {
+  await expect(announced(page)).toHaveText(`Welcome, ${displayName}. The library opens.`)
+  await expect(page.locator('.mirror section').first()).toBeAttached()
+}
+/** The own card at the desk. */
+export async function ringBell(page: Page) {
+  await press(object(page, 'desk-call'))
+  await expect(card(page)).toBeVisible()
+}
+
+// The card catalog.
+export const catalogCard = (page: Page) => page.locator('.catalog-card:not([inert])')
+export const word = (page: Page, name: string) => catalogCard(page).getByRole('button', { name })
+export const ON_CART = 'On the wishlist cart'
+export const ON_SHELF = 'On a shelf, unread'
+export async function openDrawer(page: Page) {
+  await press(object(page, 'drawer-2'))
+  await expect(catalogCard(page)).toHaveAttribute('data-still', 'true')
+}
+export const tab = (page: Page, name: string) => page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name })
+
+// The open book.
+export async function openBook(page: Page, title: string) {
+  await press(item(page, title))
+  const book = page.getByRole('dialog', { name: title, exact: true })
+  await expect(book).toHaveAttribute('data-ready', 'true')
+  return book
+}
+export async function closeBook(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.page')).toHaveCount(0)
+}
