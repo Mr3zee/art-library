@@ -1024,6 +1024,12 @@ Validation:
 - Each ink has a contrast of at least 4.5 on its papers. The inks of the night have it on a page with the brightness
   `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
+- A cloth or leather spine has at most the chroma `color.cloth.max-chroma`, with the luminance of its cover color. A printed spine keeps its color.
+  With 0.4, no color changes.
+- The ink of a spine is matt (`material.spine-ink.roughness`), and the relief of the cloth or the leather doesn't go through it. So neither the grain
+  nor the light on the cover cuts a letter.
+- The soft edge of a shadow has the same five reads of the shadow picture in each pixel (`world/materials/shadows.ts`). The filter of three.js turns them
+  by a noise, and the tops of the books looked like loose dots. The reads are one texel apart. With a longer distance, the texels show as steps.
 - `web/firstPicture.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
 
 How the tokens become a room:
