@@ -1,4 +1,4 @@
-import { DoubleSide, MeshBasicMaterial, SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type SpotLight, type WebGLRenderer } from 'three'
+import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type SpotLight, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { PixelArea } from './areas.ts'
 import { RoomMix } from './RoomMix.ts'
@@ -37,8 +37,6 @@ export class Picture {
   /** The last frame drew the room behind the veil and the things in front of it one after the other. */
   hasTwoLayers = false
   private behindAreas: readonly PixelArea[] = []
-  /** Draws only depths. */
-  readonly cover = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide })
   cost: PictureCost = { share: 0, areas: 0, shadows: 0, drawCalls: 0, triangles: 0 }
   private readonly renderer: WebGLRenderer
   private readonly gl: WebGL2RenderingContext
@@ -164,10 +162,11 @@ export class Picture {
     // Two lights with shadows need two pictures without them. In the light of the lamp, there is one.
     const [light, ...others] = watch.isMixed ? watch.lights : []
     const mixed = others.length === 0 ? (light ?? null) : null
-    let needsShadows = hasShadows
+    // For the mix, the pictures of the shadows have only the things in front of the veil.
+    let needsShadows = mixed !== null || hasShadows
     mix.setSize(size.x, size.y, mixed !== null)
     if (behindAreas.length > 0) {
-      this.keepRoom(scene, camera, mix.lit, mixed !== null || needsShadows, mixed === null)
+      this.keepRoom(scene, camera, mix.lit, needsShadows, mixed === null)
       needsShadows = mixed !== null
       if (mixed) {
         this.darken(mixed)
@@ -175,30 +174,20 @@ export class Picture {
       }
     }
     renderer.setRenderTarget(target)
-    // First the shadows of the things in front and the kept room. Then the edges that hide a part of the light around the bulb. Then the things.
-    const glow = watch.lightInFront
     this.renewShadows(needsShadows)
     watch.showLayer(true, mixed === null)
-    watch.showShadows()
-    mix.prepare(camera, mixed, watch.veil, glow)
+    mix.prepare(camera, mixed, watch.veil)
     scene.add(mix.mesh)
     renderer.render(scene, camera)
     scene.remove(mix.mesh)
-    renderer.autoClear = false
+    watch.showAll()
+    const { glow } = watch
     if (glow) {
-      watch.showCovers(glow)
-      scene.overrideMaterial = this.cover
-      renderer.render(scene, camera)
-      scene.overrideMaterial = null
+      this.renewShadows(mixed !== null)
+      this.drawArea(scene, camera, glow, false)
     }
-    watch.showAll()
-    watch.showLayer(true, true)
-    renderer.render(scene, camera)
-    renderer.autoClear = true
-    watch.showAll()
     renderer.setRenderTarget(null)
-    // The pictures of the shadows have only the things in front of the veil now.
-    if (mixed) this.areShadowsOld = true
+    this.areShadowsOld = mixed !== null && !glow
     this.resolve([{ left: 0, bottom: 0, right: size.x, top: size.y }])
   }
 
@@ -212,7 +201,7 @@ export class Picture {
     const { list } = watch.areas
     for (const [index, area] of list.entries()) {
       this.renewShadows(hasShadows && index === 0)
-      this.drawArea(scene, camera, area)
+      this.drawArea(scene, camera, area, watch.areas.isWhole)
     }
     this.resolve(list)
   }
@@ -234,15 +223,16 @@ export class Picture {
     return (performance.now() - start) / times
   }
 
-  private drawArea(scene: Scene, camera: Camera, area: PixelArea) {
+  private drawArea(scene: Scene, camera: Camera, area: PixelArea, isWhole: boolean) {
     const { renderer, target, watch } = this
-    target.scissorTest = !watch.areas.isWhole
+    target.scissorTest = !isWhole
     target.scissor.set(area.left, area.bottom, area.right - area.left, area.top - area.bottom)
     renderer.setRenderTarget(target)
-    if (!watch.areas.isWhole) watch.showOnly(area)
+    if (!isWhole) watch.showOnly(area)
     renderer.render(scene, camera)
-    if (!watch.areas.isWhole) watch.showAll()
+    if (!isWhole) watch.showAll()
     renderer.setRenderTarget(null)
+    target.scissorTest = false
   }
 
   private resize(size: Vector2) {
@@ -347,6 +337,5 @@ export class Picture {
     for (const each of [this.points, this.pixels]) gl.deleteFramebuffer(each)
     this.target.dispose()
     this.mix.dispose()
-    this.cover.dispose()
   }
 }

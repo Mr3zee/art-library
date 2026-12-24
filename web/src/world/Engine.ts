@@ -486,9 +486,7 @@ export class Engine {
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
-    const { mix, cover } = this.picture
-    compiler.add(mix.mesh, camera, { scene })
-    compiler.add(this.focusLine, camera, { material: cover, scene })
+    compiler.add(this.picture.mix.mesh, camera, { scene })
     return target
   }
 

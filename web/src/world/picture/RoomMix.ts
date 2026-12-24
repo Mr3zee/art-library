@@ -1,6 +1,5 @@
-import { AlwaysDepth, DepthTexture, GLSL3, Matrix4, Mesh, NearestFilter, PlaneGeometry, ShaderChunk, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Camera, type SpotLight } from 'three'
+import { AlwaysDepth, DepthTexture, GLSL3, Matrix4, Mesh, NearestFilter, PlaneGeometry, ShaderChunk, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type Camera, type SpotLight } from 'three'
 import type { Tokens } from '../../design/schema.ts'
-import type { PixelArea } from './areas.ts'
 import type { Veil } from './SceneWatch.ts'
 
 /** The function of three.js that reads a shadow, with the places of `shadows.ts`. So a shadow has the same edge as in a complete drawing. */
@@ -17,7 +16,6 @@ const shader = (exposure: number) => /* glsl */ `
   uniform bool hasShadow;
   uniform mat4 toRoom, toShadow;
   uniform vec3 eye;
-  uniform vec4 glow;
   uniform vec2 size, shadowSize;
   uniform float shadowBias, normalBias, softness, veilZ, floorY;
   out vec4 color;
@@ -70,11 +68,9 @@ const shader = (exposure: number) => /* glsl */ `
   void main() {
     ivec2 pixel = ivec2( gl_FragCoord.xy );
     color = texelFetch( lit, pixel, 0 );
-    // The veil covers the floor and all things behind it. On the steep floor, one depth for a pixel is too rough to say so. It is also too rough for
-    // the edge of the shade in the light around the bulb, see "SceneWatch.showCovers".
+    // The veil covers the floor and all things behind it. On the steep floor, one depth for a pixel is too rough to say so.
     vec3 here = placeOf( pixel );
-    bool isGlow = all( greaterThanEqual( gl_FragCoord.xy, glow.xy ) ) && all( lessThan( gl_FragCoord.xy, glow.zw ) );
-    gl_FragDepth = isGlow || here.z > veilZ || here.y < floorY ? 1.0 : texelFetch( depths, pixel, 0 ).r;
+    gl_FragDepth = here.z > veilZ || here.y < floorY ? 1.0 : texelFetch( depths, pixel, 0 ).r;
     if ( !hasShadow ) return;
     vec4 without = texelFetch( dark, pixel, 0 );
     if ( without == color ) return;
@@ -105,7 +101,7 @@ export class RoomMix {
         uniforms: {
           lit: { value: this.lit.texture }, dark: { value: this.dark.texture }, depths: { value: depthTexture }, shadows: { value: null }, hasShadow: { value: false },
           toRoom: { value: this.toRoom }, toShadow: { value: null }, eye: { value: new Vector3() }, size: { value: new Vector2() }, shadowSize: { value: null },
-          shadowBias: { value: 0 }, normalBias: { value: 0 }, softness: { value: 0 }, glow: { value: new Vector4() }, veilZ: { value: 0 }, floorY: { value: 0 },
+          shadowBias: { value: 0 }, normalBias: { value: 0 }, softness: { value: 0 }, veilZ: { value: 0 }, floorY: { value: 0 },
         },
         vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
         fragmentShader: shader(tokens['light.exposure']),
@@ -123,15 +119,13 @@ export class RoomMix {
   }
 
   /** @param light the light with the shadow of the things in front of the veil, or `null` when the picture of the room has all shadows */
-  prepare(camera: Camera, light: SpotLight | null, veil: Veil | null, glow: { area: PixelArea } | null) {
+  prepare(camera: Camera, light: SpotLight | null, veil: Veil | null) {
     const { uniforms } = this.mesh.material
     const set = (name: string, value: unknown) => {
       const uniform = uniforms[name]
       if (uniform) uniform.value = value
     }
     this.toRoom.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert()
-    const { left, bottom, right, top } = glow?.area ?? { left: 0, bottom: 0, right: 0, top: 0 }
-    ;(uniforms['glow']?.value as Vector4).set(left, bottom, right, top)
     set('veilZ', veil?.z ?? 0)
     set('floorY', (veil?.floor ?? 0) + 2)
     set('hasShadow', light !== null)

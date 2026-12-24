@@ -15,11 +15,6 @@ const EDGE_PX = 2
 const SINGLE = 24
 const BOX = 6
 const NOWHERE: PixelArea = { left: 0, bottom: 0, right: 0, top: 0 }
-/**
- * Below this strength of the veil, a light around a bulb counts as a thing behind it. It gets too dark by 2 of 255 steps at most. After the veil,
- * its sum with a bright edge would differ much more: the graphics card cuts the sum at white, and the kept room has the edge as one color.
- */
-const WEAK_VEIL = 0.022
 /** The veil lies this high above the floor. */
 const ABOVE_FLOOR_MM = 1
 /** The meshes outside of an area are only on the hidden layer: the shadows still have them. The ones that are gone have no shadow. */
@@ -141,7 +136,6 @@ export class SceneWatch {
   /** The shadows of the things in front of the veil come from `RoomMix`, so they don't change the room. */
   isMixed = false
   veil: Veil | null = null
-  private isVeilWeak = true
   /** A thing that casts a shadow changed, or a light did. */
   hasNewShadows = false
   /** The drawings of the complete picture, with the reason, for the tests. */
@@ -192,7 +186,6 @@ export class SceneWatch {
       this.hasNewShadows = true
       this.redraw('light')
     }
-    this.lookAtVeil()
     for (const mesh of meshes) this.lookAt(mesh)
     for (const [mesh, known] of this.known) {
       if (known.frame === this.frame) continue
@@ -400,21 +393,6 @@ export class SceneWatch {
     if (!shadows.isEmpty()) this.change(shadows, true, isInFront)
   }
 
-  private lookAtVeil() {
-    const { veil } = this
-    const isWeak = !veil || (veil.mesh.material as Material).opacity < WEAK_VEIL
-    if (isWeak === this.isVeilWeak) return
-    this.isVeilWeak = isWeak
-    for (const [mesh, known] of this.known) {
-      const { box } = known
-      if (box.isEmpty() || !this.isAfterVeil(mesh)) continue
-      known.isInFront = this.isInFront(mesh, known)
-      const area = this.project(box, null)
-      if (area) this.room.add(area)
-      else this.room.addAll()
-    }
-  }
-
   /** three.js draws a transparent thing with a higher order after the veil, such as the light around the bulb. */
   private isAfterVeil(mesh: Mesh): boolean {
     return (mesh.material as Material).transparent && mesh.renderOrder > (this.veil?.mesh.renderOrder ?? 0)
@@ -424,7 +402,7 @@ export class SceneWatch {
   private isInFront(mesh: Mesh, known: Known): boolean {
     const { veil } = this
     if (!veil) return false
-    if (mesh === veil.mesh || (!this.isVeilWeak && this.isAfterVeil(mesh))) return true
+    if (mesh === veil.mesh || this.isAfterVeil(mesh)) return true
     const { min, max } = known.box
     if (known.box.isEmpty() || max.z <= veil.z || max.y <= veil.floor + ABOVE_FLOOR_MM) return false
     // A mesh with many things, such as the books, can have a few of them in front. Then nobody can take them out of the room.
@@ -548,28 +526,21 @@ export class SceneWatch {
     for (const [mesh, { isInFront }] of this.known) if (isInFront !== isFront) mesh.layers.mask = hasShadows ? LAYERS.hidden : LAYERS.gone
   }
 
-  /** Leaves out the things that `showLayer` shows, but not their shadows. */
-  showShadows() {
-    for (const mesh of this.known.keys()) if (mesh.layers.mask === LAYERS.shown) mesh.layers.mask = LAYERS.hidden
-  }
-
-  /** The light that the graphics card draws after the veil, but that hangs behind it: the one around the bulb. */
-  get lightInFront(): { front: number; area: PixelArea } | null {
-    const { veil } = this
-    for (const [mesh, { box, isInFront }] of this.known) {
-      if (!isInFront || !veil || mesh === veil.mesh || box.isEmpty() || !this.isAfterVeil(mesh) || box.min.z >= veil.z) continue
+  /**
+   * The rectangle of the light around the bulb. The graphics card adds it after the veil, and it cuts the sum at white, for each point of an edge.
+   * The kept room has only one color for each pixel, so this rectangle needs a complete drawing.
+   */
+  get glow(): PixelArea | null {
+    const { veil, size } = this
+    for (const [mesh, { box }] of this.known) {
+      if (!veil || mesh === veil.mesh || box.isEmpty() || !this.isAfterVeil(mesh) || box.min.z >= veil.z) continue
       const area = this.project(box, null)
-      if (area) return { front: box.min.z, area }
+      if (!area) continue
+      const [left, bottom] = [Math.max(0, Math.floor(area.left)), Math.max(0, Math.floor(area.bottom))]
+      const [right, top] = [Math.min(size.width, Math.ceil(area.right)), Math.min(size.height, Math.ceil(area.top))]
+      if (left < right && bottom < top) return { left, bottom, right, top }
     }
     return null
-  }
-
-  /** Leaves out all things except the ones in the room that can hide a part of the light. Call `showAll` after it. */
-  showCovers({ front, area: light }: { front: number; area: PixelArea }) {
-    for (const [mesh, { box, isInFront }] of this.known) {
-      const area = isInFront || box.isEmpty() || box.max.z <= front ? null : this.project(box, null)
-      mesh.layers.mask = area && isTouching(area, light) ? LAYERS.shown : LAYERS.hidden
-    }
   }
 
   /** Leaves the meshes outside of an area out of the next picture. Their shadows stay. Call `showAll` after it. */
