@@ -25,7 +25,7 @@ import { outlineOf } from './papers/cutOut.ts'
 import { CARD_Z } from './papers/catalogRect.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
-import type { Quality } from './quality.ts'
+import { GRAPHICS_MS, type Quality } from './quality.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
@@ -72,8 +72,8 @@ const FAR = 1e6
 const SHOWN_FRAMES = 3
 /** The frames of one measurement. One frame alone would mostly measure the wait for the answer. */
 const MEASURED_FRAMES = 3
-/** No card gets from this time to a smooth frame only because it is awake. */
-const TOO_SLOW_MS = 60
+/** A time up to this many times the limit is near it. */
+const NEAR = 1.3
 
 /**
  * The 3D scene. React creates it one time for the fixed room and gives it the library and the size of the window. The
@@ -145,6 +145,7 @@ export class Engine {
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
   private isInFrame = false
+  private isCardAwake = false
   private hasOldShadows = false
   /** The number of the frames since the start. */
   frames = 0
@@ -453,9 +454,11 @@ export class Engine {
       context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel)
       return (performance.now() - start) / count
     }
-    // A graphics card that rests is slow at first. A card that is far too slow needs no exact number, and the reader waits.
+    // A graphics card that rests is slow at first. Another program can also make one measurement slow, and only near the limit does it matter.
+    if (!this.isCardAwake) draw(MEASURED_FRAMES)
+    this.isCardAwake = true
     let time = draw(MEASURED_FRAMES)
-    if (time < TOO_SLOW_MS) time = Math.min(draw(MEASURED_FRAMES), draw(MEASURED_FRAMES))
+    if (time > GRAPHICS_MS && time < GRAPHICS_MS * NEAR) time = Math.min(time, draw(MEASURED_FRAMES))
     this.ratio = before
     if (ratio !== before) this.renderNow()
     return time

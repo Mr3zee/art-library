@@ -44,7 +44,7 @@ export function ratioAt(level: number, most: number): number {
  * The graphics card has this time for one frame, in milliseconds. A screen with 60 Hz has 16.7 ms, and the browser needs a part of them to put the
  * page together.
  */
-const GRAPHICS_MS = 11
+export const GRAPHICS_MS = 11
 const SAMPLE = 24
 /** A motion with longer frames isn't a motion anymore. */
 const CRAWL_MS = 100
