@@ -4,7 +4,6 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
-import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
@@ -17,10 +16,7 @@ import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.MoveItemRequest
 import io.github.mr3zee.artlibrary.api.library.MoveShelfRequest
-import io.github.mr3zee.artlibrary.api.library.OpinionRequest
-import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
-import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
@@ -45,7 +41,6 @@ import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.gateway.receiveJson
 import io.github.mr3zee.artlibrary.gateway.respondLibrary
-import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
@@ -57,8 +52,6 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
-import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
-import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -150,6 +143,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
     post("/items") {
         val request = call.receiveJson<AddItemRequest>()
         val validTarget = request.target.toProto()
+        val validEdition = request.edition?.toProto()
         // The library can't check the edition.
         val edition = catalog.editions(listOf(request.recordId)).singleOrNull() ?: throw ApiException(
             HttpStatusCode.NotFound,
@@ -163,6 +157,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
                     kind = ItemKind.BOOK
                     recordId = edition.id
                     target = validTarget
+                    validEdition?.let { this.edition = it }
                 },
             )
         }
@@ -181,7 +176,8 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
             }
         }
         put("/place") {
-            val validTarget = call.receiveJson<MoveItemRequest>().target.toProto()
+            val request = call.receiveJson<MoveItemRequest>()
+            val validTarget = request.target.toProto(request.faceOut)
             respondChange(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_HAS_READS)) {
                 library.moveItem(
                     ProtoMoveItemRequest {
@@ -216,47 +212,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
                 ).change
             }
         }
-        put("/opinion") {
-            val request = call.receiveJson<OpinionRequest>()
-            val validOpinion = request.toProto()
-            respondChange(notInLibrary + noSpaceOnCard) {
-                library.setOpinion(
-                    SetOpinionRequest {
-                        accountId = call.accountId
-                        itemId = id("itemId")
-                        opinion = validOpinion
-                        request.shown?.let { shown = it.toProto() }
-                    },
-                ).change
-            }
-        }
-        put("/private-notes") {
-            val request = call.receiveJson<PrivateNotesRequest>()
-            val validText = request.toProto()
-            respondChange(notInLibrary + noSpaceOnCard) {
-                library.setPrivateNotes(
-                    SetPrivateNotesRequest {
-                        accountId = call.accountId
-                        itemId = id("itemId")
-                        validText?.let { privateNotes = it }
-                        request.shown?.let { shown = it }
-                    },
-                ).change
-            }
-        }
-        post("/reads") {
-            val validContent = call.receiveJson<ReadRequest>().toProto()
-            val response = grpcCall(notInLibrary) {
-                library.addExperience(
-                    AddExperienceRequest {
-                        accountId = call.accountId
-                        itemId = id("itemId")
-                        content = validContent
-                    },
-                )
-            }
-            call.respond(HttpStatusCode.Created, AddReadResponse(response.experienceId, response.change.toApi()))
-        }
+        cardRoutes(library)
     }
 }
 
@@ -292,7 +248,7 @@ private fun Route.crateRoutes(library: LibraryService) = route("/crate") {
 internal val notInLibrary = mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_NOT_IN_LIBRARY)
 
 /** For a call that needs one more crossed-out line. */
-private val noSpaceOnCard = mapOf(GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.CROSSED_OUT_LIMIT)
+internal val noSpaceOnCard = mapOf(GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.CROSSED_OUT_LIMIT)
 
 private fun Route.readRoutes(library: LibraryService) = route("/reads/{readId}") {
     put {
@@ -534,9 +490,9 @@ private fun Route.cutStatusRoutes(library: LibraryService) = route("/cut-statuse
     }
 }
 
-private fun RoutingContext.id(name: String): String = call.parameters.getOrFail(name)
+internal fun RoutingContext.id(name: String): String = call.parameters.getOrFail(name)
 
-private suspend fun RoutingContext.respondChange(
+internal suspend fun RoutingContext.respondChange(
     codes: Map<GrpcStatusCode, ApiErrorCode> = emptyMap(),
     change: suspend () -> ProtoLibraryChange,
 ) = call.respond(grpcCall(codes) { change() }.toApi())

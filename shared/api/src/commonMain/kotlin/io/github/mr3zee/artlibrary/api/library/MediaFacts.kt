@@ -1,0 +1,124 @@
+package io.github.mr3zee.artlibrary.api.library
+
+import io.github.mr3zee.artlibrary.api.records.GameEdition
+import io.github.mr3zee.artlibrary.api.records.toApi
+import io.github.mr3zee.artlibrary.api.records.toDomain
+import io.github.mr3zee.artlibrary.domain.CoverCrop as DomainCrop
+import io.github.mr3zee.artlibrary.domain.Copies as DomainCopies
+import io.github.mr3zee.artlibrary.domain.ExperienceLimits
+import io.github.mr3zee.artlibrary.domain.GameCopy as DomainGameCopy
+import io.github.mr3zee.artlibrary.domain.GamePlatform
+import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.Holding as DomainHolding
+import io.github.mr3zee.artlibrary.domain.VideoMedium
+import io.github.mr3zee.artlibrary.domain.totalMinutes
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * What the card in the can of one season has beside its lines. The lines are in [LibraryItem.reads], with [Experience.season].
+ *
+ * @property season 0 is the specials
+ * @property episodes how many episodes the user saw. The user punches them in their order, so a number is enough.
+ * @property opinion the rating and the review of a season that isn't finished: "So far"
+ */
+@Serializable
+data class SeasonProgress(val season: Int, val episodes: Int = 0, val opinion: Opinion? = null, val privateNotes: String? = null)
+
+/**
+ * A copy of a game.
+ *
+ * @property store only for [GamePlatform.PC]: the store that runs the game. It doesn't say where the user bought it.
+ */
+@Serializable
+data class GameCopy(val edition: GameEdition, val store: GameStore? = null)
+
+/** One stamp on the card: a copy that the user owns. It has no shop and no day of purchase. */
+@Serializable
+sealed interface Holding {
+    /** Of a film or of a series. */
+    @Serializable
+    @SerialName("VIDEO")
+    data class Video(val medium: VideoMedium) : Holding
+
+    @Serializable
+    @SerialName("GAME")
+    data class Game(val copy: GameCopy) : Holding
+}
+
+/**
+ * The part of the cover that an item shows. The width follows from the shape of the item. The unit is 1/10,000 of the cover.
+ *
+ * @property left the left edge, as a part of the width
+ * @property top the upper edge, as a part of the height
+ * @property height as a part of the height
+ */
+@Serializable
+data class CoverCrop(val left: Int, val top: Int, val height: Int)
+
+/**
+ * All copies of an item.
+ *
+ * @property edition only for a game: the copy whose case is on the shelf. `null`: the user didn't choose it yet.
+ * @property holdings the copies of a film or of a series, and the ones of a game beside [edition], in the order of the stamps
+ */
+@Serializable
+data class Copies(val edition: GameCopy? = null, val holdings: List<Holding> = emptyList())
+
+/**
+ * The body of `PUT /api/v1/library/items/{itemId}/copies`. The two parts change together, so a stamp and the case on the shelf can change places.
+ *
+ * @property copies at most [ExperienceLimits.MAX_HOLDINGS] stamps, and no copy twice
+ * @property shown the copies that the user saw before the change
+ */
+@Serializable
+data class SetCopiesRequest(val copies: Copies, val shown: Copies)
+
+/**
+ * The body of `PUT /api/v1/library/items/{itemId}/seasons/{season}/episodes`.
+ *
+ * @property episodes the new number of episodes. A smaller number takes punches back, and 0 starts the season again.
+ * @property shown the number that the user saw before the change
+ */
+@Serializable
+data class SetEpisodesRequest(val episodes: Int, val shown: Int)
+
+/**
+ * The body of `PUT /api/v1/library/items/{itemId}/total-minutes`.
+ *
+ * @property minutes `null`: the total is the sum of the plays again. The property has no default, so a body without it is an error.
+ * @property shown the own total that the user saw before the change
+ */
+@Serializable
+data class SetTotalMinutesRequest(val minutes: Int?, val shown: Int? = null)
+
+/** The body of `PUT /api/v1/library/items/{itemId}/cover-crops`: the parts for both positions. `null` deletes one. */
+@Serializable
+data class SetCoverCropsRequest(val standing: CoverCrop?, val lying: CoverCrop?)
+
+/** The time on the card of a game: the own total, or else the sum of the plays. `null` when nobody wrote a time. */
+val LibraryItem.shownMinutes: Long? get() = totalMinutes(ownTotalMinutes, reads.map { it.minutes })
+
+val LibraryItem.copies: Copies get() = Copies(edition, holdings)
+
+fun GameCopy.toDomain() = DomainGameCopy(edition.toDomain(), store)
+
+fun DomainGameCopy.toApi() = GameCopy(edition.toApi(), store)
+
+fun Copies.toDomain() = DomainCopies(edition?.toDomain(), holdings.map { holding ->
+    when (holding) {
+        is Holding.Video -> DomainHolding.Video(holding.medium)
+        is Holding.Game -> DomainHolding.Game(holding.copy.toDomain())
+    }
+})
+
+fun DomainCopies.toApi() = Copies(edition?.toApi(), holdings.map { holding ->
+    when (holding) {
+        is DomainHolding.Video -> Holding.Video(holding.medium)
+        is DomainHolding.Game -> Holding.Game(holding.copy.toApi())
+    }
+})
+
+fun CoverCrop.toDomain() = DomainCrop(left, top, height)
+
+fun DomainCrop.toApi() = CoverCrop(left, top, height)

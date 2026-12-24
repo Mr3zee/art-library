@@ -41,8 +41,8 @@ internal class FaultyLibrary(private val api: LibraryApi) : LibraryApi by api {
         return api.loadLibrary(known).also { if (it != null) answers++ }
     }
 
-    override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange =
-        change("move $itemId") { api.moveItem(itemId, target) }
+    override suspend fun moveItem(itemId: String, target: ItemTarget, faceOut: Boolean?): LibraryChange =
+        change("move $itemId") { api.moveItem(itemId, target, faceOut) }
 
     override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange =
         change("put $itemId after $expectedCrateIds") { api.putInCrate(itemId, expectedCrateIds) }

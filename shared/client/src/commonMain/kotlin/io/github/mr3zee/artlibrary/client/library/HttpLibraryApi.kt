@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.library.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -24,8 +25,12 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayHttp
@@ -38,11 +43,11 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun loadLibrary(known: String?): TaggedLibrary? =
         http.getUnlessKnown<Library, _>("library", known, ::TaggedLibrary)
 
-    override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse =
-        http.post("library/items") { jsonBody(AddItemRequest(recordId, target)) }
+    override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?): AddItemResponse =
+        http.post("library/items") { jsonBody(AddItemRequest(recordId, target, edition)) }
 
-    override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange =
-        http.put("${item(itemId)}/place") { jsonBody(MoveItemRequest(target)) }
+    override suspend fun moveItem(itemId: String, target: ItemTarget, faceOut: Boolean?): LibraryChange =
+        http.put("${item(itemId)}/place") { jsonBody(MoveItemRequest(target, faceOut)) }
 
     override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange =
         http.post("library/crate/items") { jsonBody(PutInCrateRequest(itemId, expectedCrateIds)) }
@@ -58,14 +63,14 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun setFormat(itemId: String, format: BookFormat?): LibraryChange =
         http.put("${item(itemId)}/format") { jsonBody(SetFormatRequest(format)) }
 
-    override suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange =
-        http.put("${item(itemId)}/opinion") { jsonBody(request) }
+    override suspend fun setOpinion(itemId: String, request: OpinionRequest, season: Int?): LibraryChange =
+        http.put("${card(itemId, season)}/opinion") { jsonBody(request) }
 
-    override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange =
-        http.put("${item(itemId)}/private-notes") { jsonBody(request) }
+    override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest, season: Int?): LibraryChange =
+        http.put("${card(itemId, season)}/private-notes") { jsonBody(request) }
 
-    override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse =
-        http.post("${item(itemId)}/reads") { jsonBody(request) }
+    override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?): AddReadResponse =
+        http.post("${card(itemId, season)}/reads") { jsonBody(request) }
 
     override suspend fun updateRead(readId: String, request: UpdateReadRequest): LibraryChange =
         http.put(read(readId)) { jsonBody(request) }
@@ -75,6 +80,18 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun restoreLine(lineId: String): LibraryChange = http.post("${line(lineId)}/restore")
 
     override suspend fun rubOutLine(lineId: String): LibraryChange = http.delete(line(lineId))
+
+    override suspend fun setEpisodesSeen(itemId: String, season: Int, request: SetEpisodesRequest): LibraryChange =
+        http.put("${card(itemId, season)}/episodes") { jsonBody(request) }
+
+    override suspend fun setTotalMinutes(itemId: String, request: SetTotalMinutesRequest): LibraryChange =
+        http.put("${item(itemId)}/total-minutes") { jsonBody(request) }
+
+    override suspend fun setCopies(itemId: String, request: SetCopiesRequest): LibraryChange =
+        http.put("${item(itemId)}/copies") { jsonBody(request) }
+
+    override suspend fun setCoverCrops(itemId: String, request: SetCoverCropsRequest): LibraryChange =
+        http.put("${item(itemId)}/cover-crops") { jsonBody(request) }
 
     override suspend fun createShelf(name: String, index: Int): CreateShelfResponse =
         http.post("library/shelves") { jsonBody(CreateShelfRequest(name, index)) }
@@ -115,6 +132,7 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
         http.post("${cutStatus(cutStatusId)}/discard") { jsonBody(CutStatusRequest(expectedCutStatusIds)) }
 
     private fun item(id: String) = "library/items/${pathPart(id)}"
+    private fun card(itemId: String, season: Int?) = if (season == null) item(itemId) else "${item(itemId)}/seasons/$season"
     private fun read(id: String) = "library/reads/${pathPart(id)}"
     private fun line(id: String) = "library/crossed-out/${pathPart(id)}"
     private fun shelf(id: String) = "library/shelves/${pathPart(id)}"

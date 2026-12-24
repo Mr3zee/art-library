@@ -2,6 +2,9 @@ package io.github.mr3zee.artlibrary.api.library
 
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ExperienceLimits
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
 import kotlinx.serialization.Serializable
 
 /**
@@ -17,16 +20,21 @@ data class ItemTarget(val place: ItemPlace, val index: Int)
  * The body of `POST /api/v1/library/items`.
  *
  * @property recordId for a book, the ID of an edition in the catalog
+ * @property edition only for a game: the copy whose case is on the shelf
  */
 @Serializable
-data class AddItemRequest(val recordId: String, val target: ItemTarget)
+data class AddItemRequest(val recordId: String, val target: ItemTarget, val edition: GameCopy? = null)
 
 @Serializable
 data class AddItemResponse(val itemId: String, val change: LibraryChange)
 
-/** The body of `PUT /api/v1/library/items/{itemId}/place`. */
+/**
+ * The body of `PUT /api/v1/library/items/{itemId}/place`.
+ *
+ * @property faceOut `null`: the item keeps its position
+ */
 @Serializable
-data class MoveItemRequest(val target: ItemTarget)
+data class MoveItemRequest(val target: ItemTarget, val faceOut: Boolean? = null)
 
 /**
  * The body of `POST /api/v1/library/crate/items`.
@@ -57,7 +65,10 @@ data class SetStatusRequest(val status: StatusRef)
 @Serializable
 data class SetFormatRequest(val format: BookFormat?)
 
-/** The body of `POST /api/v1/library/items/{itemId}/reads`, and the values of a read in [UpdateReadRequest]. */
+/**
+ * The body of `POST /api/v1/library/items/{itemId}/reads` and `POST /api/v1/library/items/{itemId}/seasons/{season}/reads`, and the values of a
+ * read in [UpdateReadRequest]. A read never changes its season.
+ */
 @Serializable
 data class ReadRequest(
     /** `2015`, `2015-03`, or `2015-03-14`. `null`: the user doesn't know the date. */
@@ -66,6 +77,12 @@ data class ReadRequest(
     val ratingQuarters: Int? = null,
     /** At most 10,000 characters. A blank review becomes `null`. */
     val review: String? = null,
+    /** Only for a film and a series. */
+    val venue: Venue? = null,
+    /** Only for a game. */
+    val extent: PlayExtent? = null,
+    /** Only for a game. [ExperienceLimits.MINUTES] has the limits. */
+    val minutes: Int? = null,
 )
 
 /**
@@ -76,7 +93,7 @@ data class ReadRequest(
 @Serializable
 data class UpdateReadRequest(val content: ReadRequest, val shown: ReadRequest)
 
-/** The body of `PUT /api/v1/library/items/{itemId}/opinion`. Without a rating and a review, it crosses the opinion out. */
+/** The body of `PUT /api/v1/library/items/{itemId}/opinion` and `.../seasons/{season}/opinion`. Without a rating and a review, it crosses the opinion out. */
 @Serializable
 data class OpinionRequest(
     /** 4 to 40: the rating times 4. */
@@ -88,7 +105,7 @@ data class OpinionRequest(
 )
 
 /**
- * The body of `PUT /api/v1/library/items/{itemId}/private-notes`.
+ * The body of `PUT /api/v1/library/items/{itemId}/private-notes` and `.../seasons/{season}/private-notes`.
  *
  * @property text at most 10,000 characters. `null` or a blank text crosses the notes out. The property has no default, so a body without
  * it is an error.
