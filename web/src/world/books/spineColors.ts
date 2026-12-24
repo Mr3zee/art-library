@@ -18,10 +18,11 @@ interface SpineColors {
 /** All texts of a spine have a readable contrast on the cloth and on the panel. */
 export function colorsOfSpine(look: SpineLook, tokens: Tokens): SpineColors {
   const { textColor } = look
-  const cloth = look.binding === 'PAPER' ? look.spineColor : dye(look.spineColor, tokens['color.cloth.max-chroma'])
+  const isInkLight = luminance(textColor) > luminance(look.spineColor)
+  // A dyed color goes a little away from its ink, so the last bit of a channel can't make the text less readable.
+  const cloth = look.binding === 'PAPER' ? look.spineColor : dye(look.spineColor, tokens['color.cloth.max-chroma'], isInkLight ? Math.floor : Math.ceil)
   const gold = tokens['color.ink.gold']
   const isGilded = look.binding !== 'PAPER' && contrast(gold, cloth) >= READABLE_CONTRAST
-  const isInkLight = luminance(textColor) > luminance(cloth)
   return {
     cloth,
     ink: isGilded ? gold : textColor,
@@ -35,7 +36,7 @@ const PANEL_SHARE = 0.2
 const DYE_STEPS = 10
 
 /** The same color with less strength. Its luminance stays, so its text is as readable as before. */
-export function dye(color: string, maxChroma: number): string {
+export function dye(color: string, maxChroma: number, round = Math.round): string {
   const light = linearChannels(color)
   if (chromaOf(light) <= maxChroma) return color
   const gray = luminance(color)
@@ -47,7 +48,7 @@ export function dye(color: string, maxChroma: number): string {
     if (chromaOf(mixed(middle)) > maxChroma) high = middle
     else low = middle
   }
-  return fromLinear(mixed(low))
+  return fromLinear(mixed(low), round)
 }
 
 function mix(color: string, other: string, share: number): string {

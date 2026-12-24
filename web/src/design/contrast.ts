@@ -29,9 +29,9 @@ export function linearChannels(color: string): number[] {
   })
 }
 
-/** The opposite of `linearChannels`. */
-export function fromLinear(light: readonly number[]): string {
-  const values = light.map((value) => Math.round(255 * (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055)))
+/** The opposite of `linearChannels`. With `Math.floor` or `Math.ceil`, the color is never lighter or never darker than the light. */
+export function fromLinear(light: readonly number[], round = Math.round): string {
+  const values = light.map((value) => round(255 * (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055)))
   return `#${values.map((value) => value.toString(16).padStart(2, '0')).join('')}`
 }
 
