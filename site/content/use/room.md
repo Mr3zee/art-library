@@ -83,12 +83,7 @@ The empty holder with the words "New shelf" hangs low on the wall. Press it to m
 
 ## The crate {objects: Wooden crate on the floor}
 
-The crate has the tag "Give away". It removes a book from your library.
-
-![A book in the air above a wooden crate with the tag Give away.](crate.webp "A book on its way into the crate")
-
-> [!WARNING]
-> The book goes with its card: the reads, the ratings, the reviews, and the private note. A few seconds later, nobody can bring them back. Give a book away only when you are sure.
+The crate has the tag "Give away". A book in it is out of your library, and your friends don't see it anymore. It waits in the crate for as long as you like.
 
 | With | Give a book away |
 |---|---|
@@ -96,7 +91,33 @@ The crate has the tag "Give away". It removes a book from your library.
 | Finger | Hold the book a moment, and then drag it into the crate. |
 | Keyboard | Lift the book with Space, and press Delete. |
 
-The crate will change so that a book can wait in it. See [What comes next](../next.md).
+The crate has space for about seven books. When a book doesn't fit, the tag says so, and the book goes back to its shelf.
+
+### Take a book back
+
+Press a book in the crate. It comes up a little, with a strip of paper.
+
+![Four books in the crate. One stands higher, and a strip of paper lies over it.](crate.webp "A book in the crate with its strip")
+
+| Words on the strip | What happens |
+|---|---|
+| Put it back on Classics | The book goes back to its old place. The strip has the name of your shelf. |
+| Open it | You read its card and its private note. You can't change a book in the crate. |
+| Let it fall | The floor opens under this book only. Press "Let it fall for good" to lose it, or "Close the floor" to keep it. |
+
+You can also drag the book out of the crate to any shelf. With the keyboard, go to the crate with Tab and to the book with the arrow keys. Enter opens the strip, and Space lifts the book.
+
+If you removed the shelf of the book, the strip says "Carry it to a shelf". Then choose a shelf for it.
+
+### Empty the crate
+
+1. Pull the brass ring on the crate, or press it. The floor of the crate opens a little, and the tag says how many books will fall.
+2. Pull the ring a second time. The books fall through the floor.
+
+To stop after the first pull, press Escape or a place beside the crate.
+
+> [!WARNING]
+> The books fall with their cards: the reads, the ratings, the reviews, and the private notes. Nobody can bring them back.
 
 ## The bell of the front desk {objects: Bell on the bookcase with the card "Front desk"}
 

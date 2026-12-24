@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type MouseEvent, type Ref } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -93,9 +93,6 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
     holdStill(place, place.animate([{ height: `${String(before)}px` }, { height: `${String(now)}px` }], { duration: tokens['motion.write'], easing: 'ease-in-out' }))
   }, [isFull, isOpen])
   const isOff = read.isSaving || isLeaving
-  const { kind, date, rating, text } = read
-  const words = kind === 'note' && text ? /^\S{1,18}/.exec(text)?.[0] : null
-  const review = text && (words ? <><span data-first>{words}</span>{text.slice(words.length)}</> : text)
   /** The second click of a double click isn't the second press. */
   const isRepeated = ({ detail }: MouseEvent) => detail > 1
   return (
@@ -127,27 +124,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
             aria-disabled={read.isSaving}
             onClick={isOff ? undefined : onToggle}
           />
-          <div ref={ink} className="crossed-ink" data-kind={kind}>
-            {kind === 'opinion' ? (
-              <span data-first>
-                <NotFinished />
-              </span>
-            ) : (
-              kind === 'read' && (
-                <span className={date ? 'page-date' : 'page-undated'} data-first>
-                  {date ? dateText(date, 'short') : t('book.crossed.undated')}
-                </span>
-              )
-            )}
-            {!isFull && (
-              <span className="crossed-start" dir="auto" data-clip>
-                {review}
-              </span>
-            )}
-            {rating && <Numbers rating={rating} isShort={state !== 'crossing'} />}
-            {isFull && review && <p dir="auto">{review}</p>}
-            <i className="crossed-strokes" data-strokes aria-hidden />
-          </div>
+          <CrossedInk ref={ink} read={read} isFull={isFull} isShort={state !== 'crossing'} />
         </div>
         {isOpen && (
           <div className="entry-actions crossed-actions">
@@ -181,6 +158,64 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
             </button>
           </div>
         )}
+      </div>
+    </li>
+  )
+}
+
+interface CrossedInkProps {
+  ref?: Ref<HTMLDivElement>
+  read: Writing
+  /** The complete text, and not only its start. */
+  isFull: boolean
+  /** The rating has no circles. */
+  isShort: boolean
+}
+
+function CrossedInk({ ref, read: { kind, date, rating, text }, isFull, isShort }: CrossedInkProps) {
+  const words = kind === 'note' && text ? /^\S{1,18}/.exec(text)?.[0] : null
+  const review = text && (words ? <><span data-first>{words}</span>{text.slice(words.length)}</> : text)
+  return (
+    <div ref={ref} className="crossed-ink" data-kind={kind}>
+      {kind === 'opinion' ? (
+        <span data-first>
+          <NotFinished />
+        </span>
+      ) : (
+        kind === 'read' && (
+          <span className={date ? 'page-date' : 'page-undated'} data-first>
+            {date ? dateText(date, 'short') : t('book.crossed.undated')}
+          </span>
+        )
+      )}
+      {!isFull && (
+        <span className="crossed-start" dir="auto" data-clip>
+          {review}
+        </span>
+      )}
+      {rating && <Numbers rating={rating} isShort={isShort} />}
+      {isFull && review && <p dir="auto">{review}</p>}
+      <i className="crossed-strokes" data-strokes aria-hidden />
+    </div>
+  )
+}
+
+interface StillCrossedLineProps {
+  read: Writing
+  isOpen: boolean
+  isHidden?: boolean
+  onToggle: () => void
+}
+
+/** A crossed-out line in a book that nobody can change (P-124). A press shows its complete text, and nothing else. */
+export function StillCrossedLine({ read, isOpen, isHidden = false, onToggle }: StillCrossedLineProps) {
+  return (
+    <li className="crossed" data-crossed data-state="still" data-open={isOpen} data-folded={isHidden} aria-hidden={isHidden} inert={isHidden}>
+      <div className="crossed-place">
+        <div className="page-line">
+          <button type="button" className="page-line-edit" aria-label={t('crate.crossed.line.spoken', { line: describeWriting(read) })} aria-expanded={isOpen} onClick={onToggle} />
+          <CrossedInk read={read} isFull={isOpen} isShort />
+        </div>
       </div>
     </li>
   )

@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.friends.JsReadOnlyBookViewModel
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.CrateBook
@@ -78,10 +79,10 @@ class JsCrateViewModel internal constructor(private val model: CrateViewModel) :
  * @property isFull not even the thinnest book fits
  * @property floor `CLOSED`, `AJAR` after the first step, or `FALLING` until the server answers the second step
  * @property floorItemIds the books that will fall. Empty for a closed floor.
+ * @property libraryNumber a [BookcaseView] with the same number shows the same library
  */
 @JsExport
 class CrateView internal constructor(state: CrateState, val books: Array<CrateBookView>) {
-    val shape: CrateShapeView = CrateShapeView(state.shape)
     val isFull: Boolean = state.isFull
     val floor: String = when (state.floor) {
         CrateFloor.Closed -> "CLOSED"
@@ -95,23 +96,32 @@ class CrateView internal constructor(state: CrateState, val books: Array<CrateBo
     }.toTypedArray()
     val lastFall: CrateFallView? = state.lastFall?.let(::CrateFallView)
     val notice: CrateNoticeView? = state.notice?.let(::CrateNoticeView)
+    val libraryNumber: Int = state.libraryNumber
 }
 
-/** The space for the books in millimeters. See `CrateShape` in `shared/client`. */
+/** The space for the books in millimeters. See `CrateShape` in `shared/client`. A test of the room compares it with the crate object. */
 @JsExport
 class CrateShapeView internal constructor(shape: CrateShape) {
     val innerMm: Double = shape.innerMm
+    val leanMm: Double = shape.leanMm
+    val sideMm: Double = shape.sideMm
+    val betweenPostsMm: Int = shape.betweenPostsMm
+    val postMm: Double = shape.postMm
+    val tallBookMm: Int = shape.tallBookMm
+    val tallBookStartMm: Double = shape.tallBookStartMm
 }
 
+@JsExport
+fun getCrateShape(): CrateShapeView = CrateShapeView(CrateShape())
+
 /**
- * @property offsetMm from the left wall to the left edge of the book
- * @property isOnTop the book has no space between the walls and lies across the heads of the others
+ * @property book with the thickness that it has in the crate. It is less than usual when the books are pressed together.
+ * @property offsetMm from the left wall to the left edge of the foot of the book
  * @property origin the place where `takeBack` puts the book, or `null` when its shelf is gone
  */
 @JsExport
 class CrateBookView internal constructor(crated: CrateBook, val book: BookView) {
     val offsetMm: Double = crated.slot.offsetMm
-    val isOnTop: Boolean = crated.slot.isOnTop
     val origin: CrateOriginView? = crated.origin?.let(::CrateOriginView)
     val privateNotes: String? = crated.privateNotes
     val crossedOutNotes: Array<CrossedOutLineView> = crated.crossedOutNotes.map(::CrossedOutLineView).toTypedArray()
@@ -151,7 +161,7 @@ class CrateNoticeView internal constructor(notice: CrateNotice) {
         is CrateNotice.ShelfIsGone -> notice.itemId
         else -> null
     }
-    val text: String = notice.text
+    val message: MessageView = MessageView(notice.message)
 }
 
 /** Returns the same objects for the books that didn't change, so React renders only the others. */

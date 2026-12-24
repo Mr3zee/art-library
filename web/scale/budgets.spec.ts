@@ -4,7 +4,7 @@ import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, NIGHTLY, open, press, rest, someBook, test } from './room.ts'
+import { ALONE, BOOKS, NIGHTLY, open, press, rest, someBook, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
 /**
@@ -33,7 +33,7 @@ const budgetsOf = async (page: Page) => ({ ...FRAME_BUDGETS, ...(await page.eval
  * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
  * that changed, so a slow graphics card has less work, see `Picture.ts`.
  */
-const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
+const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'crated book out', 'crated book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
 /** Nothing with a shadow moves, so the pictures of the shadows stay. */
 const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
 
@@ -48,7 +48,7 @@ const RAISE = 'Make it cheaper, or raise the budget on purpose: see "Performance
 test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
   await page.addInitScript(countPrograms)
-  await open(page)
+  await open(page, BOOKS, 'full')
   const budgets = await budgetsOf(page)
   const programs = await page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
   expect.soft(programs, `The room needs more shaders than its budget. ${RAISE}`).toBeLessThanOrEqual(budgets.programs)
@@ -132,7 +132,7 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
 })
 
 /** The motions that a reader sees most often. The other ones cost less, or they are the same frames again. */
-const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'lamp off', 'desk away']
+const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'into the crate', 'floor closes', 'books fall', 'lamp off', 'desk away']
 
 /** The times of the frames of `TIMED`. The motions between them run too, because they depend on each other. */
 async function measureMotions(page: Page) {
@@ -157,7 +157,7 @@ test.describe('on the stand-in for an average computer', () => {
 
   test('a graphics card that is 10 times slower draws the motions in time', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await slowGraphics(context, 10)
-    await open(page)
+    await open(page, BOOKS, 'full')
     const { p95, ratios } = await measureMotions(page)
     expect(ratios, 'A slow card draws fewer pixels.').toEqual([2])
     expectFaster('a slow frame (95 %) with a slow card', p95, 20)
@@ -198,7 +198,7 @@ test.describe('on the stand-in for an average computer', () => {
 
   test('scripts that are 4 times slower keep the motions smooth', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
-    await open(page)
+    await open(page, BOOKS, 'full')
     const { p95, p99, worstDelay } = await measureMotions(page)
     expectFaster(`the first frame after an input (${worstDelay.motion}) with slow scripts`, worstDelay.milliseconds, 110)
     expectFaster('a slow frame (95 %) with slow scripts', p95, 20)

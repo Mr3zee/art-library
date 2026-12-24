@@ -36,6 +36,15 @@ export function linesOfCard({ reads, opinion, crossedOut }: BookView, isSavingOp
   return [...lines, ...crossedOut.filter(({ kind }) => kind === 'OPINION').map(crossedWriting)]
 }
 
+/** So many crossed-out lines above the newest read stay in sight when the book opens. */
+const MOST_ABOVE = 2
+
+/** The newest read must be visible at the first look (P-097), so more crossed-out lines than [MOST_ABOVE] share one row. @returns their IDs */
+export function foldedLines(lines: readonly Writing[]): ReadonlySet<string> {
+  const newest = lines.findIndex(({ isCrossed }) => !isCrossed)
+  return new Set(newest > MOST_ABOVE ? lines.slice(0, newest).map(({ id }) => id) : [])
+}
+
 /** The private note of now, which has its own place, and the crossed-out ones below it. */
 export function linesOfNote(text: string | null, crossedOut: readonly CrossedOutLineView[]): Writing[] {
   return [...(text ? [writing('note', 'note', null, null, text, false)] : []), ...crossedOut.map(crossedWriting)]

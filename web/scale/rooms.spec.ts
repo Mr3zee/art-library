@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { countPrograms } from './recorder.ts'
-import { findProblems, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, findProblems, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
 /** Counts what the page holds on the graphics card. three.js knows only the things that it made itself. */
 function countGraphics() {
@@ -160,4 +160,37 @@ test('the things of the new room work, and the lamp stays as it was', { tag: NIG
   await enter(page, 'the first room')
   expect(await shelf()).toBe(6)
   expect(await difference(page)).toBeLessThanOrEqual(MOST_AFTER_JUMP)
+})
+
+test('the books stay in the crate when another room comes, and they can fall there', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, BOOKS, 'full')
+  const crated = () => page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate').length)
+  // It counts the books in the crate, because they stand on no board.
+  const problems = await findProblems(page)
+  const [books, count] = [await booksOf(page), await crated()]
+  expect(count).toBeGreaterThan(0)
+  await press(page, 'crate-ring')
+  await rest(page)
+  await expect(enter(page, 'the test room'), 'The floor is open.').rejects.toThrow('The room is in use.')
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await enter(page, 'the test room')
+  expect(await booksOf(page)).toEqual(books)
+  expect(await findProblems(page)).toEqual(problems)
+  await press(page, 'crate-ring')
+  await rest(page)
+  expect(await crated()).toBe(count)
+  await press(page, 'crate-ring')
+  // Wait until the books fall and no paper is in front of the room. From then on, only the crate can refuse another room.
+  const inFall = await page.evaluate(async () => {
+    const { engine } = window.room
+    while (engine.papers.all.length > 0 || window.room.crate.angle === 0) await new Promise(requestAnimationFrame)
+    return { isShut: window.room.crate.isShut, canLeave: engine.canLeaveRoom }
+  })
+  expect(inFall).toEqual({ isShut: false, canLeave: false })
+  await rest(page)
+  expect(await crated()).toBe(0)
+  expect(await page.evaluate(() => window.room.engine.canLeaveRoom)).toBe(true)
+  expect(await page.evaluate(() => window.room.crate.isShut)).toBe(true)
+  expect(await difference(page)).toBe(0)
 })

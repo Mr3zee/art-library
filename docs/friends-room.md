@@ -355,7 +355,7 @@ the text above:
 | The start of a visit | `entrance.ts` |
 | The logic of a visit, without any door | `useVisit.ts`, `passage.ts`, `useVisitManners.ts` |
 | The door | `SlidingDoor.ts`, `useSlidingDoor.ts`, `doorPlan.ts`, `doorParts.ts`, `DoorPapers.tsx`, `door.css`, and `materials/doorMaterials.ts` |
-| The room of a friend | `friendRoom.ts`, `FriendPage.tsx`, `NameCard.ts`, `useNameCard.ts`, `fitText.ts` |
+| The room of a friend | `friendRoom.ts`, `ReadOnlyPage.tsx`, `NameCard.ts`, `useNameCard.ts`, `fitText.ts` |
 
 Behind the shut door, no frame may get long:
 

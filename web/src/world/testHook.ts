@@ -1,4 +1,4 @@
-import { failFriends, failNextChange, failNextLookup, friendsOnServer, openInvitesOnServer, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { changeCrateElsewhere, failFriends, failNextChange, failNextLookup, friendsOnServer, openInvitesOnServer, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -349,20 +349,21 @@ function createProbe(engine: Engine) {
     get isGapMarked() {
       return engine.hasGapMark
     },
-    /** The book in the crate, or `null`. */
-    get given() {
-      return engine.field.given?.title ?? null
-    },
     /** The line of light around the object with the focus of the keyboard, on the screen, or `null`. */
     get focusMark() {
       return engine.focusMark && boxOf(engine.focusMark.left, engine.focusMark.bottom, engine.focusMark.z, engine.focusMark.width, engine.focusMark.height)
     },
     /** The middle of an object on the screen. */
     object(name: string) {
-      const hotspot = engine.itemOf(name)?.hotspot()
+      const hotspot = name === 'crate' ? engine.objects.crate.hotspot : engine.itemOf(name)?.hotspot()
       if (!hotspot) return null
       const { min, max } = hotspot.box
       return { ...toScreen((min.x + max.x) / 2, (min.y + max.y) / 2, max.z), ...boxOf(min.x, min.y, max.z, max.x - min.x, max.y - min.y) }
+    },
+    /** The crate: the words on its tag, the boards of its bottom, and whether everything in it is at rest. */
+    get crate() {
+      const { tagWords, trap, ringDown } = engine.objects.crate
+      return { tag: tagWords, ring: ringDown, isShut: trap.isShut, depth: Math.max(...trap.boards.map(({ depth }) => depth)), angle: Math.max(...trap.boards.map(({ angle }) => angle)), isAtRest: engine.field.isCrateAtRest, isGapOpen: engine.field.isGapOpen }
     },
     /** The parts of the bookcase between the uprights. */
     get bays() {
@@ -383,6 +384,11 @@ function createProbe(engine: Engine) {
     /** The next change of the library fails as if the server had a problem. */
     failNextChange() {
       failNextChange(gateway)
+    },
+    /** The user changes the crate on another device, and then looks at this page again. See `changeCrateElsewhere`. */
+    async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF', itemId: string | null = null, isSeen = true) {
+      await changeCrateElsewhere(gateway, event, itemId)
+      if (isSeen) document.dispatchEvent(new Event('visibilitychange'))
     },
     /** A friend of the demo ends the friendship. The next request says so. */
     endFriendship(address: string) {

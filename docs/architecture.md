@@ -825,7 +825,7 @@ computes the place of each book. The server has only a limit against a wrong cli
 **Emptying the crate** deletes the items with their reads, opinions, private notes, and crossed-out lines. The editions, also the ones by hand with their covers, stay in
 `catalog` (P-128).
 
-`DELETE /library/items/{itemId}` still deletes a book at once. The room uses it until it has the new crate, see [Ways back](ways-back.md#6-build-steps).
+`DELETE /library/items/{itemId}` deletes a book at once. The room uses it only to take new books of the card catalog back.
 
 ### Crossed-out lines
 
@@ -976,8 +976,8 @@ Rules for the modules:
 | `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
-| `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. The room doesn't use it yet. |
-| `UndoViewModel` | Slip of paper after a removal | The last removal of a book |
+| `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. |
+| `UndoViewModel` | Slip of paper after a new book | It takes new books of the catalog back, and it has the problem of the last try. |
 | `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
@@ -1000,9 +1000,7 @@ Rules for the modules:
   server still has.
 - `KeptThingsViewModel` throws a thing away only after two calls of the room: `loosen`, then `tearOff`. When the kept things change between them, nothing is
   thrown away.
-- `UndoStore` works only for the removal of a book. It shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
-  rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
-  because the positions in that change don't count the removed object. It has no part in the lines of the card and in the private note.
+- `UndoStore` only takes new books of the catalog back. All its changes go to the server at once.
 - `OpenBookViewModel` crosses a line out, writes it again, and rubs it out. The first `rubOut` only sets `rubbingId`, and the second one for the same line
   deletes it. Each other action between the two clears `rubbingId`.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
@@ -1309,6 +1307,8 @@ A room is a value:
   pictures of its wall.
 - `items` in the description names the kind of the items (`books/itemKind.ts`). Today, all kinds have the type of the books.
 - The front desk isn't in a description, because the reader takes it from room to room.
+- A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
+  with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
 - `headless/rooms.test.ts` checks that each object reaches the thing that holds it.
 
 `Engine.enterRoom` puts another room in place of the current one:
@@ -1318,7 +1318,8 @@ A room is a value:
 3. It releases the old room. `scale/rooms.spec.ts` counts what stays on the graphics card.
 4. React connects all its effects again (`onRoom`).
 
-Something must cover the room during the change. A room where a book, a paper, or a friend is in the view refuses it (`canLeaveRoom`).
+Something must cover the room during the change. A room where a book, a paper, or a friend is in the view, or where
+something moves in the crate or its floor is open, refuses it (`canLeaveRoom`).
 Only the tests call `enterRoom` today.
 
 Scripts:
@@ -1421,6 +1422,10 @@ Ways of the books (P-089):
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
   No lane is in front of `LAST_LANE`, because the papers of the reader are there. Without a free lane, the action waits.
+- A book that goes from its row into the crate passes behind the hand (`BookField.laneBehindHand`). The hand can stay in front of the
+  row, so the book would wait forever without this. An example is a book that the server didn't let out of the crate.
+- A book that is still on its way into the crate when the user empties it comes into the crate first. Then it falls
+  (`Actor.mustPlunge`).
 - No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
   on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
   waits only for motions that started before it.
@@ -1444,10 +1449,20 @@ Ways of the books (P-089):
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
   them.
 - The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
-- The books in the crate stand side by side. The newest one stays as long as its slip, and an older one stays for 8 seconds
-  after it came. Then it goes down behind the front
-  of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
-  crate. The slip takes only the last book back.
+- The books in the crate stay until the user takes them out or empties it. Its bottom is a trapdoor. `?crate=5` or `?crate=full` puts books of the demo
+  library into it.
+  - `CrateLayout` in `shared/client` is the only code that knows what fits, and it gives each place. `CrateShape` has the measures of the object, and
+    `headless/crateLayout.test.ts` compares them. A book that gets thicker by a lookup presses the others, and the crate is full then.
+  - `BookcaseView` and `CrateView` have the number of their library. The room shows only two views with the same number (`useSameLibrary.ts`), so a book is
+    never in both or in none.
+  - The floor has a real hole and a dark shaft (`trapHoles`). `Trapdoor` moves the boards in the same step as the books: a book
+    pushes the boards under it down, and they open when it falls.
+  - The first pull at the ring opens a gap, and only the second one calls `empty`. The books fall when the view model has
+    `lastFall`, so after the answer of the server.
+  - The other books in the crate slide only while no book goes in or out and the bottom is shut (`BookField.shiftCrate`).
+  - A friend's room has no crate. Its floor is another mesh without the trapdoor, and the shades of the crate and of the duster are away too.
+  - An open book from the crate or of a friend (`ReadOnlyPage.tsx`) has no view model that can change it. A crossed-out line opens there (`StillCrossedLine`), but it has no words to write it again or to rub it out. `PulledBook` brings it up between the other books first. The
+    crate gets no other books until it is back.
 
 DOM mirror (T-075):
 
@@ -1490,15 +1505,15 @@ Papers in front of the reader:
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
 - `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
-- `UndoSlip` shows each removal with an undo, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
+- `UndoSlip` shows each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
   right after a new start of the graphics card too.
 - The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
   computer, the way of the slip takes some seconds. `Paper` reports the rest, and `useSlip.ts` passes it to the owner of the
-  time: `UndoStore` for a removal, and `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
+  time: `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
   lies there already has its own 8 seconds. When the user goes to the desk, the time starts too, because the slip waits
   below the window then.
-- A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
+- A removed book is in the mode `crate` of its `Actor`. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
 - `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to

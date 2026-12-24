@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { readWords } from './contrast.ts'
-import { announced, item, labelOf, open, openBook, pass, press, rest, slip, test } from './room.ts'
+import { announced, item, labelOf, moveShelf, open, openBook, pass, press, rest, slip, test } from './room.ts'
 
 type Spot = 'left bay' | 'right bay' | 'cart' | 'above the shade' | 'below the shade'
 type Light = Record<Spot, number>
@@ -61,8 +61,9 @@ const look = (page: Page): Promise<Light> =>
       'left bay': bay(0),
       'right bay': bay(room.bays.length - 1),
       cart: lightOf(cart.left, cart.right, cart.top, cart.bottom),
-      'above the shade': wall(room.lamp.x - 190, rim + 62),
-      'below the shade': wall(room.lamp.x - 190, rim - 130),
+      // The wall between the duster and the cart.
+      'above the shade': wall(room.lamp.x - 150, rim + 62),
+      'below the shade': wall(room.lamp.x - 150, rim - 130),
     }
   })
 
@@ -206,8 +207,16 @@ test('at night, all papers in front of the reader have the same light, and their
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
   await page.keyboard.press('Delete')
-  await expect(slip(page)).toContainText('The book is removed.')
   await rest(page)
+  await page.locator('[data-object^="crate-book "]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.crate-strip')).toHaveAttribute('data-still', 'true')
+  await look('strip of the crate')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.crate-strip')).toHaveCount(0)
+  await rest(page)
+  await moveShelf(page, 'Classics', 'Other worlds')
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
   await look('slip')
   await info.attach('papers', { body: JSON.stringify(papers, null, 1), contentType: 'application/json' })
   for (const [name, { contrast, paper }] of Object.entries(papers)) {

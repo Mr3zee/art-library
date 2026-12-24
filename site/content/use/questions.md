@@ -29,7 +29,9 @@ It has a line on its card, so you have read it or written about it. The cart is 
 
 ## I gave a book away by mistake
 
-If it was more than a few seconds ago, it is gone. You can add the book again, but its card is new. If the card was important, ask your administrator about a backup. A backup brings back the complete library of all readers, so this is only for a real loss.
+It is in the crate. Press it, and then press "Put it back". See [Take a book back](room.md#take-a-book-back).
+
+If you emptied the crate, the book is gone. You can add it again, but its card is new. If the card was important, ask your administrator about a backup. A backup brings back the complete library of all readers, so this is only for a real loss.
 
 ## Something changed on my other device, and I don't see it here
 
