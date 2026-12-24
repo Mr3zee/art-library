@@ -53,17 +53,23 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
   }
 })
 
-/** Records a motion, and compares each frame and the room after it with the budgets. */
-async function expectInBudgets(page: Page, name: string, start: () => Promise<void>) {
+/**
+ * Records a motion, and compares each frame and the room after it with the budgets.
+ *
+ * @returns the commits of React in the motion
+ */
+async function expectInBudgets(page: Page, name: string, start: () => Promise<void>): Promise<number> {
   const { frames } = await record(page, start, rest)
   expect(frames.length, `The motion "${name}" drew no frames.`).toBeGreaterThan(0)
+  const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
   const { drawCalls, triangles, shadows, bufferBytes, textureBytes, programs } = Object.fromEntries(KEYS.map((key) => [key, Math.max(...frames.map((frame) => frame[key]))])) as Record<Budget, number>
   const stats = await page.evaluate(() => window.room.stats)
-  if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits: frames.reduce((sum, { commits }) => sum + commits, 0), drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
+  if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits, drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
   // The first door compiles its shaders while the room is at rest. No frame of a motion compiles one.
   const moving = frames.filter(({ interval }) => interval !== null)
   for (const key of KEYS) expect.soft(Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key])), `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
   for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(ROOM_BUDGETS[key])
+  return commits
 }
 
 test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
@@ -97,7 +103,7 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
     { name: 'the card tears', start: () => word('Tear the card') },
     { name: 'the address book goes', start: () => page.keyboard.press('Escape') },
   ]
-  for (const { name, start } of motions) await expectInBudgets(page, name, start)
+  for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
 })
 
 /** The motions that a reader sees most often. The other ones cost less, or they are the same frames again. */
