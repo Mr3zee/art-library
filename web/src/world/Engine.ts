@@ -296,7 +296,7 @@ export class Engine {
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
-    doors.canTurn = (isOpening) => !labels.isInWay && !labels.isBeforeDoors && this.field.isFrontFree(isOpening) && this.papers.makeWay()
+    doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening) && this.papers.makeWay()
     labels.canMove = () => !doors.isInWay && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth + SWING_MM, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning

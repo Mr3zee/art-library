@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, places, press, rest, rowOf, slip, test } from './room.ts'
+import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, places, press, rest, rowOf, slip, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -148,6 +148,33 @@ test('the hand pulls the newest label from the ring to a place in the bookcase',
   })
   expect(await shelvesOf(page)).toEqual(['Ideas', 'Other worlds', 'Classics', 'Wishlist cart'])
   await expect(page.locator(RING)).toHaveCount(0)
+})
+
+test('a label from the hand waits in front of the doors until they are open', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await rest(page)
+  for (const [name, books] of [['Ideas', 8], ['Classics', 14]] as const) {
+    const from = await objectOf(page, 'old-labels')
+    const to = await page.evaluate(() => {
+      const { engine } = window.room
+      const { bays, opening } = engine.room
+      const last = bays[bays.length - 1]
+      const { x, y } = engine.project(((last?.left ?? 0) + (last?.right ?? 0)) / 2, (opening.top + opening.bottom) / 2, 0)
+      return { x, y }
+    })
+    await expectSolid(page, `${name} from the ring to the doors`, async () => {
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(from.x - 40, from.y - 20, { steps: 4 })
+      await page.mouse.move(to.x, to.y, { steps: 8 })
+      // A label that the hand lets go at once is still at the wall.
+      await pass(page, 900)
+      await page.mouse.up()
+      await expect(shelf(page, name, books)).toHaveCount(1)
+    })
+  }
 })
 
 test('a label that the hand lets go beside the bookcase goes back to the ring', { tag: NIGHTLY }, async ({ page }) => {
@@ -388,13 +415,15 @@ test('the duster comes back to the same depth after a tidy-up', { tag: NIGHTLY }
   const depth = async () => {
     await page.locator('[data-object="duster"]').press('Enter')
     await rest(page)
-    const { y } = await objectOf(page, 'tag-0')
-    return y
+    return page.evaluate(() => (window.room.engine.objects.duster as unknown as { z: { value: number } }).z.value)
   }
   const first = await depth()
-  await tags(page).first().press('Enter')
-  await rest(page)
-  expect(await depth()).toBeCloseTo(first, 0)
+  // The books of these orders pass in many lanes, so the duster goes far to the front during the sweep.
+  for (const tag of [1, 2, 3]) {
+    await tags(page).nth(tag).press('Enter')
+    await rest(page)
+    expect(await depth(), `after the tag ${String(tag)}`).toBeCloseTo(first, 0)
+  }
 })
 
 /** The test language makes each text longer, The items and the parts of the papers have the same names in each language. */

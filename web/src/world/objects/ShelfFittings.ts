@@ -229,11 +229,6 @@ export class ShelfLabels implements Body {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
   }
 
-  /** A label from the hand is still where a door turns. */
-  get isBeforeDoors(): boolean {
-    return [...this.labels.values()].some(({ isWaiting, isFromHand, z }) => isWaiting && isFromHand && z.value < this.beforeDoors)
-  }
-
   /** A label from the hand waits where the books of a group pass. */
   get isBeforeBooks(): boolean {
     return [...this.labels.values()].some(({ isWaiting, isFromHand }) => isWaiting && isFromHand)
