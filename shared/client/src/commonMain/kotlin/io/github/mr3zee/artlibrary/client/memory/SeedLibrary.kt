@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.client.memory
 
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -109,7 +109,7 @@ internal fun MemoryState.addDemoAccount(signIn: Boolean) {
 
 private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: ItemPlace, number: Int): LibraryItem {
     val bookReads = reads[book.isbn13].orEmpty().map { seed ->
-        BookRead(nextId("read"), seed.date, seed.ratingQuarters, seed.review)
+        Experience(nextId("read"), seed.date, seed.ratingQuarters, seed.review)
             .also { account.readNumbers[it.id] = nextNumber() }
     }
     val status = when {
@@ -119,7 +119,7 @@ private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: 
     }
     return LibraryItem(
         id = nextId("item"),
-        editionId = store(book.toEdition()).id,
+        recordId = store(book.toEdition()).id,
         place = place,
         status = status,
         format = formats[book.isbn13],

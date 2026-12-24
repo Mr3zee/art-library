@@ -68,7 +68,7 @@ class SlowReaderTest {
                     items = List(2_000) { number ->
                         SharedItem {
                             id = "i"
-                            edition = SharedEdition { title = "T" }
+                            record = SharedItem.Record.Edition(SharedEdition { title = "T" })
                             reads = listOf(SharedRead { review = texts[number] })
                         }
                     }

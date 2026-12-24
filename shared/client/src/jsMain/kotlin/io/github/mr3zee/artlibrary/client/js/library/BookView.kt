@@ -2,8 +2,8 @@
 
 package io.github.mr3zee.artlibrary.client.js.library
 
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
@@ -79,7 +79,7 @@ class RibbonView internal constructor(ribbon: Ribbon) {
  * @property isSaving the server doesn't have the read yet, so the user can't change or remove it
  */
 @JsExport
-class ReadView internal constructor(read: BookRead) {
+class ReadView internal constructor(read: Experience) {
     val id: String = read.id
     val date: String? = read.date
     val rating: RatingView? = read.rating?.let(::RatingView)

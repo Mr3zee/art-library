@@ -2,7 +2,7 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
@@ -43,11 +43,11 @@ class WishlistCopyTest {
     private object NoVisits : VisitApi {
         override suspend fun firstPage(friendId: String, knownVersion: String?) = error("No visit.")
         override suspend fun nextPage(friendId: String, page: String) = error("No visit.")
-        override suspend fun copyCover(friendId: String, itemId: String): BookCover = error("No cover.")
+        override suspend fun copyCover(friendId: String, itemId: String): RecordCover = error("No cover.")
     }
 
-    private fun covers(copy: suspend () -> BookCover) = object : VisitApi by NoVisits {
-        override suspend fun copyCover(friendId: String, itemId: String): BookCover {
+    private fun covers(copy: suspend () -> RecordCover) = object : VisitApi by NoVisits {
+        override suspend fun copyCover(friendId: String, itemId: String): RecordCover {
             assertEquals("friend" to "item", friendId to itemId)
             return copy()
         }
@@ -207,7 +207,7 @@ class WishlistCopyTest {
     @Test
     fun repeatsOnlyTheStepForTheCart() = runTest {
         val broken = object : LibraryApi by gateway.library {
-            override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse = throw unavailable
+            override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse = throw unavailable
         }
         val failed = assertIs<CopyResult.NotPlaced>(copy(visited, library = broken))
         val copy = WishlistCopy(gateway.books, gateway.library, NoVisits)

@@ -1,9 +1,9 @@
 package io.github.mr3zee.artlibrary.client.memory
 
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
-import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -39,7 +39,7 @@ internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
         val reads = if (place == ItemPlace.Cart) emptyList() else generatedReads(random)
         items += LibraryItem(
             id = nextId("item"),
-            editionId = editionId,
+            recordId = editionId,
             place = place,
             status = if (place == ItemPlace.Cart) null else generatedStatus(random, statuses, reads.isNotEmpty()),
             format = BookFormat.entries.getOrNull(random.nextInt(BookFormat.entries.size + 2)),
@@ -173,7 +173,7 @@ private fun generatedEdition(id: String, number: Int, script: Script, random: Ra
         publishDate = (1900 + random.nextInt(126)).toString().takeIf { number % 6 != 0 },
         pageCount = pages,
         heightMm = height,
-        cover = if (number % 3 == 0) null else BookCover("cover-$id", generatedCoverUrl(colors), 400, 600, colors),
+        cover = if (number % 3 == 0) null else RecordCover("cover-$id", generatedCoverUrl(colors), 400, 600, colors),
         source = BookSource.MANUAL,
         sourceKey = id,
     )
@@ -187,10 +187,10 @@ private fun generatedCoverUrl(colors: List<String>): String {
         "%3Ccircle cx='200' cy='250' r='140' fill='${color(1)}' stroke='white' stroke-width='6'/%3E%3C/svg%3E"
 }
 
-private fun generatedReads(random: Random): List<BookRead> {
+private fun generatedReads(random: Random): List<Experience> {
     val years = List(if (random.nextInt(5) < 3) 0 else random.nextInt(1, 5)) { random.nextInt(1990, 2027) }
     return years.sortedDescending().map { year ->
-        BookRead(
+        Experience(
             id = "",
             date = year.toString(),
             ratingQuarters = random.nextInt(Rating.MIN_QUARTERS - 1, Rating.MAX_QUARTERS + 1).takeIf { it >= Rating.MIN_QUARTERS },

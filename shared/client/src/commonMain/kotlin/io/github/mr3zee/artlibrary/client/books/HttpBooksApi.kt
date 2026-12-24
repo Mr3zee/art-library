@@ -4,12 +4,12 @@ import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookBatchesResponse
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookResponse
 import io.github.mr3zee.artlibrary.api.books.BookSearchResponse
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.books.StartBookBatchRequest
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
@@ -38,7 +38,7 @@ internal class HttpBooksApi(private val http: GatewayHttp) : BooksApi {
     override suspend fun updateManual(editionId: String, request: ManualBookRequest): BookEdition =
         http.put<BookResponse>("books/manual/${pathPart(editionId)}") { jsonBody(request) }.edition
 
-    override suspend fun uploadCover(content: ByteArray, contentType: String): BookCover =
+    override suspend fun uploadCover(content: ByteArray, contentType: String): RecordCover =
         http.upload("covers", ByteArrayContent(content, parseContentType(contentType)))
 
     override suspend fun startBatch(isbns: List<String>, key: String?): BookBatch =

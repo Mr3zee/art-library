@@ -1,6 +1,6 @@
 package io.github.mr3zee.artlibrary.client.friends
 
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.AcceptLetterRequest
 import io.github.mr3zee.artlibrary.api.friends.AddBlockRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
@@ -55,7 +55,7 @@ internal class HttpVisitApi(private val http: GatewayHttp) : VisitApi {
     override suspend fun nextPage(friendId: String, page: String): VisitPage =
         http.visit("friends/${pathPart(friendId)}/library") { parameter("page", page) }
 
-    override suspend fun copyCover(friendId: String, itemId: String): BookCover =
+    override suspend fun copyCover(friendId: String, itemId: String): RecordCover =
         http.copyCover("friends/${pathPart(friendId)}/items/${pathPart(itemId)}/cover/copy")
 }
 

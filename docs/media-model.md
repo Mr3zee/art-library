@@ -1,6 +1,7 @@
 # Films, series, and video games: the model
 
-Status: proposal. Nothing in this document is built. It follows P-130.
+Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0 and M1 of section 10 are built. The rest isn't.
+The decisions P-132 to P-154 are newer than the first text. Section 14 lists what they change here.
 
 - Sections 1 and 2 are for the stakeholder.
 - Section 9 is for the stakeholder's own review of the security code.
@@ -13,7 +14,7 @@ Section 11 lists what this design needs from them.
 
 ### What changes
 
-- An account has three libraries: books, films and series, video games. Each has its own shelves, its own wishlist, and its own statuses.
+- An account can have three libraries: books, films and series, video games. The user chooses the first one at the first sign-in (P-143). Each has its own shelves, its own wishlist, and its own statuses.
 - A film, a show, or a game has the same parts as a book: a status, dates, ratings in quarters, reviews, a private note, and the line "Not finished".
 - Each library loads alone. A change to a film doesn't load the books again.
 - A friend sees a new library only after the owner agrees to show it.
@@ -38,11 +39,11 @@ Section 11 lists what this design needs from them.
 
 The contract between instances isn't frozen yet. It freezes with the first release that has federation.
 The new fields for several libraries are small now. After the freeze, each instance must support both forms for 12 months.
-So step M0 in section 10 must come before that release.
+So step M0 in section 10 had to come before that release. It is built.
 
 ## 2. Questions for the stakeholder
 
-The work can start with the defaults.
+All defaults are decisions, except for question 7: P-135 decided the opposite.
 
 | # | Question | Default | The alternative costs |
 |---|---|---|---|
@@ -52,7 +53,7 @@ The work can start with the defaults.
 | 4 | Does each library have its own list of own statuses? | Yes | One common list: a change to a status loads all libraries again |
 | 5 | Do the switches for ratings, dates, reviews, and the wishlist stay common for all libraries? | Yes, with one more switch for each library | Switches for each library: the filter gets more cases, and the page has 12 switches |
 | 6 | Is a new library closed to friends until the owner answers one question? | Yes | Open at once: a friend sees the films before the owner thinks about it |
-| 7 | Do friends see the hours in a game and the progress in a series? | No. Friends see the status and the platform, but not the hours, the episodes seen, or the store. | One more switch and one more line in the filter |
+| 7 | Do friends see the hours in a game and the progress in a series? | **Yes (P-135).** Friends see the hours, the episodes seen, and the stores, under the switches that exist. The first default was "No". | – |
 | 8 | What does the app store about the progress in a series? | The number of episodes seen in each season | A date for each episode: one row for each episode instead of one for each season, and a mark for each episode on the card |
 | 9 | Which rating does the shelf show for a series? | The rating of the whole show. A rating of a season is only on the card. | The latest rating of any kind: one bad season then becomes the rating of the show |
 | 10 | Is an expansion (DLC) of a game an item of its own? | No. It is a line in the game. A remaster or a collection is an item when the source lists it as a game. | An item for each DLC: many small objects on the shelf |
@@ -371,7 +372,7 @@ The uses today, in Kotlin files:
 | `BuiltInStatus` values | 42 | 265 | Section 3 |
 | `editionId` on an item | 73 | 214 | `recordId`, only where it belongs to an item |
 | `BookRead` | 15 | 48 | `Experience` |
-| `ReadContent` | 6 | 25 | `ExperienceContent` |
+| `ReadContent`, only in `library.proto` | 6 | 25 | `ExperienceContent` |
 | `BookCover` | 20 | 50 | `RecordCover` |
 | `OpenBookViewModel` | 15 | 39 | `OpenItemViewModel` and a part for each kind |
 | `BookEdition` | 28 | 101 | Stays. It is about books. |
@@ -381,17 +382,16 @@ In `web/src`, 116 of 204 files contain "book". Most of them are about real books
 
 The order that disturbs other work least:
 
-1. Add the neutral types. The old names become type aliases with the same meaning.
-2. New code uses only the neutral names.
-3. Move one module at a time: `shared/domain`, `shared/api`, `services/library`, `gateway`, `shared/client`. Each move is one commit without a change of behavior.
-4. The JS exports keep their old names beside the new ones until `web` uses the new ones.
-5. Remove the aliases.
+1. Rename directly, without aliases: the product isn't shipped (T-148). Each rename is one commit without a change of behavior.
+2. M1 renamed the types of `shared/api` in all modules that use them: `Experience`, `RecordCover`, and `recordId` of an item. The JSON has `recordId` too.
+3. M2 renames `edition_id` of an item in `library.proto` and in the database. M4 renames `Read` and `ReadContent` in `library.proto`.
+4. M4 renames the values of `BuiltInStatus` in one commit with the migration V16, because the database stores the names.
+5. M8 renames and splits `OpenBookViewModel`, together with its JS export and `web`.
 
 | Risk | Answer |
 |---|---|
 | Conflicts with other branches. In 3 days, 97 commits changed `shared/client` and 37 changed `services/library`. | Each move happens when no branch is open in that module. `docs/ways-back.md` goes first. |
-| A type alias doesn't cover the names of enum values. | The status names change in one commit, together with the migration V16. |
-| An open page from the version before the update sends old JSON names. | `gateway` accepts both names for one release. Before the first release, this isn't needed. |
+| An open page from the version before the update sends old JSON names. | Before the first release, this isn't needed (T-148). |
 
 ## 8. Import, sync, and export
 
@@ -425,7 +425,7 @@ So a waiting item isn't in `library`, and a friend can't see it. The planned tab
 ### Export
 
 - One archive has all wings. It has a version number, one JSON file for each wing, and the covers that the user uploaded.
-- It has the private notes and the hidden items, because only the owner can load it.
+- It has the hidden items and the private notes, because only the owner can load it. An option leaves the private notes out (P-147).
 - `gateway` builds it from `library` and `catalog`. The tokens and the entries of `sync` aren't in it.
 - An import of an unknown kind reports the number of items that it skipped. The owner's own file has no secret from the owner.
 
@@ -442,12 +442,12 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 |---|---|---|---|---|
 | 1 | Only the owner's session reads the owner's library. | G `auth/Session.kt` | None | Suites for both gateways |
 | 2 | Only a confirmed friend reads a shared library. | F `remote/ReceivedMessages.kt`, `authorizeRead` | None. It runs before the wing is read. | `InboxTest`, `SharedLibraryServiceTest` |
-| 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `isVisible` | Two conditions more: the wing and the known kinds | `SharedLibraryPropertyTest` |
-| 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | New visible columns: season, venue, extent, start date, platform | The same |
-| 5 | Hours, stores, the progress in a series, and private notes have no field in a message for friends. | `proto`, `PrivateNotesContractTest` | The test also covers `minutes`, `store`, and `season_progress` | The same |
+| 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `itemsForFriends` (T-149) | Two conditions more: the wing and the known kinds | `SharedLibraryPropertyTest` |
+| 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | New visible columns: season, venue, extent, start date, platform, store, minutes played, episodes seen (P-135) | The same |
+| 5 | Private notes, crossed-out lines, and the crate have no field in a message for friends. Hours, stores, and the progress in a series have one (P-135). | `proto`, `PrivateNotesContractTest` | None | The same |
 | 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | It increases the counter of one wing | `SharedLibraryPropertyTest` |
-| 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, new | New, one short file | New: compare the bytes of both answers |
-| 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `grpc/PageTokens.kt`, `Reader.visitTo` | One field more | `VisitServiceTest` |
+| 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, `AskedWing` | Built in M0 for the wings that a release has. M6 adds the answer of the owner. | `SharedWingsTest`, `eachClosedWingHasTheSameAnswer` in `SharedLibraryServiceTest` |
+| 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `remote/SharedLibraryServiceImpl.kt`, `Reader.visitTo` | Built in M0. M7 adds the wing to the two tokens in `VisitServiceImpl`. | `aTokenWorksOnlyForItsWing` in `SharedLibraryServiceTest` |
 | 9 | The limits count all wings of a friendship together. | F `remote/SharedLibraryServiceImpl.kt`, `ReadLimits` | None. The numbers must be checked for three wings. | `RemoteLimitsTest` |
 | 10 | An answer from another instance is checked and cleaned before use. | F `remote/RemoteRoom.kt` | One small file for each kind, with the same helper functions | `RemoteRoomTest`, `RemoteExplorationTest` |
 | 11 | `catalog` loads covers only from a fixed list of hosts. | C `source/SourceHttp.kt` | New hosts in the list | `SourceHttpTest` |
@@ -455,15 +455,18 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
 
 The start date of an experience follows the switch for dates. The season, the place, and the extent are visible when the experience is visible.
+P-135 doesn't say which switch covers the hours and the episodes seen. M6 must answer it. Proposal: the switch for dates covers both, and the
+platform and the store are always visible, as the format of a book is.
 
 ### The filter after the change
 
 ```kotlin
-val isShown = (ItemTable.accountId eq accountId) and
-    (ItemTable.wing eq wing) and
-    (ItemTable.kind inList kindsOfReader) and
-    (ItemTable.hidden eq false) and
-    (ItemTable.crated eq false)
+internal fun itemsForFriends(accountId: Uuid, wing: Wing, kindsOfReader: Set<ItemKind>): Op<Boolean> =
+    (ItemTable.accountId eq accountId) and
+        (ItemTable.wing eq wing) and
+        (ItemTable.kind inList kindsOfReader) and
+        (ItemTable.hidden eq false) and
+        (ItemTable.crated eq false)
 ```
 
 `GetSharedOutline` and the item pages both use this condition, so the counts and the items come from the same rule.
@@ -476,10 +479,15 @@ The rule of the project stays: instances compare the names of features, never th
 | Step | Rule |
 |---|---|
 | 1 | An instance with an open wing announces its feature: `wing-video`, `wing-games`. A later kind in a wing gets its own feature. |
-| 2 | The reader sends `wing` only when the owner's instance has the feature. |
+| 2 | The reader sends its features and the wing in each request. It asks for another wing than the books only when the owner's instance has the feature. |
 | 3 | The owner's instance reads the features in the request. Kinds without a feature of the reader don't pass the filter. |
-| 4 | The first page repeats `wing`. When it isn't the wing of the request, the reader rejects the answer. An instance without wings ignores the field and sends books. |
+| 4 | Each page repeats `wing`. When it isn't the wing of the request, the reader rejects the answer. |
 | 5 | When a kind is unknown in an answer, the reader counts the item for the checks of the structure, removes it, and lowers the count of its shelf. It shows and logs no number of removed items. |
+
+Step 5 needs two places, because the count of a shelf is in the first page and the item can be in a later one:
+
+- `federation` removes the item with all its data. It gives the client only its place in the page, `unknown_items`.
+- The client puts the pages together, so it removes the place there (`VisitBuilder.part`). The shelf has no gap.
 
 Two facts for the review:
 
@@ -491,39 +499,39 @@ The room never writes "This friend doesn't share films". Both a closed wing and 
 
 ### New fields of `artlibrary.federation.v1`
 
-```protobuf
-message ReadSharedLibraryRequest {
-  // 1 to 5 stay. The server starts to use `features = 4`.
-  // Unspecified means books.
-  Wing wing = 6;
-}
+Built in M0:
 
-message SharedPageStart {
-  // 1 to 5 stay. Also set when `unchanged` is true.
-  Wing wing = 6;
-}
+| Message | Change |
+|---|---|
+| `Wing` | New enum: books, video, games |
+| `ReadSharedLibraryRequest` | New `wing = 6`. The reader sends `features = 4`, and the owner's instance uses them. |
+| `SharedPageStart` | New `wing = 6`: the wing of the request, in each page and with `unchanged` |
+| `SharedLibraryHeader` | New `wings = 6`: the shared wings that the reader knows |
+| `SharedItem` | `edition = 2` is the first member of the new `oneof record`. The numbers 7 to 9 are reserved for `film`, `series`, and `game`. |
+| `FriendLibraryPage` in `artlibrary.friends.v1` | New `unknown_items = 8`: the places of the items that the reader's `federation` removed |
 
-message SharedLibraryHeader {
-  // 1 to 5 stay.
-  // The shared wings that the reader knows.
-  repeated Wing wings = 6;
-}
-
-message SharedItem {
-  // 1 and 3 to 6 stay.
-  oneof record {
-    SharedEdition edition = 2;
-    SharedFilm film = 7;
-    SharedSeries series = 8;
-    SharedGame game = 9;
-  }
-}
-```
-
-- `ReadSharedLibraryRequest.features` exists already, but the server doesn't use it yet.
+- An unspecified wing isn't a name for the books. It has the answer of a closed wing. Only an old reader needed the other rule, and none exists (T-148).
+- `wings` follows the order of the rooms of the owner (P-151), as soon as `library` stores it. With one wing, there is no order.
 - A request for a wing that isn't shared gets an empty library, and the wing isn't in `wings`. The answer is the same when the owner never opened it. So no new error exists, and a friend who can't see the books still gets the list of the other wings.
 - `edition` keeps its number, so the bytes for a book stay the same.
-- The messages for films, series, and games get their fields and limits in M7. M0 reserves only their numbers.
+- The messages for films, series, and games get their fields and limits in M7. M7 replaces the reserved numbers. This must also happen before the
+  freeze: after it, `buf breaking` rejects the removal of a reserved number (D-M01-1).
+
+### Reading guide for the security review of M0
+
+Read in this order. Each file has one question.
+
+| # | File | Question |
+|---|---|---|
+| 1 | `proto/.../federation/v1/shared_library.proto`: the comment of the service, `ReadSharedLibraryRequest`, `Wing`, `SharedItem` | Does the contract say the rules, and does no field tell why a wing is absent? |
+| 2 | F `remote/SharedWings.kt`, complete (about 50 lines) | The only rule for which wings a friend sees. Can a false feature open a wing? |
+| 3 | F `grpc/OwnLibraries.kt`: `readOutline`, `withoutContent`, `ofBooks` | The first page and each comparison go through `readOutline`, and an empty library has no later page. Is the answer for a closed wing free of all data except the name of the owner? |
+| 4 | F `remote/SharedLibraryServiceImpl.kt`: `readLibrary`, `visitTo` | Does the check of the friendship come before the wing? Is the token bound to the wing? |
+| 5 | F `remote/RemoteRoom.kt`: `readRemotePage`, `PageContent.unknownItems`, `knownItems` | What of an unknown item goes on to the client? Only its place, and its later reads when it is the last item of a page. |
+| 6 | `shared/client/.../friends/VisitBuilder.kt`: `places`, `part` | Can a wrong place break the room? |
+| 7 | `SharedWingsTest`, `SharedLibraryServiceTest`, `RemoteRoomTest`, `VisitApiTest` | The tests have the names of the rules. |
+
+`VisibleItems.kt` didn't change. It is still the only rule for which items a friend sees.
 
 ### Limits and time
 
@@ -542,26 +550,26 @@ The friend's holdings, dates, ratings, and progress are never in the copy.
 
 ## 10. Steps
 
-`main` can be released after each step. Until a wing opens, users see no change.
+`main` works after each step. Until a wing opens, users see no change.
 
 Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes are estimates from the counts in section 7.
 
 | Step | Content | Needs | Size |
 |---|---|---|---|
-| M0 | Federation contract: wing, use of the features in the request, reserved numbers, the reader drops unknown kinds. **Before the first release with federation.** | – | M |
-| M1 | Neutral types in `shared/domain` and `shared/api`, aliases for the old names, `wingOf`, `OPEN_WINGS` | – | S |
-| M2 | Library V14: wings, kinds, counters for each wing. All items are books. Measure the load. | M1, V10 to V13 of `docs/ways-back.md` | L |
+| M0 | Federation contract: wing, use of the features in the request, reserved numbers, the reader drops unknown kinds. **Before the first release with federation.** **Done.** | – | M |
+| M1 | Neutral types in `shared/domain` and `shared/api`, without aliases (T-148), `wingOf`, `OPEN_WINGS`. **Done.** | – | M, not S: the names are in 60 files |
+| M2 | Library V14: wings, kinds, counters for each wing, the order of the rooms (P-151), standing or lying (P-140). All items are books. Measure the load. | M1, V10 to V13 of `docs/ways-back.md` | L |
 | M3 | `gateway`, `LibraryStore`, and `InMemoryGateway` for each wing, with its own tag | M2 | M |
 | M4 | Library V15 and V16: experiences, side tables, status names | M2 | L |
 | M5a | Catalog tables, split of `BookSource`, entry by hand for films and games | M1 | M |
-| M5b | Adapter for films and series | M5a, choice of the source | M |
-| M5c | Adapter for games | M5a, choice of the source | M |
+| M5b | Adapter for films and series. It waits (P-144). | M5a, choice of the source | M |
+| M5c | Adapter for games. It waits (P-144). | M5a, choice of the source | M |
 | M6 | Sharing for each wing: filter, `SharedWings.kt`, switch, card with the question | M0, M4 | M |
 | M7 | Visit for each wing, messages for each kind, tests with mixed versions | M5a, M6 | L |
 | M8 | Split of the open book and the card catalog, faces, demo data | M3, M4 | L |
 | M9 | Copy of a friend's film or game | M5b, M5c, M7, M8 | S |
 | M10 | Export of all wings | M4, M5a | M |
-| M11 | Import and sync for films and games | `sync` for books, M5b, M5c | Sizes in `docs/media-services.md` |
+| M11 | Import and sync for films and games. Only the abstract interface comes first (P-144). | `sync` for books, M5b, M5c | Sizes in `docs/media-services.md` |
 | M12 | Open the wing for films and series, then the wing for games | Its room, M6 to M9 | S for each |
 
 ### What can run at the same time
@@ -575,19 +583,19 @@ M2, M4, and M8 change files that many branches use. They need a time without oth
 
 ### Going back
 
-- V14 to V16 can't be undone by an older version. The backup before the update is the way back, as for each migration today (`docs/backup.md`).
+- Before the first release, a change of the schema needs no way back and no path for stored data (T-148).
+- After it, a migration can't be undone by an older version. The backup before the update is the way back, as for each migration today (`docs/backup.md`).
 - A wing that is open can be closed again with the setting. Its data stays.
 
 ### Tests
 
 | Test | What it shows |
 |---|---|
-| Migration tests for V14 to V16 | Each book, shelf, own status, crated book, and read is the same after the migration |
-| `UpgradeTest` | An account of the old version works after the update |
+| A new database with V14 to V16 | It comes up correctly. No test has rows of an earlier shape (T-148). |
 | Suites for both gateways | Each suite about items runs one time for each kind. A closed wing rejects adds. |
 | `SharedLibraryPropertyTest` with all kinds | Hidden items, a closed wing, and unknown kinds don't change the bytes of an answer |
-| `TwoInstancesTest` with open wings on one side only | Old reader and new owner, new reader and old owner |
-| Fixed answers of the version without wings, stored as files | A real old answer, not only the new code with a setting |
+| `TwoInstancesTest` with open wings on one side only | After the first release, instances of different versions exist: old reader and new owner, new reader and old owner |
+| `RemoteRoomTest` with bytes written by hand | A kind that this release doesn't know. Built in M0. |
 | `LargeLibraryTest` with 2,000 items in each wing | The number of queries doesn't grow with the items |
 | `FederationContractTest` | Numbers, names, and limits |
 
@@ -628,7 +636,25 @@ From `docs/media-services.md`:
 
 - The trial of the tables has no measurement on an idle machine, and none of the complete path through `gateway`.
 - The sizes of the steps don't come from similar work in the past.
-- V11 is written: `crossed_out_line`. It must get the kinds too. V12 and V13 aren't written.
+- V11 is written: `crossed_out_line`. It must get the kinds too. V12 and V13 are written too: old labels, cut ribbons, and the order before a tidy-up. They must get the wing.
 - An anime can be a show in one source and a season in another. The model stores what the source of the record has.
 - A source can split or join records. The aliases of editions show one way to handle it. M5a must decide whether `record` needs the same.
 - A holding has no own date and no price.
+
+## 14. What newer decisions change
+
+Where this document and `docs/DECISIONS.md` differ, the decision log is right.
+
+| Decision | The first text here | Now |
+|---|---|---|
+| P-135 | Friends don't see hours, episodes seen, and stores | They see them, under the switches that exist. Corrected in sections 2 and 9. |
+| T-148 | Aliases for old names, two JSON names at the same time, tests of migrated rows, stored answers of the old version | None of them. Corrected in sections 7, 9, and 10. |
+| T-149 | The filter is `isVisible` | The filter is `itemsForFriends`. Corrected in section 9. |
+| P-143 | Each account starts with the books, and the books are always shared | The user chooses the first room. M2 must decide what `is_shared` of the books is for an account that starts with films. |
+| P-146 | A new library is closed to friends until the owner answers | The same. The question is "Can your friends see this room?" |
+| P-151 | No order of the wings | A friend sees the rooms in the owner's order. M2 needs a position in `wing_state`. |
+| P-140 | An item has only a position | It also stands or lies. M2 needs a column, and a friend must see it. |
+| P-141 | A record has a cover | An item also has the part of the cover that its spine shows. M4 needs columns for it. |
+| P-142, P-150 | `holding` has a platform | It can be "Other", with a code of 2 to 3 characters that the user writes. M4 needs a column for the code. |
+| P-144 | Adapters and imports follow the tables | Entry by hand and one abstract interface come first. M5b, M5c, and M11 wait. |
+| P-147 | The export has the private notes | The user can leave them out. Corrected in section 8. |

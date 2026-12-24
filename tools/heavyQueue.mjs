@@ -4,7 +4,7 @@ import { realpathSync, writeFileSync } from 'node:fs'
 import { constants } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { change, clean, clock, currentLoad, describeWindow, infoFile, LINE_MS, loadLimit, lockCommand, minutesSince, openState, place, POLL_MS, readInfo, readWindow, root, sleep, startOf, TIMED_OUT } from './machine.mjs'
+import { change, clean, clock, currentLoad, currentTime, describeWindow, infoFile, LINE_MS, loadLimit, lockCommand, minutesSince, openState, place, POLL_MS, readInfo, readWindow, root, sleep, startOf, TIMED_OUT } from './machine.mjs'
 
 const LOAD_MS = Math.min(5000, POLL_MS * 5)
 const load = (value) => value.toFixed(1)
@@ -82,15 +82,14 @@ export function describeLoad(first, highest, limit) {
 async function run({ name, measures, needsWindow, timeout, inner }) {
   const db = await openState()
   clean(db)
-  const id = change(db, () => Number(db.prepare('INSERT INTO heavy_runs (name, place, measures, needs_window, asked, pid, started) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(name, place, Number(measures), Number(needsWindow), Date.now(), process.pid, startOf(process.pid)).lastInsertRowid))
-  process.once('exit', () => { db.prepare('DELETE FROM heavy_runs WHERE id = ?').run(id) })
+  const start = currentTime()
+  let id = null
   const read = () => db.prepare('SELECT * FROM heavy_runs WHERE id = ?').get(id)
-
   let child = null
+  // Before the entry: a signal that comes a moment after it must remove it too.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => {
-      const { child: command } = read()
+      const command = read()?.child
       // A terminal sends its signal to the command too.
       if (command && signal === 'SIGINT' && process.stdin.isTTY) return
       if (command) {
@@ -102,6 +101,9 @@ async function run({ name, measures, needsWindow, timeout, inner }) {
       }
     })
   }
+  id = change(db, () => Number(db.prepare('INSERT INTO heavy_runs (name, place, measures, needs_window, asked, pid, started) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(name, place, Number(measures), Number(needsWindow), start, process.pid, startOf(process.pid)).lastInsertRowid))
+  process.once('exit', () => { db.prepare('DELETE FROM heavy_runs WHERE id = ?').run(id) })
 
   /** Makes the attempts before this one invalid. It returns null when the command runs already. */
   const nextAttempt = (way) => db.prepare('UPDATE heavy_runs SET attempt = attempt + 1, way = ? WHERE id = ? AND since IS NULL RETURNING attempt').get(way, id)?.attempt ?? null
@@ -119,10 +121,14 @@ async function run({ name, measures, needsWindow, timeout, inner }) {
     return each
   }
 
-  const start = Date.now()
   let nextLine = start
   let hadWindow = false
-  while (!read().since) {
+  let first = null
+  for (;;) {
+    // The load before the start: it is read before the question whether the command started.
+    const before = currentLoad()
+    if (read().since) break
+    first = before
     // A command that ended without a start didn't get its turn.
     if (child?.code === 127) process.exit(127)
     if (child?.code != null) child = null
@@ -137,35 +143,39 @@ async function run({ name, measures, needsWindow, timeout, inner }) {
     const turn = turnOf(db, row)
     if (child && child.way !== turn.start) {
       if (nextAttempt(null) !== null) child.process.kill('SIGTERM')
-    } else if (!child && turn.start) child = launch(turn.start)
-    const hasTime = timeout === null || Date.now() - start < timeout * 1000
+    } else if (!child && turn.start) {
+      first = currentLoad()
+      child = launch(turn.start)
+    }
+    const hasTime = timeout === null || currentTime() - start < timeout * 1000
     if (!hasTime && change(db, () => db.prepare('DELETE FROM heavy_runs WHERE id = ? AND since IS NULL').run(id).changes) > 0) {
       child?.process.kill('SIGTERM')
       console.error(`The heavy run did not start after ${String(timeout)} s, and it lost its place.`)
       process.exit(TIMED_OUT)
     }
     // A run whose turn it is starts in a moment. It says that it waits only when somebody has the lock.
-    if (Date.now() >= nextLine && !(turn.start && !readInfo())) {
+    if (currentTime() >= nextLine && !(turn.start && !readInfo())) {
       console.error(describeWait(db, row))
-      nextLine = Date.now() + LINE_MS
+      nextLine = currentTime() + LINE_MS
     }
     await sleep(POLL_MS)
     clean(db)
   }
 
-  const first = currentLoad()
   let highest = first
   let windowEnd = null
   let nextLoad = 0
+  const sample = () => {
+    highest = Math.max(highest, currentLoad())
+    if (child.way === 'window' && !readWindow(db)) windowEnd ??= currentTime()
+    nextLoad = currentTime() + LOAD_MS
+  }
   while (child.code === null) {
-    if (measures && Date.now() >= nextLoad) {
-      highest = Math.max(highest, currentLoad())
-      if (child.way === 'window' && !readWindow(db)) windowEnd ??= Date.now()
-      nextLoad = Date.now() + LOAD_MS
-    }
+    if (measures && currentTime() >= nextLoad) sample()
     await Promise.race([sleep(POLL_MS), child.closed])
   }
   if (measures && child.code !== TIMED_OUT) {
+    sample()
     console.error(describeLoad(first, highest, loadLimit()))
     if (windowEnd) console.error(`NOTE: the quiet window ended at ${clock(windowEnd)}, before the end of the measurement. Tests could start from then on.`)
   }
@@ -180,7 +190,7 @@ async function start(entry, pid) {
   const isStarted = change(db, () => {
     const row = db.prepare('SELECT * FROM heavy_runs WHERE id = ? AND attempt = ? AND since IS NULL').get(id, attempt)
     if (!row || turnOf(db, row).start !== row.way) return false
-    db.prepare('UPDATE heavy_runs SET since = ?, child = ?, child_started = ? WHERE id = ?').run(Date.now(), pid, startOf(pid), id)
+    db.prepare('UPDATE heavy_runs SET since = ?, child = ?, child_started = ? WHERE id = ?').run(currentTime(), pid, startOf(pid), id)
     writeFileSync(infoFile(), `${row.name}, in ${process.cwd()}, since ${new Date().toTimeString().slice(0, 8)}, process ${String(pid)}\n`)
     // In a window, `turnOf` checked it.
     if (row.measures && row.way === 'lock') checkLoad()

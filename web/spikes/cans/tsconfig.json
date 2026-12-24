@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.scale.json",
+  "compilerOptions": { "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.spike.tsbuildinfo", "jsx": "react-jsx", "resolveJsonModule": true },
+  "include": ["."]
+}

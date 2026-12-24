@@ -9,11 +9,13 @@ import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.federation.remote.AskedWing
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.invoke
@@ -25,6 +27,7 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
+import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.time.Duration.Companion.seconds
@@ -69,8 +72,11 @@ internal enum class SnapshotState { CURRENT, CHANGED, NO_OWNER }
 internal class OwnLibraries(private val sharing: SharingService, private val catalog: CatalogService) {
     private val libraryReads = Semaphore(MAX_LIBRARY_READS)
 
-    /** @property ownerName the user name */
-    class Owner(val id: Uuid, val ownerName: String)
+    /**
+     * @property ownerName the user name
+     * @property asked the part of the library that the friend asks for
+     */
+    class Owner(val id: Uuid, val ownerName: String, val asked: AskedWing)
 
     sealed interface PageRead {
         /** @property next the place after this page */
@@ -88,7 +94,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     /** Reads the complete outline and all editions one time, for the version and for the numbers of items. */
     suspend fun firstPage(owner: Owner, knownVersion: ByteString?): PageRead {
         repeat(MAX_TRIES) {
-            val outline = when (val read = readOutline(owner.id)) {
+            val outline = when (val read = readOutline(owner)) {
                 OutlineRead.NoOwner -> return PageRead.NoOwner
                 OutlineRead.TooLarge -> return PageRead.TooLarge
                 is OutlineRead.Open -> read.response
@@ -153,7 +159,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
      */
     private suspend fun findCurrent(owner: Owner, place: PagePlace, beforeComparison: () -> Unit): Current {
         beforeComparison()
-        val outline = when (val read = readOutline(owner.id)) {
+        val outline = when (val read = readOutline(owner)) {
             OutlineRead.NoOwner -> return Current.Other(SnapshotState.NO_OWNER)
             // A library that is too large now has another version too.
             OutlineRead.TooLarge -> return Current.Other(SnapshotState.CHANGED)
@@ -186,7 +192,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     }
 
     private suspend fun measure(owner: Owner, outline: GetSharedOutlineResponse): LibraryMeasure =
-        measure(outline.outline, owner.ownerName) { ids -> readEditions(ids).mapValues { (_, edition) -> edition.toShared().hash() } }
+        measure(outline.outline, owner.ownerName, owner.asked.shownWings) { ids -> readEditions(ids).mapValues { (_, edition) -> edition.toShared().hash() } }
 
     /** Collects one page from one or more parts of the library. */
     private class PageBuilder(private val start: PagePlace, private val header: SharedLibraryHeader?) {
@@ -277,16 +283,20 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         data object TooLarge : OutlineRead
     }
 
-    private suspend fun readOutline(ownerId: Uuid): OutlineRead = try {
+    /**
+     * Each first page and each comparison of a version starts here, so a wing that the friend doesn't see is an empty library in all of them. An empty
+     * library has no later page, and the token of a page works only for its wing.
+     */
+    private suspend fun readOutline(owner: Owner): OutlineRead = try {
         val response = callBackend(
             GrpcStatusCode.NOT_FOUND,
             GrpcStatusCode.RESOURCE_EXHAUSTED,
             GrpcStatusCode.FAILED_PRECONDITION,
             timeLimit = READ_TIME_LIMIT,
         ) {
-            libraryReads.withPermit { sharing.getSharedOutline(GetSharedOutlineRequest { accountId = ownerId.toString() }) }
+            libraryReads.withPermit { sharing.getSharedOutline(GetSharedOutlineRequest { accountId = owner.id.toString() }) }
         }
-        OutlineRead.Open(response)
+        OutlineRead.Open(if (owner.asked.isShown) response.ofBooks(owner.asked) else response.withoutContent())
     } catch (e: GrpcStatusException) {
         when (e.status.statusCode) {
             GrpcStatusCode.NOT_FOUND -> OutlineRead.NoOwner
@@ -340,6 +350,23 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             if (e.status.statusCode == GrpcStatusCode.NOT_FOUND) onMissing()
             throw backendFailure(e)
         }
+}
+
+/**
+ * The answer for each wing that the friend doesn't see (P-046). It has only the name of the owner. The work before it is the same as for the books, and
+ * the counter stays for the checks of the owner.
+ */
+private fun GetSharedOutlineResponse.withoutContent() = GetSharedOutlineResponse {
+    val response = this@withoutContent
+    outline = SharedOutline { ownerDisplayName = response.outline.ownerDisplayName }
+    version = response.version
+    sharingCounter = response.sharingCounter
+}
+
+/** `library` has only books until step M2 of `docs/media-model.md`. So a wing that opens too early fails, and it never shows the books. */
+private fun GetSharedOutlineResponse.ofBooks(asked: AskedWing): GetSharedOutlineResponse {
+    check(asked.wing == Wing.BOOKS) { "No content for this wing." }
+    return this
 }
 
 private fun SharedCoverSize.toCatalog(): CoverSize = when (this) {

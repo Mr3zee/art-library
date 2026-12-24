@@ -29,6 +29,12 @@ data class VisitPage(
     /** More reads of the last item before this page. They follow the reads that the client has. */
     val continuedReads: List<VisitedRead> = emptyList(),
     val items: List<VisitedItem> = emptyList(),
+    /**
+     * The places in this page, from 0 and in order, of the items with a kind that the own instance doesn't know. They aren't in [items], but [firstItem]
+     * and the numbers in [room] count them. More reads of such an item are still in [continuedReads]. The client removes the places and
+     * shows no number of them.
+     */
+    val unknownItems: List<Int> = emptyList(),
     /** An opaque text. It works only for this visitor and this friend. `null`: this is the last page. */
     val nextPage: String? = null,
 )

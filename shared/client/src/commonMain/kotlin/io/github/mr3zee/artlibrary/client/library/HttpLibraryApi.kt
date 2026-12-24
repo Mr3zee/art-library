@@ -38,8 +38,8 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun loadLibrary(known: String?): TaggedLibrary? =
         http.getUnlessKnown<Library, _>("library", known, ::TaggedLibrary)
 
-    override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse =
-        http.post("library/items") { jsonBody(AddItemRequest(editionId, target)) }
+    override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse =
+        http.post("library/items") { jsonBody(AddItemRequest(recordId, target)) }
 
     override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange =
         http.put("${item(itemId)}/place") { jsonBody(MoveItemRequest(target)) }

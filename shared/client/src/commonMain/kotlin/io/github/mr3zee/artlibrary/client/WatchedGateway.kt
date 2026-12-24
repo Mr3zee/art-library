@@ -113,7 +113,7 @@ internal class WatchedGateway(
             api.loadLibrary(known)
         }
 
-        override suspend fun addItem(editionId: String, target: ItemTarget) = watchVerified { api.addItem(editionId, target) }
+        override suspend fun addItem(recordId: String, target: ItemTarget) = watchVerified { api.addItem(recordId, target) }
         override suspend fun moveItem(itemId: String, target: ItemTarget) = watch { api.moveItem(itemId, target) }
         override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>) = watch { api.putInCrate(itemId, expectedCrateIds) }
         override suspend fun emptyCrate(itemIds: List<String>) = watch { api.emptyCrate(itemIds) }

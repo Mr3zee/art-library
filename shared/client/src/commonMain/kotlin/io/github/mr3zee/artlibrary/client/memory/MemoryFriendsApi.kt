@@ -1,9 +1,9 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.FriendInvite
@@ -90,7 +90,7 @@ internal class MemoryVisitApi(
         library.page(friendId, version, place)
     }
 
-    override suspend fun copyCover(friendId: String, itemId: String): BookCover = call {
+    override suspend fun copyCover(friendId: String, itemId: String): RecordCover = call {
         val library = try {
             read(friendId)
         } catch (e: GatewayException) {
@@ -103,7 +103,7 @@ internal class MemoryVisitApi(
         val cover = library.items.find { it.id == itemId }?.edition?.cover ?: noCover()
         val key = "cover-copy-${cover.largeUrl.hashCode().toUInt().toString(16)}"
         state.covers.getOrPut(key) {
-            BookCover(key, cover.largeUrl, cover.width, cover.height, cover.dominantColors, cover.smallUrl, cover.mediumUrl)
+            RecordCover(key, cover.largeUrl, cover.width, cover.height, cover.dominantColors, cover.smallUrl, cover.mediumUrl)
         }
     }
 
@@ -236,7 +236,7 @@ internal fun Library.visible(
     edition: (id: String) -> BookEdition?,
 ): VisitedLibrary {
     val visibleItems = items.filter { !it.hidden }.mapNotNull { item ->
-        edition(item.editionId)?.let { item.id to item.toVisited(it, switches) }
+        edition(item.recordId)?.let { item.id to item.toVisited(it, switches) }
     }.toMap()
     val visibleShelves = shelves.map { shelf -> shelf.copy(itemIds = shelf.itemIds.filter(visibleItems::containsKey)) }
     val visibleCart = if (switches.showWishlist) cart.filter(visibleItems::containsKey) else null
@@ -282,4 +282,4 @@ internal fun BookEdition.toVisited() = VisitedEdition(
 )
 
 /** There is no server, so the addresses are the ones of the image. The gateway has a route for each friend. */
-private fun BookCover.toVisited() = VisitedCover(width, height, dominantColors, smallUrl, mediumUrl, largeUrl = coverUrl)
+private fun RecordCover.toVisited() = VisitedCover(width, height, dominantColors, smallUrl, mediumUrl, largeUrl = coverUrl)

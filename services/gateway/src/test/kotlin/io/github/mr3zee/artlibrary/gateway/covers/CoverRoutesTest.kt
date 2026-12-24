@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway.covers
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
@@ -62,7 +62,7 @@ internal fun coverHeader(
 }
 
 /** The cover with the key `k` in the API. */
-internal val apiCover = BookCover(
+internal val apiCover = RecordCover(
     key = "k",
     coverUrl = "/api/v1/covers/k",
     width = 2,

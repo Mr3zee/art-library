@@ -196,7 +196,7 @@ class CardCatalogViewModelTest {
         room.find("dune")
         val dune = room.state.cards.first { it.candidate.isbn13 == DUNE }
         assertEquals(ItemPlace.OnShelf(shelfId()), dune.owned?.place)
-        val onCart = library().let { library -> library.editions.first { e -> library.items.any { it.editionId == e.id && it.place == ItemPlace.Cart } } }
+        val onCart = library().let { library -> library.editions.first { e -> library.items.any { it.recordId == e.id && it.place == ItemPlace.Cart } } }
         room.find(onCart.isbn13!!)
         assertEquals(Messages.ON_CART, room.state.inHand?.owned?.text)
 
@@ -329,7 +329,7 @@ class CardCatalogViewModelTest {
         server.library.addItem(room.state.inHand!!.edition.id, ItemTarget(ItemPlace.Cart, 0))
         room.model.placeOnShelf(shelfId())
         assertEquals(Messages.ON_CART, room.state.inHand?.owned?.text)
-        assertEquals(1, library().items.count { it.editionId == room.state.inHand?.edition?.id })
+        assertEquals(1, library().items.count { it.recordId == room.state.inHand?.edition?.id })
     }
 
     @Test
@@ -366,7 +366,7 @@ class CardCatalogViewModelTest {
         assertEquals(listOf(120, 210, 140, null), listOf(edition.pageCount, edition.heightMm, edition.widthMm, edition.thicknessMm))
         assertEquals("en" to UNKNOWN, edition.language to edition.isbn13)
         room.model.placeOnShelf(shelfId())
-        assertEquals(edition.id, library().items.last().editionId)
+        assertEquals(edition.id, library().items.last().recordId)
     }
 
     @Test
@@ -531,7 +531,7 @@ class CardCatalogViewModelTest {
         assertEquals(1, api.count("startBatch"))
         assertEquals(2, api.count("addItem"))
         val library = library()
-        val added = library.shelves[2].itemIds.takeLast(2).map { id -> library.items.first { it.id == id }.editionId }
+        val added = library.shelves[2].itemIds.takeLast(2).map { id -> library.items.first { it.id == id }.recordId }
         assertEquals(listOf("edition-$MATILDA", "edition-$ULYSSES"), added)
         room.model.forgetList()
         assertNull(room.state.list)
@@ -575,7 +575,7 @@ class CardCatalogViewModelTest {
         room.model.continueList()
         pass(2_000)
         assertTrue(room.state.list!!.lines.all { it.state == LineState.ADDED })
-        assertEquals(1, library().items.count { it.editionId == "edition-$MATILDA" })
+        assertEquals(1, library().items.count { it.recordId == "edition-$MATILDA" })
         room.model.continueList()
         assertFalse(room.state.list!!.isRunning)
     }
@@ -661,7 +661,7 @@ class CardCatalogViewModelTest {
         pass(2_000)
         assertEquals(listOf(LineState.ADDED), room.states())
         val item = room.state.list!!.lines[0].itemId
-        assertEquals("edition-$MATILDA", library().items.first { it.id == item }.editionId)
+        assertEquals("edition-$MATILDA", library().items.first { it.id == item }.recordId)
         assertEquals(ULYSSES, room.state.listText)
     }
 

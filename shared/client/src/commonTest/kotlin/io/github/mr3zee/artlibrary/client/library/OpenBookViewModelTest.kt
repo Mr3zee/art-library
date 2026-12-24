@@ -1,8 +1,8 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -207,7 +207,7 @@ class OpenBookViewModelTest {
         room.model.saveEntry()
         assertNull(room.entry)
         val read = saved(id).reads.single()
-        assertEquals(BookRead(read.id), read)
+        assertEquals(Experience(read.id), read)
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.READ), saved(id).status)
     }
 

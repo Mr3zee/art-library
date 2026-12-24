@@ -1,8 +1,8 @@
 package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.Messages
@@ -92,7 +92,7 @@ sealed interface CoverState {
 
     /** The client doesn't know how much of the picture is sent. */
     data object Uploading : CoverState
-    data class Ready(val cover: BookCover) : CoverState
+    data class Ready(val cover: RecordCover) : CoverState
 
     /** @property canRetry the same picture can work later */
     data class Failed(val reason: CoverFailure, val text: String, val canRetry: Boolean) : CoverState
@@ -134,7 +134,7 @@ internal fun Library.ownedBook(isSame: (BookEdition) -> Boolean): OwnedBook? {
 }
 
 internal fun Library.owned(isEdition: (String) -> Boolean): OwnedBook? {
-    val item = (items + crate.map { it.item }).find { isEdition(it.editionId) } ?: return null
+    val item = (items + crate.map { it.item }).find { isEdition(it.recordId) } ?: return null
     val text = when (val place = item.place) {
         ItemPlace.Crate -> Messages.IN_CRATE
         ItemPlace.Cart -> Messages.ON_CART

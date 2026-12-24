@@ -2,7 +2,7 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -44,7 +44,7 @@ interface VisitApi {
      * Fails with [ApiErrorCode.NOT_FOUND] without a friendship, a visible book, or a cover, and with [ApiErrorCode.FRIEND_PAUSED],
      * [ApiErrorCode.FRIEND_OFFLINE], [ApiErrorCode.INVALID_COVER], or [ApiErrorCode.TOO_MANY_REQUESTS].
      */
-    suspend fun copyCover(friendId: String, itemId: String): BookCover
+    suspend fun copyCover(friendId: String, itemId: String): RecordCover
 
     /**
      * Gets all pages, one after the other. When the library changes between two pages, it starts again, at most [MAX_STARTS] times

@@ -401,7 +401,7 @@ class SimulatedInstancesTest {
         assertEquals(7, room.items.size)
         // A missing edition is absent everywhere, also from the shelf.
         val mila = gateway.state.accounts.getValue("mila").library
-        val missing = mila.items.first().editionId
+        val missing = mila.items.first().recordId
         val visible = mila.visible("Mila", SharingSwitches.DEFAULT) { id -> gateway.state.editions[id]?.edition?.takeIf { id != missing } }
         assertEquals(6, visible.items.size)
         assertEquals(visible.items.map { it.id }, visible.shelves.flatMap { it.itemIds } + visible.cart.orEmpty())
