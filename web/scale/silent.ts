@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test'
+import { test as base, type BrowserContext } from '@playwright/test'
 import { fastClock } from './clock.ts'
 
 /**
@@ -6,7 +6,7 @@ import { fastClock } from './clock.ts'
  * speakers, in each browser. The audio graph runs as usual, so a test can look at it. The browsers of
  * `playwright.config.ts` are also mute by their own options, when they have one.
  */
-export function silence() {
+function silence() {
   const connect = Reflect.get(AudioNode.prototype, 'connect') as (this: AudioNode, ...values: unknown[]) => unknown
   const contexts: BaseAudioContext[] = []
   Object.assign(window, { audioContexts: contexts, silent: true })
@@ -20,6 +20,23 @@ export function silence() {
   })
 }
 
+const LOCAL = ['localhost', '127.0.0.1']
+const isOutside = ({ protocol, hostname }: URL) => /^(?:https?|wss?):$/.test(protocol) && !LOCAL.includes(hostname)
+
+/**
+ * Prepares each automated browser, also the one of a script: `await prepare(await browser.newContext())`, before the first page opens.
+ * Its pages are silent, and each request to another host than this computer fails. The books of the demo have the addresses of
+ * real covers, so without this rule a page asks a public server for them.
+ */
+export async function prepare(context: BrowserContext, { allowOtherHosts = false } = {}): Promise<BrowserContext> {
+  await context.addInitScript(silence)
+  if (!allowOtherHosts) {
+    await context.route(isOutside, (route) => route.abort())
+    await context.routeWebSocket(isOutside, (socket) => socket.close())
+  }
+  return context
+}
+
 /** How much faster than on a screen the frames of a motion come, see `clock.ts`. `scripts/scale.ts` sets it. */
 const SPEED = Number(process.env['SCALE_SPEED'] ?? 1)
 
@@ -27,7 +44,7 @@ const SPEED = Number(process.env['SCALE_SPEED'] ?? 1)
 export const test = base.extend<{ clock: 'fast' | 'real' }>({
   clock: ['fast', { option: true }],
   context: async ({ context, clock }, provide, { tags }) => {
-    await context.addInitScript(silence)
+    await prepare(context)
     // A test with the tag `ALONE` of `room.ts` measures.
     if (clock === 'fast' && !tags.includes('@alone') && SPEED > 1) await context.addInitScript(fastClock, SPEED)
     await provide(context)

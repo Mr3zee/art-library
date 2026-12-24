@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { RoomProbe } from '../src/world/testHook.ts'
 import { SLATS } from '../firstPicture.ts'
-import { silence } from './silent.ts'
+import { prepare } from './silent.ts'
 
 declare global {
   interface Window {
@@ -22,8 +22,7 @@ const temp = fileURLToPath(new URL('../node_modules/.slats.png', import.meta.url
 
 const browser = await chromium.launch({ headless: false, channel: 'chromium', args: ['--mute-audio', '--ignore-gpu-blocklist', '--enable-gpu'] })
 
-const context = await browser.newContext({ viewport: { width: 1380, height: 800 }, deviceScaleFactor: 2 })
-await context.addInitScript(silence)
+const context = await prepare(await browser.newContext({ viewport: { width: 1380, height: 800 }, deviceScaleFactor: 2 }))
 const page = await context.newPage()
 await page.goto(`${url}/?hold=60000`)
 await page.waitForFunction(() => 'room' in window && window.room.frames >= 3, null, { timeout: 90_000 })

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { ringFill } from '../src/world/ratingRing.ts'
-import { ALONE, announced, expectStill, item, NIGHTLY, open, openBook, rest, test } from './room.ts'
+import { announced, expectStill, item, NIGHTLY, open, openBook, rest, test } from './room.ts'
 
 // The screens of most readers have two pixels for one CSS pixel.
 test.use({ deviceScaleFactor: 2 })
@@ -218,7 +218,7 @@ test('the quarters are different on the thinnest spine', { tag: NIGHTLY }, async
   })
 })
 
-test('a new rating draws the text of one spine again', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+test('a new rating draws the text of one spine again', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const title = await page.evaluate(() => window.room.books.find((each) => each.area === 'bookcase' && each.thickness > 14)?.title ?? '')
   const book = await openBook(page, title)
@@ -332,7 +332,7 @@ test('the mouse wheel, a drag, and a finger turn the wheel in both directions', 
   await expect(face(page, '.25')).toHaveAttribute('aria-checked', 'true')
 })
 
-test('the old print stays until the stamp brings the new one', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+test('the old print stays until the stamp brings the new one', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Hyperion')
   await book.getByRole('button', { name: 'Write a line' }).click()

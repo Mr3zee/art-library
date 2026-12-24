@@ -84,7 +84,8 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 
 ## Browsers
 
-- Mute every automated browser: import `test` from `web/scale/silent.ts`, or give `silence` to `addInitScript`.
+- Mute every automated browser: import `test` from `web/scale/silent.ts`, or give the context of a script to its `prepare`.
+- The launcher blocks requests to other hosts. Don't switch that off.
 - Judge sound only by the audio graph, never by listening.
 
 ## The room (`web/src/world`)
