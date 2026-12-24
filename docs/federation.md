@@ -2400,7 +2400,7 @@ The suites don't compare these values, and they are different in memory:
 | F5, F7 | Use `ApiErrorCode` and never the text of an error. |
 | F5, F7 | When `federation` isn't available, `GET /friends` and a visit return 503 `SERVICE_UNAVAILABLE`, and the own library works. A cover then returns 503 `FRIEND_OFFLINE`. |
 | F5, F7 | `FRIEND_LIBRARY_CHANGED` comes when the owner changes the library during each of the 3 starts of a visit. `FRIEND_LOCK_CHECK` comes during the recheck of a key. `VisitRefresh` tries again after both. |
-| F5, F7 | `VisitApi.visit` has `onPage`, for example to show the progress. Give the time of the request for the last page to `VisitRefresh.confirmed`. |
+| F5, F7 | `VisitApi.visit` has `onPage`, for example to show the progress. `VisitStep.sentAt` is the time of the request for `VisitRefresh.confirmed`. `VisitStore` in `shared/client` does it. |
 | F5, F7 | A page can take 35 seconds. An account reads 2 pages at the same time, and a third one waits for up to 10 seconds. So cancel the request when the visitor leaves: the gateway then frees the place at once. |
 | F5, F7 | A cover that isn't visible any more returns 404. An image element gets no reason: draw the generated look, and let the visit refresh close the room. |
 | F5, F7 | An invite link starts with `GATEWAY_PUBLIC_URL`. When this value isn't the address in the browser, the link has another origin. |

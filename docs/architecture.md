@@ -825,8 +825,16 @@ Rules for the modules:
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
 | `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
+| `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
+| `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
+| `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
+| `SharingViewModel` | Card "What friends see" | The four switches, and the number of hidden books |
+| `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
+| `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
+| `ReadOnlyBookViewModel` | Open book of a friend | The book |
+| `CopyViewModel` | Copies of a friend's books | The copies that run, the last result, and the way back |
 
-- `SessionStore` owns the library store, the last removal, and the drafts of one client. The view models use its `api`, so
+- `SessionStore` owns the stores and the drafts of one client. The view models use its `api`, so
   a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
   the library or creates an object first checks that the cookie still has the same account.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
@@ -841,6 +849,55 @@ Rules for the modules:
 - `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
   size in the hand and on its board.
 - `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
+
+### Friends in the client
+
+`SessionStore` also owns `FriendsStore`, `SharingStore`, `VisitStore`, and `CopyStore`. The end of a session clears all of them, also for the same
+account. A store that a view model used before loads its data again after the next sign-in.
+
+**One state.** Each answer about the friends has the complete state. `FriendsStore` sends one call at a time, so an older answer never replaces a newer
+one. It loads the friends again after an unknown result, a 404, and a 409.
+
+**What the sender of a request sees (P-046).**
+
+- `FriendsViewModel.sendRequest` shows the result after at least 1 second. The card and the list of the friends change at the same moment, so the time of
+  the answer is invisible.
+- Each request ends in the phase `SENT`. Only an error of the own side has another end, after the same time.
+- The client never tells a decline, a block, and an unknown address apart, because `SentRequest` doesn't. A card has no state for it.
+
+**Letters.** The server sends no event for a new letter. `LettersViewModel` asks at the sign-in, at each focus, when the page becomes visible, and each
+5 minutes while the page is visible. Two requests have at least 10 seconds between them. A hidden page and a page without a session ask nothing. The
+call for the friends also checks the account, and `SessionStore` takes the new account from this check. So the letter about a password link needs no other
+call.
+
+**A visit.**
+
+| Phase | Meaning |
+|---|---|
+| `Home` | No visit |
+| `Waiting` | No page arrived |
+| `Loading` | The room has the books so far. The reader can use it. |
+| `Open` | The room is complete. `VisitRefresh` has the times of the confirmations. |
+| `Closing` | The room must close. The books are still there for the motion. The state has no reason, so the motion is the same for each one. It ends after `finishClosing()`, or after 10 seconds. |
+| `Refused` | The room is empty, and the state has the reason |
+
+- `VisitApi.visit` calls `onPage` with a `VisitStep`: the time of the request, the start, and the room so far. A part has the shelves up to the one that
+  grows. The last book of a page comes with the next page, because its reads can continue there.
+- `ReadOnlyBookcaseViewModel` leaves out the last board of the shelf that grows, because the next book decides if the last book of a board leans. So no
+  book changes its place when a page arrives (P-037). A change by the friend starts the load again, and the room then follows the new first page.
+- A confirmation replaces an open room in one step, after all pages of the new version arrived.
+- A new visit cancels the one before. The end of a visit drops the room. `VisitState.endedCovers` has the addresses of the images that the scene must drop.
+
+**A room without actions.** `RoomSource` has only the state of a room. `LibraryStore` and `VisitStore` implement it. The read-only view models get a
+`RoomSource`, so they have no function that changes a book. `VisitedRooms` gives the room of a friend the type `Library`. In it, no item has a private note
+or the mark of a hidden book, because the answer of the server has neither.
+
+**A copy.** `CopyStore` copies one book at a time with `WishlistCopy`, to the wishlist or onto an own shelf. A copy that runs ends also when the visit
+ends. The state then keeps only the ID of the new book in the own library. `takeBack` uses `UndoStore`. After a failure of the last step, a new try does
+only this step again.
+
+**Demo data.** `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
+the demo friends. `simulateFriend` lets something happen on another instance.
 
 ## Data
 

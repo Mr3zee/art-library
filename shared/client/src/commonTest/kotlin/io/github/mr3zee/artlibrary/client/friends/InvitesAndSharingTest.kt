@@ -154,6 +154,13 @@ class SharingViewModelTest {
             assertEquals(0, sharing.state.value.hiddenBooks)
         }
         assertEquals(4, room.api.count("setHidden"))
+        // The book shows it before the answer, and after a failure it is as before.
+        val gate = room.api.stop("setHidden")
+        open.setHidden(true)
+        assertEquals(true, open.state.value.book?.isHidden)
+        gate.complete(Unit)
+        runCurrent()
+        open.setHidden(false)
         room.api.reject("setHidden", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
         open.setHidden(true)
         assertEquals(false, open.state.value.book?.isHidden)

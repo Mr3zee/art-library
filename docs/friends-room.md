@@ -443,19 +443,14 @@ In the [roadmap](roadmap.md), steps 1 to 3 and 8 are F5, steps 4 to 7 are F7, an
 
 ### What is missing
 
-All HTTP routes for this design exist. The view models, their exports to TypeScript, and some values are missing:
+All HTTP routes for this design exist. The view models of steps 1 to 8 and their exports to TypeScript exist too, see
+[Friends in the client](architecture.md#friends-in-the-client). These parts are missing:
 
 | Missing | Step | Detail |
 |---|---|---|
-| `FriendsViewModel`, `SharingViewModel` | 1 | `shared/client` has no view model for friends. `JsGateway` exports no friends, visit, sharing, or administrator API. |
-| Demo data for the room | 1 | `createInMemoryGateway` has no parameter for `domain`, and it doesn't call `addDemoFriends`. It needs address options for 0, 12, 200, and 500 friends, and for each state. |
-| Requests for new letters | 3 | The server sends no event. The client asks at the load, at each focus, at each opening of the book, and each 5 minutes while the page is visible. |
+| Address options for the demo | 1 | `createInMemoryGateway` has the parameters. `web/src/gateway.ts` doesn't read them from the address yet. |
 | A letter tells no wrong key of a link | 3 | The client can compare the address with the sent requests. The contract has no field for the key (D-F17-5). |
-| `VisitViewModel` and a read-only `BookcaseView` | 4 | `BookcaseViewModel` and `OpenBookViewModel` need a `LibraryStore`. A visit has a `VisitedLibrary` without an edition ID and without a revision. |
-| Demo friend with a large library | 4 | `sampleRoom` has 24 books. `SimulatedInstances` can simulate offline, paused, incompatible, and a new key, but not `FRIEND_LIBRARY_CHANGED`, `FRIEND_LOCK_CHECK`, or `FRIEND_LIBRARY_TOO_LARGE`. |
-| The time of a request in `VisitApi.visit` | 5 | `VisitRefresh.confirmed` needs the time when the request of the last page was sent. `onPage` doesn't give it. |
-| A part of a visit | 7 | `VisitBuilder` gives a library only after the last page. The early entry needs the complete boards of the pages so far. |
-| `hidden` in `BookFace` and `BookView` | 8 | `LibraryItem.hidden` exists, but the room doesn't get it. `LibraryStore` has no edit for it. |
+| The end of the images of a friend | 5 | `CoverShelf` must drop the entries of `VisitView.endedCoverUrls`, and the drawn titles of the friend's books. |
 | View models for `/admin` and `/password` | 9 | The gateway already answers these paths with the web app. The web app has no routes. |
 | Pages of accounts | 9 | One answer has all accounts (D-A1-1). It is enough for a self-hosted instance. |
 | The owner sees no limit | Later | An owner with a library above a sharing limit gets no notice (D-024). The card "What friends see" is the place for it. |
