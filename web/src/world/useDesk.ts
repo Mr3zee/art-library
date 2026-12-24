@@ -36,9 +36,11 @@ export interface DeskControls {
 const create = () => createReaderCardViewModel(gateway)
 
 /** The front desk: the session, the cards, and the drawer. */
-export function useDesk({ isRoomBusy, onHome, onPush, toggleSound }: {
+export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound }: {
   /** An open book or a label is still on its way back to the shelves. */
   isRoomBusy: boolean
+  /** The address book is on its way into its rack. The desk waits for it. */
+  isBookLeaving: boolean
   onHome: (item: string) => void
   /** The card gets a push from the hand. */
   onPush: () => void
@@ -80,7 +82,7 @@ export function useDesk({ isRoomBusy, onHome, onPush, toggleSound }: {
     }
   }, [cardModel])
 
-  const isHere = (isOut && !isRoomBusy) || isCalled
+  const isHere = (isOut && !isRoomBusy) || (isCalled && !isBookLeaving)
   const view = !isHere ? 'library' : isDrawerOpen ? 'drawer' : 'desk'
   const isSending = form?.isSending === true
   const leaveDesk = () => {

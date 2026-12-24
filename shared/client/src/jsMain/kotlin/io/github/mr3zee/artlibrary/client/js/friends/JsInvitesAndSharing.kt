@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js.friends
 
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.OwnInvite
+import io.github.mr3zee.artlibrary.client.friends.HiddenBook
 import io.github.mr3zee.artlibrary.client.friends.InvitesState
 import io.github.mr3zee.artlibrary.client.friends.InvitesViewModel
 import io.github.mr3zee.artlibrary.client.friends.SharingState
@@ -80,7 +81,7 @@ class InviteLinkView internal constructor(invite: OwnInvite) {
 @JsExport
 @JsName("createSharingViewModel")
 fun createJsSharingViewModel(gateway: JsGateway): JsSharingViewModel =
-    JsSharingViewModel(SharingViewModel(gateway.session.sharing, gateway.library))
+    JsSharingViewModel(SharingViewModel(gateway.session.sharing, gateway.library, gateway.session.api.sharing))
 
 /** What friends see. See `SharingViewModel` in `shared/client`. */
 @JsExport
@@ -111,6 +112,10 @@ class JsSharingViewModel internal constructor(private val model: SharingViewMode
         model.confirm()
     }
 
+    fun setHidden(itemId: String, isHidden: Boolean) {
+        model.setHidden(itemId, isHidden)
+    }
+
     fun dismissProblem() {
         model.dismissProblem()
     }
@@ -128,7 +133,15 @@ class SharingView internal constructor(state: SharingState) {
     val showWishlist: Boolean = state.switches?.showWishlist == true
     val mustReview: Boolean = state.mustReview
     val reviewCount: Int = state.reviewCount
-    val hiddenBooks: Int = state.hiddenBooks
+    val hiddenBooks: Array<HiddenBookView> = state.hiddenBooks.map(::HiddenBookView).toTypedArray()
     val isSaving: Boolean = state.isSaving
     val problem: ProblemView? = state.problem?.let(::ProblemView)
+}
+
+/** A book that no friend sees. @property title `null` when the catalog doesn't have the book */
+@JsExport
+class HiddenBookView internal constructor(book: HiddenBook) {
+    val itemId: String = book.itemId
+    val title: String? = book.title
+    val authors: Array<String> = book.authors.toTypedArray()
 }

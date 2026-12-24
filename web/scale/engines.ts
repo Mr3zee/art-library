@@ -42,6 +42,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     reason: 'The door of a visit has its own shaders and papers, it takes and returns the focus, and a pointer pulls its edge.',
     tests: ['a friend\'s book opens', 'the door stays shut', 'at home, the room is', 'nothing goes through another thing during a complete visit', 'a pull of the door edge', 'at night, all words in a friend\'s room', 'all words of a visit', 'Backspace never leaves'],
   },
+  {
+    reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',
+    tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull'],
+  },
 ]
 
 export const ENGINES = GROUPS.flatMap(({ tests }) => tests)

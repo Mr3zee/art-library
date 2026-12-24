@@ -1,0 +1,342 @@
+/* The words on the pages of the address book. The 3D scene has the paper. `BookPages.tsx` gives the sizes that its layout counts with. */
+.address-book {
+  position: absolute;
+  inset: 0;
+  font-size: var(--size-address-text);
+  pointer-events: none;
+}
+
+.book-side {
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  line-height: 1.25;
+  user-select: none;
+  will-change: auto;
+}
+
+.address-book[data-open='true'] .book-side:not([inert]),
+.address-book .friend-card:not([inert]) {
+  pointer-events: auto;
+}
+
+/* Without the 3D scene, the pages are plain sheets, one after the other. */
+.address-book[data-plain='true'] .book-side {
+  position: relative;
+  display: inline-block;
+}
+
+.book-page {
+  position: absolute;
+  inset: 0 calc(var(--mm) * var(--card-edge)) 2.15em calc(var(--mm) * var(--card-left));
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.book-page[data-hand='left'] {
+  left: calc(var(--mm) * var(--card-edge));
+  right: calc(var(--mm) * var(--card-left));
+}
+
+/* The places of the cards count from the upper edge of the page. */
+.book-page:not([data-kind='cards']) {
+  top: calc(var(--mm) * 4);
+}
+
+.book-page h2 {
+  margin: 0 0 0.35em;
+  font-family: var(--font-typewriter);
+  font-size: 1.21em;
+  font-weight: 400;
+}
+
+.book-nobody {
+  margin-bottom: 1.4em;
+}
+
+.book-page p {
+  margin: 0 0 0.5em;
+}
+
+.book-page small,
+.friend-key small {
+  display: block;
+  color: var(--color-ink-faded);
+  font-size: 0.86em;
+}
+
+.friend-key small {
+  font-size: 0.92em;
+}
+
+.book-card {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: var(--pad);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The page cuts everything outside of it. */
+.book-side .book-card:focus-visible,
+.book-side .ink-box:focus-visible {
+  outline-offset: -0.14em;
+}
+
+/* The slits in the page that hold the lower corners of the card. */
+.book-card::after {
+  position: absolute;
+  inset: auto -0.2em -0.2em;
+  height: 0.8em;
+  background:
+    linear-gradient(45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) left / 0.8em 0.8em no-repeat,
+    linear-gradient(-45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) right / 0.8em 0.8em no-repeat;
+  content: '';
+  opacity: 0.55;
+}
+
+.book-card[data-away='true'] {
+  opacity: 0;
+}
+
+.book-name {
+  font-family: var(--font-typewriter);
+  font-size: var(--name);
+  line-height: var(--name-row);
+  overflow-wrap: anywhere;
+}
+
+.book-address,
+.friend-address {
+  font-family: var(--font-print);
+  font-size: var(--address);
+  font-kerning: none;
+  font-variant-ligatures: none;
+  line-height: var(--row);
+  user-select: text;
+  word-break: break-all;
+}
+
+.book-state {
+  color: var(--color-ink-pencil);
+  font-size: var(--state);
+  line-height: var(--row);
+}
+
+.book-card[data-pencil='true'],
+.friend-address[data-pencil='true'],
+.friend-says[data-pencil='true'],
+.book-pencil {
+  color: var(--color-ink-pencil);
+}
+
+.book-pencil,
+.book-problem {
+  font-family: var(--font-handwriting);
+  font-size: 1.21em;
+  line-height: 1.05;
+}
+
+.book-problem {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 calc(var(--mm) * 4);
+  background: none !important;
+  color: var(--color-ink-stamp);
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .book-card:hover .book-name,
+  .book-card[data-pencil='true']:hover .book-address,
+  .book-tab:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+.book-tab {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: 1em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.book-foot {
+  position: absolute;
+  inset: auto calc(var(--mm) * 3) 0.48em;
+  display: flex;
+  justify-content: flex-end;
+  gap: 1em;
+  font-size: 0.9em;
+}
+
+.book-foot .paper-word {
+  white-space: nowrap;
+}
+
+.book-foot > :first-child {
+  margin-inline-end: auto;
+}
+
+.book-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.book-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em;
+  min-height: var(--line);
+}
+
+.book-list li > span {
+  min-width: 0;
+  max-height: var(--line);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.book-list b,
+.book-list i {
+  display: block;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.book-list i {
+  color: var(--color-ink-faded);
+  font-size: 0.9em;
+}
+
+.book-list li[data-struck='true'] b {
+  text-decoration: line-through;
+}
+
+.book-list .paper-word,
+.book-page .paper-word {
+  flex: none;
+  font-size: 0.93em;
+}
+
+/* The handwriting around it is larger. */
+.book-page .book-pencil .paper-word {
+  font-size: 0.77em;
+}
+
+.ink-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.2em 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.07em;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ink-box svg {
+  width: 1.4em;
+  height: 1.4em;
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-ink-print);
+  stroke-width: 1.2;
+}
+
+.ink-box path {
+  stroke: var(--color-ink-pen);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.sharing-facts {
+  padding-top: 0.5em;
+  color: var(--color-ink-faded);
+  font-size: 0.9em;
+}
+
+.friend-card-text {
+  position: relative;
+  display: flex;
+  height: 100%;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 0.95em 1.07em 0.67em;
+  font-size: 1.07em;
+  line-height: 1.25;
+
+  --address: 0.93em;
+  --row: 1.22em;
+}
+
+.friend-card-text[inert] {
+  padding: 0;
+}
+
+.friend-card-half {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 0.95em 1.07em 0.67em;
+}
+
+.friend-card p {
+  margin: 0;
+}
+
+.friend-name {
+  font-family: var(--font-typewriter);
+  font-size: 1.33em;
+  overflow-wrap: anywhere;
+}
+
+.friend-says {
+  flex: 1;
+  min-height: 0;
+  padding-top: 0.7em;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.friend-key {
+  padding-top: 0.35em;
+  font-family: var(--font-typewriter);
+  font-size: 0.87em;
+  overflow-wrap: anywhere;
+}
+
+.friend-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9em;
+  margin-top: auto;
+}
+
+.friend-ways [data-quiet] {
+  margin-inline-start: auto;
+}

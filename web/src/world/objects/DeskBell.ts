@@ -2,12 +2,13 @@ import { Box3, Group, LatheGeometry, Mesh, Vector3, type MeshStandardMaterial } 
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { at, points } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
-import { TextSheet, widthFor } from './TextSheet.ts'
+import { TextSheet, widthFor, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
 /** The bell stands at the front edge of the top of the bookcase. */
@@ -31,6 +32,8 @@ export class DeskBell implements Body {
   private readonly paper: Mesh
   private front: Mesh | null = null
   private sheet: TextSheet | null = null
+  /** Another small text on the top of the bookcase is in the same picture, so the room needs no picture more. */
+  neighbor: { text: () => PaperText; onPrint: (rect: readonly [number, number, number, number]) => void } | null = null
   onMove: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -47,7 +50,8 @@ export class DeskBell implements Body {
     this.button.add(new Mesh(pin.build(), materials.brass))
     const bell = new Group()
     bell.scale.setScalar(SIZE)
-    bell.add(new Mesh(foot.build(), materials.rubber), this.dome, this.button)
+    const base = new Mesh(foot.build(), materials.rubber)
+    bell.add(base, this.dome, this.button)
     this.paper = new Mesh(foldedCard(TENT.width), materials.bellPaper)
     this.tent.rotation.y = 0.05
     this.tent.add(this.paper)
@@ -55,6 +59,11 @@ export class DeskBell implements Body {
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
+    // The shadow of the dome covers the ones of the foot and of the button.
+    for (const part of [base, ...this.button.children]) {
+      part.castShadow = false
+      part.userData[SOLID] = true
+    }
     this.hotspot = { order: 1, box: new Box3() }
     this.place(TENT.width)
   }
@@ -79,7 +88,7 @@ export class DeskBell implements Body {
       this.tent.remove(this.front)
       this.front.geometry.dispose()
     }
-    this.sheet = new TextSheet([{ width: width - 1, height: height - 1, ...words, lines: 1 }], density)
+    this.sheet = new TextSheet([{ width: width - 1, height: height - 1, ...words, lines: 1 }, ...(this.neighbor ? [this.neighbor.text()] : [])], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.front = new Mesh(createPaper(width - 1, height - 1, this.sheet.rectOf(0)), this.material)
@@ -87,6 +96,7 @@ export class DeskBell implements Body {
     this.front.rotation.x = -lean
     this.front.receiveShadow = true
     this.tent.add(this.front)
+    this.neighbor?.onPrint(this.sheet.rectOf(1))
   }
 
   ring() {

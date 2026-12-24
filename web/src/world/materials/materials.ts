@@ -171,6 +171,11 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
     ),
+    /** The cover of the address book. */
+    bookCloth: createSolidMaterial(
+      { color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.8), roughness: tokens['material.cloth.roughness'], normalMap: surfaces.cloth.normal },
+      { detail: surfaces.cloth.detail, tile: surfaces.cloth.tile },
+    ),
     slip: createSolidMaterial(
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
