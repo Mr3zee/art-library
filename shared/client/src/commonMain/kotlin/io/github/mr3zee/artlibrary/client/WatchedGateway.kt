@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
@@ -28,8 +29,10 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 
 /** True: the gateway doesn't know the session of the call. A wrong password at sign-in isn't such an error. */
 internal val GatewayException.isSessionEnd: Boolean
@@ -52,6 +55,7 @@ internal class WatchedGateway(
     override val auth: AuthApi = WatchedAuth(api.auth)
     override val library: LibraryApi = WatchedLibrary(api.library)
     override val books: BooksApi = WatchedBooks(api.books)
+    override val records: RecordsApi = WatchedRecords(api.records)
     override val friends: FriendsApi = WatchedFriends(api.friends)
     override val visits: VisitApi = WatchedVisits(api.visits)
     override val sharing: SharingApi = WatchedSharing(api.sharing)
@@ -105,6 +109,15 @@ internal class WatchedGateway(
         override suspend fun getBatch(batchId: String, cursor: String?) = watch { api.getBatch(batchId, cursor) }
         override suspend fun listBatches() = watch { api.listBatches() }
         override suspend fun cancelBatch(batchId: String) = watch { api.cancelBatch(batchId) }
+    }
+
+    private inner class WatchedRecords(private val api: RecordsApi) : RecordsApi {
+        // The results have the records by hand of the account.
+        override suspend fun search(kind: ItemKind, query: String, year: Int?, limit: Int) = watchVerified { api.search(kind, query, year, limit) }
+        override suspend fun get(recordId: String) = watch { api.get(recordId) }
+        override suspend fun createManual(request: ManualRecordRequest) = watchVerified { api.createManual(request) }
+        override suspend fun updateManual(recordId: String, request: ManualRecordRequest) = watch { api.updateManual(recordId, request) }
+        override suspend fun ownPlatforms() = watchVerified { api.ownPlatforms() }
     }
 
     private inner class WatchedLibrary(private val api: LibraryApi) : LibraryApi {

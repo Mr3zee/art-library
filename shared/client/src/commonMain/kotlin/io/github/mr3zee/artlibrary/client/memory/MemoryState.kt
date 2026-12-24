@@ -116,6 +116,9 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
     val editions = mutableMapOf<String, StoredEdition>()
     val covers = mutableMapOf<String, RecordCover>()
 
+    /** The films, the series, and the games by their IDs. */
+    val records = mutableMapOf<String, StoredRecord>()
+
     private var lastNumber = 0
 
     fun nextNumber(): Int = ++lastNumber
