@@ -29,8 +29,9 @@ an older picture or line differs from this section, this section is right.
 | "Lever is not attached to anything" | A chrome plate and two arms carry the lever. The loop of film goes through two chrome slots into the cabinet. | [lever](media-sketches/round-3/lever-films-close-b.jpg), [room](media-sketches/round-3/film-room-b.jpg) |
 | "how would it work that the cases for series are lower than film cans?", "Cans are on some kind of a small wooden base" | The wooden base is gone. The shelf board has one shallow groove, and the cans sink 3 mm into it. Cans, cases, stacks, and separators stand at one level. | [room](media-sketches/round-3/film-room-b.jpg), [sizes](media-sketches/round-3/series-sizes-b.jpg) |
 | "make sure that animations for inserting/adding/removing cans and cases look ok with these cradles" | The groove goes through the complete shelf without a break, so each motion works at each place, see "The groove and the motions" | [a can leaves the row](media-sketches/round-3/can-out-strip-b.jpg) |
-| The open case showed thicker cans than the closed one | A can of a season has one size: 184 mm in diameter and 19 mm thick, as the can of a short film. The case is as wide as its cans need. | [sizes](media-sketches/round-3/series-sizes-b.jpg), [5 seasons open](media-sketches/round-3/series-open-b.jpg) |
-| "Text can get quite small, how do we account for that?" | The punch card of a long series is a folded strip that shows eight seasons at a time, see "Long series" | [20 seasons](media-sketches/round-3/series-long-b.jpg), [40 seasons](media-sketches/round-3/series-40-b.jpg) |
+| The open case showed thicker cans than the closed one | A can of a season has one size: 184 mm in diameter and 19 mm thick, as the can of a short film. The case is as wide as its cans need. | [sizes](media-sketches/round-3/series-sizes-b.jpg), [5 seasons open](media-sketches/round-3/series-open-c.jpg) |
+| "Text can get quite small, how do we account for that?" | The punch card is a folded strip that shows at most eight seasons in a column, see "The open case" | [20 seasons](media-sketches/round-3/series-long-c.jpg), [40 seasons](media-sketches/round-3/series-40-c.jpg) |
+| "I don't like the inconsistency between these two, and the fact that in the first one there is much empty space" (5 and 20 seasons) | One layout for each number of seasons, see "The open case". The pictures with `-c` replace `series-open-b`, `series-long-b`, and `series-40-b`. | [all four at one scale](media-sketches/round-3/series-layout-c.jpg), [1 season](media-sketches/round-3/series-1-c.jpg), [5](media-sketches/round-3/series-open-c.jpg), [20](media-sketches/round-3/series-long-c.jpg), [40](media-sketches/round-3/series-40-c.jpg) |
 
 ### The way between the rooms, the front desk, and all rooms
 
@@ -120,12 +121,29 @@ The trolley has the same panel in small. It shows only the counter.
 - **A deeper case with two rows doesn't work:** two rows of cans need 370 mm, and the shelf is 200 mm deep. So the case has one row, and the open case is the same object as the closed one.
 - The case is 16 mm higher than a can. More isn't possible, because the space above a board is 205 mm.
 
-### Long series
+### The open case
 
-- The front wall of the case falls down to the reader. In it, a strip of folded paper runs over two rollers. It shows eight seasons.
-- Press a can: the can comes out, and the strip runs until its season is between the two orange pointers. The wheel and the arrow keys move the strip too.
-- Up to eight seasons don't need the strip. Their card comes out of the lid and lies beside the case.
-- For 40 seasons, the case with the current season opens. The other one stands beside it and shows its short side. Press it, and it opens in place of the first one.
+**The rule:** The upper row has the case at its real width, and at its right the can that is out, with its poster. The lower row is one punch strip that lies in the lid and goes out sideways until it is as wide as the
+upper row. The title, the number of seasons, and the years are only in the head of the strip.
+
+| Seasons | Width of both rows | The strip |
+|---|---|---|
+| 1 | 225 mm | One high row: two lines of large holes, and a line with "4 of 10", the date, and the rating |
+| 5 | 303 mm | Five rows that fill the height |
+| 20 | 594 mm | Eight rows. It runs to the pressed season. |
+| 40 | 804 mm | Two columns with eight rows each. The closed case stands at the left and shows its short side, so the strip goes out at both sides. |
+
+- The rows divide the height of the strip, so no part of the paper or the lid stays empty. With more than eight seasons, a row keeps its height, and the strip runs.
+- The can always has its full size and touches the same side of the case. The group is in the middle of the view, so the can is further to the left for a short series.
+
+| Motion | Steps |
+|---|---|
+| Open | 1. The front wall falls down and is now the lid. The folded strip lies in it. 2. The can comes out to the right and turns to the reader. 3. The leather bar at the end of the strip moves out sideways. Two brass rods come out of the lid with it, and the folds open one after the other. |
+| Another season | 1. The can goes back, and the pressed one comes out. 2. The orange tips move to its row. With more than eight seasons, the strip runs over the rods until its row is in the view. The wheel and the arrow keys move the strip too. |
+| The other case of a long series | 1. The strip goes back into the lid. 2. The open case closes, turns to its short side, and changes places with the other one. 3. The other one opens. |
+| Close | 1. The bar moves back, and the paper folds itself between the rods, last fold first. 2. The can goes back. 3. The lid goes up with the strip in it. |
+
+The paper has a fold at the edge of the lid. The distance between two folds is never larger than the lid, so the strip fits also into the lid of 31 mm.
 
 ### The groove and the motions
 
@@ -175,9 +193,9 @@ Pixels in a window of 1150 × 650 with density 1. The limit of the room is 11 px
 | `game-room-b`, `game-room-night-b`, `film-room-b`, `film-room-night-b` | 11.0 px (labels, counters, codes) |
 | `way-books-films-b`, `way-films-games-b` | 11.0 px (labels) |
 | `game-marks-b` | 11.1 px (a code on a spine) |
-| `series-open-b` | 11.5 px (the line below the title) |
-| `series-40-b` | 12.5 px (number on a can) |
-| `series-long-b` | 13.4 px (number on a can) |
+| `series-40-c` | 12.5 px (number on a can) |
+| `series-long-c` | 13.4 px (number on a can) |
+| `series-1-c`, `series-open-c` | 13.9 px (the line below the title) |
 | `first-room-choice-b` | 15.9 px (name plate) |
 | `series-sizes-b` | 17 px (shelf name) |
 | `rooms-miniature-b` | 19.7 px (name plate) |
@@ -471,7 +489,7 @@ Each motion plays completely (P-103), and no solid passes through another (P-089
 |---|---|
 | Film | 1. The can goes up 7 mm out of the groove and comes forward. 2. It turns until the lid looks to the reader. 3. The tape goes off and becomes the leader. 4. The lid goes to the left. 5. The card goes to the right. 6. The leader falls down in a curve. |
 | Film in a stack | 1. The cans above it go up 6 mm. 2. It comes out. 3. The cans above it go down. 4. The same steps as for a standing can. |
-| Series | 1. The case slides out. 2. The strap opens. 3. The front wall falls down with the strip in it. 4. The current season comes out to the right. |
+| Series | 1. The case slides out. 2. The strap opens. 3. The front wall falls down with the strip in it. 4. The current season comes out to the right. 5. The strip goes out sideways. |
 | Another season | 1. The can goes back to its place. 2. The pressed can comes out and turns. |
 | Game in plastic | 1. The case comes out and turns. 2. The front opens to the left. 3. The booklet slides out, and the play card is below it. |
 | Cartridge game | 1. The box comes out and turns. 2. The flap opens. 3. The tray comes out. 4. The play card comes from behind the tray. |
@@ -557,7 +575,7 @@ Measure F3 with 2,000 films before the work on F4 to F10. This is the largest ri
 - Draw files without a window: `SKETCH_PORT=5430 node sketches/shoot.mjs OUT_DIR 3/film-room …`
 - The final round is in the files with a `3` in their names. The corrections are in `scenes3b.js`. The code draws the corrected rooms, so an older name now gives a new picture. The older pictures are only in
   `media-sketches/round-3`.
-- `gloss3.js` is the lacquer, `marks3.js` has the codes, `panel3.js` and `filmLever3.js` are the levers, `series3.js` is the travel case, `figures3.js` has the figures, and `overlaps3.js` finds things that touch:
+- `gloss3.js` is the lacquer, `marks3.js` has the codes, `panel3.js` and `filmLever3.js` are the levers, `series3.js` is the travel case, `layout3.js` is the open case, `figures3.js` has the figures, and `overlaps3.js` finds things that touch:
   `?scene=3/check-games`.
 
 ### Proposals for the model
