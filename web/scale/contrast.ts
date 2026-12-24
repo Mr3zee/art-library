@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { press, rest } from './room.ts'
 
-const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .page-tab, .paper *'
+const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .note-layer *, .paper *'
 const READABLE = 4.5
 
 export async function turnLampOff(page: Page) {
@@ -31,7 +31,11 @@ export async function findPaleWords(page: Page, name: string) {
 export async function readWords(page: Page): Promise<Word[]> {
   const texts = await page.evaluate((selector) => {
     const words = [...document.querySelectorAll<HTMLElement>(selector)].flatMap((element) => {
-      const box = element.getBoundingClientRect()
+      const whole = element.getBoundingClientRect()
+      // A long text is larger than the paper that shows it.
+      const seen = element.closest('.note-rows, .page-card ol')?.getBoundingClientRect() ?? whole
+      const [left, top] = [Math.max(whole.left, seen.left), Math.max(whole.top, seen.top)]
+      const box = { left, top, width: Math.min(whole.right, seen.right) - left, height: Math.min(whole.bottom, seen.bottom) - top }
       const isField = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
       const own = isField ? element.value || element.placeholder : [...element.childNodes].filter((node) => node instanceof Text).map((node) => node.data).join('').trim()
       const style = getComputedStyle(element)

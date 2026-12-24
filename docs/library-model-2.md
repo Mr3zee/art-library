@@ -421,19 +421,25 @@ ring shows the quarters.
 | Case | On the card |
 |---|---|
 | New line | The date of today in words, for example `24 December 2026`, in fresh ink. The text is selected, so typing replaces it. |
-| The user doesn't know the date | The user deletes the text, or presses the pencil words "No date" next to it. The ink fades, and the ruled line is empty. |
-| Saved read without a date | The ruled line has no text in the column "Date read". The rating and the review have their usual places. |
+| The user doesn't know the date | The user deletes the text, or presses the pencil words "No date" below it. The ink fades, and the ruled line is empty. |
+| Saved read without a date | The column "Date read" has the words "No date" in pencil. The rating and the review have their usual places. |
 | Hint for an empty field | "a day, a month, a year, or nothing" |
 
 - The accessible name of such a line is "Change the line without a date".
 - After the save, the line moves to its place among the lines without a date, at the top. The card has this animation
   already.
 
+**A long card.** The lines slide by whole lines under the printed head, and the newest read is always the first one. The foot of the card has the words
+"More below", and "Back to the top" at the end. The card doesn't turn over: a form would be on two sides, and the list has one order for the keyboard and a
+screen reader.
+
 ### The rating of a book without a read
 
-- The opinion is the last line of the card, below the oldest read (P-097). In the place of the date, it has the printed words "Not finished".
-- A book without a read and without an opinion has two pencil lines: "Write a line" and "Not finished? Write why". When
-  the status is dropped or postponed, the second one is above the first one.
+- The opinion is the last line of the card, below the oldest read (P-097). In the place of the date, it has the print of a rubber stamp:
+  "Not finished" in a red frame. A read has handwriting there.
+- The free line for a new read stays at the top (P-097). The offer to write the opinion is on the printed foot of the card, above the pocket:
+  "Not finished? Write why". The foot has it for a book on a shelf without a read and without an opinion. The words are dark when the status is
+  dropped or postponed, and faded otherwise.
 - The form is the form of a read without the date field: the same stamp, the same pad, and the same review.
 - "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064). For an undo while a form
   is open, see `UndoStore` in [architecture.md](architecture.md).
@@ -449,17 +455,24 @@ ring shows the quarters.
 | **A folded note in the pocket (recommended)** | It is a separate paper, so nobody takes it for a review. The reads and the notes are visible at the same time. The ribbon card already has the technique: a paper that comes from the book and lies over a page. | The pocket also holds the slip of an import (P-073). |
 | The back of the library card | It is on the card itself. | The card must become a separate sheet that turns. The front isn't visible during the reading. A user doesn't see that the back has a text. |
 
-- **No notes:** pencil words at the edge of the pocket: "Private note". A press takes an empty sheet out of the pocket.
-- **With notes:** the corner of a folded gray sheet stands out of the left side of the pocket. The slip of an import is
-  white with a printed edge and stands at the right side.
-- **Open:** the sheet comes out, unfolds, and lies over the title page. The card stays visible. The head of the sheet has
-  the printed words "Only you can read this".
-- **Write:** the text is in the handwriting of the card. The words "Fold it back" save the text, and "Leave it" drops the
-  change. A draft stays when the user closes the book, as for a line of the card.
-- **Long text:** the sheet scrolls by whole lines, as the card.
-- **Close:** the sheet folds and goes back into the pocket.
+The first option is built. The note is a part of the open book (`FoldedNote.ts`), and its text is a DOM layer (`PrivateNote.tsx`).
+
+- **Form:** a sheet of blue writing paper without print and without ruled lines, because it belongs to the reader and not to the library. It
+  has two columns and three rows of panels. Its creases stay visible.
+- **In the pocket:** the folded note stands at the left side of the pocket, and one line of it is visible, with the words "Private note". They
+  are in pencil on a blank note, and in ink on a note with a text. So the user finds the note also when it is empty. The foot of the card keeps its place free.
+  The ink pad lies on the right side of the pocket.
+- **Open:** the note goes up out of the pocket and over the card to the title page. On its way, the right half opens, and then the upper and the lower
+  third. It goes above the stamp, and it waits while the stamp is on its way. The card stays visible. The head of the sheet has the words "Only you see this".
+- **Write:** the sheet is always ready for the pen, in the handwriting of the card.
+- **Close:** the words "Fold it back", a press beside the note, and Escape save the text, and the note goes back into the pocket. "Leave it" drops
+  the change. "Cross out" erases the note, with an undo.
+- **Too long:** the note stays open and shows the reason.
+- **Long text:** the text slides by whole lines, as on the card. The words "More below" show the next lines.
+- **Drafts:** when the user closes the book with a text that isn't valid, the draft stays, and the note comes out again with the book.
+- **Other papers:** the ribbon card and the way back of the book wait until the note is in its pocket.
 - **On the cart:** the note works, although the card doesn't accept a line there.
-- **In the room of a friend:** the pocket has no corner and no pencil words.
+- **In the room of a friend:** the pocket has no note.
 
 ## Changes for each module
 
@@ -491,11 +504,15 @@ The step L1b is done.
 The step L1c is done. It also has the plain line "Not finished" and the order of the lines of P-097.
 
 The step L1d is done, so L1 is complete. It also has the private note as a plain last line of the card, with the words "Only you see this", for a
-book on a shelf and on the cart. L2d replaces this line with the folded note.
+book on a shelf and on the cart. L2d replaced this line with the folded note.
 
 The step L2a is done: the brass wheel on the stamp, and the ring with the quarters on the card.
 
 The step L2b is done: the ring on the sticker of the spine.
+
+The step L2c is done: the pencil words "No date", the stamped words "Not finished", and the foot of the card with the offer and the words for a long card.
+
+The step L2d is done: the folded note in the pocket, with its way to the title page and back.
 
 L1 needs F10, which changes the filter and the contracts for friends. L1 also needs the merge of the web branch of WP5b-2,
 because the JavaScript types change.
@@ -516,7 +533,7 @@ because the JavaScript types change.
 | L2a. Stamp with the quarter wheel | The wheel, the print with the ring, keys, screen reader, sound | L1a | Each of the 37 values by mouse, touch, and keyboard. The wheel on 10. Fast turns save only the last value. Reduced motion. |
 | L2b. Sticker | The number with the ring, the fill for the quarters | L1c | Screenshots of spines with 6, 12, 22, and 40 mm and the ratings 8, 8.25, 8.5, 8.75, and 10, with 1 and 2 device pixels, with the lamp on and off. The scene with 2,000 books keeps its frame time (P-030). |
 | L2c. Lines of the card | The date of today, "No date", the empty date line, the line "Not finished" with its form and undo | L1b, L1c, L2a | The two pencil lines for each status. The order of the lines after a save. The focus after each action. |
-| L2d. Folded note | The sheet, its corner in the pocket, the draft | L1d | The corner is there only with notes. The note on a book of the cart. The room of a friend has no corner. |
+| L2d. Folded note | The sheet, its corner in the pocket, the draft | L1d | The corner is there with and without notes. The note on a book of the cart. The room of a friend has no corner. |
 
 L2b and L2d can run at the same time as L2a. Each step ends with a check in Firefox, Safari, and Chrome (P-040).
 

@@ -53,6 +53,8 @@ export const tokenSchema = {
   'color.cord': color,
   'color.paper.card': color,
   'color.paper.slip': color,
+  /** The own writing paper of the reader, for the private note. It isn't the paper of the library. */
+  'color.paper.note': color,
   'color.crate': color,
   'color.twine': color,
   'color.pad.felt': color,
@@ -275,6 +277,8 @@ export const tokenSchema = {
   'motion.ribbon': spring,
   /** A paper that comes to the reader. */
   'motion.paper': spring,
+  /** The folded note comes out of its pocket and unfolds. */
+  'motion.note': spring,
   /** The brass wheel of the stamp goes to its next face. */
   'motion.wheel': spring,
   'motion.turn': number('ms', 200, 1500),

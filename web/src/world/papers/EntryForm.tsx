@@ -1,5 +1,6 @@
-import type { EntryView, NotesDraftView, OpenBookViewModel, RatingView } from 'art-library-client'
+import type { EntryView, OpenBookViewModel, RatingView } from 'art-library-client'
 import { useId, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { digitOf, type RatingStamp } from './RatingStamp.ts'
@@ -42,6 +43,9 @@ export function Numbers({ rating }: { rating: RatingView }) {
   )
 }
 
+/** The print of a rubber stamp in the place of the date. */
+export const NotFinished = () => <span className="page-unfinished">Not finished</span>
+
 interface EntryFormProps {
   entry: EntryView
   model: OpenBookViewModel
@@ -55,6 +59,10 @@ export function EntryForm({ entry, model, stamp, onRemove }: EntryFormProps) {
   const id = useId()
   // A date that already has these words needs no note.
   const isUnderstood = entry.understoodDate?.toLowerCase() === entry.date.trim().toLowerCase()
+  /** The date whose ink fades, after the user pressed "No date". */
+  const [faded, setFaded] = useState<string | null>(null)
+  // A problem takes the complete line.
+  const hasDate = entry.date !== '' && !entry.dateProblem
   const save = () => {
     playSound('pen')
     model.saveEntry()
@@ -70,7 +78,7 @@ export function EntryForm({ entry, model, stamp, onRemove }: EntryFormProps) {
     <div className="entry" role="group" aria-label={entry.isOpinion ? 'Not finished' : onRemove ? 'Change a line' : 'New line'} onKeyDown={onKeyDown}>
       {entry.isOpinion ? (
         <div className="entry-row">
-          <span className="page-printed">Not finished</span>
+          <NotFinished />
         </div>
       ) : (
         <>
@@ -92,11 +100,38 @@ export function EntryForm({ entry, model, stamp, onRemove }: EntryFormProps) {
                 model.finishDate()
               }}
             />
+            {faded !== null && (
+              <span
+                className="page-date entry-faded"
+                aria-hidden
+                onAnimationEnd={() => {
+                  setFaded(null)
+                }}
+              >
+                {faded}
+              </span>
+            )}
           </div>
           {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
-          <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
-            {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
-          </p>
+          <div className="entry-date-row">
+            <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
+              {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
+            </p>
+            {/* A key that erases the text does the same, so the Tab key goes past it. */}
+            <button
+              type="button"
+              className="page-hint entry-no-date"
+              tabIndex={-1}
+              data-shown={hasDate}
+              onClick={({ currentTarget }) => {
+                setFaded(prefersReducedMotion() ? null : entry.date)
+                model.typeDate('')
+                currentTarget.closest('.entry')?.querySelector('input')?.focus({ preventScroll: true })
+              }}
+            >
+              No date
+            </button>
+          </div>
         </>
       )}
       <Stamps rating={entry.rating} stamp={stamp} />
@@ -143,101 +178,52 @@ interface LongTextProps {
   onType: (text: string) => void
 }
 
-/** A field that grows with its text, on the ruled lines of the card. */
+interface GrowingTextProps {
+  name: string
+  text: string
+  describedBy: string
+  isInvalid: boolean
+  placeholder?: string
+  onType: (text: string) => void
+}
+
+/** A field that grows with its text. */
+export function GrowingText({ name, text, describedBy, isInvalid, placeholder, onType }: GrowingTextProps) {
+  return (
+    <div className="entry-review">
+      {/* The same text without the field gives the height, and the picture of the page shows it. */}
+      <span aria-hidden data-ink dir="auto">
+        {text || ' '}
+        {text.endsWith('\n') && ' '}
+      </span>
+      <textarea
+        aria-label={name}
+        aria-describedby={describedBy}
+        aria-invalid={isInvalid}
+        {...(placeholder ? { placeholder } : {})}
+        dir="auto"
+        rows={1}
+        value={text}
+        onChange={(event) => {
+          onType(event.target.value)
+        }}
+      />
+    </div>
+  )
+}
+
+/** A long text of a line, with the note about its length. */
 function LongText({ name, text, remaining, problem, onType }: LongTextProps) {
   const id = useId()
   return (
     <>
-      <div className="entry-review">
-        {/* The same text without the field gives the height, and the picture of the page shows it. */}
-        <span aria-hidden data-ink dir="auto">
-          {text || ' '}
-          {text.endsWith('\n') && ' '}
-        </span>
-        <textarea
-          aria-label={name}
-          aria-describedby={id}
-          aria-invalid={!!problem}
-          placeholder="A few words"
-          dir="auto"
-          rows={1}
-          value={text}
-          onChange={(event) => {
-            onType(event.target.value)
-          }}
-        />
-      </div>
+      <GrowingText name={name} text={text} describedBy={id} isInvalid={!!problem} placeholder="A few words" onType={onType} />
       <p id={id} className="entry-note" data-problem={!!problem} aria-live="polite">
         {problem ?? (remaining === null || remaining === undefined ? null : `Space for ${String(remaining)} more letters`)}
       </p>
     </>
   )
 }
-
-interface NoteFormProps {
-  draft: NotesDraftView
-  model: OpenBookViewModel
-  /** `null` when the book has no saved note. */
-  onRemove: (() => void) | null
-}
-
-/** The private note that the user writes. It has the look of a line, without a date and a stamp. */
-export function NoteForm({ draft, model, onRemove }: NoteFormProps) {
-  const save = () => {
-    playSound('pen')
-    model.saveNotes()
-  }
-  return (
-    <div
-      className="entry"
-      data-note
-      role="group"
-      aria-label="Private note"
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
-        event.preventDefault()
-        save()
-      }}
-    >
-      <div className="entry-row">
-        <span className="page-printed">{PRIVATE_WORDS}</span>
-      </div>
-      <LongText
-        name="Private note"
-        text={draft.text}
-        remaining={draft.remaining}
-        problem={draft.problem}
-        onType={(text) => {
-          model.typeNotes(text)
-        }}
-      />
-      <div className="entry-actions">
-        <button type="button" className="paper-word" aria-label="Write it down and save the private note" onClick={save}>
-          Write it down
-        </button>
-        <button
-          type="button"
-          className="paper-word"
-          data-quiet
-          aria-label="Leave it and drop the changes of the private note"
-          onClick={() => {
-            model.cancelNotes()
-          }}
-        >
-          Leave it
-        </button>
-        {onRemove && (
-          <button type="button" className="paper-word" data-quiet aria-label="Cross out the private note" onClick={onRemove}>
-            Cross out
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** The printed words of the private note. */
-export const PRIVATE_WORDS = 'Only you see this'
 
 /**
  * The ten numbers as places for the stamp. The arrows to the left and to the right go from one to the next, the arrows up and

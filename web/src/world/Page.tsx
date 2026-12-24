@@ -1,6 +1,7 @@
 import type { BookView, OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
+import { noteSheets } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
 import type { Engine } from './Engine.ts'
@@ -9,6 +10,7 @@ import { InkPad } from './papers/InkPad.tsx'
 import { LibraryCard } from './papers/LibraryCard.tsx'
 import type { StampFoot } from './papers/StampTool.ts'
 import { useRatingStamp } from './papers/useRatingStamp.ts'
+import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
 import { RibbonCard } from './papers/RibbonCard.tsx'
 import { useNight } from './useNight.ts'
 import { tokens } from '../design/design.ts'
@@ -67,6 +69,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const ribbon = useRef<HTMLButtonElement>(null)
+  const note = useRef<NoteHandle>(null)
   const hasScene = spread !== null
   const isPainted = useRef(false)
   const isNight = useNight(engine)
@@ -76,9 +79,11 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   /** The ribbon card or the stamp is over the pages, so the 3D scene must have the text. */
   const [isCardThere, setIsCardThere] = useState(false)
   const [isStampBusy, setIsStampBusy] = useState(false)
-  const canChoose = isChoosing && (isReading || !hasScene)
+  const [noteState, setNoteState] = useState<NoteState>('in')
+  // The ribbon card comes when the note is back in its pocket.
+  const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in'
   if (canChoose && !isCardThere) setIsCardThere(true)
-  const isCovered = hasScene && (isCardThere || isStampBusy)
+  const isCovered = hasScene && (isCardThere || isStampBusy || noteState === 'moving')
   const { entry, notesDraft, statusDraft, shelfOnlyReason } = view
   const isWriting = !!entry && !entry.isSaving
   const isWritingNote = !!notesDraft && !notesDraft.isSaving
@@ -104,12 +109,15 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         if (statusDraft && isKey) model.cancelStatus()
         else closeCard()
       } else if (isStamping) setIsStamping(false)
-      else if (isWritingNote && isKey && (!isWriting || document.activeElement?.closest('[data-note]'))) model.cancelNotes()
+      else if (isWritingNote && (!isKey || !isWriting || document.activeElement?.closest('.note-layer'))) note.current?.putBack()
       else if (isWriting && isKey) model.cancelEntry()
       else return false
       return true
     },
-    paint,
+    paint: () => {
+      paint()
+      note.current?.paint()
+    },
   }))
 
   // The first picture must be there before the first frame.
@@ -198,6 +206,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       setIsRefused(true)
       return
     }
+    if (note.current?.putBack() === false) return
     engine?.pulled.pullRibbon()
     setIsChoosing(true)
   }
@@ -225,57 +234,86 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       data-ready={isReading || !hasScene}
       data-night={isNight}
       data-plain={!hasScene}
+      // A press on the book beside the open note folds the note. The card stays free for the pen.
+      onClick={({ target }) => {
+        if (isWritingNote && target instanceof Element && !target.closest('.page-card, .note-layer, button')) note.current?.putBack()
+      }}
       style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
     >
-      <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
-        <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
-          <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} />
+      <div className="page-text">
+        <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
+          <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
+            <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} />
+          </div>
+          <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
+            <span>Art Library</span>
+          </div>
+          <div className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(noteSheets(pages).open) } : {}) }}>
+            <header>
+              <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
+              <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
+              {book.subtitle && <p dir="auto">{book.subtitle}</p>}
+            </header>
+            <footer>
+              <FormatStamp book={book} model={model} isOpen={isStamping} onOpen={setIsStamping} onStamp={stamp('format')} />
+              {book.ribbon ? (
+                <p className="page-status">{statusName(book.ribbon)}</p>
+              ) : (
+                <button type="button" className="page-hint" aria-describedby={isRefused ? 'status-reason' : undefined} onClick={askForStatus}>
+                  No ribbon yet
+                </button>
+              )}
+              {isRefused && shelfOnlyReason && (
+                <p id="status-reason" className="page-note" role="status">
+                  {shelfOnlyReason}
+                </p>
+              )}
+              {book.publisher && <p dir="auto">{book.publisher}</p>}
+              <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
+              {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
+            </footer>
+          </div>
+          {book.ribbon && (
+            <button
+              ref={ribbon}
+              type="button"
+              className="page-ribbon"
+              aria-label={`Status: ${statusName(book.ribbon)}`}
+              aria-haspopup="dialog"
+              aria-expanded={isChoosing}
+              style={at({ left: ribbonLeft, top: pages.height * 0.3, width: tokens['size.ribbon'] + 3, height: pages.height * 0.7 + tokens['size.ribbon-drop'] })}
+              onClick={askForStatus}
+            >
+              {!hasScene && 'Change the ribbon'}
+            </button>
+          )}
         </div>
-        <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
-          <span>Art Library</span>
-        </div>
-        <div className="page-title" style={at({ left: 0, top: 0, width: pages.width, height: pages.height })}>
-          <header>
-            <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
-            <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
-            {book.subtitle && <p dir="auto">{book.subtitle}</p>}
-          </header>
-          <footer>
-            <FormatStamp book={book} model={model} isOpen={isStamping} onOpen={setIsStamping} onStamp={stamp('format')} />
-            {book.ribbon ? (
-              <p className="page-status">{statusName(book.ribbon)}</p>
-            ) : (
-              <button type="button" className="page-hint" aria-describedby={isRefused ? 'status-reason' : undefined} onClick={askForStatus}>
-                No ribbon yet
-              </button>
-            )}
-            {isRefused && shelfOnlyReason && (
-              <p id="status-reason" className="page-note" role="status">
-                {shelfOnlyReason}
-              </p>
-            )}
-            {book.publisher && <p dir="auto">{book.publisher}</p>}
-            <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
-            {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
-          </footer>
-        </div>
-        {book.ribbon && (
-          <button
-            ref={ribbon}
-            type="button"
-            className="page-ribbon"
-            aria-label={`Status: ${statusName(book.ribbon)}`}
-            aria-haspopup="dialog"
-            aria-expanded={isChoosing}
-            style={at({ left: ribbonLeft, top: pages.height * 0.3, width: tokens['size.ribbon'] + 3, height: pages.height * 0.7 + tokens['size.ribbon-drop'] })}
-            onClick={askForStatus}
-          >
-            {!hasScene && 'Change the ribbon'}
-          </button>
-        )}
       </div>
+      <PrivateNote
+        ref={note}
+        engine={hasScene ? engine : null}
+        view={view}
+        model={model}
+        pages={pages}
+        at={at}
+        pixelRatio={pixelRatio}
+        canOpen={(isReading || !hasScene) && !isClosing}
+        isClosing={isClosing}
+        isStampBusy={isStampBusy}
+        isInert={isChoosing || isClosing}
+        isCovered={isCovered}
+        onState={setNoteState}
+      />
       {/* A press beside the book does the same, so only the keyboard and a screen reader need the button (P-081). */}
-      <button type="button" className="page-back" inert={isChoosing || isClosing} onClick={onClose}>
+      <button
+        type="button"
+        className="page-back"
+        inert={isChoosing || isClosing}
+        onClick={() => {
+          note.current?.putBack()
+          onClose()
+        }}
+      >
         Put back
       </button>
     </div>
@@ -298,6 +336,12 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
 
 /** CSS pixels for one millimeter without the 3D scene. */
 const PLAIN_SCALE = 2
+
+/** The page without the part under the private note, because the text is over the 3D scene. */
+function around({ left, top, width, height }: Sheet): string {
+  const [x1, y1, x2, y2] = [left, top, left + width, top + height].map(mm)
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]].map((each) => each.join(' ')).join(', ')}, 0 0)`
+}
 
 const mm = (value: number) => `calc(var(--mm) * ${value.toFixed(3)})`
 
