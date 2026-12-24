@@ -1,6 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
-import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
@@ -50,7 +50,7 @@ internal suspend fun LibraryStore.save(
     return result.toProblem()
 }
 
-internal fun BookRead.matches(request: ReadRequest): Boolean =
+internal fun Experience.matches(request: ReadRequest): Boolean =
     date == request.date && ratingQuarters == request.ratingQuarters && review == request.review
 
 private fun Library.withItem(id: String, change: (LibraryItem) -> LibraryItem): Library =
@@ -155,15 +155,15 @@ internal fun ReadRequest.toOpinion(): Opinion? =
 
 internal fun Opinion.toRequest() = ReadRequest(date = null, ratingQuarters, review)
 
-internal fun BookRead.toRequest() = ReadRequest(date, ratingQuarters, review)
+internal fun Experience.toRequest() = ReadRequest(date, ratingQuarters, review)
 
-private fun ReadRequest.toRead(id: String) = BookRead(id, date, ratingQuarters, review)
+private fun ReadRequest.toRead(id: String) = Experience(id, date, ratingQuarters, review)
 
 /**
  * Adds a read as the last added one. A changed read can be older than another read with the same date. Then the answer of the
  * server puts it one or more places lower.
  */
-private fun LibraryItem.withRead(read: BookRead): LibraryItem {
+private fun LibraryItem.withRead(read: Experience): LibraryItem {
     fun isNewer(date: PartialDate?) = newestDateFirst.compare(date, read.partialDate) < 0
     val newer = reads.takeWhile { isNewer(it.partialDate) }
     return copy(

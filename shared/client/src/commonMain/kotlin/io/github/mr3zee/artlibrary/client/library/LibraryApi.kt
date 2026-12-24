@@ -54,8 +54,10 @@ interface LibraryApi {
     /**
      * Adds a stored edition. On a shelf, the item gets the status [BuiltInStatus.UNREAD]. An edition that
      * the account has, also in the crate, fails with [ApiErrorCode.ALREADY_IN_LIBRARY].
+     *
+     * @param recordId the ID of the edition
      */
-    suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse
+    suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse
 
     /**
      * Moves an item. From the cart to a shelf, the status becomes [BuiltInStatus.UNREAD]. From a shelf to

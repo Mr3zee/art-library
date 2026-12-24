@@ -4,11 +4,11 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.Isbn13
@@ -96,7 +96,7 @@ internal class MemoryBooksApi(
         edition
     }
 
-    override suspend fun uploadCover(content: ByteArray, contentType: String): BookCover = call {
+    override suspend fun uploadCover(content: ByteArray, contentType: String): RecordCover = call {
         state.session()
         if (contentType !in BookLimits.COVER_CONTENT_TYPES) {
             fail(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, "A cover is a JPEG, PNG, or WebP image.")
@@ -110,7 +110,7 @@ internal class MemoryBooksApi(
         val hash = content.contentHashCode()
         val key = "cover-${hash.toUInt().toString(16)}-${content.size}"
         state.covers.getOrPut(key) {
-            BookCover(
+            RecordCover(
                 key = key,
                 coverUrl = "data:$contentType;base64,${Base64.encode(content)}",
                 width = 400,
@@ -134,7 +134,7 @@ internal class MemoryBooksApi(
     private fun manualEdition(id: String, request: ManualBookRequest): BookEdition =
         validateManualEdition(request.toDomain()).orBadRequest().toEdition(id, cover(request.coverKey))
 
-    private fun cover(key: String?): BookCover? = optionalText(key)?.let {
+    private fun cover(key: String?): RecordCover? = optionalText(key)?.let {
         state.covers[it] ?: conflict(ApiErrorCode.COVER_NOT_FOUND, "The cover doesn't exist. Upload it again.")
     }
 }
@@ -163,7 +163,7 @@ private fun ManualBookRequest.toDomain() = ManualEdition(
     isbn13 = isbn13,
 )
 
-private fun ManualEdition.toEdition(id: String, cover: BookCover?) = BookEdition(
+private fun ManualEdition.toEdition(id: String, cover: RecordCover?) = BookEdition(
     id = id,
     title = title,
     subtitle = subtitle,

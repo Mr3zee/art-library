@@ -241,7 +241,7 @@ class CardCatalogViewModel(
 
     private fun markPlaced(edition: BookEdition): NewItem? {
         val library = store.state.value.library ?: return null
-        val item = library.items.find { it.editionId == edition.id } ?: return null
+        val item = library.items.find { it.recordId == edition.id } ?: return null
         val index = library.itemIds(item.place).orEmpty().indexOf(item.id)
         return NewItem(item.id, item.place, index, store.markPlaced(item.id).number)
     }
@@ -256,7 +256,7 @@ class CardCatalogViewModel(
             preview = { it },
             send = { addItem(edition.id, target).change },
             // Not a book in the crate: another device put it there, and it isn't at the place that the user chose.
-            isSaved = { library -> library.items.any { it.editionId == edition.id } },
+            isSaved = { library -> library.items.any { it.recordId == edition.id } },
         )
         val place = target.place
         val isShelfGone = place is ItemPlace.OnShelf &&

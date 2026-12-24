@@ -6,13 +6,13 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind as ApiCrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine as ApiCrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -236,7 +236,7 @@ private class Change(
     val created: Boolean = false,
 )
 
-private const val ADD_ITEM = """{"editionId":"e","target":{"place":{"type":"SHELF","shelfId":"s"},"index":2}}"""
+private const val ADD_ITEM = """{"recordId":"e","target":{"place":{"type":"SHELF","shelfId":"s"},"index":2}}"""
 
 private val notFound = GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND)
 private val fullCard = GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CROSSED_OUT_LIMIT)
@@ -607,7 +607,7 @@ class LibraryRoutesTest {
     fun checksValues() = testGateway {
         val requests = listOf(
             "POST /items" to ADD_ITEM.replace("2}", "-1}"),
-            "POST /items" to """{"editionId":"e"}""",
+            "POST /items" to """{"recordId":"e"}""",
             "POST /items" to ADD_ITEM.replace("SHELF", "BOX"),
             "PUT /items/i/place" to """{"target":{"place":{"type":"CART"},"index":-1}}""",
             "PUT /items/i/status" to """{"status":{"type":"BUILT_IN","status":"NEW"}}""",
@@ -889,11 +889,11 @@ class LibraryRoutesTest {
     }
     private val apiFullItem = LibraryItem(
         id = "i",
-        editionId = "e",
+        recordId = "e",
         place = ItemPlace.OnShelf("s"),
         status = StatusRef.Custom("c"),
         format = ApiBookFormat.AUDIOBOOK,
-        reads = listOf(BookRead("r2", "2016", 40, "Good."), BookRead("r1", "2015-03-14"), BookRead("r0", review = "Long ago.")),
+        reads = listOf(Experience("r2", "2016", 40, "Good."), Experience("r1", "2015-03-14"), Experience("r0", review = "Long ago.")),
         addedAt = addedAt,
         opinion = ApiOpinion(17, "Slow."),
         crossedOut = listOf(

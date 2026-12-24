@@ -5,12 +5,12 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -57,7 +57,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         // The items and the editions have no order.
         fun Library.sorted() = copy(items = items.sortedBy { it.id }, editions = editions.sortedBy { it.id })
         assertEquals(expected.sorted(), actual.sorted())
-        assertEquals((actual.items + actual.crate.map { it.item }).map { it.editionId }.toSet(), actual.editions.map { it.id }.toSet())
+        assertEquals((actual.items + actual.crate.map { it.item }).map { it.recordId }.toSet(), actual.editions.map { it.id }.toSet())
     }
 
     private fun Library.after(change: LibraryChange): Library =
@@ -275,7 +275,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
     fun readWithoutADateIsTheOldest() = test {
         val item = add()
         val first = addRead(item, null, ratingQuarters = 40)
-        assertEquals(BookRead(first, date = null, ratingQuarters = 40), item(item).latestRead)
+        assertEquals(Experience(first, date = null, ratingQuarters = 40), item(item).latestRead)
         val second = addRead(item, null)
         val old = addRead(item, "0001")
         assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
@@ -287,7 +287,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertEquals(listOf(first, old, second), item(item).reads.map { it.id })
         changeRead(first, ReadRequest())
         assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
-        assertEquals(BookRead(first), item(item).reads.last())
+        assertEquals(Experience(first), item(item).reads.last())
     }
 
     /** All implementations have the order of this list. */
@@ -347,7 +347,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertEquals(Opinion(17, "Too slow."), item(item).opinion)
         library.setOpinion(item, OpinionRequest(40, " ", shown = item(item).opinion)).applied()
         assertEquals(Opinion(40), item(item).opinion)
-        assertEquals(listOf(BookRead(readId, "2020", 36)), item(item).reads)
+        assertEquals(listOf(Experience(readId, "2020", 36)), item(item).reads)
         library.setOpinion(item, OpinionRequest(review = " ")).applied()
         assertNull(item(item).opinion)
     }
@@ -776,7 +776,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertEquals(3, client.editions.size)
         assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(books.take(3)) }
         library.emptyCrate(crateIds()).applied()
-        assertEquals(listOf(item(books[3]).editionId), client.editions.map { it.id })
+        assertEquals(listOf(item(books[3]).recordId), client.editions.map { it.id })
     }
 
     @Test
@@ -908,7 +908,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val edition = gateway.books.createManual(ManualBookRequest("T"))
         val added = library.addItem(edition.id, ItemTarget(cart, index = 0))
         assertEquals(listOf(edition), added.change.applied().editions)
-        assertEquals(edition.id, item(added.itemId).editionId)
+        assertEquals(edition.id, item(added.itemId).recordId)
 
         assertEquals(emptyList(), move(added.itemId, shelf(), index = 0).editions)
         assertEquals(listOf(edition), client.editions)
@@ -984,7 +984,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(listOf(item)) }
 
         // Two accounts can have the same edition.
-        library.addItem(client.items.single().editionId, ItemTarget(cart, 0))
+        library.addItem(client.items.single().recordId, ItemTarget(cart, 0))
         gateway.auth.login(LoginRequest("ann", "correct horse"))
     }
 }

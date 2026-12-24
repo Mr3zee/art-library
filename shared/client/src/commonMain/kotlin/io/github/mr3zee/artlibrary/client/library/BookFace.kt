@@ -1,10 +1,10 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
@@ -33,14 +33,14 @@ data class BookFace(
     val look: BookLook,
     val ribbon: Ribbon?,
     val format: BookFormat?,
-    val reads: List<BookRead>,
+    val reads: List<Experience>,
     val opinion: Opinion? = null,
     val isHidden: Boolean = false,
     val crossedOut: List<CrossedOutLine> = emptyList(),
 ) {
     val title: String get() = edition?.title ?: "Unknown book"
     val authors: List<String> get() = edition?.authors.orEmpty()
-    val latestRead: BookRead? get() = reads.firstOrNull()
+    val latestRead: Experience? get() = reads.firstOrNull()
 
     /** The rating on the sticker, or `null` for a book without a sticker. */
     val shelfRating: Rating? get() = shelfRating(reads.map { it.rating }, opinion?.rating)
@@ -73,7 +73,7 @@ internal class BookFaces private constructor(
         val statuses = next.customStatuses.associateBy { it.id }
         val isSameContext = next.customStatuses == library?.customStatuses
         val nextFaces = next.items.associate { item ->
-            val edition = editions[item.editionId]
+            val edition = editions[item.recordId]
             val face = faces[item.id]?.takeIf { isSameContext && items[item.id] === item && it.edition == edition }
             item.id to (face ?: item.toFace(edition, statuses, shape))
         }
@@ -84,7 +84,7 @@ internal class BookFaces private constructor(
 internal fun Library.bookFace(itemId: String, shape: BookcaseShape): BookFace? = item(itemId)?.let { bookFace(it, shape) }
 
 internal fun Library.bookFace(item: LibraryItem, shape: BookcaseShape): BookFace =
-    item.toFace(editions.find { it.id == item.editionId }, customStatuses.associateBy { it.id }, shape)
+    item.toFace(editions.find { it.id == item.recordId }, customStatuses.associateBy { it.id }, shape)
 
 /** The face of a book that isn't in the library yet. It looks the same after the user puts it on a shelf. */
 internal fun BookEdition.newBookFace(shape: BookcaseShape) =
@@ -123,11 +123,11 @@ internal val LibraryItem.crossedOutNotes: List<CrossedOutLine> get() = crossedOu
 /** A very tall book is a little lower than it is, so it fits on the boards. */
 internal fun BookLook.onABoard(shape: BookcaseShape): BookLook = copy(heightMm = heightMm.coerceAtMost(shape.tallestBookMm))
 
-internal val BookRead.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
+internal val Experience.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
 
 internal val Opinion.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
 
-internal val BookRead.partialDate: PartialDate? get() = date?.let { PartialDate.parse(it).valueOrNull() }
+internal val Experience.partialDate: PartialDate? get() = date?.let { PartialDate.parse(it).valueOrNull() }
 
 internal val CrossedOutLine.partialDate: PartialDate? get() = date?.let { PartialDate.parse(it).valueOrNull() }
 

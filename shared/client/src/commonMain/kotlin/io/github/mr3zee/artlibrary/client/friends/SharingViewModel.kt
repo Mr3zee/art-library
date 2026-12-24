@@ -127,6 +127,6 @@ class SharingViewModel(
 }
 
 private fun Library.hiddenBooks(): List<HiddenBook> = items.filter { it.hidden }.map { item ->
-    val edition = editions.find { it.id == item.editionId }
+    val edition = editions.find { it.id == item.recordId }
     HiddenBook(item.id, edition?.title, edition?.authors.orEmpty())
 }

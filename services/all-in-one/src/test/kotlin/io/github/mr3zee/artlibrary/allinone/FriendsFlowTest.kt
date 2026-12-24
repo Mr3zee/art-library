@@ -270,7 +270,7 @@ class FriendsFlowTest {
 
         val own = bob.library.getLibrary()
         assertEquals(3, own.cart.size)
-        val copies = own.cart.map { id -> own.editions.single { it.id == own.items.single { item -> item.id == id }.editionId } }
+        val copies = own.cart.map { id -> own.editions.single { it.id == own.items.single { item -> item.id == id }.recordId } }
         assertEquals(listOf(BookSource.OPEN_LIBRARY, BookSource.OPEN_LIBRARY, BookSource.MANUAL), copies.map { it.source })
         assertEquals(listOf(FOX, "Matilda", "Family recipes"), copies.map { it.title })
         assertEquals(cover.width to cover.height, copies.last().cover?.let { it.width to it.height })

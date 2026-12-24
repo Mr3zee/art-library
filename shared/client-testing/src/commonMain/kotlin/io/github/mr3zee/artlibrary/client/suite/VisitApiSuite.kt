@@ -601,12 +601,12 @@ abstract class VisitApiSuite : FriendsSuite() {
         }
         val own = person("bob") { library.getLibrary() }
         assertEquals(emptyList(), own.cart)
-        val titles = own.shelves.single().itemIds.map { id -> own.editions.single { edition -> edition.id == own.items.single { it.id == id }.editionId }.title }
+        val titles = own.shelves.single().itemIds.map { id -> own.editions.single { edition -> edition.id == own.items.single { it.id == id }.recordId }.title }
         assertEquals(listOf("Travel diary", "Family recipes"), titles)
         assertEquals(setOf(StatusRef.BuiltIn(BuiltInStatus.UNREAD)), own.items.map { it.status }.toSet<StatusRef?>())
         // The shelf doesn't exist. The catalog has the edition, and the next try needs only the place.
         person("bob") { library.removeItem(own.items.first().id) }
-        val book = visited.first { it.edition.title == own.editions.single { edition -> edition.id == own.items.first().editionId }.title }
+        val book = visited.first { it.edition.title == own.editions.single { edition -> edition.id == own.items.first().recordId }.title }
         person("bob") {
             val copy = WishlistCopy(books, library, visits)
             val failed = assertIs<CopyResult.NotPlaced>(copy.copy(friend, book, library.getLibrary(), ItemTarget(ItemPlace.OnShelf("wrong"), 0)))

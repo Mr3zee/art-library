@@ -117,7 +117,7 @@ abstract class BooksApiSuite : GatewaySuite() {
         val changed = books.updateManual(edition.id, ManualBookRequest("New"))
         assertEquals(edition.copy(title = "New", publisher = null), changed)
         val after = gateway.library.getLibrary()
-        assertEquals(edition.id, after.items.single { it.id == itemId }.editionId)
+        assertEquals(edition.id, after.items.single { it.id == itemId }.recordId)
         assertEquals(changed, after.editions.single { it.id == edition.id })
         // The edition isn't a part of the library data.
         assertEquals(before, after.revision)

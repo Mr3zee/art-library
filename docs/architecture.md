@@ -566,7 +566,7 @@ All these routes need a session.
 | `GET /books/batch` | | `BookBatchesResponse` | |
 | `GET /books/batch/{batchId}` | Query: `cursor`, optional | `BookBatch` | 404 `NOT_FOUND` |
 | `POST /books/batch/{batchId}/cancel` | | `BookBatch` | 404 `NOT_FOUND` |
-| `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
+| `POST /covers` | The bytes of the image, with its content type | 201 `RecordCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
 | `GET /covers/{key}` | Query: `size` (`small`, `medium`, or `large`, default `large`) | The bytes of the image | 404 `NOT_FOUND` |
 
 - `BookBatch` has the state of a [job](#batches-of-isbns) and one result for each different ISBN. While the state is
@@ -580,7 +580,7 @@ All these routes need a session.
   the message has the ISBN.
 - When the connection breaks during `POST /covers`, the gateway doesn't send the incomplete image to the catalog.
 - For `POST /covers`, `TOO_MANY_REQUESTS` means that the catalog didn't convert the image in 8 seconds.
-- `BookCover` has one address for each [size](#cover-files): `smallUrl`, `mediumUrl`, and `coverUrl` for `large`. The
+- `RecordCover` has one address for each [size](#cover-files): `smallUrl`, `mediumUrl`, and `coverUrl` for `large`. The
   gateway returns the path `/api/v1/covers/{key}`, with the query for a smaller size. A client uses the addresses
   without changes. A client that isn't a page of the gateway adds the origin of the gateway.
 - When the JSON has no `smallUrl` or no `mediumUrl`, the client uses `coverUrl`.
@@ -608,7 +608,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `DELETE /friends/blocks/{blockId}` | | `Friends` | 404 `NOT_FOUND` |
 | `GET /friends/{friendId}/library` | Query: `version` or `page`, both optional | `VisitPage` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_LOCK_CHECK`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_CHANGED`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
 | `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
-| `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `BookCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
+| `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `RecordCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
 | `DELETE /library/sharing/letter` | | `SharingSettings` | |
@@ -911,6 +911,10 @@ Rules for the modules:
   `shared/client`, and `services/gateway`.
 - `shared/*` has no JavaScript-only dependency in the common source set (T-021).
 - `shared/api` uses the enums of `shared/domain`, so the names of their values are part of the HTTP API.
+- An item has a kind (`ItemKind`), and a library has wings (`Wing`) that load alone. `wingOf` in `shared/domain` is the only mapping between them.
+  `OPEN_WINGS` has the wings of this release: only the books. The plan is in [media-model.md](media-model.md).
+- `shared/api` has neutral names for what all kinds share: `Experience` is a read of a book, `RecordCover` is a cover, and `recordId` of an item is
+  the ID of an edition. A name with "Book" is only about books.
 - A service reads and writes only its own database (T-009). All reads go through
   `ServiceDatabase.query`, and all changes go through `ServiceDatabase.write`. Both keep the blocking JDBC calls
   off the threads of the server.
@@ -923,6 +927,9 @@ Rules for the modules:
 - `artlibrary.friends.v1` uses message types of `artlibrary.federation.v1` for the room of a friend, so a friend on the own
   instance and on another one have the same answer. `artlibrary.federation.v1` never uses a type of another package of the
   project.
+- A visit asks for one wing. `AskedWing` in `services/federation` is the only rule for which wings a friend sees. Each other wing is an empty library,
+  so the answer doesn't tell if the owner has it (P-046). The reader removes an item with an unknown kind. See
+  [Wings and kinds](federation.md#wings-and-kinds).
 
 ### View models
 

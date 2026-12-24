@@ -1,12 +1,12 @@
 package io.github.mr3zee.artlibrary.client.friends
 
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
-import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -51,11 +51,11 @@ internal class VisitedRooms {
 
 private fun VisitedItem.toItem(place: ItemPlace) = LibraryItem(
     id = id,
-    editionId = id,
+    recordId = id,
     place = place,
     status = status,
     format = format,
-    reads = reads.mapIndexed { index, read -> BookRead("$id-read-$index", read.date, read.ratingQuarters, read.review) },
+    reads = reads.mapIndexed { index, read -> Experience("$id-read-$index", read.date, read.ratingQuarters, read.review) },
     addedAt = Instant.DISTANT_PAST,
     opinion = opinion?.let { Opinion(it.ratingQuarters, it.review) },
 )
@@ -74,7 +74,7 @@ private fun VisitedEdition.toEdition(id: String) = BookEdition(
     thicknessMm = thicknessMm,
     isbn13 = isbn13,
     // The cover of a friend has no key in the own catalog.
-    cover = cover?.let { BookCover(key = "", it.largeUrl, it.width, it.height, it.dominantColors, it.smallUrl, it.mediumUrl) },
+    cover = cover?.let { RecordCover(key = "", it.largeUrl, it.width, it.height, it.dominantColors, it.smallUrl, it.mediumUrl) },
     source = sourceKey?.source ?: BookSource.MANUAL,
     sourceKey = sourceKey?.key.orEmpty(),
 )

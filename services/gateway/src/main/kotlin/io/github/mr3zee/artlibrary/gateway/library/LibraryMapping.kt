@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway.library
 
 import com.google.protobuf.kotlin.toInstant
-import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
@@ -68,7 +68,7 @@ internal fun ProtoCustomStatus.toApi() = CustomStatus(id, name, color)
 
 internal fun Item.toApi() = LibraryItem(
     id = id,
-    editionId = editionId,
+    recordId = editionId,
     place = place.toApi(),
     status = if (presence.hasStatus) status.toApi() else null,
     format = if (presence.hasFormat) format.toApi() else null,
@@ -99,7 +99,7 @@ private fun ProtoOpinion.toApi() = Opinion(
     review = review.takeIf { presence.hasReview },
 )
 
-private fun Read.toApi() = BookRead(
+private fun Read.toApi() = Experience(
     id = id,
     date = content.date.takeIf { content.presence.hasDate },
     ratingQuarters = content.ratingQuarters.takeIf { content.presence.hasRatingQuarters },

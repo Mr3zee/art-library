@@ -7,11 +7,11 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
@@ -89,8 +89,8 @@ class HttpConformanceTest {
 
         /** The in-memory gateway has the image in the URL. */
         private fun withoutCoverUrl(result: Any?): Any? = when (result) {
-            is BookCover -> result.copy(coverUrl = "", smallUrl = "", mediumUrl = "")
-            is BookEdition -> result.copy(cover = result.cover?.let { withoutCoverUrl(it) as BookCover })
+            is RecordCover -> result.copy(coverUrl = "", smallUrl = "", mediumUrl = "")
+            is BookEdition -> result.copy(cover = result.cover?.let { withoutCoverUrl(it) as RecordCover })
             is AddItemResponse -> result.copy(
                 change = result.change.copy(editions = result.change.editions.map { withoutCoverUrl(it) as BookEdition }),
             )

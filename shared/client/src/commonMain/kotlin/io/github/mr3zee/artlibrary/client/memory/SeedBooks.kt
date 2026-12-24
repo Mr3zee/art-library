@@ -1,8 +1,8 @@
 package io.github.mr3zee.artlibrary.client.memory
 
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 
 /**
  * A real edition. The ISBNs and the keys come from Open Library. The colors and the heights are typical
@@ -30,7 +30,7 @@ internal class SeedBook(
         language = "en",
         heightMm = heightMm,
         isbn13 = isbn13,
-        cover = BookCover(
+        cover = RecordCover(
             key = "cover-$isbn13",
             coverUrl = "https://covers.openlibrary.org/b/olid/$key-L.jpg",
             width = 400,

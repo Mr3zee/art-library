@@ -175,7 +175,7 @@ class SharingViewModelTest {
         val library = room.server.library.getLibrary()
         val item = library.items.first()
         model.setHidden(item.id, true)
-        val title = library.editions.single { it.id == item.editionId }.title
+        val title = library.editions.single { it.id == item.recordId }.title
         assertEquals(listOf(item.id to title), model.state.value.hiddenBooks.map { it.itemId to it.title })
         // A book that looks shown while the server still hides it is wrong, and so is the other way.
         room.api.reject("setHidden", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))

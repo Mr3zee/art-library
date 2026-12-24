@@ -7,7 +7,7 @@ import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
@@ -691,7 +691,7 @@ private fun LibraryItem.toProto(): Item {
     val api = this
     return Item {
         id = api.id
-        editionId = api.editionId
+        editionId = api.recordId
         place = api.place.toProto()
         api.status?.let { ref ->
             status = ItemStatus {
@@ -781,7 +781,7 @@ private fun BookEdition.toProto(): Edition {
     }
 }
 
-private fun BookCover.toProto(): Cover {
+private fun RecordCover.toProto(): Cover {
     val api = this
     return Cover {
         key = api.key

@@ -5,10 +5,10 @@ import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.domain.BookLimits
 
 /** Finds and creates editions. No function adds an edition to the library. */
@@ -43,7 +43,7 @@ interface BooksApi {
      * @param content at most [BookLimits.COVER_MAX_BYTES] bytes
      * @param contentType one of [BookLimits.COVER_CONTENT_TYPES]
      */
-    suspend fun uploadCover(content: ByteArray, contentType: String): BookCover
+    suspend fun uploadCover(content: ByteArray, contentType: String): RecordCover
 
     /**
      * Starts a job that finds the editions of many ISBNs, and returns the results that the server has at once. Call

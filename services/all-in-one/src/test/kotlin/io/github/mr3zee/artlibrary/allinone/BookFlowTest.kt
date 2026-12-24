@@ -45,7 +45,7 @@ class BookFlowTest {
     private fun Library.order(shelfId: String, sort: ShelfSort): List<String> {
         val books = shelves.single { it.id == shelfId }.itemIds.map { id ->
             val item = items.single { it.id == id }
-            val edition = editions.single { it.id == item.editionId }
+            val edition = editions.single { it.id == item.recordId }
             ShelfBook(
                 itemId = id,
                 title = edition.title,
