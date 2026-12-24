@@ -8,12 +8,15 @@ import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.CutStatus
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -133,13 +136,49 @@ interface LibraryApi {
      * Deletes a shelf. Its items move to the end of another shelf. The only shelf, and a shelf with items
      * without [moveItemsToShelfId], fail with [ApiErrorCode.SHELF_NOT_DELETABLE]. The books in the crate that were on the shelf return to the
      * end of the other shelf, or they have no old place any more.
+     *
+     * The label of a shelf that had books goes to the ring, [Library.oldShelves].
+     *
+     * @param expectedOldShelfIds all labels that the client knows on the ring. With other ones, a shelf with books fails with
+     * [ApiErrorCode.OLD_SHELVES_CHANGED]. With 10 labels, it fails with [ApiErrorCode.OLD_SHELF_LIMIT].
      */
-    suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String? = null): LibraryChange
+    suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String? = null, expectedOldShelfIds: List<String> = emptyList()): LibraryChange
+
+    /**
+     * Brings the order back that the user made by hand, from before the first tidy-up. [ApiErrorCode.SHELF_CHANGED] means that the shelf has this
+     * order already ([Shelf.hasHandOrder]).
+     */
+    suspend fun restoreShelfOrder(shelfId: String): LibraryChange
+
+    /**
+     * Hangs an old label up again: the shelf comes back with [OldShelf.itemIds]. A book in the crate stays there, and its old place is the shelf
+     * again.
+     *
+     * @param index the position in the bookcase, with the rules of [ItemTarget.index], or `null` for the old place
+     * @param expectedOldShelfIds all labels that the client knows on the ring. [ApiErrorCode.OLD_SHELVES_CHANGED] means that the ring has other
+     * ones.
+     */
+    suspend fun restoreShelf(oldShelfId: String, index: Int?, expectedOldShelfIds: List<String>): LibraryChange
+
+    /** Throws an old label away for good. The books stay. See [restoreShelf] for [expectedOldShelfIds]. */
+    suspend fun deleteOldShelf(oldShelfId: String, expectedOldShelfIds: List<String>): LibraryChange
 
     suspend fun createCustomStatus(request: CustomStatusRequest): CreateCustomStatusResponse
 
     suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest): LibraryChange
 
-    /** @param replacement the new status of each item that has the deleted status */
-    suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus): LibraryChange
+    /**
+     * Cuts a status of the user. It goes to [Library.cutStatuses].
+     *
+     * @param replacement the new status of each item that has the deleted status
+     * @param expectedCutStatusIds all cut statuses that the client knows. With other ones, the call fails with
+     * [ApiErrorCode.CUT_STATUSES_CHANGED]. With 20 cut statuses, it fails with [ApiErrorCode.CUT_STATUS_LIMIT].
+     */
+    suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus, expectedCutStatusIds: List<String> = emptyList()): LibraryChange
+
+    /** Sews a cut status on again. [CutStatus.itemIds] get it back. With 20 statuses, it fails with [ApiErrorCode.CUSTOM_STATUS_LIMIT]. */
+    suspend fun restoreCustomStatus(cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange
+
+    /** Throws a cut status away for good. The books keep the status that they have. */
+    suspend fun deleteCutStatus(cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange
 }

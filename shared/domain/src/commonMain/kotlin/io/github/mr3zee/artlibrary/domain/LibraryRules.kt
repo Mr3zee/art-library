@@ -9,6 +9,12 @@ object LibraryLimits {
 
     /** The default of the server. An instance can have another value. The size of the crate in the room is much smaller. */
     const val MAX_CRATE_ITEMS = 64
+
+    /** The space on the ring for the labels of removed shelves. */
+    const val MAX_OLD_SHELVES = 10
+
+    /** The space for cut ribbons at the foot of the ribbon card. */
+    const val MAX_CUT_STATUSES = 20
 }
 
 /** The name of the shelf that each new account has. */

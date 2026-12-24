@@ -38,8 +38,6 @@ internal object Messages {
     const val REPLACED_READ = "The new line replaced the old one."
     const val REPLACED_NOTES = "The new private note replaced the old one."
     const val REMOVED_BOOK = "The book is removed."
-    const val REMOVED_SHELF = "The shelf is removed."
-    const val REMOVED_STATUS = "The status is removed."
     const val REMOVAL_LOST = "Your card ran out before your last removal was written down. What you removed is back."
 
     const val NO_BOOK_WITH_ISBN = "No book with this ISBN was found. You can write the card by hand."

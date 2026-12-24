@@ -81,6 +81,7 @@ class Libraries(
             val order = itemIds(place).inserted(itemId, target.index)
             insertItem(item, order.indexOf(itemId))
             setItemOrder(order)
+            forgetHandOrder(place)
             changeOf(place, items = listOf(item))
         })
     }
@@ -94,7 +95,13 @@ class Libraries(
                 fail(ErrorKind.WRONG_STATE, "This book has a read, a rating, or a review, so it can't move to the cart.")
             }
             val status = statusAt(place, item.status)
-            val order = (itemIds(place) - item.id).inserted(item.id, target.index)
+            val before = itemIds(place)
+            val order = (before - item.id).inserted(item.id, target.index)
+            if (order != before) {
+                forgetOldShelvesOf(item.id)
+                forgetHandOrder(item.place, place)
+            }
+            if (status != item.status) forgetCutStatusOf(item.id)
             updateItem(item.id) {
                 it[shelfId] = place.shelfId
                 it[position] = order.indexOf(item.id)
@@ -118,6 +125,8 @@ class Libraries(
             fail(ErrorKind.LIMIT_REACHED, "The crate is full: it has $maxCrateItems books. Empty it, or take a book out.")
         }
         val oldIndex = itemIds(item.place).indexOf(item.id)
+        forgetOldShelvesOf(item.id)
+        forgetHandOrder(item.place)
         updateItem(item.id) {
             it[shelfId] = null
             it[position] = crate.size
@@ -136,6 +145,10 @@ class Libraries(
         return change(accountId, isOnlyForOwner = true) {
             val crate = itemIds(Place.Crate)
             val fallen = itemIds.mapTo(mutableSetOf()) { id -> parseId(id)?.takeIf { it in crate } ?: crateChanged() }
+            for (item in fallen) {
+                forgetOldShelvesOf(item)
+                forgetCutStatusOf(item)
+            }
             ItemTable.deleteWhere { id eq anyFrom(fallen.toList()) }
             setItemOrder(crate - fallen)
             changeOf(Place.Crate)
@@ -145,6 +158,9 @@ class Libraries(
     suspend fun removeItem(accountId: String, itemId: String): LibraryChange = change(accountId) {
         val item = item(itemId)
         item.checkNotInCrate()
+        forgetOldShelvesOf(item.id)
+        forgetCutStatusOf(item.id)
+        forgetHandOrder(item.place)
         ItemTable.deleteWhere { id eq item.id }
         setItemOrder(itemIds(item.place))
         changeOf(item.place).copy(removedItemIds = listOf(item.id))
@@ -157,6 +173,7 @@ class Libraries(
             is ItemStatus.Custom -> ItemStatus.Custom(customStatus(status.id).toString())
         }
         item.checkOnShelf()
+        forgetCutStatusOf(item.id)
         updateItem(item.id) { it.setStatus(newStatus) }
         changeOf(items = listOf(item.copy(status = newStatus)))
     }
@@ -212,7 +229,9 @@ class Libraries(
                 it[ReadTable.itemId] = item.id
                 it.setRead(checked)
             }
-            updateItem(item.id) { it.setStatus(item.status?.afterNewRead()) }
+            val status = item.status?.afterNewRead()
+            if (status != item.status) forgetCutStatusOf(item.id)
+            updateItem(item.id) { it.setStatus(status) }
             changeOf(items = items(listOf(item.id)))
         })
     }
@@ -276,31 +295,60 @@ class Libraries(
             if (order.size != current.size || order.toSet() != current.toSet()) {
                 fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.")
             }
-            setItemOrder(order.filterNotNull())
+            val newOrder = order.filterNotNull()
+            val hand = handOrder(place).ifEmpty { current }
+            setItemOrder(newOrder)
+            if (newOrder == hand) forgetHandOrder(place) else setHandOrder(hand)
             changeOf(place)
         }
 
-    suspend fun deleteShelf(accountId: String, shelfId: String, moveItemsToShelfId: String?): LibraryChange {
+    suspend fun restoreShelfOrder(accountId: String, shelfId: String): LibraryChange = change(accountId) {
+        val place = Place.OnShelf(shelf(shelfId))
+        val hand = handOrder(place).ifEmpty { fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.") }
+        setItemOrder(hand)
+        forgetHandOrder(place)
+        changeOf(place)
+    }
+
+    /** @param expectedOldShelfIds the labels on the ring that the user saw */
+    suspend fun deleteShelf(
+        accountId: String,
+        shelfId: String,
+        moveItemsToShelfId: String?,
+        expectedOldShelfIds: List<String>,
+    ): LibraryChange {
         val targetId = optionalText(moveItemsToShelfId)
         if (targetId.equals(shelfId, ignoreCase = true)) invalid("The books can't move to the shelf that you delete.")
         return change(accountId) {
             val shelf = shelf(shelfId)
             val target = targetId?.let { Place.OnShelf(shelf(it)) }
-            val order = shelfIds() - shelf
+            val before = shelfIds()
+            val order = before - shelf
             if (order.isEmpty()) fail(ErrorKind.WRONG_STATE, "The bookcase needs at least one shelf.")
             val moved = itemIds(Place.OnShelf(shelf))
             if (moved.isNotEmpty() && target == null) {
                 fail(ErrorKind.WRONG_STATE, "The shelf has books. Select another shelf for them.")
             }
 
+            val cratedItems = crate().filter { it.cratedFrom?.place == Place.OnShelf(shelf) }
             val change = if (target == null || moved.isEmpty()) changeOf() else {
+                checkOldShelves(expectedOldShelfIds)
+                if (oldShelves().size >= LibraryLimits.MAX_OLD_SHELVES) {
+                    fail(ErrorKind.LIMIT_REACHED, "The ring has ${LibraryLimits.MAX_OLD_SHELVES} old labels. Throw one away first.")
+                }
+                val books = moved.withIndex().associate { (index, item) -> item to index } +
+                    cratedItems.associate { it.id to checkNotNull(it.cratedFrom).index }
+                insertOldShelf(shelfName(shelf), before.indexOf(shelf), books)
+                forgetHandOrder(target)
                 val targetOrder = itemIds(target) + moved
-                ItemTable.update({ ItemTable.shelfId eq shelf }) { it[ItemTable.shelfId] = target.shelfId }
+                ItemTable.update({ ItemTable.shelfId eq shelf }) {
+                    it[ItemTable.shelfId] = target.shelfId
+                    it[handPosition] = null
+                }
                 setItemOrder(targetOrder)
                 changeOf(target, items = items(moved))
             }
-            val hasCratedItems = crate().any { it.cratedFrom?.place == Place.OnShelf(shelf) }
-            if (hasCratedItems && target != null) {
+            if (cratedItems.isNotEmpty() && target != null) {
                 ItemTable.update({ ItemTable.cratedFromShelfId eq shelf }) {
                     it[cratedFromShelfId] = target.shelfId
                     it[cratedFromPosition] = Int.MAX_VALUE
@@ -309,9 +357,47 @@ class Libraries(
             // It also deletes the old place of the items in the crate that still have this shelf.
             ShelfTable.deleteWhere { id eq shelf }
             setShelfOrder(order)
-            change.copy(shelfOrder = order, crate = if (hasCratedItems) crate() else null)
+            change.copy(shelfOrder = order, crate = if (cratedItems.isNotEmpty()) crate() else null)
         }
     }
+
+    // Old shelves (P-126).
+
+    /** @param index the place among the shelves, or `null` for the old place */
+    suspend fun restoreShelf(accountId: String, oldShelfId: String, index: Int?, expectedOldShelfIds: List<String>): LibraryChange {
+        index?.let(::checkIndex)
+        return change(accountId) {
+            val old = checkOldShelves(expectedOldShelfIds).withId(oldShelfId) { it.id } ?: oldShelvesChanged()
+            val shelves = shelfIds().inserted(old.id, index ?: old.index)
+            insertShelf(old.id, old.name, shelves.indexOf(old.id))
+            setShelfOrder(shelves)
+
+            val place = Place.OnShelf(old.id)
+            val sources = items(old.itemIds).map { it.place }.distinct()
+            forgetHandOrder(*sources.toTypedArray())
+            ItemTable.update({ ItemTable.id eq anyFrom(old.itemIds) }) { it[shelfId] = old.id }
+            setItemOrder(old.itemIds)
+            for (source in sources) setItemOrder(itemIds(source))
+
+            // A book in the crate stays there, and its old place is this shelf again.
+            val crated = cratedBooksOf(old.id)
+            for ((item, position) in crated) updateItem(item) {
+                it[cratedFromShelfId] = old.id
+                it[cratedFromPosition] = position
+            }
+            deleteOldShelf(old.id, books = old.itemIds + crated.keys)
+            changeOf(place, *sources.toTypedArray(), items = items(old.itemIds))
+                .copy(shelfOrder = shelves, crate = if (crated.isEmpty()) null else crate())
+        }
+    }
+
+    /** The books stay. No friend can see an old shelf, so this step doesn't raise the sharing counter (T-092). */
+    suspend fun deleteOldShelf(accountId: String, oldShelfId: String, expectedOldShelfIds: List<String>): LibraryChange =
+        change(accountId, isOnlyForOwner = true) {
+            val old = checkOldShelves(expectedOldShelfIds).withId(oldShelfId) { it.id } ?: oldShelvesChanged()
+            deleteOldShelf(old.id)
+            changeOf()
+        }
 
     // Custom statuses.
 
@@ -320,12 +406,7 @@ class Libraries(
         val statusColor = RgbColor.parse(color).orInvalid().toString()
         val statusId = Uuid.random()
         return Created(statusId, change(accountId) {
-            if (customStatuses().size >= LibraryLimits.MAX_CUSTOM_STATUSES) {
-                fail(
-                    ErrorKind.LIMIT_REACHED,
-                    "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.",
-                )
-            }
+            checkStatusLimit()
             insertCustomStatus(statusId, statusName, statusColor)
             changeOf().copy(customStatuses = customStatuses())
         })
@@ -344,14 +425,45 @@ class Libraries(
         }
     }
 
-    suspend fun deleteCustomStatus(accountId: String, statusId: String, replacement: BuiltInStatus): LibraryChange =
+    /** @param expectedCutStatusIds the cut statuses that the user saw */
+    suspend fun deleteCustomStatus(
+        accountId: String,
+        statusId: String,
+        replacement: BuiltInStatus,
+        expectedCutStatusIds: List<String>,
+    ): LibraryChange =
         change(accountId) {
             val status = customStatus(statusId)
+            if (checkCutStatuses(expectedCutStatusIds).size >= LibraryLimits.MAX_CUT_STATUSES) {
+                fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.")
+            }
             val itemIds = itemsWithStatus(status)
+            insertCutStatus(status, itemIds)
             ItemTable.update({ ItemTable.id eq anyFrom(itemIds) }) { it.setStatus(ItemStatus.BuiltIn(replacement)) }
             CustomStatusTable.deleteWhere { id eq status }
             val (crated, items) = items(itemIds).partition { it.place == Place.Crate }
             changeOf(items = items).copy(customStatuses = customStatuses(), crate = if (crated.isEmpty()) null else crate())
+        }
+
+    // Cut statuses (P-126).
+
+    suspend fun restoreCustomStatus(accountId: String, cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange =
+        change(accountId) {
+            val cut = checkCutStatuses(expectedCutStatusIds).withId(cutStatusId) { it.id } ?: cutStatusesChanged()
+            checkStatusLimit()
+            insertCustomStatus(cut.id)
+            ItemTable.update({ ItemTable.id eq anyFrom(cut.itemIds) }) { it.setStatus(ItemStatus.Custom(cut.id.toString())) }
+            deleteCutStatus(cut.id)
+            val (crated, items) = items(cut.itemIds).partition { it.place == Place.Crate }
+            changeOf(items = items).copy(customStatuses = customStatuses(), crate = if (crated.isEmpty()) null else crate())
+        }
+
+    /** The books keep their status. No friend can see a cut status, so this step doesn't raise the sharing counter (T-092). */
+    suspend fun deleteCutStatus(accountId: String, cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange =
+        change(accountId, isOnlyForOwner = true) {
+            val cut = checkCutStatuses(expectedCutStatusIds).withId(cutStatusId) { it.id } ?: cutStatusesChanged()
+            deleteCutStatus(cut.id)
+            changeOf()
         }
 
     /**
@@ -369,12 +481,17 @@ class Libraries(
             val account = lockAccount(parseId(accountId))
             val id = account[AccountTable.id]
             val revision = account[AccountTable.revision] + 1
-            val change = AccountLibrary(this, id).block()
+            val library = AccountLibrary(this, id)
+            val change = library.block()
             AccountTable.update({ AccountTable.id eq id }) {
                 it[AccountTable.revision] = revision
                 if (!isOnlyForOwner) it[sharingCounter] = account[sharingCounter] + 1
             }
-            change.copy(revision = revision)
+            change.copy(
+                revision = revision,
+                oldShelves = if (library.hasNewOldShelves) library.oldShelves() else null,
+                cutStatuses = if (library.hasNewCutStatuses) library.cutStatuses() else null,
+            )
         }
 }
 
@@ -382,6 +499,29 @@ class Libraries(
 private fun statusAt(place: Place, before: ItemStatus?): ItemStatus? = if (place is Place.OnShelf) before ?: ItemStatus.INITIAL else null
 
 private fun crateChanged(): Nothing = fail(ErrorKind.WRONG_STATE, "The books in the crate changed. Look at them before you try again.")
+
+private fun oldShelvesChanged(): Nothing =
+    fail(ErrorKind.CHANGED_ELSEWHERE, "The labels on the ring changed. Look at them before you try again.")
+
+private fun cutStatusesChanged(): Nothing = fail(ErrorKind.CHANGED_ELSEWHERE, "The cut ribbons changed. Look at them before you try again.")
+
+/** The labels on the ring, when the user saw exactly these. */
+private fun AccountLibrary.checkOldShelves(expectedIds: List<String>): List<OldShelf> =
+    oldShelves().also { if (!it.hasIds(expectedIds) { shelf -> shelf.id }) oldShelvesChanged() }
+
+private fun AccountLibrary.checkCutStatuses(expectedIds: List<String>): List<CutStatus> =
+    cutStatuses().also { if (!it.hasIds(expectedIds) { status -> status.id }) cutStatusesChanged() }
+
+private fun <T> List<T>.hasIds(expected: List<String>, id: (T) -> Uuid): Boolean =
+    map(id).toSet() == expected.map(::parseId).toSet()
+
+private fun <T> List<T>.withId(text: String, id: (T) -> Uuid): T? = parseId(text)?.let { wanted -> find { id(it) == wanted } }
+
+private fun AccountLibrary.checkStatusLimit() {
+    if (customStatuses().size >= LibraryLimits.MAX_CUSTOM_STATUSES) {
+        fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.")
+    }
+}
 
 private fun Item.checkNotInCrate() {
     if (place == Place.Crate) fail(ErrorKind.WRONG_STATE, "This book is in the crate. Take it back first.")

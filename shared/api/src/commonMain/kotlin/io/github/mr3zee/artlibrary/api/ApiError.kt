@@ -57,6 +57,14 @@ enum class ApiErrorCode {
     CRATE_CHANGED,
     /** The crate has the maximum number of items of the server. The room refuses a book much earlier. */
     CRATE_FULL,
+    /** The ring doesn't have the labels that the client knows. Nothing changed. Load the library again, and let the user look at the ring. */
+    OLD_SHELVES_CHANGED,
+    /** The ring has the maximum number of labels, so a shelf with books can't go. */
+    OLD_SHELF_LIMIT,
+    /** The account doesn't have the cut statuses that the client knows. Nothing changed. */
+    CUT_STATUSES_CHANGED,
+    /** The account has the maximum number of cut statuses, so a status can't go. */
+    CUT_STATUS_LIMIT,
 
     /** The address of a friend isn't valid, or it is the own address. The code never tells if a user exists. */
     INVALID_ADDRESS,

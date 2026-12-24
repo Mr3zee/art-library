@@ -87,7 +87,8 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         )
         val list = library.idsAt(target.place).inserted(item.id, target.index)
         val change = library.changeLists(mapOf(target.place to list), listOf(item))
-        AddItemResponse(item.id, session.apply(change.copy(editions = listOf(edition))))
+        val kept = session.kept.withoutHandOrders(listOf(target.place))
+        AddItemResponse(item.id, session.apply(change.copy(editions = listOf(edition)), kept))
     }
 
     override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange = call {
@@ -106,7 +107,10 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val rest = if (item.place == target.place) source else library.idsAt(target.place)
         // For a move inside one list, the second entry replaces the first one.
         val lists = mapOf(item.place to source) + (target.place to rest.inserted(itemId, target.index))
-        session.apply(library.changeLists(lists, listOf(item.copy(place = target.place, status = status))))
+        var kept = session.kept
+        if (lists.getValue(target.place) != library.idsAt(target.place)) kept = kept.withoutOldShelvesOf(itemId).withoutHandOrders(lists.keys)
+        if (status != item.status) kept = kept.withoutCutStatusOf(itemId)
+        session.apply(library.changeLists(lists, listOf(item.copy(place = target.place, status = status))), kept)
     }
 
     override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange = call {
@@ -122,7 +126,8 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val source = library.idsAt(item.place)
         val crated = CratedBook(item.copy(place = ItemPlace.Crate), ItemTarget(item.place, source.indexOf(itemId)))
         val change = library.changeLists(mapOf(item.place to source - itemId))
-        session.apply(change.copy(removedItemIds = listOf(itemId), crate = library.crate + crated))
+        val kept = session.kept.withoutOldShelvesOf(itemId).withoutHandOrders(listOf(item.place))
+        session.apply(change.copy(removedItemIds = listOf(itemId), crate = library.crate + crated), kept)
     }
 
     override suspend fun emptyCrate(itemIds: List<String>): LibraryChange = call {
@@ -130,7 +135,8 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         if (itemIds.isEmpty()) badRequest("Select the books that leave the crate.")
         val crate = session.library.crate
         if (!crate.map { it.item.id }.containsAll(itemIds)) crateChanged()
-        session.apply(change(crate = crate.filter { it.item.id !in itemIds }))
+        val kept = itemIds.fold(session.kept) { kept, id -> kept.withoutOldShelvesOf(id).withoutCutStatusOf(id) }
+        session.apply(change(crate = crate.filter { it.item.id !in itemIds }), kept)
     }
 
     override suspend fun removeItem(itemId: String): LibraryChange = call {
@@ -139,7 +145,8 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val item = library.item(itemId)
         item.checkNotInCrate()
         val lists = mapOf(item.place to library.idsAt(item.place) - itemId)
-        session.apply(library.changeLists(lists).copy(removedItemIds = listOf(itemId)))
+        val kept = session.kept.withoutOldShelvesOf(itemId).withoutCutStatusOf(itemId).withoutHandOrders(lists.keys)
+        session.apply(library.changeLists(lists).copy(removedItemIds = listOf(itemId)), kept)
     }
 
     override suspend fun setStatus(itemId: String, status: StatusRef): LibraryChange = call {
@@ -148,7 +155,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val item = library.item(itemId)
         if (status is StatusRef.Custom) library.customStatus(status.statusId)
         item.checkInLibrary()
-        session.apply(change(items = listOf(item.copy(status = status))))
+        session.apply(change(items = listOf(item.copy(status = status))), session.kept.withoutCutStatusOf(itemId))
     }
 
     override suspend fun setFormat(itemId: String, format: BookFormat?): LibraryChange = call {
@@ -185,7 +192,8 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
             reads = session.sortedReads(item.reads + read),
             status = item.status?.toDomain()?.afterNewRead()?.toApi(),
         )
-        AddReadResponse(read.id, session.apply(change(items = listOf(changed))))
+        val kept = if (changed.status == item.status) session.kept else session.kept.withoutCutStatusOf(itemId)
+        AddReadResponse(read.id, session.apply(change(items = listOf(changed)), kept))
     }
 
     override suspend fun updateRead(readId: String, request: ReadRequest): LibraryChange = call {
@@ -234,10 +242,25 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         if (itemIds.sorted() != shelf.itemIds.sorted()) {
             conflict(ApiErrorCode.SHELF_CHANGED, "The books on the shelf changed. Try again.")
         }
-        session.apply(change(shelves = listOf(shelf.copy(itemIds = itemIds.toList()))))
+        val order = itemIds.toList()
+        val hand = session.kept.handOrders[shelfId] ?: shelf.itemIds
+        val handOrders = if (order == hand) session.kept.handOrders - shelfId else session.kept.handOrders + (shelfId to hand)
+        session.apply(change(shelves = listOf(shelf.copy(itemIds = order))), session.kept.copy(handOrders = handOrders))
     }
 
-    override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?): LibraryChange = call {
+    override suspend fun restoreShelfOrder(shelfId: String): LibraryChange = call {
+        val session = state.session()
+        val shelf = session.library.shelf(shelfId)
+        val hand = session.kept.handOrders[shelfId] ?: conflict(ApiErrorCode.SHELF_CHANGED, "The books on the shelf changed. Try again.")
+        val kept = session.kept.copy(handOrders = session.kept.handOrders - shelfId)
+        session.apply(change(shelves = listOf(shelf.copy(itemIds = hand))), kept)
+    }
+
+    override suspend fun deleteShelf(
+        shelfId: String,
+        moveItemsToShelfId: String?,
+        expectedOldShelfIds: List<String>,
+    ): LibraryChange = call {
         val session = state.session()
         val library = session.library
         val targetId = optionalText(moveItemsToShelfId)
@@ -251,25 +274,64 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
             conflict(ApiErrorCode.SHELF_NOT_DELETABLE, "The shelf has books. Select another shelf for them.")
         }
 
-        val order = library.shelves.map { it.id } - shelfId
+        val before = library.shelves.map { it.id }
+        val order = before - shelfId
         val crate = library.crateAfterDelete(shelfId, targetId)
         if (target == null || shelf.itemIds.isEmpty()) return@call session.apply(change(shelfOrder = order, crate = crate))
+        library.checkOldShelves(expectedOldShelfIds)
+        if (library.oldShelves.size >= LibraryLimits.MAX_OLD_SHELVES) {
+            val text = "The ring has ${LibraryLimits.MAX_OLD_SHELVES} old labels. Throw one away first."
+            fail(429, ApiErrorCode.OLD_SHELF_LIMIT, text)
+        }
+        val cratedBooks = library.crate.filter { it.from?.place == ItemPlace.OnShelf(shelfId) }
+            .associate { it.item.id to checkNotNull(it.from).index }
+        val books = shelf.itemIds.withIndex().associate { (index, id) -> id to index } + cratedBooks
+        val old = KeptShelf(state.nextId("old-shelf"), shelf.name, before.indexOf(shelfId), books)
+        val kept = session.kept.withoutHandOrders(listOf(ItemPlace.OnShelf(shelfId), ItemPlace.OnShelf(target.id)))
         val items = shelf.itemIds.map { library.item(it).copy(place = ItemPlace.OnShelf(target.id)) }
         val changedTarget = target.copy(itemIds = target.itemIds + shelf.itemIds)
-        session.apply(change(items = items, shelves = listOf(changedTarget), shelfOrder = order, crate = crate))
+        session.apply(
+            change(items = items, shelves = listOf(changedTarget), shelfOrder = order, crate = crate),
+            kept.copy(oldShelves = kept.oldShelves + old),
+        )
+    }
+
+    override suspend fun restoreShelf(oldShelfId: String, index: Int?, expectedOldShelfIds: List<String>): LibraryChange = call {
+        val session = state.session()
+        val library = session.library
+        index?.let(::checkIndex)
+        library.checkOldShelves(expectedOldShelfIds)
+        val old = library.oldShelves.find { it.id == oldShelfId } ?: oldShelvesChanged()
+        val record = session.kept.oldShelves.single { it.id == oldShelfId }
+        val order = library.shelves.map { it.id }.inserted(old.id, index ?: old.index)
+        val place = ItemPlace.OnShelf(old.id)
+        val items = old.itemIds.map { library.item(it) }
+        val sources = items.map { it.place }.distinct()
+        val change = library.changeLists(sources.associateWith { library.idsAt(it) - old.itemIds.toSet() }, items.map { it.copy(place = place) })
+        val crate = library.crate.map { book -> record.books[book.item.id]?.let { book.copy(from = ItemTarget(place, it)) } ?: book }
+        session.apply(
+            change.copy(
+                shelves = change.shelves + Shelf(old.id, old.name, old.itemIds),
+                shelfOrder = order,
+                crate = crate.takeIf { it != library.crate },
+            ),
+            session.kept.withoutHandOrders(sources).afterReturnOf(record),
+        )
+    }
+
+    override suspend fun deleteOldShelf(oldShelfId: String, expectedOldShelfIds: List<String>): LibraryChange = call {
+        val session = state.session()
+        session.library.checkOldShelves(expectedOldShelfIds)
+        if (session.library.oldShelves.none { it.id == oldShelfId }) oldShelvesChanged()
+        session.apply(change(), session.kept.copy(oldShelves = session.kept.oldShelves.filter { it.id != oldShelfId }))
     }
 
     override suspend fun createCustomStatus(request: CustomStatusRequest): CreateCustomStatusResponse = call {
         val session = state.session()
         val status = request.toStatus(state.nextId("status"))
         val statuses = session.library.customStatuses
-        if (statuses.size >= LibraryLimits.MAX_CUSTOM_STATUSES) {
-            fail(
-                429,
-                ApiErrorCode.CUSTOM_STATUS_LIMIT,
-                "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.",
-            )
-        }
+        session.library.checkStatusLimit()
+        session.statusNumbers[status.id] = state.nextNumber()
         CreateCustomStatusResponse(status.id, session.apply(change(customStatuses = statuses + status)))
     }
 
@@ -281,16 +343,49 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         session.apply(change(customStatuses = statuses))
     }
 
-    override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus): LibraryChange = call {
+    override suspend fun deleteCustomStatus(
+        statusId: String,
+        replacement: BuiltInStatus,
+        expectedCutStatusIds: List<String>,
+    ): LibraryChange = call {
         val session = state.session()
         val library = session.library
         val status = library.customStatus(statusId)
+        library.checkCutStatuses(expectedCutStatusIds)
+        if (library.cutStatuses.size >= LibraryLimits.MAX_CUT_STATUSES) {
+            fail(429, ApiErrorCode.CUT_STATUS_LIMIT, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.")
+        }
         fun LibraryItem.hasStatus() = this.status == StatusRef.Custom(statusId)
         fun LibraryItem.replaced() = copy(status = StatusRef.BuiltIn(replacement))
         val items = library.items.filter { it.hasStatus() }.map { it.replaced() }
         val crate = library.crate.map { if (it.item.hasStatus()) it.copy(item = it.item.replaced()) else it }
         val change = change(items = items, customStatuses = library.customStatuses - status, crate = crate.takeIf { it != library.crate })
-        session.apply(change)
+        val books = (library.items + library.crate.map { it.item }).filter { it.hasStatus() }.mapTo(mutableSetOf()) { it.id }
+        val cut = KeptStatus(status.copy(id = state.nextId("cut-status")), session.statusNumbers.getValue(statusId), books)
+        session.apply(change, session.kept.copy(cutStatuses = session.kept.cutStatuses + cut))
+    }
+
+    override suspend fun restoreCustomStatus(cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange = call {
+        val session = state.session()
+        val library = session.library
+        library.checkCutStatuses(expectedCutStatusIds)
+        val cut = session.kept.cutStatuses.find { it.status.id == cutStatusId } ?: cutStatusesChanged()
+        library.checkStatusLimit()
+        fun LibraryItem.restored() = copy(status = StatusRef.Custom(cutStatusId))
+        session.statusNumbers[cutStatusId] = cut.number
+        val change = change(
+            items = library.items.filter { it.id in cut.itemIds }.map { it.restored() },
+            customStatuses = (library.customStatuses + cut.status).sortedBy { session.statusNumbers.getValue(it.id) },
+            crate = library.crate.map { if (it.item.id in cut.itemIds) it.copy(item = it.item.restored()) else it }.takeIf { it != library.crate },
+        )
+        session.apply(change, session.kept.copy(cutStatuses = session.kept.cutStatuses - cut))
+    }
+
+    override suspend fun deleteCutStatus(cutStatusId: String, expectedCutStatusIds: List<String>): LibraryChange = call {
+        val session = state.session()
+        session.library.checkCutStatuses(expectedCutStatusIds)
+        if (session.library.cutStatuses.none { it.id == cutStatusId }) cutStatusesChanged()
+        session.apply(change(), session.kept.copy(cutStatuses = session.kept.cutStatuses.filter { it.status.id != cutStatusId }))
     }
 }
 
@@ -338,6 +433,30 @@ private fun checkTarget(place: ItemPlace) {
 
 private fun crateChanged(): Nothing =
     conflict(ApiErrorCode.CRATE_CHANGED, "The books in the crate changed. Look at them before you try again.")
+
+private fun oldShelvesChanged(): Nothing =
+    conflict(ApiErrorCode.OLD_SHELVES_CHANGED, "The labels on the ring changed. Look at them before you try again.")
+
+private fun Library.checkOldShelves(expectedIds: List<String>) {
+    if (oldShelves.map { it.id }.toSet() != expectedIds.toSet()) oldShelvesChanged()
+}
+
+private fun cutStatusesChanged(): Nothing =
+    conflict(ApiErrorCode.CUT_STATUSES_CHANGED, "The cut ribbons changed. Look at them before you try again.")
+
+private fun Library.checkCutStatuses(expectedIds: List<String>) {
+    if (cutStatuses.map { it.id }.toSet() != expectedIds.toSet()) cutStatusesChanged()
+}
+
+private fun Library.checkStatusLimit() {
+    if (customStatuses.size >= LibraryLimits.MAX_CUSTOM_STATUSES) {
+        fail(
+            429,
+            ApiErrorCode.CUSTOM_STATUS_LIMIT,
+            "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.",
+        )
+    }
+}
 
 /** The crate after the delete of a shelf, or `null` when no book in it was on this shelf. */
 private fun Library.crateAfterDelete(shelfId: String, targetId: String?): List<CratedBook>? =

@@ -32,7 +32,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
      */
     fun update(library: Library, held: HeldBook? = null, minBoards: Map<ItemPlace, Int> = emptyMap()) {
         val oldRows = rows
-        val shelfRows = library.shelves.map { row(oldRows, ItemPlace.OnShelf(it.id), it.name, it.itemIds, held, minBoards) }
+        val shelfRows = library.shelves.map { row(oldRows, ItemPlace.OnShelf(it.id), it.name, it.itemIds, held, minBoards, it.hasHandOrder) }
         val cartRow = row(oldRows, ItemPlace.Cart, name = "", library.cart, held, minBoards)
         rows = (shelfRows + cartRow).associateBy { it.row.place }
         shelves = shelfRows.map { it.row }
@@ -59,9 +59,10 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
         ids: List<String>,
         held: HeldBook?,
         minBoards: Map<ItemPlace, Int>,
+        hasHandOrder: Boolean = false,
     ): ComputedRow {
         val heldHere = held?.face?.itemId?.takeIf { held.target?.place == place }
-        val key = listOf(name, widthOf(place), minBoards[place], heldHere)
+        val key = listOf(name, widthOf(place), minBoards[place], heldHere, hasHandOrder)
         val old = oldRows[place]
         if (old != null && old.key == key && old.ids == ids && (old.faces === faces || ids.all { old.faces[it] === faces[it] })) {
             return if (old.faces === faces) old else ComputedRow(old.row, ids, faces, key)
@@ -69,7 +70,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
         val slots = arrange(place, ids, heldHere)
         val boards = maxOf((slots.lastOrNull()?.board ?: 0) + 1, minBoards[place] ?: 1)
         val books = slots.map { PlacedBook(checkNotNull(faces[it.itemId]), it) }
-        return ComputedRow(BookRow(place, name, books, boards), ids, faces, key)
+        return ComputedRow(BookRow(place, name, books, boards, hasHandOrder), ids, faces, key)
     }
 
     private fun widthOf(place: ItemPlace): Double = if (place == ItemPlace.Cart) shape.cartBoardMm else shape.boardMm

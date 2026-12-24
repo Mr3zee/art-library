@@ -24,6 +24,12 @@ internal class MemoryAccount(var account: Account, var password: String, library
     /** The number of each read ID. A larger number means that the read was added later. */
     val readNumbers = mutableMapOf<String, Int>()
 
+    /** The place of each custom status, also of a cut one. A larger number means that the status was added later. */
+    val statusNumbers = library.customStatuses.withIndex().associateTo(mutableMapOf()) { it.value.id to it.index - library.customStatuses.size }
+
+    var kept = KeptThings()
+        private set
+
     /** An administrator turned the account off. */
     var isOff = false
 
@@ -35,14 +41,25 @@ internal class MemoryAccount(var account: Account, var password: String, library
     /** The next change fails as if the server had a problem. */
     var failsNextChange = false
 
-    /** Stores [change] and returns it with its revision. */
-    fun apply(change: LibraryChange): LibraryChange {
+    /**
+     * Stores [change] and returns it with its revision.
+     *
+     * @param kept the things that can come back after the change. The change gets what is new in them.
+     */
+    fun apply(change: LibraryChange, kept: KeptThings = this.kept): LibraryChange {
         if (failsNextChange) {
             failsNextChange = false
             throw GatewayException("The server has a problem.", status = 503)
         }
-        val next = change.copy(revision = library.revision + 1)
+        val crated = (change.crate ?: library.crate).mapTo(mutableSetOf()) { it.item.id }
+        val next = change.copy(
+            revision = library.revision + 1,
+            shelves = change.shelves.map { it.copy(hasHandOrder = it.id in kept.handOrders) },
+            oldShelves = if (kept.oldShelves == this.kept.oldShelves) null else kept.oldShelves.map { it.toApi(crated) },
+            cutStatuses = if (kept.cutStatuses == this.kept.cutStatuses) null else kept.cutStatuses.map { it.toApi() },
+        )
         library = (library.with(next) as ApplyResult.Applied).library
+        this.kept = kept
         return next
     }
 }

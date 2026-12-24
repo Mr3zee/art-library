@@ -439,6 +439,9 @@ class SharingServiceTest {
         val changes = listOf<Pair<String, suspend () -> Unit>>(
             "moveItem" to { calls.moveItem(item, shelf(second), 0) },
             "reorderShelf" to { calls.reorderShelf(second, listOf(item)) },
+            "addItem for an order" to { calls.addItem(shelf(second), 0) },
+            "reorderShelf with a new order" to { calls.reorderShelf(second, calls.get().shelves.single { it.id == second }.itemIds.reversed()) },
+            "restoreShelfOrder" to { calls.restoreOrder(second) },
             "setStatus" to { calls.setStatus(item, custom(status)) },
             "setFormat" to { calls.setFormat(item, null) },
             "updateRead" to { calls.updateRead(read, content("2021")) },
@@ -447,7 +450,11 @@ class SharingServiceTest {
             "moveShelf" to { calls.moveShelf(shelf, 1) },
             "updateStatus" to { calls.updateStatus(status, "Lent out", "#aabbcc") },
             "deleteStatus" to { calls.deleteStatus(status, BuiltInStatus.READ) },
+            "restoreStatus" to { calls.restoreStatus(calls.get().cutStatuses.statuses.single().id) },
             "deleteShelf" to { calls.deleteShelf(shelf) },
+            "createShelf again" to { calls.createShelf("Third", 0) },
+            "deleteShelf with books" to { calls.deleteShelf(second, calls.get().shelves.first().id) },
+            "restoreShelf" to { calls.restoreShelf(calls.get().oldShelves.shelves.single().id) },
             "setHidden" to { sharing.setHidden(item) },
             "setHidden with the same value" to { sharing.setHidden(item) },
             "setSwitches" to { sharing.setSwitches(switches()) },
@@ -651,7 +658,9 @@ class SharingServiceTest {
                     sharing.setHidden(hidden, index % 2 == 0)
                     val status = calls.createStatus("Lent", "#aabbcc").statusId
                     calls.setStatus(item, custom(status))
-                    calls.deleteStatus(status, BuiltInStatus.READ)
+                    val cut = calls.deleteStatus(status, BuiltInStatus.READ).cutStatuses.statuses.single()
+                    // It doesn't raise the counter.
+                    calls.deleteCutStatus(cut.id)
                 }
             }
             var reads = 0

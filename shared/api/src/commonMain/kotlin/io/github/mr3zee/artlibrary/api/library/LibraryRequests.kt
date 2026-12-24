@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.api.library
 
 import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import kotlinx.serialization.Serializable
 
 /**
@@ -110,6 +111,41 @@ data class MoveShelfRequest(val index: Int)
 /** The body of `PUT /api/v1/library/shelves/{shelfId}/items`: all items of the shelf in the new order. */
 @Serializable
 data class ReorderShelfRequest(val itemIds: List<String>)
+
+/**
+ * The body of `POST /api/v1/library/shelves/{shelfId}/remove`.
+ *
+ * @property moveItemsTo the shelf that gets the books. Necessary for a shelf with books.
+ * @property expectedOldShelfIds all labels that the client knows on the ring, in any order
+ */
+@Serializable
+data class DeleteShelfRequest(val moveItemsTo: String? = null, val expectedOldShelfIds: List<String>)
+
+/**
+ * The body of `POST /api/v1/library/old-shelves/{oldShelfId}/restore`.
+ *
+ * @property index the position in the bookcase, with the rules of [ItemTarget.index]. `null`: the old place.
+ * @property expectedOldShelfIds all labels that the client knows on the ring, in any order
+ */
+@Serializable
+data class RestoreShelfRequest(val index: Int? = null, val expectedOldShelfIds: List<String>)
+
+/** The body of `POST /api/v1/library/old-shelves/{oldShelfId}/discard`. */
+@Serializable
+data class DeleteOldShelfRequest(val expectedOldShelfIds: List<String>)
+
+/**
+ * The body of `POST /api/v1/library/statuses/{statusId}/cut`.
+ *
+ * @property replacement the new status of the books that have the deleted one
+ * @property expectedCutStatusIds all cut statuses that the client knows, in any order
+ */
+@Serializable
+data class DeleteCustomStatusRequest(val replacement: BuiltInStatus, val expectedCutStatusIds: List<String>)
+
+/** The body of `POST /api/v1/library/cut-statuses/{cutStatusId}/restore` and `POST /api/v1/library/cut-statuses/{cutStatusId}/discard`. */
+@Serializable
+data class CutStatusRequest(val expectedCutStatusIds: List<String>)
 
 /** The body of `POST /api/v1/library/statuses` and `PUT /api/v1/library/statuses/{statusId}`. */
 @Serializable

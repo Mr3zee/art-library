@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -103,6 +104,39 @@ class SharedLibraryPropertyTest {
         assertTrue(cratedItems > 50 && reviews > 5, "$cratedItems, $reviews")
     }
 
+    /** The answers for a friend are the same bytes before and after the old shelves and the cut statuses go away for good. */
+    @Test
+    fun answerWithOldShelvesAndCutStatusesEqualsAnswerAfterTheirDelete() = runBlocking {
+        var oldShelves = 0
+        var cutStatuses = 0
+        for (seed in 1..40) with(owner("old", seed)) {
+            repeat(60) { actions.act() }
+            // Two more shelves with books and a status with books, so that each library has something to throw away.
+            for (name in listOf("Old", "Older")) {
+                val shelf = calls.createShelf(name, 1).shelfId
+                val item = calls.addItem(shelf(shelf), 0).itemId
+                val status = calls.createStatus(name, "#aabbcc").statusId
+                calls.setStatus(item, custom(status))
+                if (calls.get().cutStatuses.statuses.size < 20) calls.deleteStatus(status, BuiltInStatus.READ)
+                val library = calls.get()
+                if (library.oldShelves.shelves.size < 10) calls.deleteShelf(shelf, library.shelves.first { it.id != shelf }.id)
+            }
+            val library = calls.get()
+            val before = sharing.answers()
+            val counter = sharing.counter()
+            assertEquals(library.visible("Name", sharing.settings().switches), sharing.visit().library, "seed $seed")
+
+            for (old in library.oldShelves.shelves.shuffled(random)) calls.deleteOldShelf(old.id)
+            for (cut in library.cutStatuses.statuses.shuffled(random)) calls.deleteCutStatus(cut.id)
+            oldShelves += library.oldShelves.shelves.size
+            cutStatuses += library.cutStatuses.statuses.size
+            assertEquals(0, calls.get().let { it.oldShelves.shelves.size + it.cutStatuses.statuses.size })
+            assertEquals(before, sharing.answers(), "seed $seed")
+            assertEquals(counter, sharing.counter(), "seed $seed")
+        }
+        assertTrue(oldShelves > 50 && cutStatuses > 50, "$oldShelves, $cutStatuses")
+    }
+
     /** The order of the reads comes from the hidden dates, so this test changes only the reads that are alone. */
     @Test
     fun answerWithoutDatesDoesNotShowAMissingDate() = runBlocking {
@@ -180,11 +214,11 @@ class SharedLibraryPropertyTest {
                 assertEquals(expected, after.library, message)
                 assertEquals(before.library == after.library, before.version == after.version, message)
                 assertEquals(after.library, seen.getOrPut(after.version) { after.library }, message)
-                // The switches are the only change here that keeps the revision, and a change of the private notes and emptying the crate
-                // the only ones that keep the counter.
+                // The switches are the only change here that keeps the revision. A change of the private notes and the things that go away
+                // for good are the only ones that keep the counter.
                 val changes = when (action) {
                     "switch" -> 1
-                    "private notes", "empty" -> 0
+                    "private notes", "empty", "throw away" -> 0
                     else -> library.revision - revision
                 }
                 assertEquals(before.sharingCounter + changes, after.sharingCounter, message)
@@ -195,11 +229,11 @@ class SharedLibraryPropertyTest {
             assertEquals(seen.size, seen.values.toSet().size)
         }
         println("Changes by the action and by \"the friend sees no difference\": ${counts.toSortedMap(compareBy { "$it" })}")
-        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back")) {
+        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back", "hang up", "sew", "tidy up")) {
             assertTrue(action to false in counts, action)
         }
-        // No friend sees the private notes or a book in the crate, so this change never has another version.
-        for (action in listOf("private notes", "empty")) assertTrue(action to true in counts && action to false !in counts, action)
+        // No friend sees the private notes, a book in the crate, an old shelf, or a cut status, so this change never has another version.
+        for (action in listOf("private notes", "empty", "throw away")) assertTrue(action to true in counts && action to false !in counts, action)
         for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
     }
 }

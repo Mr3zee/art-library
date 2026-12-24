@@ -12,7 +12,10 @@ import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
+import io.github.mr3zee.artlibrary.library.v1.CutStatus
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
@@ -24,6 +27,7 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.OldShelf
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
@@ -32,6 +36,9 @@ import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
@@ -175,12 +182,44 @@ class AccountCalls(private val service: LibraryService, private val account: Str
             itemIds = items
         }).change
 
-    suspend fun deleteShelf(shelf: String, moveItemsTo: String? = null): LibraryChange =
-        service.deleteShelf(DeleteShelfRequest {
+    suspend fun restoreOrder(shelf: String): LibraryChange = service.restoreShelfOrder(RestoreShelfOrderRequest {
+        accountId = account
+        shelfId = shelf
+    }).change
+
+    /** @param expected the old shelves that the client knows. Without a value, the call first reads them. */
+    suspend fun deleteShelf(shelf: String, moveItemsTo: String? = null, expected: List<String>? = null): LibraryChange {
+        val known = expected ?: oldShelves()
+        return service.deleteShelf(DeleteShelfRequest {
             accountId = account
             shelfId = shelf
             moveItemsTo?.let { moveItemsToShelfId = it }
+            expectedOldShelfIds = known
         }).change
+    }
+
+    suspend fun restoreShelf(oldShelf: String, position: Int? = null, expected: List<String>? = null): LibraryChange {
+        val known = expected ?: oldShelves()
+        return service.restoreShelf(RestoreShelfRequest {
+            accountId = account
+            oldShelfId = oldShelf
+            position?.let { index = it }
+            expectedOldShelfIds = known
+        }).change
+    }
+
+    suspend fun deleteOldShelf(oldShelf: String, expected: List<String>? = null): LibraryChange {
+        val known = expected ?: oldShelves()
+        return service.deleteOldShelf(DeleteOldShelfRequest {
+            accountId = account
+            oldShelfId = oldShelf
+            expectedOldShelfIds = known
+        }).change
+    }
+
+    /** An unknown account has none. */
+    private suspend fun oldShelves(): List<String> = runCatching { get().oldShelves.shelves.map { it.id } }.getOrDefault(emptyList())
+    private suspend fun cutStatuses(): List<String> = runCatching { get().cutStatuses.statuses.map { it.id } }.getOrDefault(emptyList())
 
     suspend fun createStatus(statusName: String, statusColor: String): CreateCustomStatusResponse =
         service.createCustomStatus(CreateCustomStatusRequest {
@@ -197,12 +236,34 @@ class AccountCalls(private val service: LibraryService, private val account: Str
             color = newColor
         }).change
 
-    suspend fun deleteStatus(status: String, value: BuiltInStatus): LibraryChange =
-        service.deleteCustomStatus(DeleteCustomStatusRequest {
+    /** @param expected the cut statuses that the client knows. Without a value, the call first reads them. */
+    suspend fun deleteStatus(status: String, value: BuiltInStatus, expected: List<String>? = null): LibraryChange {
+        val known = expected ?: cutStatuses()
+        return service.deleteCustomStatus(DeleteCustomStatusRequest {
             accountId = account
             statusId = status
             replacement = value
+            expectedCutStatusIds = known
         }).change
+    }
+
+    suspend fun restoreStatus(cutStatus: String, expected: List<String>? = null): LibraryChange {
+        val known = expected ?: cutStatuses()
+        return service.restoreCustomStatus(RestoreCustomStatusRequest {
+            accountId = account
+            cutStatusId = cutStatus
+            expectedCutStatusIds = known
+        }).change
+    }
+
+    suspend fun deleteCutStatus(cutStatus: String, expected: List<String>? = null): LibraryChange {
+        val known = expected ?: cutStatuses()
+        return service.deleteCutStatus(DeleteCutStatusRequest {
+            accountId = account
+            cutStatusId = cutStatus
+            expectedCutStatusIds = known
+        }).change
+    }
 }
 
 /** The library that a client computes from the changes only. */
@@ -213,6 +274,8 @@ data class ClientLibrary(
     val statuses: List<CustomStatus>,
     val revision: Long,
     val crate: List<CratedItem>,
+    val oldShelves: List<OldShelf>,
+    val cutStatuses: List<CutStatus>,
 ) {
     constructor(library: GetLibraryResponse) : this(
         shelves = library.shelves,
@@ -221,6 +284,8 @@ data class ClientLibrary(
         statuses = library.customStatuses.statuses,
         revision = library.revision,
         crate = library.crate.items,
+        oldShelves = library.oldShelves.shelves,
+        cutStatuses = library.cutStatuses.statuses,
     ) {
         assertEquals(items.size, library.items.size)
         assertEquals((shelves.flatMap { it.itemIds } + cart).sorted(), items.keys.sorted())
@@ -239,6 +304,8 @@ data class ClientLibrary(
             statuses = if (change.presence.hasCustomStatuses) change.customStatuses.statuses else statuses,
             revision = change.revision,
             crate = if (change.presence.hasCrate) change.crate.items else crate,
+            oldShelves = if (change.presence.hasOldShelves) change.oldShelves.shelves else oldShelves,
+            cutStatuses = if (change.presence.hasCutStatuses) change.cutStatuses.statuses else cutStatuses,
         )
     }
 }

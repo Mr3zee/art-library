@@ -175,6 +175,18 @@ class BookcaseViewModel(
         change({ it.withItemIds(place, it.order(place, sort)) }, ::confirmTidyUp) { reorderShelf(shelfId, it.order(place, sort)) }
     }
 
+    /**
+     * Brings the order back that the user made by hand on the shelf under the duster, and hangs the duster on its hook. The app doesn't know this
+     * order before the answer, so [BookcaseState.lastTidyUp] changes together with the books.
+     */
+    fun restoreOrder() {
+        val shelfId = (state.value.duster as? Duster.OverShelf)?.shelfId ?: return
+        if (state.value.row(ItemPlace.OnShelf(shelfId))?.hasHandOrder != true) return
+        update { it.copy(duster = Duster.OnHook) }
+        val onSaved = { update { it.copy(lastTidyUp = TidyUp(shelfId, sort = null, (it.lastTidyUp?.number ?: 0) + 1, isSaved = true)) } }
+        change(preview = { it }, onSaved) { restoreShelfOrder(shelfId) }
+    }
+
     private fun confirmTidyUp() {
         update { it.copy(lastTidyUp = it.lastTidyUp?.copy(isSaved = true)) }
     }

@@ -38,7 +38,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         val statuses = library.customStatuses.statuses
         val statusIndex = statuses.indices.randomOrNull(random)
         val status = statusIndex?.let { statuses[it].id }
-        return when (val action = random.nextInt(28)) {
+        return when (val action = random.nextInt(34)) {
             in 0..2 -> add(library)
             in 3..5 -> {
                 val place = if (item.reads.isEmpty() && !item.presence.hasOpinion) randomPlace(library) else shelfIndex
@@ -87,7 +87,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 val name = "Status ${random.nextInt(3)}"
                 val choice = if (status == null) 0 else random.nextInt(4)
                 when {
-                    choice == 1 -> calls.deleteStatus(checkNotNull(status), BuiltInStatus.READ)
+                    choice == 1 && library.cutStatuses.statuses.size < 20 -> calls.deleteStatus(checkNotNull(status), BuiltInStatus.READ)
                     choice == 0 && statuses.size < 5 -> calls.createStatus(name, "#aabbcc")
                     else -> calls.updateStatus(checkNotNull(status), name, "#ddeeff")
                 }
@@ -100,7 +100,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                     0 -> calls.createShelf("New", target)
                     1 -> calls.moveShelf(shelf.id, target)
                     2 -> calls.renameShelf(shelf.id, "Shelf $target")
-                    else -> calls.deleteShelf(shelf.id, library.shelves.first { it.id != shelf.id }.id)
+                    else -> if (library.oldShelves.shelves.size < 10) calls.deleteShelf(shelf.id, library.shelves.first { it.id != shelf.id }.id)
                 }
                 done("shelf", choice, shelfIndex, target)
             }
@@ -132,6 +132,33 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 val fallen = crated.indices.filter { random.nextBoolean() }
                 if (fallen.isNotEmpty()) calls.emptyCrate(fallen.map { crated[it].item.id })
                 done("empty", fallen)
+            }
+            28, 29 -> {
+                val old = library.oldShelves.shelves.indices.randomOrNull(random)
+                val target = listOf(null, 0, 2).random(random)
+                old?.let { calls.restoreShelf(library.oldShelves.shelves[it].id, target) }
+                done("hang up", old, target)
+            }
+            30 -> {
+                val cut = library.cutStatuses.statuses.indices.randomOrNull(random)
+                if (statuses.size < 5) cut?.let { calls.restoreStatus(library.cutStatuses.statuses[it].id) }
+                done("sew", cut)
+            }
+            31 -> {
+                val old = library.oldShelves.shelves.indices.filter { random.nextInt(3) == 0 }
+                for (index in old) calls.deleteOldShelf(library.oldShelves.shelves[index].id)
+                val cut = library.cutStatuses.statuses.indices.filter { random.nextInt(3) == 0 }
+                for (index in cut) calls.deleteCutStatus(library.cutStatuses.statuses[index].id)
+                done("throw away", old, cut)
+            }
+            32 -> {
+                val order = shelf.itemIds.indices.shuffled(random)
+                calls.reorderShelf(shelf.id, order.map { shelf.itemIds[it] })
+                done("tidy up", shelfIndex, order)
+            }
+            33 -> {
+                if (shelf.hasHandOrder) calls.restoreOrder(shelf.id)
+                done("as it was", shelfIndex)
             }
             else -> error("$action")
         }

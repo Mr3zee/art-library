@@ -39,6 +39,28 @@ import "google/protobuf/timestamp.proto";
 // - PutInCrate, MoveItem, and EmptyCrate are the only calls for an item in the crate. Each other call with the ID of such an item, or of one of
 //   its reads, is FAILED_PRECONDITION.
 // - The crate remembers the old place of each item. See `CratedItem.from`.
+//
+// Rules for old shelves:
+// - DeleteShelf keeps a shelf that had items as an OldShelf: its name, its place, and its items in their order. RestoreShelf brings it back, and
+//   DeleteOldShelf deletes it for good. An account has at most 10 old shelves.
+// - An item comes back with the shelf when it still stands where the deletion put it. MoveItem with another place or index, PutInCrate, and
+//   RemoveItem end this. ReorderShelf, and the deletion of the shelf that got the items, don't end it.
+// - An item in the crate that was on the shelf stays in the crate. After RestoreShelf, its old place is the shelf again.
+// - DeleteShelf, RestoreShelf, and DeleteOldShelf have the old shelves that the client knows. With other ones, the call is ABORTED: another
+//   device changed them, so the client loads the library again, and the user looks at them.
+// - Only the account itself gets its old shelves. No call of SharingService shows them.
+//
+// Rules for cut statuses:
+// - DeleteCustomStatus keeps the status as a CutStatus: its name, its color, and its items. RestoreCustomStatus brings it back, and
+//   DeleteCutStatus deletes it for good. An account has at most 20 cut statuses. They don't count for the limit of the custom statuses.
+// - An item gets the status back when nobody changed its status since then: SetStatus, also with the same value, AddRead with a new status, and
+//   MoveItem to the cart end this. The crate doesn't end it.
+// - The three calls have the cut statuses that the client knows, with the same rule as for the old shelves.
+// - Only the account itself gets its cut statuses. No call of SharingService shows them.
+//
+// Rules for the order by hand:
+// - The first ReorderShelf keeps the order that the shelf had. More calls of ReorderShelf keep this first order. RestoreShelfOrder brings it back.
+// - When an item joins the shelf, leaves it, or moves on it, the present order is the order by hand, and nothing can come back.
 service LibraryService {
   // Returns everything that the room of the account needs.
   //
@@ -85,6 +107,15 @@ service LibraryService {
   // - FAILED_PRECONDITION: `item_ids` doesn't have each item of the shelf exactly once. The shelf
   //   changed after the client loaded it, so the client loads the library again.
   rpc ReorderShelf(ReorderShelfRequest) returns (ReorderShelfResponse);
+
+  // Brings back the order that the user made by hand. See the rules for it above.
+  //
+  // Changes: the shelf.
+  //
+  // Errors:
+  // - NOT_FOUND: no shelf of the account has the ID.
+  // - FAILED_PRECONDITION: the shelf has the order by hand already. It changed after the client loaded it.
+  rpc RestoreShelfOrder(RestoreShelfOrderRequest) returns (RestoreShelfOrderResponse);
 
   // Deletes an item with its reads and its private notes. An item in the crate goes only with EmptyCrate.
   //
@@ -211,18 +242,38 @@ service LibraryService {
   // - NOT_FOUND: no shelf of the account has the ID.
   rpc MoveShelf(MoveShelfRequest) returns (MoveShelfResponse);
 
-  // Deletes a shelf. The items of the shelf move to the end of the target shelf and keep their order.
+  // Deletes a shelf. The items of the shelf move to the end of the target shelf and keep their order. A shelf that had items becomes an old shelf.
   //
   // An item in the crate that was on the shelf gets the end of the target shelf as its old place. Without a target, it has no old place any more.
   //
-  // Changes: the shelf order. When items moved: the items and the target shelf. When an old place changed: the crate.
+  // Changes: the shelf order. When items moved: the items, the target shelf, and the old shelves. When an old place changed: the crate.
   //
   // Errors:
   // - INVALID_ARGUMENT: the target is the deleted shelf.
   // - NOT_FOUND: no shelf of the account has one of the two IDs.
   // - FAILED_PRECONDITION: the shelf is the only shelf of the account, or the shelf has items and the
   //   request has no target.
+  // - ABORTED: the shelf has items, and the account has other old shelves than `expected_old_shelf_ids`.
+  // - RESOURCE_EXHAUSTED: the shelf has items, and the account has 10 old shelves.
   rpc DeleteShelf(DeleteShelfRequest) returns (DeleteShelfResponse);
+
+  // Brings an old shelf back, with its items that still stand where the deletion put them. The shelf has the ID of the old shelf.
+  //
+  // Changes: the new shelf, the shelf order, the old shelves, the items that came back, and each list that lost them. When an old place changed:
+  // the crate.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the index is negative.
+  // - ABORTED: the account has other old shelves than `expected_old_shelf_ids`, or none with the ID.
+  rpc RestoreShelf(RestoreShelfRequest) returns (RestoreShelfResponse);
+
+  // Deletes an old shelf for good. Its items stay where they are.
+  //
+  // Changes: the old shelves. The sharing counter stays, because no friend can see a difference.
+  //
+  // Errors:
+  // - ABORTED: the account has other old shelves than `expected_old_shelf_ids`, or none with the ID.
+  rpc DeleteOldShelf(DeleteOldShelfRequest) returns (DeleteOldShelfResponse);
 
   // Creates a custom status. Two custom statuses can have the same name.
   //
@@ -243,14 +294,33 @@ service LibraryService {
   // - NOT_FOUND: no custom status of the account has the ID.
   rpc UpdateCustomStatus(UpdateCustomStatusRequest) returns (UpdateCustomStatusResponse);
 
-  // Deletes a custom status. Each item with this status gets the replacement, also in the crate.
+  // Deletes a custom status. Each item with this status gets the replacement, also in the crate. The status becomes a cut status.
   //
-  // Changes: the custom statuses, and each item that got the replacement. When one of them is in the crate: the crate.
+  // Changes: the custom statuses, the cut statuses, and each item that got the replacement. When one of them is in the crate: the crate.
   //
   // Errors:
   // - INVALID_ARGUMENT: the replacement is unspecified.
   // - NOT_FOUND: no custom status of the account has the ID.
+  // - ABORTED: the account has other cut statuses than `expected_cut_status_ids`.
+  // - RESOURCE_EXHAUSTED: the account has 20 cut statuses.
   rpc DeleteCustomStatus(DeleteCustomStatusRequest) returns (DeleteCustomStatusResponse);
+
+  // Brings a cut status back, at its old place among the custom statuses. The status has the ID of the cut status.
+  //
+  // Changes: the custom statuses, the cut statuses, and each item that got the status back. When one of them is in the crate: the crate.
+  //
+  // Errors:
+  // - ABORTED: the account has other cut statuses than `expected_cut_status_ids`, or none with the ID.
+  // - RESOURCE_EXHAUSTED: the account has 20 custom statuses.
+  rpc RestoreCustomStatus(RestoreCustomStatusRequest) returns (RestoreCustomStatusResponse);
+
+  // Deletes a cut status for good. Its items keep the status that they have.
+  //
+  // Changes: the cut statuses. The sharing counter stays, because no friend can see a difference.
+  //
+  // Errors:
+  // - ABORTED: the account has other cut statuses than `expected_cut_status_ids`, or none with the ID.
+  rpc DeleteCutStatus(DeleteCutStatusRequest) returns (DeleteCutStatusResponse);
 }
 
 // The part of the library that a call changed. The comment of each call lists its changes.
@@ -274,6 +344,8 @@ message LibraryChange {
   // The revision of the library after the change.
   int64 revision = 7;
   optional Crate crate = 8;
+  optional OldShelves old_shelves = 9;
+  optional CutStatuses cut_statuses = 10;
 }
 
 message Item {
@@ -374,6 +446,23 @@ message Shelf {
   string name = 2;
   // From left to right.
   repeated string item_ids = 3;
+  // True: RestoreShelfOrder can bring back the order that the user made by hand.
+  bool has_hand_order = 4;
+}
+
+// All old shelves of the account. The oldest is first.
+message OldShelves {
+  repeated OldShelf shelves = 1;
+}
+
+message OldShelf {
+  // UUID. It isn't the ID of the deleted shelf. The shelf has this ID when it comes back.
+  string id = 1;
+  string name = 2;
+  // The items that come back with the shelf, in their old order. An item in the crate isn't here.
+  repeated string item_ids = 3;
+  // The position that the shelf had in the bookcase.
+  int32 index = 4;
 }
 
 message ShelfOrder {
@@ -414,6 +503,21 @@ message CustomStatuses {
   repeated CustomStatus statuses = 1;
 }
 
+// All cut statuses of the account. The oldest is first.
+message CutStatuses {
+  repeated CutStatus statuses = 1;
+}
+
+message CutStatus {
+  // UUID. It isn't the ID of the deleted status. The status has this ID when it comes back.
+  string id = 1;
+  string name = 2;
+  // `#rrggbb` in lowercase.
+  string color = 3;
+  // The items that get the status back, also in the crate. In no specific order.
+  repeated string item_ids = 4;
+}
+
 message GetLibraryRequest {
   string account_id = 1;
 }
@@ -429,6 +533,8 @@ message GetLibraryResponse {
   // The account that owns the library: the `account_id` of the request.
   string account_id = 6;
   Crate crate = 7;
+  OldShelves old_shelves = 8;
+  CutStatuses cut_statuses = 9;
 }
 
 message AddItemRequest {
@@ -460,6 +566,15 @@ message ReorderShelfRequest {
 }
 
 message ReorderShelfResponse {
+  LibraryChange change = 1;
+}
+
+message RestoreShelfOrderRequest {
+  string account_id = 1;
+  string shelf_id = 2;
+}
+
+message RestoreShelfOrderResponse {
   LibraryChange change = 1;
 }
 
@@ -607,9 +722,35 @@ message DeleteShelfRequest {
   string shelf_id = 2;
   // Required when the shelf has items.
   optional string move_items_to_shelf_id = 3;
+  // All old shelves that the client knows, in any order.
+  repeated string expected_old_shelf_ids = 4;
 }
 
 message DeleteShelfResponse {
+  LibraryChange change = 1;
+}
+
+message RestoreShelfRequest {
+  string account_id = 1;
+  string old_shelf_id = 2;
+  // The position in the bookcase. Absent: the position that the shelf had. See the rules for an index at LibraryService.
+  optional int32 index = 3;
+  // All old shelves that the client knows, in any order.
+  repeated string expected_old_shelf_ids = 4;
+}
+
+message RestoreShelfResponse {
+  LibraryChange change = 1;
+}
+
+message DeleteOldShelfRequest {
+  string account_id = 1;
+  string old_shelf_id = 2;
+  // All old shelves that the client knows, in any order.
+  repeated string expected_old_shelf_ids = 3;
+}
+
+message DeleteOldShelfResponse {
   LibraryChange change = 1;
 }
 
@@ -644,8 +785,32 @@ message DeleteCustomStatusRequest {
   string status_id = 2;
   // Required, also when no item has the status.
   BuiltInStatus replacement = 3;
+  // All cut statuses that the client knows, in any order.
+  repeated string expected_cut_status_ids = 4;
 }
 
 message DeleteCustomStatusResponse {
+  LibraryChange change = 1;
+}
+
+message RestoreCustomStatusRequest {
+  string account_id = 1;
+  string cut_status_id = 2;
+  // All cut statuses that the client knows, in any order.
+  repeated string expected_cut_status_ids = 3;
+}
+
+message RestoreCustomStatusResponse {
+  LibraryChange change = 1;
+}
+
+message DeleteCutStatusRequest {
+  string account_id = 1;
+  string cut_status_id = 2;
+  // All cut statuses that the client knows, in any order.
+  repeated string expected_cut_status_ids = 3;
+}
+
+message DeleteCutStatusResponse {
   LibraryChange change = 1;
 }

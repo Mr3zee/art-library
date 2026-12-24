@@ -138,8 +138,15 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun reorderShelf(shelfId: String, itemIds: List<String>) =
             call("reorderShelf") { api.reorderShelf(shelfId, itemIds) }
 
-        override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?) =
-            call("deleteShelf") { api.deleteShelf(shelfId, moveItemsToShelfId) }
+        override suspend fun restoreShelfOrder(shelfId: String) = call("restoreShelfOrder") { api.restoreShelfOrder(shelfId) }
+        override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?, expectedOldShelfIds: List<String>) =
+            call("deleteShelf") { api.deleteShelf(shelfId, moveItemsToShelfId, expectedOldShelfIds) }
+
+        override suspend fun restoreShelf(oldShelfId: String, index: Int?, expectedOldShelfIds: List<String>) =
+            call("restoreShelf") { api.restoreShelf(oldShelfId, index, expectedOldShelfIds) }
+
+        override suspend fun deleteOldShelf(oldShelfId: String, expectedOldShelfIds: List<String>) =
+            call("deleteOldShelf") { api.deleteOldShelf(oldShelfId, expectedOldShelfIds) }
 
         override suspend fun createCustomStatus(request: CustomStatusRequest) =
             call("createCustomStatus") { api.createCustomStatus(request) }
@@ -147,8 +154,14 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest) =
             call("updateCustomStatus") { api.updateCustomStatus(statusId, request) }
 
-        override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus) =
-            call("deleteCustomStatus") { api.deleteCustomStatus(statusId, replacement) }
+        override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus, expectedCutStatusIds: List<String>) =
+            call("deleteCustomStatus") { api.deleteCustomStatus(statusId, replacement, expectedCutStatusIds) }
+
+        override suspend fun restoreCustomStatus(cutStatusId: String, expectedCutStatusIds: List<String>) =
+            call("restoreCustomStatus") { api.restoreCustomStatus(cutStatusId, expectedCutStatusIds) }
+
+        override suspend fun deleteCutStatus(cutStatusId: String, expectedCutStatusIds: List<String>) =
+            call("deleteCutStatus") { api.deleteCutStatus(cutStatusId, expectedCutStatusIds) }
     }
 
     override val friends = object : FriendsApi {
