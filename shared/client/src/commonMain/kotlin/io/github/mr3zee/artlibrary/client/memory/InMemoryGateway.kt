@@ -133,6 +133,32 @@ class InMemoryGateway(
         memoryFriends.declineLetter(account.id, letter.id)
     }
 
+    /** A user of this instance sends a request to the demo account. For tests of the UI. */
+    fun requestFrom(userName: String) {
+        memoryFriends.sendRequest(state.accounts.getValue(userName).account.id, DEMO_USER_NAME, invite = null)
+    }
+
+    /** So many people of other instances ask the demo account. The instance keeps at most 100 requests. For tests of the UI. */
+    fun requestFromMany(count: Int) {
+        repeat(count) { index ->
+            val address = "asker-${index + 1}@many.example"
+            otherInstances.addUser(address, "Asker ${index + 1}")
+            otherInstances.sendRequest(address, DEMO_USER_NAME)
+        }
+    }
+
+    /**
+     * What a user of this instance knows about the demo account: each sent request and each friendship, without its times and its ID. For tests of
+     * the UI: the user must not see a decline or a block (P-046).
+     */
+    fun knownBySender(userName: String): List<String> {
+        val view = memoryFriends.view(state.accounts.getValue(userName).account.id)
+        fun String.isDemo() = substringBefore('@') == DEMO_USER_NAME
+        return view.sentRequests.filter { it.address.isDemo() }.map { "${it.state} ${(it.expiresAt - it.sentAt).inWholeDays} days, new lock: ${it.newLock != null}" } +
+            view.friends.filter { it.address.isDemo() }.map { "friend ${it.condition}" } +
+            view.letters.filter { it.address.isDemo() }.map { "letter ${it.kind}" }
+    }
+
     init {
         if (seed == MemorySeed.DEMO) {
             state.addDemoRecords()
