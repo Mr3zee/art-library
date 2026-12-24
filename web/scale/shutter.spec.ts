@@ -127,7 +127,7 @@ test.use({ clock: 'real' })
 
 test.beforeEach(async ({ page }) => {
   // The room must not need another server.
-  await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
   await page.addInitScript(watch)
 })
 

@@ -19,7 +19,7 @@ const behind = (page: Page) => page.locator('.card-behind .card-tab')
 
 /** The front desk without a session. */
 async function arrive(page: Page, query = 'signedOut=1') {
-  await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
   await page.goto(`/?${query}`)
   await page.waitForFunction(() => 'desk' in window)
   await page.evaluate(() => document.fonts.ready)

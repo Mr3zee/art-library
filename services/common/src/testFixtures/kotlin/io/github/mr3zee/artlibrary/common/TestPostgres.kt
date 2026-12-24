@@ -128,7 +128,9 @@ abstract class PostgresServer internal constructor(configure: PostgreSQLContaine
 
     private fun newName() = "test_${counter.incrementAndGet()}".also { databases += it }
 
-    private fun urlOf(database: String) = "jdbc:postgresql://${container.host}:${container.firstMappedPort}/$database"
+    private val address = container.host.let { if (':' in it) "[$it]" else it }
+
+    private fun urlOf(database: String) = "jdbc:postgresql://$address:${container.firstMappedPort}/$database"
 
     /** Runs [statements] as the administrator of the server. */
     private fun execute(statements: List<String>, database: String = container.databaseName) {

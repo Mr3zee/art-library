@@ -35,7 +35,7 @@ export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
 
 export async function open(page: Page, books = BOOKS) {
   // The room must not need another server.
-  await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
   await page.goto(books > 0 ? `/?books=${String(books)}` : '/')
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await page.evaluate(() => document.fonts.ready)

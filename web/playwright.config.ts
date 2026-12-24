@@ -3,11 +3,14 @@ import { defineConfig } from '@playwright/test'
 import { ENGINES } from './scale/engines.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
 
+/** `localhost` has two addresses. A test server of a Gradle build can have the same port on the other one, and then it gets the requests. */
+const HOST = '127.0.0.1'
+
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const server = createServer()
     server.once('error', reject)
-    server.listen(0, 'localhost', () => {
+    server.listen(0, HOST, () => {
       const { port } = server.address() as AddressInfo
       server.close(() => { resolve(port) })
     })
@@ -52,7 +55,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
   // Without a limit, a click on a missing element waits until the time of the whole test ends.
-  use: { actionTimeout: isSoftware ? 120_000 : 30_000, baseURL: url ?? `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
+  use: { actionTimeout: isSoftware ? 120_000 : 30_000, baseURL: url ?? `http://${HOST}:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
   projects: [
     // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
     { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
@@ -75,7 +78,7 @@ export default defineConfig({
     : {
         webServer: {
           command: `node scripts/builtApp.ts ${String(PORT)}`,
-          port: PORT,
+          url: `http://${HOST}:${String(PORT)}`,
           reuseExistingServer: false,
           timeout: 120_000,
         },
