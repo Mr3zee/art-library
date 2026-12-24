@@ -413,7 +413,7 @@ export class BookField {
 
   /** The crate must get other books or other places for them. */
   hasOtherCrate(kept: readonly KeptBook[]): boolean {
-    return kept.length !== this.kept.length || kept.some(({ place: { book }, pose }, index) => this.kept[index]?.place.book.itemId !== book.itemId || this.kept[index]?.pose.x !== pose.x)
+    return kept.length !== this.kept.length || kept.some(({ place: { book }, pose }, index) => this.kept[index]?.place.book.itemId !== book.itemId || this.kept[index].pose.x !== pose.x)
   }
 
   /** The books on the trapdoor, and the ones that fall through it. */

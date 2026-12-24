@@ -19,11 +19,19 @@ export interface NoteHandle {
   paint: () => void
 }
 
+/** The text on the open note. */
+export interface NoteDraft {
+  text: string
+  isSaving: boolean
+  problem?: string | null | undefined
+  remaining?: number | null | undefined
+}
+
 interface PrivateNoteProps {
   ref: Ref<NoteHandle>
   /** `null` without the 3D scene. */
   engine: Engine | null
-  view: Pick<OpenBookView, 'notesDraft' | 'privateNotes'>
+  view: { notesDraft?: NoteDraft | null | undefined; privateNotes?: OpenBookView['privateNotes'] }
   /** `null` for a note that the user can only read. `onOpen` and `onFold` take its place. */
   model: OpenBookViewModel | null
   onOpen?: () => void
@@ -188,7 +196,7 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
 }
 
 interface NoteSheetProps {
-  draft: NonNullable<OpenBookView['notesDraft']>
+  draft: NoteDraft
   isOpen: boolean
   style: CSSProperties
   model: OpenBookViewModel | null

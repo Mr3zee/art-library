@@ -28,6 +28,16 @@ function createPlayer(page: Page, books: number): Player {
         const book = books[Math.floor(share * books.length)]
         return book ? { x: (book.left + book.right) / 2, y: (book.top + book.bottom) / 2 } : null
       }, share),
+    crated: (share) =>
+      page.evaluate((share) => {
+        const books = window.room.books.filter(({ mode, isAway }) => mode === 'crate' && !isAway)
+        const book = books[Math.floor(share * books.length)]
+        return book ? { x: (book.left + book.right) / 2, y: book.top + 12 } : null
+      }, share),
+    strip: async (word) => {
+      const button = page.locator('.crate-strip').getByRole('button', { name: word === 'open' ? 'Open it' : /^Put it back on/ })
+      if (await button.isVisible()) await isThere(button.click({ timeout: PATIENCE }))
+    },
     object,
     move: ({ x, y }) => page.mouse.move(x, y),
     press: () => page.mouse.down(),

@@ -36,8 +36,9 @@ const ALL_WINDOWS = [
 ] as const
 export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
 
-export async function open(page: Page, books = BOOKS) {
-  await page.goto(books > 0 ? `/?books=${String(books)}` : '/')
+/** @param crated the books in the crate at the start, or `full` */
+export async function open(page: Page, books = BOOKS, crated: number | 'full' = 0) {
+  await page.goto(`/?crate=${String(crated)}${books > 0 ? `&books=${String(books)}` : ''}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
@@ -129,6 +130,13 @@ export function findProblems(page: Page) {
 
 export const places = (page: Page) =>
   page.evaluate(() => window.room.books.map(({ itemId, area, board, x }) => [itemId, area, board, Math.round(x * 100)].join()).sort())
+
+/** Moves a shelf one place with the keyboard. The slip with "Take it back" comes. */
+export async function moveShelf(page: Page, name: string, way: 'earlier' | 'later') {
+  await page.locator(`[data-object="${await labelOf(page, name)}"]`).press('Enter')
+  await page.getByRole('button', { name: `Move the shelf one place ${way}` }).press('Enter')
+  await page.keyboard.press('Escape')
+}
 
 export const item = (page: Page, title: string) => page.locator('.mirror [data-item]', { hasText: title }).first()
 

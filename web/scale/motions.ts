@@ -79,6 +79,44 @@ export const MOTIONS: readonly Motion[] = [
       await page.mouse.up()
     },
   },
+  {
+    name: 'crated book up',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: (page) => page.locator('[data-object^="crate-book"]').first().press('Enter'),
+  },
+  {
+    name: 'crated book out',
+    start: async (page) => {
+      await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+      await expect(bookPage(page)).toHaveAttribute('data-ready', 'true')
+    },
+  },
+  { name: 'crated book back', start: async (page) => { await page.keyboard.press('Escape'); await expect(bookPage(page)).toHaveCount(0) } },
+  {
+    name: 'out of the crate',
+    prepare: async (page) => { await page.locator('[data-object^="crate-book"]').first().press('Enter'); await rest(page) },
+    start: (page) => page.locator('.crate-strip').getByRole('button', { name: /^Put it back on/ }).click(),
+  },
+  {
+    name: 'into the crate',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: async (page) => {
+      const { x, y } = await objectOf(page, 'crate')
+      // The way is as long as the one of "drag a book".
+      const from = await page.evaluate((x) => {
+        const thin = window.room.books.filter((book) => book.mode === 'shelf' && book.area === 'bookcase' && book.top > 0 && book.bottom < innerHeight && book.thickness < 20 && book.right < x - 200).sort((a, b) => b.x - a.x)[0]
+        if (!thin) throw new Error('There is no book.')
+        return { x: (thin.left + thin.right) / 2, y: (thin.top + thin.bottom) / 2 }
+      }, x)
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(x, y - 60, { steps: 40 })
+      await page.mouse.up()
+    },
+  },
+  { name: 'floor opens', prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) }, start: (page) => press(page, 'crate-ring') },
+  { name: 'floor closes', start: (page) => page.keyboard.press('Escape') },
+  { name: 'books fall', prepare: async (page) => { await press(page, 'crate-ring'); await rest(page) }, start: (page) => press(page, 'crate-ring') },
   { name: 'lamp off', prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) }, start: (page) => press(page, 'lamp') },
   { name: 'lamp on', start: (page) => press(page, 'lamp') },
   {

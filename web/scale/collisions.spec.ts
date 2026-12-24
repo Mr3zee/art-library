@@ -54,8 +54,7 @@ const pressTwice = async (first: Locator, second: Locator) => {
 /** Waits until a book is on its way. */
 const inFlight = (page: Page) => page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'flight'))
 
-/** Each book in the crate goes when its own time is over. */
-const emptyCrate = (page: Page) => expect.poll(() => page.evaluate(() => window.room.books.filter(({ mode }) => mode !== 'shelf').length), { timeout: within(30_000, 60) }).toBe(0)
+const cratedIds = (page: Page) => page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate').map(({ itemId }) => itemId))
 
 const resize = async (page: Page, width: number, height: number) => {
   await page.setViewportSize({ width, height })
@@ -162,12 +161,27 @@ for (const books of LIBRARIES) {
   test(`4: the crate takes books and gives one back, ${size}`, async ({ page }) => {
     await open(page, books)
     await expectSolid(page, 'one book', async () => { await giveAway(page, await middleBook(page, 1)) })
-    await expectSolid(page, 'the time passes', () => emptyCrate(page))
     await expectSolid(page, 'five books', async () => {
       for (let count = 0; count < 5; count++) await giveAway(page, await thinBook(page))
     })
-    await expectSolid(page, 'one comes back', () => press(page, 'crate'))
-    await expectSolid(page, 'the others go', () => emptyCrate(page))
+    const before = await cratedIds(page)
+    expect(before).toHaveLength(6)
+    await expectSolid(page, 'one comes back', async () => {
+      await page.locator('[data-object^="crate-book"]').nth(2).press('Enter')
+      await page.locator('.crate-strip').getByRole('button', { name: /^Put it back on/ }).click()
+    })
+    expect(await cratedIds(page)).toHaveLength(5)
+    await press(page, 'crate-ring')
+    await rest(page)
+    // The hand has a book of a shelf while the others fall.
+    const lifted = await middleBook(page, 0)
+    await expectSolid(page, 'the others fall', async () => {
+      await press(page, 'crate-ring')
+      await lift(page, lifted)
+      await rest(page)
+      await page.mouse.up()
+    })
+    expect(await cratedIds(page)).toEqual([])
   })
 
   test(`5: the papers of the open book, ${size}`, async ({ page }) => {

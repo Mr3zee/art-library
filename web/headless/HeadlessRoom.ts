@@ -140,7 +140,8 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     }
     const raise = (itemId: string | null) => { act(() => { crateModel.closeFloor(); raisedId = itemId }) }
     return {
-      books, isFull, raisedId, gap, news: null, problem: null, raise, read: none, letFall: none,
+      books, isFull, raisedId, gap, news: null, problem: null, raise, letFall: none,
+      read: (itemId) => { act(() => { raise(null); const book = engine.field.bookOf(itemId); if (book) { closeCard(); reading = book; engine.open(book) } }) },
       close: () => { raise(null); return true },
       pull: () => { act(() => { if (gap?.isAll) { if (engine.objects.crate.isGapOpen) crateModel.empty() } else { raisedId = null; crateModel.openFloor() } }) },
       takeBack: (itemId) => { act(() => { crateModel.takeBack(itemId) }) },
@@ -229,9 +230,12 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     engine,
     model,
     crateModel,
-    /** The two steps of the crate: open the floor, then let the books fall. A book that stands higher goes back to its shelf. */
-    pullRing: () => { state.crate.pull() },
-    takeBack: () => { if (raisedId !== null) state.crate.takeBack(raisedId) },
+    /** The words on the strip of the raised book. */
+    strip: (word: 'take back' | 'open') => {
+      if (raisedId === null || reading || state.view.heldItemId) return
+      if (word === 'open') state.crate.read(raisedId)
+      else state.crate.takeBack(raisedId)
+    },
     run,
     send,
     failNextChange: () => { failNextChange(gateway) },
@@ -293,6 +297,7 @@ export async function createHeadlessRoom(books: number, crated = 0) {
       if (isAtDesk) ring()
       else if (reading) engine.close()
       else if (state.view.heldItemId) { pointer.cancel(); model.putBack() } else if (state.view.isDusterInHand) model.hangDuster()
+      else if (crateModel.getSnapshot().floor !== 'CLOSED' || raisedId !== null) state.crate.close()
       else closeCard()
     },
     /** @returns the seconds until nothing moves, or `Infinity` when something still moves after `most` seconds */

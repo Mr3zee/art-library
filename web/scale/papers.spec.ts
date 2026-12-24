@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 
 /** Winds own ribbons until the card says that there are enough. */
@@ -334,33 +334,12 @@ test('the keyboard moves a shelf to the first and to the last place, and the typ
   await expect(page.getByRole('region', { name: /^Ideas/ })).toHaveCount(1)
 })
 
-test('after two removals, the crate names and returns the last book', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page, 0)
-  const crate = page.locator('[data-object="crate"]')
-  for (const title of ['Hyperion', 'Neuromancer']) {
-    await item(page, title).focus()
-    await page.keyboard.press('Space')
-    await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
-    await page.keyboard.press('Delete')
-    await expect(crate).toHaveText(`Take ${title} back out of the crate`)
-  }
-  await expect.poll(() => page.evaluate(() => window.room.given)).toBe('Neuromancer')
-  await crate.press('Enter')
-  await expect(item(page, 'Neuromancer')).toHaveCount(1)
-  await expect(item(page, 'Hyperion')).toHaveCount(0)
-  await expect(crate).toHaveText('Crate for books to give away')
-  await expectStill(page)
-})
-
 test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   for (const [width, height] of [...WINDOWS, [1300, 700], [1440, 900], [1920, 1080], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await rest(page)
-    await item(page, 'Hyperion').focus()
-    await page.keyboard.press('Space')
-    await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
-    await page.keyboard.press('Delete')
+    await moveShelf(page, 'Classics', 'later')
     await expect(slip(page)).toHaveAttribute('data-still', 'true')
     const { paper, crate } = await page.evaluate(() => {
       const { left, right, top, bottom } = document.querySelector('.slip')?.getBoundingClientRect() ?? new DOMRect()
@@ -483,7 +462,8 @@ test('without WebGL, the lists have the labels, the crate, and the ribbon', { ta
   await item(page, 'Hyperion').focus()
   await page.keyboard.press('Space')
   await page.keyboard.press('Delete')
-  await page.getByRole('button', { name: 'Take Hyperion back out of the crate' }).click()
+  await page.getByRole('button', { name: /^Hyperion by .* From / }).click()
+  await page.getByRole('button', { name: /^Put it back on / }).click()
   await expect(item(page, 'Hyperion')).toHaveCount(1)
   await item(page, 'Foundation').click()
   await page.getByRole('button', { name: /^Status/ }).click()

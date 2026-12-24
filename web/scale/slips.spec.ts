@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { item, labelOf, NIGHTLY, objectOf, open, openBook, press, slip, slowFrames, test } from './room.ts'
+import { labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, press, slip, slowFrames, test } from './room.ts'
 
 // These tests measure the time of a slip, and the fast clock would hide the slow frames.
 test.use({ clock: 'real' })
@@ -38,14 +38,6 @@ const watchSlip = (page: Page) =>
     look()
   })
 
-/** Puts a book into the crate with the keyboard. */
-async function remove(page: Page, title: string) {
-  await item(page, title).focus()
-  await page.keyboard.press('Space')
-  await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
-  await page.keyboard.press('Delete')
-}
-
 /** The dry part of the line of ink, from 0 to 1. */
 const dry = (page: Page) => page.locator('.slip-line').evaluate((line) => line.getAnimations()[0]?.effect?.getComputedTiming().progress ?? 0)
 
@@ -54,14 +46,7 @@ const MATILDA = '9780142410370'
 /** What the user does for each slip, and the words on it. `UndoStore` has the time of a removal, and `useSlipTime` the time of the others. */
 const slips: { name: string; text: string; isSmall?: true; act: (page: Page) => Promise<void> }[] = [
   {
-    name: 'a removed book', text: 'The book is removed.', isSmall: true,
-    act: async (page) => {
-      await watchSlip(page)
-      await remove(page, 'Neuromancer')
-    },
-  },
-  {
-    name: 'a line of the library card', text: 'The line is erased.',
+    name: 'a line of the library card', text: 'The line is erased.', isSmall: true,
     act: async (page) => {
       const book = await openBook(page, 'Foundation')
       await book.getByRole('button', { name: /^Change the line of/ }).first().click()
@@ -120,9 +105,9 @@ for (const { name, text, isSmall, act } of slips) {
 
 test('a new text on a slip that lies there already has its own 8 seconds', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
-  await remove(page, 'Neuromancer')
+  await moveShelf(page, 'Classics', 'later')
   await expect.poll(() => dry(page)).toBeGreaterThan(0.3)
-  await remove(page, 'Hyperion')
+  await moveShelf(page, 'Classics', 'earlier')
   const start = performance.now()
   await expect.poll(() => dry(page)).toBeLessThan(0.3)
   await expect(slip(page)).toHaveCount(0)

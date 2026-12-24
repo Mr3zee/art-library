@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
-import { announced, expectStill, labelOf, lift, NIGHTLY, objectOf, open, openBook, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
+import { announced, expectStill, labelOf, lift, moveShelf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
 
 declare global {
   interface Window {
@@ -436,11 +436,9 @@ test('the bell and the closed drawer show the focus of the keyboard', async ({ p
 
 test('the slip goes away before the desk comes, and its time and its action go on', async ({ page }) => {
   await open(page, 0)
-  const book = await someBook(page)
-  await lift(page, book)
-  const crate = await objectOf(page, 'crate')
-  await page.mouse.move(crate.x, crate.y, { steps: 5 })
-  await page.mouse.up()
+  const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+  const before = await order()
+  await moveShelf(page, 'Classics', 'later')
   await expect(slip(page)).toBeVisible()
   // In each frame, the words of the slip are above the edge of the desk.
   await page.evaluate(() => {
@@ -462,15 +460,13 @@ test('the slip goes away before the desk comes, and its time and its action go o
   await page.keyboard.press('Escape')
   await slip(page).getByRole('button', { name: 'Take it back' }).click()
   await rest(page)
-  expect(await page.evaluate((id) => window.room.books.some(({ itemId }) => itemId === id), book.itemId)).toBe(true)
+  expect(await order()).toEqual(before)
   // The time of the slip goes on at the desk.
-  await lift(page, await someBook(page))
-  await page.mouse.move(crate.x, crate.y, { steps: 5 })
-  await page.mouse.up()
+  await moveShelf(page, 'Classics', 'later')
   await expect(slip(page)).toBeVisible()
   await page.locator('[data-object="desk-call"]').focus()
   await page.keyboard.press('Enter')
-  await expect.poll(() => page.evaluate(() => window.room.given)).toBeNull()
+  await pass(page, 12_000)
   await page.keyboard.press('Escape')
   await rest(page)
   await expect(slip(page)).toHaveCount(0)

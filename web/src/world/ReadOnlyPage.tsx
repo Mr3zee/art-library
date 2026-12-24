@@ -1,4 +1,4 @@
-import type { BookView, OpenBookView } from 'art-library-client'
+import type { BookView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets, signSheet } from './books/noteShape.ts'
@@ -51,7 +51,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes, sign, label, spr
   const { scale = 0, x: left = 0, y: top = 0 } = spread ?? {}
   const [isNoteOut, setIsNoteOut] = useState(false)
   const [noteState, setNoteState] = useState<NoteState>('in')
-  const notesDraft: OpenBookView['notesDraft'] = isNoteOut && !isClosing ? { text: privateNotes ?? '', isSaving: false, problem: null, remaining: null } : null
+  const notesDraft = isNoteOut && !isClosing ? { text: privateNotes ?? '', isSaving: false } : null
   /** The note moves over the pages, so the 3D scene must have their text. */
   const isCovered = hasScene && noteState === 'moving'
 

@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { expectFaster } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { countCommits, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, NIGHTLY, open, rest, test } from './room.ts'
+import { ALONE, BOOKS, NIGHTLY, open, rest, test } from './room.ts'
 
 /**
  * The most that one frame of any motion costs, with 2,000 books in a window of 1150x650 with one pixel for one. The numbers don't depend on the
@@ -38,7 +38,7 @@ const RAISE = 'Make it cheaper, or raise the budget on purpose: see "Performance
 
 test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
-  await open(page)
+  await open(page, BOOKS, 'full')
   await installRecorder(page)
   const stats = await page.evaluate(() => window.room.stats)
   for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room at rest goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(ROOM_BUDGETS[key])
@@ -53,7 +53,7 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
 })
 
 /** The motions that a reader sees most often. The other ones cost less, or they are the same frames again. */
-const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'lamp off', 'desk away']
+const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'into the crate', 'floor closes', 'books fall', 'lamp off', 'desk away']
 
 /** The times of the frames of `TIMED`. The motions between them run too, because they depend on each other. */
 async function measureMotions(page: Page) {
@@ -78,7 +78,7 @@ test.describe('on the stand-in for an average computer', () => {
 
   test('a graphics card that is 10 times slower draws the motions in time', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await slowGraphics(context, 10)
-    await open(page)
+    await open(page, BOOKS, 'full')
     const { p95, firstRatio } = await measureMotions(page)
     // Later, slow frames also give a lower level. But then the reader has seen them.
     expect(firstRatio, 'The first motion after the shutter has the best quality on a slow card. See `QualityControl.start` in `quality.ts`.').toBeLessThan(2)
@@ -87,7 +87,7 @@ test.describe('on the stand-in for an average computer', () => {
 
   test('scripts that are 4 times slower keep the motions smooth', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
-    await open(page)
+    await open(page, BOOKS, 'full')
     const { p95, p99, worstDelay } = await measureMotions(page)
     expectFaster(`the first frame after an input (${worstDelay.motion}) with slow scripts`, worstDelay.milliseconds, 150)
     expectFaster('a slow frame (95 %) with slow scripts', p95, 20)

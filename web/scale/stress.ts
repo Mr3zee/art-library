@@ -9,6 +9,10 @@ export interface Point {
 export interface Player {
   /** A book that is on a board and whole in the window. @param share chooses one of them, from 0 to 1 */
   book: (share: number) => Promise<Point | null>
+  /** The head of a book in the crate. @param share chooses one of them, from 0 to 1 */
+  crated: (share: number) => Promise<Point | null>
+  /** Presses the words on the strip of the raised book: back to its shelf, or open. Without a strip, nothing happens. */
+  strip: (word: 'take back' | 'open') => Promise<void>
   object: (name: string) => Promise<Point | null>
   move: (to: Point) => Promise<void>
   press: () => Promise<void>
@@ -40,7 +44,7 @@ const MODULUS = 2147483647
 
 /** One of a few names, with the share of each. */
 const ACTIONS = [
-  ['move', 0.25], ['give', 0.16], ['take back', 0.08], ['open', 0.11], ['wheel', 0.07], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['take new back', 0.06], ['desk', 0.05], ['sign out', 0.02],
+  ['move', 0.25], ['give', 0.16], ['take back', 0.04], ['carry out', 0.04], ['read crated', 0.015], ['empty', 0.025], ['open', 0.09], ['wheel', 0.06], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['take new back', 0.05], ['desk', 0.05], ['sign out', 0.02],
 ] as const
 
 /**
@@ -84,9 +88,23 @@ export async function playRound(player: Player, random: () => number, haste?: nu
     } else if (action === 'give') {
       const crate = await player.object('crate')
       if (crate) await drag(from, { x: crate.x, y: crate.y - 60 })
-    } else if (action === 'take back') {
-      const crate = await player.object('crate')
-      if (crate) await click(crate)
+    } else if (action === 'take back' || action === 'read crated') {
+      const crated = await player.crated(random())
+      if (crated) await click(crated)
+      await player.wait(random() * 0.5 * pace)
+      await player.strip(action === 'take back' ? 'take back' : 'open')
+      if (action === 'take back') continue
+      await player.wait(random() * 1.5 * pace)
+      await player.escape()
+    } else if (action === 'carry out') {
+      const crated = await player.crated(random())
+      if (crated) await drag(crated, random() < 0.8 ? from : { x: crated.x, y: crated.y - 40 })
+    } else if (action === 'empty') {
+      const ring = await player.object('crate-ring')
+      if (ring) await click(ring)
+      await player.wait(random() * 1.2)
+      if (ring && random() < 0.8) await click(ring)
+      else await player.escape()
     } else if (action === 'open') {
       await click(from)
       await player.wait(random() * 1.5 * pace)

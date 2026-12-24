@@ -18,8 +18,18 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
         .filter(({ x, y, half }) => x > EDGE && x < WIDTH - EDGE && y - half > 0 && y + half < HEIGHT)
       return Promise.resolve(points[Math.floor(share * points.length)] ?? null)
     },
+    crated: (share) => {
+      const points = engine.field.visible
+        .filter(({ mode, isAway, isKept }) => mode === 'crate' && isKept && !isAway)
+        .map(({ place: { book }, pose }) => room.screen(pose.x - book.heightMm * Math.sin(pose.lean) + book.thicknessMm / 2, pose.y + book.heightMm - 12, pose.z))
+      return Promise.resolve(points[Math.floor(share * points.length)] ?? null)
+    },
+    strip: async (word) => {
+      room.strip(word)
+      await room.run(0.05)
+    },
     object: (name) => {
-      const box = engine.itemOf(name)?.hotspot()?.box
+      const box = (name === 'crate' ? engine.objects.crate.hotspot : engine.itemOf(name)?.hotspot())?.box
       return Promise.resolve(box ? room.screen((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z) : null)
     },
     move: async (to) => {
