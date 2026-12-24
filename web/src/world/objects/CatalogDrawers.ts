@@ -32,6 +32,8 @@ export class CatalogDrawers implements Body {
   private sheet: TextSheet | null = null
   private readonly opened = new Set<number>()
   private hovered: number | null = null
+  private density = 0
+  private isBlank = false
   onMove: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -72,14 +74,22 @@ export class CatalogDrawers implements Body {
 
   /** Draws the labels: each drawer has a part of the alphabet. @param density pixels for one millimeter */
   print(density: number) {
+    this.density = density
     this.sheet?.texture.dispose()
     const { count } = this
-    const texts = this.places.map((_, index) => ({ ...this.labels, text: lettersOf(index, count), size: tokens['size.label-text'] * 0.9, font: 'font.typewriter' as const, lines: 1 }))
+    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : lettersOf(index, count), size: tokens['size.label-text'] * 0.9, font: 'font.typewriter' as const, lines: 1 }))
     this.sheet = new TextSheet(texts, density)
     texts.forEach((_, index) => this.rects.setXYZW(index, ...(this.sheet?.rectOf(index) ?? [0, 0, 1, 1])))
     this.rects.needsUpdate = true
     this.materials.drawerLabel.map = this.sheet.texture
     this.materials.drawerLabel.needsUpdate = true
+  }
+
+  /** The drawers of a friend have no letters, because they don't open. */
+  setBlank(isBlank: boolean) {
+    if (this.isBlank === isBlank) return
+    this.isBlank = isBlank
+    if (this.density > 0) this.print(this.density)
   }
 
   get count(): number {

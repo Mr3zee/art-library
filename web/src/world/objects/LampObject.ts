@@ -270,6 +270,7 @@ export class LampObject implements Body {
     warm.set(tokens['color.ember']).lerp(LIGHT, glow)
     materials.eye(eye)
     materials.night.uNight.value = eye
+    materials.doorLight.set(warm, light, eye)
     materials.ink.uInkTone.value = MathUtils.lerp(INK_TONE.moon, INK_TONE.lamp, light)
 
     this.key.intensity = this.key.full * light
@@ -334,12 +335,12 @@ export const lamp = defineObject({
       isOn: isLit(state),
       hotspot: () => body?.hotspot ?? null,
       use: () => {
-        const { settingsModel, model, announce } = state
+        const { settingsModel, reload, announce } = state
         const isOn = !isLit(state)
         body?.pullCord()
         settingsModel.setLampOn(isOn)
         announce(isOn ? 'The lamp is on.' : 'The lamp is off.')
-        if (isOn) model.reload()
+        if (isOn) reload()
       },
     },
   ],

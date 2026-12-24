@@ -1,0 +1,139 @@
+/* The papers of the sliding door. `--u` is one millimeter of a paper. The script moves them with the door. */
+.door-paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  transform-origin: 50% 50%;
+  color: var(--color-ink-print);
+  line-height: 1.24;
+}
+
+.door-paper p {
+  margin: 0;
+}
+
+.door-paper[inert] {
+  pointer-events: none;
+}
+
+.door-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--u) * 17) calc(var(--u) * 12) calc(var(--u) * 10);
+  font-family: var(--font-typewriter);
+  text-align: center;
+}
+
+.door-of {
+  color: var(--color-ink-faded);
+  font-size: calc(var(--u) * 8);
+}
+
+.door-name {
+  margin-top: calc(var(--u) * 5) !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--u) * 17);
+  line-height: 1.1;
+}
+
+.door-name[data-long='true'] {
+  font-size: calc(var(--u) * 11);
+}
+
+/* The complete address, always (T-101). A longer one has smaller letters and more lines. */
+.door-address {
+  margin-top: calc(var(--u) * 7) !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--u) * 9.6);
+}
+
+.door-address[data-long='1'] {
+  font-size: calc(var(--u) * 8.2);
+}
+
+.door-address[data-long='2'] {
+  font-size: calc(var(--u) * 7);
+}
+
+.door-address[data-long='3'] {
+  font-size: calc(var(--u) * 6);
+}
+
+.door-pencil {
+  margin-top: auto !important;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--u) * 10);
+  opacity: 0;
+  transition: opacity var(--motion-write);
+}
+
+.door-pencil[data-shown='true'] {
+  opacity: 1;
+}
+
+.door-note {
+  display: flex;
+  align-items: center;
+  padding: calc(var(--u) * 15) calc(var(--u) * 10) calc(var(--u) * 7);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--u) * 11);
+  text-align: center;
+}
+
+.door-note > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.door-note p {
+  color: var(--color-ink-pen);
+}
+
+.door-ways {
+  display: flex;
+  justify-content: space-evenly;
+}
+
+.door-ways button {
+  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  border: none;
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--u) * 7.6);
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.22em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.door-ways button:focus-visible {
+  outline: 0.14em solid var(--color-ink-pen);
+  outline-offset: 0.1em;
+}
+
+/* Without the 3D scene, the papers lie on the lists. */
+.door-paper[data-plain='true'] {
+  position: fixed;
+  z-index: 3;
+  top: auto;
+  right: 1em;
+  bottom: 1em;
+  left: auto;
+  max-width: calc(100vw - 2em);
+  background: var(--color-paper-light);
+  outline: 1px solid var(--color-ink-pencil);
+}
+
+.door-card[data-plain='true'] {
+  bottom: calc(2em + var(--u) * 92);
+}

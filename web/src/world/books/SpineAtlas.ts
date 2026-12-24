@@ -96,11 +96,8 @@ export class SpineAtlas {
     this.target.texture.anisotropy = 4
     // The filter mixes a letter with its transparent surroundings, so the colors must have the opacity in them.
     this.target.texture.premultiplyAlpha = true
-    const before = this.renderer.getRenderTarget()
     this.renderer.initRenderTarget(this.target)
-    this.renderer.setRenderTarget(this.target)
-    this.renderer.clear()
-    this.renderer.setRenderTarget(before)
+    this.clear(this.target)
     this.strips = Array.from({ length: Math.floor(height / stripHeight) }, () => [])
     this.canvas.width = DESK_PX
     this.canvas.height = stripHeight
@@ -205,6 +202,29 @@ export class SpineAtlas {
     this.fresh.delete(slot)
     const strip = this.strips[slot.strip]
     strip?.splice(strip.indexOf(slot), 1)
+  }
+
+  /** Another library comes into the room. Nothing of the last one stays in the texture. */
+  forget() {
+    this.slots.clear()
+    this.queue.clear()
+    this.fresh.clear()
+    this.strips = this.strips.map(() => [])
+    for (const target of [this.target, this.desk]) this.clear(target)
+    this.context?.clearRect(0, 0, this.canvas.width, this.canvas.height)
+  }
+
+  private clear(target: WebGLRenderTarget | null) {
+    if (!target) return
+    const before = this.renderer.getRenderTarget()
+    this.renderer.setRenderTarget(target)
+    this.renderer.clear()
+    this.renderer.setRenderTarget(before)
+  }
+
+  /** The books with a text in the texture, for the tests. */
+  get books(): BookView[] {
+    return [...this.slots.keys()]
   }
 
   /** The fonts changed, so all texts are out of date. */

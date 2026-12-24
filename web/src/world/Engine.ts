@@ -33,6 +33,18 @@ export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item
 /** The room is dark already at night, so the air behind an open book needs less of the veil. */
 const DIM_LESS_AT_NIGHT = 0.35
 
+/** A 3D thing of a feature that isn't in the room from the start. */
+export interface RoomExtra {
+  readonly group: Group
+  /** For the collision check: a `mover` moves, and a `thing` stays at its place. */
+  readonly kind: 'mover' | 'thing'
+  /** The camera moved. */
+  place?: () => void
+  /** Draws the texts again. @param density pixels for one millimeter */
+  print?: (density: number) => void
+  dispose: () => void
+}
+
 export interface FrameWatcher {
   /** The time of a frame of a motion. */
   onTime: (milliseconds: number) => void
@@ -84,10 +96,16 @@ export class Engine {
   /** The 3D parts of the objects. See `objects/index.ts`. */
   readonly objects: Bodies
   readonly travels: Record<Area, Travel>
+  readonly extras = new Map<string, RoomExtra>()
+  /** The room is the one of a friend. The number is another one for each change of the library behind the door. */
+  private guest = { isFriend: false, number: 0 }
+  /** Where the reader was in the own room before the visit. */
+  private home: { shelves: Record<Area, number>; x: number } | null = null
   private readonly root = new Group()
   readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
   /** Empty boards above the first shelf. They are in the view while nobody is signed in. */
   private readonly spares: { mesh: Mesh; rows: number }[] = []
+  private readonly cartParts: Mesh[] = []
   private isEmpty = false
   /** 0: the shelves of the reader are in the case. 1: they are above it, and the case has empty boards. */
   private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
@@ -174,6 +192,7 @@ export class Engine {
       this.pulled.place()
       this.papers.place()
       this.stamp.place()
+      for (const extra of this.extras.values()) extra.place?.()
       this.motor.redraw()
       this.onShift()
     }
@@ -266,9 +285,8 @@ export class Engine {
     for (const each of [wall, wainscot, floor, rail]) each.renderOrder = DRAW_ORDER.wall
     this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
     const cart = buildCart(room, this.cart, tokens)
-    this.add(cart.wood, materials.wood).name = 'cart'
-    this.add(cart.brass, materials.brass).name = 'cart'
-    this.add(cart.rubber, materials.rubber).name = 'cart'
+    this.cartParts.push(this.add(cart.wood, materials.wood), this.add(cart.brass, materials.brass), this.add(cart.rubber, materials.rubber))
+    for (const part of this.cartParts) part.name = 'cart'
     this.addSpares('bookcase', buildBoards(room, room.visibleRows, tokens).wood, room.visibleRows)
     this.addSpares('cart', buildCartBoards(room, this.cart.rows, tokens).wood, this.cart.rows)
     const shades = buildFootShades(room, tokens)
@@ -533,7 +551,74 @@ export class Engine {
       body.print?.(density)
       this.builds++
     }
+    for (const extra of this.extras.values()) extra.print?.(density)
     if (this.view) this.arrange(this.view)
+  }
+
+  /** Puts a thing into the room. Returns the function that takes it out. */
+  addExtra(name: string, extra: RoomExtra): () => void {
+    this.extras.set(name, extra)
+    this.root.add(extra.group)
+    if (this.density > 0) extra.print?.(this.density)
+    extra.place?.()
+    this.motor.redraw()
+    return () => {
+      this.extras.delete(name)
+      extra.group.removeFromParent()
+      extra.dispose()
+      this.changeShadows()
+    }
+  }
+
+  /**
+   * Another library comes into the room: the one of a friend, or the own one again. Nobody sees it, because something covers the room.
+   * The next call is `arrange`, and then `returnHome` for the own library.
+   *
+   * @param number another number for each change
+   * @param endedCovers the pictures of the friend's books, to drop
+   */
+  changeLibrary(isFriend: boolean, number: number, endedCovers: readonly string[]) {
+    const { guest, travels } = this
+    if (guest.number === number) return
+    if (isFriend && !guest.isFriend) this.home = { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: this.rig.targetX }
+    this.guest = { isFriend, number }
+    this.view = null
+    this.plan = { sections: [], ends: [], rows: 0 }
+    this.waitingId = null
+    this.focusedItem = null
+    this.field.forget()
+    for (const travel of Object.values(travels)) travel.jumpTo(0)
+    this.atlas.forget()
+    this.covers.drop(endedCovers)
+    this.materials.paintWalls(isFriend)
+    this.setPrivateThings(!isFriend)
+    if (isFriend) this.rig.goTo(0)
+    this.changeShadows()
+  }
+
+  /** The things that only the own room has. */
+  private setPrivateThings(isThere: boolean) {
+    this.objects.drawers.setBlank(!isThere)
+    for (const { group } of PRIVATE_THINGS.map((name) => this.objects[name])) {
+      if (isThere) this.root.add(group)
+      else group.removeFromParent()
+    }
+  }
+
+  /** The shelves and the camera go to their places from before the visit. */
+  returnHome() {
+    const { home, travels } = this
+    if (!home || this.guest.isFriend) return
+    this.home = null
+    for (const area of AREAS) travels[area].jumpTo(home.shelves[area])
+    this.rig.goTo(home.x)
+  }
+
+  /** The friend doesn't show the wishlist, so no cart stands in the room. */
+  private showCart(isThere: boolean) {
+    if (this.contents.cart.visible === isThere) return
+    for (const part of [this.contents.cart, this.objects.cartLever.group, this.objects.sign.group, ...this.cartParts]) part.visible = isThere
+    this.changeShadows()
   }
 
   arrange(view: BookcaseView) {
@@ -541,6 +626,7 @@ export class Engine {
     this.view = view
     if (this.density === 0) return
     this.showEmptyShelves(false)
+    this.showCart(view.hasCart)
     const { room } = this
     this.plan = planShelving(view, room)
     this.cart = planCart(view.cart.boards, room, tokens)
@@ -670,6 +756,7 @@ export class Engine {
 
   /** The hand holds a book over the crate, and not over the furniture beside it. */
   isOverCrate(x: number, y: number): boolean {
+    if (this.guest.isFriend) return false
     const front = this.pointAt(x, y, 0)
     if (front.x < this.room.bookcase.right || front.x > this.room.cart.left) return false
     return this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) !== null
@@ -691,9 +778,10 @@ export class Engine {
     this.field.give(place, pose, crate.rim)
   }
 
-  open(book: BookView) {
+  /** @param hasNote the book has a private note in the pocket of its card */
+  open(book: BookView, hasNote = true) {
     // The spine has its text only under the object that is on the board.
-    this.pulled.open(this.field.bookOf(book.itemId) ?? book)
+    this.pulled.open(this.field.bookOf(book.itemId) ?? book, hasNote)
   }
 
   private aim(x: number, y: number) {
@@ -867,7 +955,7 @@ export class Engine {
   }
 
   dispose() {
-    for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
+    for (const each of [...Object.values(this.travels), ...this.bodies, ...this.extras.values(), this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()
     this.motor.dispose()
@@ -875,6 +963,8 @@ export class Engine {
 }
 
 const VEIL_Z = 96
+/** The tools and the signs of the own room. A friend's room has none of them. */
+const PRIVATE_THINGS = ['deskBell', 'duster', 'spareLabel', 'crate', 'note'] as const
 /** A card so near to a book, in CSS pixels, leaves no space for its head. */
 const NEAR_CARD = 12
 /** Half of the width of a book in a drawer. */

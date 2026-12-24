@@ -30,6 +30,8 @@ interface MirrorProps extends BookActions {
   /** Nobody is signed in, so there are no shelves. */
   isClosed: boolean
   awayId: string | null
+  /** The room is the one of a friend. The mirror names the friend at each book, and the user can't move a book. */
+  owner?: { name: string; address: string; status: string | null } | null
   onFocusItem: (name: string | null) => void
 }
 
@@ -38,7 +40,7 @@ interface MirrorProps extends BookActions {
  * object is a button, a switch, or a slider. The elements aren't visible. The 3D scene shows the focus.
  */
 export function Mirror(props: MirrorProps) {
-  const { view, tabStops, isVisible, onFocusItem } = props
+  const { view, tabStops, isVisible, onFocusItem, owner = null } = props
   const actions: BookActions = useLatest({
     onOpen: props.onOpen,
     onLift: props.onLift,
@@ -47,16 +49,23 @@ export function Mirror(props: MirrorProps) {
   })
   return (
     <div className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
-      <p id="book-help">Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away.</p>
+      {owner && <h2>{`Library of ${owner.name}, ${owner.address}`}</h2>}
+      {owner && <p role="status">{owner.status}</p>}
+      <p id="book-help">
+        {owner
+          ? 'Enter opens the book. Space lifts it, and Space or Escape puts it back. Escape without a book goes home.'
+          : 'Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away.'}
+      </p>
       {!view.isLoaded && !view.failure && !props.isClosed && <p role="status">The library is loading.</p>}
       <div inert={props.isAtDesk}>
-        {!props.isClosed && rowsOf(view).map((row) => (
+        {!props.isClosed && rowsOf(view).filter((row) => row !== view.cart || view.hasCart).map((row) => (
           <Row
             key={row.id}
             row={row}
             label={row === view.cart ? `Wishlist cart, ${String(row.books.length)} books` : `${row.name}, ${String(row.books.length)} books`}
             tabStop={tabStops[row.id] ?? null}
             awayId={props.awayId}
+            ownerName={owner?.name ?? null}
             actions={actions}
           />
         ))}
@@ -166,11 +175,12 @@ interface RowProps {
   label: string
   tabStop: string | null
   awayId: string | null
+  ownerName: string | null
   actions: BookActions
 }
 
 /** A change of the library renders only the rows that changed. */
-const Row = memo(function Row({ row, label, tabStop, awayId, actions }: RowProps) {
+const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, actions }: RowProps) {
   const stop = row.books.some(({ book }) => book.itemId === tabStop) ? tabStop : row.books[0]?.book.itemId
   return (
     <section aria-label={label} data-row={row.id}>
@@ -184,6 +194,7 @@ const Row = memo(function Row({ row, label, tabStop, awayId, actions }: RowProps
             count={row.books.length}
             isTabStop={placed.book.itemId === stop}
             isAway={placed.book.itemId === awayId}
+            ownerName={ownerName}
             actions={actions}
           />
         ))}
@@ -198,10 +209,11 @@ interface BookProps {
   count: number
   isTabStop: boolean
   isAway: boolean
+  ownerName: string | null
   actions: BookActions
 }
 
-const Book = memo(function Book({ placed: { book }, position, count, isTabStop, isAway, actions }: BookProps) {
+const Book = memo(function Book({ placed: { book }, position, count, isTabStop, isAway, ownerName, actions }: BookProps) {
   const { itemId } = book
   return (
     <li aria-posinset={position} aria-setsize={count}>
@@ -231,7 +243,7 @@ const Book = memo(function Book({ placed: { book }, position, count, isTabStop, 
           event.stopPropagation()
         }}
       >
-        {describeBook(book)}
+        {ownerName === null ? describeBook(book) : `${describeBook(book)}, in the library of ${ownerName}`}
       </button>
     </li>
   )
