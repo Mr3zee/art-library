@@ -973,13 +973,17 @@ How the tokens become a room:
 - Materials: `surfaces.ts` draws the patterns one time on the graphics card. There are no image files. A length in `mm`
   is a millimeter of the room, so a pattern has the same size on each screen.
 - Light: the light of the night is always there, and the lamp adds its light to it. So a switch never goes through black.
-  - The moon shines from the left, through a window behind the reader. The eye needs `motion.light` to get used to it.
+  - The moon shines from the left, through a window behind the reader. Its panes and bars are a patch of light on the wall,
+    the bookcase, and the floor. The eye needs `motion.light` to get used to it.
   - The bulb throws a cone below the shade. The cone hangs on the lamp and swings with it. A second light at the height of
     the rim brings the light to the fronts of the furniture (`beams.ts`). The wall above the shade stays dark.
   - `Filament` gives the light of the bulb: about 200 ms to warm up, and a long orange glow after the switch.
   - Each of the two lights with shadows draws its shadows only while it is visible.
   - `environment.ts` adds the light around the furniture of the lamp and of the night into one picture, only while it changes.
-  - `eye.ts` is the tone mapping. At night, dark places lose their color.
+  - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
+    dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
+    with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
+  - On the lowest level of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.

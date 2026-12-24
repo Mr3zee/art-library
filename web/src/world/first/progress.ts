@@ -23,6 +23,7 @@ export function createProgress(show: (share: number) => void) {
   const reached = new Set<Stage>()
   const sums: number[] = []
   const add = (share: number) => {
+    if (share === sums.at(-1)) return
     sums.push(share)
     show(share)
   }

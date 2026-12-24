@@ -271,6 +271,41 @@ test('the light follows the wire of the bulb and never goes below the night', as
   await startTime(page)
 })
 
+test('on the lowest level, the light around the furniture changes in fewer frames, and the last frame has the right light', async ({ page }) => {
+  await open(page, 0)
+  await stopTime(page)
+  const { all, third, onlyLast } = await page.evaluate(async () => {
+    const { engine } = window.room
+    const { lamp } = engine.objects
+    const { environment } = engine.materials
+    const { mix } = environment
+    let moons: number[] = []
+    environment.mix = (light, moon) => {
+      moons.push(moon)
+      mix(light, moon)
+    }
+    const run = Reflect.get(window, 'runFor') as (seconds: number) => Promise<void>
+    const change = async (frames: number, isOn: boolean) => {
+      moons = []
+      lamp.setLightEvery(frames)
+      lamp.setOn(isOn)
+      // Without a motion, the room draws no frame, and the time stands still.
+      while (engine.motor.isMoving) await run(0.01)
+      return { count: moons.length, last: moons.at(-1) }
+    }
+    const all = await change(1, false)
+    await change(1, true)
+    const third = await change(3, false)
+    await change(1, true)
+    return { all, third, onlyLast: await change(100_000, false) }
+  })
+  expect(third.count).toBeLessThan(all.count * 0.45)
+  expect(third.count).toBeGreaterThan(all.count * 0.2)
+  expect(third.last).toBe(all.last)
+  expect(onlyLast).toEqual({ count: 1, last: all.last })
+  await startTime(page)
+})
+
 test('the papers change their inks while the light changes', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Hyperion')
