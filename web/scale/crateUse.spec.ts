@@ -175,7 +175,7 @@ test('a book of the crate shows its crossed-out lines, and nobody can bring them
 })
 
 test('the strip goes away and the floor closes when the address book comes', async ({ page }) => {
-  await open(page, 0, 'friends=1&crate=2')
+  await openCrate(page, 2, 0, '&friends=1')
   const before = await idsOf(page)
   await press(page, 'crate-ring')
   await rest(page)
@@ -188,7 +188,7 @@ test('the strip goes away and the floor closes when the address book comes', asy
     await page.keyboard.press('Enter')
     await rest(page)
   })
-  await expect(page.getByRole('dialog', { name: 'Address book' })).toHaveCount(1)
+  await expect(page.getByRole('group', { name: 'Address book' })).toHaveCount(1)
   await expect(strip(page)).toHaveCount(0)
   expect(await page.evaluate(() => window.room.crate.isShut)).toBe(true)
   expect(await idsOf(page)).toEqual(before)
