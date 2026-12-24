@@ -166,7 +166,6 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     focus: createFocusMaterial(tokens['color.focus']),
     /** The faces of the wheel on the stamp. They are matt, so a reflection never hides a number. */
     wheelFace: createPlainMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.35, roughness: 0.6 }),
-    cord: createPlainMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
     rubber: createPlainMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
     eraser: createPlainMaterial({ color: tokens['color.eraser.base'], roughness: 1 }),
     eraserSleeve: createPlainMaterial({ color: tokens['color.eraser.sleeve'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal }),

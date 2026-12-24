@@ -103,6 +103,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     bulb: createPlainMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
     halo: createHaloMaterial(tokens['color.light']),
     brassRing: createPlainMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
+    cord: createPlainMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
     felt: createPlainMaterial({
       color: tokens['color.ribbon.dropped'],
       roughness: tokens['material.felt.roughness'],

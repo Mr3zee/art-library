@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { countPrograms } from './recorder.ts'
-import { findProblems, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { findProblems, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
 /** Counts what the page holds on the graphics card. three.js knows only the things that it made itself. */
 function countGraphics() {
@@ -59,7 +59,7 @@ const difference = (page: Page) => page.evaluate(() => {
  */
 const MOST_AFTER_JUMP = 8
 
-test('another room comes and leaves nothing behind', async ({ page }) => {
+test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(countGraphics)
@@ -97,7 +97,7 @@ test('another room comes and leaves nothing behind', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('the things of the new room work, and the lamp stays as it was', async ({ page }) => {
+test('the things of the new room work, and the lamp stays as it was', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const shelf = () => page.evaluate(() => window.room.engine.travels.bookcase.shelf)
   await page.evaluate(() => { window.room.engine.travels.bookcase.goTo(6) })
