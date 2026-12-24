@@ -7,8 +7,8 @@ import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbo
 import { createEnvironment } from './environment.ts'
 import { createEye, OWN_LIGHT } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
-import { smoothShadows } from './shadows.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
+import { smoothShadows } from './shadows.ts'
 import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeSurfaces } from './surfaces.ts'
 
