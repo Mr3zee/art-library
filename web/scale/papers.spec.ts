@@ -189,7 +189,7 @@ test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTL
   await rest(page)
   const seen = await page.evaluate(async () => {
     const button = [...document.querySelectorAll<HTMLElement>('.entry .page-rating button')][7]
-    const { ink } = window.room.engine.materials
+    const { stamp, materials: { ink } } = window.room.engine
     if (!button) return []
     /** How much ink the left edge of the ring has. */
     const inkOfRing = () => {
@@ -202,18 +202,21 @@ test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTL
       // The line is thinner than a pixel, so two pixels can share it.
       return Array.from(data).reduce((sum, value, at) => (at % 4 === 3 ? sum + value : sum), 0) / scale
     }
+    // The time of the stamp itself. A busy computer skips frames, and the stamp is then behind the clock.
     const seen: { time: number; alpha: number }[] = []
-    const start = performance.now()
     button.click()
-    while (performance.now() - start < 620) {
+    for (let time = 0, frames = 0; time < 620 && frames < 600; frames++) {
       await new Promise((resolve) => requestAnimationFrame(resolve))
-      seen.push({ time: performance.now() - start, alpha: inkOfRing() })
+      time = Reflect.get(stamp, 'time') as number
+      seen.push({ time, alpha: inkOfRing() })
     }
     return seen
   })
   // The stamp hits the paper after 260 ms, and it is away from the number after 500 ms.
-  expect(seen.filter(({ time }) => time < 200).every(({ alpha }) => alpha < 60)).toBe(true)
-  expect(seen.filter(({ time }) => time > 500).every(({ alpha }) => alpha > 120)).toBe(true)
+  expect(seen.filter(({ time }) => time < 200 && time > 0).length).toBeGreaterThan(0)
+  expect(seen.filter(({ time, alpha }) => time < 200 && alpha >= 60)).toEqual([])
+  expect(seen.filter(({ time }) => time > 500).length).toBeGreaterThan(0)
+  expect(seen.filter(({ time, alpha }) => time > 500 && alpha <= 120)).toEqual([])
 })
 
 test('the names of many own ribbons are complete, and the list scrolls', { tag: NIGHTLY }, async ({ page }) => {
