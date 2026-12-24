@@ -28,7 +28,14 @@ class ProblemView internal constructor(problem: Problem) {
 @JsExport
 class MessageView internal constructor(message: Message) {
     val id: String = message.id
-    val args: Any = js("({})").unsafeCast<dynamic>().also { all -> message.args.forEach { (name, value) -> all[name] = value } }.unsafeCast<Any>()
+    val args: Any = objectOf(message.args)
+}
+
+private fun objectOf(values: Map<String, Any>): Any {
+    // Kotlin looks for `also` and other extensions of a dynamic value in JavaScript, where they don't exist.
+    val all: dynamic = js("({})")
+    for ((name, value) in values) all[name] = value
+    return all.unsafeCast<Any>()
 }
 
 /** A [ProblemView] whose text is a message of the catalog. */

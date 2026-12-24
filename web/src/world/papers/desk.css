@@ -342,7 +342,7 @@
   color: var(--color-ink-print);
   font-size: var(--print);
   line-height: 1.35;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .reader-card footer p {

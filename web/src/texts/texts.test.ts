@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { createBookcaseViewModel, createInMemoryGateway, createOpenBookViewModel } from 'art-library-client'
+import { createBookcaseViewModel, createInMemoryGateway, createOpenBookViewModel, createReaderCardViewModel } from 'art-library-client'
 import { formats, say, setPatterns, setRegion, t, writeDate, writeDay } from './texts.ts'
 import { english } from './english.gen.ts'
 import { testLanguage } from './testLanguage.gen.ts'
@@ -31,6 +31,22 @@ void test('the test language writes the same dates, and changes the messages of 
   assert.match(say({ id: 'client.card.password.too-short', args: { min: 10 } }), /^\[.* 10 .*~\]$/)
   assert.equal(say({ id: '', args: { text: 'Not in the catalog' } }), 'Not in the catalog')
   assert.equal(say(null), null)
+})
+
+void test('a message of a view model comes through the client package with its parameters', async () => {
+  const model = createReaderCardViewModel(createInMemoryGateway(0, false, 0, 'OPEN', false))
+  const stop = model.subscribe(() => undefined)
+  while (!model.getSnapshot().form) await new Promise((resolve) => setTimeout(resolve, 5))
+  model.submit()
+  assert.equal(say(model.getSnapshot().form?.fields[0]?.problem), 'Write your user name.')
+  model.openForm('REGISTER')
+  model.type('PASSWORD', 'short')
+  model.submit()
+  const wrong = model.getSnapshot().form?.fields.find(({ field }) => field === 'PASSWORD')
+  assert.deepEqual(wrong?.problem?.args, { min: 10 })
+  assert.match(say(wrong?.problem) ?? '', / 10 /)
+  stop()
+  model.close()
 })
 
 void test('the app can read each date that it writes, in each region', async () => {
