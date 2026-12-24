@@ -53,7 +53,7 @@ books, 1150×650, and a scale of 2:
 
 | Engine | Graphics card without a window | Frames of a motion without and with a window | Pixels that differ from the ones with a window |
 |---|---|---|---|
-| Firefox 162 | Yes, ANGLE with Metal | 8 ms and 8 ms | 0.6%, only at the edges of letters |
+| Firefox 162 | Yes, ANGLE with Metal | The rate of the screen in both: 8 ms, or 16.7 ms when the screen has 60 frames in a second | 0.6%, only at the edges of letters |
 | WebKit 27.2 | Yes, "Apple GPU" | 17 ms and 17 ms | None |
 | Chromium 161 | Yes, ANGLE with Metal | 16.7 ms and 8.4 ms | None |
 
