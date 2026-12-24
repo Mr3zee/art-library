@@ -271,8 +271,8 @@ function hit(m: ArrayLike<number>, at: number, ray: Ray, book: BookView): number
 
 /** The raised bands and the headbands stand out of the size of the book. */
 const BANDS_MM = 5
-/** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. */
-const RIBBON = { across: 60, depth: 40, curl: 4 }
+/** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. The slanted end is longer than the ribbon, see `createTail`. */
+const RIBBON = { across: 60, depth: 40, curl: 4, end: 4 }
 
 /** The shader makes the book from the size of the instance, see `bookMaterial.ts`. */
 export function setBookReach(mesh: InstancedMesh, sizes: InstancedBufferAttribute, traits: InstancedBufferAttribute, { uClip }: BookUniforms) {
@@ -285,7 +285,7 @@ export function setBookReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
       // A ribbon hangs down from its origin, and it has no depth.
       if (depth > 1) return
       const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across, Math.abs(traits.getZ(index)) * RIBBON.depth + RIBBON.curl]
-      box.min.set(-across - 1, -height - 1, -out)
+      box.min.set(-across - 1, -height - RIBBON.end, -out)
       box.max.set(width + across + 1, 1, out)
     },
     rangeOf: (_, index) => {
