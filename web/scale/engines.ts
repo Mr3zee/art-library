@@ -44,7 +44,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',
-    tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull', 'all words of the empty card', 'no word of the new cards', 'the keyboard sends a card', 'while a card is written', 'only the second press of the rubber', 'without a clipboard', 'the open pocket', 'a press before the script', 'when the script doesn\'t load'],
+    tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull', 'all words of the empty card', 'in the test language, no word of the new cards', 'the keyboard sends a card', 'nothing goes through another thing while a card is written', 'only the second press of the rubber', 'without a clipboard', 'the open pocket', 'a press before the script', 'when the script doesn\'t load'],
   },
 ]
 
