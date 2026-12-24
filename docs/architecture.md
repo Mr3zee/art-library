@@ -1339,7 +1339,7 @@ Ways of the books (P-089):
     `lastFall`, so after the answer of the server.
   - The other books in the crate slide only while no book goes in or out and the bottom is shut (`BookField.shiftCrate`).
   - A friend's room has no crate. Its floor is another mesh without the trapdoor, and the shades of the crate and of the duster are away too.
-  - An open book from the crate or of a friend (`ReadOnlyPage.tsx`) has no view model that can change it. `PulledBook` brings it up between the other books first. The
+  - An open book from the crate or of a friend (`ReadOnlyPage.tsx`) has no view model that can change it. A crossed-out line opens there (`StillCrossedLine`), but it has no words to write it again or to rub it out. `PulledBook` brings it up between the other books first. The
     crate gets no other books until it is back.
 
 DOM mirror (T-075):
