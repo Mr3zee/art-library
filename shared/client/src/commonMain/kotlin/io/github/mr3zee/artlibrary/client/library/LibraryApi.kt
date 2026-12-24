@@ -20,6 +20,9 @@ import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 
+/** @property tag names exactly this content for [LibraryApi.loadLibrary]. `null` when the server, or a proxy before it, gives no tag. */
+data class TaggedLibrary(val library: Library, val tag: String?)
+
 /**
  * The library of the signed-in account.
  *
@@ -33,7 +36,17 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  *   stored. Load the library again. Don't send the change again automatically.
  */
 interface LibraryApi {
-    suspend fun getLibrary(): Library
+    suspend fun getLibrary(): Library = checkNotNull(loadLibrary(known = null)) { "A load without a known library has no answer." }.library
+
+    /**
+     * Loads the library only when it isn't the one with the tag [known].
+     *
+     * The revision can't replace the tag: a new cover and a change of a manual edition keep the revision.
+     *
+     * @param known [TaggedLibrary.tag] of an earlier answer, or `null` to load the library in any case
+     * @return `null` when the library is still the known one
+     */
+    suspend fun loadLibrary(known: String?): TaggedLibrary?
 
     /**
      * Adds a stored edition. On a shelf, the item gets the status [BuiltInStatus.UNREAD]. An edition that

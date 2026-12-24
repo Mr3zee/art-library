@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.friends.HttpFriendsApi
 import io.github.mr3zee.artlibrary.client.friends.HttpVisitApi
+import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -199,6 +200,34 @@ class GatewayHttpTest {
             ),
             engine.requestHistory.map { it.url.toString() },
         )
+    }
+
+    @Test
+    fun asksForTheLibraryOnlyWhenItChanged() = runTest {
+        val body = """{"shelves":[],"cart":[],"items":[],"customStatuses":[],"editions":[],"revision":7}"""
+        var tag: String? = "W/\"a\""
+        val engine = MockEngine { request ->
+            if (tag != null && request.headers[HttpHeaders.IfNoneMatch] == tag) respond("", HttpStatusCode.NotModified)
+            else respond(body, HttpStatusCode.OK, headersOf(*listOfNotNull(
+                HttpHeaders.ContentType to listOf("application/json"),
+                tag?.let { HttpHeaders.ETag to listOf(it) },
+            ).toTypedArray()))
+        }
+        val library = GatewayClient("http://gateway", engine).library
+        val first = library.loadLibrary(null)!!
+        assertEquals(7L to "W/\"a\"", first.library.revision to first.tag)
+        assertNull(engine.requestHistory.single().headers[HttpHeaders.IfNoneMatch])
+        assertNull(library.loadLibrary(first.tag))
+        // A proxy can remove the tag.
+        tag = null
+        assertEquals(TaggedLibrary(first.library, null), library.loadLibrary(first.tag))
+    }
+
+    /** Without a tag in the request, the client has no library to keep. */
+    @Test
+    fun rejectsNotModifiedWithoutATag() = runTest {
+        val engine = MockEngine { respond("", HttpStatusCode.NotModified) }
+        assertEquals(304, assertFailsWith<GatewayException> { GatewayClient("http://gateway", engine).library.getLibrary() }.status)
     }
 
     @Test

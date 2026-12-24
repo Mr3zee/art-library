@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.server.body.limit)
+    implementation(libs.ktor.server.compression)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.opentelemetry.extension.kotlin)
     implementation(libs.opentelemetry.ktor)
