@@ -25,7 +25,7 @@ function newsOf(before: OpenBookView, { book, entry, notesDraft, privateNotes, p
     const date = read?.date ? dateText(read.date) : read ? null : understoodDate
     return `The line ${date ? `of ${date}` : 'without a date'} is on the card.`
   }
-  if (before.notesDraft?.isSaving && !notesDraft && privateNotes) return 'The private note is on the card. Only you see it.'
+  if (before.notesDraft?.isSaving && !notesDraft && privateNotes) return 'The private note is in the pocket of the card. Only you see it.'
   const [status, format] = [book.ribbon && statusName(book.ribbon), book.format]
   if (status !== (old.ribbon && statusName(old.ribbon))) return status ? `The ribbon is ${status} now.` : 'The book has no ribbon now.'
   if (format !== old.format) return format ? `The stamp says ${formatName(format)}.` : 'The stamp of the format is gone.'

@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { NOTE_CORNER_MM, notePose, noteSheets } from './noteShape.ts'
+
+const pages = (width: number, height: number) => ({ width, height, pocket: { left: -width * 0.92, top: height * 0.72, width: width * 0.84, height: height * 0.2 } })
+
+void test('the folded note stands out of the pocket by one line, and it leaves the right side to the ink pad', () => {
+  for (const [width, height] of [[95, 150], [136, 210], [200, 300]] as const) {
+    const all = pages(width, height)
+    const { folded, open } = noteSheets(all)
+    assert.equal(all.pocket.top - folded.top, NOTE_CORNER_MM)
+    assert.ok(folded.top + folded.height < all.pocket.top + all.pocket.height)
+    assert.ok(folded.left > all.pocket.left)
+    // The pad is 25 mm wide with its middle at 84 % of the pocket.
+    assert.ok(folded.left + folded.width < all.pocket.left + all.pocket.width * 0.84 - 12.5)
+    assert.ok(open.left > 10 && open.left + open.width < width && open.top > 0 && open.top + open.height < height)
+  }
+})
+
+void test('the note leaves the pocket before it goes to the side, and it lies flat at both ends', () => {
+  assert.deepEqual(notePose(0), { rise: 0, cross: 0, lift: 0, side: 0, upper: 0, lower: 0 })
+  assert.deepEqual(notePose(1), { rise: 1, cross: 1, lift: 0, side: 1, upper: 1, lower: 1 })
+  for (let value = 0; value <= 1; value += 0.01) {
+    const { rise, cross, lift, side, upper } = notePose(value)
+    if (rise < 0.98) assert.ok(lift < 0.01)
+    if (cross > 0) assert.ok(rise === 1 && (lift > 0.2 || cross === 1))
+    if (upper > 0.05) assert.ok(side > 0.9)
+  }
+})

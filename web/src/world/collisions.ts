@@ -208,6 +208,7 @@ export class CollisionCheck {
       const name = `paper ${paper.element.className.replace(/^paper /, '')}`
       for (const mesh of this.solidMeshes(paper.group)) yield { mesh, kind: 'paper', name, owner: name, clip: none }
     }
+    if (engine.pulled.note.isAway) for (const mesh of this.solidMeshes(engine.pulled.note.group)) yield { mesh, kind: 'paper', name: 'private note', owner: 'private note', clip: none }
     for (const mesh of this.solidMeshes(engine.stamp.group)) yield { mesh, kind: 'stamp', name: 'stamp', owner: 'stamp', clip: none }
   }
 
