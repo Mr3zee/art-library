@@ -80,6 +80,11 @@ export class ShelfLabels implements Body {
     this.group.add(this.brass, this.paper)
   }
 
+  /** Another library comes while nobody sees the room. Its labels are at their places from the start. */
+  forget() {
+    this.labels.clear()
+  }
+
   /** @param density pixels for one millimeter */
   arrange(sections: readonly Section[], rows: readonly RowView[], density: number) {
     this.sections = sections
@@ -353,6 +358,12 @@ export class CabinetDoors implements Body {
     this.wood = [mesh(leaves[0].wood, materials.shelfWood.bookcase), mesh(leaves[1].wood, materials.shelfWood.bookcase)]
     this.brass = [mesh(leaves[0].brass, materials.shelfBrass), mesh(leaves[1].brass, materials.shelfBrass)]
     this.group.add(...this.wood, ...this.brass)
+  }
+
+  /** Another library comes while nobody sees the room. Its doors are closed from the start. */
+  forget() {
+    this.cabinets.clear()
+    this.hasPlan = false
   }
 
   /** A pair of closed doors is in front of boards that get books now. The parameters are the same as for `arrange`. */

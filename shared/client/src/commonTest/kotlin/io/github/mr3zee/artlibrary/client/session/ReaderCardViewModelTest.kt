@@ -9,6 +9,8 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.ClientMessages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
@@ -101,7 +103,7 @@ class ReaderCardViewModelTest {
         assertEquals(SessionPhase.SignedOut(), desk.state.phase)
         assertEquals(ReaderFormKind.SIGN_IN, desk.form?.kind)
         desk.model.submit()
-        assertEquals(mapOf(ReaderField.USER_NAME to Messages.WRITE_USER_NAME, ReaderField.PASSWORD to Messages.WRITE_PASSWORD), desk.form?.problems)
+        assertEquals(mapOf(ReaderField.USER_NAME to ClientMessages.cardWriteUserName(), ReaderField.PASSWORD to ClientMessages.cardWritePassword()), desk.form?.problems)
         val gate = desk.api.stop("login")
         desk.signIn(userName = " Reader ")
         assertTrue(desk.form!!.isSending)
@@ -121,7 +123,7 @@ class ReaderCardViewModelTest {
         for (reason in listOf("There is no reader with this name.", "The password is wrong.")) {
             desk.api.reject("login", GatewayException(reason, 401, ApiError(ApiErrorCode.INVALID_CREDENTIALS, reason)))
             desk.signIn()
-            assertEquals(Messages.WRONG_CREDENTIALS, desk.form?.problem?.text)
+            assertEquals(ClientMessages.cardWrongCredentials(), desk.form?.problem?.message)
         }
     }
 
@@ -129,7 +131,7 @@ class ReaderCardViewModelTest {
     fun showsAFailedSignIn() = runTest {
         val desk = Desk(this).start()
         desk.signIn(password = "wrong")
-        assertEquals(Messages.WRONG_CREDENTIALS, desk.form?.problem?.text)
+        assertEquals(ClientMessages.cardWrongCredentials(), desk.form?.problem?.message)
         assertEquals(mapOf(ReaderField.USER_NAME to USER), desk.form?.texts)
         assertEquals(SessionPhase.SignedOut(), desk.state.phase)
 
@@ -143,7 +145,7 @@ class ReaderCardViewModelTest {
             desk.signIn()
             assertEquals(kind, desk.form?.problem?.kind)
             assertEquals(PASSWORD, desk.form?.texts?.get(ReaderField.PASSWORD))
-            if (kind == ProblemKind.TOO_MANY_REQUESTS) assertEquals(Messages.TOO_MANY_ATTEMPTS, desk.form?.problem?.text)
+            if (kind == ProblemKind.TOO_MANY_REQUESTS) assertEquals(ClientMessages.cardTooManyAttempts(), desk.form?.problem?.message)
         }
         desk.model.dismissProblem()
         assertNull(desk.form?.problem)
@@ -195,13 +197,13 @@ class ReaderCardViewModelTest {
         assertEquals(0, desk.api.count("register"))
 
         desk.register(USER)
-        assertEquals(mapOf(ReaderField.USER_NAME to Messages.NAME_TAKEN), desk.form?.problems)
+        assertEquals(mapOf(ReaderField.USER_NAME to ClientMessages.cardNameTaken()), desk.form?.problems)
         desk.api.reject("register", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))
         desk.register("ann")
-        assertEquals(Messages.TOO_MANY_REGISTRATIONS, desk.form?.problem?.text)
+        assertEquals(ClientMessages.cardTooManyRegistrations(), desk.form?.problem?.message)
         desk.api.reject("register", noConnection)
         desk.model.submit()
-        assertEquals(Messages.ACCOUNT_UNCONFIRMED, desk.form?.problem?.text)
+        assertEquals(ClientMessages.cardAccountUnconfirmed(), desk.form?.problem?.message)
         desk.api.lose("register")
         desk.model.submit()
         assertEquals("ann", desk.account().userName)
@@ -218,9 +220,9 @@ class ReaderCardViewModelTest {
         desk.model.signOut()
         assertTrue(desk.state.needsInvite)
         desk.register("ann")
-        assertEquals(mapOf(ReaderField.INVITE_CODE to Messages.WRITE_INVITE), desk.form?.problems)
+        assertEquals(mapOf(ReaderField.INVITE_CODE to ClientMessages.cardWriteInvite()), desk.form?.problems)
         desk.register("ann", "wrong")
-        assertEquals(mapOf(ReaderField.INVITE_CODE to Messages.WRONG_INVITE), desk.form?.problems)
+        assertEquals(mapOf(ReaderField.INVITE_CODE to ClientMessages.cardWrongInvite()), desk.form?.problems)
         desk.register("ann", " $code ")
         assertEquals("ann", desk.account().userName)
         desk.model.createInvite()
@@ -231,7 +233,7 @@ class ReaderCardViewModelTest {
     @Test
     fun aClosedInstanceHasNoRegistration() = runTest {
         val desk = Desk(this, InMemoryGateway(signedIn = false, registrationMode = RegistrationMode.CLOSED)).start()
-        assertEquals(Messages.REGISTRATION_CLOSED, desk.state.registerRefusal)
+        assertEquals(ClientMessages.cardRegistrationClosed(), desk.state.registerRefusal)
         desk.model.openForm(ReaderFormKind.REGISTER)
         assertEquals(ReaderFormKind.SIGN_IN, desk.form?.kind)
     }
@@ -246,7 +248,7 @@ class ReaderCardViewModelTest {
         desk.register("ann")
         assertEquals(SessionPhase.SignedOut(), desk.state.phase)
         assertEquals(ReaderFormKind.SIGN_IN, desk.form?.kind)
-        assertEquals(Messages.REGISTRATION_CLOSED, desk.state.problem?.text)
+        assertEquals(ClientMessages.cardRegistrationClosed(), desk.state.problem?.message)
     }
 
     @Test
@@ -318,7 +320,7 @@ class ReaderCardViewModelTest {
         desk.model.submit()
         assertEquals("Ann", desk.account().displayName)
         assertNull(desk.form)
-        assertEquals(Messages.NAME_CHANGED, desk.state.note)
+        assertEquals(ClientMessages.cardNameChanged(), desk.state.note)
         desk.model.openForm(ReaderFormKind.SIGN_IN)
         assertNull(desk.form)
         // A new name doesn't load the library again.
@@ -336,16 +338,16 @@ class ReaderCardViewModelTest {
         send("", "short")
         assertEquals(setOf(ReaderField.CURRENT_PASSWORD, ReaderField.NEW_PASSWORD), desk.form?.problems?.keys)
         send("wrong", "a new password")
-        assertEquals(mapOf(ReaderField.CURRENT_PASSWORD to Messages.WRONG_PASSWORD), desk.form?.problems)
+        assertEquals(mapOf(ReaderField.CURRENT_PASSWORD to ClientMessages.cardWrongPassword()), desk.form?.problems)
         assertIs<SessionPhase.SignedIn>(desk.state.phase)
         desk.api.reject("changePassword", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))
         send(PASSWORD, "a new password")
         assertEquals(ProblemKind.TOO_MANY_REQUESTS, desk.form?.problem?.kind)
         desk.api.reject("changePassword", noConnection)
         send(PASSWORD, "a new password")
-        assertEquals(Messages.PASSWORD_UNCONFIRMED, desk.form?.problem?.text)
+        assertEquals(ClientMessages.cardPasswordUnconfirmed(), desk.form?.problem?.message)
         send(PASSWORD, "a new password")
-        assertEquals(Messages.PASSWORD_CHANGED, desk.state.note)
+        assertEquals(ClientMessages.cardPasswordChanged(), desk.state.note)
         assertNull(desk.form)
         desk.model.openForm(ReaderFormKind.PASSWORD)
         assertEquals(emptyMap(), desk.form?.texts)
@@ -490,7 +492,7 @@ class ReaderCardViewModelTest {
 
     private suspend fun Desk.assertShowsBob() {
         assertEquals("bob", account().userName)
-        assertEquals(Messages.OTHER_READER, state.note)
+        assertEquals(ClientMessages.cardOtherReader(), state.note)
         assertNull(form)
         assertNull(state.invite)
         assertEquals(emptyList(), library?.items)
@@ -644,7 +646,7 @@ class ReaderCardViewModelTest {
         }
         desk.model.signOut()
         desk.model.createInvite()
-        assertEquals(Messages.ONLY_ADMINISTRATOR, desk.state.problem?.text)
+        assertEquals(ClientMessages.cardOnlyAdministrator(), desk.state.problem?.message)
     }
 
     @Test
@@ -734,10 +736,10 @@ class ReaderCardViewModelTest {
             desk.fill(ReaderField.CURRENT_PASSWORD to PASSWORD, ReaderField.NEW_PASSWORD to "a new password")
             desk.api.reject("me", error)
             desk.model.submit()
-            assertEquals(Messages.NOT_SENT, desk.form?.problem?.text)
+            assertEquals(Message.ofText(Messages.NOT_SENT), desk.form?.problem?.message)
             assertEquals(0, desk.api.count("changePassword"))
             desk.model.submit()
-            assertEquals(Messages.PASSWORD_CHANGED, desk.state.note)
+            assertEquals(ClientMessages.cardPasswordChanged(), desk.state.note)
         }
     }
 

@@ -1,5 +1,6 @@
 import type { OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
+import { t } from '../../texts/texts.ts'
 import { playSound } from '../../sound/player.ts'
 import { paintInk } from '../books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
@@ -160,7 +161,7 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
         type="button"
         className="note-corner"
         data-written={isWritten}
-        aria-label={isWritten ? 'Open the private note. Only you see it.' : undefined}
+        aria-label={isWritten ? t('note.open.spoken') : undefined}
         aria-expanded={isUp}
         aria-disabled={isSaving}
         disabled={!model && !isWritten}
@@ -172,7 +173,7 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
           else onOpen?.()
         }}
       >
-        Private note
+        {t('note.label')}
       </button>
       {kept && (isWanted || isUp) && (
         <NoteSheet
@@ -213,7 +214,7 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
     <div
       className="note-sheet"
       role="group"
-      aria-label="Private note"
+      aria-label={t('note.label')}
       inert={!isOpen}
       style={style}
       onKeyDown={(event) => {
@@ -222,12 +223,12 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
         onPutBack()
       }}
     >
-      <p className="note-head">Only you see this</p>
+      <p className="note-head">{t('note.head')}</p>
       <div className="note-place">
         <div ref={rows} className="note-rows" data-clip>
           {model ? (
             <GrowingText
-              name="Private note"
+              name={t('note.label')}
               text={draft.text}
               describedBy="note-remark"
               isInvalid={!!problem}
@@ -241,7 +242,7 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
         </div>
       </div>
       <p id="note-remark" className="note-remark" data-problem={!!problem} aria-live="polite">
-        {problem ?? (remaining === null || remaining === undefined ? null : `Space for ${String(remaining)} more letters`)}
+        {problem ?? (remaining === null || remaining === undefined ? null : t('note.space-left', { count: remaining }))}
       </p>
       {(lines.isAbove || lines.isBelow) && !problem && (remaining === null || remaining === undefined) && (
         <button type="button" className="paper-word note-more" data-quiet onClick={lines.goOn}>
@@ -249,25 +250,25 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
         </button>
       )}
       <div className="note-actions">
-        <button type="button" className="paper-word" aria-label={model ? 'Fold it back and save the private note' : 'Fold the private note back'} onClick={onPutBack}>
-          Fold it back
+        <button type="button" className="paper-word" aria-label={model ? t('note.fold.save.spoken') : t('note.fold.spoken')} onClick={onPutBack}>
+          {t('note.fold')}
         </button>
         {model && (
           <button
             type="button"
             className="paper-word"
             data-quiet
-            aria-label="Leave it and drop the changes of the private note"
+            aria-label={t('note.leave.spoken')}
             onClick={() => {
               model.cancelNotes()
             }}
           >
-            Leave it
+            {t('note.leave')}
           </button>
         )}
         {onRemove && (
-          <button type="button" className="paper-word" data-quiet aria-label="Cross out the private note" onClick={onRemove}>
-            Cross out
+          <button type="button" className="paper-word" data-quiet aria-label={t('note.remove.spoken')} onClick={onRemove}>
+            {t('note.remove')}
           </button>
         )}
       </div>

@@ -78,6 +78,7 @@ export class PulledBook {
   private readonly rig: CameraRig
   /** The private note in the pocket of the card. */
   readonly note: FoldedNote
+  private hasNote = true
   /** The book goes back when the note is in its pocket again. */
   private isWaitingForNote = false
   private readonly front = new Group()
@@ -175,7 +176,9 @@ export class PulledBook {
     return { book, parts }
   }
 
-  open(book: BookView) {
+  /** @param hasNote the reader can write a private note, so it is in the pocket of the card */
+  open(book: BookView, hasNote = true) {
+    this.hasNote = hasNote
     this.isWaitingForNote = false
     if (this.book?.itemId !== book.itemId) {
       if (this.book) this.end()
@@ -545,8 +548,10 @@ export class PulledBook {
     }
     // The place of the pages, seen from the open cover.
     const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top, 0, -fold).invert()
-    this.note.build(pages, height, toCover, top, fold)
-    this.front.add(this.note.group)
+    if (this.hasNote) {
+      this.note.build(pages, height, toCover, top, fold)
+      this.front.add(this.note.group)
+    }
     group.add(this.front)
 
     const ribbon = ribbonColor(book, new Color())

@@ -2,7 +2,8 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Problem
 
 /**
@@ -54,24 +55,24 @@ data class CrateFall(val itemIds: List<String>, val number: Int)
 
 /** Something that the crate tells the user. */
 sealed interface CrateNotice {
-    val text: String
+    val message: Message
 
     /** Nothing was sent, and the book is at its old place. */
     data class NoSpace(val itemId: String, val isFull: Boolean) : CrateNotice {
-        override val text get() = if (isFull) Messages.CRATE_FULL else Messages.CRATE_NO_SPACE
+        override val message get() = if (isFull) ClientMessages.crateFull() else ClientMessages.crateNoSpace()
     }
 
     /** The crate had other books than the user saw, so nothing changed. The state has the books of now. */
     data object ChangedElsewhere : CrateNotice {
-        override val text get() = Messages.CRATE_CHANGED
+        override val message get() = ClientMessages.crateChanged()
     }
 
     /** The user must choose a shelf for this book. */
     data class ShelfIsGone(val itemId: String) : CrateNotice {
-        override val text get() = Messages.CRATED_SHELF_IS_GONE
+        override val message get() = ClientMessages.crateShelfIsGone()
     }
 
     data class NotSaved(val problem: Problem) : CrateNotice {
-        override val text get() = problem.text
+        override val message get() = Message.ofText(problem.text)
     }
 }

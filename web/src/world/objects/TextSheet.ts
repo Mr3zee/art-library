@@ -64,6 +64,8 @@ export class TextSheet {
 const LINE = 1.16
 /** The free space at the two sides of a paper, in parts of the size of the text. */
 const SIDES = 0.8
+/** Letters with this part of their size look the same on the paper. */
+const SMALLER = 0.85
 
 const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number) => {
   const family = tokens[font]
@@ -83,6 +85,18 @@ export function fitPaper({ text, width, size, font, lines, head = 0, below }: Om
     height += shown.length * part.size * LINE
   }
   return { width: Math.min(width, widest + size * SIDES * 2 + 0.5), height }
+}
+
+/**
+ * The width of a paper with one line and a fixed height. The paper grows when its letters would get much smaller.
+ *
+ * @param least the width for a short text. @param most the widest paper
+ */
+export function widthFor({ text, size, font }: Pick<PaperText, 'text' | 'size' | 'font'>, least: number, most: number): number {
+  const context = document.createElement('canvas').getContext('2d')
+  if (!context) return least
+  setFont(context, font, size)
+  return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
 }
 
 function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', lines, head = 0, below }: PaperText) {

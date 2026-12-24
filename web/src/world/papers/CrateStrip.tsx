@@ -2,9 +2,10 @@ import type { CrateBookView } from 'art-library-client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { countOf, originOf, writingOf, type CrateControls } from '../useCrate.ts'
+import { writingOf, type CrateControls } from '../useCrate.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
@@ -58,14 +59,14 @@ export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
   return (
     <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={home} build={build}>
       {kept && (
-        <div role="group" aria-label={kept.kind === 'book' ? `Strip in ${kept.crated.book.title}` : 'Strip on the crate'} className="slip-text">
+        <div role="group" aria-label={kept.kind === 'book' ? t('crate.strip.spoken', { title: kept.crated.book.title }) : t('crate.strip.all.spoken')} className="slip-text">
           <StripText note={kept} />
           <div className="slip-actions strip-actions" ref={actions}>
             {kept.kind === 'book' && !kept.isOpenFloor && <BookWords crated={kept.crated} crate={crate} />}
-            {kept.kind === 'book' && kept.isOpenFloor && <Word onClick={() => { crate.letFall(kept.crated.book.itemId) }}>Let it fall for good</Word>}
-            {kept.kind === 'floor' && <Word onClick={crate.pull}>{kept.count === 1 ? 'Let it fall' : 'Let them fall'}</Word>}
-            {(kept.kind === 'floor' || (kept.kind === 'book' && kept.isOpenFloor)) && <Word isQuiet onClick={onClose}>Close the floor</Word>}
-            {kept.kind === 'news' && <Word onClick={onClose}>Put away</Word>}
+            {kept.kind === 'book' && kept.isOpenFloor && <Word onClick={() => { crate.letFall(kept.crated.book.itemId) }}>{t('crate.strip.for-good')}</Word>}
+            {kept.kind === 'floor' && <Word onClick={crate.pull}>{t('crate.strip.all', { count: kept.count })}</Word>}
+            {(kept.kind === 'floor' || (kept.kind === 'book' && kept.isOpenFloor)) && <Word isQuiet onClick={onClose}>{t('crate.strip.close')}</Word>}
+            {kept.kind === 'news' && <Word onClick={onClose}>{t('crate.strip.put-away')}</Word>}
           </div>
         </div>
       )}
@@ -78,16 +79,16 @@ function StripText({ note }: { note: StripNote }) {
   if (note.kind === 'floor') {
     return (
       <>
-        <p dir="auto">{countOf(note.count)} will fall.</p>
-        <small>{note.count === 1 ? 'It is gone for good.' : 'They are gone for good.'}</small>
+        <p dir="auto">{t('crate.strip.will-fall', { count: note.count })}</p>
+        <small>{t('crate.strip.gone', { count: note.count })}</small>
       </>
     )
   }
   const { crated, isOpenFloor } = note
   const writing = writingOf(crated)
   const small = isOpenFloor
-    ? `The book falls${writing ? `, and ${writing}` : ''}. It is gone for good.`
-    : originOf(crated) === null ? 'Its shelf is gone. Carry it to another one.' : (writing ?? 'Nothing is written on its card.')
+    ? writing ? t('crate.strip.card-gone', { writing }) : t('crate.strip.book-gone')
+    : crated.origin ? (writing ?? t('crate.strip.empty-card')) : t('crate.strip.shelf-is-gone')
   return (
     <>
       <p dir="auto">{crated.book.title}</p>
@@ -99,14 +100,14 @@ function StripText({ note }: { note: StripNote }) {
 /** The words for a book that stands higher. A book without its shelf goes into the hand, because the reader must choose a new place. */
 function BookWords({ crated, crate }: { crated: CrateBookView; crate: CrateControls }) {
   const { itemId } = crated.book
-  const origin = originOf(crated)
+  const { origin } = crated
   return (
     <>
-      {origin === null
-        ? <Word onClick={() => { crate.lift(itemId) }}>Carry it to a shelf</Word>
-        : <Word onClick={() => { crate.takeBack(itemId) }}>{`Put it back on ${origin}`}</Word>}
-      <Word onClick={() => { crate.read(itemId) }}>Open it</Word>
-      <Word isQuiet onClick={() => { crate.letFall(itemId) }}>Let it fall</Word>
+      {origin
+        ? <Word onClick={() => { crate.takeBack(itemId) }}>{origin.shelfName ? t('crate.strip.put-back', { shelf: origin.shelfName }) : t('crate.strip.put-back.cart')}</Word>
+        : <Word onClick={() => { crate.lift(itemId) }}>{t('crate.strip.carry')}</Word>}
+      <Word onClick={() => { crate.read(itemId) }}>{t('crate.strip.open')}</Word>
+      <Word isQuiet onClick={() => { crate.letFall(itemId) }}>{t('crate.strip.let-fall')}</Word>
     </>
   )
 }

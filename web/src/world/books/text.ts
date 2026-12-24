@@ -1,4 +1,5 @@
-import type { BookView, ReadView, RibbonView } from 'art-library-client'
+import type { BookView, RatingView, ReadView, RibbonView } from 'art-library-client'
+import { formats, writeDate } from '../../texts/texts.ts'
 
 const STATUS_NAMES: Record<string, string> = {
   UNREAD: 'Unread',
@@ -18,15 +19,11 @@ export function formatName(format: string): string {
   return FORMAT_NAMES[format] ?? format
 }
 
-/** `2015-03-14` becomes `14 March 2015`, and `2015-03` becomes `March 2015`. */
-export function dateText(date: string, month: 'long' | 'short' = 'long'): string {
-  const [year = '', monthNumber, day] = date.split('-')
-  if (!monthNumber) return year
-  const name = new Intl.DateTimeFormat('en', { month, timeZone: 'UTC' }).format(
-    Date.UTC(2000, Number(monthNumber) - 1, 1),
-  )
-  return [day && String(Number(day)), name, year].filter(Boolean).join(' ')
-}
+/** `2015-03-14` becomes `March 14, 2015` in the USA and `14 March 2015` in many other regions. */
+export const dateText = writeDate
+
+/** `8.75`, or `8,75` in a region with a decimal comma. */
+export const ratingText = ({ quarters }: Pick<RatingView, 'quarters'>) => formats().number(quarters / 4)
 
 export function describeBook(book: BookView): string {
   const read: ReadView | undefined = book.reads[0]
@@ -34,7 +31,7 @@ export function describeBook(book: BookView): string {
     book.authors.length > 0 ? `${book.title} by ${book.authors.join(', ')}` : book.title,
     book.ribbon && statusName(book.ribbon),
     read?.date && `last read ${dateText(read.date)}`,
-    book.shelfRating && `rated ${book.shelfRating.text} of 10`,
+    book.shelfRating && `rated ${ratingText(book.shelfRating)} of 10`,
   ]
     .filter(Boolean)
     .join(', ')

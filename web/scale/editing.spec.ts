@@ -279,7 +279,7 @@ test('a shelf gets another name, a new shelf comes, and a shelf with books goes 
 
 test('the keyboard and the hand move a shelf', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
-  const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+  const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
   await page.locator(`[data-object="${await labelOf(page, 'Classics')}"]`).focus()
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Move the shelf one place earlier' }).press('Enter')

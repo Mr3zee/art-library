@@ -1,7 +1,8 @@
-import { changeCrateElsewhere, failNextChange, failNextLookup, type BookView, type RatingView } from 'art-library-client'
+import { changeCrateElsewhere, failNextChange, failNextLookup, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
+import { Formats } from '../texts/Formats.ts'
 import type { Area } from './books/Actor.ts'
 import { paintSticker, placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
@@ -51,7 +52,7 @@ export interface BookProbe extends ScreenBox {
 /** The measured values of the scene, for the tests with demo data. */
 export function exposeForTests(engine: Engine) {
   if (import.meta.env['VITE_GATEWAY'] !== 'demo' && !import.meta.env.DEV) return
-  Object.assign(window, { room: createProbe(engine), desk: createDeskProbe(engine) })
+  Object.assign(window, { room: createProbe(engine), desk: createDeskProbe(engine), formatsOf: (region: string) => new Formats('en-US', region) })
 }
 
 export type RoomProbe = ReturnType<typeof createProbe>
@@ -389,6 +390,10 @@ function createProbe(engine: Engine) {
     async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF', itemId: string | null = null, isSeen = true) {
       await changeCrateElsewhere(gateway, event, itemId)
       if (isSeen) document.dispatchEvent(new Event('visibilitychange'))
+    },
+    /** A friend of the demo ends the friendship. The next request says so. */
+    endFriendship(address: string) {
+      simulateFriend(gateway, 'END', address)
     },
     /** The next lookup or search fails as if the book sources didn't answer. */
     failNextLookup() {

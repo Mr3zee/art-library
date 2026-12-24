@@ -2,7 +2,8 @@ import { expect, type Page } from '@playwright/test'
 import { expectFaster } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { countCommits, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, BOOKS, NIGHTLY, open, rest, test } from './room.ts'
+import { ALONE, BOOKS, NIGHTLY, open, press, rest, test } from './room.ts'
+import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
 /**
  * The most that one frame of any motion costs, with 2,000 books in a window of 1150x650 with one pixel for one. The numbers don't depend on the
@@ -49,6 +50,29 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
     for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
     const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
     expect.soft(commits, `The motion "${motion.name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
+  }
+})
+
+test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(countCommits)
+  await openHome(page, 'books=2000')
+  await installRecorder(page)
+  const motions: { name: string; start: () => Promise<void> }[] = [
+    { name: 'to a friend with 2,105 books', start: () => visit(page, 'bea', 'Bea') },
+    { name: 'the lever of the friend', start: () => press(page, 'lever') },
+    { name: 'home', start: () => goHome(page) },
+    { name: 'a door that stays shut', start: async () => { await goTo(page, 'lee'); await refused(page) } },
+    { name: 'home from the shut door', start: () => goHome(page) },
+  ]
+  for (const { name, start } of motions) {
+    const { frames } = await record(page, start, rest)
+    const { drawCalls, triangles, shadows, bufferBytes, textureBytes, programs } = Object.fromEntries(KEYS.map((key) => [key, Math.max(...frames.map((frame) => frame[key]))])) as Record<Budget, number>
+    const stats = await page.evaluate(() => window.room.stats)
+    if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits: frames.reduce((sum, { commits }) => sum + commits, 0), drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
+    // The first door compiles its shaders while the room is at rest. No frame of a motion compiles one.
+    const moving = frames.filter(({ interval }) => interval !== null)
+    for (const key of KEYS) expect.soft(Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key])), `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
+    for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(ROOM_BUDGETS[key])
   }
 })
 

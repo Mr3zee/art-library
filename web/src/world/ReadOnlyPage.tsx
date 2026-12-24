@@ -1,5 +1,6 @@
 import type { BookView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
+import { t } from '../texts/texts.ts'
 import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets, signSheet } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
@@ -13,15 +14,17 @@ import type { PageHandle } from './Page.tsx'
 import './page.css'
 
 interface ReadOnlyPageProps {
-  ref: Ref<PageHandle>
+  ref?: Ref<PageHandle>
   /** `null` without the 3D scene. */
   engine: Engine | null
   book: BookView
-  privateNotes: string | null
+  /** `null` for a book without a private note, and for the book of a friend. */
+  privateNotes?: string | null
   /** The words on the slip in the pocket, for example the name of the crate. */
-  sign: string
+  sign?: string
   /** The name for a screen reader. It says where the book is. */
   label: string
+  cardLabel: string
   /** The place of the pages on the screen, or `null` when there is no 3D scene. */
   spread: Spread | null
   pixelRatio: number
@@ -38,7 +41,7 @@ const mm = (value: number) => `calc(var(--mm) * ${value.toFixed(3)})`
  * An open book that nobody can change: the same pages as `Page`, without a field, a stamp, or a ribbon to pull. It gets no view model that
  * changes a book, so no later change of `Page` can bring a control in here.
  */
-export function ReadOnlyPage({ ref, engine, book, privateNotes, sign, label, spread, pixelRatio, isReading, isClosing, onClose }: ReadOnlyPageProps) {
+export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, label, cardLabel, spread, pixelRatio, isReading, isClosing, onClose }: ReadOnlyPageProps) {
   const root = useRef<HTMLDivElement>(null)
   const ink = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -137,21 +140,21 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes, sign, label, spr
     >
       <div className="page-text">
         <div ref={ink} className="page-ink" inert={isClosing}>
-          <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at({ ...pages.card, height: pages.pocket.top - pages.card.top })}>
+          <div className="page-card" ref={card} tabIndex={0} role="group" aria-label={cardLabel} style={at({ ...pages.card, height: pages.pocket.top - pages.card.top })}>
             <header>
-              <span dir="auto">{surnames(book.authors) || 'Unknown author'}</span>
+              <span dir="auto">{surnames(book.authors) || t('page.author.unknown')}</span>
               <strong dir="auto">{book.title}</strong>
             </header>
             <div className="page-columns" aria-hidden>
-              <span>Date read</span>
-              <span>Rating</span>
+              <span>{t('page.card.date')}</span>
+              <span>{t('page.card.rating')}</span>
             </div>
             <div className="page-lines">
-              <ol ref={list} data-rules data-clip aria-label="Reads">
+              <ol ref={list} data-rules data-clip aria-label={t('page.card.reads.spoken')}>
                 {reads.map(({ id, date, rating, review }) => (
                   <li key={id}>
                     <div className="page-line">
-                      {date ? <span className="page-date">{dateText(date, 'short')}</span> : <span className="page-undated">No date</span>}
+                      {date ? <span className="page-date">{dateText(date, 'short')}</span> : <span className="page-undated">{t('page.card.no-date')}</span>}
                       {rating && <Numbers rating={rating} />}
                       {review && <p dir="auto">{review}</p>}
                     </div>
@@ -166,7 +169,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes, sign, label, spr
                     </div>
                   </li>
                 )}
-                {reads.length === 0 && !opinion && <li className="visually-hidden">No reads on this card</li>}
+                {reads.length === 0 && !opinion && <li className="visually-hidden">{t('page.card.no-reads.spoken')}</li>}
               </ol>
             </div>
             <div className="page-foot">
@@ -178,9 +181,9 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes, sign, label, spr
             </div>
           </div>
           <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
-            <span>Art Library</span>
+            <span>{t('page.pocket')}</span>
           </div>
-          <p className="page-sign" style={at({ ...signSheet(pages), height: NOTE_CORNER_MM })}>{sign}</p>
+          {sign && <p className="page-sign" style={at({ ...signSheet(pages), height: NOTE_CORNER_MM })}>{sign}</p>}
           <div
             className="page-title"
             inert={noteState !== 'in'}
@@ -195,32 +198,34 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes, sign, label, spr
               {book.format && <p>{formatName(book.format)}</p>}
               {book.ribbon && <p className="page-status">{statusName(book.ribbon)}</p>}
               {book.publisher && <p dir="auto">{book.publisher}</p>}
-              <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
-              {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
+              <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && t('book.pages', { count: book.pageCount })].filter(Boolean).join(' · ')}</p>
+              {book.isPlaceholder && <p>{t('page.no-data')}</p>}
             </footer>
           </div>
         </div>
       </div>
-      <PrivateNote
-        ref={note}
-        engine={hasScene ? engine : null}
-        view={{ notesDraft, privateNotes }}
-        model={null}
-        onOpen={() => { setIsNoteOut(true) }}
-        onFold={() => { setIsNoteOut(false) }}
-        pages={pages}
-        at={at}
-        pixelRatio={pixelRatio}
-        canOpen={(isReading || !hasScene) && !isClosing}
-        isClosing={isClosing}
-        isStampBusy={false}
-        isInert={isClosing}
-        isCovered={isCovered}
-        onState={setNoteState}
-      />
+      {privateNotes !== null && (
+        <PrivateNote
+          ref={note}
+          engine={hasScene ? engine : null}
+          view={{ notesDraft, privateNotes }}
+          model={null}
+          onOpen={() => { setIsNoteOut(true) }}
+          onFold={() => { setIsNoteOut(false) }}
+          pages={pages}
+          at={at}
+          pixelRatio={pixelRatio}
+          canOpen={(isReading || !hasScene) && !isClosing}
+          isClosing={isClosing}
+          isStampBusy={false}
+          isInert={isClosing}
+          isCovered={isCovered}
+          onState={setNoteState}
+        />
+      )}
       {/* A press beside the book does the same, so only the keyboard and a screen reader need the button (P-081). */}
       <button type="button" className="page-back" inert={isClosing} onClick={onClose}>
-        Put back
+        {t('page.put-back')}
       </button>
     </div>
   )

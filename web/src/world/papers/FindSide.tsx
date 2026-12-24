@@ -1,6 +1,7 @@
 import type { BookInHandView, CardCatalogView, CardCatalogViewModel } from 'art-library-client'
 import { useState, type ReactNode } from 'react'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import type { Catalog } from '../useCatalog.ts'
 import { CoverPrint } from './CoverPrint.tsx'
 import { nextPage, pageText, type ResultPage } from './resultPages.ts'
@@ -117,7 +118,7 @@ export function FindSide({ catalog, model, letters, view, page, onPage }: FindSi
 /** The filled card of a book that is still in the drawer. The user says where it goes. */
 export function FoundSide({ catalog, letters, hand, onShowBook }: SideProps & { hand: BookInHandView; onShowBook: (itemId: string) => void }) {
   const { book, owned, problem } = hand
-  const facts = [book.publisher, book.publishDate?.slice(0, 4), book.pageCount ? `${String(book.pageCount)} pages` : null].filter((fact) => !!fact).join(', ')
+  const facts = [book.publisher, book.publishDate?.slice(0, 4), book.pageCount ? t('book.pages', { count: book.pageCount }) : null].filter((fact) => !!fact).join(', ')
   return (
     <>
       <CardHead letters={letters}>{owned ? 'Your book' : 'New book'}</CardHead>

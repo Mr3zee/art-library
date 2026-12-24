@@ -16,3 +16,4 @@ data/
 *.tsbuildinfo
 .claude/settings.local.json
 CLAUDE.local.md
+*.gen.ts

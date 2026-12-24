@@ -1,6 +1,6 @@
-import { availableParallelism } from 'node:os'
 import { defineConfig } from '@playwright/test'
 import { launchOptions, refuseWindows } from '../scripts/browserArgs.ts'
+import { grantedSlots } from '../scripts/slots.ts'
 
 refuseWindows()
 
@@ -25,7 +25,7 @@ export default defineConfig({
   outputDir: '../node_modules/.e2e/results',
   timeout: 120_000,
   expect: { timeout: 20_000 },
-  workers: Number(process.env['E2E_WORKERS'] ?? Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)))),
+  workers: grantedSlots(),
   fullyParallel: true,
   // A flaky story is a failure. Find its cause.
   retries: 0,

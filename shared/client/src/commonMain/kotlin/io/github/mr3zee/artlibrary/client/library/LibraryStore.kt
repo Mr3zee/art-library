@@ -296,7 +296,7 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         val change = try {
             api.send(current)
         } catch (e: GatewayException) {
-            if (!e.isSent) return ChangeResult.Rejected(code = null, e.message)
+            if (!e.isSent) return ChangeResult.Rejected(e.error?.code, e.message)
             // The store checks a change against its library first. So a conflict comes from another device.
             if (e.isResultUnknown || e.status == 404 || e.status == 409) {
                 isOutdated = true

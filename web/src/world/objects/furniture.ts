@@ -9,7 +9,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
-import { cutHoles, FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
+import { cutHoles, FLOOR_MM, SHAFT, trapHoles, type FloorPart } from './trapdoor.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -190,11 +190,12 @@ export function addFrame(brass: SolidBuilder, x: number, y: number, z: number, w
   for (const edge of [x, x + width - rim]) brass.block({ x: edge, y, z, width: rim, height, depth: 1.8, bevel: 0.5, grain: 'y', seed: 2 })
 }
 
-/** The wallpaper, the painted boards below it, their rails, and the floor. */
+/** The wallpaper, the painted boards below it, their rails, and the floor. The plain floor has no trapdoor: it is for a room without a crate. */
 export function buildRoom(room: Room) {
   const wall = new SolidBuilder()
   const wainscot = new SolidBuilder()
   const floor = new SolidBuilder()
+  const plainFloor = new SolidBuilder()
   const rail = new SolidBuilder()
   const left = -BESIDE
   const right = room.width + BESIDE
@@ -243,13 +244,15 @@ export function buildRoom(room: Room) {
     for (let part = 0; start + part * 1080 < right; part++) {
       const seed = 60 + index * 7 + part * 3
       const board = { left: start + part * 1080, right: start + part * 1080 + 1079.6, back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
-      for (const { left: x, right: end, back: z, front } of cutHoles(board, holes)) {
-        floor.block({ x, y: ground - FLOOR_MM, z, width: end - x, height: FLOOR_MM, depth: front - z, bevel: Math.min(1.5, (front - z) / 3, (end - x) / 3), grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
+      const lay = (to: SolidBuilder, { left: x, right: end, back: z, front }: FloorPart) => {
+        to.block({ x, y: ground - FLOOR_MM, z, width: end - x, height: FLOOR_MM, depth: front - z, bevel: Math.min(1.5, (front - z) / 3, (end - x) / 3), grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
       }
+      for (const each of cutHoles(board, holes)) lay(floor, each)
+      lay(plainFloor, board)
     }
   }
   addShaft(floor, room)
-  return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), rail: rail.build() }
+  return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), plainFloor: plainFloor.build(), rail: rail.build() }
 }
 
 /** The dark shaft under the trapdoor of the crate. Its left side has space for books that lean while they fall. */

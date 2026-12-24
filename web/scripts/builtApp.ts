@@ -5,6 +5,7 @@ import { tmpdir, userInfo } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findPackageProblem } from './kotlinPackage.ts'
+import { writeMessages } from './messages.ts'
 
 /**
  * The app with demo data, for the browser tests. All worktrees of this machine share the built apps: the name of a directory is the hash of
@@ -32,6 +33,8 @@ function hashOfInputs() {
 export function builtApp(): string {
   const problem = findPackageProblem()
   if (problem) throw new Error(problem)
+  // The files of the catalog are in `src`, so a new text makes a new build.
+  writeMessages()
   const all = join(tmpdir(), `art-library-room-${String(userInfo().uid)}`)
   const app = join(all, hashOfInputs())
   if (existsSync(join(app, 'index.html'))) return app

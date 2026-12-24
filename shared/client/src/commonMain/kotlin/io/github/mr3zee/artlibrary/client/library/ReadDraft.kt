@@ -6,11 +6,11 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
-import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
@@ -40,8 +40,9 @@ internal data class ReadInput(
     val start: ReadRequest? = null,
     val replaced: ReadRequest? = null,
 ) {
-    constructor(read: BookRead) : this(
-        date = read.partialDate?.toWords() ?: read.date.orEmpty(),
+    /** @param write the text of a date in the region of the user */
+    constructor(read: BookRead, write: (PartialDate) -> String) : this(
+        date = read.partialDate?.let(write) ?: read.date.orEmpty(),
         rating = read.rating,
         review = read.review.orEmpty(),
         start = read.toRequest(),
@@ -90,7 +91,7 @@ data class ReadDraft(
     }
 }
 
-internal fun ReadInput.toDraft(key: ReadKey, isSaving: Boolean, order: DateOrder): ReadDraft {
+internal fun ReadInput.toDraft(key: ReadKey, isSaving: Boolean, order: DateOrder, write: (PartialDate) -> String): ReadDraft {
     val parsedDate = optionalText(date)?.let { parseTypedDate(it, order) }
     val remaining = LibraryLimits.REVIEW_MAX_LENGTH - review.trim().length
     return ReadDraft(
@@ -99,7 +100,7 @@ internal fun ReadInput.toDraft(key: ReadKey, isSaving: Boolean, order: DateOrder
         date = date,
         rating = rating,
         review = review,
-        understoodDate = parsedDate?.valueOrNull()?.toWords(),
+        understoodDate = parsedDate?.valueOrNull()?.let(write),
         dateProblem = (parsedDate as? Validation.Invalid)?.message?.takeIf { showsDateProblem },
         reviewRemaining = remaining.takeIf { it <= ReadDraft.REMAINING_FROM },
         reviewProblem = (validateReview(review) as? Validation.Invalid)?.message,

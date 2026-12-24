@@ -7,7 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -285,7 +285,7 @@ class CrateViewModelTest {
     fun aFullCrateSaysSo() = test(innerMm = 5.0) { model ->
         assertTrue(model.state.value.isFull)
         model.put(shelfItems().first())
-        assertEquals(Messages.CRATE_FULL, model.state.value.notice?.text)
+        assertEquals(ClientMessages.crateFull(), model.state.value.notice?.message)
         assertEquals(emptyList(), api.changes)
     }
 

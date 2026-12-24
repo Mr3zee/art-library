@@ -5,10 +5,10 @@ package io.github.mr3zee.artlibrary.client.js.session
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
-import io.github.mr3zee.artlibrary.client.js.FieldView
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
-import io.github.mr3zee.artlibrary.client.js.ProblemView
+import io.github.mr3zee.artlibrary.client.js.MessageProblemView
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.session.ReaderCardState
 import io.github.mr3zee.artlibrary.client.session.ReaderCardViewModel
@@ -40,7 +40,7 @@ class JsReaderCardViewModel internal constructor(private val model: ReaderCardVi
         model.closeForm()
     }
 
-    /** @param field [FieldView.field] of a field in [ReaderFormView.fields] */
+    /** @param field [ReaderFieldView.field] of a field in [ReaderFormView.fields] */
     fun type(field: String, text: String) {
         model.type(ReaderField.valueOf(field), text)
     }
@@ -90,12 +90,12 @@ class ReaderCardView internal constructor(state: ReaderCardState) {
     val instance: InstanceView? = state.instance?.let(::InstanceView)
     val isBusy: Boolean = state.isBusy
     val form: ReaderFormView? = state.form?.let(::ReaderFormView)
-    val registerRefusal: String? = state.registerRefusal
+    val registerRefusal: MessageView? = state.registerRefusal?.let(::MessageView)
     val needsInvite: Boolean = state.needsInvite
     val canInvite: Boolean = state.canInvite
     val invite: InviteView? = state.invite?.let(::InviteView)
-    val note: String? = state.note
-    val problem: ProblemView? = state.problem?.let(::ProblemView)
+    val note: MessageView? = state.note?.let(::MessageView)
+    val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
 }
 
 /** @property role `MEMBER` or `ADMINISTRATOR` */
@@ -121,11 +121,15 @@ class InstanceView internal constructor(instance: InstanceInfo) {
 @JsExport
 class ReaderFormView internal constructor(form: ReaderForm) {
     val kind: String = form.kind.name
-    val fields: Array<FieldView> =
-        form.fields.map { FieldView(it.name, form.texts[it].orEmpty(), form.problems[it]) }.toTypedArray()
+    val fields: Array<ReaderFieldView> =
+        form.fields.map { ReaderFieldView(it.name, form.texts[it].orEmpty(), form.problems[it]?.let(::MessageView)) }.toTypedArray()
     val isSending: Boolean = form.isSending
-    val problem: ProblemView? = form.problem?.let(::ProblemView)
+    val problem: MessageProblemView? = form.problem?.let(::MessageProblemView)
 }
+
+/** One line of the card. [problem] is `null` while the text is valid. */
+@JsExport
+class ReaderFieldView internal constructor(val field: String, val text: String, val problem: MessageView?)
 
 /** @property expiresAtMillis the time for the constructor of `Date` */
 @JsExport

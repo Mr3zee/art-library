@@ -31,7 +31,7 @@ You will be able to bring your list from another book service. New books will ar
 
 ## Other languages
 
-The room speaks American English today. The work on other languages and date formats has started.
+The room speaks American English today. Dates have the order of your region already. The work on other languages and on a choice of the region has started.
 
 ## A first release
 

@@ -1,5 +1,6 @@
 import type { CrateBookView, CrateView, CrateViewModel } from 'art-library-client'
 import { useEffect, useRef, useState } from 'react'
+import { formats, say, t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import type { Engine } from './Engine.ts'
 
@@ -37,18 +38,12 @@ export interface CrateControls {
   read: (itemId: string) => void
 }
 
-export const countOf = (count: number) => `${String(count)} ${count === 1 ? 'book' : 'books'}`
-/** What the next press of the ring does. */
-export const willFall = (count: number) => `Pull again to let ${countOf(count)} fall. ${count === 1 ? 'It is' : 'They are'} gone for good.`
-
-/** What is lost with the book, for example "3 reads, a private note". `null` for a book with an empty card. */
+/** What is lost with the book, for example "3 reads and a private note". `null` for a book with an empty card. */
 export function writingOf({ book, privateNotes }: CrateBookView): string | null {
-  const reads = book.reads.length
-  return [reads > 0 && `${String(reads)} ${reads === 1 ? 'read' : 'reads'}`, book.opinion && 'an opinion', privateNotes && 'a private note'].filter(Boolean).join(', ') || null
+  const count = book.reads.length
+  const parts = [count > 0 && t('crate.card.reads', { count }), book.opinion && t('crate.card.opinion'), privateNotes && t('crate.card.note')]
+  return formats().list(parts.filter((part) => typeof part === 'string')) || null
 }
-
-/** The place that takes the book back, or `null` when its shelf is gone. */
-export const originOf = ({ origin }: CrateBookView): string | null => (origin ? (origin.shelfName ?? 'the cart') : null)
 
 interface CrateOptions {
   engine: Engine | null
@@ -82,21 +77,22 @@ export function useCrate({ engine, view, model, isElsewhere, announce, focusItem
   useEffect(() => {
     if (seenFall.current === fallNumber || !lastFall) return
     seenFall.current = fallNumber
-    latest.announce(`${countOf(lastFall.itemIds.length)} fell through the floor.`)
+    latest.announce(t('crate.fell.spoken', { count: lastFall.itemIds.length }))
     latest.focusItem('crate-ring')
   }, [fallNumber, lastFall, latest])
-  const { kind, text } = notice ?? {}
+  const kind = notice?.kind
+  const text = notice ? say(notice.message) : undefined
   const wasFinal = useRef(false)
   useEffect(() => {
     // The room tells about a book without space when the hand lets it go.
-    if (text !== undefined && kind !== 'NO_SPACE') latest.announce(wasFinal.current ? `${text} The floor closed again. The books are still in the crate.` : text)
+    if (text !== undefined && kind !== 'NO_SPACE') latest.announce(wasFinal.current ? `${text} ${t('crate.not-emptied.spoken')}` : text)
     wasFinal.current = isFinal
   }, [kind, text, isFinal, latest])
 
   const news = kind === 'CHANGED_ELSEWHERE' && !isElsewhere ? (text ?? null) : null
   const openFloor = (itemIds: readonly string[], open: () => void) => {
     open()
-    announce(`${countOf(itemIds.length)} will fall. The ${itemIds.length === 1 ? 'card falls' : 'cards fall'} too. Escape closes the floor.`)
+    announce(t('crate.will-fall.spoken', { count: itemIds.length }))
   }
   /** Two quick presses are one pull. The second one works when the books are at rest in the gap. */
   const canDrop = () => !engine || engine.objects.crate.isGapOpen
@@ -127,7 +123,7 @@ export function useCrate({ engine, view, model, isElsewhere, announce, focusItem
       } else if (books.length > 0) {
         setRaised(null)
         openFloor(books.map(({ book }) => book.itemId), () => { model.openFloor() })
-      } else announce('The crate is empty. Lift a book with Space, and press Delete to give it away.')
+      } else announce(t('crate.nothing.spoken'))
     },
     letFall: (itemId) => {
       if (isFinal) return
@@ -139,7 +135,9 @@ export function useCrate({ engine, view, model, isElsewhere, announce, focusItem
       if (isFinal) return
       const crated = books.find(({ book }) => book.itemId === itemId)
       model.takeBack(itemId)
-      if (crated?.origin) announce(`${crated.book.title} is back on ${originOf(crated) ?? ''}.`)
+      if (!crated?.origin) return
+      const { book: { title }, origin: { shelfName } } = crated
+      announce(shelfName ? t('crate.back.spoken', { title, shelf: shelfName }) : t('crate.back.cart.spoken', { title }))
     },
     lift: (itemId) => {
       if (isFinal) return

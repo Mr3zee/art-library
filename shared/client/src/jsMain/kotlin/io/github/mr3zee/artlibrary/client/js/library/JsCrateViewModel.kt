@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.friends.JsReadOnlyBookViewModel
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.CrateBook
@@ -159,7 +160,7 @@ class CrateNoticeView internal constructor(notice: CrateNotice) {
         is CrateNotice.ShelfIsGone -> notice.itemId
         else -> null
     }
-    val text: String = notice.text
+    val message: MessageView = MessageView(notice.message)
 }
 
 /** Returns the same objects for the books that didn't change, so React renders only the others. */

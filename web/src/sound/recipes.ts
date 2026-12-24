@@ -25,6 +25,7 @@ export type SoundName =
   | 'gap'
   | 'plunge'
   | 'bell'
+  | 'door'
 
 /** Where a sound goes, and when it starts. */
 interface Stage {
@@ -166,6 +167,12 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
     knock(stage, { frequency: 1180, release: 0.5, gain: 0.16 })
     knock(stage, { frequency: 2790, release: 0.22, gain: 0.05 })
     rub(stage, { from: 1400, sharpness: 4, attack: 0.001, release: 0.012, gain: 0.12 })
+  },
+  /** A heavy door on brass wheels: a low roll that gets faster and slower, and the wheels over the screws of the rail. */
+  door: (stage) => {
+    rub(stage, { from: 92, to: 150, sharpness: 1.2, attack: 0.3, release: 0.75, gain: 0.5 })
+    rub(stage, { from: 260, to: 380, attack: 0.35, release: 0.6, gain: 0.14 })
+    for (let wheel = 0; wheel < 4; wheel++) knock(stage, { at: 0.22 + wheel * 0.17 + around(0, 0.02), frequency: around(150, 16), release: 0.03, gain: 0.07 })
   },
   /** Two dull pushes against the post of the cart. */
   refusal: (stage) => {

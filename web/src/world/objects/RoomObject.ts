@@ -62,6 +62,8 @@ export interface RoomState {
   engine: Engine | null
   view: BookcaseView
   model: ReturnType<typeof createBookcaseViewModel>
+  /** Asks for the newest version of the library in the room. */
+  reload: () => void
   settings: SettingsView
   settingsModel: ReturnType<typeof createSettingsViewModel>
   shelves: ShelvesView

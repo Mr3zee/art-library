@@ -9,9 +9,10 @@ export interface Announcement {
 }
 
 /** The text for a screen reader: where the held book is, and the result of each action. */
-export function useAnnouncements(view: BookcaseView) {
+export function useAnnouncements(view: BookcaseView, isFriendRoom = false) {
   const [last, setLast] = useState<Announcement>({ text: '', number: 0 })
   const [lastView, setLastView] = useState(view)
+  const [wasFriendRoom, setWasFriendRoom] = useState(isFriendRoom)
   /** The place where the user took the held book. */
   const [origin, setOrigin] = useState<string | null>(null)
   /** Why the hand gives the book back. It is more important than the place of the book. */
@@ -25,8 +26,11 @@ export function useAnnouncements(view: BookcaseView) {
     setLastView(view)
     if (view.heldItemId !== lastView.heldItemId) setOrigin(view.heldItemId ? placeOf(lastView, view.heldItemId) : null)
     const isReturn = lastView.heldItemId && !view.heldItemId
-    const text = isReturn && reason !== null ? reason : describeChange(lastView, view, origin)
+    // Another library isn't a change of this one.
+    const change = wasFriendRoom === isFriendRoom ? describeChange(lastView, view, origin) : null
+    const text = isReturn && reason !== null ? reason : change
     if (isReturn) setReason(null)
+    if (wasFriendRoom !== isFriendRoom) setWasFriendRoom(isFriendRoom)
     if (text) announce(text)
   }
 
