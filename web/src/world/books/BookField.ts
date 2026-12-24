@@ -21,6 +21,8 @@ export interface Arrangement {
   openings: Record<Area, Opening>
   /** The book in the hand of the user. */
   heldId: string | null
+  /** The books in the crate, from the oldest to the newest one. A book from the crate stays here while the hand has it. */
+  kept: readonly KeptBook[]
   /** When the duster is past a place, in seconds, or `null` for a place that the duster doesn't touch. */
   dustedAt: (x: number, y: number) => number | null
 }
@@ -30,8 +32,6 @@ const RADIANS = Math.PI / 180
 const PLUNGE_EVERY_SECONDS = 0.06
 /** A book in the crate comes up a little under the pointer or with the focus of the keyboard. */
 const HOVERED_MM = 8
-/** Each book in the crate stays for this time, like the slip that gives it back. */
-const GIVEN_MS = 8000
 /** The last lane. The papers of the reader are in front of it, so no book ever goes further out. */
 export const LAST_LANE = 4
 /** The hand doesn't push a book into the floor. A book that leans or swings has one of its corners lower than its foot. */
@@ -138,12 +138,6 @@ export class BookField {
   private focusedId: string | null = null
   private heldId: string | null = null
   private awayId: string | null = null
-  /** The books that go into the crate with the next change of the library. */
-  private readonly giving = new Map<string, { place: Place; pose: Pose; top: number; mustSink: boolean }>()
-  /** The book in the crate that the user can take back. */
-  private givenId: string | null = null
-  private givenAt = 0
-  private readonly givenTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** The books that change their places together. */
   private shuffle: RunningShuffle | null = null
   private order = 0
@@ -163,10 +157,11 @@ export class BookField {
   private isTakingOut = false
   private lastThud = 0
   private hadBooksInDrawer = false
-  private keptTop = 0
   private hasShownCrate = false
   /** A reader left, so the user sees the crate before the books of the next reader come. */
   private hasLeft = false
+  /** The reader is leaving, so a book that still comes into the crate goes down too. */
+  private isEmptied = false
   /**
    * A new book came out of the drawer. Returns `true` when the shelves show its place at the end of their travel, so the
    * book goes there in front of the reader.
@@ -192,8 +187,9 @@ export class BookField {
   isHeld: (area: Area) => boolean = () => false
   /** A book landed in the crate. */
   onGiven: (weight: number) => void = () => undefined
-  /** The books that stay in the crate, from the oldest to the newest one, or `null` while the crate gives each book back only for a moment. */
-  private kept: readonly KeptBook[] | null = null
+  private kept: readonly KeptBook[] = []
+  /** The height where a book passes the upper edge of the crate. */
+  crateTop = 0
   /** The books in the crate still have to go to their new places. */
   private mustShift = false
   /** How far the user pushes or pulls each book in the crate: up is positive. The other ones stand on the bottom. */
@@ -225,8 +221,9 @@ export class BookField {
   }
 
   /** Puts the books on the boards. A book with a new place goes there from its old one. */
-  arrange({ boards, openings, heldId, dustedAt }: Arrangement, density: number) {
+  arrange({ boards, openings, heldId, kept, dustedAt }: Arrangement, density: number) {
     this.dustedAt = dustedAt
+    this.kept = kept
     const isFirst = !this.hasBooks
     const before = this.boards.set(boards, openings)
     this.hasBooks ||= this.boards.size > 0
@@ -257,14 +254,14 @@ export class BookField {
       wanted.delete(itemId)
       if (!place) {
         if (itemId === heldId || actor.isGiven) continue
-        const gift = this.giving.get(itemId) ?? this.keptGift(itemId)
-        if (gift) {
-          this.giving.delete(itemId)
+        const gift = kept.find((each) => each.place.book.itemId === itemId)
+        // Nobody sees a book on a hidden board, so it comes from above.
+        if (gift && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) {
           if (actor.mode === 'shelf') this.takeLane(actor)
           this.limitTip(actor)
-          actor.give(gift.pose, gift.top)
-          actor.mustSink = gift.mustSink
-          actor.isKept = this.kept !== null
+          actor.give(gift.pose, this.crateTop)
+          actor.mustSink = this.isEmptied
+          actor.isKept = !this.isEmptied
           this.launch(actor)
           continue
         }
@@ -338,16 +335,10 @@ export class BookField {
     this.mount()
   }
 
-  /** Gives the crate its books. `arrange` shows them. @param top the height where a book passes the upper edge of the crate */
-  keep(kept: readonly KeptBook[] | null, top: number) {
-    this.kept = kept
-    this.keptTop = top
-  }
-
   /** The books that aren't in the crate anymore, and not in the library, fall. New ones that nobody sees on the shelves come from above. */
   private fillCrate(isFirst: boolean) {
     const { kept } = this
-    if (!kept) return
+    if (this.isEmptied) return
     const ids = new Set(kept.map(({ place: { book } }) => book.itemId))
     const falling = [...this.actors.values()].filter((actor) => actor.isKept && actor.isGiven && !actor.isPlunging && !ids.has(actor.place.book.itemId)).sort((a, b) => a.pose.x - b.pose.x)
     falling.forEach((actor, index) => {
@@ -356,16 +347,16 @@ export class BookField {
       this.launch(actor)
     })
     for (const { place, pose } of kept) {
-      const { itemId } = place.book
-      const old = this.actors.get(itemId)
-      if (old?.mode === 'hand') continue
+      const old = this.actors.get(place.book.itemId)
+      // The book can have a new thickness or a new cover.
+      if (old?.isKept && old.isGiven && old.place.book !== place.book) old.place = { ...old.place, book: place.book }
       if (old) continue
       const actor = this.add(place)
       actor.isKept = true
-      if (isFirst && !this.hasLeft) actor.stand(pose, this.keptTop)
+      if (isFirst && !this.hasLeft) actor.stand(pose, this.crateTop)
       else {
         actor.setLane(LAST_LANE)
-        actor.comeToCrate(pose, this.keptTop)
+        actor.comeToCrate(pose, this.crateTop)
         this.launch(actor)
       }
     }
@@ -373,12 +364,6 @@ export class BookField {
     this.mustShift = true
     this.requestTexts()
     this.motor.start(this.step)
-  }
-
-  /** Another device put a book of the shelves into the crate. */
-  private keptGift(itemId: string) {
-    const kept = this.kept?.find(({ place: { book } }) => book.itemId === itemId)
-    return kept && { ...kept, top: this.keptTop, mustSink: false }
   }
 
   /** The hand, the pointer, and the trapdoor move the books in the crate. @param lifts millimeters from the bottom of the crate */
@@ -397,7 +382,7 @@ export class BookField {
     }
     if (!this.mustShift || this.isCrateBusy || this.trap?.isShut === false) return
     this.mustShift = false
-    for (const { place: { book }, pose } of this.kept ?? []) {
+    for (const { place: { book }, pose } of this.kept) {
       const actor = this.actors.get(book.itemId)
       if (!actor?.isKept) continue
       actor.shiftInCrate(pose.x)
@@ -453,17 +438,16 @@ export class BookField {
    * - Doors open for a new shelf only after each book left its drawer, also when the new books themselves come later.
    * - A travel of the boards ends always. A book that must be in the view gets its travel first, and then it starts.
    */
-  canArrange({ boards, heldId, opensDoors }: Pick<Arrangement, 'boards' | 'heldId'> & { opensDoors: boolean }): boolean {
+  canArrange({ boards, heldId, kept, opensDoors }: Pick<Arrangement, 'boards' | 'heldId' | 'kept'> & { opensDoors: boolean }): boolean {
     const active = [...this.actors.values()].filter((actor) => actor.mode === 'hand' || actor.mode === 'flight')
     if (!this.hasBooks) return true
-    const { coming, landings, gifts, isMoving, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval } = this.changesTo(boards, heldId)
+    const isGift = (itemId: string) => kept.some(({ place: { book } }) => book.itemId === itemId)
+    const { coming, landings, isMoving, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval } = this.changesTo({ boards, heldId, kept })
     if (!isMoving && !opensDoors) return true
     if (!this.isCardAway()) return false
     if (this.pulled || this.awayId !== null || active.some((actor) => actor.isBehind || actor.isAtDrawer)) return false
     if (hasLost) return false
-    // The furniture is in front of a book on a hidden board, so the board comes into the view before the book goes to the crate.
     if (coming.length > 0 && !this.areLabelsStill()) return false
-    if (gifts.some((place) => !this.isStill(place.area) || !this.boards.isInView(place))) return false
     // A book that leaves can be in a gap that another one needs, so the other ones land first.
     if (hasRemoval && active.some((actor) => actor.mode === 'flight' && !actor.isLeaving && !actor.isEmerging)) return false
     if (landings.some((place) => !this.isStill(place.area) || !this.boards.isInView(place))) return false
@@ -485,7 +469,7 @@ export class BookField {
     const taken = heldId === null || heldId === this.heldId ? undefined : this.boards.of(heldId)
     if (taken && (!this.actors.has(taken.book.itemId) || !this.boards.isInView(taken))) return false
     // The same change can take the book out of the hand. Then the hand goes away first.
-    const isHandLost = this.held !== null && heldId === null && !this.giving.has(this.held.place.book.itemId) && landings.every(({ book }) => book.itemId !== this.held?.place.book.itemId)
+    const isHandLost = this.held !== null && heldId === null && !isGift(this.held.place.book.itemId) && landings.every(({ book }) => book.itemId !== this.held?.place.book.itemId)
     return coming.every((actor) => {
       if (actor.isKept && actor.mode === 'crate') {
         const lane = this.nextLane(actor)
@@ -493,7 +477,7 @@ export class BookField {
       }
       if (actor.mode !== 'shelf' || !this.isStill(actor.place.area)) return false
       // A book that leaves the library goes on to the front.
-      const isLeaving = actor.place.book.itemId !== heldId && !this.giving.has(actor.place.book.itemId)
+      const isLeaving = actor.place.book.itemId !== heldId && !isGift(actor.place.book.itemId)
       const lane = this.nextLane(actor) + (isLeaving || hasArrivals ? 1 : 0)
       return lane <= LAST_LANE && this.isWayFree(FRONT_MM + (lane + 1) * LANE_MM, false) && this.isColumnFree(actor, isHandLost)
     })
@@ -505,23 +489,21 @@ export class BookField {
   }
 
   /** The places that must be in the view for a change of the library: where the hand takes a book, and where one from the hand or from the crate lands. */
-  stopsOf({ boards, heldId }: Pick<Arrangement, 'boards' | 'heldId'>): Place[] {
+  stopsOf({ boards, heldId, kept }: Pick<Arrangement, 'boards' | 'heldId' | 'kept'>): Place[] {
     // The boards stay while the reader takes a book from them.
     if (this.pulled || this.hasNewBook) return []
     const taken = heldId === null || heldId === this.heldId ? undefined : this.boards.of(heldId)
     if (taken && this.actors.get(taken.book.itemId)?.mode !== 'hand') return [taken]
-    const { gifts } = this.changesTo(boards, heldId)
-    if (gifts.length > 0) return gifts
     if (this.heldId === null && ![...this.actors.values()].some((actor) => actor.isGiven)) return []
-    return this.changesTo(boards, heldId).landings
+    return this.changesTo({ boards, heldId, kept }).landings
   }
 
   /** What a change of the library moves: the single books that come to the front, and a group that goes to other boards. */
-  private changesTo(boards: Record<Area, Place[][]>, heldId: string | null): { coming: Actor[]; landings: Place[]; gifts: Place[]; isMoving: boolean; isGroup: boolean; hasArrivals: boolean; hasReturn: boolean; hasLost: boolean; hasRemoval: boolean } {
+  private changesTo({ boards, heldId, kept }: Pick<Arrangement, 'boards' | 'heldId' | 'kept'>): { coming: Actor[]; landings: Place[]; isMoving: boolean; isGroup: boolean; hasArrivals: boolean; hasReturn: boolean; hasLost: boolean; hasRemoval: boolean } {
     const places = new Map<string, Place>()
     for (const area of AREAS) for (const row of boards[area]) for (const place of row) places.set(place.book.itemId, place)
     const coming: Actor[] = []
-    const gifts = [...this.giving.keys()].flatMap((itemId) => (places.has(itemId) || (this.actors.get(itemId)?.mode ?? 'shelf') !== 'shelf' ? [] : (this.boards.of(itemId) ?? [])))
+    const gifts = new Set(kept.map(({ place: { book } }) => book.itemId))
     const landings: Place[] = []
     const rows = new Map<string, { from: number; to: number }[]>()
     let isMoving = heldId !== this.heldId
@@ -576,7 +558,7 @@ export class BookField {
       if (old && !isSamePlace(old, place) && this.boards.isInView(place)) isGroup = true
       if (!old && !this.actors.has(itemId) && !this.drawerOf(place.book) && this.boards.isInView(place)) isGroup = hasArrivals = true
     }
-    return { coming, landings, gifts, isMoving: isMoving || isGroup || coming.length > 0, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval: coming.some(({ place: { book } }) => book.itemId !== heldId && !this.giving.has(book.itemId)) }
+    return { coming, landings, isMoving: isMoving || isGroup || coming.length > 0, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval: coming.some(({ place: { book } }) => book.itemId !== heldId && !gifts.has(book.itemId)) }
   }
 
   /** No other book is in front of this one now or later on its way. */
@@ -664,14 +646,9 @@ export class BookField {
     return this.queue.size > 0
   }
 
-  /** A book is in the crate or on its way into it. */
+  /** A book of a reader who left is still in the crate. */
   get hasGiven(): boolean {
     return [...this.actors.values()].some(({ isGiven, isKept }) => isGiven && !isKept)
-  }
-
-  /** A book goes into the crate with the next change. */
-  get hasGift(): boolean {
-    return this.giving.size > 0
   }
 
   /** Books or the hand are in this part of the room, or they come there. @param isHandAnywhere a book in the hand can come there at any time */
@@ -694,7 +671,8 @@ export class BookField {
     this.boards.set({ bookcase: [], cart: [] }, this.boards.openings)
     this.hasBooks = false
     this.heldId = this.awayId = this.hoveredId = this.focusedId = null
-    this.giving.clear()
+    this.kept = []
+    this.isEmptied = false
     this.plain.clear()
     this.shuffle = null
     this.queue.clear()
@@ -864,8 +842,6 @@ export class BookField {
     if (actor.isEmerging && actor.isAtDrawer) return 'stay'
     // A book from the crate goes back like one from the hand.
     if (wasHeld || actor.mode === 'hand' || actor.isGiven) {
-      // A later change that waits already gives the book away.
-      if (!this.giving.has(itemId)) this.forgetGiven(itemId)
       return actor.isAtCrate ? 'fly' : 'drop'
     }
     if (actor.isAway) {
@@ -1394,87 +1370,16 @@ export class BookField {
     }
   }
 
-  /**
-   * The next change of the library takes this book away, and it goes into the crate.
-   *
-   * @param pose its place in the crate
-   * @param top the height where a book passes the upper edge of the crate
-   */
-  give(place: Place, pose: Pose, top: number) {
-    this.giving.set(place.book.itemId, { place, pose, top, mustSink: false })
-    if (!this.kept) this.keepGiven(place.book.itemId)
-  }
-
-  /** The user can take only the last book back. The slip ends its time, and an older book stays until its own time is over. */
-  private keepGiven(itemId: string) {
-    const { givenId: older } = this
-    this.givenId = itemId
-    if (older !== null && older !== itemId) {
-      this.givenTimers.set(older, setTimeout(() => { this.sink(older) }, Math.max(0, this.givenAt + GIVEN_MS - performance.now())))
-    }
-    this.givenAt = performance.now()
-  }
-
-  private forgetGiven(itemId: string) {
-    clearTimeout(this.givenTimers.get(itemId))
-    this.givenTimers.delete(itemId)
-    if (this.givenId === itemId) this.givenId = null
-  }
-
-  /** The book in the crate, while the user can take it back. An older one can still be there. */
-  get given(): BookView | null {
-    const actor = this.givenId === null ? undefined : this.actors.get(this.givenId)
-    return (this.givenId === null ? undefined : this.giving.get(this.givenId)?.place.book) ?? (actor?.isGiven && !actor.isSinking ? actor.place.book : null)
-  }
-
-  /** The books in the crate and on their way into it, from the oldest to the newest one. */
-  get inCrate(): { itemId: string; thickness: number; x: number; isSinking: boolean }[] {
-    const inside = [...this.actors.values()]
-      .filter((actor) => actor.isGiven)
-      .sort((a, b) => a.order - b.order)
-      .map((actor) => ({ itemId: actor.place.book.itemId, thickness: actor.place.book.thicknessMm, x: actor.cratePose.x, isSinking: actor.isSinking }))
-    const next = [...this.giving.values()].map(({ place: { book }, pose, mustSink }) => ({ itemId: book.itemId, thickness: book.thicknessMm, x: pose.x, isSinking: mustSink }))
-    return [...inside, ...next]
-  }
-
-  /** The graphics card started again, and the book in the crate wasn't in its place in the library. */
-  standInCrate(place: Place, pose: Pose, top: number) {
-    const actor = this.add(place)
-    actor.stand(pose, top)
-    this.keepGiven(place.book.itemId)
-    this.atlas.request([place.book], [])
-    this.motor.start(this.paint)
-    this.mount()
-    this.wake(actor)
-  }
-
-  /** The user can't take the book back anymore. */
-  sinkGiven() {
-    if (this.givenId !== null && !this.giving.has(this.givenId)) this.sink(this.givenId)
-  }
-
   /** The reader left. Nobody sees the titles in the crate then, and the books come back with the next reader who has them. */
   sinkAll() {
-    this.kept = null
     this.hasShownCrate = false
-    this.hasLeft = true
-    for (const { itemId } of this.inCrate) {
-      const actor = this.actors.get(itemId)
-      if (actor?.isPlunging) continue
-      if (actor) actor.isKept = false
-      this.sink(itemId)
+    this.hasLeft = this.isEmptied = true
+    for (const actor of this.actors.values()) {
+      if (!actor.isGiven || actor.isPlunging) continue
+      actor.isKept = false
+      actor.sink()
+      this.wake(actor)
     }
-  }
-
-  /** The book goes down in the crate and is gone. @param isFast another book needs its space */
-  sink(itemId: string, isFast = false) {
-    const actor = this.actors.get(itemId)
-    this.forgetGiven(itemId)
-    const gift = this.giving.get(itemId)
-    if (gift) gift.mustSink = true
-    if (!actor?.isGiven || actor.isSinking) return
-    actor.sink(isFast)
-    this.wake(actor)
   }
 
   private land(actor: Actor) {
@@ -1771,7 +1676,7 @@ export class BookField {
       const y = ray.origin.y + ray.direction.y * distance
       if (actor.mode === 'crate') {
         // The front of the crate hides the lower part.
-        if (y < this.keptTop) continue
+        if (y < this.crateTop) continue
         nearest = distance
         found = actor.place
         continue
@@ -1811,7 +1716,6 @@ export class BookField {
   }
 
   dispose() {
-    for (const timer of this.givenTimers.values()) clearTimeout(timer)
     for (const motion of [this.step, this.paint, this.paintCovers]) this.motor.stop(motion)
     clearTimeout(this.coverTimer)
     this.instances.dispose()

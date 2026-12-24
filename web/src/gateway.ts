@@ -10,11 +10,14 @@ const selected: unknown = import.meta.env['VITE_GATEWAY'] ?? (import.meta.env.DE
 
 export const isDemo = selected === 'demo'
 
+/** The crate never holds so many books. */
+const ALL_THAT_FIT = 1000
 const MODES = ['OPEN', 'INVITE', 'CLOSED']
 
 /**
  * The address changes the demo data:
  * - `?books=2000` creates a large library with difficult books.
+ * - `?crate=5` starts with 5 books in the crate, and `?crate=full` with as many as fit.
  * - `?signedOut=1` starts at the front desk, without a session.
  * - `?firstRun=1` is a library without accounts.
  * - `?registration=INVITE` or `CLOSED` limits who can register.
@@ -23,6 +26,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
 function createDemoGateway(): Gateway {
   const address = new URLSearchParams(window.location.search)
   const books = Number(address.get('books'))
+  const crated = address.get('crate')
   const mode = address.get('registration') ?? ''
   if (address.has('http')) return getHttpGateway()
   return createInMemoryGateway(
@@ -31,6 +35,10 @@ function createDemoGateway(): Gateway {
     Number.isInteger(books) && books > 0 ? Math.min(books, 10_000) : 0,
     MODES.includes(mode) ? mode : 'OPEN',
     address.has('firstRun'),
+    null,
+    'NONE',
+    0,
+    crated === 'full' ? ALL_THAT_FIT : Math.max(0, Math.floor(Number(crated)) || 0),
   )
 }
 

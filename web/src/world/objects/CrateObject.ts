@@ -7,10 +7,10 @@ import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import type { KeptBook } from '../books/BookField.ts'
 import type { Place } from '../books/Actor.ts'
-import { countOf, willFall, type CrateControls } from '../useCrate.ts'
+import { countOf, originOf, willFall, writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
 import { addScrew, at } from './furniture.ts'
-import { CRATE, isCrateFull, isWide, LEAN, planCrate, type CrateSpace } from './crateLayout.ts'
+import { CRATE, isWide, LEAN, type PlacedInCrate } from './crateLayout.ts'
 import { GAP_MM, trapBoards, Trapdoor } from './trapdoor.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot, type RoomItem, type RoomState } from './RoomObject.ts'
@@ -36,39 +36,14 @@ const REACH = { beside: 26, above: 210 }
 /** A pressed book stands this much higher. */
 const RAISED_MM = 60
 
-const BETWEEN_BOOKS = 0.3
 /** The upper side of the bottom, from the floor of the room. */
 export const CRATE_BOTTOM_MM = 0.8 + 2 + BOARD
-
-/** The right and the lower edge of the counter and of the arm of the lever, from its axis. */
-const LEVER_PARTS = [{ x: 43, y: -65 }, { x: 62, y: -45 }] as const
 
 const REFUSAL_MILLIS = 2600
 const WORDS = { empty: 'Give away', full: 'Full', refusal: 'No space for this book' }
 /** More thin books don't fit. */
 const MOST_BOOKS = 26
 const TAG_TEXTS = [WORDS.empty, WORDS.full, WORDS.refusal, ...Array.from({ length: MOST_BOOKS }, (_, index) => `${countOf(index + 1)} will fall`)]
-
-/** The free space in the crate, for `planCrate`. */
-export function crateSpace(room: Room): CrateSpace {
-  const foot = room.floor + CRATE_BOTTOM_MM
-  const entry = room.floor + tokens['size.crate-height'] + 7
-  return {
-    width: tokens['size.crate-width'] - 2 * BOARD,
-    rim: tokens['size.crate-height'] - CRATE_BOTTOM_MM,
-    // A high book passes beside the lever on its way over the edge of the crate, and its head leans away from it.
-    obstacles: LEVER_PARTS.map(({ x, y }) => ({ over: room.lever.y + y - entry, left: room.lever.x + x - (room.lever.y + y - foot) * Math.tan(-LEAN) - room.crate.x })),
-  }
-}
-
-/** A book in the crate. */
-export interface CrateBook {
-  itemId: string
-  thickness: number
-  /** The left end of its foot. */
-  x: number
-  isSinking: boolean
-}
 
 /** The front of the crate with its tag, for the papers that must not cover it. */
 export function crateFront({ crate, floor }: Room) {
@@ -107,7 +82,6 @@ export class CrateObject implements Body {
   /** The points at the upper end of its wire. */
   private readonly wireEnd: readonly number[]
   private wireLength = 0
-  readonly space: CrateSpace
   private shownState = ''
   private refusalTimer: ReturnType<typeof setTimeout> | undefined
   private status = { count: 0, isFull: false, falling: 0 }
@@ -154,7 +128,6 @@ export class CrateObject implements Body {
         wood.block({ x: x * (width / 2 - BOARD - POST / 2) - POST / 2, y: 0, z, width: POST, height: height - 4, depth: POST, bevel: 1, grain: 'y', seed: 670 + x + z, tint: 0.92 })
       }
     }
-    this.space = crateSpace(room)
     const boards = trapBoards(room)
     this.trap = new Trapdoor(boards)
     const whole = new SolidBuilder()
@@ -303,13 +276,13 @@ export class CrateObject implements Body {
 
   /** Shows the state of the crate. The same state again changes nothing. */
   follow(controls: CrateControls, engine: Engine | null) {
-    const { books, gap, raisedId } = controls
-    const key = JSON.stringify([books.map(({ book }) => book.itemId), gap, raisedId])
+    const { books, gap, raisedId, isFull } = controls
+    const key = JSON.stringify([books.map(({ book }) => book.itemId), gap, raisedId, isFull])
     if (key === this.shownState) return
     this.shownState = key
     const falling = gap?.itemIds.length ?? 0
     if (falling > 0 && this.status.falling === 0) playSound('gap')
-    this.status = { count: books.length, isFull: isCrateFull(books.map(({ book }) => book), this.space), falling }
+    this.status = { count: books.length, isFull, falling }
     this.ringGoal = !gap?.isAll ? 0 : gap.isFinal ? PULLED.last : PULLED.first
     this.say()
     this.restRing()
@@ -396,17 +369,10 @@ export class CrateObject implements Body {
     })
   }
 
-  /** The places of all books that stay in the crate. @param placeOf the last place of a book in the room */
-  planFor(books: readonly BookView[], placeOf: (itemId: string) => Place | undefined): KeptBook[] {
-    const { places } = planCrate(books, this.space)
-    return books.map((book, index) => ({ place: placeOf(book.itemId) ?? { book, placed: { leanDegrees: 0 }, row: '', area: 'bookcase', board: 0, x: 0 }, pose: this.poseAt(book, places[index] ?? 0) }))
-  }
-
-  /** The place of one more book, or of a book that comes back. @returns `null` when it doesn't fit */
-  placeAfter(books: readonly BookView[], book: BookView): Pose | null {
-    const index = books.findIndex(({ itemId }) => itemId === book.itemId)
-    const { places, isPossible } = planCrate(index < 0 ? [...books, book] : books, this.space)
-    return index < 0 && !isPossible ? null : this.poseAt(book, places.at(index) ?? 0)
+  /** The places of the books. @param placeOf the last place of a book in the room */
+  planFor(books: readonly PlacedInCrate[], placeOf: (itemId: string) => Place | undefined): KeptBook[] {
+    const left = BOARD - tokens['size.crate-width'] / 2
+    return books.map(({ book, offsetMm }) => ({ place: { ...(placeOf(book.itemId) ?? { placed: { leanDegrees: 0 }, row: '', area: 'bookcase', board: 0, x: 0 }), book }, pose: this.poseAt(book, left + offsetMm) }))
   }
 
   /** @param x the left end of the foot, from the middle of the crate */
@@ -420,47 +386,6 @@ export class CrateObject implements Body {
     })
   }
 
-  /**
-   * Finds the place for one more book. The books stand side by side from the right to the left, like in a box of records,
-   * and a high book looks out of the crate. Without space for all, the oldest ones must go.
-   *
-   * @param inside the books that are there, from the oldest to the newest one
-   */
-  placeFor(book: BookView, inside: readonly CrateBook[]): { pose: Pose; leaving: string[] } {
-    const { thicknessMm: thickness } = book
-    const isBetweenPosts = isWide(book)
-    const half = tokens['size.crate-width'] / 2 - BOARD
-    const rim = tokens['size.crate-height'] - CRATE_BOTTOM_MM
-    const right = this.room.crate.x + half - (isBetweenPosts ? POST + 1 : 0) - rim * Math.tan(-LEAN) - BETWEEN_BOOKS
-    const foot = this.room.floor + CRATE_BOTTOM_MM
-    // A high book passes beside the lever on its way over the edge of the crate, and its head leans away from it.
-    const top = this.rim + book.heightMm + 4
-    const left = Math.max(
-      this.room.crate.x - half + (isBetweenPosts ? POST + 1 : 1),
-      ...LEVER_PARTS.filter(({ y }) => top > this.room.lever.y + y).map(({ x, y }) => this.room.lever.x + x - (this.room.lever.y + y - foot) * Math.tan(-LEAN)),
-    )
-    const leaving: string[] = []
-    let staying = inside.filter(({ isSinking }) => !isSinking)
-    const findPlace = (others: readonly CrateBook[]) => {
-      let end = right
-      for (const other of [...others].sort((a, b) => b.x - a.x)) {
-        if (end - other.x - other.thickness >= thickness + 2 * BETWEEN_BOOKS) break
-        end = Math.min(end, other.x - BETWEEN_BOOKS)
-      }
-      return end - thickness >= left ? end - thickness : null
-    }
-    let x = findPlace(inside)
-    // A book that goes down already makes room soon.
-    if (x === null) x = findPlace(staying)
-    while (x === null && staying.length > 0) {
-      leaving.push(staying[0]?.itemId ?? '')
-      staying = staying.slice(1)
-      x = findPlace(staying)
-    }
-    const pose = this.poseAt(book, (x ?? right - thickness) - this.room.crate.x)
-    return { pose, leaving }
-  }
-
   /** The height where a book passes the upper edge of the crate. */
   get rim(): number {
     return this.room.floor + tokens['size.crate-height'] + 3
@@ -469,13 +394,6 @@ export class CrateObject implements Body {
   /** Where the hand holds a book over the crate: the left end of its foot. */
   above(book: BookView): { x: number; y: number } {
     return { x: this.room.crate.x - book.thicknessMm / 2, y: this.room.floor + tokens['size.crate-height'] + 26 }
-  }
-
-  /** The crate together with the book that looks out of it. */
-  spotWith(book: BookView): Hotspot {
-    const box = this.hotspot.box.clone()
-    box.max.y = Math.max(box.max.y, this.room.floor + CRATE_BOTTOM_MM + book.heightMm)
-    return { ...this.hotspot, box }
   }
 
   /** A book in the hand is over the crate. */
@@ -523,26 +441,25 @@ export class CrateObject implements Body {
   }
 }
 
-/** The items while the crate keeps its books. The books come first, from the left to the right, and then the ring. */
-function describeCrate(body: CrateObject | null, { engine }: RoomState, crate: CrateControls): RoomItem[] {
-  const { books, gap } = crate
-  const isFull = body !== null && isCrateFull(books.map(({ book }) => book), body.space)
+/** The books come first, from the left to the right, and then the ring. */
+function describeCrate(body: CrateObject | null, { engine, crate }: RoomState): RoomItem[] {
+  const { books, gap, isFull } = crate
   const pull = () => {
     if (books.length === 0) body?.touch(1)
     crate.pull()
     body?.restRing()
   }
-  const items: ButtonItem[] = books.toReversed().map(({ book, details, origin }) => ({
+  const items: ButtonItem[] = books.toReversed().map((crated) => ({ crated, book: crated.book, origin: originOf(crated) })).map(({ crated, book, origin }) => ({
     role: 'button',
     name: `crate-book ${book.itemId}`,
     bookId: book.itemId,
-    label: [book.authors.length > 0 ? `${book.title} by ${book.authors.join(', ')}` : book.title, details, origin === null ? 'Its shelf is gone' : `From ${origin}`].filter(Boolean).join('. ') + '.',
+    label: [book.authors.length > 0 ? `${book.title} by ${book.authors.join(', ')}` : book.title, writingOf(crated), origin === null ? 'Its shelf is gone' : `From ${origin}`].filter(Boolean).join('. ') + '.',
     isExpanded: crate.raisedId === book.itemId,
     hotspot: () => {
       const pose = engine?.field.crated(book.itemId)?.pose
       return body && pose ? body.spotOf(book, pose) : null
     },
-    use: () => { crate.open(book.itemId) },
+    use: () => { crate.raise(book.itemId) },
     lift: () => { crate.lift(book.itemId) },
   }))
   items.push({
@@ -584,41 +501,8 @@ function liftsOf({ raisedId, gap }: CrateControls): ReadonlyMap<string, number> 
 
 export const crate = defineObject({
   create: (parts) => new CrateObject(parts),
-  update: (body, { engine, undo, given, isReady, crate }) => {
-    if (crate) {
-      if (isReady || crate.books.length === 0) body.follow(crate, engine)
-      return
-    }
-    // The time to take the book back is over, or the user removed something else.
-    if (undo.slip?.removed !== 'BOOK') engine?.field.sinkGiven()
-    else if (isReady && given?.place && !engine?.field.given) engine?.field.standInCrate(given.place, body.placeFor(given.place.book, []).pose, body.rim)
+  update: (body, { engine, isReady, crate }) => {
+    if (isReady || crate.books.length === 0) body.follow(crate, engine)
   },
-  describe: (body, state) => {
-    const { undo, undoModel, given, announce, isReady, crate } = state
-    if (!isReady) return []
-    if (crate) return describeCrate(body, state, crate)
-    const hasBook = undo.slip?.removed === 'BOOK'
-    const takeBack = () => {
-      if (hasBook) {
-        announce('It is back.')
-        undoModel.undo()
-        return
-      }
-      body?.touch(1)
-      announce('The crate is empty. Lift a book with Space, and press Delete to give it away.')
-    }
-    return [
-      {
-        role: 'button',
-        name: 'crate',
-        label: hasBook ? `Take ${given?.title ?? 'the book'} back out of the crate` : 'Crate for books to give away',
-        hotspot: () => {
-          if (!body) return null
-          const book = given?.place?.book
-          return book ? body.spotWith(book) : body.hotspot
-        },
-        use: takeBack,
-      },
-    ]
-  },
+  describe: (body, state) => (state.isReady ? describeCrate(body, state) : []),
 })

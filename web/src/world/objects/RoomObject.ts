@@ -1,6 +1,6 @@
 import type { BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
 import type { Box3, Group } from 'three'
-import type { Area, Place } from '../books/Actor.ts'
+import type { Area } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
@@ -56,12 +56,6 @@ export interface CatalogDrawer {
   toggle: (index: number) => void
 }
 
-export interface GivenBook {
-  title: string
-  /** Its last place on the boards. It is `null` without the 3D scene. */
-  place: Place | null
-}
-
 /** What an object knows about the app, for each render of React. */
 export interface RoomState {
   /** `null` in a browser without WebGL, and while the graphics card starts again. */
@@ -75,10 +69,7 @@ export interface RoomState {
   catalog: CatalogDrawer
   undo: UndoView
   undoModel: UndoViewModel
-  /** The crate as a trash bin, or `null` while it only shows the last removal. */
-  crate: CrateControls | null
-  /** The book in the crate, while the user can take it back. */
-  given: GivenBook | null
+  crate: CrateControls
   desk: DeskControls
   /** The library and the fonts are there. */
   isReady: boolean

@@ -1,9 +1,10 @@
+import type { CrateBookView } from 'art-library-client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { countOf, type CrateControls, type CratedBook } from '../useCrate.ts'
+import { countOf, originOf, writingOf, type CrateControls } from '../useCrate.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
@@ -14,72 +15,104 @@ import { useKept } from './useKept.ts'
 
 interface CrateStripProps {
   engine: Engine | null
-  crate: CrateControls | null
+  crate: CrateControls
   /** The space above the crate where the strip can lie. */
   rect: Rect
   /** The user closed the strip with one of its words. */
   onClose: () => void
 }
 
-/** What the strip is about: one book that stands higher, or all books above the open floor. */
-interface StripNote {
-  crated: CratedBook | null
-  count: number
-  isOpenFloor: boolean
-}
+/** What the strip is about: one book that stands higher, all books above the open floor, or a change on another device. */
+type StripNote = { kind: 'book'; crated: CrateBookView; isOpenFloor: boolean } | { kind: 'floor'; count: number } | { kind: 'news'; text: string }
 
 const UNIT = tokens['size.slip-grain']
 
-/** A strip of paper with the words for the raised book, or for all books when the floor of the crate is open a little. */
+/** A strip of paper with the words for the raised book, for all books when the floor of the crate is open a little, or for the news about the crate. */
 export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
-  const gap = crate?.gap ?? null
-  const raised = crate?.books.find(({ book }) => book.itemId === crate.raisedId) ?? null
-  const isOpen = !gap?.isFinal && (raised !== null || gap?.isAll === true)
-  const note = useMemo<StripNote | null>(() => (isOpen ? { crated: gap?.isAll ? null : raised, count: gap?.itemIds.length ?? 1, isOpenFloor: gap !== null } : null), [isOpen, gap, raised])
+  const { gap, news } = crate
+  const raised = crate.books.find(({ book }) => book.itemId === crate.raisedId) ?? null
+  const note = useMemo<StripNote | null>(() => {
+    if (gap?.isFinal) return null
+    if (gap?.isAll) return { kind: 'floor', count: gap.itemIds.length }
+    if (raised) return { kind: 'book', crated: raised, isOpenFloor: gap !== null }
+    return news === null ? null : { kind: 'news', text: news }
+  }, [gap, raised, news])
+  const isOpen = note !== null
   const kept = useKept(note)
-  const key = note && `${note.crated?.book.itemId ?? 'all'} ${String(note.isOpenFloor)}`
+  const key = note && (note.kind === 'book' ? `${note.crated.book.itemId} ${String(note.isOpenFloor)}` : note.kind)
   const actions = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (key === null) return
     playSound('paper')
-    // The ring keeps the focus: one more press is the second pull.
-    if (gap?.isAll) return
+    // The ring keeps the focus: one more press is the second pull. The news came without an action of the reader.
+    if (key === 'floor' || key === 'news') return
     // The keyboard opened the strip from the crate, or it was on the strip before the words changed.
     const active = document.activeElement
     if (active?.closest('[data-group="crate"], .crate-strip') || active === document.body) actions.current?.querySelector('button')?.focus({ preventScroll: true })
-  }, [key, gap])
+  }, [key])
   // While the books fall, the strip leaves upward, so it doesn't hide them.
   const [isFalling, setIsFalling] = useState(false)
   if (gap?.isFinal && !isFalling) setIsFalling(true)
   if (isOpen && isFalling) setIsFalling(false)
   const home = (): ScreenPose => ({ x: rect.left + rect.width / 2, y: isFalling ? -rect.height : rect.top + rect.height + 40, scale: isFalling ? 1 : 0.3, angle: 0.08, z: SLIP_Z })
-  const { crated, count, isOpenFloor } = kept ?? { crated: null, count: 0, isOpenFloor: false }
-  const all = count === 1 ? 'It is gone for good.' : 'They are gone for good.'
   return (
     <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={home} build={build}>
-      {kept && crate && (
-        <div role="group" aria-label={crated ? `Strip in ${crated.book.title}` : 'Strip on the crate'} className="slip-text">
-          <p dir="auto">{crated ? crated.book.title : `${countOf(count)} will fall.`}</p>
-          <small>{crated ? (isOpenFloor ? `The book falls${crated.details ? `, and ${crated.details}` : ''}. It is gone for good.` : (crated.details ?? 'Nothing is written on its card.')) : all}</small>
+      {kept && (
+        <div role="group" aria-label={kept.kind === 'book' ? `Strip in ${kept.crated.book.title}` : 'Strip on the crate'} className="slip-text">
+          <StripText note={kept} />
           <div className="slip-actions strip-actions" ref={actions}>
-            {!isOpenFloor && crated && (
-              <button type="button" className="paper-word" onClick={() => { crate.takeBack(crated.book.itemId) }} disabled={crated.origin === null}>
-                {crated.origin === null ? 'Its shelf is gone. Carry it to a shelf.' : `Put it back on ${crated.origin}`}
-              </button>
-            )}
-            <button type="button" className="paper-word" data-quiet={!isOpenFloor} onClick={() => { if (crated) crate.letFall(crated.book.itemId); else crate.pull() }}>
-              {isOpenFloor ? (crated ? 'Let it fall for good' : count === 1 ? 'Let it fall' : 'Let them fall') : 'Let it fall'}
-            </button>
-            {isOpenFloor && (
-              <button type="button" className="paper-word" data-quiet onClick={onClose}>
-                Close the floor
-              </button>
-            )}
+            {kept.kind === 'book' && !kept.isOpenFloor && <BookWords crated={kept.crated} crate={crate} />}
+            {kept.kind === 'book' && kept.isOpenFloor && <Word onClick={() => { crate.letFall(kept.crated.book.itemId) }}>Let it fall for good</Word>}
+            {kept.kind === 'floor' && <Word onClick={crate.pull}>{kept.count === 1 ? 'Let it fall' : 'Let them fall'}</Word>}
+            {(kept.kind === 'floor' || (kept.kind === 'book' && kept.isOpenFloor)) && <Word isQuiet onClick={onClose}>Close the floor</Word>}
+            {kept.kind === 'news' && <Word onClick={onClose}>Put away</Word>}
           </div>
         </div>
       )}
     </PaperLayer>
   )
+}
+
+function StripText({ note }: { note: StripNote }) {
+  if (note.kind === 'news') return <p dir="auto" data-problem>{note.text}</p>
+  if (note.kind === 'floor') {
+    return (
+      <>
+        <p dir="auto">{countOf(note.count)} will fall.</p>
+        <small>{note.count === 1 ? 'It is gone for good.' : 'They are gone for good.'}</small>
+      </>
+    )
+  }
+  const { crated, isOpenFloor } = note
+  const writing = writingOf(crated)
+  const small = isOpenFloor
+    ? `The book falls${writing ? `, and ${writing}` : ''}. It is gone for good.`
+    : originOf(crated) === null ? 'Its shelf is gone. Carry it to another one.' : (writing ?? 'Nothing is written on its card.')
+  return (
+    <>
+      <p dir="auto">{crated.book.title}</p>
+      <small>{small}</small>
+    </>
+  )
+}
+
+/** The words for a book that stands higher. A book without its shelf goes into the hand, because the reader must choose a new place. */
+function BookWords({ crated, crate }: { crated: CrateBookView; crate: CrateControls }) {
+  const { itemId } = crated.book
+  const origin = originOf(crated)
+  return (
+    <>
+      {origin === null
+        ? <Word onClick={() => { crate.lift(itemId) }}>Carry it to a shelf</Word>
+        : <Word onClick={() => { crate.takeBack(itemId) }}>{`Put it back on ${origin}`}</Word>}
+      <Word onClick={() => { crate.read(itemId) }}>Open it</Word>
+      <Word isQuiet onClick={() => { crate.letFall(itemId) }}>Let it fall</Word>
+    </>
+  )
+}
+
+function Word({ isQuiet = false, onClick, children }: { isQuiet?: boolean; onClick: () => void; children: string }) {
+  return <button type="button" className="paper-word" data-quiet={isQuiet} onClick={onClick}>{children}</button>
 }
 
 const build = (materials: Materials) => createPaperSheet(materials, STRIP.width / UNIT, STRIP.height / UNIT, materials.nearSlip)

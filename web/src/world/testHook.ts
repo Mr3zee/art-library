@@ -336,17 +336,13 @@ function createProbe(engine: Engine) {
     get isGapMarked() {
       return engine.hasGapMark
     },
-    /** The book in the crate, or `null`. */
-    get given() {
-      return engine.field.given?.title ?? null
-    },
     /** The line of light around the object with the focus of the keyboard, on the screen, or `null`. */
     get focusMark() {
       return engine.focusMark && boxOf(engine.focusMark.left, engine.focusMark.bottom, engine.focusMark.z, engine.focusMark.width, engine.focusMark.height)
     },
     /** The middle of an object on the screen. */
     object(name: string) {
-      const hotspot = engine.itemOf(name)?.hotspot()
+      const hotspot = name === 'crate' ? engine.objects.crate.hotspot : engine.itemOf(name)?.hotspot()
       if (!hotspot) return null
       const { min, max } = hotspot.box
       return { ...toScreen((min.x + max.x) / 2, (min.y + max.y) / 2, max.z), ...boxOf(min.x, min.y, max.z, max.x - min.x, max.y - min.y) }
