@@ -139,10 +139,10 @@ export class CollisionCheck {
   }
 
   private compare(a: Volume, b: Volume): Collision | null {
-    // The floor ends where the desk begins.
-    if ([a.name, b.name].includes('desk') && [a.name, b.name].includes('floor')) return null
     if (a.owner === b.owner || (a.moved !== this.samples && b.moved !== this.samples)) return null
     for (const axis of [1, 0, 2] as const) if (a.min[axis] >= b.max[axis] - TOLERANCE_MM || b.min[axis] >= a.max[axis] - TOLERANCE_MM) return null
+    // The floor ends where the desk begins.
+    if ([a.name, b.name].includes('desk') && [a.name, b.name].includes('floor')) return null
     const low = Math.max(a.min[1], b.min[1])
     const high = Math.min(a.max[1], b.max[1])
     for (const { clip } of [a, b]) if (clip && Math.min(high, clip[1]) - Math.max(low, clip[0]) <= TOLERANCE_MM) return null
