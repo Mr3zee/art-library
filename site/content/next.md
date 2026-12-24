@@ -13,7 +13,7 @@ Two libraries can already talk to each other behind the scenes. The room has no 
 
 Today a book that you give away is gone soon after. The crate will become a real place: a book waits in it for as long as you like, and you take it out again when you change your mind. A trapdoor in the floor will empty the crate for good.
 
-Crossed-out lines on a library card and removed shelves will also wait for you, with no hurry.
+Removed shelves will also wait for you, with no hurry.
 
 ## Care for the library, in the room
 

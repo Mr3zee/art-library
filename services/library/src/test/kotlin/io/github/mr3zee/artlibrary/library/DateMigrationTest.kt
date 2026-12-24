@@ -40,7 +40,8 @@ class DateMigrationTest {
             assertEquals(listOf(2, 3, 0, 1).map { Triple(dates[it], it + 4, "Review $it") }, before.map { Triple(it.date, it.ratingQuarters, it.review) })
 
             val newest = before.first()
-            libraries.updateRead("$account", "${newest.id}", ReadValues(null, newest.ratingQuarters, newest.review))
+            val shown = ReadValues(newest.date, newest.ratingQuarters, newest.review)
+            libraries.updateRead("$account", "${newest.id}", shown.copy(date = null), shown)
             assertEquals(before.drop(1) + newest.copy(date = null), saved())
         }
     }

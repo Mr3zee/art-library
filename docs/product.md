@@ -76,6 +76,8 @@ Every function of the app is an object in the room (P-006, P-021):
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. A thin brass rail comes out below its handle, and five paper tags hang from it: author, title, date read, rating, or color. Pick one. The books move to their new positions. |
 | A problem of the room | Note on a pin in the wall above the bookcase | The message is in ink and the cause is in pencil, without a code. The note is readable with the lamp on and off. |
+| Cross out a line or a private note | Stroke of the pen on the library card or the note | The line stays, faded. Press it and choose "Write it again" to bring it back (P-125). |
+| Remove a crossed-out line for good | Rubber | Press "Rub it out", then "Rub all of it out". |
 | Visit a friend | Wide sliding door | It covers the room and opens as far as the friend's library is loaded. Press the gap to go in early (P-106). |
 | Go home from a friend | Edge of the door with a brass handle | Pull or press it, or press Escape. |
 | Whose room it is | Folded card on the bookcase | It has the name and the complete address of the friend. |

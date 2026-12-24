@@ -3,6 +3,8 @@ package io.github.mr3zee.artlibrary.gateway.library
 import com.google.protobuf.kotlin.toInstant
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -35,6 +37,8 @@ import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine as ProtoCrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
 import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
@@ -73,6 +77,21 @@ internal fun Item.toApi() = LibraryItem(
     hidden = hidden,
     opinion = if (presence.hasOpinion) opinion.toApi() else null,
     privateNotes = if (presence.hasPrivateNotes) privateNotes else null,
+    crossedOut = crossedOut.map { it.toApi() },
+)
+
+private fun ProtoCrossedOutLine.toApi() = CrossedOutLine(
+    id = id,
+    kind = when (kind) {
+        ProtoCrossedOutKind.READ -> CrossedOutKind.READ
+        ProtoCrossedOutKind.OPINION -> CrossedOutKind.OPINION
+        ProtoCrossedOutKind.NOTES -> CrossedOutKind.NOTES
+        ProtoCrossedOutKind.UNSPECIFIED, is ProtoCrossedOutKind.UNRECOGNIZED -> error("The library returned a crossed-out line of the kind $kind.")
+    },
+    date = date.takeIf { presence.hasDate },
+    ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
+    text = text.takeIf { presence.hasText },
+    readsAbove = readsAbove,
 )
 
 private fun ProtoOpinion.toApi() = Opinion(
@@ -174,6 +193,25 @@ internal fun OpinionRequest.toProto(): ProtoOpinion {
     return ProtoOpinion {
         validRating?.let { ratingQuarters = it }
         if (validReview.isNotEmpty()) review = validReview
+    }
+}
+
+/** The values that the user saw. The library only compares them, so a wrong value isn't an error. */
+internal fun ReadRequest.toUncheckedProto(): ReadContent {
+    val shown = this
+    return ReadContent {
+        shown.date?.let { date = it }
+        shown.ratingQuarters?.let { ratingQuarters = it }
+        shown.review?.let { review = it }
+    }
+}
+
+/** See [toUncheckedProto]. */
+internal fun Opinion.toProto(): ProtoOpinion {
+    val shown = this
+    return ProtoOpinion {
+        shown.ratingQuarters?.let { ratingQuarters = it }
+        shown.review?.let { review = it }
     }
 }
 

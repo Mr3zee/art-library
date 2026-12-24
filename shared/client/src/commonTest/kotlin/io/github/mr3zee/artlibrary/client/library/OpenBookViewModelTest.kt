@@ -3,12 +3,15 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -26,10 +29,6 @@ import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.random.Random
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -37,6 +36,10 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OpenBookViewModelTest {
@@ -98,7 +101,7 @@ class OpenBookViewModelTest {
         room.model.saveEntry()
         room.model.cancelEntry()
         room.model.editEntry(UNSAVED_READ_ID)
-        room.model.removeEntry(UNSAVED_READ_ID)
+        room.model.crossOut(UNSAVED_READ_ID)
         assertEquals("march 2015", room.entry?.date)
         assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
 
@@ -521,7 +524,7 @@ class OpenBookViewModelTest {
         room.write("2001", review = "New line")
         room.model.editEntry(read.id)
         room.model.typeReview("Changed line")
-        server.library.deleteRead(read.id)
+        server.library.crossOutRead(read.id)
         room.store.refresh()
         assertEquals("Changed line", room.entry?.review)
         assertEquals(Messages.READ_REMOVED_ELSEWHERE, room.state.problem?.text)
@@ -539,7 +542,7 @@ class OpenBookViewModelTest {
         val room = open(id)
         val actions = listOf<OpenBookViewModel.() -> Unit>(
             { typeDate("2015") }, { saveEntry() }, { cancelEntry() }, { typeReview("x") }, { stampRating(41) },
-            { editEntry("unknown") }, { removeEntry("unknown") }, { setStatus(StatusRef.Custom("unknown")) },
+            { editEntry("unknown") }, { crossOut("unknown") }, { crossOutOpinion() }, { crossOutNotes() }, { writeAgain("unknown") }, { rubOut("unknown") }, { setStatus(StatusRef.Custom("unknown")) },
             { editStatus("unknown") }, { removeStatus("unknown") }, { saveStatus() }, { typeStatusName("x") }, { cancelStatus() },
         )
         for (action in actions) {
@@ -614,7 +617,7 @@ class OpenBookViewModelTest {
         val read = saved(id).reads[0]
         room.model.editEntry(read.id)
         room.model.typeReview("My long text")
-        server.library.deleteRead(read.id)
+        server.library.crossOutRead(read.id)
         room.model.saveEntry()
         assertNull(room.entry?.readId)
         assertEquals("My long text", room.entry?.review)
@@ -623,23 +626,294 @@ class OpenBookViewModelTest {
         assertEquals("My long text", saved(id).reads[0].review)
     }
 
+    // The crossed-out lines.
+
+    private val Room.lines get() = state.book!!.crossedOut
+
+    /** A preview has other IDs than the server. */
+    private fun LibraryItem.content() = listOf(
+        reads.map { it.copy(id = "") }, opinion, privateNotes, crossedOut.map { it.copy(id = "") }, status,
+    )
+
+    private fun Room.content() = store.state.value.library!!.items.single { it.id == state.book!!.itemId }.content()
+
+    /** Runs an action, and checks that the room shows the result of the server before the server answers. */
+    private suspend fun Room.shownAtOnce(call: String, action: OpenBookViewModel.() -> Unit) {
+        val gate = api.stop(call)
+        model.action()
+        assertNull(state.problem)
+        val preview = content()
+        gate.complete(Unit)
+        assertNull(state.problem)
+        assertEquals(saved(state.book!!.itemId).content(), preview)
+        assertEquals(preview, content())
+    }
+
     @Test
-    fun removesALineWithUndo() = runTest {
+    fun aCrossedOutLineStaysAndCanBeWrittenAgain() = runTest {
         val id = readItem()
+        server.library.addRead(id, ReadRequest(saved(id).reads[1].date, 12, "Same date"))
         val room = open(id)
         val reads = saved(id).reads
-        room.model.editEntry(reads[0].id)
-        room.model.removeEntry(reads[0].id)
+        assertEquals(3, reads.size)
+        room.model.editEntry(reads[1].id)
+        room.shownAtOnce("crossOutRead") { crossOut(reads[1].id) }
         assertNull(room.entry)
-        assertEquals(reads.drop(1), room.state.book?.reads)
-        assertEquals(RemovedKind.READ, room.undo.state.value.slip?.removed)
-        room.undo.undo()
-        assertEquals(reads, room.state.book?.reads)
-        room.model.removeEntry(reads[0].id)
-        room.undo.finish()
-        assertEquals(reads.drop(1), saved(id).reads)
-        room.model.removeEntry("unknown")
+        assertEquals(listOf(reads[0], reads[2]), room.state.book?.reads)
+        assertEquals(listOf(reads[1].review to 1), room.lines.map { it.text to it.readsAbove })
         assertNull(room.undo.state.value.slip)
+
+        for (read in listOf(reads[2], reads[0])) room.shownAtOnce("crossOutRead") { crossOut(read.id) }
+        assertEquals(emptyList(), room.state.book?.reads)
+        assertEquals(reads.map { it.review }, room.lines.map { it.text })
+        assertNull(room.state.book?.shelfRating)
+        for (index in listOf(1, 0, 0)) room.shownAtOnce("restoreLine") { writeAgain(room.lines[index].id) }
+        assertEquals(reads.map { it.toRequest() }, room.state.book?.reads?.map { it.toRequest() })
+        assertEquals(emptyList(), room.lines)
+    }
+
+    @Test
+    fun rubbingOutNeedsTwoPresses() = runTest {
+        val id = readItem()
+        val room = open(id)
+        for (read in saved(id).reads) room.model.crossOut(read.id)
+        val (first, second) = room.lines
+        room.model.rubOut(first.id)
+        assertEquals(first.id, room.state.rubbingId)
+        // The first press for another line is not the second press for this one.
+        room.model.rubOut(second.id)
+        assertEquals(second.id, room.state.rubbingId)
+        room.model.leaveLine()
+        assertNull(room.state.rubbingId)
+        assertEquals(0, api.count("rubOutLine"))
+        assertEquals(2, saved(id).crossedOut.size)
+
+        room.model.rubOut(first.id)
+        room.shownAtOnce("rubOutLine") { rubOut(first.id) }
+        assertNull(room.state.rubbingId)
+        assertEquals(listOf(second), room.lines)
+        assertEquals(1, api.count("rubOutLine"))
+        room.model.rubOut(first.id)
+        assertEquals(ProblemKind.NOT_FOUND, room.state.problem?.kind)
+        assertNull(room.state.rubbingId)
+    }
+
+    @Test
+    fun eachOtherActionStopsTheRubbing() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val other = readItem()
+        val room = open(id)
+        room.writeNotes("Old")
+        room.model.saveNotes()
+        room.model.crossOutNotes()
+        room.writeOpinion(16, "Old")
+        room.model.saveEntry()
+        room.model.crossOutOpinion()
+        val line = room.lines.single().id
+        val actions = listOf<OpenBookViewModel.() -> Unit>(
+            { writeEntry() }, { typeDate("2020") }, { stampRating(20) }, { typeReview("Text") }, { cancelEntry() },
+            { writeOpinion() }, { saveEntry() }, { openNotes() }, { typeNotes("Text") }, { cancelNotes() }, { openNotes() }, { saveNotes() },
+            { setStatus(StatusRef.BuiltIn(BuiltInStatus.READING)) }, { setFormat(BookFormat.EBOOK) }, { setHidden(true) }, { setHidden(false) },
+            { writeStatus() }, { typeStatusName("Lent") }, { cancelStatus() },
+            { crossOutOpinion() }, { crossOut("unknown") }, { editEntry("unknown") }, { crossOutNotes() }, { rubOut("unknown") }, { writeAgain("unknown") },
+            { putBack(); pullOut(id) }, { pullOut(other); pullOut(id) }, { leaveLine() },
+        )
+        for ((index, action) in actions.withIndex()) {
+            room.model.rubOut(line)
+            assertEquals(line, room.state.rubbingId, "$index")
+            room.model.action()
+            assertNull(room.state.rubbingId, "$index")
+        }
+        // The answer to an earlier change is no action of the user.
+        room.model.rubOut(line)
+        server.library.setFormat(other, BookFormat.EBOOK)
+        room.store.refresh()
+        assertEquals(line, room.state.rubbingId)
+        // Another device rubbed the line out.
+        server.library.rubOutLine(line)
+        room.store.refresh()
+        assertNull(room.state.rubbingId)
+        assertEquals(0, api.count("rubOutLine"))
+    }
+
+    @Test
+    fun aSessionEndStopsTheRubbing() = runTest {
+        val id = readItem()
+        val room = open(id)
+        room.model.crossOut(saved(id).reads[0].id)
+        room.model.rubOut(room.lines.single().id)
+        room.model.putBack()
+        drafts.clear()
+        room.store.clear()
+        assertNull(room.state.rubbingId)
+        assertEquals(emptyList(), room.state.crossedOutNotes)
+        room.store.refresh()
+        room.model.pullOut(id)
+        assertNull(room.state.rubbingId)
+    }
+
+    @Test
+    fun aLineOnItsWayHasNoWayBackYet() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val gate = api.stop("crossOutRead")
+        room.model.crossOut(saved(id).reads[0].id)
+        val line = room.lines.single().id
+        for (action in listOf(room.model::writeAgain, room.model::rubOut)) {
+            room.model.dismissProblem()
+            action(line)
+            assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
+        }
+        assertNull(room.state.rubbingId)
+        gate.complete(Unit)
+        room.model.writeAgain(room.lines.single().id)
+        assertEquals(2, room.state.book?.reads?.size)
+    }
+
+    @Test
+    fun aFailedStepKeepsTheLine() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val before = saved(id).reads
+        api.reject("crossOutRead", apiError(429, ApiErrorCode.CROSSED_OUT_LIMIT))
+        room.model.crossOut(before[0].id)
+        assertEquals(ProblemKind.REJECTED, room.state.problem?.kind)
+        assertEquals(before, room.state.book?.reads)
+        room.model.crossOut(before[0].id)
+        val lines = room.lines
+        for (call in listOf("restoreLine", "rubOutLine")) {
+            api.reject(call, apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+            if (call == "restoreLine") room.model.writeAgain(lines[0].id) else repeat(2) { room.model.rubOut(lines[0].id) }
+            assertNotNull(room.state.problem)
+            assertEquals(lines, room.lines)
+            assertNull(room.state.rubbingId)
+        }
+        // The server has the change, and only its answer is lost.
+        api.lose("restoreLine")
+        room.model.writeAgain(lines[0].id)
+        assertNull(room.state.problem)
+        assertEquals(before.size, saved(id).reads.size)
+        assertEquals(emptyList(), room.lines)
+    }
+
+    @Test
+    fun aBookOnTheCartHasNoWayBackForALine() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeOpinion(16)
+        room.model.saveEntry()
+        room.model.crossOutOpinion()
+        server.library.moveItem(id, ItemTarget(ItemPlace.Cart, 0))
+        room.store.refresh()
+        room.model.writeAgain(room.lines.single().id)
+        assertEquals(Messages.PUT_ON_SHELF_FIRST, room.state.problem?.text)
+        assertEquals(0, api.count("restoreLine"))
+        repeat(2) { room.model.rubOut(room.lines.single().id) }
+        assertEquals(emptyList(), room.lines)
+    }
+
+    /** The form shows an older text, so the user doesn't know what the save replaces. */
+    @Test
+    fun aSaveKeepsATextOfAnotherDevice() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val read = saved(id).reads[0]
+        room.model.editEntry(read.id)
+        room.model.typeReview("Mine")
+        val theirs = ReadRequest("2001", 12, "Theirs")
+        server.library.updateRead(read.id, UpdateReadRequest(theirs, read.toRequest()))
+        room.store.refresh()
+        room.model.saveEntry()
+        assertEquals("Mine", saved(id).reads.first { it.id == read.id }.review)
+        assertEquals(listOf("Theirs"), room.lines.map { it.text })
+
+        // The form showed this text, so the server keeps nothing.
+        room.model.editEntry(read.id)
+        room.model.typeReview("Mine again")
+        room.model.saveEntry()
+        assertEquals(1, room.lines.size)
+
+        room.model.openNotes()
+        room.model.typeNotes("Mine")
+        room.writeOpinion(null, "Mine")
+        server.library.setPrivateNotes(id, PrivateNotesRequest("Theirs"))
+        server.library.setOpinion(id, OpinionRequest(8, "Theirs"))
+        room.store.refresh()
+        room.model.saveNotes()
+        room.model.saveEntry()
+        assertEquals(listOf("Theirs"), room.state.crossedOutNotes.map { it.text })
+        assertEquals(listOf("Theirs", "Theirs"), room.lines.map { it.text })
+        assertEquals("Mine" to "Mine", saved(id).let { it.privateNotes to it.opinion?.review })
+    }
+
+    /** The first save has an unknown result, and the server can have it. Its text is no text of another device. */
+    @Test
+    fun aSecondTryKeepsNoTextOfTheFirstOne() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val read = saved(id).reads[0].id
+        val steps = mapOf<String, (String) -> Unit>(
+            "updateRead" to { text -> if (room.entry == null) room.model.editEntry(read); room.model.typeReview(text); room.model.saveEntry() },
+            "setOpinion" to { text -> if (room.entry == null) room.model.writeOpinion(); room.model.typeReview(text); room.model.saveEntry() },
+            "setPrivateNotes" to { text -> if (room.state.notesDraft == null) room.model.openNotes(); room.model.typeNotes(text); room.model.saveNotes() },
+        )
+        for ((call, save) in steps) {
+            api.lose(call)
+            api.reject("getLibrary", noConnection)
+            save("First try")
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind, call)
+            save("Second try")
+            assertNull(room.state.problem, call)
+        }
+        assertEquals(emptyList(), saved(id).crossedOut)
+    }
+
+    @Test
+    fun theNotesAreExchangedWithACrossedOutNote() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeNotes("First")
+        room.model.saveNotes()
+        // The open note stays open for the next text.
+        room.model.openNotes()
+        room.shownAtOnce("setPrivateNotes") { crossOutNotes() }
+        assertEquals("", room.state.notesDraft?.text)
+        assertEquals(listOf("First"), room.state.crossedOutNotes.map { it.text })
+        assertEquals(emptyList(), room.lines)
+        room.model.typeNotes("Second")
+        // The text of the open note is saved first, so it isn't lost.
+        room.model.writeAgain(room.state.crossedOutNotes.single().id)
+        assertNull(room.state.problem)
+        assertEquals("First", room.state.notesDraft?.text)
+        assertEquals("First", saved(id).privateNotes)
+        assertEquals(listOf("Second"), room.state.crossedOutNotes.map { it.text })
+        room.model.cancelNotes()
+        room.shownAtOnce("restoreLine") { writeAgain(room.state.crossedOutNotes.single().id) }
+        assertEquals("Second", room.state.privateNotes)
+
+        // A failure brings the text of the user back into the note.
+        room.writeNotes("Third")
+        api.reject("setPrivateNotes", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        room.model.writeAgain(room.state.crossedOutNotes.single().id)
+        assertNotNull(room.state.problem)
+        assertEquals("Third", room.state.notesDraft?.text)
+        assertEquals("Second", saved(id).privateNotes)
+        assertEquals(0, saved(id).crossedOut.count { it.text == "Second" })
+    }
+
+    @Test
+    fun theOpinionIsExchangedWithItsLine() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        for (text in listOf("First", "Second")) {
+            room.writeOpinion(16, text)
+            room.model.saveEntry()
+            if (text == "First") room.shownAtOnce("setOpinion") { crossOutOpinion() }
+        }
+        room.shownAtOnce("restoreLine") { writeAgain(room.lines.single().id) }
+        assertEquals("First", room.state.book?.opinion?.review)
+        assertEquals(listOf("Second"), room.lines.map { it.text })
+        assertFalse(room.state.offersOpinion)
     }
 
     // The line "Not finished".
@@ -651,7 +925,7 @@ class OpenBookViewModelTest {
     }
 
     @Test
-    fun writesChangesAndErasesTheOpinion() = runTest {
+    fun writesChangesAndCrossesOutTheOpinion() = runTest {
         val id = itemWith(BuiltInStatus.POSTPONED)
         val room = open(id)
         assertTrue(room.state.offersOpinion)
@@ -667,7 +941,7 @@ class OpenBookViewModelTest {
         assertEquals(Ribbon.BuiltIn(BuiltInStatus.POSTPONED), room.state.book?.ribbon)
         assertTrue(room.entry!!.isSaving)
         room.model.writeOpinion()
-        room.model.removeOpinion()
+        room.model.crossOutOpinion()
         assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
         gate.complete(Unit)
         assertNull(room.entry)
@@ -686,31 +960,24 @@ class OpenBookViewModelTest {
         assertNull(room.state.book?.shelfRating)
 
         room.model.writeOpinion()
-        room.model.removeOpinion()
+        room.model.crossOutOpinion()
         assertNull(room.entry)
         assertNull(room.state.book?.opinion)
         assertTrue(room.state.offersOpinion)
-        assertEquals(RemovedKind.OPINION, room.undo.state.value.slip?.removed)
-        room.undo.undo()
-        assertEquals(Opinion(review = "Too slow."), room.state.book?.opinion)
-        assertEquals(2, api.count("setOpinion"))
-        room.model.removeOpinion()
-        room.undo.finish()
+        assertEquals(listOf("Too slow."), room.lines.map { it.text })
         assertNull(saved(id).opinion)
-        room.model.removeOpinion()
+        room.model.crossOutOpinion()
         assertEquals(ProblemKind.NOT_FOUND, room.state.problem?.kind)
-        assertNull(room.undo.state.value.slip)
     }
 
-    /** An empty line isn't an opinion. For a saved one, the user gets the slip to undo it. */
+    /** An empty line isn't an opinion. A saved one is crossed out. */
     @Test
-    fun savingAnEmptyOpinionErasesIt() = runTest {
+    fun savingAnEmptyOpinionCrossesItOut() = runTest {
         val id = itemWith(BuiltInStatus.UNREAD)
         val room = open(id)
         room.writeOpinion(null, " ")
         room.model.saveEntry()
         assertNull(room.entry)
-        assertNull(room.undo.state.value.slip)
         assertEquals(0, api.count("setOpinion"))
         room.writeOpinion(16)
         room.model.saveEntry()
@@ -718,9 +985,7 @@ class OpenBookViewModelTest {
         room.model.saveEntry()
         assertNull(room.entry)
         assertNull(room.state.book?.opinion)
-        room.undo.undo()
-        assertEquals(Opinion(16), room.state.book?.opinion)
-        assertEquals(Opinion(16), saved(id).opinion)
+        assertEquals(listOf(16), room.lines.map { it.ratingQuarters })
     }
 
     @Test
@@ -761,8 +1026,7 @@ class OpenBookViewModelTest {
         room.model.saveEntry()
         assertNull(room.state.book?.shelfRating)
         assertFalse(room.state.offersOpinion)
-        room.model.removeOpinion()
-        room.undo.finish()
+        room.model.crossOutOpinion()
         // The card offers this line only for a book without a read.
         assertFalse(room.state.offersOpinion)
         assertNull(saved(id).opinion)
@@ -830,7 +1094,7 @@ class OpenBookViewModelTest {
     }
 
     @Test
-    fun writesChangesAndErasesThePrivateNotes() = runTest {
+    fun writesChangesAndCrossesOutThePrivateNotes() = runTest {
         for (id in listOf(itemWith(BuiltInStatus.UNREAD), readItem(), server.library.getLibrary().cart[0])) {
             val room = open(id)
             val calls = api.count("setPrivateNotes")
@@ -842,7 +1106,7 @@ class OpenBookViewModelTest {
             // The book has the text before the server answers.
             assertEquals("Lent to Bob.\nAsk in May.", room.state.privateNotes)
             assertTrue(room.state.notesDraft!!.isSaving)
-            for (action in listOf(room.model::openNotes, room.model::saveNotes, room.model::cancelNotes, room.model::removeNotes)) {
+            for (action in listOf(room.model::openNotes, room.model::saveNotes, room.model::cancelNotes, room.model::crossOutNotes)) {
                 room.model.dismissProblem()
                 action()
                 assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
@@ -863,41 +1127,31 @@ class OpenBookViewModelTest {
             room.model.saveNotes()
             assertEquals("Bob has it", saved(id).privateNotes)
 
-            room.model.openNotes()
-            room.model.removeNotes()
+            room.model.crossOutNotes()
             assertNull(room.state.notesDraft)
             assertNull(room.state.privateNotes)
-            assertEquals(RemovedKind.NOTES to Messages.REMOVED_NOTES, room.undo.state.value.slip?.let { it.removed to it.text })
-            room.undo.undo()
-            assertEquals("Bob has it", room.state.privateNotes)
-            assertEquals(calls + 2, api.count("setPrivateNotes"))
-            room.model.removeNotes()
-            room.undo.finish()
             assertNull(saved(id).privateNotes)
-            room.model.removeNotes()
+            assertEquals(listOf("Bob has it"), room.state.crossedOutNotes.map { it.text })
+            room.model.crossOutNotes()
             assertEquals(ProblemKind.NOT_FOUND, room.state.problem?.kind)
-            assertNull(room.undo.state.value.slip)
         }
     }
 
-    /** For saved notes, the user gets the slip to undo it. */
     @Test
-    fun savingBlankPrivateNotesErasesThem() = runTest {
+    fun savingBlankPrivateNotesCrossesThemOut() = runTest {
         val id = itemWith(BuiltInStatus.UNREAD)
         val room = open(id)
         room.writeNotes(" \n")
         room.model.saveNotes()
         assertNull(room.state.notesDraft)
-        assertNull(room.undo.state.value.slip)
         assertEquals(0, api.count("setPrivateNotes"))
         room.writeNotes("Text")
         room.model.saveNotes()
         room.writeNotes(" ")
         room.model.saveNotes()
         assertNull(room.state.privateNotes)
-        room.undo.undo()
-        assertEquals("Text", room.state.privateNotes)
-        assertEquals("Text", saved(id).privateNotes)
+        assertNull(room.state.notesDraft)
+        assertEquals(listOf("Text"), room.state.crossedOutNotes.map { it.text })
     }
 
     @Test
@@ -997,190 +1251,6 @@ class OpenBookViewModelTest {
         }
     }
 
-    // An undo while a form is open.
-
-    private val Room.slip get() = undo.state.value.slip
-
-    /** The user removed the text, started a new form, and wrote nothing in it. */
-    @Test
-    fun anUndoClosesAnUntouchedForm() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
-        val room = open(id)
-        room.writeNotes("Old note")
-        room.model.saveNotes()
-        room.model.removeNotes()
-        room.model.openNotes()
-        assertEquals("", room.state.notesDraft?.text)
-        room.undo.undo()
-        assertNull(room.state.notesDraft)
-        assertEquals("Old note", room.state.privateNotes)
-
-        room.writeOpinion(20, "Old review")
-        room.model.saveEntry()
-        room.model.removeOpinion()
-        room.model.writeOpinion()
-        // The form of the note is about another text.
-        room.model.openNotes()
-        room.undo.undo()
-        assertNull(room.entry)
-        assertEquals("Old note", room.state.notesDraft?.text)
-        assertEquals(Opinion(20, "Old review"), room.state.book?.opinion)
-        room.model.cancelNotes()
-
-        room.write("2020", 36, "Old read")
-        room.model.saveEntry()
-        val reads = saved(id).reads
-        room.model.removeEntry(reads.single().id)
-        room.model.writeEntry("24 December 2026")
-        room.undo.undo()
-        assertNull(room.entry)
-        assertEquals(reads, room.state.book?.reads)
-        // A line of a read that the user wrote stays, and it replaces nothing.
-        room.model.removeEntry(reads.single().id)
-        room.write("2021", review = "New read")
-        room.undo.undo()
-        assertEquals("New read", room.entry?.review)
-        room.model.saveEntry()
-        assertNull(room.slip)
-        assertEquals(setOf("Old read", "New read"), saved(id).reads.map { it.review }.toSet())
-    }
-
-    @Test
-    fun aSaveAfterAnUndoKeepsBothNotes() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
-        val room = open(id)
-        room.writeNotes("Old note")
-        room.model.saveNotes()
-        assertNull(room.slip)
-        room.model.removeNotes()
-        room.writeNotes("x")
-        room.undo.undo()
-        assertEquals("x" to "Old note", room.state.notesDraft?.text to room.state.privateNotes)
-
-        repeat(2) {
-            room.model.saveNotes()
-            // The server has the new text at once.
-            assertEquals("x", saved(id).privateNotes)
-            assertNull(room.state.notesDraft)
-            assertEquals(RemovedKind.NOTES to Messages.REPLACED_NOTES, room.slip?.let { it.removed to it.text })
-            room.undo.undo()
-            assertEquals("Old note", saved(id).privateNotes)
-            assertEquals("x" to "Old note", room.state.notesDraft?.text to room.state.privateNotes)
-            assertNull(room.slip)
-        }
-
-        // A form with text of the user stays as it is.
-        room.model.saveNotes()
-        room.writeNotes("x and more")
-        room.undo.undo()
-        assertEquals("x and more", room.state.notesDraft?.text)
-        assertEquals("Old note", saved(id).privateNotes)
-
-        // The next change ends the time to undo, so an undo never replaces a newer text.
-        room.model.saveNotes()
-        assertNotNull(room.slip)
-        room.writeNotes("Newest")
-        room.model.saveNotes()
-        assertNull(room.slip)
-        room.undo.undo()
-        assertEquals("Newest", saved(id).privateNotes)
-    }
-
-    @Test
-    fun aSaveAfterAnUndoKeepsBothOpinions() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
-        val room = open(id)
-        room.writeOpinion(20, "Old review")
-        room.model.saveEntry()
-        room.model.removeOpinion()
-        room.writeOpinion(null, "x")
-        room.undo.undo()
-        assertEquals("x" to Opinion(20, "Old review"), room.entry?.review to room.state.book?.opinion)
-        room.model.saveEntry()
-        assertEquals(Opinion(review = "x"), saved(id).opinion)
-        assertEquals(RemovedKind.OPINION to Messages.REPLACED_READ, room.slip?.let { it.removed to it.text })
-        room.undo.undo()
-        assertEquals(Opinion(20, "Old review"), saved(id).opinion)
-        assertEquals(true to "x", room.entry?.let { it.isOpinion to it.review })
-        // An empty form removes the opinion, and that has an undo too.
-        room.model.typeReview("")
-        room.model.saveEntry()
-        room.undo.undo()
-        assertEquals(Opinion(20, "Old review"), room.state.book?.opinion)
-    }
-
-    /** The form shows an older text, so the user doesn't know what the save replaces. */
-    @Test
-    fun aSaveOverATextOfAnotherDeviceHasAnUndo() = runTest {
-        val id = readItem()
-        val room = open(id)
-        val read = saved(id).reads[0]
-        room.model.editEntry(read.id)
-        room.model.typeReview("Mine")
-        val theirs = ReadRequest("2001", 12, "Theirs")
-        server.library.updateRead(read.id, theirs)
-        room.store.refresh()
-        assertEquals("Mine", room.entry?.review)
-        room.model.saveEntry()
-        assertEquals("Mine", saved(id).reads.first { it.id == read.id }.review)
-        assertEquals(RemovedKind.READ to Messages.REPLACED_READ, room.slip?.let { it.removed to it.text })
-        room.undo.undo()
-        assertEquals(theirs, saved(id).reads.first { it.id == read.id }.toRequest())
-        assertEquals(read.id to "Mine", room.entry?.let { it.readId to it.review })
-
-        // The form showed this text, so its save needs no undo.
-        room.model.cancelEntry()
-        room.model.editEntry(read.id)
-        room.model.typeReview("Mine again")
-        room.model.saveEntry()
-        assertNull(room.slip)
-    }
-
-    @Test
-    fun aFailedUndoOfASaveCanStartAgain() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
-        val room = open(id)
-        room.model.openNotes()
-        room.model.typeNotes("Mine")
-        server.library.setPrivateNotes(id, PrivateNotesRequest("Theirs"))
-        room.store.refresh()
-        room.model.saveNotes()
-        api.reject("setPrivateNotes", noConnection)
-        room.undo.undo()
-        assertNotNull(room.undo.state.value.problem)
-        assertEquals("Mine", saved(id).privateNotes)
-        assertNull(room.state.notesDraft)
-        assertNotNull(room.slip)
-        room.undo.undo()
-        assertEquals("Theirs", saved(id).privateNotes)
-        assertEquals("Mine", room.state.notesDraft?.text)
-        assertNull(room.slip)
-    }
-
-    /** The server has the new text, but its answer is lost. The next load finds it. */
-    @Test
-    fun aLateResultOfASaveHasItsUndoToo() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
-        val room = open(id)
-        for (isNote in listOf(true, false)) {
-            room.model.openNotes()
-            room.model.typeNotes("Mine")
-            room.writeOpinion(null, "Mine")
-            if (isNote) server.library.setPrivateNotes(id, PrivateNotesRequest("Theirs")) else server.library.setOpinion(id, OpinionRequest(8, "Theirs"))
-            room.store.refresh()
-            api.lose(if (isNote) "setPrivateNotes" else "setOpinion")
-            api.reject("getLibrary", noConnection)
-            if (isNote) room.model.saveNotes() else room.model.saveEntry()
-            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
-            assertNull(room.slip)
-            room.store.refresh()
-            assertNotNull(room.slip)
-            room.undo.undo()
-            assertEquals("Theirs", saved(id).let { if (isNote) it.privateNotes else it.opinion?.review })
-            assertEquals("Mine", if (isNote) room.state.notesDraft?.text else room.entry?.review)
-        }
-    }
-
     /** After an unknown result, the user goes back to the first text. The server can have the other one. */
     @Test
     fun theFirstTextIsSentAgainAfterAnUnknownResult() = runTest {
@@ -1189,7 +1259,7 @@ class OpenBookViewModelTest {
         val read = saved(id).reads[0]
         server.library.setOpinion(id, OpinionRequest(20, "First"))
         server.library.setPrivateNotes(id, PrivateNotesRequest("First"))
-        server.library.updateRead(read.id, ReadRequest("2001", 20, "First"))
+        server.library.updateRead(read.id, UpdateReadRequest(ReadRequest("2001", 20, "First"), read.toRequest()))
         room.store.refresh()
         fun lose(name: String) {
             api.lose(name)
