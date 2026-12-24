@@ -55,26 +55,28 @@ export function house5({ surface = 'smooth', palette = 'white', slots = true, x0
   g.traverse((o) => { if (o.isMesh) o.castShadow = false }); return g
 }
 const black = () => gloss('#191b1d', { rough: 0.5, coat: 0.25, relief: 0.35 })
+/** The height of the letters on all labels in the one view of the room: 11 px at 1150 × 650. */
+export const BIG = 24.6
 /** One box: 458 wide, 228 high, 154 deep. Its shadow on the wall moves with it. */
-export function box5(b, y, name, m = black()) {
+export function box5(b, y, name, m = black(), big = false) {
   const g = new Group(); const [x0, w, d] = [b.left - 9, 458, 154]; const add = (x, yy, ww, hh, dd, z) => put(g, solid(ww, hh, dd, m, 0.9, 4), x, yy, z); add(x0, y - 17, w, 17, d, FRONT); add(x0, y + 199, w, 12, d, FRONT); add(x0, y, 9, 199, d, FRONT); add(x0 + w - 9, y, 9, 199, d, FRONT); add(x0 + 9, y, w - 18, 199, 5, FRONT - d + 5)
-  put(g, solid(60, 150, 5.3, steel(), 1), x0 + w / 2 - 30, y + 24, WALL_Z + 18); if (name) put(g, strip3(name, 146, 17, 14.3), x0 + w / 2 - 73, y - 17.2, FRONT + 0.6); put(g, smudge(w - 20, 208, 26, 0.42), x0 + 10, y - 16, WALL_Z + 1.2); return g
+  put(g, solid(60, 150, 5.3, steel(), 1), x0 + w / 2 - 30, y + 24, WALL_Z + 18); if (name && big) { const t = Math.max(120, name.length * 12.6 + 8); put(g, strip3(name, t, 26, BIG), b.left + 4, y - 23, FRONT + 0.6) } else if (name) put(g, strip3(name, 146, 17, 14.3), x0 + w / 2 - 73, y - 17.2, FRONT + 0.6); put(g, smudge(w - 20, 208, 26, 0.42), x0 + 10, y - 16, WALL_Z + 1.2); return g
 }
 /** The screen gives only a weak light to a white wall. */
 const calm = (g) => { g.traverse((o) => { if (o.isPointLight) o.intensity *= 0.05 }); return g }
 /** The lift: two rails on the wall, and the rows. `top` is the place of the first row, counted from the cabinet. */
-export function lift5({ plan = PLAN5, top = 2, moments = [0], terminal = true } = {}) {
+export function lift5({ plan = PLAN5, top = 2, moments = [0], terminal = true, big = false } = {}) {
   const g = new Group(); const st = silver5(); for (const b of COLS) { const x = (b.left + b.right) / 2; for (const e of [-22, 10]) put(g, solid(12, 3200, 12.6, st, 1), x + e, F - 240, WALL_Z + 12.6); put(g, solid(20, 3200, 2, soft({ color: '#3b4044', rough: 0.9 }), 0), x - 10, F - 240, WALL_Z + 2.4) }
   const rows = new Group(); g.add(rows); S.front = FRONT; const m = black(); let from = 0; const extra = moments.length > 1 ? 1 : 0
-  for (let r = top + 1; r >= -4; r--) { const y = BASE + r * PITCH; const q = plan[(top - r + plan.length) % plan.length]; const full = r >= -extra || r === -2 || r === -3; COLS.forEach((b, i) => { rows.add(box5(b, y, full ? q[i][0] : undefined, m)); if (full) { fill(rows, b, y, q[i][1], from); from += 31 } }) }
-  S.front = 0; const terminals = terminal ? moments.map((t) => { const p = put(g, new Group(), 0, 0, 0); put(p, calm(panel3({ row: 4 + t, moving: t % 1 ? 1 : 0 })), 990, 1176, WALL_Z + 40); for (const y of [1200, 1330]) put(p, solid(30, 14, 15, st, 1), 1007, y, WALL_Z + 14.5); return p }) : []
+  for (let r = top + 1; r >= -4; r--) { const y = BASE + r * PITCH; const q = plan[(top - r + plan.length) % plan.length]; const full = r >= -extra || r === -2 || r === -3 || (extra && r === -4); COLS.forEach((b, i) => { rows.add(box5(b, y, full ? q[i][0] : undefined, m, big)); if (full) { fill(rows, b, y, q[i][1], from); from += 31 } }) }
+  S.front = 0; const terminals = terminal ? moments.map((t) => { const p = put(g, new Group(), 0, 0, 0); if (big) { const q = put(p, calm(panel3({ row: 4 + t, moving: t % 1 ? 1 : 0 })), 968, 1000, WALL_Z + 60); q.scale.setScalar(1.8); for (const y of [1050, 1270]) put(p, solid(44, 22, 13, st, 1), 1003, y, WALL_Z + 13); return p } put(p, calm(panel3({ row: 4 + t, moving: t % 1 ? 1 : 0 })), 990, 1176, WALL_Z + 40); for (const y of [1200, 1330]) put(p, solid(30, 14, 15, st, 1), 1007, y, WALL_Z + 14.5); return p }) : []
   const set = (k) => { rows.position.y = moments[k] * PITCH; terminals.forEach((p, i) => { p.visible = i === k }) }; set(0); g.userData = { set, rows, terminals }; return g
 }
 /** The cabinet, and the shade that it makes: below it, on the wall behind it, around its legs, and on the box that goes behind it. */
-export function cabinetAt(x = CAB, { labels = true, sills = true } = {}) {
+export function cabinetAt(x = CAB, { labels = true, sills = true, big = false } = {}) {
   const g = new Group(); const back = WALL_Z + DEEP.cabinetBack; const z = WALL_Z + DEEP.cabinetFront; const text = ['Catalog', 'Light table']
-  put(g, cabinet5(labels ? (d, i, w) => { put(d, strip3(text[i], 150, 28, 22), w / 2 - 75, 22, 0.6) } : undefined), x, F, z)
-  if (labels && sills) ['Catalog A – M', 'Catalog N – Z', '+ New game', 'Light table'].forEach((t, i) => put(g, strip3(t, 128, 17, 14.3, t[0] === '+' ? '#5fd6e0' : undefined), x + 1190 * (0.235 + i * 0.1767) - 64, LID5 - 22, z + 3.6))
+  put(g, cabinet5(big ? (d, i, w) => [['Catalog A – M', 'Catalog N – Z'], ['+ New game', 'Light table']][i].forEach((t, n) => put(d, strip3(t, 196, 34, BIG, t[0] === '+' ? '#5fd6e0' : undefined), w * (0.27 + n * 0.46) - 98, 26, 0.6)) : labels ? (d, i, w) => { put(d, strip3(text[i], 150, 28, 22), w / 2 - 75, 22, 0.6) } : undefined), x, F, z)
+  if (labels && sills && !big) ['Catalog A – M', 'Catalog N – Z', '+ New game', 'Light table'].forEach((t, i) => put(g, strip3(t, 128, 17, 14.3, t[0] === '+' ? '#5fd6e0' : undefined), x + 1190 * (0.235 + i * 0.1767) - 64, LID5 - 22, z + 3.6))
   put(g, smudge(1130, 300, 46, 0.62, true), x + 30, F + 1, z - 18); put(g, smudge(1170, 560, 60, 0.6), x + 10, F + 40, WALL_Z + 1.6); for (const a of [3, 1165]) for (const c of [z - 3, z - 335]) put(g, smudge(30, 30, 9, 0.75, true), x + a - 4, F + 1.6, c + 4)
   put(g, smudge(940, 30, 17, 0.72), 16, LID5 - 26, back - 9); return g
 }
@@ -87,22 +89,26 @@ export function lamp5(x, y, on) {
   const e = pull4(); e.scale.setScalar(1.3); put(g, e, x - 84, y - 86, z - 30); g.traverse((o) => { if (o.isMesh) o.castShadow = false }); put(g, smudge(66, 84, 9, 0.4), x - 33, y + 2, WALL_Z + 1); return g
 }
 /** The wishlist cart: 236 wide, 300 deep, 940 high. */
-export function cart5(x, z) {
+export function cart5(x, z, big = false) {
   const g = new Group(); const m = lacquer5(); const st = silver5(); const [w, d] = [236, 300]; for (const a of [9, w - 9]) for (const c of [-9, -d + 9]) { put(g, cyl(8, 860, st), x + a, F + 492, z + c); put(g, cyl(25, 18, soft({ color: '#23282b', rough: 0.8 }), 'x'), x + a, F + 25, z + c); put(g, cyl(9, 19, st, 'x'), x + a, F + 25, z + c); put(g, smudge(24, 40, 9, 0.6, true), x + a - 12, F + 1.4, z + c + 20) }
   const ys = [F + 116, F + 392, F + 668]; for (const y of ys) { put(g, solid(w, 5, d, m, 1.5, 6), x, y - 5, z); for (const c of [0, -d + 4]) put(g, solid(w, 30, 4, m, 1.5, 6), x, y - 5, z + c); for (const a of [0, w - 4]) put(g, solid(4, 30, d - 8, m, 1.2, 6), x + a, y - 5, z - 4) }
-  for (const c of [-9, -d + 9]) g.add(tube([[x + 9, F + 915, z + c], [x + 10, F + 940, z + c], [x + 34, F + 958, z + c], [x + w / 2, F + 960, z + c], [x + w - 34, F + 958, z + c], [x + w - 10, F + 940, z + c], [x + w - 9, F + 915, z + c]], 8, st, 14)); put(g, strip3('Wishlist', 96, 18, 15), x + w / 2 - 48, ys[2] + 1, z + 0.8)
-  bare(() => ys.forEach((y, r) => { let a = x + 20; for (let i = 0; i < 14 - r; i++) { const c = case3(90 + r * 17 + i, { shelf: false }); if (a + c.userData.w > x + w - 20) break; put(g, c, a, y + 0.4, z - 22); a += c.userData.w + 0.8 } })); put(g, smudge(w - 20, d - 30, 30, 0.45, true), x + 10, F + 1, z - 15); put(g, calm(cartPanel(x + w - 9, x + w + 8, F + 760, z + 14, {})), 0, 0, 0); return g
+  for (const c of [-9, -d + 9]) g.add(tube([[x + 9, F + 915, z + c], [x + 10, F + 940, z + c], [x + 34, F + 958, z + c], [x + w / 2, F + 960, z + c], [x + w - 34, F + 958, z + c], [x + w - 10, F + 940, z + c], [x + w - 9, F + 915, z + c]], 8, st, 14)); put(g, big ? strip3('Wishlist', 136, 28, BIG) : strip3('Wishlist', 96, 18, 15), x + w / 2 - (big ? 68 : 48), ys[2] + (big ? -8 : 1), z + 0.8)
+  bare(() => ys.forEach((y, r) => { let a = x + 20; for (let i = 0; i < 14 - r; i++) { const c = case3(90 + r * 17 + i, { shelf: false }); if (a + c.userData.w > x + w - 20) break; put(g, c, a, y + 0.4, z - 22); a += c.userData.w + 0.8 } })); put(g, smudge(w - 20, d - 30, 30, 0.45, true), x + 10, F + 1, z - 15); if (big) { const q = put(g, calm(cartPanel(0, 12, 0, 14, {})), x + w - 9, F + 730, z + 4); q.scale.setScalar(1.75) } else put(g, calm(cartPanel(x + w - 9, x + w + 8, F + 760, z + 14, {})), 0, 0, 0); return g
 }
 /** "Give away": the crate, 340 × 230 × 280 mm, on its trapdoor. */
-export function crate5(x, z) {
+export function crate5(x, z, big = false) {
   const g = new Group(); const m = lacquer5(); const st = silver5(); const [w, h, d] = [340, 230, 280]; for (const [a, c, ww, dd] of [[0, 0, w, 5], [0, -d + 5, w, 5], [0, -5, 5, d - 10], [w - 5, -5, 5, d - 10]]) { put(g, solid(ww, h, dd, m, 1.5, 6), x + a, F + 4, z + c); put(g, solid(ww + 2, 7, dd + 2, st, 1.4), x + a - 1, F + h + 2, z + c + 1) }
-  put(g, solid(w - 10, 4, d - 10, m, 0), x + 5, F + 4, z - 5); put(g, strip3('Give away', 150, 28, 22), x + w / 2 - 75, F + 96, z + 0.8); put(g, solid(96, 26, 1, soft({ color: '#0e0203', rough: 1 }), 0.4), x + w / 2 - 48, F + 178, z + 0.5)
+  put(g, solid(w - 10, 4, d - 10, m, 0), x + 5, F + 4, z - 5); put(g, strip3('Give away', 160, 34, big ? BIG : 22), x + w / 2 - 75, F + 96, z + 0.8); put(g, solid(96, 26, 1, soft({ color: '#0e0203', rough: 1 }), 0.4), x + w / 2 - 48, F + 178, z + 0.5)
   bare(() => range(6, 204, (i) => i).forEach((i, n) => { const c = case3(i, { shelf: false }); c.rotation.x = -0.1; put(g, c, x + 20 + n * 17, F + 10, z - 40) })); for (const [a, c, ww, dd] of [[-22, 22, w + 44, 6], [-22, -d - 16, w + 44, 6], [-22, 16, 6, d + 32], [w + 16, 16, 6, d + 32]]) put(g, solid(ww, 1.6, dd, st, 0.4), x + a, F, z + c); put(g, smudge(w - 10, d - 10, 26, 0.6, true), x + 5, F + 2.4, z - 5); return g
 }
 /** The complete room. */
-export function room5(all, { night = false, surface, palette, plan, top, moments, things = true } = {}) {
-  S.night = night; const g = new Group(); const parts = { house: house5({ surface, palette }), lift: lift5({ plan, top, moments }), cabinet: cabinetAt() }
-  if (things) { const sign = corner3(0, 'Films', -1); sign.position.set(972, 1391 - 731, 0); Object.assign(parts, { cart: cart5(1080, 70), crate: crate5(-560, 250), phone: phone3('games', 1022, 1012), spare: spare3('games', 1022, 956), duster: duster3('games', all.motor, 1122, 1345), sign, friends: friends4(330, LID5, 140), lamp: lamp5(1222, 1258, !night) }) }
+export function room5(all, { night = false, surface, palette, plan, top, moments, things = true, big = false } = {}) {
+  S.night = night; const g = new Group(); const parts = { house: house5({ surface, palette }), lift: lift5({ plan, top, moments, big }), cabinet: cabinetAt(CAB, { big }) }
+  if (things && big) {
+    // One view of the complete room. The devices with a text are 1.6 to 1.8 times as large, so their text is as large as the labels.
+    const grown = (make, k, x, y) => { const o = new Group(); const q = make(); q.position.set(0, 0, -WALL_Z); o.add(q); o.scale.setScalar(k); o.position.set(x, y, WALL_Z); return calm(o) }; const sign = grown(() => { const q = new Group(); const c = corner3(0, 'Films', -1); c.position.set(0, -731, 0); q.add(c); return q }, 1.7, -430, 1180)
+    Object.assign(parts, { cart: cart5(1092, 70, true), crate: crate5(-530, 250, true), phone: grown(() => phone3('games', 0, 0), 1.7, 1600, 980), spare: grown(() => spare3('games', 0, 0), 1.7, 1600, 880), duster: duster3('games', all.motor, 1600, 815), sign, friends: friends4(738, LID5, 140), lamp: lamp5(1262, 1218, !night) })
+  } else if (things) { const sign = corner3(0, 'Films', -1); sign.position.set(972, 1391 - 731, 0); Object.assign(parts, { cart: cart5(1080, 70), crate: crate5(-560, 250), phone: phone3('games', 1022, 1012), spare: spare3('games', 1022, 956), duster: duster3('games', all.motor, 1122, 1345), sign, friends: friends4(330, LID5, 140), lamp: lamp5(1222, 1258, !night) }) }
   g.add(...Object.values(parts)); g.userData = parts; all.scene.add(g); return g
 }
 void [card, chrome, lock5, P]

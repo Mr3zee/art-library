@@ -16,9 +16,36 @@ the depth, and a better cabinet. The pictures are in [media-sketches/round-4](me
 | Shelves B, C, and D | Not chosen. B stays as the way back if A is too slow on a weak graphics card. |
 | The console for two players, with memory cards in a card case | Decided |
 | Face-out: an item with its front cover to the reader, and nothing behind it | Decided |
-| The view, the surface of the wall, and the colors | Open. We recommend view 3, roller paint, and cool white. |
+| The view | Decided: one view without a step down, see "The one view of the games room" |
+| The wall and the floor | Decided: white roller paint, cool white, pale ash boards |
+
+### The one view of the games room
+
+You chose view 3, but without the step down: "Yes, but one step. Fit the whole wishlist and give away crate into this frame". So one view shows three rows of boxes, the complete cabinet, the complete cart, and the crate.
+[Day](media-sketches/round-4/games-room-final.jpg), [night](media-sketches/round-4/games-room-final-night.jpg), [one row up](media-sketches/round-4/games-room-final-scroll.jpg)
+
+**The codes on the spines don't keep 11 px.** The view must be 1,424 mm high, not 800 mm: the cabinet has 630 mm, and three rows have 730 mm. A wider view doesn't change this, because the height is the limit.
+
+| Window | Codes on the spines | Labels of the shelves, the doors, the cart, and the crate |
+|---|---|---|
+| 1150 × 650 | 6.4 px | 11.0 px |
+| 1366 × 768 | 7.5 px | 13.0 px |
+| 1920 × 1080 | 10.6 px | 18.3 px |
+
+[The same place in the three windows, pixel by pixel](media-sketches/round-4/games-room-final-sizes.jpg)
+
+- **How to read a spine:** the game under the pointer comes forward, and a paper tag shows its name and its platform. The text of the tag has the size of the labels. The keyboard focus does the same.
+- **What still works from far away:** the color of the plate shows the group of the platform, and the shelf label often has its name.
+- **What is larger now:** the letters on all labels are 24.6 mm high. The terminal is 1.8 times as large, the panel of the cart 1.75 times, and the bell, the sign, and the spare label 1.7 times. All furniture, boxes, and cases keep their real size.
+- **The name "Friends" on the card case** is about 6 px high at 1150 × 650. It needs the same tag.
+- **The labels of the lid are gone.** The four functions are on the two doors, with two labels on each door.
+- **About 175 games** are in the three rows, as in view 3.
+- **Two rows, not three,** would give about 7.7 px at 1150 × 650. This is still less than 11 px, so we keep three rows.
 
 ### The second pass
+
+This part has the reasons for the view, the wall, and the colors. The step down in view 3 is not valid anymore.
+
 
 | Your comment | What changed | Picture |
 |---|---|---|
@@ -276,19 +303,35 @@ We recommend A. Both use the six statuses of the model for games: Not played, Pl
 
 The characters of the codes are 14.2 mm high, and the text of the shelf labels is 14.3 mm high. Both are about 11 px in a window of 1150 × 650, by calculation.
 
+### A shutter for each room
+
+The shutter hides a room while it loads (P-102). It is only HTML and CSS, because it must be there before the scripts. It has three parts: the slats, a plate in the middle, and a rail at the lower edge. Another room needs only other
+styles and other pictures for the plate and the pull. The parts, the drum, and the motion stay the same. [All five on one sheet](media-sketches/round-4/shutters-per-room.jpg). The sheet uses the code of the real shutter.
+
+| Shutter | Look | Where the progress is |
+|---|---|---|
+| Books, as today | Oak slats, a brass plate | A brass knob runs in the slot of the rail |
+| **Films A, recommended** | Walnut tambour with thin round slats, an oval brass plate, a brass bar as the pull | An orange knob runs in the slot. Orange is the color for the hand in this room. |
+| Films B | Dark red velvet curtain with a gold hem | Twelve lamps on the hem light up, one after the other, and each one lights the cloth above it |
+| **Games A, recommended** | Red steel roller door with vents, a white label, a silver rail with the round lock | A clear blue knob runs in the slot of the silver rail |
+| Games B | White painted door in wide panels, with the screen of the terminal | Twelve green blocks on the screen |
+
+- **Why Films A:** it is the same thing as the shutter of the book room, in the wood of the film room. The curtain is the stronger picture, but the film room is a home with a projector and not a cinema. Cloth that rolls over a drum also looks
+  less natural than slats.
+- **Why Games A:** the steel is known from the cabinet, and it is the strongest sign of which room comes. The white door before a white room says less, and it is very bright at night.
+- **What the build must add:** the page must know the room before the scripts run, for example from the address. Films B and Games B also need a progress in twelve steps. The shutter of today has only a continuous one.
+
 ### Open choices
 
 | # | Question | Default |
 |---|---|---|
-| 1 | Which view? | View 3: near, and one step down |
-| 2 | Which surface has the white wall? | Roller paint. The second choice is painted wood paneling. |
-| 3 | Which palette? | A, cool white with pale ash boards |
-| 4 | How do you set the status of a game? | A, pull the cloth, as in all rooms |
-| 5 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
+| 1 | How do you set the status of a game? | A, pull the cloth, as in all rooms |
+| 2 | Which shutter has the film room, and which one has the games room? | Films A, walnut tambour. Games A, red steel roller door. |
+| 3 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
 
 ### The sketch code of this round
 
-The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, and `wall5.js` the surfaces, palettes, and floors, and `status5.js` the two ways to set a status.
+The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, and `wall5.js` the surfaces, palettes, and floors, and `status5.js` the two ways to set a status. `node sketches/shutters.mjs` draws the shutters.
 `?scene=5/check-a` finds parts that touch.
 
 The names start with `4/`, for example `?scene=4/games-shelves-a`. `games4.js` has the scenes, `shelves4.js` the concepts, `steel4.js` and `gloss4.js` the cabinet and its surface, `wall4.js` the walls, `lamp4.js` the lamp,
