@@ -85,8 +85,9 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
 - The CI job `room` has six runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/6`. `CI_PARTS` in
   `scripts/scale.ts` has the number of tests in each part. For another part, add a number there and to `matrix.part` in
   `.github/workflows/ci.yml`, and change the 6 of `--shard`.
-- The runners are not equally fast: in the first two runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on another
-  runner. A part takes about 9 minutes on the fastest runner and 18 on the slowest one.
+- The runners are not equally fast: in the first three runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on
+  another runner. A part takes about 9 minutes on the fastest runner and 18 on the slowest one.
+- A part took from 1.5 to 2.5 times as long on a runner as in the container of `tools/ci-like.sh` on an Apple M4 Max with little other work.
 - Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
   only.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.

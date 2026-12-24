@@ -39,14 +39,16 @@ async function coversOf(page: Page) {
   return arrive
 }
 
-/** Waits until each cover that the room asked for is in its memory. */
+/** Waits until each cover that the room asked for is in its memory. The first frames of a room stop the page, and the covers wait for them. */
 const coversLoaded = (page: Page) =>
   expect
-    .poll(() =>
-      page.evaluate(() => {
-        const { covers } = window.room.engine
-        return (Reflect.get(covers, 'requests') as number) + (Reflect.get(covers, 'queue') as Set<unknown>).size + (covers.hasWork ? 1 : 0)
-      }),
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const { covers } = window.room.engine
+          return (Reflect.get(covers, 'requests') as number) + (Reflect.get(covers, 'queue') as Set<unknown>).size + (covers.hasWork ? 1 : 0)
+        }),
+      { timeout: START_LIMIT },
     )
     .toBe(0)
 
