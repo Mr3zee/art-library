@@ -1,7 +1,7 @@
 # Friends in the room
 
-This note is the design of the objects of friends, visits, and the administration. Steps 4 and 5 of the [build steps](#6-build-steps) are built: the room
-of a friend and the sliding door. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
+This note is the design of the objects of friends, visits, and the administration. Steps 1, 2, 4, and 5 of the [build steps](#6-build-steps) are built: the address
+book, adding a friend, the room of a friend, and the sliding door. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
 parentheses point to the [decision log](DECISIONS.md).
 
 ## 1. The idea in one page
@@ -184,12 +184,9 @@ The rack, the book, all pages, the removal, the blocks, and the card "What frien
 
 | Design | Built | Why |
 |---|---|---|
-| Without friends, the book opens at the empty card. | It opens at the card "What friends see", with "Nobody yet" above it. | The empty card is step 2. It takes the place of these words. |
-| The pocket has calling cards. | The pocket is there and closed. | Step 2 |
 | The corner of a letter is clipped to the card of a friend with a new lock. | The card has the words "New lock: check with your friend". The card shows both key IDs, and "It is right" confirms the shown one. | The letters are step 3, and a reader must be able to confirm before. |
-| An eraser removes a pencil card. | A pencil card has only its address and its days. | It needs the empty cards of step 2. |
 | The hand keeps the card for the door. | The card goes back into its slits, and the book goes into the rack. Then the door comes. | One motion after the other (P-038). The door has the name of the friend. |
-| The blocks go into a list that anybody can lengthen. | "Block" is on the card of a friend. The last leaf only strikes a line out. | An address without a card comes with the empty card of step 2 and with the letters. |
+| The blocks go into a list that anybody can lengthen. | "Block" is on the card of a friend. The last leaf only strikes a line out. | An address without a card comes with the letters. |
 | A far tab turns a block of leaves. | One leaf turns, and it goes to the far page. | It is the same time for each tab, and it needs no more parts. |
 | The leaves bend. | They are flat. | See D-FR1-1. |
 | The words of the removal: "Kim can't visit you any more. Kim isn't told why." | "Kim can't visit you any more, and you can't visit Kim. Kim isn't told." | P-109. The end of the friendship counts for both. |
@@ -227,6 +224,31 @@ These errors come from the own side, so the card can show them: `INVALID_ADDRESS
 
 - With 20 open links, the pocket has no blank card. A line on the pocket gives the reason.
 - After `INVITE_USED`, the two halves come together again, and the stub gets its hole.
+
+### Built in step 2
+
+The empty card, the pencil cards with the rubber, and the calling cards are built. These parts differ from the design above:
+
+| Design | Built | Why |
+|---|---|---|
+| The card gets the print "Sent" and lies on its page. | The card goes back to the empty ones and says "On its way" for at least 1 second. Then one leaf turns to the page with the new pencil card. | The new card moves the cards after it. The reader sees the new places only on a page that a leaf uncovers, so no card jumps (P-038). |
+| A rubbed card returns to the empty ones. | It goes back into its slits and stays there without words until the next opening. | The same reason. A torn card also leaves its slits empty. |
+| One press rubs a card out. | The first press rubs one stroke, and the card says what will happen. The second press rubs all of it. | P-125 |
+| The stubs stay in the pocket. | They are lines above the pocket, and a used one has a punched hole. A press on a line takes the card out. | A stub in the pocket hides its words behind the pocket. 20 stubs don't fit there. |
+| "Write an invite", "Copy" | "Write a link", "Copy the link" | The words say what the reader gets. |
+| Without a clipboard, the text is selected. | The card shows a field with the complete link, and its text is selected. | The card shows only the short form of the link before. |
+
+- **The same picture for each result** (P-046). The way of the card doesn't depend on the answer: the view model waits for the full second, and the
+  leaf always turns, also when the new card is on the open pages. Only an error of the own side brings the card out again, with the reason. After the
+  book was closed in this time, the reason is on the card at the next opening.
+- **What the other side sees after the rubber.** `cancelRequest` sends `EndFriendship`. A letter that nobody answered disappears there. So a person who
+  saw the letter can notice that it is gone. Nobody gets a message about it, and the card says so before the second press.
+- **The link** is only in the memory of the view model until the card goes away. The page has its short form. The complete link is on the clipboard
+  or in the field for copying, never in an attribute, a log, or the test hook.
+- **The boxes** "What friends see" are on the back of each empty card. They are on a blank calling card only until the reader has reviewed them. "Send
+  the card" and "Write a link" then also confirm them.
+- **Keyboard.** Enter on the empty card gives the line. Enter in the line turns the card over, and the next Enter sends it. The focus goes to the new
+  pencil card. Escape goes back one step: the card, then the book.
 
 ### Card "What friends see"
 
@@ -471,7 +493,7 @@ The services enforce these rules. The room must not break them. Each line is a c
 | Step | Content | API | Tests | Needs |
 |---|---|---|---|---|
 | 1. Address book. **Done**, see [Built in step 1](#built-in-step-1). | The rack with the book, the pages with 0, 1, 12, 200, and 500 friends, all states of a card, the removal, the last leaf with the blocks, the card "What friends see" | `FriendsApi.getFriends`, `removeFriend`, `addBlock`, `removeBlock`. `SharingApi.getSharing`, `setSwitches` | View models. The book in 3 windows, collisions with the note and the bell, the mirror with 500 friends. | Nothing |
-| 2. Empty card and calling cards | Address, invite link in, invite link out, stubs, pencil cards | `sendRequest`, `cancelRequest`, `createInvite`, `revokeInvite` | Each error code. The same picture and the same time for each result of a request. The link is never in the test hook. | 1 |
+| 2. Empty card and calling cards. **Done**, see [Built in step 2](#built-in-step-2). | Address, invite link in, invite link out, stubs, pencil cards | `sendRequest`, `cancelRequest`, `createInvite`, `revokeInvite` | Each error code. The same picture and the same time for each result of a request. The link is never in the test hook. | 1 |
 | 3. Letters | The chute, the envelopes, all kinds of letters, the time of the requests | `acceptLetter`, `declineLetter`, `confirmNewLock`, `cancelRequest`, `removeFriendsLetter`, `removePasswordLetter` | Each row of the table of letters. No number and no sound. `LOCK_CHANGED`. | 1 |
 | 4. Room of a friend. **Done.** | The view model of a visit, the read-only bookcase and book, the other wallpaper, the name card. A demo address opens the room directly, without the door. | `VisitApi.visit` | No action of the own room is possible. No private note in the DOM. A friend with 2,000 books. | Nothing |
 | 5. Sliding door. **Done** | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |

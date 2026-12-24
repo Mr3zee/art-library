@@ -43,8 +43,8 @@ import { useCatalog } from './useCatalog.ts'
 import { useDesk } from './useDesk.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
-import { useLateScripts } from './useLateScripts.ts'
 import { useLabels } from './useLabels.ts'
+import { useLateScripts } from './useLateScripts.ts'
 import { useNotices } from './useNotices.ts'
 import { useOldLabels } from './useOldLabels.ts'
 import { useOpenBook } from './useOpenBook.ts'
@@ -52,8 +52,10 @@ import { usePointer } from './usePointer.ts'
 import { useSecondFrame } from './useSecondFrame.ts'
 import { useSession } from './useSession.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
-import { BookPages, type BookHandle } from './friends/BookPages.tsx'
+import type { BookHandle } from './friends/BookPages.tsx'
+import { bookScript } from './friends/bookScript.ts'
 import { ClaspSlip } from './friends/ClaspSlip.tsx'
+import { OpenBook } from './friends/OpenBook.tsx'
 import { useAddressBook } from './friends/useAddressBook.ts'
 import { useEntrance } from './visit/entrance.ts'
 import { DoorPapers } from './visit/DoorPapers.tsx'
@@ -68,10 +70,10 @@ import './world.css'
 /** The fonts load at the same time as the first picture of the room. */
 const fonts = loadFonts()
 
-/** The other rooms load one after the other while the first one is at rest. */
-const LATE = ROOMS.slice(1).map(({ load }) => createLateScript(load))
-
 chooseRegion()
+
+/** The scripts that load after the shutter is gone. */
+const LATE = [bookScript, ...ROOMS.slice(1).map(({ load }) => createLateScript(load))]
 
 const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
 const createShelves = () => createShelvesViewModel(gateway)
@@ -254,7 +256,6 @@ export default function World() {
     })
   }, [engine, onReturned, onLanded, onDrawerFree, onRead])
 
-  useLateScripts(engine, isLifted, LATE)
   useEffect(startAudio, [])
   useLayoutEffect(() => chooseReducedMotion({ REDUCED: true, FULL: false }[settings.motion] ?? null), [settings.motion])
   useEffect(() => {
@@ -263,6 +264,7 @@ export default function World() {
   useEffect(() => forgetOldCarets(), [])
   useEffect(() => (isOpen ? prepareAudio() : undefined), [isOpen, settings.isSoundOn])
   useNotices(engine, ownView, model)
+  useLateScripts(engine, isLifted, LATE)
 
   // The objects of the room. The shelves move without React, and only a new stop renders their values.
   const [, refresh] = useReducer((count: number) => count + 1, 0)
@@ -577,14 +579,12 @@ export default function World() {
           onClose={visit.closeBook}
         />
       )}
-      {addressBook.isThere && <BookPages ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} />}
+      {addressBook.isThere && <OpenBook ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} announce={announce} />}
       <ClaspSlip
         engine={hasScene ? engine : null}
         isOpen={addressBook.hasSlip}
         screen={screen}
-        onAgain={() => {
-          addressBook.friendsModel.refresh()
-        }}
+        onAgain={addressBook.tryAgain}
         onLeave={addressBook.close}
       />
       <DoorPapers engine={hasScene ? engine : null} door={door} visit={visit} framing={framing} />

@@ -23,3 +23,20 @@ void test('a book beside the paper leaves the text as it is', () => {
   assert.equal(cutOut(size, at, []), '')
   assert.equal(cutOut(size, at, [square(500, 40, 30)]), '')
 })
+
+/** How many times the outlines of the path go around a point. The browser shows the text where it isn't 0. */
+const windingAt = (clip: string, x: number, y: number) =>
+  [...clip.matchAll(/M([^Z]+)Z/g)].reduce((sum, [, outline = '']) => {
+    const points = outline.split('L').map((point) => point.split(' ').map(Number) as [number, number])
+    return points.reduce((turns, [ax, ay], index) => {
+      const [bx, by] = points[(index + 1) % points.length] ?? [ax, ay]
+      if (ay > y === by > y) return turns
+      return ax + ((y - ay) / (by - ay)) * (bx - ax) > x ? turns + (by > ay ? 1 : -1) : turns
+    }, sum)
+  }, 0)
+
+void test('two things on each other make one hole', () => {
+  const clip = cutOut(size, at, [square(50, 40, 60), square(80, 60, 60), square(60, 50, 10)])
+  for (const [x, y] of [[55, 45], [95, 80], [65, 55], [130, 110]] as const) assert.equal(windingAt(clip, x, y), 0, `${String(x)}, ${String(y)}`)
+  for (const [x, y] of [[20, 20], [130, 50], [60, 110]] as const) assert.notEqual(windingAt(clip, x, y), 0, `${String(x)}, ${String(y)}`)
+})

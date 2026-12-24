@@ -3,8 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { smooth } from '../books/pose.ts'
 import { BEFORE_CRATE_MM } from '../books/shuffle.ts'
-import { buildFace, SIDES, type Faces, type Side } from '../friends/bookFaces.ts'
-import { BOOK, TAB, type BookPlan } from '../friends/bookPlan.ts'
+import { BOOK, SIDES, TAB, type BookPlan, type Side } from '../friends/bookPlan.ts'
 import { isFront, type Quad } from '../friends/quad.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -49,6 +48,8 @@ export interface BookListener {
   onPlace: (places: Readonly<Record<Side, SidePlace>>, isStill: boolean) => void
   onOpen: () => void
   onHome: () => void
+  /** The shut book is in front of the reader, and it has no pages yet. */
+  onWait?: () => void
 }
 
 /** What the engine tells the book about the window. */
@@ -94,6 +95,8 @@ export class AddressBook implements Body {
   private share = { from: 0, to: 0 }
   private isWanted = false
   private hasOpened = false
+  /** The cover opens only on pages that are there. */
+  private hasPages = false
   private plan: BookPlan | null = null
   private listener: BookListener | null = null
   /** The card in front of the pages. */
@@ -215,9 +218,13 @@ export class AddressBook implements Body {
     this.motor.redraw()
   }
 
-  /** @param share the part of the pages at the left side */
-  setPages(faces: Faces, share: number) {
-    for (const side of SIDES) this.setFace(side, faces[side] && buildFace(faces[side], side === 'left' || side === 'back'))
+  /**
+   * @param faces the cards and the tabs of each side, or `null` for a side that isn't there. The book disposes them.
+   * @param share the part of the pages at the left side
+   */
+  setPages(faces: Readonly<Record<Side, BufferGeometry | null>>, share: number) {
+    this.hasPages = true
+    for (const side of SIDES) this.setFace(side, faces[side])
     if (this.onTurned === null) this.share = { from: share, to: share }
     this.leaf.visible = faces.front !== null
     this.place()
@@ -289,7 +296,7 @@ export class AddressBook implements Body {
     }
     if (this.isWanted) {
       if (this.way.target === 0) this.way.aim(1)
-      if (this.way.value > 0.93 && this.opened.target === 0) {
+      if (this.hasPages && this.way.value > 0.93 && this.opened.target === 0) {
         this.opened.aim(1)
         playSound('open', { weight: 0.1 })
       }
@@ -310,6 +317,7 @@ export class AddressBook implements Body {
     }
     const isAtRest = !isMoving && this.onTurned === null && this.way.isAtRest && this.opened.isAtRest
     if (isAtRest && !this.isWanted && this.way.value === 0) this.listener?.onHome()
+    if (isAtRest && this.isWanted && !this.hasPages) this.listener?.onWait?.()
     if (isAtRest) this.tell()
     return !isAtRest
   }

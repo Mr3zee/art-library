@@ -142,6 +142,35 @@ class FriendsViewModelTest {
     }
 
     @Test
+    fun withoutContactOnlyAReaderOfThisLibraryGetsARequest() = runTest {
+        val room = FriendsRoom(this)
+        val model = room.friends()
+        room.server.turnContactOff()
+        model.refresh()
+        val calls = room.api.calls.size
+        for (text in listOf(KIM, room.others.run { addUser(KIM, "Kim"); createInvite(KIM) })) {
+            model.write(text)
+            assertEquals(DraftPhase.WRITING to Messages.NO_CONTACT, model.state.value.draft.run { phase to problem })
+        }
+        assertEquals(calls, room.api.calls.size)
+        model.write("other@a.example")
+        assertEquals("other@a.example", model.state.value.draft.recipient?.address)
+    }
+
+    /** The reader can close the book before the answer. The next opening says why the card wasn't sent. */
+    @Test
+    fun keepsTheReasonOfACardThatWasNotSent() = runTest {
+        val room = FriendsRoom(this)
+        val model = room.friends()
+        room.api.reject("sendRequest", apiError(409, ApiErrorCode.ADDRESS_BLOCKED))
+        send(model, KIM)
+        model.refresh()
+        assertEquals(Messages.ADDRESS_BLOCKED, model.state.value.problem?.text)
+        model.clearDraft()
+        assertNull(model.state.value.problem)
+    }
+
+    @Test
     fun usesAnInviteLinkAndHidesItsSecret() = runTest {
         val room = FriendsRoom(this)
         room.others.addUser(KIM, "Kim")

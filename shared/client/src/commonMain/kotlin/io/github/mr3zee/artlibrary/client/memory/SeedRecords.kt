@@ -84,56 +84,56 @@ private val games = """
     Mildew Kart Regatta|Marble Yeti|Ottoman Pigeon|1993|SNES
     The Clockwork Turnip|Marble Yeti|Ottoman Pigeon|1994|PC! SNES
     Escape from Lake Cardigan|Tin Walrus Syndicate|Ottoman Pigeon|1995|PC!
-    Baron Wobble's Gravity Farm|Tin Walrus Syndicate|Umbral Teapot|1996|P1 PC!
-    Nocturne for Eleven Forklifts|Bent Spoon Arithmetic|Umbral Teapot|1997|P1
+    Baron Wobble's Gravity Farm|Tin Walrus Syndicate|Umbral Teapot|1996|PS1 PC!
+    Nocturne for Eleven Forklifts|Bent Spoon Arithmetic|Umbral Teapot|1997|PS1
     Penguin Notary|Marble Yeti|Umbral Teapot|1997|N64
     Moss Racer Deluxe|Marble Yeti|Umbral Teapot|1998|N64 GBC
     Tiny Mayor, Big Hat|Lopsided Heron Works|Nine Kettles|1999|GBC
-    Lantern Smuggler|Velvet Anvil Club|Umbral Teapot|1999|P1 PC!
-    The Ninth Umbrella Stand|Velvet Anvil Club|Umbral Teapot|2000|P2 PC!
-    Cathedral of Spoons|Velvet Anvil Club|Sleepy Comet|2001|P2 X GC
+    Lantern Smuggler|Velvet Anvil Club|Umbral Teapot|1999|PS1 PC!
+    The Ninth Umbrella Stand|Velvet Anvil Club|Umbral Teapot|2000|PS2 PC!
+    Cathedral of Spoons|Velvet Anvil Club|Sleepy Comet|2001|PS2 X GC
     Yak Diplomacy|Tin Walrus Syndicate|Sleepy Comet|2002|X PC
     Pocket Glacier|Lopsided Heron Works|Nine Kettles|2002|GBA
-    Gutter Ballet Academy|Marble Yeti|Sleepy Comet|2003|GC P2
+    Gutter Ballet Academy|Marble Yeti|Sleepy Comet|2003|GC PS2
     Hex & Marmalade|Lopsided Heron Works|Nine Kettles|2003|GBA
-    Submarine Librarian|Paper Badger|Sleepy Comet|2004|X P2 PC
+    Submarine Librarian|Paper Badger|Sleepy Comet|2004|X PS2 PC
     Doctor Pebble's Moving Castle Insurance|Paper Badger|Sleepy Comet|2005|DS
     Bees Versus Bureaucracy|Paper Badger|Quarrelsome Fig|2006|DS
     Falconer 88|Hollow Trombone|Quarrelsome Fig|2006|PSP
     Rhubarb Uprising|Hollow Trombone|Quarrelsome Fig|2007|WII
-    Asphalt Choir|Velvet Anvil Club|Quarrelsome Fig|2007|X360 P3
-    The Weight of Teaspoons|Velvet Anvil Club|Quarrelsome Fig|2008|X360 P3 PC
+    Asphalt Choir|Velvet Anvil Club|Quarrelsome Fig|2007|X360 PS3
+    The Weight of Teaspoons|Velvet Anvil Club|Quarrelsome Fig|2008|X360 PS3 PC
     Bowling for Archdukes|Marble Yeti|Quarrelsome Fig|2009|WII
     Sandcastle Litigation|Hollow Trombone|Quarrelsome Fig|2009|PSP
     Nebula Janitors|Crooked Lighthouse Nine|Quarrelsome Fig|2010|X360 PC
-    Ashes of the Tangerine Empire|Crooked Lighthouse Nine|Mumbling Oak|2011|P3 X360 PC
+    Ashes of the Tangerine Empire|Crooked Lighthouse Nine|Mumbling Oak|2011|PS3 X360 PC
     Origami Siege|Paper Badger|Mumbling Oak|2012|3DS
     Mister Fog Delivers|Hollow Trombone|Mumbling Oak|2012|PSV
     Kraken Etiquette|Marble Yeti|Mumbling Oak|2013|WIIU
     Stilt Village|Crooked Lighthouse Nine|Mumbling Oak|2013|IOS* GPL*
-    Wardens of the Beige Citadel|Velvet Anvil Club|Mumbling Oak|2014|P4 X1 PC*
+    Wardens of the Beige Citadel|Velvet Anvil Club|Mumbling Oak|2014|PS4 X1 PC*
     Cactus Hotel Manager|Paper Badger|Mumbling Oak|2014|PSV 3DS
     A Goat Named Protocol|Damp Meteor|Damp Meteor|2015|PC*
     Thirteen Thousand Buttons|Damp Meteor|Damp Meteor|2015|IOS*
-    Iron Marmot|Crooked Lighthouse Nine|Mumbling Oak|2016|P4 X1
-    Knitwear of the Damned|Sideways Pelican|Damp Meteor|2016|PC* P4*
+    Iron Marmot|Crooked Lighthouse Nine|Mumbling Oak|2016|PS4 X1
+    Knitwear of the Damned|Sideways Pelican|Damp Meteor|2016|PC* PS4*
     Hollow Teacup Saga|Sideways Pelican|Damp Meteor|2017|NS PC*
-    Quarry of Whispering Goats|Crooked Lighthouse Nine|Grand Lentil|2017|P4 X1 PC
+    Quarry of Whispering Goats|Crooked Lighthouse Nine|Grand Lentil|2017|PS4 X1 PC
     Cloud Accountant|Damp Meteor|Damp Meteor|2018|GPL*
     Lighthouse Kitchen Panic|Sideways Pelican|Grand Lentil|2018|NS
-    The Last Zeppelin Barber|Velvet Anvil Club|Grand Lentil|2019|P4 X1 PC*
+    The Last Zeppelin Barber|Velvet Anvil Club|Grand Lentil|2019|PS4 X1 PC*
     Rook, Bishop, Badger|Sideways Pelican|Grand Lentil|2019|NS IOS*
-    Permafrost Disco|Crooked Lighthouse Nine|Grand Lentil|2020|P5 XS P4 X1
+    Permafrost Disco|Crooked Lighthouse Nine|Grand Lentil|2020|PS5 XS PS4 X1
     Moonlit Plumbing Company|Sideways Pelican|Grand Lentil|2020|NS
-    Vesper & the Vending Machine|Damp Meteor|Grand Lentil|2021|P5 PC*
+    Vesper & the Vending Machine|Damp Meteor|Grand Lentil|2021|PS5 PC*
     Forty Winks to Midnight Quay|Velvet Anvil Club|Grand Lentil|2021|XS* PC*
-    Tundra Postmaster|Sideways Pelican|Yawning Harp|2022|NS P5
-    Saffron Mecha Choirboys|Crooked Lighthouse Nine|Yawning Harp|2022|P5 XS
+    Tundra Postmaster|Sideways Pelican|Yawning Harp|2022|NS PS5
+    Saffron Mecha Choirboys|Crooked Lighthouse Nine|Yawning Harp|2022|PS5 XS
     The Unreasonable Gardener|Damp Meteor|Yawning Harp|2023|PC*
-    Marrowlight|Velvet Anvil Club|Yawning Harp|2023|P5 XS PC*
+    Marrowlight|Velvet Anvil Club|Yawning Harp|2023|PS5 XS PC*
     Duchess of Potholes|Sideways Pelican|Yawning Harp|2024|NS
     Glass Badger Tactics|Paper Badger|Yawning Harp|2025|NS2
-    Orbital Haberdashery|Crooked Lighthouse Nine|Yawning Harp|2025|NS2 P5 XS PC*
+    Orbital Haberdashery|Crooked Lighthouse Nine|Yawning Harp|2025|NS2 PS5 XS PC*
     Captain Yeast|Tin Walrus Syndicate|Ottoman Pigeon|1989|OTHER!
     Swamp Typist|Tin Walrus Syndicate|Ottoman Pigeon|1990|OTHER! PC!
     Untitled Walrus Game|Tin Walrus Syndicate|||

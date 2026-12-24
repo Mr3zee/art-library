@@ -32,7 +32,7 @@ const budgetsOf = async (page: Page) => ({ ...FRAME_BUDGETS, ...(await page.eval
  * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
  * that changed, so a slow graphics card has less work, see `Picture.ts`.
  */
-const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away'])
+const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
 /** Nothing with a shadow moves, so the pictures of the shadows stay. */
 const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
 
@@ -115,6 +115,16 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
     { name: 'a card comes', start: () => page.keyboard.press('Enter') },
     { name: 'the first pull', start: () => word('Remove') },
     { name: 'the card tears', start: () => word('Tear the card') },
+    { name: 'the empty card comes', start: async () => { await page.keyboard.press('Home'); await rest(page); await page.keyboard.press('a'); await rest(page); await page.locator('.book-side:not([inert]) [data-card="empty"]').click() } },
+    { name: 'the card turns over', start: async () => { await page.locator('.friend-card input').fill('zoe@b.example'); await word('Turn the card over') } },
+    { name: 'the card is sent', start: async () => { await word('Send the card'); await page.locator('.book-card:not([data-empty])', { hasText: 'zoe@b.example' }).first().waitFor() } },
+    { name: 'the pencil card comes', start: () => page.keyboard.press('Enter') },
+    { name: 'the rubber comes', start: () => word('Rub it out') },
+    { name: 'the rubber takes the request away', start: () => word('Rub it all out') },
+    { name: 'the pages turn to the pocket', start: () => page.keyboard.press('Home') },
+    { name: 'a calling card comes', start: () => page.locator('.book-side:not([inert]) [data-card="calling"]').click() },
+    { name: 'the link is written', start: async () => { await word('Write a link'); await page.locator('.friend-link').waitFor() } },
+    { name: 'the calling card goes', start: () => word('Put away') },
     { name: 'the address book goes', start: () => page.keyboard.press('Escape') },
   ]
   for (const { name, start } of motions) expect.soft(await expectInBudgets(page, name, start), `The motion "${name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)

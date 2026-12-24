@@ -16,6 +16,8 @@ export interface ScreenPose {
   angle: number
   /** The depth in millimeters of the room. */
   z: number
+  /** The paper lies down on its way home until it looks so high, in parts of its height. So a high card goes into low slits. */
+  flat?: number
 }
 
 export interface PaperSpec {
@@ -372,23 +374,25 @@ export class Paper {
       : mix(start.y, rect.top + half + this.shiftY.value + sink)
     const angle = mix(start.angle, tilt)
     const turn = this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI
+    const high = Math.cos(turn) * Math.max(0.01, mix(start.flat ?? 1, 1))
     placeOnScreen(this.group, this.stage, x, y, start.z + (z - start.z) * depthShare + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
     // A paper that turns over comes to the reader, so its edge doesn't touch the furniture.
     const depth = this.group.position.z + (half / unit) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
+    this.group.scale.y *= Math.max(0.01, mix(start.flat ?? 1, 1))
     this.group.rotation.set(-turn, 0, -angle)
     const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0 && turn === 0 && drift === 0 && sink === 0
     element.style.transform =
       isStill
         ? tilt === 0 ? 'none' : `rotate(${tilt.toFixed(4)}rad)`
-        : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * Math.cos(turn)).toFixed(4)})`
+        : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * high).toFixed(4)})`
     if (this.edge !== null) element.style.clipPath = cutAt((this.edge - y) / scale, rect, angle)
     element.dataset['still'] = String(isStill)
     if (isStill !== this.isStill) {
       this.isStill = isStill
       this.spec.onStill?.(isStill)
     }
-    this.at = { x, y, angle, scaleX: scale, scaleY: Math.max(0.001, scale * Math.cos(turn)) }
+    this.at = { x, y, angle, scaleX: scale, scaleY: Math.max(0.001, scale * high) }
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)
     this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, depth)

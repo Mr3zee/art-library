@@ -86,7 +86,7 @@ class RecordRulesTest {
 
     @Test
     fun codeOfEditionComesFromPlatformOrUser() {
-        assertEquals("P5", GameEdition(GamePlatform.PLAYSTATION_5, GameCase.DIGITAL).code)
+        assertEquals("PS5", GameEdition(GamePlatform.PLAYSTATION_5, GameCase.DIGITAL).code)
         assertEquals("AMI", own("Amiga", "AMI").code)
         assertEquals(null, GameEdition(GamePlatform.OTHER, GameCase.OTHER).code)
     }

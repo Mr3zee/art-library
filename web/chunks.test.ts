@@ -7,24 +7,30 @@ type Limits = Record<string, [raw: number, gzip: number]>
 
 /**
  * The most that each script of the first view has, in thousands of bytes: without compression, because the browser reads all of it, and with gzip,
- * as the gateway sends it. The bounds of the engine and of a room are 2 percent above the size of today, and the other ones about 5 percent.
+ * as the gateway sends it. The bounds of the engine, its parts, and of a room are 2 percent above the size of today, and the other ones about 5 percent.
  */
 const FIRST: Limits = {
   index: [7.1, 3.5],
   design: [20.5, 6.2],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [427, 150.7],
+  World: [357.5, 127.1],
+  /** What the engine, the rooms, and the late scripts build their things with. */
+  parts: [51.2, 18.2],
   /** The room that the reader sees first. */
-  bookRoom: [188.6, 62.8],
+  bookRoom: [188.7, 62.9],
   client: [1415, 395],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [18.2, 5.8],
+  texts: [21.5, 6.6],
 }
-/** The scripts that the first view doesn't need, so the page doesn't name them. Only a browser without a graphics card needs `NoCard`, the note. */
+/**
+ * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` and each further room load after the shutter is gone, see
+ * `src/world/useLateScripts.ts`. Only a browser without a graphics card needs `NoCard`, the note.
+ */
 const LATE: Limits = {
   NoCard: [2, 1],
+  BookPages: [40, 14],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom']

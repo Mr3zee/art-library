@@ -1,0 +1,16 @@
+import type { Rect } from '../papers/rect.ts'
+
+/** In front of the pages of the open book, and behind the slip. */
+export const CARD_Z = 330
+const MARGIN = 12
+
+/** Where a card of this size comes to the reader. It stays near its slits and inside the window. */
+export function placeCard(slot: Rect, least: { width: number; height: number }): Rect {
+  const { innerWidth, innerHeight } = window
+  const width = Math.min(innerWidth - 2 * MARGIN, Math.max(least.width, slot.width))
+  const height = Math.min(innerHeight - 2 * MARGIN, least.height)
+  const clamp = (value: number, most: number) => Math.round(Math.max(MARGIN, Math.min(most - MARGIN, value)))
+  return { width, height, left: clamp(slot.left + (slot.width - width) / 2, innerWidth - width), top: clamp(slot.top + slot.height / 2 - height * 0.4, innerHeight - height) }
+}
+
+export const middleOf = ({ left, top, width, height }: Rect) => ({ x: left + width / 2, y: top + height / 2 })

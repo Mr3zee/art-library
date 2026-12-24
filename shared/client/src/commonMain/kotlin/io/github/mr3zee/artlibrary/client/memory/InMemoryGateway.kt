@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -118,6 +119,19 @@ class InMemoryGateway(
 
     /** The addresses of the friends of this session. For tests of the UI. */
     fun friendAddresses(): List<String> = memoryFriends.view(state.session().account.id).friends.map { it.address }
+
+    /** The addresses of the sent requests of this session. For tests of the UI. */
+    fun requestAddresses(): List<String> = memoryFriends.view(state.session().account.id).sentRequests.map { it.address }
+
+    /** The number of the open invite links of this session. For tests of the UI. */
+    fun openInviteCount(): Int = memoryFriends.view(state.session().account.id).invites.count { it.state == InviteState.OPEN }
+
+    /** A user of this instance declines the request of the demo account. For tests of the UI. */
+    fun declineRequest(userName: String) {
+        val account = state.accounts.getValue(userName).account
+        val letter = memoryFriends.view(account.id).letters.single { it.address.substringBefore('@') == DEMO_USER_NAME }
+        memoryFriends.declineLetter(account.id, letter.id)
+    }
 
     init {
         if (seed == MemorySeed.DEMO) {

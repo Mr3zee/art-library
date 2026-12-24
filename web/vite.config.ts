@@ -32,6 +32,8 @@ export default defineConfig({
             { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 1 },
             { name: 'three', test: /node_modules\/.*\.m?js$/ },
             // The entry, the engine, and each room read the same tokens.
+            // What the engine, the rooms, and the later scripts have in common. Without it, each combination of them gets a small script.
+            { name: 'parts', test: /\/src\/(world|sound)\/.*\.tsx?$/, minShareCount: 2 },
             { name: 'design', test: /\/src\/design\/.*\.(ts|json)$/ },
           ],
         },
