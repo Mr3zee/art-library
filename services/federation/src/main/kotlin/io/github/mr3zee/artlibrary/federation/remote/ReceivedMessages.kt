@@ -9,7 +9,7 @@ import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.RateLimiter
 import io.github.mr3zee.artlibrary.domain.FriendAddress
-import io.github.mr3zee.artlibrary.federation.EQUAL_TIME
+import io.github.mr3zee.artlibrary.federation.EqualTime
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.friends.ConfirmResult
 import io.github.mr3zee.artlibrary.federation.friends.EndResult
@@ -28,7 +28,6 @@ import io.github.mr3zee.artlibrary.federation.friends.receiveEnd
 import io.github.mr3zee.artlibrary.federation.friends.receiveRead
 import io.github.mr3zee.artlibrary.federation.friends.rowsToStore
 import io.github.mr3zee.artlibrary.federation.grpc.Places
-import io.github.mr3zee.artlibrary.federation.inEqualTime
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockAccounts
 import io.github.mr3zee.artlibrary.federation.nowInMicros
@@ -71,7 +70,7 @@ internal class AllowedRead(val ownerId: Uuid, val ownerName: String)
  *
  * No answer and no time of an answer tells whether a user exists (P-046):
  * - The answer to a request comes before the lookup of the user.
- * - The lookup and all transactions after it have one common time, [inEqualTime]. Each waiting message has its own one, because their sum
+ * - The lookup and all transactions after it have one common time, [EqualTime]. Each waiting message has its own one, because their sum
  *   grows with the number of messages that the other instance sends.
  * - A call that needs the waiting messages of a sender waits for the end of this time ([turns]), not only for the end of the work.
  * - The limits of the inbox count the messages of the sender and of all senders, and they come first. So an answer above them is the same for
@@ -84,7 +83,7 @@ internal class ReceivedMessages(
     private val instance: Instance,
     private val peers: KnownPeers,
     private val clock: Clock,
-    private val equalTime: Duration = EQUAL_TIME,
+    private val inEqualTime: EqualTime = EqualTime(),
     private val inboxPlacesOfOwner: Int = INBOX_PLACES_OF_OWNER,
     /** The inbox has a new message. */
     private val onReceived: () -> Unit,
@@ -121,7 +120,7 @@ internal class ReceivedMessages(
         requestsOfOwner.tryAcquire(caller.domain.registrable)?.let { throw FederationException(FederationError.RATE_LIMITED, it) }
         val isStranger = !peers.isKnown(caller.domain)
         // This transaction can wait for the one that handles an earlier message, because both change the row of the instance.
-        inEqualTime(equalTime) {
+        inEqualTime {
             // The other instance can cancel its call at any time, and the copy of the peers must still follow the database.
             withContext(NonCancellable) {
                 database.write {
@@ -147,7 +146,7 @@ internal class ReceivedMessages(
         if (isStranger) {
             endsOfStranger.tryAcquire(caller.domain.registrable)?.let { throw FederationException(FederationError.RATE_LIMITED, it) }
         }
-        val isPaused = inEqualTime(equalTime) {
+        val isPaused = inEqualTime {
             val account = accounts.byUserName(pair.recipient)
             val now = clock.nowInMicros()
             // The other instance can cancel its call after the commit, and the job must still start.
@@ -189,7 +188,7 @@ internal class ReceivedMessages(
         val id = message.friendshipId.toId()
         val superseded = if (message.presence.hasSupersededFriendshipId) message.supersededFriendshipId.toId() else null
         handleMessages(pair.from, CallKind.MESSAGE) { listOf(pair) }
-        val result = inEqualTime(equalTime) {
+        val result = inEqualTime {
             val account = accounts.byUserName(pair.recipient)
             withContext(NonCancellable) {
                 database.write {
@@ -300,7 +299,7 @@ internal class ReceivedMessages(
 
     /** A canceled call must not end the turn before the fixed time. */
     private suspend fun handleInEqualTime(message: InboxMessage) = withContext(NonCancellable) {
-        inEqualTime(equalTime) { handle(message, accounts.byUserName(message.pair.recipient)) }
+        inEqualTime { handle(message, accounts.byUserName(message.pair.recipient)) }
     }
 
     private suspend fun handle(message: InboxMessage, account: LocalAccount?) {
