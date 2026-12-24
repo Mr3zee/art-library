@@ -74,6 +74,8 @@ for (const isOn of [true, false]) {
     await press(page, 'spare')
     await look('new shelf')
     await page.keyboard.press('Escape')
+    // The form gives the focus back when it is gone. Before that, a key for a book can come to the spare labels.
+    await expect(page.locator('[data-object="spare"]')).toBeFocused()
     await item(page, 'Neuromancer').focus()
     await page.keyboard.press('Space')
     await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))

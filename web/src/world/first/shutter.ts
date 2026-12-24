@@ -19,6 +19,9 @@ const progress = createProgress((share) => {
   findShutter()?.style.setProperty('--first-progress', String(share))
 })
 
+/** All sums of the progress so far, also the ones that no frame showed. */
+export const progressSums = progress.sums
+
 function say(text: string) {
   const status = findShutter()?.querySelector('[role=status]')
   if (status) status.textContent = text

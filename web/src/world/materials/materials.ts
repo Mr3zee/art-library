@@ -5,6 +5,7 @@ import type { Binding } from '../books/caseGeometry.ts'
 import { Baker } from './bake.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
 import { createEnvironment } from './environment.ts'
+import { createEye, OWN_LIGHT } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
 import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
@@ -12,11 +13,14 @@ import { bakeSurfaces } from './surfaces.ts'
 
 const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
 
+/** The color of the slip is so much brighter, because the lamp is weak at its place. The light of the night isn't. */
+const NEAR_SLIP = 3
+
 export type Materials = ReturnType<typeof createMaterials>
 
-/** The light of the night on a page: a pale color of the moon with the brightness of the token. */
+/** The light of the night on a page: the color of the moon, a little paler, with the brightness of the token. */
 function nightPage(tokens: Tokens): Color {
-  const color = new Color(tokens['color.moon']).lerp(new Color(1, 1, 1), 0.45)
+  const color = new Color(tokens['color.moon']).lerp(new Color(1, 1, 1), 0.2)
   return color.multiplyScalar(tokens['light.night-page'] / (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b))
 }
 
@@ -25,6 +29,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
   const environment = createEnvironment(renderer, tokens)
+  const eye = createEye(renderer, tokens)
   const shelves: Record<'bookcase' | 'cart', ShelfUniforms> = {
     bookcase: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
     cart: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
@@ -42,16 +47,16 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   const feathers = createFeatherMaterials(baker, tokens)
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
-  const wood = (shelf?: ShelfUniforms) =>
+  const wood = (shelf?: ShelfUniforms, isOnDesk = false) =>
     createSolidMaterial(
       {
         map: surfaces.oak.color,
         normalMap: surfaces.oak.normal,
         roughness: tokens['material.wood.roughness'],
       },
-      { hasRoots: true, wear: tokens['texture.wear.strength'], ...(shelf ? { shelf } : {}) },
+      { hasRoots: true, wear: tokens['texture.wear.strength'], isOnDesk, ...(shelf ? { shelf } : {}) },
     )
-  const brass = (shelf?: ShelfUniforms) =>
+  const brass = (shelf?: ShelfUniforms, isOnDesk = false) =>
     createSolidMaterial(
       {
         color: tokens['color.brass.base'],
@@ -59,27 +64,28 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
         roughness: tokens['material.brass.roughness'],
         normalMap: surfaces.brass.normal,
       },
-      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, ...(shelf ? { shelf } : {}) },
+      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, isOnDesk, ...(shelf ? { shelf } : {}) },
     )
   /** Paper with a printed text. Each sheet shows its own part of the picture. */
-  const paper = (shelf?: ShelfUniforms) =>
+  const paper = (shelf?: ShelfUniforms, isOnDesk = false) =>
     createSolidMaterial(
       { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, ...(shelf ? { shelf } : {}) },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, isOnDesk, ...(shelf ? { shelf } : {}) },
     )
 
   const all = {
     wood: wood(),
     shelfWood: { bookcase: wood(shelves.bookcase), cart: wood(shelves.cart) },
     /** The desk is near to the reader, so its relief is softer. */
-    deskWood: Object.assign(wood(), { normalScale: new Vector2(0.45, 0.45) }),
+    deskWood: Object.assign(wood(undefined, true), { normalScale: new Vector2(0.45, 0.45) }),
     brass: brass(),
+    deskBrass: brass(undefined, true),
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
     shelfBrass: brass(shelves.bookcase),
     label: paper(shelves.bookcase),
     tag: paper(),
     drawerLabel: paper(),
-    deskLabel: paper(),
+    deskLabel: paper(undefined, true),
     counter: paper(),
     cartCounter: paper(),
     sign: paper(),
@@ -91,23 +97,31 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     /** The papers of the desk have only the light of the desk, as the wood beside them. */
     deskCard: createSolidMaterial(
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, isOnDesk: true },
     ),
     /** The plate with the engraved words. */
     deskPlate: createSolidMaterial(
       { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.6, roughness: tokens['material.brass.roughness'] * 1.5, normalMap: surfaces.brass.normal },
-      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true },
+      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true, isOnDesk: true },
     ),
-    deskFelt: new MeshStandardMaterial({ color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.62), roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(1.4, 1.4) }),
+    deskFelt: Object.assign(
+      new MeshStandardMaterial({ color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.62), roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(1.4, 1.4) }),
+      { defines: { STANDARD: '', [OWN_LIGHT]: '' } },
+    ),
     bellCard: paper(),
+    /** The folded paper below `bellCard`. It stands on the bookcase, so it has only the light of the room. */
+    bellPaper: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+    ),
     slip: createSolidMaterial(
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
     /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
     nearSlip: createSolidMaterial(
-      { color: new Color(tokens['color.paper.slip']).multiplyScalar(3), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
+      { color: new Color(tokens['color.paper.slip']).multiplyScalar(NEAR_SLIP), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_SLIP) } } },
     ),
     crateTag: paper(),
     spareLabel: paper(),
@@ -219,6 +233,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     createOwnCover,
     covers,
     environment,
+    eye,
     ink,
     night,
     book,
