@@ -369,7 +369,6 @@ export class Engine {
     addressBook.project = (x, y, z) => this.project(x, y, z)
     // The way of the book goes through the lanes of the other books and through the place of the cards.
     addressBook.canLeave = letters.canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
-    letters.isHidden = () => this.motor.isHurried
     // After a sign-out, the letters go also while the reader is at the desk.
     letters.isCalm = () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest))
     deskBell.neighbor = {

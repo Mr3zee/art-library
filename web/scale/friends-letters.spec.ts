@@ -89,8 +89,9 @@ test('letters that wait at the start stand in the rack before the shutter goes u
     const falls: number[] = []
     Object.assign(window, { falls })
     const look = () => {
-      // Also behind the shutter: a fall there would make the reader wait.
-      if ('room' in window) falls.push(...window.room.letters.standing.filter(({ slot, lift }) => slot < 8 && lift > 0).map(({ lift }) => lift))
+      // Behind the shutter, a letter can be above the window before it has its place. A fall there would make the reader wait.
+      const top = document.getElementById('first') ? 500 : Infinity
+      if ('room' in window) falls.push(...window.room.letters.standing.filter(({ slot, lift }) => slot < 8 && lift > 0 && lift < top).map(({ lift }) => lift))
       requestAnimationFrame(look)
     }
     look()

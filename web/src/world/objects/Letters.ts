@@ -68,8 +68,6 @@ export class Letters implements Body {
   canLeave: () => boolean = () => true
   /** Nothing moves, and no paper is open. So letters can come and go. */
   isCalm: () => boolean = () => true
-  /** Nobody sees the room. */
-  isHidden: () => boolean = () => false
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
@@ -107,7 +105,7 @@ export class Letters implements Body {
     const { wanted, entries } = this
     const shown = wanted.slice(0, IN_RACK + 1)
     if (shown.length === entries.length && shown.every(({ id, isNew }, index) => entries[index]?.id === id && entries[index].isNew === isNew)) return
-    if (!this.isHidden() && !this.isCalm()) return
+    if (!this.isCalm()) return
     const known = new Map(entries.map((entry) => [entry.id, entry]))
     const next = shown.map(({ id, isNew }, index) => {
       const entry = known.get(id) ?? this.create(id, index)
@@ -191,14 +189,6 @@ export class Letters implements Body {
 
   private readonly step = (seconds: number): boolean => {
     const { entries, leaving, plan } = this
-    if (this.isHidden()) {
-      for (const [index, { slot, lift, askew, isNew }] of entries.entries()) {
-        slot.jump(index)
-        lift.jump(index < IN_RACK ? 0 : plan.chute.lip)
-        askew.jump(isNew && index < IN_RACK ? 1 : 0)
-      }
-      for (const { lift } of leaving) lift.jump(plan.chute.top)
-    }
     let isMoving = false
     // A letter goes up between the others, so they wait until it is out.
     const isRowStill = leaving.some(({ lift }) => lift.value < FREE_MM)
