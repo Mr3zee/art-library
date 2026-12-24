@@ -191,9 +191,33 @@ test('the note passes through nothing while the stamp is on its pad', async ({ p
   await page.keyboard.press('Escape')
   await atRest(page, 'in')
   // The number and the note one right after the other: the note waits for the stamp.
+  await page.evaluate(() => {
+    const seen: boolean[] = []
+    Object.assign(window, { seen })
+    let last = 0
+    const look = () => {
+      const { note, engine } = window.room
+      if (last === 0 && note.way > 0) seen.push((engine.stamp as unknown as { target: unknown }).target !== null)
+      last = note.way
+      requestAnimationFrame(look)
+    }
+    look()
+  })
   await book.getByRole('button', { name: '1 of 10', exact: true }).click()
   await blank(book).click()
   await atRest(page, 'out')
+  expect(await page.evaluate(() => (window as unknown as { seen: boolean[] }).seen)).toEqual([false])
+  await page.keyboard.press('Escape')
+  await atRest(page, 'in')
+  // The other order: the stamp starts while the note is on its way over the card, and passes below it.
+  for (const [value, start] of [[3, 0.02], [8, 0.02], [4, 0.2], [9, 0.3]] as const) {
+    await blank(book).click()
+    await page.waitForFunction((start) => window.room.note.way > start, start)
+    await book.getByRole('button', { name: `${String(value)} of 10`, exact: true }).evaluate((each: HTMLButtonElement) => { each.click() })
+    await atRest(page, 'out')
+    await page.keyboard.press('Escape')
+    await atRest(page, 'in')
+  }
   const report = await page.evaluate(() => window.room.stopCollisions())
   expect(report?.samples).toBeGreaterThan(100)
   expect(report?.collisions).toEqual([])
@@ -217,6 +241,10 @@ test('a long note slides by whole lines, and a note that is too long stays open'
   await page.mouse.click(12, 320)
   await expect(book).toHaveCount(1)
   await expect(field(book)).toBeFocused()
+  // The ribbon card doesn't come over a note that can't go back.
+  await book.getByRole('button', { name: /^Status/ }).click()
+  await rest(page)
+  await expect(page.locator('.ribbon-card')).toHaveCount(0)
   await field(book).fill(text)
   await page.keyboard.press('Escape')
   await atRest(page, 'in')
@@ -278,6 +306,9 @@ test('the picture of the note has its words on the way, and each frame has one o
     look()
   })
   await blank(book).click()
+  // The user already writes while the note is on its way.
+  await page.waitForFunction(() => window.room.note.way > 0.05)
+  await page.keyboard.type('Bob')
   await atRest(page, 'out')
   await page.keyboard.press('Escape')
   await atRest(page, 'in')

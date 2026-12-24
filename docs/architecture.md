@@ -1009,7 +1009,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
-| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
+| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `first/` | The shutter in front of the room during the first load |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
@@ -1091,6 +1091,10 @@ Papers in front of the reader:
 - `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
   the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
   the control for the wheel.
+- `FoldedNote` is the private note in the pocket. It isn't one of the `papers`: it is a part of the open book, so it moves with the book.
+  `noteShape.ts` gives its places and folds. `PrivateNote` has its text. While the note moves, a picture of its own is on its panels, with the
+  same shader as the pages. The picture goes away with the book. The cover of the book waits until the note is in its pocket.
+- `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
 - `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
