@@ -578,7 +578,7 @@ export const crate = defineObject({
   create: (parts) => new CrateObject(parts),
   update: (body, { engine, undo, given, isReady, crate }) => {
     if (crate) {
-      if (isReady) body.follow(crate, engine)
+      if (isReady || crate.books.length === 0) body.follow(crate, engine)
       return
     }
     // The time to take the book back is over, or the user removed something else.

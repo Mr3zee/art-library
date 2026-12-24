@@ -592,7 +592,8 @@ export class Actor {
   comeToCrate(pose: Pose, top: number) {
     Object.assign(this.crate, pose)
     this.crateTop = top
-    Object.assign(this.pose, pose, { y: ABOVE_ROOM_MM, z: this.laneZ })
+    // Books that come together slide along each other.
+    Object.assign(this.pose, pose, this.overCrate(ABOVE_ROOM_MM), { z: this.laneZ })
     this.start('give', [{ name: 'over', seconds: 0.7 }, { name: 'back', seconds: 0.26, gate: 'crate' }, { name: 'fall', seconds: 0.26 }])
   }
 

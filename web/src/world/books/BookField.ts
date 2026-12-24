@@ -160,6 +160,8 @@ export class BookField {
   private hadBooksInDrawer = false
   private keptTop = 0
   private hasShownCrate = false
+  /** A reader left, so the user sees the crate before the books of the next reader come. */
+  private hasLeft = false
   /**
    * A new book came out of the drawer. Returns `true` when the shelves show its place at the end of their travel, so the
    * book goes there in front of the reader.
@@ -353,7 +355,7 @@ export class BookField {
       if (old) continue
       const actor = this.add(place)
       actor.isKept = true
-      if (isFirst || !this.hasShownCrate) actor.stand(pose, this.keptTop)
+      if (isFirst && !this.hasLeft) actor.stand(pose, this.keptTop)
       else {
         actor.setLane(LAST_LANE)
         actor.comeToCrate(pose, this.keptTop)
@@ -1411,9 +1413,17 @@ export class BookField {
     if (this.givenId !== null && !this.giving.has(this.givenId)) this.sink(this.givenId)
   }
 
-  /** The reader left, so no book in the crate can come back. */
+  /** The reader left. Nobody sees the titles in the crate then, and the books come back with the next reader who has them. */
   sinkAll() {
-    for (const { itemId } of this.inCrate) if (!this.actors.get(itemId)?.isKept) this.sink(itemId)
+    this.kept = null
+    this.hasShownCrate = false
+    this.hasLeft = true
+    for (const { itemId } of this.inCrate) {
+      const actor = this.actors.get(itemId)
+      if (actor?.isPlunging) continue
+      if (actor) actor.isKept = false
+      this.sink(itemId)
+    }
   }
 
   /** The book goes down in the crate and is gone. @param isFast another book needs its space */

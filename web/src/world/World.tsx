@@ -206,7 +206,7 @@ export default function World() {
   }
   const isAtDesk = desk.view !== 'library'
   const { isDusterInHand } = view
-  const crate = useCrate({ engine, feed, isElsewhere: isRoomBusy || catalog.isCardOut || isDusterInHand || !!view.heldItemId || isAtDesk || isOut, announce, focusItem: focus.focusItem })
+  const crate = useCrate({ engine, feed: isOut && feed ? { ...feed, books: [] } : feed, isElsewhere: isRoomBusy || catalog.isCardOut || isDusterInHand || !!view.heldItemId || isAtDesk || isOut, announce, focusItem: focus.focusItem })
   const isCrated = (itemId: string) => feed?.books.some(({ book }) => book.itemId === itemId) === true
   const catalogLabelActions: LabelActions = {
     ...labelActions,

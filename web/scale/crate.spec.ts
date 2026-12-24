@@ -250,6 +250,27 @@ test('the keyboard finds the crate as one stop, and does everything there', asyn
   expect(await crated(page)).toEqual([])
 })
 
+test('the crate shows no titles after the reader left, and the books come back with the reader', async ({ page }) => {
+  await openCrate(page, 'full')
+  const before = await idsOf(page)
+  await press(page, 'crate-ring')
+  await rest(page)
+  await expectSolid(page, 'the reader leaves', async () => {
+    await page.evaluate(() => {
+      window.desk.endSession()
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await expect.poll(() => page.evaluate(() => window.desk.isAway && window.room.books.length === 0 && !window.desk.isMoving)).toBe(true)
+  })
+  expect(await stateOf(page)).toMatchObject({ isShut: true, tag: 'Give away' })
+  await expectSolid(page, 'the reader is back', async () => {
+    await page.getByLabel('Password', { exact: true }).fill('art-library-demo')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => idsOf(page)).toEqual(before)
+  })
+  expect(await stateOf(page)).toMatchObject({ isAtRest: true, tag: 'Full' })
+})
+
 test('Delete puts a book of a shelf into the crate, and the focus goes to the next book', async ({ page }) => {
   await openCrate(page, 2, 0)
   const book = page.locator('.mirror [data-item]').first()
