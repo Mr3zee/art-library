@@ -13,7 +13,7 @@ import { matter, measured, mesh, solid, statusColor, texture } from './things.js
 
 const { PEN, RED, INK, FADED, RULE } = P.INKS
 /** The strip that hangs out of the reel: the head with the name, the countdown from 8 to 3, two black frames, and the film. */
-function leader(f, points, center, from = 74) {
+export function leader(f, points, center, from = 74) {
   const w = 21; const fr = 23; const curve = new CatmullRomCurve3(points.map(([a, b]) => new Vector3(a, b, 0))); const L = curve.getLength(); const N = 200
   const c = P.canvas(L, w, 11, (x) => {
     P.rect(x, 0, 0, L, w, '#17100c'); const lead = 96; P.rect(x, 0, 0, lead, w, statusColor(f.status ?? 'read')); P.text(x, f.title, lead / 2, w / 2 + 0.4, 9, P.F.hand, '#fff8e4', 'center', 700)
@@ -68,15 +68,15 @@ function half3(w, h, color, r, well) {
   const g = new Group(); const m = plastic(color, near); put(g, slab(w, h, 2, m, r, { bevel: 0.6 }), 0, 0, 0); put(g, slab(w, h, 5.4, m, r, { bevel: 1, holes: [[3.2, 3.2, w - 6.4, h - 6.4]] }), 0, 0, 5); if (well) put(g, slab(w - 6, h - 6, 2.6, m, 2, { bevel: 0.7, holes: [[well[0] - 3, well[1] - 3, 62.4]] }), 3, 3, 2.6); return g
 }
 /** Left: the booklet. Middle: the lid with the play card under its clips. Right: the place of the disc or the card. */
-function caseOpen3(g, f, card, { color = f.on.case, well } = {}) {
+export function caseOpen3(g, f, card, { color = f.on.case, well, alone = false } = {}) {
   const { h, d, w, r } = f.shape; const m = plastic(color, near); const x0 = -(3 * d + w) / 2 + d + 4; const y = -h / 2; const R = r[1]; const q = r[0]
   put(g, half3(d, h, color, [R, q, q, R]), x0, y, 0); put(g, half3(d, h, color, [q, R, R, q], well), x0 + d + w, y, 0); put(g, slab(w + 1.6, h - 2, 1.8, m, 0.6), x0 + d - 0.8, y + 1, 0); for (const e of [3, w - 3.6]) put(g, solid(0.6, h - 6, 0.4, plastic('#0d0d10', near), 0), x0 + d + e, y + 3, 0.2)
-  put(g, manual(f, d - 14, h - 12), x0 - d - 1, y + 6, -4, 0.02); put(g, sheet(d - 11, h - 11, card, { k: 12 }), x0 + 5.5, y + 5.5, 0.6)
+  if (!alone) put(g, manual(f, d - 14, h - 12), x0 - d - 1, y + 6, -4, 0.02); put(g, sheet(d - 11, h - 11, card, { k: 12 }), x0 + 5.5, y + 5.5, 0.6)
   // Each clip starts at the edge and holds the paper, so its shadow stays on it.
   for (const b of [0.24, 0.72]) for (const s of [0, 1]) put(g, slab(8, 15, 1.4, m, s ? [7, 1, 1, 7] : [1, 7, 7, 1], { bevel: 0.4 }), x0 + (s ? d - 10.4 : 2.4), y + h * b, 3)
   slip(g, x0 + d - 66, y + 7, 1.6, -0.02); return { cx: x0 + d + w + d / 2, left: x0 + d + w, y, m }
 }
-function disc3(f) { const d = gameDisc(f); d.remove(d.children[2]); const hole = new CylinderGeometry(7.5, 7.5, 0.2, 64); hole.rotateX(Math.PI / 2); d.add(mesh(measured(hole), matter({ color: '#08090c', rough: 1, ...near }), [0, 0, 1.36])); return d }
+export function disc3(f) { const d = gameDisc(f); d.remove(d.children[2]); const hole = new CylinderGeometry(7.5, 7.5, 0.2, 64); hole.rotateX(Math.PI / 2); d.add(mesh(measured(hole), matter({ color: '#08090c', rough: 1, ...near }), [0, 0, 1.36])); return d }
 const LINES = [{ hint: 'Write a line' }, { date: 'Jan – Mar 2026', right: '41' }, { date: ' ', rating: 9.25 }, { note: 'The bell puzzle took a week.' }, { note: 'Slept badly, happily.' }, { date: 'Dec 2011', right: '6' }, { date: ' ', rating: 5.5 }]
 const W5 = [{ count: 10, seen: 10, rating: 8.5, date: 'Mar 2025' }, { count: 10, seen: 10, rating: 9, date: 'Jun 2025', note: 'The flood!' }, { count: 12, seen: 12, rating: 7.75, date: 'Dec 2025' }, { count: 10, seen: 4, date: 'now' }, { count: 8, seen: 0 }]
 export const opened3 = {

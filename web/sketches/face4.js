@@ -5,12 +5,16 @@ import { Group, brassy, put, tube } from './kit3.js'
 import { case3 } from './games3.js'
 import { cover } from './photo.js'
 import { travelCase } from './series3.js'
-import { S, book, matter, solid, texture } from './things.js'
+import { S, book, matter, ribbon, solid, texture } from './things.js'
 
 /** Turns a standing item by a quarter about the vertical axis. Its origin is the lower left front corner again. */
 export function turnOut(o, { z = 0 } = {}) { const g = new Group(); const { w, h, d } = o.userData; o.rotation.y = -Math.PI / 2; o.position.set(0, 0, -w + z); g.add(o); g.userData = { w: d, h, d: w, faced: true }; return g }
 const bare = (make) => { const b = S.bare; S.bare = true; const r = make(); S.bare = b; return r }
-export const gameOut = (i, platform) => turnOut(bare(() => case3(i, { platform, front: true, shelf: false })))
+export const gameOut = (i, platform) => {
+  const g = turnOut(bare(() => case3(i, { platform, front: true, shelf: false }))); const { w, h } = g.userData; put(g, ribbon(12, h, ['read', 'reading', 'unread', 'postponed'][i % 4], 24), w - 20, 0, 0)
+  // The rating sticker keeps its place at the lower edge.
+  put(g, solid(15, 15, 0.3, matter({ map: texture(P.canvas(15, 15, 12, (x) => { P.rect(x, 0, 0, 15, 15, '#fbf3dc'); P.sticker(x, 7.5, 15, 14, 7 + (i % 11) / 4, i) })), rough: 0.8, shelf: false }), 0), w - 19, 4, 0.5); return g
+}
 const INK = ['#e3c27a', '#f0e6cc']
 /** The front of a cloth book: a frame, the title, a small picture, and the author. */
 const bookFront = (i, title, by, color) => (x, w, h) => {
