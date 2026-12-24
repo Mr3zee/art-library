@@ -93,7 +93,7 @@ export const slip = (page: Page) => page.locator('.slip')
 /** A book in the lists for the keyboard. */
 export const item = (page: Page, title: string) => page.locator('.mirror [data-item]', { hasText: title })
 /** A shelf or the cart with its number of books. */
-export const row = (page: Page, name: string, books: number) => page.getByRole('region', { name: `${name}, ${String(books)} books`, exact: true, includeHidden: true })
+export const row = (page: Page, name: string, books: number) => page.getByRole('region', { name: `${name}, ${String(books)} ${books === 1 ? 'book' : 'books'}`, exact: true, includeHidden: true })
 export const object = (page: Page, name: string) => page.locator(`[data-object="${name}"]`)
 /** Uses an object with the keyboard. The mouse has its own tests in `web/scale`. */
 export async function press(target: Locator, key = 'Enter') {
