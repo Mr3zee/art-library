@@ -258,7 +258,8 @@ export class SlidingDoor implements RoomExtra {
     group.position.set(x, y, distance - plan.distance)
     const left = this.leftAt(plan, way.value)
     leaf.position.set(left, 0, 0)
-    const hidden = left - RAIL_AHEAD
+    // At rest, the rail ends at the edge of the door.
+    const hidden = left
     rail.position.set(Math.min(hidden, plan.shut - RAIL_AHEAD + (plan.away - plan.shut) * guide.value), 0, 0)
     bolt.position.set(BOLT.x - BOLT.travel * this.shot.value + this.shake.value, BOLT.y, BOLT.z)
     const size = plan.cardUnit / plan.unit

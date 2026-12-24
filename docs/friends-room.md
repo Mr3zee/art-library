@@ -294,6 +294,27 @@ The four states of P-090 are the first four rows. "Knock again" is a press on th
 without a confirmation. When the room must close, an open book goes back first, the door closes, and the paper has the reason. The user takes the
 card back and is at home. Nothing on the way depends on the reason.
 
+**What the web app has now** (package FW4, before the answer of the stakeholder). The room and the door exist, without the bag. These parts differ from
+the text above:
+
+| Part | In the app | Reason |
+|---|---|---|
+| Entrance | `?visit=<address or its first part>` in the demo, and `window.visitFriend(name)`. | The address book doesn't exist yet. |
+| Number of the loaded books | In pencil on the name card, and in the status of the mirror. Not on the plate of the lever. | The plate is too small for the words. |
+| A change of the library after an early entry | The door closes and opens again. | The same picture as before the entry. No shelf moves in front of the reader. |
+| Card of the friend | It is in the holder when the door comes, and it stays there on the way home. | The hand that moves it belongs to the address book. |
+| Duster in the hand | It hangs on its hook before the door closes. | A visit has no duster. |
+| Holder after a resize | It is at its new place at once. | The size of the window changes the camera at the same moment. |
+
+| Part | Files in `web/src/world/visit/` |
+|---|---|
+| The start of a visit | `entrance.ts` |
+| The logic of a visit, without any door | `useVisit.ts`, `passage.ts`, `useVisitManners.ts` |
+| The door | `SlidingDoor.ts`, `useSlidingDoor.ts`, `doorPlan.ts`, `doorParts.ts`, `DoorPapers.tsx`, `door.css`, and `materials/doorMaterials.ts` |
+| The room of a friend | `friendRoom.ts`, `FriendPage.tsx`, `NameCard.ts`, `useNameCard.ts`, `fitText.ts` |
+
+Another transition gets `goal` from `useVisit` and calls `onPlace`. The library in the room changes only while the place is `shut`.
+
 ### Bag and copy
 
 A canvas bag with two handles and a paper tag: "For my wishlist". It is flat when it is empty, and it gets wider with the first three copies.
@@ -448,9 +469,7 @@ All HTTP routes for this design exist. The view models of steps 1 to 8 and their
 
 | Missing | Step | Detail |
 |---|---|---|
-| Address options for the demo | 1 | `createInMemoryGateway` has the parameters. `web/src/gateway.ts` doesn't read them from the address yet. |
 | A letter tells no wrong key of a link | 3 | The client can compare the address with the sent requests. The contract has no field for the key (D-F17-5). |
-| The end of the images of a friend | 5 | `CoverShelf` must drop the entries of `VisitView.endedCoverUrls`, and the drawn titles of the friend's books. |
 | View models for `/admin` and `/password` | 9 | The gateway already answers these paths with the web app. The web app has no routes. |
 | Pages of accounts | 9 | One answer has all accounts (D-A1-1). It is enough for a self-hosted instance. |
 | The owner sees no limit | Later | An owner with a library above a sharing limit gets no notice (D-024). The card "What friends see" is the place for it. |

@@ -897,7 +897,10 @@ or the mark of a hidden book, because the answer of the server has neither.
 ends. The state then keeps only the ID of the new book in the own library. `takeBack` uses `UndoStore`. After a failure of the last step, a new try does
 only this step again.
 
-**Demo data.** `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
+**The room in the web app.** `useVisit` decides which library is in the room. The scene has one room, and only its books, wallpaper, and private things change.
+The change happens behind the closed door, and the door opens after 3 frames without a motion. See [Sliding door and visit](friends-room.md#sliding-door-and-visit).
+
+**Demo data.** The web app reads `?friends=1`, `?visit=<friend>`, and `?delay=<ms>` from the address of the demo. `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
 the demo friends. `simulateFriend` lets something happen on another instance.
 
 ## Data
