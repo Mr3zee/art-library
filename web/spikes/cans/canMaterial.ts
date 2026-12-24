@@ -58,9 +58,16 @@ const canColor = /* glsl */ `
         diffuseColor.rgb = mix(tin, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isLabel);
         foil = 1.0 - isLabel;
       }
-    } else {
+    } else if (vPart < 4.5) {
       // The separator is pale enamel.
       diffuseColor.rgb = vec3(0.80, 0.72, 0.52);
+    } else if (vPart < 5.5) {
+      vec2 onLabel = clamp(vec2((vInBook.x - 4.5) / (vBookSize.x - 9.0), 1.0 - (vInBook.y - 16.0) / 132.0), 0.0, 1.0);
+      vec4 text = texture2D(uAtlas, vAtlas.xy + onLabel * vAtlas.zw);
+      diffuseColor.rgb = mix(vColor.rgb, toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0)), text.a * vShares.y);
+    } else {
+      foil = step(6.5, vPart) * step(vPart, 7.5);
+      diffuseColor.rgb = (vPart < 6.5 ? vec3(0.03, 0.022, 0.018) : foil > 0.5 ? vec3(0.48, 0.45, 0.36) : max(vTape, vec3(0.02))) * (0.6 + 0.8 * detail.r);
     }
   } else `
 

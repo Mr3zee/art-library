@@ -23,8 +23,11 @@ const pictureOf = async (variant: string) => {
   return Buffer.from(text, 'base64')
 }
 console.log(`${size}: values from 0 to 255 that differ from the reference with the same options and 360 sides`)
+const references = new Map<string, Buffer>()
 for (const variant of variants) {
-  const whole = await pictureOf(`${variant.replace(/&(front|back)=\d+/g, '')}&front=180&back=180`)
+  const name = `${variant.replace(/&(front|back)=\d+/g, '')}&front=180&back=180`
+  const whole = references.get(name) ?? await pictureOf(name)
+  references.set(name, whole)
   const picture = await pictureOf(variant)
   let [over8, over24, most] = [0, 0, 0]
   for (let at = 0; at < whole.length; at += 4) {

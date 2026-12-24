@@ -15,6 +15,14 @@ export const OPTIONS = {
   fins: number('fins', 1) === 1,
   /** The number of stacks of eight lying cans at the left end of each board. */
   stacks: number('stacks', 0),
+  /** The two rails on each board. */
+  rails: number('rails', 1) === 1,
+  /** `middle`: the cans in the middle of the room come first, so they hide the lids of the other ones before the card computes their light. */
+  order: query.get('order') ?? 'row',
+  /** The case of a series takes the place of this number of groups of three cans on each board. */
+  cases: number('cases', 0),
+  /** The cans of an open case in front of the reader. */
+  open: number('open', 0),
   /** The bands have a part of a poster. */
   posters: number('posters', 1) === 1,
 }

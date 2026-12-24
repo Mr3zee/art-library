@@ -8,7 +8,7 @@ import { clothColor, ribbonColor, wearOf } from '../../src/world/books/bookStyle
 import type { CoverShelf } from '../../src/world/books/CoverShelf.ts'
 import { writePose } from '../../src/world/books/pose.ts'
 import type { SpineAtlas } from '../../src/world/books/SpineAtlas.ts'
-import { createCan, createFin, createShade } from './canGeometry.ts'
+import { createCan, createCase, createFin, createSeriesCase, createShade } from './canGeometry.ts'
 import { OPTIONS } from './options.ts'
 
 const CAPACITY = 1024
@@ -21,8 +21,13 @@ const CUT = 8
 const GROUP = 6
 const FIN_MM = { thickness: 3, height: 126, depth: 176 }
 const STACK = 8
+/** The case of a series with three seasons is as wide as three cans. */
+const IN_CASE = 3
+/** The place of the open case in front of the reader, and the thickness of a can in it. */
+const OPEN = { x: 380, y: 190, z: 170, thickness: 18 }
 const CAN_MM = 184
 const CAN_THICK_MM = 22
+const MIDDLE_MM = 690
 
 /** The parts of all cans near the view: one draw call. */
 class Part {
@@ -74,6 +79,9 @@ interface Extra {
   stack: { lead: Actor; up: number } | null
   /** The first can of a group has the shadow of the group. */
   row: { index: number; width: number } | null
+  /** The can isn't drawn, because a case is at its place. The first one has the case. */
+  isInCase: boolean
+  box: { index: number; width: number } | null
 }
 
 /** The cans near the view on the graphics card. It has the form of `BookInstances`, so the real `BookField` moves them. */
@@ -83,6 +91,7 @@ export class BookInstances {
   private readonly covers: CoverShelf
   private readonly cans: Part
   private readonly fins: Part
+  private readonly boxes: Part
   private readonly shades: Part | null
   private readonly parts: Part[]
   private readonly extras = new Map<Actor, Extra>()
@@ -95,13 +104,31 @@ export class BookInstances {
     this.cans = new Part(createCan(), material, materials.bookShadow)
     this.fins = new Part(createFin(), material, materials.bookShadow)
     this.shades = OPTIONS.shadow === 'light' || OPTIONS.shadow === 'row' ? new Part(createShade(), material, materials.bookShadow) : null
+    this.boxes = new Part(createSeriesCase(), material, materials.bookShadow)
+    this.boxes.mesh.name = 'cases'
     this.cans.mesh.name = 'cans'
     this.fins.mesh.name = 'fins'
     if (OPTIONS.shadow !== 'each') this.cans.mesh.castShadow = false
     if (OPTIONS.shadow === 'none') this.fins.mesh.castShadow = false
     if (this.shades) onlyShadow(this.shades)
-    this.parts = [this.cans, this.fins, ...(this.shades ? [this.shades] : [])]
+    this.parts = [this.cans, this.boxes, this.fins, ...(this.shades ? [this.shades] : [])]
     for (const { mesh } of this.parts) this.group.add(mesh)
+    if (OPTIONS.open > 0) this.showOpenCase(materials)
+  }
+
+  /** The cans of an open case with their complete mesh. They don't move. */
+  private showOpenCase(materials: Materials) {
+    const part = new Part(createCase('PAPER', 'whole'), materials.cover.PAPER, materials.bookShadow)
+    this.group.add(part.mesh)
+    const thickness = Math.min(OPEN.thickness, 360 / OPTIONS.open)
+    for (let index = 0; index < OPTIONS.open; index++) {
+      part.mesh.count++
+      part.sizes.setXYZ(index, thickness, CAN_MM, CAN_MM)
+      part.traits.setXYZW(index, index / 20, 0, 0, FREE)
+      part.mesh.setColorAt(index, this.color.set('#5a2622'))
+      writePose(part.mesh.instanceMatrix.array, index, { x: OPEN.x + index * (thickness + 0.5), y: OPEN.y, z: OPEN.z, tip: 0, lean: 0, yaw: 0, size: 1 }, 1, 0, 0, 0)
+    }
+    part.uploadAll()
   }
 
   fill(actors: Iterable<Actor>) {
@@ -109,6 +136,7 @@ export class BookInstances {
     this.extras.clear()
     const all = [...actors].slice(0, CAPACITY)
     this.findGroups(all)
+    if (OPTIONS.order === 'middle') all.sort((a, b) => Math.abs(a.place.x - MIDDLE_MM) - Math.abs(b.place.x - MIDDLE_MM))
     for (const actor of all) {
       this.add(actor)
       this.writeMatrices(actor)
@@ -120,7 +148,7 @@ export class BookInstances {
   private findGroups(actors: readonly Actor[]) {
     const boards = new Map<string, Actor[]>()
     for (const actor of actors) {
-      this.extras.set(actor, { fin: -1, stack: null, row: null })
+      this.extras.set(actor, { fin: -1, stack: null, row: null, isInCase: false, box: null })
       const { row, area, board } = actor.place
       const key = [area, row, board].join()
       const list = boards.get(key)
@@ -141,6 +169,11 @@ export class BookInstances {
           continue
         }
         const inGroup = (index - lying) % GROUP
+        const last = list[index + IN_CASE - 1]
+        if (inGroup < IN_CASE && index - lying < OPTIONS.cases * GROUP) {
+          extra.isInCase = true
+          if (inGroup === 0 && last) extra.box = { index: this.boxes.mesh.count++, width: last.place.x + last.place.book.thicknessMm - (list[index] as Actor).place.x }
+        }
         if (inGroup > 0) continue
         if (index > 0 && OPTIONS.fins) extra.fin = this.fins.mesh.count++
         if (OPTIONS.shadow === 'row' && this.shades) {
@@ -172,6 +205,10 @@ export class BookInstances {
         shades.sizes.setXYZ(actor.index, book.thicknessMm, CAN_MM, CAN_MM)
       } else if (extra?.row) shades.sizes.setXYZ(extra.row.index, extra.row.width, CAN_MM, CAN_MM)
     }
+    if (extra?.box) {
+      this.boxes.sizes.setXYZ(extra.box.index, extra.box.width, 200, 196)
+      this.boxes.mesh.setColorAt(extra.box.index, clothColor(book, color))
+    }
     this.writePictures(actor)
     this.writeTraits(actor)
   }
@@ -186,6 +223,7 @@ export class BookInstances {
     this.cans.traits.setXYZW(actor.index, variation, wearOf(book), tape ? tape.getHex() + 1 : 0, number + (actor.hasFocus ? FOCUS : 0))
     const extra = this.extras.get(actor)
     if (extra && extra.fin >= 0) this.fins.traits.setXYZW(extra.fin, variation, 0, 0, AREAS.indexOf(area))
+    if (extra?.box) this.boxes.traits.setXYZW(extra.box.index, variation, 0, this.cans.traits.getZ(actor.index), number)
     if (this.shades) {
       if (OPTIONS.shadow === 'light') this.shades.traits.setXYZW(actor.index, 0, 0, 0, number)
       else if (extra?.row) this.shades.traits.setXYZW(extra.row.index, 0, 0, 0, number)
@@ -203,14 +241,21 @@ export class BookInstances {
 
   writeShares(actor: Actor) {
     const hasText = this.atlas.find(actor.place.book)?.isPainted === true
+    const box = this.extras.get(actor)?.box
+    const cell = this.atlas.find(actor.place.book)
+    if (box && cell) {
+      this.boxes.rects.setXYZW(box.index, ...cell.rect)
+      this.boxes.shares.setXY(box.index, 0, hasText ? 1 : 0)
+    }
     this.cans.shares.setXY(actor.index, actor.picture !== null && this.covers.cell(actor.picture) ? 1 : 0, hasText ? actor.text.value : 0)
   }
 
   writeMatrices(actor: Actor) {
     const { pose } = actor
-    const size = actor.isAway ? 0 : 1
     const array = this.cans.mesh.instanceMatrix.array
     const extra = this.extras.get(actor)
+    const size = actor.isAway || extra?.isInCase ? 0 : 1
+    if (extra?.box) writePose(this.boxes.mesh.instanceMatrix.array, extra.box.index, { ...pose, x: actor.place.x, lean: 0 }, 1, 0, 0, 0)
     writePose(array, actor.index, pose, size, 0, 0, 0)
     if (extra?.stack && actor.mode === 'shelf' && pose.z < 5) this.lay(array, actor, extra.stack)
     if (extra && extra.fin >= 0) {
@@ -231,7 +276,7 @@ export class BookInstances {
     for (const [index, value] of matrix.entries()) array[actor.index * 16 + index] = value
   }
 
-  uploadPictures() { this.cans.upload(this.cans.rects, this.cans.covers, this.cans.shares) }
+  uploadPictures() { for (const part of [this.cans, this.boxes]) part.upload(part.rects, part.covers, part.shares) }
   uploadTraits() { for (const part of this.parts) part.upload(part.traits, part.shares) }
   uploadMatrices() { for (const part of this.parts) part.upload(part.mesh.instanceMatrix) }
 

@@ -1,6 +1,7 @@
 import { tokens as design } from '../../src/design/design.ts'
 import type { Tokens } from '../../src/design/schema.ts'
 import { SolidBuilder } from '../../src/world/objects/SolidBuilder.ts'
+import { OPTIONS } from './options.ts'
 import type { Room } from '../../src/world/room.ts'
 
 export * from '../../src/world/objects/furniture.ts'
@@ -25,7 +26,7 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens = design) {
       const y = -(board + 1) * row
       wood.block({ x: left - 4, y, z: -depth - 5, width: bayWidth + 8, height: plank, depth: depth + 1.5, bevel: tokens['radius.wood'], grain: 'x', seed: 211 + bay * 53 + board })
       wood.molding(LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const), left, left + bayWidth, 251 + bay * 53 + board)
-      for (const [index, z] of RAILS.entries()) wood.block({ x: left, y: y + plank - 1, z: z - RAIL.depth / 2, width: bayWidth, height: RAIL.height, depth: RAIL.depth, bevel: 3.4, grain: 'x', seed: 301 + bay * 53 + board * 2 + index })
+      if (OPTIONS.rails) for (const [index, z] of RAILS.entries()) wood.block({ x: left, y: y + plank - 1, z: z - RAIL.depth / 2, width: bayWidth, height: RAIL.height, depth: RAIL.depth, bevel: 3.4, grain: 'x', seed: 301 + bay * 53 + board * 2 + index })
     }
   }
   return { wood: wood.build() }
