@@ -60,7 +60,8 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens, compi
   ] as const
   // The first run gives an empty picture with the right form.
   const now = filterRoom(generator, rooms[0].scene)
-  filterRoom(generator, rooms[1].scene).dispose()
+  // A shader compiles later for this picture. If the picture were gone, the compile would make it again, and nothing would release it.
+  const spare = filterRoom(generator, rooms[1].scene)
   isStarting = false
   let pictures: WebGLCubeRenderTarget[] = []
   const uniforms = {
@@ -116,6 +117,7 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens, compi
   }
   const forgetRooms = () => {
     generator.dispose()
+    spare.dispose()
     for (const room of rooms) room.dispose()
   }
   return {
