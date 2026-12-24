@@ -21,6 +21,7 @@ export type SoundName =
   | 'strike'
   | 'label'
   | 'paper'
+  | 'tear'
   | 'crate'
   | 'bell'
   | 'door'
@@ -141,6 +142,13 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
   /** A sheet of paper slides over another one. */
   paper: (stage) => {
     rub(stage, { from: 760, to: 1100, attack: 0.07, release: 0.13, gain: 0.2 })
+  },
+  /** Two hands tear a card: many short fibers, and the last one lets go. */
+  tear: (stage) => {
+    for (let fiber = 0; fiber < 9; fiber++) {
+      rub(stage, { at: fiber * 0.024 + around(0, 0.006), from: around(1700, 420), to: 1300, sharpness: 2.2, attack: 0.002, release: 0.03, gain: 0.1 + fiber * 0.012 })
+    }
+    rub(stage, { from: 900, to: 1500, attack: 0.05, release: 0.2, gain: 0.12 })
   },
   /** A book stands down in a crate of thin boards: a hollow knock, and the boards answer. */
   crate: (stage) => {

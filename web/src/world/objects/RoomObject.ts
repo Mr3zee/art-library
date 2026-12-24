@@ -79,6 +79,8 @@ export interface RoomState {
   /** The book in the crate, while the user can take it back. */
   given: GivenBook | null
   desk: DeskControls
+  /** The address book "Friends" in its rack. */
+  addressBook: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
   /** The library and the fonts are there. */
   isReady: boolean
   /** The book that had the focus last. */

@@ -1,0 +1,84 @@
+import { BufferAttribute, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type Object3D } from 'three'
+import { tokens } from '../../design/design.ts'
+import type { Materials } from '../materials/materials.ts'
+import { Spring, type Motor } from '../springs.ts'
+import { halfOf, tearLine } from './tearLine.ts'
+
+const TILE = { width: 1300, height: 325 }
+/** The halves fall below the window. */
+const FALL = { duration: (tokens['motion.turn'] / 1000) * 1.4, bounce: 0 }
+
+/** Where a half is, in units of the card. The angle is clockwise. */
+export interface HalfPlace {
+  x: number
+  y: number
+  angle: number
+}
+
+/** A card of two halves. They lie side by side as one sheet until the reader tears it. */
+export class TornCard3D {
+  readonly parts: Object3D[]
+  readonly line
+  private readonly halves: Record<'left' | 'right', Group>
+  private readonly shade: Mesh
+  private readonly fall = new Spring(0, 0.002, FALL)
+  private readonly motor: Motor
+  private onGone: (() => void) | null = null
+  onHalves: (left: HalfPlace, right: HalfPlace) => void = () => undefined
+  onMove: () => void = () => undefined
+  /** How far a half sinks until nobody sees it, in units of the card. */
+  depth = 0
+
+  constructor(materials: Materials, motor: Motor, width: number, height: number, seed: number) {
+    this.motor = motor
+    this.line = tearLine(seed)
+    this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.5), materials.shade)
+    const half = (side: 'left' | 'right') => {
+      const outline = halfOf(this.line, side).map(({ x, y }) => new Vector2((x - 0.5) * width, (0.5 - y) * height))
+      const geometry = new ShapeGeometry(new Shape(outline))
+      const { count } = geometry.getAttribute('position')
+      geometry.setAttribute('tint', new BufferAttribute(new Float32Array(count).fill(1), 1))
+      const uv = geometry.getAttribute('uv')
+      for (let index = 0; index < count; index++) uv.setXY(index, uv.getX(index) / TILE.width, uv.getY(index) / TILE.height)
+      const mesh = new Mesh(geometry, materials.indexCard)
+      mesh.castShadow = mesh.receiveShadow = true
+      const group = new Group()
+      group.add(mesh)
+      return group
+    }
+    this.halves = { left: half('left'), right: half('right') }
+    this.parts = [this.shade, this.halves.left, this.halves.right]
+  }
+
+  tear(onGone: () => void) {
+    this.onGone = onGone
+    this.shade.visible = false
+    this.fall.aim(1)
+    this.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const isMoving = this.fall.step(seconds)
+    const { value } = this.fall
+    // First the paper parts, and then both halves sink.
+    const apart = 1 - (1 - Math.min(1, value * 2.4)) ** 2
+    const place = (side: 1 | -1): HalfPlace => ({ x: side * (3 + 13 * apart) * Math.min(1, value * 12), y: this.depth * value ** 2, angle: side * 0.34 * value })
+    const [left, right] = [place(-1), place(1)]
+    for (const [group, { x, y, angle }] of [[this.halves.left, left], [this.halves.right, right]] as const) {
+      group.position.set(x, -y, 0)
+      group.rotation.z = -angle
+    }
+    this.onHalves(left, right)
+    this.onMove()
+    if (isMoving) return true
+    const { onGone } = this
+    this.onGone = null
+    onGone?.()
+    return false
+  }
+
+  dispose() {
+    this.motor.stop(this.step)
+    for (const part of this.parts) part.traverse((object) => { if (object instanceof Mesh) (object as Mesh).geometry.dispose() })
+  }
+}

@@ -7,7 +7,7 @@ import { at, points } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
-import { TextSheet, widthFor } from './TextSheet.ts'
+import { TextSheet, widthFor, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
 /** The bell stands at the front edge of the top of the bookcase. */
@@ -31,6 +31,8 @@ export class DeskBell implements Body {
   private readonly paper: Mesh
   private front: Mesh | null = null
   private sheet: TextSheet | null = null
+  /** Another small text on the top of the bookcase is in the same picture, so the room needs no picture more. */
+  neighbor: { text: () => PaperText; onPrint: (rect: readonly [number, number, number, number]) => void } | null = null
   onMove: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -79,7 +81,7 @@ export class DeskBell implements Body {
       this.tent.remove(this.front)
       this.front.geometry.dispose()
     }
-    this.sheet = new TextSheet([{ width: width - 1, height: height - 1, ...words, lines: 1 }], density)
+    this.sheet = new TextSheet([{ width: width - 1, height: height - 1, ...words, lines: 1 }, ...(this.neighbor ? [this.neighbor.text()] : [])], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.front = new Mesh(createPaper(width - 1, height - 1, this.sheet.rectOf(0)), this.material)
@@ -87,6 +89,7 @@ export class DeskBell implements Body {
     this.front.rotation.x = -lean
     this.front.receiveShadow = true
     this.tent.add(this.front)
+    this.neighbor?.onPrint(this.sheet.rectOf(1))
   }
 
   ring() {
