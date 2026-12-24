@@ -117,11 +117,12 @@ class TwoInstancesTest {
 
             RawBrowser(own).use { browser ->
                 browser.signIn("ann")
+                browser.checkWaysBack(kim, friend, library)
                 browser.checkCrate(kim, friend, library)
             }
-            assertFalse(own.storedData().values.flatten().any { CRATE_MARKER in it })
+            assertFalse(own.storedData().values.flatten().any { CRATE_MARKER in it || KEPT_MARKER in it })
         }
-        assertEquals("", recorder.leaks(mapOf("private notes" to PRIVATE_MARKER, "review" to CRATE_MARKER)).joinToString("\n"))
+        assertEquals("", recorder.leaks(mapOf("private notes" to PRIVATE_MARKER, "review" to CRATE_MARKER, "names of removed shelves and statuses" to KEPT_MARKER)).joinToString("\n"))
         assertContains(recorder.exported("traces"), "SetPrivateNotes")
         assertContains(recorder.exported("traces"), "ReadSharedLibrary")
     }

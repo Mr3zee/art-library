@@ -1,0 +1,338 @@
+import { expect, type Locator, type Page } from '@playwright/test'
+import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, places, press, rest, rowOf, slip, test } from './room.ts'
+import { expectSolid } from './watch.ts'
+
+/** The three ways back without a time limit: the ring of old labels, the cut ribbons, and the tag "As it was" (docs/ways-back.md). */
+
+const RING = '[data-object="old-labels"]'
+const fan = (page: Page) => page.getByRole('dialog', { name: 'Old labels' })
+const word = (page: Page, name: string) => fan(page).getByRole('button', { name, exact: true })
+const shelf = (page: Page, name: string, books: number) => page.getByRole('region', { name: `${name}, ${String(books)} book${books === 1 ? '' : 's'}`, exact: true })
+
+/** Takes a shelf away with the keyboard, so the shelf can be out of the view. */
+async function removeShelf(page: Page, name: string, target: string) {
+  await page.locator(`[data-object="${await labelOf(page, name)}"]`).press('Enter')
+  await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+  await page.locator('.targets').getByRole('button', { name: target, exact: true }).press('Enter')
+  await expect(page.locator('.label-editor')).toHaveCount(0)
+}
+
+async function openRing(page: Page) {
+  await rest(page)
+  await page.locator(RING).press('Enter')
+  await expect(fan(page)).toBeVisible()
+  await rest(page)
+}
+
+const shelvesOf = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+
+test('a removed shelf leaves its label on the ring, and it comes back with its books at their places', async ({ page }) => {
+  await open(page, 0)
+  await expect(page.locator(RING)).toHaveCount(0)
+  const before = await places(page)
+  await press(page, await labelOf(page, 'Ideas'))
+  await page.getByRole('button', { name: 'Take the shelf away' }).click()
+  await page.locator('.targets').getByRole('button', { name: 'Other worlds' }).click()
+  await expect(announced(page)).toHaveText('Ideas hangs on the ring of old labels.')
+  await expect(shelf(page, 'Other worlds', 20)).toHaveCount(1)
+  await rest(page)
+  await expect(page.locator(RING)).toHaveAccessibleName('Ring with 1 old label')
+  await expect(slip(page)).toHaveCount(0)
+  await expectStill(page)
+
+  await press(page, 'old-labels')
+  await expect(fan(page).getByRole('button', { name: 'Ideas, 8 books' })).toBeFocused()
+  await rest(page)
+  await expectStill(page)
+  await word(page, 'Hang it up again').click()
+  await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
+  await expect(announced(page)).toHaveText('Ideas is back in the bookcase.')
+  await rest(page)
+  expect(await places(page)).toEqual(before)
+  await expect(page.locator(RING)).toHaveCount(0)
+  await expect(page.locator('[data-object^="label "]:focus')).toContainText('Ideas')
+})
+
+test('a book that the user moved since the removal stays at its new place', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await rest(page)
+  const from = await rowOf(page, 'Cosmos')
+  expect(from).toContain('Other worlds')
+  await item(page, 'Cosmos').focus()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await rest(page)
+  expect(await rowOf(page, 'Cosmos')).toContain('Classics')
+  await openRing(page)
+  await expect(fan(page).getByRole('button', { name: 'Ideas, 7 books' })).toHaveCount(1)
+  await word(page, 'Hang it up again').click()
+  await expect(shelf(page, 'Ideas', 7)).toHaveCount(1)
+  expect(await rowOf(page, 'Cosmos')).toContain('Classics')
+})
+
+test('an old label goes away for good in two steps, and the first one can be taken back', async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await openRing(page)
+  const all = fan(page).locator('button.old-label')
+  await expect(all).toHaveCount(2)
+  await expect(all.first()).toHaveAccessibleName('Classics, 14 books')
+  await word(page, 'Throw it away').click()
+  await expect(fan(page).locator('.label-tag p')).toHaveText('Classics can’t come back after this. Its books stay where they are.')
+  await page.keyboard.press('Escape')
+  await expect(word(page, 'Hang it up again')).toBeVisible()
+  await expect(all).toHaveCount(2)
+  await word(page, 'Throw it away').click()
+  await word(page, 'Tear it up').click()
+  await expect(all).toHaveCount(1)
+  await expect(announced(page)).toHaveText('The label Classics is gone.')
+  await rest(page)
+  await expect(page.locator('[data-half]')).toHaveCount(0)
+  await expect(shelf(page, 'Other worlds', 34)).toHaveCount(1)
+
+  await word(page, 'Throw it away').click()
+  await word(page, 'Tear it up').click()
+  await expect(page.locator('.old-labels')).toHaveCount(0)
+  await expect(page.locator(RING)).toHaveCount(0)
+  await expectStill(page)
+})
+
+test('the ring has space for 10 labels, and the label of the next shelf says what to do', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page)
+  const names = (await page.locator('.mirror section').evaluateAll((all) => all.filter((each) => !/, 0 books$|^Wishlist/.test(each.getAttribute('aria-label') ?? '')).map((each) => (each.getAttribute('aria-label') ?? '').replace(/, [\d,]+ books?$/, ''))))
+  expect(names.length).toBeGreaterThan(11)
+  const [target = '', ...others] = names
+  for (const name of others.slice(0, 10)) await removeShelf(page, name, target)
+  await rest(page)
+  await expect(page.locator(RING)).toHaveAccessibleName('Ring with 10 old labels')
+  await page.locator(`[data-object="${await labelOf(page, others[10] ?? '')}"]`).press('Enter')
+  await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+  await expect(page.locator('#label-note')).toHaveText('The ring is full. Throw an old label away first.')
+  await expect(page.locator('.targets')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await openRing(page)
+  await expect(fan(page).locator('button.old-label')).toHaveCount(10)
+  await word(page, 'Throw it away').click()
+  await word(page, 'Tear it up').click()
+  await expect(fan(page).locator('button.old-label')).toHaveCount(9)
+})
+
+test('the hand pulls the newest label from the ring to a place in the bookcase', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Ideas', 'Classics')
+  await rest(page)
+  const from = await objectOf(page, 'old-labels')
+  const to = await objectOf(page, await labelOf(page, 'Other worlds'))
+  await expectSolid(page, 'a label from the ring to the first place', async () => {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 40, from.y - 20, { steps: 4 })
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await page.mouse.up()
+    await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
+  })
+  expect(await shelvesOf(page)).toEqual(['Ideas', 'Other worlds', 'Classics', 'Wishlist cart'])
+  await expect(page.locator(RING)).toHaveCount(0)
+})
+
+test('a label that the hand lets go beside the bookcase goes back to the ring', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Ideas', 'Classics')
+  await rest(page)
+  const from = await objectOf(page, 'old-labels')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 20, from.y - 60, { steps: 6 })
+  await page.mouse.up()
+  await expectStill(page)
+  await expect(page.locator(RING)).toHaveCount(1)
+  await expect(fan(page)).toHaveCount(0)
+  expect(await objectOf(page, 'old-labels')).toEqual(from)
+})
+
+test('the label touches nothing on its way to the ring and back, with books in the cart and with the duster out', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await expectSolid(page, 'the first label goes to the ring', () => removeShelf(page, 'Ideas', 'Other worlds'))
+  await expectSolid(page, 'the second label goes to the ring', () => removeShelf(page, 'Classics', 'Other worlds'))
+  await expectSolid(page, 'the ring comes to the reader and goes back', async () => {
+    await openRing(page)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.old-labels')).toHaveCount(0)
+  })
+  await expectSolid(page, 'a label is torn', async () => {
+    await openRing(page)
+    await word(page, 'Throw it away').click()
+    await word(page, 'Tear it up').click()
+    await rest(page)
+  })
+  await expectSolid(page, 'the duster comes while the ring goes back', async () => {
+    await page.locator('[data-object="duster"]').press('Enter')
+    await expect(page.locator('.old-labels')).toHaveCount(0)
+    await rest(page)
+    await page.keyboard.press('Escape')
+  })
+  await expectSolid(page, 'a shelf comes back', async () => {
+    await openRing(page)
+    await word(page, 'Hang it up again').click()
+    await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
+  })
+})
+
+test('the keyboard does all steps with the old labels', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await openRing(page)
+  await expect(fan(page).getByRole('button', { name: 'Classics, 14 books' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(fan(page).getByRole('button', { name: 'Ideas, 8 books' })).toBeFocused()
+  await expect(fan(page).getByRole('button', { name: 'Ideas, 8 books' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.old-labels')).toHaveCount(0)
+  await expect(page.locator(RING)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await page.keyboard.press('ArrowDown')
+  await word(page, 'Hang it up again').press('Enter')
+  await expect(shelf(page, 'Ideas', 8)).toHaveCount(1)
+  await expect(page.locator(RING)).toHaveAccessibleName('Ring with 1 old label')
+})
+
+test('the ring with its labels needs no texture, no light, and no frame at rest', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const read = () => page.evaluate(() => {
+    const { renderer } = window.room.engine
+    return { textures: renderer.info.memory.textures, programs: renderer.info.programs?.length }
+  })
+  const before = await read()
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await removeShelf(page, 'Classics', 'Other worlds')
+  await expectStill(page)
+  expect(await read()).toEqual(before)
+})
+
+test('the ring isn’t in front of the spare label holder, and nothing is in front of the ring', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await removeShelf(page, 'Ideas', 'Other worlds')
+  await rest(page)
+  expect(await page.evaluate(() => [window.room.coversOf('spareLabel'), window.room.coversOf('oldLabels')])).toEqual([[], []])
+})
+
+/** Opens the card with the ribbons. */
+async function openRibbons(page: Page, title: string): Promise<{ book: Locator; card: Locator }> {
+  const book = await openBook(page, title)
+  await book.getByRole('button', { name: /^Status/ }).click()
+  await rest(page)
+  return { book, card: page.locator('.ribbon-card') }
+}
+
+test('a cut ribbon stays on the card, and the books get it back when the user sews it on', async ({ page }) => {
+  await open(page, 0)
+  const { book, card } = await openRibbons(page, 'Dune')
+  await card.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
+  await card.getByRole('button', { name: 'Cut it off' }).click()
+  await card.getByRole('button', { name: 'Postponed', exact: true }).click()
+  const cut = card.getByRole('button', { name: 'Cut ribbon Lent out, 2 books' })
+  await expect(cut).toBeVisible()
+  await expect(slip(page)).toHaveCount(0)
+  await expectStill(page)
+  await card.getByRole('button', { name: 'Sew the ribbon Lent out on again' }).click()
+  await expect(cut).toHaveCount(0)
+  await expect(card.locator('[aria-live]').first()).toHaveText('The ribbon Lent out is sewn on again.')
+  await card.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
+  await card.getByRole('button', { name: 'Cut it off' }).click()
+  await expect(page.locator('#ribbon-note')).toContainText('2 books have this ribbon.')
+  await expect(book.getByRole('button', { name: /^Status/ })).toHaveCount(1)
+})
+
+test('a cut ribbon goes away for good in two steps', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const { card } = await openRibbons(page, 'Dune')
+  await card.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
+  await card.getByRole('button', { name: 'Cut it off' }).click()
+  await card.getByRole('button', { name: 'Read', exact: true }).click()
+  const cut = card.getByRole('button', { name: /^Cut ribbon Lent out/ })
+  await cut.click()
+  await card.getByRole('button', { name: 'Throw it away', exact: true }).click()
+  await expect(card.locator('footer p')).toHaveText('Lent out can’t come back after this. Its books keep the ribbons that they have now.')
+  await page.keyboard.press('Escape')
+  await expect(card.locator('footer p')).toHaveCount(0)
+  await expect(cut).toHaveCount(1)
+  await card.getByRole('button', { name: 'Throw it away', exact: true }).click()
+  await card.getByRole('button', { name: 'Throw it away for good' }).click()
+  await expect(cut).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'New ribbon' })).toBeVisible()
+  await expectStill(page)
+})
+
+const tags = (page: Page) => page.getByRole('menuitem')
+const orderOf = (page: Page, name: string) =>
+  page.evaluate((name) => [...document.querySelectorAll('.mirror section')].find((each) => each.getAttribute('aria-label')?.startsWith(name))?.textContent, name)
+
+/** Lays the duster on the first shelf and uses the tag with this name. */
+async function dust(page: Page, tag: string | RegExp) {
+  await rest(page)
+  await page.locator('[data-object="duster"]').press('Enter')
+  await rest(page)
+  await tags(page).filter({ hasText: tag }).press('Enter')
+  await rest(page)
+}
+
+test('the tag "As it was" brings back the order by hand after two tidy-ups, and only then it is there', async ({ page }) => {
+  await open(page, 0)
+  await item(page, 'Dune').focus()
+  const byHand = await orderOf(page, 'Other worlds')
+  await page.locator('[data-object="duster"]').press('Enter')
+  await rest(page)
+  await expect(tags(page)).toHaveCount(5)
+  await page.keyboard.press('Escape')
+  await dust(page, 'Title')
+  await dust(page, 'Author')
+  expect(await orderOf(page, 'Other worlds')).not.toBe(byHand)
+  await page.locator('[data-object="duster"]').press('Enter')
+  await rest(page)
+  await expect(tags(page)).toHaveCount(6)
+  // The other shelf has the order of the user.
+  await page.keyboard.press('ArrowDown')
+  await expect(tags(page)).toHaveCount(5)
+  await page.keyboard.press('ArrowUp')
+  await expect(tags(page)).toHaveCount(6)
+  await rest(page)
+  await press(page, 'tag-5')
+  await expect(announced(page)).toHaveText('Other worlds is as it was.')
+  await rest(page)
+  expect(await orderOf(page, 'Other worlds')).toBe(byHand)
+  await page.locator('[data-object="duster"]').press('Enter')
+  await expect(tags(page)).toHaveCount(5)
+})
+
+test('a book that the user moves on the shelf ends the way back to the old order', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await item(page, 'Dune').focus()
+  await dust(page, 'Title')
+  await item(page, 'Hyperion').focus()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await page.locator('[data-object="duster"]').press('Enter')
+  await expect(tags(page)).toHaveCount(5)
+})
+
+test('the duster comes back to the same depth after a tidy-up', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await item(page, 'Dune').focus()
+  const depth = async () => {
+    await page.locator('[data-object="duster"]').press('Enter')
+    await rest(page)
+    const { y } = await objectOf(page, 'tag-0')
+    return y
+  }
+  const first = await depth()
+  await tags(page).first().press('Enter')
+  await rest(page)
+  expect(await depth()).toBeCloseTo(first, 0)
+})

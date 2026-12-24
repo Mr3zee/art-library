@@ -24,8 +24,8 @@ test('a friend\'s room has the books of the friend, and nothing that changes the
   expect(await findProblems(page)).toEqual([])
   // The things of the own room aren't in the scene.
   expect(await page.evaluate(() => {
-    const { deskBell, duster, spareLabel, crate, note } = window.room.engine.objects
-    return [deskBell, duster, spareLabel, crate, note].filter(({ group }) => group.parent !== null).length
+    const { deskBell, duster, spareLabel, oldLabels, crate, note } = window.room.engine.objects
+    return [deskBell, duster, spareLabel, oldLabels, crate, note].filter(({ group }) => group.parent !== null).length
   })).toBe(0)
   await expect(page.locator('.slip, .label-editor, .page, .catalog-card')).toHaveCount(0)
 })

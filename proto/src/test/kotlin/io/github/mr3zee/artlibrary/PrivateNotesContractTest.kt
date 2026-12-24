@@ -7,7 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** No message that a friend, a visitor, another instance, or an administrator can get has a place for the private notes or the crate of an owner. */
+/**
+ * No message that a friend, a visitor, another instance, or an administrator can get has a place for what only the owner sees: the private notes, the
+ * crate, the labels of removed shelves, the cut statuses, and the order by hand.
+ */
 class PrivateNotesContractTest {
     private val files = FileDescriptorSet.parseFrom(File(System.getProperty("contract.descriptor")).readBytes()).fileList
 
@@ -20,13 +23,13 @@ class PrivateNotesContractTest {
         for (file in files) for (message in file.messageTypeList) add(".${file.`package`}", message)
     }
 
-    /** Returns the paths to the fields for private notes and for the crate, also in the messages inside of [names]. */
+    /** Returns the paths to the fields that only the owner may get, also in the messages inside of [names]. */
     private fun privateFields(names: Collection<String>): List<String> {
         val seen = mutableSetOf<String>()
         fun walk(name: String): List<String> {
             if (!seen.add(name)) return emptyList()
             return messages.getValue(name).fieldList.flatMap { field ->
-                val found = if (Regex("private|note|crate", RegexOption.IGNORE_CASE) in field.name) listOf("$name.${field.name}") else emptyList()
+                val found = if (Regex("private|note|crate|old_shel|cut_status|hand_item", RegexOption.IGNORE_CASE) in field.name) listOf("$name.${field.name}") else emptyList()
                 found + if (field.typeName in messages) walk(field.typeName) else emptyList()
             }
         }
@@ -36,7 +39,7 @@ class PrivateNotesContractTest {
     private fun messagesOf(file: String) = files.single { it.name == file }.let { proto -> proto.messageTypeList.map { ".${proto.`package`}.${it.name}" } }
 
     @Test
-    fun messagesForOthersHaveNoFieldForPrivateNotesAndTheCrate() {
+    fun messagesForOthersHaveNoFieldForWhatOnlyTheOwnerSees() {
         val shared = files.filter { it.`package` in setOf("artlibrary.federation.v1", "artlibrary.friends.v1") }
         assertEquals(6, shared.size, "${shared.map { it.name }}")
         val names = shared.flatMap { messagesOf(it.name) } + messagesOf("artlibrary/library/v1/account.proto") +
@@ -51,7 +54,7 @@ class PrivateNotesContractTest {
     @Test
     fun findsTheFieldInTheMessagesOfTheOwner() {
         for ((name, message) in mapOf("GetLibraryResponse" to "GetLibraryResponse", "SetItemHiddenResponse" to "LibraryChange")) {
-            val fields = listOf("Item.private_notes", "Place.crate", "$message.crate").map { ".artlibrary.library.v1.$it" }
+            val fields = listOf("Item.private_notes", "Place.crate", "Shelf.hand_item_ids", "$message.crate", "$message.old_shelves", "$message.cut_statuses").map { ".artlibrary.library.v1.$it" }
             assertEquals(fields.sorted(), privateFields(listOf(".artlibrary.library.v1.$name")).sorted(), name)
         }
     }
