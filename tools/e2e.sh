@@ -78,9 +78,11 @@ compose() {
     --profile all-in-one --profile https "$@"
 }
 
-started=''
+started='' ended=''
 finish() {
   code=$?
+  # Without the end of the tests, the result is never "passed".
+  if [ -z "$ended" ] && [ $code -eq 0 ]; then code=1; fi
   trap - EXIT
   trap '' INT TERM HUP
   if [ -n "$started" ] && [ $code -ne 0 ]; then compose logs --no-color --tail 40 >&2 || true; fi
@@ -129,6 +131,7 @@ echo "The instance is ready after $(($(date +%s) - start)) s."
 cd "$root/web"
 if [ -n "$smoke" ]; then
   E2E_URL=$url pnpm test:e2e --project=firefox --grep @smoke "$@"
+  ended=1
   exit
 fi
 code=0
@@ -148,4 +151,5 @@ else
   echo 'A log of the containers has a password, an invite, or a session, or the logs are missing.' >&2
   code=1
 fi
+ended=1
 exit $code

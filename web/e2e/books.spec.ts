@@ -98,7 +98,7 @@ test('a list of ISBNs brings its books', async ({ page, api }) => {
   expect((await api.places())['cart']?.sort()).toEqual(['Dracula', 'Matilda', 'The Odyssey'])
 })
 
-test('a book moves from the cart to a shelf and to another place, and a book with a read stays off the cart', async ({ page, api }) => {
+test('a book moves from the cart to a shelf and to another place, also after a reload', async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
   const name = shelf?.name ?? ''
   await api.addBook('First', name)
@@ -113,10 +113,13 @@ test('a book moves from the cart to a shelf and to another place, and a book wit
   expect((await api.places())[name]).toHaveLength(3)
   expect((await api.itemOf('Third')).status).toMatchObject({ status: 'UNREAD' })
 
-  await press(item(page, 'First'), 'Space')
+  // The arrow up goes to the nearest place above the cart, and it depends on the widths of the books.
+  const last = (await api.places())[name] ?? []
+  const [moved = '', next = ''] = last
+  await press(item(page, moved), 'Space')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Space')
-  await expect.poll(async () => (await api.places())[name]?.indexOf('First')).toBe(1)
+  await expect.poll(async () => (await api.places())[name]).toEqual([next, moved, last[2]])
   const before = await api.places()
   await page.reload()
   await expect(page.locator('.mirror section').first().locator('[data-item]')).toHaveCount(3)

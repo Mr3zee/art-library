@@ -53,8 +53,8 @@ export const test = base.extend<Fixtures>({
         if (protocol.startsWith('http') && !origin.startsWith('http://localhost') && !origin.startsWith('https://localhost')) problems.push(`A request to ${request.url()}`)
       })
       await provide(troubles)
-      // Firefox writes it for work that a reload stops.
-      troubles.allowed = [...troubles.allowed, 'Navigated away from page']
+      // Firefox writes the first one for work that a reload stops. The others say that the room asked for the session, and there was none.
+      troubles.allowed = [...troubles.allowed, 'Navigated away from page', 'status of 401']
       const violations = await Promise.all(context.pages().map((page) => page.evaluate(() => window.violations).catch(() => [])))
       expect([...problems.filter((text) => !troubles.allowed.some((part) => text.includes(part))), ...violations.flat()], `The console of ${baseURL ?? ''}`).toEqual([])
     },

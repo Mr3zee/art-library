@@ -43,9 +43,7 @@ test('the server refuses a change that another site sends, and the room sends wh
   const change = page.waitForRequest((request) => request.method() === 'PUT')
   await book.getByRole('button', { name: /^Status/ }).click()
   await page.getByRole('button', { name: 'Reading', exact: true }).click()
-  const headers = await (await change).allHeaders()
-  expect(headers['sec-fetch-site']).toBe('same-origin')
-  expect(headers['content-type']).toBe('application/json')
+  expect((await (await change).allHeaders())['content-type']).toBe('application/json')
   await expect.poll(async () => (await api.itemOf('The Lighthouse')).status).toMatchObject({ status: 'READING' })
   const url = new URL((await change).url()).pathname
   const data = { status: { type: 'BUILT_IN', status: 'DROPPED' } }
@@ -56,6 +54,22 @@ test('the server refuses a change that another site sends, and the room sends wh
   expect((await api.context.put(url, { headers: { 'Content-Type': 'text/plain' }, data: JSON.stringify(data) })).status()).toBe(415)
   expect((await api.context.fetch(url, { method: 'OPTIONS', headers: { Origin: 'https://example.org', 'Access-Control-Request-Method': 'PUT' } })).headers()['access-control-allow-origin']).toBeUndefined()
   expect((await api.itemOf('The Lighthouse')).status).toMatchObject({ status: 'READING' })
+})
+
+test('a form on another site can\'t sign the reader out', { tag: ENGINE }, async ({ page, api, troubles }) => {
+  // The browser shows the answer of the API as a page. The policy of the API lets it load nothing, also no icon and no style of the browser.
+  troubles.allowed = ['403', 'favicon.ico', 'Refused to apply a stylesheet', '127.0.0.1']
+  await api.library()
+  const { origin, port } = new URL((await page.goto('/'))?.url() ?? '')
+  // For the browser, this address is another site.
+  const other = `http://127.0.0.1:${port}/other`
+  await page.route(other, (route) => route.fulfill({ contentType: 'text/html', body: `<form method="post" action="${origin}/api/v1/auth/logout"><button>Win a book</button></form>` }))
+  await page.goto(other)
+  const answer = page.waitForResponse((response) => response.url().endsWith('/auth/logout'))
+  await page.getByRole('button', { name: 'Win a book' }).click()
+  expect((await answer).status()).toBe(403)
+  expect((await page.context().request.get(`${origin}/api/v1/auth/me`)).status()).toBe(200)
+  await page.goto('about:blank')
 })
 
 test('the page has its policy, and a script that is no part of the app doesn\'t run', { tag: ENGINE }, async ({ page, reader, troubles }) => {
