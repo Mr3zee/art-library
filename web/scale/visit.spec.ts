@@ -128,6 +128,7 @@ test('the door opens as far as the library is loaded, and an early entry never m
   // The reader can use the room now. The later pages don't move a book that is there.
   const standing = () => page.evaluate(() => Object.fromEntries(window.room.engine.field.places.map(({ book, area, board, x }) => [book.itemId, `${area} ${String(board)} ${x.toFixed(1)}`])))
   let before = await standing()
+  await page.evaluate(() => { window.room.watchCollisions() })
   while (await page.locator('.mirror [role="status"]').innerText() !== '') {
     const text = await page.locator('.mirror [role="status"]').innerText()
     await releaseAnswer(page)
@@ -138,6 +139,7 @@ test('the door opens as far as the library is loaded, and an early entry never m
   }
   expect(Object.keys(before)).toHaveLength(2105)
   await rest(page)
+  expect(await page.evaluate(() => window.room.stopCollisions()?.collisions.map(({ first, second, depth, phases }) => `${first} | ${second}: ${depth.toFixed(1)} mm (${phases})`))).toEqual([])
   expect(await findProblems(page)).toEqual([])
 })
 

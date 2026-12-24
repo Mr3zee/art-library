@@ -590,6 +590,7 @@ export class Engine {
     this.focusedItem = null
     this.field.forget()
     this.objects.doors.forget()
+    this.objects.labels.forget()
     for (const travel of Object.values(travels)) travel.jumpTo(0)
     this.atlas.forget()
     this.covers.drop(endedCovers)

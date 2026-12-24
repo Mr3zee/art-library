@@ -76,6 +76,11 @@ export class ShelfLabels implements Body {
     this.group.add(this.brass, this.paper)
   }
 
+  /** Another library comes while nobody sees the room. Its labels are at their places from the start. */
+  forget() {
+    this.labels.clear()
+  }
+
   /** @param density pixels for one millimeter */
   arrange(sections: readonly Section[], rows: readonly RowView[], density: number) {
     this.sections = sections
