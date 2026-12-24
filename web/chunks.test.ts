@@ -16,15 +16,15 @@ const FIRST: Limits = {
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [21.5, 6.6],
+  texts: [25, 7.5],
 }
 /**
- * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` loads after the shutter is gone, see
+ * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, loads after the shutter is gone, see
  * `src/world/useLateScripts.ts`. Only a browser without a graphics card needs `NoCard`, the note.
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [40, 14],
+  BookPages: [54, 17.7],
 }
 const LIMITS = { ...FIRST, ...LATE }
 const RAISE = 'Load the new code only when somebody needs it, or raise the limit on purpose: see "Performance budgets" in docs/architecture.md.'

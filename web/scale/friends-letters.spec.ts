@@ -337,25 +337,23 @@ test('a request that the sender takes back leaves the rack, but never the hand o
   expect(await rack(page)).toHaveLength(1)
 })
 
-test('without a letter, the room has no letters to press and draws nothing more', async ({ page }) => {
-  await openAt(page, 'friends=0')
+test('without a letter, the room has no letters to press, and all letters together cost one draw call', async ({ page }) => {
+  await openAt(page, 'friends=0&books=2000')
   expect(await rack(page)).toEqual([])
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
   const empty = await drawsAtRest(page)
-  await openHome(page, QUIET)
-  // One letter or a hundred of them are one or two more meshes, each with one draw call.
-  expect(await drawsAtRest(page)).toBeLessThanOrEqual(empty + 2)
+  for (const letters of [1, 200]) {
+    await openHome(page, `${QUIET}&books=2000&letters=${String(letters)}`)
+    expect(await drawsAtRest(page), `${String(letters)} letters`).toBe(empty + 1)
+  }
 })
 
 for (const count of [20, 200]) {
   test(`${String(count)} requests are a full rack and one letter in the chute, and the room draws no frames`, async ({ page }) => {
-    await openHome(page, `${QUIET}&letters=1`)
-    const few = await drawsAtRest(page)
     await openHome(page, `${QUIET}&letters=${String(count)}`)
     const standing = await rack(page)
     expect(standing).toHaveLength(SHOWN)
     expect(standing.filter(({ lift }) => lift > 0)).toHaveLength(1)
-    expect(await drawsAtRest(page)).toBeLessThanOrEqual(few + 1)
     await page.mouse.move(3, 3)
     await expectStill(page)
     // The next letter comes down when the reader answers one.

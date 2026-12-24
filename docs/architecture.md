@@ -1629,6 +1629,8 @@ pnpm frames --graphics 36 --size 1920x1080 --density 1
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
+The room at rest has 129 draw calls with 2,000 books, and the bound is below 130. All letters in the rack together add one, so a room with letters has 130.
+
 The address book with 200 friends, the letters, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
