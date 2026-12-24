@@ -1,4 +1,4 @@
-import { failFriends, failNextChange, failNextLookup, friendsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { failFriends, failNextChange, failNextLookup, friendsOnServer, openInvitesOnServer, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -397,6 +397,17 @@ function createProbe(engine: Engine) {
     /** The addresses of the friends on the server of the demo. */
     get friendsOnServer() {
       return [...friendsOnServer(gateway)]
+    },
+    /** The addresses of the sent requests, and the number of the open invite links. Never a link: it is a secret. */
+    get requestsOnServer() {
+      return [...requestsOnServer(gateway)]
+    },
+    get openInvitesOnServer() {
+      return openInvitesOnServer(gateway)
+    },
+    /** A reader of the own instance declines the request of the demo account. */
+    declineRequest(address: string) {
+      simulateFriend(gateway, 'DECLINE', address)
     },
     /** What each friend sees of the own library, from the server of the demo. */
     get seenByFriends() {

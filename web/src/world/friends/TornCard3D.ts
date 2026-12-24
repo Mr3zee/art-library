@@ -25,10 +25,8 @@ export class TornCard3D {
   private readonly fall = new Spring(0, 0.002, FALL)
   private readonly motor: Motor
   private onGone: (() => void) | null = null
-  onHalves: (left: HalfPlace, right: HalfPlace) => void = () => undefined
-  onMove: () => void = () => undefined
-  /** How far a half sinks until nobody sees it, in units of the card. */
-  depth = 0
+  private onHalves: (left: HalfPlace, right: HalfPlace) => void = () => undefined
+  private depth = 0
 
   constructor(materials: Materials, motor: Motor, width: number, height: number, seed: number) {
     this.motor = motor
@@ -51,7 +49,10 @@ export class TornCard3D {
     this.parts = [this.shade, this.halves.left, this.halves.right]
   }
 
-  tear(onGone: () => void) {
+  /** @param depth how far a half sinks until nobody sees it, in units of the card */
+  tear(depth: number, onHalves: (left: HalfPlace, right: HalfPlace) => void, onGone: () => void) {
+    this.depth = depth
+    this.onHalves = onHalves
     this.onGone = onGone
     this.shade.visible = false
     this.fall.aim(1)
@@ -70,7 +71,6 @@ export class TornCard3D {
       group.rotation.z = -angle
     }
     this.onHalves(left, right)
-    this.onMove()
     if (isMoving) return true
     const { onGone } = this
     this.onGone = null

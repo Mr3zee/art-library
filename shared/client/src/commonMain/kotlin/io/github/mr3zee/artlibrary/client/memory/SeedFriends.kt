@@ -88,6 +88,7 @@ internal fun largeRoom(displayName: String, bookCount: Int): VisitedLibrary {
  * | `ada@b.example` | A sent request |
  * | `olga` on this instance | A sent request. Olga blocks the account, and nothing shows it. |
  * | `nobody@b.example` | A sent request to a user who doesn't exist. It looks like the one to Olga. |
+ * | `rosa` on this instance, `ben@b.example` | Users without a friendship and without a request |
  * | `eve@b.example` | A sent request with an invite that isn't valid |
  * | `rude@b.example`, `spam.example` | The blocks of the account |
  *
@@ -98,6 +99,8 @@ fun InMemoryGateway.addDemoFriends() {
     val mila = state.createAccount("mila", InMemoryGateway.DEMO_PASSWORD, "Mila Stern")
     val oskar = state.createAccount("oskar", InMemoryGateway.DEMO_PASSWORD, "Oskar Lind")
     val olga = state.createAccount("olga", InMemoryGateway.DEMO_PASSWORD, "Olga Weiss")
+    state.createAccount("rosa", InMemoryGateway.DEMO_PASSWORD, "Rosa Klein")
+    otherInstances.addUser("ben@b.example", "Ben")
     state.addSmallLibrary(mila)
 
     fun send(address: String, invite: InviteTicket? = null) {

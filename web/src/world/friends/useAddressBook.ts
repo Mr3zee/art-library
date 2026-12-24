@@ -1,10 +1,11 @@
-import { createFriendsViewModel, createSharingViewModel } from 'art-library-client'
+import { createFriendsViewModel, createInvitesViewModel, createSharingViewModel } from 'art-library-client'
 import { useEffect, useRef, useState } from 'react'
 import { gateway } from '../../gateway.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
 
 const createFriends = () => createFriendsViewModel(gateway)
+const createInvites = () => createInvitesViewModel(gateway)
 const createSharing = () => createSharingViewModel(gateway)
 
 interface BookParts {
@@ -24,6 +25,7 @@ type Phase = 'none' | 'open' | 'leaving'
 /** The address book of the room: where it is, and what comes after it. */
 export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }: BookParts) {
   const [friends, friendsModel] = useViewModel(createFriends)
+  const [invites, invitesModel] = useViewModel(createInvites)
   const [sharing, sharingModel] = useViewModel(createSharing)
   const [isWanted, setIsWanted] = useState(false)
   const [phase, setPhase] = useState<Phase>('none')
@@ -54,6 +56,8 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
   return {
     friends,
     friendsModel,
+    invites,
+    invitesModel,
     sharing,
     sharingModel,
     isOpen: phase === 'open',
@@ -65,6 +69,9 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
       clearRoom()
       next.current = null
       setIsWanted(true)
+      // The card was sent after the reader closed the book.
+      if (friends.draft.phase === 'SENT') friendsModel.clearDraft()
+      invitesModel.dismissProblem()
       friendsModel.refresh()
       sharingModel.refresh()
     },

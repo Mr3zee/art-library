@@ -526,7 +526,7 @@ export default function World() {
           onClose={visit.closeBook}
         />
       )}
-      {addressBook.isThere && <BookPages ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} />}
+      {addressBook.isThere && <BookPages ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} announce={announce} />}
       <ClaspSlip
         engine={hasScene ? engine : null}
         isOpen={addressBook.hasSlip}
