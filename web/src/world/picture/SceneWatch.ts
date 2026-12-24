@@ -17,8 +17,8 @@ const BOX = 6
 const NOWHERE: PixelArea = { left: 0, bottom: 0, right: 0, top: 0 }
 /** The veil lies this high above the floor. */
 const ABOVE_FLOOR_MM = 1
-/** The meshes outside of an area are only on the hidden layer: the shadows still have them. The ones that are gone have no shadow. */
-const LAYERS = { shown: 1, hidden: 2, shadows: 3, gone: 4 }
+/** The meshes outside of an area are only on the hidden layer: the shadows still have them. */
+const LAYERS = { shown: 1, hidden: 2, shadows: 3 }
 
 /** The dark air between an open book and the room. The things behind `z` and on the floor get dark. */
 export interface Veil {
@@ -131,10 +131,8 @@ const shapeOf = ({ attributes, index, drawRange }: Shape) => {
  */
 export class SceneWatch {
   readonly areas = new Areas()
-  /** The same without the veil and the things in front of it. Their shadows are in it, except with `isMixed`. */
+  /** The same without the veil and the things in front of it. Their shadows are in it. */
   readonly room = new Areas()
-  /** The shadows of the things in front of the veil come from `RoomMix`, so they don't change the room. */
-  isMixed = false
   veil: Veil | null = null
   /** A thing that casts a shadow changed, or a light did. */
   hasNewShadows = false
@@ -453,8 +451,8 @@ export class SceneWatch {
       const shadow = this.project(wide, light)
       if (shadow) {
         this.areas.add(shadow)
-        if (!isInFront || !this.isMixed) this.room.add(shadow)
-      } else this.redraw('near', !isInFront || !this.isMixed)
+        this.room.add(shadow)
+      } else this.redraw('near')
     }
   }
 
@@ -517,13 +515,11 @@ export class SceneWatch {
   }
 
   /**
-   * Leaves out the veil and the things in front of it, or all things behind it. Call `showAll` after it.
-   *
-   * @param hasShadows the things that are left out still have their shadows
+   * Leaves out the veil and the things in front of it, or all things behind it. Their shadows stay. Call `showAll` after it.
    */
-  showLayer(isFront: boolean, hasShadows: boolean, area?: PixelArea) {
+  showLayer(isFront: boolean, area?: PixelArea) {
     if (area) this.showOnly(area)
-    for (const [mesh, { isInFront }] of this.known) if (isInFront !== isFront) mesh.layers.mask = hasShadows ? LAYERS.hidden : LAYERS.gone
+    for (const [mesh, { isInFront }] of this.known) if (isInFront !== isFront) mesh.layers.mask = LAYERS.hidden
   }
 
   /**

@@ -210,8 +210,7 @@ export class Engine {
     const compiler = new PatientCompiler(renderer)
     const shared = createSharedMaterials(renderer, tokens, isSlow, compiler)
     this.shared = shared
-    // After the materials: they change the shadows and the tone curve of three.js, and the picture uses both.
-    this.picture = new Picture(renderer, !isSlow, tokens)
+    this.picture = new Picture(renderer, !isSlow)
     this.papers = new Papers({ motor: this.motor, materials: shared, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
       this.changeShadows()
       this.field.tipOutAgain()
@@ -486,7 +485,7 @@ export class Engine {
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
-    compiler.add(this.picture.mix.mesh, camera, { scene })
+    compiler.add(this.picture.behind.mesh, camera, { scene })
     return target
   }
 

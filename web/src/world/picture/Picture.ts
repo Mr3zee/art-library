@@ -1,11 +1,13 @@
-import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type SpotLight, type WebGLRenderer } from 'three'
-import type { Tokens } from '../../design/schema.ts'
+import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three'
 import type { PixelArea } from './areas.ts'
-import { RoomMix } from './RoomMix.ts'
+import { RoomBehind } from './RoomBehind.ts'
 import { SceneWatch, type Veil } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
 const SAMPLES = 4
+
+/** The kept room has 8 bits for a color, so its mix with the veil can differ by this from a complete drawing. */
+const ROUNDING = 2
 
 /** What the last frame cost, for the tests. */
 export interface PictureCost {
@@ -32,7 +34,7 @@ export class Picture {
   keepsShadows = false
   private areShadowsOld = false
   /** The room behind the veil as pixels. Only the veil and the things in front of it change while a book opens, so the room stays. */
-  readonly mix: RoomMix
+  readonly behind = new RoomBehind()
   private isBehindOld = true
   /** The last frame drew the room behind the veil and the things in front of it one after the other. */
   hasTwoLayers = false
@@ -51,8 +53,7 @@ export class Picture {
   private readonly next = new Vector2()
 
   /** @param isSmooth without it, the edges have steps, for a computer without a graphics card */
-  constructor(renderer: WebGLRenderer, isSmooth: boolean, tokens: Tokens) {
-    this.mix = new RoomMix(tokens)
+  constructor(renderer: WebGLRenderer, isSmooth: boolean) {
     this.renderer = renderer
     const gl = (this.gl = renderer.getContext() as WebGL2RenderingContext)
     this.samples = isSmooth ? Math.min(SAMPLES, Number(gl.getParameter(gl.MAX_SAMPLES))) : 0
@@ -61,6 +62,11 @@ export class Picture {
     // three.js then gives the target the tone mapping and the colors of the canvas, as for a headset.
     Object.assign(this.target, { isXRRenderTarget: true })
     this.stores = { colors: gl.createRenderbuffer(), depths: gl.createRenderbuffer(), pixels: gl.createRenderbuffer() }
+  }
+
+  /** For the tests: the pictures of the room behind the veil are still right. */
+  get hasRoomBehind(): boolean {
+    return !this.isBehindOld
   }
 
   /** Another room is there. The pictures of the last one, also the ones behind its veil, are of no use. */
@@ -83,10 +89,6 @@ export class Picture {
     if (camera.parent === null) camera.updateMatrixWorld()
     if (!this.size.equals(next)) this.resize(next)
     if (this.isPlain) watch.forget()
-    // At night, the eye takes most of the color away, so nobody can find the light of a pixel again.
-    const isMixed = !this.isPlain && !this.keepsShadows && renderer.toneMappingExposure === 1
-    if (isMixed !== watch.isMixed) this.isBehindOld = true
-    watch.isMixed = isMixed
     watch.compare(scene, camera, next.x, next.y, renderer.toneMappingExposure)
     const { areas, hasNewShadows } = watch
     this.areShadowsOld ||= hasNewShadows
@@ -121,73 +123,41 @@ export class Picture {
     if (isNeeded) for (const { shadow } of this.watch.lights) shadow.needsUpdate = true
   }
 
-  /** Draws the parts of the room behind the veil that changed, and puts their pixels into a picture. */
-  private keepRoom(scene: Scene, camera: Camera, into: WebGLRenderTarget, hasNewShadows: boolean, hasFrontShadows: boolean) {
-    const { renderer, watch, target, behindAreas, gl } = this
-    renderer.initRenderTarget(into)
-    const { __webglFramebuffer: store } = renderer.properties.get(into) as { __webglFramebuffer: WebGLFramebuffer }
-    for (const [index, area] of behindAreas.entries()) {
-      this.renewShadows(hasNewShadows && index === 0)
+  /** Only the veil and the things in front of it changed, and in some places the shadows on the room behind it. */
+  private workInLayers(scene: Scene, camera: Camera, hasShadows: boolean) {
+    const { renderer, watch, target, behind, behindAreas, gl, size } = this
+    const { target: room } = behind
+    if (room.width !== size.x || room.height !== size.y) room.setSize(size.x, size.y)
+    renderer.initRenderTarget(room)
+    const { __webglFramebuffer: store } = renderer.properties.get(room) as { __webglFramebuffer: WebGLFramebuffer }
+    let needsShadows = hasShadows
+    for (const area of behindAreas) {
+      this.renewShadows(needsShadows)
+      needsShadows = false
       target.scissorTest = true
       target.scissor.set(area.left, area.bottom, area.right - area.left, area.top - area.bottom)
       renderer.setRenderTarget(target)
-      watch.showLayer(false, hasFrontShadows, area)
+      watch.showLayer(false, area)
       renderer.render(scene, camera)
       watch.showAll()
     }
     renderer.setRenderTarget(null)
     target.scissorTest = false
-    const parts = gl.COLOR_BUFFER_BIT | (into.depthTexture ? gl.DEPTH_BUFFER_BIT : 0)
     this.copy(this.points, store, () => {
-      for (const { left, bottom, right, top } of behindAreas) gl.blitFramebuffer(left, bottom, right, top, left, bottom, right, top, parts, gl.NEAREST)
+      for (const { left, bottom, right, top } of behindAreas) gl.blitFramebuffer(left, bottom, right, top, left, bottom, right, top, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST)
     })
-  }
-
-  /** The next picture of the room has a shadow on each thing that can have one. */
-  private darken({ shadow }: SpotLight) {
-    const { renderer } = this
-    if (!(shadow.map instanceof WebGLRenderTarget)) return
-    const { depth } = renderer.state.buffers
-    renderer.setRenderTarget(shadow.map)
-    depth.setMask(true)
-    depth.setClear(0)
-    renderer.clearDepth()
-    depth.setClear(1)
-    renderer.setRenderTarget(null)
-  }
-
-  /** Only the veil and the things in front of it changed, and their shadows on the room behind it. */
-  private workInLayers(scene: Scene, camera: Camera, hasShadows: boolean) {
-    const { renderer, watch, target, mix, behindAreas, size } = this
-    // Two lights with shadows need two pictures without them. In the light of the lamp, there is one.
-    const [light, ...others] = watch.isMixed ? watch.lights : []
-    const mixed = others.length === 0 ? (light ?? null) : null
-    // For the mix, the pictures of the shadows have only the things in front of the veil.
-    let needsShadows = mixed !== null || hasShadows
-    mix.setSize(size.x, size.y, mixed !== null)
-    if (behindAreas.length > 0) {
-      this.keepRoom(scene, camera, mix.lit, needsShadows, mixed === null)
-      needsShadows = mixed !== null
-      if (mixed) {
-        this.darken(mixed)
-        this.keepRoom(scene, camera, mix.dark, false, true)
-      }
-    }
     renderer.setRenderTarget(target)
     this.renewShadows(needsShadows)
-    watch.showLayer(true, mixed === null)
-    mix.prepare(camera, mixed, watch.veil)
-    scene.add(mix.mesh)
+    watch.showLayer(true)
+    behind.prepare(camera, watch.veil)
+    scene.add(behind.mesh)
     renderer.render(scene, camera)
-    scene.remove(mix.mesh)
+    scene.remove(behind.mesh)
     watch.showAll()
     const { glow } = watch
-    if (glow) {
-      this.renewShadows(mixed !== null)
-      this.drawArea(scene, camera, glow, false)
-    }
+    this.renewShadows(false)
+    if (glow) this.drawArea(scene, camera, glow, false)
     renderer.setRenderTarget(null)
-    this.areShadowsOld = mixed !== null && !glow
     this.resolve([{ left: 0, bottom: 0, right: size.x, top: size.y }])
   }
 
@@ -310,25 +280,27 @@ export class Picture {
   /**
    * Compares the picture with a complete new one, for the tests.
    *
-   * @returns the number of the values that differ, the largest difference, and the place of the differences in pixels
+   * @returns the number of the values that differ, the number of those that differ by more than the rounding, the largest difference, and the
+   *   place of the differences in pixels
    */
   compareWithPlain(scene: Scene, camera: Camera) {
     const kept = this.read()
     this.watch.forget()
     this.draw(scene, camera, true)
     const plain = this.read()
-    let [count, most] = [0, 0]
+    let [count, visible, most] = [0, 0, 0]
     const place = { left: Infinity, bottom: Infinity, right: -1, top: -1 }
     for (let index = 0; index < plain.length; index++) {
       const difference = Math.abs((kept[index] ?? 0) - (plain[index] ?? 0))
       if (difference === 0 || index % 4 === 3) continue
       count++
+      if (difference > ROUNDING) visible++
       most = Math.max(most, difference)
       const pixel = index >> 2
       const [x, y] = [pixel % this.size.x, Math.floor(pixel / this.size.x)]
       Object.assign(place, { left: Math.min(place.left, x), bottom: Math.min(place.bottom, y), right: Math.max(place.right, x), top: Math.max(place.top, y) })
     }
-    return { count, most, place }
+    return { count, visible, most, place }
   }
 
   dispose() {
@@ -336,6 +308,6 @@ export class Picture {
     for (const buffer of Object.values(stores)) gl.deleteRenderbuffer(buffer)
     for (const each of [this.points, this.pixels]) gl.deleteFramebuffer(each)
     this.target.dispose()
-    this.mix.dispose()
+    this.behind.dispose()
   }
 }
