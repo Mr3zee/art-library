@@ -31,7 +31,7 @@ const KEYS = Object.keys(FRAME_BUDGETS) as Budget[]
  * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
  * that changed, so a slow graphics card has less work, see `Picture.ts`.
  */
-const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away'])
+const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
 /** Nothing with a shadow moves, so the pictures of the shadows stay. */
 const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
 

@@ -1565,7 +1565,7 @@ pnpm frames --graphics 36 --size 1920x1080 --density 1
 | `triangles` | 760,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
 | `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
-| `WHOLE_PICTURE` | 7 motions | Only these draw the whole picture again. All others draw the parts that changed. |
+| `WHOLE_PICTURE` | 9 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `programs` | 0 | Shaders that compile in a motion |
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
