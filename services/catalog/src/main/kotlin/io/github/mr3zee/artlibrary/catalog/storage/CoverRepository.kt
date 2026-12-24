@@ -1,10 +1,13 @@
 package io.github.mr3zee.artlibrary.catalog.storage
 
 import io.github.mr3zee.artlibrary.catalog.core.Cover
+import io.github.mr3zee.artlibrary.catalog.core.noCover
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 internal class CoverRepository(private val database: ServiceDatabase) {
@@ -38,6 +41,16 @@ internal class CoverRepository(private val database: ServiceDatabase) {
             }
         }
     }
+}
+
+/** The cover stays until the transaction ends. Returns `false` when it doesn't exist. */
+internal fun JdbcTransaction.shareCover(key: String): Boolean {
+    shareCovers()
+    return Covers.select(Covers.key).where { Covers.key eq key }.any()
+}
+
+internal fun JdbcTransaction.requireCover(key: String) {
+    if (!shareCover(key)) noCover()
 }
 
 internal fun ResultRow.toCover() = Cover(

@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.common.PostgresServer
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.federation.Federation
 import io.github.mr3zee.artlibrary.federation.FederationConfig
 import io.github.mr3zee.artlibrary.federation.startFederation
@@ -58,7 +59,10 @@ class RealStack(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits),
         federation = configureFederation(FederationConfig(grpc(federationDatabase))),
-        gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies),
+        gateway = GatewayConfig(
+            LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies,
+            openWings = Wing.entries.toSet(),
+        ),
     )
     private val clients = mutableListOf<GatewayClient>()
     private lateinit var app: AllInOne

@@ -12,6 +12,19 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.books.RecordCover
+import io.github.mr3zee.artlibrary.api.records.GameEdition
+import io.github.mr3zee.artlibrary.api.records.GamePart
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
+import io.github.mr3zee.artlibrary.api.records.MediaRecord
+import io.github.mr3zee.artlibrary.api.records.OwnPlatform
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.api.records.RecordSearchResponse
+import io.github.mr3zee.artlibrary.api.records.Season
+import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GamePartKind
+import io.github.mr3zee.artlibrary.domain.GamePlatform
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
@@ -91,6 +104,8 @@ class HttpConformanceTest {
         private fun withoutCoverUrl(result: Any?): Any? = when (result) {
             is RecordCover -> result.copy(coverUrl = "", smallUrl = "", mediumUrl = "")
             is BookEdition -> result.copy(cover = result.cover?.let { withoutCoverUrl(it) as RecordCover })
+            is MediaRecord -> result.copy(cover = result.cover?.let { withoutCoverUrl(it) as RecordCover })
+            is RecordSearchResponse -> result.copy(records = result.records.map { withoutCoverUrl(it) as MediaRecord })
             is AddItemResponse -> result.copy(
                 change = result.change.copy(editions = result.change.editions.map { withoutCoverUrl(it) as BookEdition }),
             )
@@ -109,9 +124,9 @@ class HttpConformanceTest {
         mode: RegistrationMode = RegistrationMode.OPEN,
         test: suspend Both.() -> Unit,
     ) {
-        fun memory() = InMemoryGateway(seed, signedIn = false, mode, clock = FixedClock)
+        fun memory() = InMemoryGateway(seed, signedIn = false, mode, clock = FixedClock, openWings = Wing.entries.toSet())
         val services = MemoryServices(memory())
-        RunningGateway(services.catalog, services.library, services.accounts, administration = services.administration).use { gateway ->
+        RunningGateway(services.catalog, services.library, services.accounts, administration = services.administration, records = services.records).use { gateway ->
             GatewayClient(gateway.url).use { client ->
                 runBlocking {
                     val both = Both(memory(), client)
@@ -337,6 +352,33 @@ class HttpConformanceTest {
         }
     }
 
+    @Test
+    fun films() = conformance {
+        for (kind in listOf(ItemKind.FILM, ItemKind.SERIES, ItemKind.GAME)) same { records.search(kind, "a", limit = 50) }
+        same { records.search(ItemKind.FILM, "a & b?", year = 1990) }
+        for (id in listOf("film-39", "film-40", "series-3", "series-12", "game-6", "game-58")) same { records.get(id) }
+        val cover = same { books.uploadCover(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), "image/png") }
+        val film = ManualRecordRequest("T", "Т", "ru", 1987, cover.key, RecordDetails.Film(listOf("A", "Б"), 90))
+        val created = same { records.createManual(film) }
+        assertEquals(cover, created.cover)
+        same { records.updateManual(created.id, ManualRecordRequest("Only a title", details = RecordDetails.Film())) }
+        val series = RecordDetails.Series(listOf("A"), listOf(Season(0, "S", 0, 1990), Season(1)))
+        same { records.createManual(ManualRecordRequest("T", details = series)) }
+        val editions = listOf(
+            GameEdition(GamePlatform.PC, GameCase.BIG_BOX), GameEdition(GamePlatform.OTHER, GameCase.OTHER, OwnPlatform("Amiga", "AMI")),
+        )
+        val parts = listOf(GamePart("P", GamePartKind.DLC), GamePart("E", GamePartKind.EXPANSION))
+        val game = RecordDetails.Game(listOf("D"), listOf("P"), editions, parts)
+        same { records.createManual(ManualRecordRequest("T", details = game)) }
+        same { records.ownPlatforms() }
+        val taken = RecordDetails.Game(editions = listOf(GameEdition(GamePlatform.OTHER, GameCase.OTHER, OwnPlatform("Amstrad", "AMI"))))
+        sameError(409, ApiErrorCode.PLATFORM_CODE_USED) { records.createManual(ManualRecordRequest("T", details = taken)) }
+        sameError(409, ApiErrorCode.COVER_NOT_FOUND) { records.updateManual(created.id, film.copy(coverKey = "no")) }
+        sameError(403, ApiErrorCode.FORBIDDEN) { records.updateManual("film-1", film) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { records.updateManual("no", film) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { records.get("no") }
+    }
+
     // The in-memory gateway uses up an ID for a wrong value, so these calls are in their own test.
     @Test
     fun wrongValues() = conformance {
@@ -359,6 +401,10 @@ class HttpConformanceTest {
         wrong { books.importBook(ImportBookRequest(BookSource.MANUAL, "a")) }
         wrong { books.createManual(ManualBookRequest("")) }
         wrong { books.updateManual("no", ManualBookRequest("T", isbn13 = "1")) }
+        wrong { records.search(ItemKind.BOOK, "a") }
+        wrong { records.search(ItemKind.FILM, "a", year = 1) }
+        wrong { records.createManual(ManualRecordRequest("", details = RecordDetails.Film())) }
+        wrong { records.updateManual("film-1", ManualRecordRequest("T", year = 1, details = RecordDetails.Film())) }
         sameError(400, ApiErrorCode.INVALID_ISBN) { books.lookup("123") }
         sameError(400, ApiErrorCode.INVALID_COVER) { books.uploadCover(byteArrayOf(1), "image/png") }
         for (type in listOf("image/gif", "", "?")) {
@@ -412,6 +458,11 @@ class HttpConformanceTest {
             { books.createManual(ManualBookRequest("")) },
             { books.updateManual("no", ManualBookRequest("")) },
             { books.uploadCover(byteArrayOf(), "image/png") },
+            { records.search(ItemKind.BOOK, "") },
+            { records.get("no") },
+            { records.createManual(ManualRecordRequest("", details = RecordDetails.Film())) },
+            { records.updateManual("no", ManualRecordRequest("", details = RecordDetails.Film())) },
+            { records.ownPlatforms() },
         )
         for (call in calls) sameError(401, ApiErrorCode.UNAUTHENTICATED, call)
     }

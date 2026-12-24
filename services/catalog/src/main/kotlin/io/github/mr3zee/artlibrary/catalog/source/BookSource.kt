@@ -9,12 +9,9 @@ import io.github.mr3zee.artlibrary.domain.Isbn13
 import java.io.IOException
 import kotlin.time.Duration
 
-/** An open database of books. Each function throws an [IOException] when the source doesn't answer. */
-internal interface BookSource {
+/** An open database of books. */
+internal interface BookSource : RecordSource<Candidate, SourceEdition> {
     val source: EditionSource
-
-    /** The name for the user. */
-    val name: String
 
     /** Returns `null` when the source has no edition with [isbn], also when its answer is an edition without [isbn]. */
     suspend fun findByIsbn(isbn: Isbn13): SourceEdition?
@@ -32,12 +29,6 @@ internal interface BookSource {
      * Throws a [BatchNotSupportedException] when the caller must use the new [batchSize].
      */
     suspend fun findAllByIsbn(isbns: List<Isbn13>): Map<Isbn13, Answer<SourceEdition?>>
-
-    /** Returns `null` when the source has no edition with [key]. The edition can have another key after a merge. */
-    suspend fun findByKey(key: String): SourceEdition?
-
-    /** Returns at most [limit] editions, best match first. */
-    suspend fun search(words: String, limit: Int): List<Candidate>
 }
 
 /** The source answered, but not with the expected data. The log shows the message, so it has no ISBN and no address. */

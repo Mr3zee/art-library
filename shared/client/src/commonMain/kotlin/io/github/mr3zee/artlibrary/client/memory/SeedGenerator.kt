@@ -180,7 +180,7 @@ private fun generatedEdition(id: String, number: Int, script: Script, random: Ra
 }
 
 /** An image without a request to a server. */
-private fun generatedCoverUrl(colors: List<String>): String {
+internal fun generatedCoverUrl(colors: List<String>): String {
     fun color(index: Int) = colors[index % colors.size].replace("#", "%23")
     return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='600'%3E" +
         "%3Crect width='400' height='600' fill='${color(0)}'/%3E" +

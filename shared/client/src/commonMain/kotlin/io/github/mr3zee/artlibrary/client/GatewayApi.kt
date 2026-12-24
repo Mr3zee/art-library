@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.records.RecordsApi
 
 /**
  * The gateway as the view models use it. Each feature has its own API. A call that fails throws a
@@ -18,6 +19,7 @@ interface GatewayApi {
     val auth: AuthApi
     val library: LibraryApi
     val books: BooksApi
+    val records: RecordsApi
     val friends: FriendsApi
     val visits: VisitApi
     val sharing: SharingApi

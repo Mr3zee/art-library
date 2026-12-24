@@ -16,6 +16,8 @@ import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.HttpLibraryApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.records.HttpRecordsApi
+import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.ktor.client.engine.HttpClientEngine
 
 /**
@@ -31,6 +33,7 @@ class GatewayClient(baseUrl: String, engine: HttpClientEngine? = null) : Gateway
     override val auth: AuthApi = HttpAuthApi(http)
     override val library: LibraryApi = HttpLibraryApi(http)
     override val books: BooksApi = HttpBooksApi(http)
+    override val records: RecordsApi = HttpRecordsApi(http)
     override val friends: FriendsApi = HttpFriendsApi(http)
     override val visits: VisitApi = HttpVisitApi(http)
     override val sharing: SharingApi = HttpSharingApi(http)

@@ -1,6 +1,6 @@
 # Films, series, and video games: the model
 
-Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0 and M1 of section 10 are built. The rest isn't.
+Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0, M1, and M5a of section 10 are built. The rest isn't.
 The decisions P-132 to P-154 are newer than the first text. Section 14 lists what they change here.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -235,12 +235,17 @@ A crated book stayed in the crate when its old shelf was deleted. V14 and V15 to
 
 | Table | Content |
 |---|---|
-| `record` | ID, kind, source, key in the source, original title, original language, year, cover, time of the last update. For films, series, and games. |
+| `record` | ID, kind, source, key in the source, creator of a manual record, original title, original language, year, minutes of a film, cover, titles in the form for the search, time of the last update. For films, series, and games. |
 | `record_title` | Record, language tag, title, sort title |
 | `record_credit` | Record, role (director, creator, developer, publisher), name, position |
-| `record_identifier` | Record, source, key. Several for one record. Unique for source, key, and kind. |
+| `record_identifier` | Record, source, key. Several for one record, also of one source. Unique for source, key, and kind. Never for a manual record. |
 | `season` | Record, number, name, number of episodes, year |
+| `game_edition` | Record of the game, platform, kind of the case, and for "Other" the name and the code from the user |
 | `game_part` | Record of the game, name, kind of the part (DLC, expansion) |
+
+- `game_edition` is new here. It has what exists. The `holding` in `library` has what the user owns, also the store.
+- `record` needs no table for aliases. When a source joins two records, the record has two keys of this source in `record_identifier`.
+- A manual record has no key of an outside database. The keys are unique, so a second user with the same key would learn that somebody has the film.
 
 An edition of a book isn't moved into `record`. Its ISBN tables, aliases, and size have no use for other kinds, and a move changes 73 files that use `editionId`.
 The item knows its kind, so it knows which table its `record_id` points to.
@@ -288,21 +293,22 @@ For the person who runs an instance:
 
 ### The adapters of `catalog`
 
-`BookSource` has four functions. Two of them need an ISBN. It becomes two interfaces:
+`BookSource` has four functions. Two of them need an ISBN. M5a made two interfaces of it:
 
 ```kotlin
-interface RecordSource<R> {
-    suspend fun findByKey(key: String): R?
-    suspend fun search(query: String, limit: Int): List<R>
+interface RecordSource<out Found, out Complete> {
+    val name: String
+    suspend fun search(words: String, limit: Int): List<Found>
+    suspend fun findByKey(key: String): Complete?
 }
 
-interface IsbnSource : RecordSource<SourceEdition> {
-    suspend fun findByIsbn(isbn: Isbn): SourceEdition?
-    suspend fun findAllByIsbn(isbns: List<Isbn>): Map<Isbn, SourceEdition>
+interface MediaSource : RecordSource<RecordCandidate, SourceRecord> {
+    val kind: ItemKind
 }
 ```
 
-This is a sketch. The parameters of today stay. The rate limits, the HTTP client, and the list of cover hosts stay common.
+`BookSource` extends `RecordSource` and has the functions for ISBNs. `SourceRegistry` has the sources of the instance and says which kinds have one.
+Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call searches one and no code stores a `SourceRecord`. M5b adds both. The rate limits, the HTTP client, and the list of cover hosts stay common.
 
 ### Messages of `library`
 
@@ -323,7 +329,7 @@ A call with an item ID or a shelf ID needs no wing. The service reads the wing f
 |---|---|
 | `GET /api/v1/library?wing=video` | Without `wing`, the answer has the books. Each wing has its own tag and its own 304 (T-145). |
 | `/api/v1/library/items/...` and other routes with an ID | None |
-| `/api/v1/films`, `/series`, `/games` | New, beside `/books`: search, find by key, entry by hand |
+| `/api/v1/records/...` | New, beside `/books`: search, find by ID, entry by hand, own platforms. One family of routes, because the three kinds have the same calls and rules. |
 | `GET /api/v1/friends/.../library?wing=video` | As for the own library |
 | `/api/v1/covers/...` | None |
 
@@ -332,6 +338,7 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 ### A wing is off until its room exists
 
 - `shared/domain` has the constant `OPEN_WINGS`. It starts with `BOOKS`.
+- `GatewayConfig.openWings` replaces the constant in tests of the routes for films, series, and games. M3 replaces it.
 - `library` rejects an add to a closed wing. `gateway` answers for a closed wing as for an unknown one.
 - The setting `LIBRARY_OPEN_WINGS` replaces the constant for tests and development. `library` reads it, and the other services ask `library`.
 - `federation` announces the feature of a wing only when the wing is open.
@@ -561,7 +568,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M2 | Library V14: wings, kinds, counters for each wing, the order of the rooms (P-151), standing or lying (P-140). All items are books. Measure the load. | M1, V10 to V13 of `docs/ways-back.md` | L |
 | M3 | `gateway`, `LibraryStore`, and `InMemoryGateway` for each wing, with its own tag | M2 | M |
 | M4 | Library V15 and V16: experiences, side tables, status names | M2 | L |
-| M5a | Catalog tables, split of `BookSource`, entry by hand for films and games | M1 | M |
+| M5a | Catalog tables, split of `BookSource`, entry by hand for films, series, and games. **Done.** | M1 | M |
 | M5b | Adapter for films and series. It waits (P-144). | M5a, choice of the source | M |
 | M5c | Adapter for games. It waits (P-144). | M5a, choice of the source | M |
 | M6 | Sharing for each wing: filter, `SharedWings.kt`, switch, card with the question | M0, M4 | M |
@@ -638,7 +645,7 @@ From `docs/media-services.md`:
 - The sizes of the steps don't come from similar work in the past.
 - V11 is written: `crossed_out_line`. It must get the kinds too. V12 and V13 are written too: old labels, cut ribbons, and the order before a tidy-up. They must get the wing.
 - An anime can be a show in one source and a season in another. The model stores what the source of the record has.
-- A source can split or join records. The aliases of editions show one way to handle it. M5a must decide whether `record` needs the same.
+- A source can split or join records. `record_identifier` can have several keys of one source for a joined record. M5b must decide what a split does.
 - A holding has no own date and no price.
 
 ## 14. What newer decisions change
