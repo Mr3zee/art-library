@@ -1,9 +1,9 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
-import { memo, useEffect, useRef, type FocusEvent, type KeyboardEvent } from 'react'
+import { memo, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { useLatest } from '../useLatest.ts'
 import { describeBook } from './books/text.ts'
 import { rowsOf, type Step } from './library.ts'
-import type { Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
+import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
 const STEPS: Record<string, Step> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'home', End: 'end' }
 
@@ -62,7 +62,7 @@ export function Mirror(props: MirrorProps) {
         ))}
       </div>
       {props.items.map((item) =>
-        item.role === 'menu' ? <Menu key={item.name} menu={item} onFocusItem={onFocusItem} /> : <ItemElement key={item.name} item={item} onFocusItem={onFocusItem} />,
+        item.role === 'menu' ? <Menu key={item.name} menu={item} onFocusItem={onFocusItem} /> : item.role === 'group' ? <Group key={item.name} group={item} onFocusItem={onFocusItem} /> : <ItemElement key={item.name} item={item} onFocusItem={onFocusItem} />,
       )}
     </div>
   )
@@ -158,6 +158,48 @@ function Menu({ menu, onFocusItem }: { menu: MenuItem; onFocusItem: (name: strin
         </button>
       ))}
     </div>
+  )
+}
+
+/** One stop of the Tab key. The arrow keys go from one item to the next, and the last one keeps the stop. */
+function Group({ group, onFocusItem }: { group: GroupItem; onFocusItem: (name: string | null) => void }) {
+  const { items } = group
+  const [stop, setStop] = useState<string | null>(null)
+  const current = items.some(({ name }) => name === stop) ? stop : items[0]?.name
+  return (
+    <section aria-label={group.label} data-group={group.name}>
+      <h2>{group.label}</h2>
+      <ul>
+        {items.map((item, index) => (
+          <li key={item.name}>
+            <button
+              type="button"
+              data-object={item.name}
+              tabIndex={item.name === current ? 0 : -1}
+              aria-expanded={item.isExpanded}
+              onFocus={(event) => {
+                setStop(item.name)
+                if (event.currentTarget.matches(':focus-visible')) onFocusItem(item.name)
+              }}
+              onBlur={() => {
+                onFocusItem(null)
+              }}
+              onClick={item.useWithKeys ?? item.use}
+              onKeyDown={(event) => {
+                const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: items.length - 1 }[event.key]
+                if (event.key === ' ' && item.lift) item.lift()
+                else if (next !== undefined) event.currentTarget.closest('ul')?.querySelectorAll('button')[next]?.focus({ preventScroll: true })
+                else return
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+            >
+              {item.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

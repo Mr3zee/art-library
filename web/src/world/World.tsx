@@ -15,7 +15,8 @@ import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
-import { crateFront } from './objects/CrateObject.ts'
+import { crateFront, crateSpace } from './objects/CrateObject.ts'
+import { fitsInCrate } from './objects/crateLayout.ts'
 import { planDesk } from './deskPlan.ts'
 import { isDeskItem } from './objects/DeskObject.ts'
 import { hangDuster, putDuster } from './objects/DusterObject.ts'
@@ -24,6 +25,7 @@ import type { GivenBook, LabelActions, RoomState } from './objects/RoomObject.ts
 import { Page, type PageHandle } from './Page.tsx'
 import { CatalogCard } from './papers/CatalogCard.tsx'
 import { placeCard } from './papers/catalogRect.ts'
+import { CrateStrip, stripRect } from './papers/CrateStrip.tsx'
 import { DrawerList } from './papers/DrawerList.tsx'
 import { LabelEditor } from './papers/LabelEditor.tsx'
 import { ReaderCard } from './papers/ReaderCard.tsx'
@@ -36,6 +38,8 @@ import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
 import { useBookNews } from './useBookNews.ts'
 import { useCatalog } from './useCatalog.ts'
+import { useCrate } from './useCrate.ts'
+import { useDemoCrate } from './useDemoCrate.ts'
 import { useDesk } from './useDesk.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
@@ -61,7 +65,13 @@ const createUndo = () => createUndoViewModel(gateway)
  */
 export default function World() {
   const screen = useScreen()
-  const [view, model] = useViewModel(createBookcase)
+  const [library, model] = useViewModel(createBookcase)
+  const { bays, boardMm, visibleBoards, spaceMm, cartBoardMm } = library.shape
+  const room = useMemo(
+    () => createRoom({ bays, boardMm, visibleBoards, spaceMm, cartBoardMm }, tokens),
+    [bays, boardMm, visibleBoards, spaceMm, cartBoardMm],
+  )
+  const { view, feed } = useDemoCrate(library, model, room)
   const [shelves, shelvesModel] = useViewModel(createShelves)
   const [undo, undoModel] = useViewModel(createUndo)
   const [catalogView, catalogModel] = useViewModel(createCatalog)
@@ -109,12 +119,6 @@ export default function World() {
     openBook.close()
   }
 
-  const { bays, boardMm, visibleBoards, spaceMm, cartBoardMm } = view.shape
-  const room = useMemo(
-    () => createRoom({ bays, boardMm, visibleBoards, spaceMm, cartBoardMm }, tokens),
-    [bays, boardMm, visibleBoards, spaceMm, cartBoardMm],
-  )
-
   // The empty room is there before the fonts and the library.
   const [hasFonts, setHasFonts] = useState(false)
   useEffect(() => {
@@ -130,13 +134,15 @@ export default function World() {
     isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: view.isLoaded, isWithoutBooks: isOut || !!view.failure,
   })
 
+  const cratedBooks = feed?.books
+  const crated = useMemo(() => cratedBooks?.map(({ book }) => book) ?? null, [cratedBooks])
   // The state goes to the engine before the browser draws. The order matters: the pictures need the density.
   useLayoutEffect(() => {
     if (hasFonts) engine?.setPixelRatio(settledRatio)
   }, [engine, hasFonts, settledRatio])
   useLayoutEffect(() => {
-    if (isReady) engine?.arrange(view)
-  }, [engine, isReady, view])
+    if (isReady) engine?.arrange(view, crated)
+  }, [engine, isReady, view, crated])
   useLayoutEffect(() => {
     if (isOut && !isRoomBusy) engine?.setAway(true)
     else if (!isOut && isReady) engine?.setAway(false)
@@ -197,6 +203,10 @@ export default function World() {
     if (catalog.added?.itemIds.includes(itemId)) catalog.forgetAdded()
     openBook.open(itemId)
   }
+  const isAtDesk = desk.view !== 'library'
+  const { isDusterInHand } = view
+  const crate = useCrate({ engine, feed, isElsewhere: isRoomBusy || catalog.isCardOut || isDusterInHand || !!view.heldItemId || isAtDesk || isOut, announce, focusItem: focus.focusItem })
+  const isCrated = (itemId: string) => feed?.books.some(({ book }) => book.itemId === itemId) === true
   const catalogLabelActions: LabelActions = {
     ...labelActions,
     edit: (shelfId) => {
@@ -209,9 +219,8 @@ export default function World() {
     },
   }
   const state: RoomState = {
-    engine, view, model, settings, settingsModel, shelves, labelActions: catalogLabelActions, catalog: catalog.drawerState, undo, undoModel, given: undo.slip?.removed === 'BOOK' ? given : null, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    engine, view, model, settings, settingsModel, shelves, labelActions: catalogLabelActions, catalog: catalog.drawerState, undo, undoModel, crate, given: undo.slip?.removed === 'BOOK' ? given : null, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
-  const isAtDesk = desk.view !== 'library'
   const items = describeItems(state).filter((item) => !isAtDesk || isDeskItem(item.name))
   useLayoutEffect(() => {
     engine?.setItems(items)
@@ -228,6 +237,21 @@ export default function World() {
 
   /** The book goes from the hand into the crate. The slip can bring it back. */
   const giveAway = (itemId: string) => {
+    if (feed) {
+      const book = findBook(view, itemId)?.placed.book ?? engine?.field.bookOf(itemId)
+      if (!book) return
+      if (!isCrated(itemId) && !fitsInCrate(feed.books.map((each) => each.book), book, crateSpace(room))) {
+        engine?.objects.crate.shake()
+        announce('The crate has no space for this book. Empty the crate, or take a book out of it.')
+        model.putBack()
+        return
+      }
+      engine?.give(itemId)
+      announce(`${book.title} is in the crate.`)
+      focus.giveBack(`crate-book ${itemId}`)
+      feed.put(itemId)
+      return
+    }
     const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
     setGiven({ title: findBook(view, itemId)?.placed.book.title ?? engine?.field.bookOf(itemId)?.title ?? '', place: engine?.field.lastPlaceOf(itemId) ?? null })
     engine?.give(itemId)
@@ -235,7 +259,6 @@ export default function World() {
     if (next !== null) focus.focusBook(next)
     else focus.focusItem('crate')
   }
-  const { isDusterInHand } = view
   const { onDuster } = useLatest({
     // The duster goes over the front of the shelves, where the card stands.
     onDuster: () => {
@@ -250,16 +273,30 @@ export default function World() {
     if (isOut && isDusterInHand) hangDuster({ model, focusItem: () => undefined })
   }, [isOut, isDusterInHand, model])
   const isHeld = !!view.heldItemId
+  /** A book from the crate goes back there when it gets no place on a shelf. */
+  const putBack = () => {
+    if (view.heldItemId && isCrated(view.heldItemId)) giveAway(view.heldItemId)
+    else model.putBack()
+  }
+  const drop = () => {
+    if (view.heldItemId && isCrated(view.heldItemId) && !view.hasTarget) giveAway(view.heldItemId)
+    else model.drop()
+  }
   const isBusy = shown !== null || isDusterInHand || isHeld
   const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld, isAtDesk }, {
     leaveDesk: desk.leave,
-    open: openOnly,
+    open: (itemId) => {
+      if (crate && isCrated(itemId)) crate.open(itemId)
+      else openOnly(itemId)
+    },
     closeBook,
     leave: () => {
+      crate?.close()
       catalog.close()
     },
     pickUp: (itemId) => {
-      model.pickUp(itemId)
+      if (crate && isCrated(itemId)) crate.lift(itemId)
+      else model.pickUp(itemId)
     },
     carryOver: (rowId, board, offsetMm) => {
       model.carryOver(rowId, board, offsetMm)
@@ -267,13 +304,9 @@ export default function World() {
     carryAway: () => {
       model.carryAway()
     },
-    drop: () => {
-      model.drop()
-    },
+    drop,
     give: giveAway,
-    putBack: () => {
-      model.putBack()
-    },
+    putBack,
     putDuster: (point) => {
       putDuster(state, point)
     },
@@ -284,6 +317,13 @@ export default function World() {
     if (!pointer?.isDragging) engine?.holdInFront(view.heldItemId ?? null)
   }, [engine, pointer, view])
 
+  const closeCrate = (): boolean => {
+    if (!crate) return false
+    const name = crate.raisedId === null ? 'crate-ring' : `crate-book ${crate.raisedId}`
+    if (!crate.close()) return false
+    focus.giveBack(name)
+    return true
+  }
   const escape = (): boolean => {
     if (isAtDesk) {
       if (!desk.isDrawerOpen && card.form && !isOut) cardModel.closeForm()
@@ -292,8 +332,9 @@ export default function World() {
     else if (shown) closeBook(true)
     else if (isHeld) {
       pointer?.cancel()
-      model.putBack()
+      putBack()
     } else if (isDusterInHand) hangDuster({ model, focusItem: focus.focusItem })
+    else if (closeCrate()) return true
     else if (catalog.isCardOut) catalog.back(true)
     else return false
     return true
@@ -303,8 +344,8 @@ export default function World() {
     ArrowRight: () => { model.carryRight() },
     ArrowUp: () => { model.carryUp() },
     ArrowDown: () => { model.carryDown() },
-    Enter: () => { model.drop() },
-    ' ': () => { model.drop() },
+    Enter: drop,
+    ' ': drop,
     Delete: () => { if (view.heldItemId) giveAway(view.heldItemId) },
     Backspace: () => { if (view.heldItemId) giveAway(view.heldItemId) },
     // The focus and the boards stay until the book has a place.
@@ -343,6 +384,9 @@ export default function World() {
     crate: hasScene ? placeOnWindow(framing, front.box, front.z) : null,
     canPan: framing.stops.length > 1,
   }
+  const raised = crate?.books.find(({ book }) => book.itemId === crate.raisedId)
+  const highest = Math.max(0, ...(crate?.books ?? []).map(({ book }) => book.heightMm), (raised?.book.heightMm ?? 0) + 60)
+  const strip = stripRect(screen.width, screen.height, hasScene ? placeOnWindow(framing, { ...front.box, top: Math.max(front.box.top, front.box.bottom + highest) }, front.z, engine?.rig.targetX) : null)
   const deskPlan = planDesk(framing, tokens)
   const spread = shown && hasScene ? spreadOf(shown, screen.width, screen.height) : null
   if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
@@ -431,6 +475,7 @@ export default function World() {
           focus.focusBook(itemId)
         }}
       />
+      <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} onClose={closeCrate} />
       <UndoSlip
         engine={hasScene ? engine : null}
         // At the desk, the slip waits below the window. Its time goes on.

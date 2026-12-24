@@ -70,6 +70,8 @@ interface Source {
 interface Change {
   view: BookcaseView
   source: Source
+  /** The books that stay in the crate, or `null` while the crate only shows the last removal. */
+  crate: readonly BookView[] | null
 }
 
 const idsOf = ({ cart, shelves }: BookcaseView) => new Set([cart, ...shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
@@ -123,6 +125,7 @@ export class Engine {
   /** A reader signed in before the shelves of the last one were gone. The new library waits for that. */
   private isReturnWaiting = false
   private newLibrary: BookcaseView | null = null
+  private crate: readonly BookView[] | null = null
   private onSwitch: EngineListeners['onSwitch'] = () => undefined
   /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
   private readonly floorEnd = new Plane(new Vector3(0, 0, -1), FAR)
@@ -249,6 +252,12 @@ export class Engine {
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
     const { duster, doors, labels } = this.objects
     duster.frontOf = () => this.field.front
+    this.field.trap = this.objects.crate.trap
+    this.field.onTrap = () => {
+      this.objects.crate.showTrap()
+    }
+    this.objects.crate.isGapAtRest = () => this.field.isGapOpen
+    this.objects.crate.canTurn = () => !this.field.isInUse(this.objects.crate.tagRegion)
     const hook = room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
@@ -738,7 +747,8 @@ export class Engine {
   }
 
   /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
-  arrange(view: BookcaseView) {
+  arrange(view: BookcaseView, crate: readonly BookView[] | null = this.crate) {
+    this.crate = crate
     if (this.isGoing) {
       this.newLibrary = view
       return
@@ -754,7 +764,7 @@ export class Engine {
     const { back } = source
     // The books of a list that can't start yet come together.
     if (isSameHand && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list && !last.source.back && !this.field.hasGift))) this.next.pop()
-    this.next.push({ view, source })
+    this.next.push({ view, source, crate })
     const ids = idsOf(view)
     if (back?.itemIds.every((itemId) => !ids.has(itemId))) this.source.back = null
     this.takeNext()
@@ -783,7 +793,7 @@ export class Engine {
   }
 
   /** @returns `false` when the state must wait */
-  private show({ view, source: { list, book, back } }: Change): boolean {
+  private show({ view, crate, source: { list, book, back } }: Change): boolean {
     const { room } = this
     const plan = planShelving(view, room)
     const boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
@@ -815,6 +825,7 @@ export class Engine {
     this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
     this.objects.doors.arrange(this.plan.ends, this.plan.rows)
     for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
+    this.field.keep(crate && this.objects.crate.planFor(crate, (itemId) => this.field.lastPlaceOf(itemId)), this.objects.crate.rim)
     this.field.arrange(
       {
         boards,
@@ -955,11 +966,21 @@ export class Engine {
     this.travels.cart.setLimit(room.row, cart.boards - this.cart.rows)
   }
 
+  /** The crate has space for the book, or the book comes back to its place there. */
+  fitsInCrate(book: BookView): boolean {
+    return !this.crate || this.objects.crate.placeAfter(this.crate, book) !== null
+  }
+
   /** The next change of the library removes the book, and the crate gets it. */
   give(itemId: string) {
     const place = this.field.lastPlaceOf(itemId)
     if (!place) return
     const { crate } = this.objects
+    if (this.crate) {
+      const pose = crate.placeAfter(this.crate, place.book)
+      if (pose) this.field.give(place, pose, crate.rim)
+      return
+    }
     const { pose, leaving } = crate.placeFor(place.book, this.field.inCrate.filter((book) => book.itemId !== itemId))
     for (const each of leaving) this.field.sink(each, true)
     this.field.give(place, pose, crate.rim)
@@ -1002,7 +1023,7 @@ export class Engine {
 
   /** What the user can use now. React gives the items with each render. */
   setItems(items: readonly RoomItem[]) {
-    this.items = items.flatMap((item) => (item.role === 'menu' ? item.items : [item]))
+    this.items = items.flatMap((item) => (item.role === 'menu' || item.role === 'group' ? item.items : [item]))
   }
 
   itemOf(name: string): Item | undefined {
@@ -1016,7 +1037,8 @@ export class Engine {
     let found: Item | null = null
     let order = -1
     for (const item of this.items) {
-      const hotspot = item.hotspot()
+      // The ray finds a book itself.
+      const hotspot = item.role === 'button' && item.bookId !== undefined ? null : item.hotspot()
       if (!hotspot || hotspot.order < order || !ray.intersectBox(hotspot.box, this.touchPoint)) continue
       found = item
       ;({ order } = hotspot)
@@ -1051,6 +1073,8 @@ export class Engine {
   /** Draws a line of light around an object, for the keyboard. */
   focusItem(name: string | null) {
     this.focusedItem = name
+    const item = name === null ? undefined : this.itemOf(name)
+    this.field.focus((item?.role === 'button' ? item.bookId : null) ?? null)
     if (name !== null) this.itemOf(name)?.onFocus?.()
     const box = this.placeFocusLine()
     if (box) this.rig.reveal(box.min.x, box.max.x)

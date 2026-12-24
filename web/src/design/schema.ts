@@ -260,7 +260,7 @@ export const tokenSchema = {
   'size.ribbon-drop': number('mm', 12, 40),
   'size.label-width': number('mm', 50, 130),
   'size.duster': number('mm', 110, 240),
-  'size.crate-width': number('mm', 90, 130),
+  'size.crate-width': number('mm', 90, 200),
   'size.crate-height': number('mm', 60, 130),
   /** The smallest text of a spine on the screen. A narrow window shows one bay instead of smaller texts. */
   'scene.min-spine-text': number('px', 3, 10),

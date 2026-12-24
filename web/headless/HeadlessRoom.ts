@@ -129,7 +129,7 @@ export async function createHeadlessRoom(books: number) {
     const undo = undoModel.getSnapshot()
     followSlip(undo.slip)
     state = {
-      engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
+      engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel, crate: null,
       given: undo.slip?.removed === 'BOOK' ? given : null,
       desk: {
         view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,

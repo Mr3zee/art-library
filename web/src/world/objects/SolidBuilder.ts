@@ -76,7 +76,7 @@ export class SolidBuilder {
     this.parts.push({ start, end: this.positions.length / 3, ...(back === undefined ? {} : { back }) })
   }
 
-  block(block: Block) {
+  block(block: Block): this {
     const { x, y, z, width, height, depth, grain, seed } = block
     const bevel = Math.min(block.bevel, width / 2.5, height / 2.5, depth / 2.5)
     const size: Axis = [width, height, depth]
@@ -109,6 +109,7 @@ export class SolidBuilder {
     }
     this.closeBevels(start)
     this.closePart(start)
+    return this
   }
 
   /** Connects the corners of the faces: twelve edges and eight corners. */

@@ -326,6 +326,11 @@ function createProbe(engine: Engine) {
       const { min, max } = hotspot.box
       return { ...toScreen((min.x + max.x) / 2, (min.y + max.y) / 2, max.z), ...boxOf(min.x, min.y, max.z, max.x - min.x, max.y - min.y) }
     },
+    /** The crate: the words on its tag, the boards of its bottom, and whether everything in it is at rest. */
+    get crate() {
+      const { tagWords, trap, ringDown } = engine.objects.crate
+      return { tag: tagWords, ring: ringDown, isShut: trap.isShut, depth: Math.max(...trap.boards.map(({ depth }) => depth)), angle: Math.max(...trap.boards.map(({ angle }) => angle)), isAtRest: engine.field.isCrateAtRest, isGapOpen: engine.field.isGapOpen }
+    },
     /** The parts of the bookcase between the uprights. */
     get bays() {
       const { bays, opening } = engine.room

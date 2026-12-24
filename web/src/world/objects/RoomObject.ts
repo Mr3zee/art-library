@@ -5,6 +5,7 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
+import type { CrateControls } from '../useCrate.ts'
 import type { Travel } from '../Travel.ts'
 import type { DeskControls } from '../useDesk.ts'
 import type { CartPlan } from './furniture.ts'
@@ -74,6 +75,8 @@ export interface RoomState {
   catalog: CatalogDrawer
   undo: UndoView
   undoModel: UndoViewModel
+  /** The crate as a trash bin, or `null` while it only shows the last removal. */
+  crate: CrateControls | null
   /** The book in the crate, while the user can take it back. */
   given: GivenBook | null
   desk: DeskControls
@@ -130,6 +133,10 @@ interface PressItem extends ItemBase {
 export interface ButtonItem extends PressItem {
   role: 'button'
   isExpanded?: boolean
+  /** The item is this book in the crate. The hand takes it as a book from a shelf. */
+  bookId?: string
+  /** Space takes the item into the hand. */
+  lift?: () => void
   /** The pointer can use the item while it holds the duster. */
   isForDuster?: boolean
 }
@@ -160,8 +167,16 @@ export interface MenuItem {
   onLeave: () => void
 }
 
+/** Items in one object that is always there. It is one stop of the Tab key, and the arrow keys go from one item to the next. */
+export interface GroupItem {
+  role: 'group'
+  name: string
+  label: string
+  items: ButtonItem[]
+}
+
 export type Item = ButtonItem | SwitchItem | SliderItem
-export type RoomItem = Item | MenuItem
+export type RoomItem = Item | MenuItem | GroupItem
 
 /**
  * An object of the room. This is the only place that connects its 3D part, the state of the app, and its actions. The

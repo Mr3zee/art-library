@@ -9,6 +9,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
+import { cutHoles, FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -235,15 +236,35 @@ export function buildRoom(room: Room) {
   )
 
   const plank = 92
+  const holes = trapHoles(room)
   for (let index = 0; index < 22; index++) {
     // The boards have joints at different places.
     const start = left - ((index * 377) % 900)
     for (let part = 0; start + part * 1080 < right; part++) {
       const seed = 60 + index * 7 + part * 3
-      floor.block({ x: start + part * 1080, y: ground - 12, z: WALL_Z + index * plank, width: 1079.6, height: 12, depth: plank - 1.6, bevel: 1.5, grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
+      const board = { left: start + part * 1080, right: start + part * 1080 + 1079.6, back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
+      for (const { left: x, right: end, back: z, front } of cutHoles(board, holes)) {
+        floor.block({ x, y: ground - FLOOR_MM, z, width: end - x, height: FLOOR_MM, depth: front - z, bevel: Math.min(1.5, (front - z) / 3, (end - x) / 3), grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
+      }
     }
   }
+  addShaft(floor, room)
   return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), rail: rail.build() }
+}
+
+/** The dark shaft under the trapdoor of the crate. Its left side has space for books that lean while they fall. */
+function addShaft(floor: SolidBuilder, room: Room) {
+  const [middle] = trapHoles(room)
+  if (!middle) return
+  const { left, right, back, front } = middle
+  const side = (x: number, z: number, width: number, depth: number) => {
+    floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM, depth, bevel: 0.2, grain: 'y', seed: 90, tint: 0.07 })
+  }
+  const [from, to] = [left - SHAFT.lean, right + SHAFT.side]
+  side(from - 4, back - 4, 4, front - back + 8)
+  side(to, back - 4, 4, front - back + 8)
+  side(from, back - 4, to - from, 4)
+  side(from, front, to - from, 4)
 }
 
 /** The dark places where the furniture stands on the floor, and where metal lies on the wall. */

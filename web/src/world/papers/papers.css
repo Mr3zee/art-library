@@ -86,6 +86,16 @@
   white-space: nowrap;
 }
 
+/* The strip of a book in the crate. */
+.slip-text small {
+  flex: none;
+  margin-block: 0.3em 0.6em;
+  color: var(--color-ink-pen);
+  font-family: var(--font-typewriter);
+  font-size: inherit;
+  line-height: 1.2;
+}
+
 .slip-line {
   flex: none;
   width: 100%;
