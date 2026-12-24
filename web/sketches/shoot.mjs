@@ -1,5 +1,5 @@
 /* global process, window, console */
-// Draws the sketches without a window: node sketches/shoot.mjs OUT_DIR [scene…]
+// Draws the sketches without a window: SKETCH_PORT=5430 node sketches/shoot.mjs OUT_DIR [scene…]
 import { writeFileSync } from 'node:fs'
 import { launch, prepare } from '../scale/silent.ts'
 
@@ -10,9 +10,9 @@ for (const name of names) {
   const page = await context.newPage()
   page.on('pageerror', (error) => { console.log(name, 'ERROR', error.message) })
   page.on('console', (message) => { if (message.type() === 'error') console.log(name, message.text().slice(0, 600)) })
-  await page.goto(`http://127.0.0.1:5430/sketches/index.html?scene=${name}`)
-  await page.waitForFunction(() => Reflect.get(window, 'ready') === true, null, { timeout: 45_000 }).catch(() => { console.log(name, 'not ready') })
-  writeFileSync(`${out}/${name}.png`, await page.screenshot())
+  await page.goto(`http://127.0.0.1:${process.env.SKETCH_PORT ?? 5430}/sketches/index.html?scene=${name}`)
+  await page.waitForFunction(() => Reflect.get(window, 'ready') === true, null, { timeout: 120_000 }).catch(() => { console.log(name, 'not ready') })
+  writeFileSync(`${out}/${name.replace('2/', '')}.png`, await page.screenshot({ fullPage: true }))
   console.log(name, JSON.stringify(await page.evaluate(() => Reflect.get(window, 'info'))))
   await page.close()
 }
