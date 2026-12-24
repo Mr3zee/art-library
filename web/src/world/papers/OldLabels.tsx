@@ -1,0 +1,309 @@
+import type { KeptThingsView, KeptThingsViewModel } from 'art-library-client'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { tokens } from '../../design/design.ts'
+import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
+import type { Engine } from '../Engine.ts'
+import type { Materials } from '../materials/materials.ts'
+import { RING } from '../objects/LabelRing.ts'
+import { labelPaper } from '../objects/ShelfFittings.ts'
+import { fitLabel } from './fitLabel.ts'
+import { planFan } from './fan.ts'
+import { LabelFan3D, type LabelPose } from './LabelFan3D.ts'
+import { noticeText } from './noticeText.ts'
+import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
+import type { ScreenPose } from './Papers.ts'
+import { fromWall } from './route.ts'
+
+const LABEL_Z = 150
+const MARGIN = tokens['size.near-margin']
+
+interface OldLabelsProps {
+  /** `null` without the 3D scene. */
+  engine: Engine | null
+  isOpen: boolean
+  view: KeptThingsView
+  model: KeptThingsViewModel
+  screen: { width: number; height: number }
+  /** The shelf comes back after the ring is on the wall again. */
+  onHangUp: (id: string) => void
+  onClose: () => void
+  onGone: () => void
+  announce: (text: string) => void
+}
+
+/** The ring of old labels in front of the reader: each label can go back to the bookcase, or the user throws it away in two steps. */
+export function OldLabels(props: OldLabelsProps) {
+  const [isThere, setIsThere] = useState(props.isOpen)
+  if (props.isOpen && !isThere) setIsThere(true)
+  if (!isThere) return null
+  return (
+    <Fan
+      {...props}
+      onGone={() => {
+        setIsThere(false)
+        props.onGone()
+      }}
+    />
+  )
+}
+
+interface Shown {
+  id: string
+  name: string
+  bookCount: number
+  isSaved: boolean
+}
+
+function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, announce }: OldLabelsProps) {
+  // The newest label is in front.
+  const things: readonly Shown[] = [...view.things].reverse()
+  const [most, setMost] = useState(things.length)
+  if (things.length > most) setMost(things.length)
+  const [chosenId, setChosenId] = useState<string | null>(null)
+  const chosen = things.find(({ id }) => id === chosenId) ?? things[0] ?? null
+  const isLoose = chosen !== null && view.looseId === chosen.id
+  /** The server has the label, and doesn't throw one away now. */
+  const isReady = chosen !== null && chosen.isSaved && view.tearingId == null
+  /** The labels that fall now. */
+  const [torn, setTorn] = useState<readonly Shown[]>([])
+  const [known, setKnown] = useState(things)
+  const [lastTear, setLastTear] = useState(view.lastTorn?.number ?? 0)
+  if (known.map(({ id }) => id).join() !== things.map(({ id }) => id).join()) {
+    setKnown(things)
+    if (view.lastTorn && view.lastTorn.number !== lastTear) {
+      setLastTear(view.lastTorn.number)
+      const gone = known.find(({ id }) => id === view.lastTorn?.id)
+      if (gone && engine) setTorn([...torn, gone])
+    }
+  }
+
+  const middle = engine ? engine.project(...engine.objects.oldLabels.place.toArray()).x : screen.width / 2
+  const plan = planFan(most, screen, tokens['size.near-label'], MARGIN, middle)
+  const unit = plan.label.width / labelPaper().width
+  const fan = useRef<LabelFan3D | null>(null)
+  const texts = useRef(new Map<string, HTMLElement>())
+  const wayHome = (scene: Engine): ScreenPose => {
+    const { place } = scene.objects.oldLabels
+    const hook = scene.project(place.x, place.y - RING.label, place.z)
+    const scale = hook.scale / unit
+    return { x: hook.x, y: hook.y + (plan.rect.height / 2) * scale, scale, angle: 0, z: place.z }
+  }
+  const gone = useRef<(id: string) => void>(() => undefined)
+  const move = (poses: readonly LabelPose[]) => {
+    for (const pose of poses) {
+      const element = texts.current.get(`${pose.id} ${pose.half ?? ''}`)
+      if (!element) continue
+      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad) scale(${pose.scale.toFixed(4)})`
+      element.style.setProperty('--open', pose.open.toFixed(3))
+      // The newest label covers the other ones on the wall.
+      element.style.opacity = pose.isFront ? '1' : String(Math.max(0, (pose.open - 0.6) * 2.5))
+    }
+  }
+  const key = `${String(most)} ${String(plan.rect.width)} ${String(plan.rect.height)}`
+  const builder = () => (materials: Materials): PaperParts => {
+    if (!engine) throw new Error('There is no 3D scene.')
+    const own = new LabelFan3D(materials, engine.motor, plan, unit)
+    own.onPose = move
+    own.onChange = () => {
+      engine.changeShadows()
+    }
+    own.onTornGone = (id) => {
+      gone.current(id)
+    }
+    own.setLabels(things.map(({ id }) => id), chosen?.id ?? null, view.looseId ?? null)
+    fan.current = own
+    return {
+      parts: [own.group],
+      onWay: (value) => {
+        own.setWay(value)
+      },
+      route: fromWall,
+      dispose: () => {
+        if (fan.current === own) fan.current = null
+        own.dispose()
+      },
+    }
+  }
+  const [build, setBuild] = useState(() => ({ key, run: builder() }))
+  if (build.key !== key) setBuild({ key, run: builder() })
+
+  useLayoutEffect(() => {
+    gone.current = (id) => {
+      setTorn((all) => all.filter((each) => each.id !== id))
+    }
+    // A torn label isn't one of the labels anymore.
+    for (const { id } of torn) fan.current?.tear(id)
+    fan.current?.setLabels(things.map(({ id }) => id), chosen?.id ?? null, view.looseId ?? null)
+  })
+  const tears = torn.length
+  const last = torn.at(-1)
+  useEffect(() => {
+    if (tears > 0) playSound('strike')
+  }, [tears])
+  const { tornName } = { tornName: last?.name }
+  const say = useRef(announce)
+  useLayoutEffect(() => {
+    say.current = announce
+  })
+  useEffect(() => {
+    if (tornName !== undefined) say.current(t('ring.throw.done', { name: tornName }))
+  }, [tornName, lastTear])
+  // An empty ring goes away after the last label is on the floor.
+  const isEmpty = things.length === 0 && torn.length === 0
+  const close = useRef(onClose)
+  useLayoutEffect(() => {
+    close.current = onClose
+  })
+  useEffect(() => {
+    if (isEmpty) close.current()
+  }, [isEmpty])
+
+  const root = useRef<HTMLDivElement>(null)
+  const focusChosen = () => {
+    root.current?.querySelector<HTMLElement>('.old-label[aria-pressed="true"]')?.focus({ preventScroll: true })
+  }
+  const count = things.length
+  useEffect(() => {
+    if (isOpen && !root.current?.contains(document.activeElement)) focusChosen()
+  }, [isOpen, count])
+  /** The shelf comes back when the ring is at its place, so the label leaves it there. */
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const choose = (id: string) => {
+    if (view.looseId && view.looseId !== id) model.fasten()
+    setChosenId(id)
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      if (view.looseId) {
+        model.fasten()
+        focusChosen()
+      } else onClose()
+    } else {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+      if (!step || !chosen) return
+      const index = things.findIndex(({ id }) => id === chosen.id)
+      const next = things[(index + step + things.length) % things.length]
+      if (next) choose(next.id)
+      root.current?.querySelectorAll<HTMLElement>('.old-label')[(index + step + things.length) % things.length]?.focus({ preventScroll: true })
+    }
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const { width, height } = plan.label
+  /** Without the 3D scene, the labels are plain sheets at their places. */
+  const styleOf = (index: number): CSSProperties => {
+    const cell = plan.cells[index]
+    return { width, height, ...(engine ? {} : { transform: `translate(${String(cell?.left ?? 0)}px, ${String(cell?.top ?? 0)}px)` }) }
+  }
+  const keep = (id: string) => (element: HTMLElement | null) => {
+    if (element) texts.current.set(id, element)
+    else texts.current.delete(id)
+  }
+  const notice = noticeText(view.notice, 'ring')
+  return (
+    <PaperLayer
+      engine={engine}
+      className="old-labels"
+      isOpen={isOpen}
+      rect={plan.rect}
+      unit={unit}
+      z={LABEL_Z}
+      home={wayHome}
+      build={build.run}
+      onGone={() => {
+        onGone()
+        if (leaving !== null) onHangUp(leaving)
+      }}
+    >
+      <div ref={root} role="dialog" aria-label={t('ring.fan.spoken')} onKeyDown={onKeyDown}>
+        {things.map(({ id, name, bookCount }, index) => (
+          <button
+            key={id}
+            ref={keep(`${id} `)}
+            type="button"
+            className="old-label"
+            aria-pressed={id === chosen?.id}
+            aria-label={t('ring.label.spoken', { name, count: bookCount })}
+            title={name}
+            style={styleOf(index)}
+            onClick={() => {
+              choose(id)
+            }}
+          >
+            <LabelText name={name} count={bookCount} height={height} width={width} />
+          </button>
+        ))}
+        {torn.flatMap(({ id, name, bookCount }) =>
+          (['left', 'right'] as const).map((half) => (
+            <div key={`${id} ${half}`} ref={keep(`${id} ${half}`)} className="old-label" data-half={half} aria-hidden style={styleOf(0)}>
+              <LabelText name={name} count={bookCount} height={height} width={width} />
+            </div>
+          )),
+        )}
+        {chosen && (
+          <div className="label-tag" style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
+            <p aria-live="polite" data-problem={isLoose || notice !== null}>
+              {notice ?? (isLoose ? t('ring.throw.lost', { name: chosen.name }) : t('ring.hang-up.note', { name: chosen.name }))}
+            </p>
+            {isLoose ? (
+              <Words>
+                <button type="button" className="paper-word" onClick={() => { model.tearOff(chosen.id) }}>
+                  {t('ring.throw.tear')}
+                </button>
+                <button type="button" className="paper-word" data-quiet onClick={() => { model.fasten() }}>
+                  {t('ring.throw.keep')}
+                </button>
+              </Words>
+            ) : (
+              <Words>
+                <button
+                  type="button"
+                  className="paper-word"
+                  aria-disabled={!isReady}
+                  onClick={() => {
+                    if (!isReady) return
+                    playSound('label')
+                    setLeaving(chosen.id)
+                    onClose()
+                  }}
+                >
+                  {t('ring.hang-up')}
+                </button>
+                <button
+                  type="button"
+                  className="paper-word"
+                  data-quiet
+                  aria-disabled={!isReady}
+                  onClick={() => {
+                    if (!isReady) return
+                    playSound('paper')
+                    model.loosen(chosen.id)
+                  }}
+                >
+                  {t('ring.throw')}
+                </button>
+              </Words>
+            )}
+          </div>
+        )}
+      </div>
+    </PaperLayer>
+  )
+}
+
+const Words = ({ children }: { children: ReactNode }) => <div>{children}</div>
+
+/** The space for the number of the books at the right end, in parts of the width. */
+const COUNT_SHARE = 0.27
+
+function LabelText({ name, count, width, height }: { name: string; count: number; width: number; height: number }) {
+  const space = width * (1 - COUNT_SHARE)
+  const size = fitLabel(name, space, Math.min(tokens['size.label-text'] * 1.12 * (width / labelPaper().width), height * 0.72))
+  return (
+    <>
+      <span dir="auto" style={{ width: space, fontSize: size, '--aside': `${String((width - space) / 2)}px` } as CSSProperties}>{name}</span>
+      <small>{t('ring.label.books', { count })}</small>
+    </>
+  )
+}

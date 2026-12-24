@@ -11,15 +11,16 @@ import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShelvesViewModelTest {
@@ -33,8 +34,7 @@ class ShelvesViewModelTest {
     ) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
         val drafts = drafts ?: Drafts(dispatcher)
-        val undo = UndoStore(store, dispatcher)
-        val model = ShelvesViewModel(store, undo, this.drafts, dispatcher).apply { subscribe {} }
+        val model = ShelvesViewModel(store, this.drafts, dispatcher).apply { subscribe {} }
         val state get() = model.state.value
         val names get() = state.labels.map { it.name }
         fun id(index: Int) = state.labels[index].shelfId
@@ -198,10 +198,6 @@ class ShelvesViewModelTest {
         assertNull(room.state.problem)
         assertEquals(listOf("Classics", "Ideas"), room.names)
         assertEquals(26, room.state.labels[0].bookCount)
-        room.undo.undo()
-        assertEquals(3, room.names.size)
-        room.model.removeShelf(first.id, second.id)
-        room.undo.finish()
         assertEquals(second.itemIds + first.itemIds, shelves()[0].itemIds)
         assertEquals(1, api.count("getLibrary"))
         assertEquals(shelves(), room.store.state.value.library?.shelves)
@@ -216,7 +212,6 @@ class ShelvesViewModelTest {
         room.model.removeShelf(room.id(2), room.id(0))
         room.model.removeShelf(room.id(1), room.id(0))
         assertEquals(Messages.LAST_SHELF, room.state.labels.single().keepReason)
-        room.undo.finish()
         room.model.removeShelf(room.id(0))
         assertEquals(Messages.LAST_SHELF, room.state.problem?.text)
         assertEquals(3, api.count("deleteShelf"))
@@ -228,14 +223,46 @@ class ShelvesViewModelTest {
     fun aRemovalOfAShelfThatIsNotEmptyAnyMore() = runTest {
         val emptyId = server.library.createShelf("Empty", 0).shelfId
         val room = room()
+        server.library.moveItem(shelves()[1].itemIds[0], ItemTarget(ItemPlace.OnShelf(emptyId), 0))
         room.model.removeShelf(emptyId)
-        val target = ItemTarget(
-            ItemPlace.OnShelf(emptyId), 0,
-        )
-        server.library.moveItem(shelves()[1].itemIds[0], target)
-        room.undo.finish()
         assertEquals("Empty", room.names[0])
-        assertEquals(Messages.CHANGED_ELSEWHERE, room.undo.state.value.problem?.text)
+        assertEquals(ProblemKind.NOT_FOUND, room.state.problem?.kind)
+    }
+
+    /** The label is on its way to the ring, so the shelf goes at once and comes back after an error. */
+    @Test
+    fun aRemovedShelfGoesBeforeTheAnswer() = runTest {
+        val room = room()
+        val (first, second) = shelves()
+        val gate = api.stop("deleteShelf")
+        room.model.removeShelf(first.id, second.id)
+        assertEquals(listOf("Classics", "Ideas"), room.names)
+        assertEquals("Other worlds", room.store.state.value.library!!.oldShelves.single().name)
+        gate.complete(Unit)
+        assertEquals("Other worlds", server.library.getLibrary().oldShelves.single().name)
+
+        api.reject("deleteShelf", noConnection)
+        room.model.removeShelf(second.id, room.id(1))
+        assertEquals(listOf("Classics", "Ideas"), room.names)
+        assertNotNull(room.state.problem)
+    }
+
+    @Test
+    fun aFullRingKeepsShelvesWithBooks() = runTest {
+        val (first, second) = shelves()
+        val books = first.itemIds.take(LibraryLimits.MAX_OLD_SHELVES)
+        for (book in books) {
+            val shelf = server.library.createShelf("Old", 0).shelfId
+            server.library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 0))
+            server.library.deleteShelf(shelf, second.id, server.library.getLibrary().oldShelves.map { it.id })
+        }
+        val emptyId = server.library.createShelf("Empty", 0).shelfId
+        val room = room()
+        assertEquals(listOf(false, true, true, true), room.state.labels.map { it.needsRingSpace })
+        room.model.removeShelf(first.id, second.id)
+        assertEquals(0, api.count("deleteShelf"))
+        room.model.removeShelf(emptyId)
+        assertEquals(listOf("Other worlds", "Classics", "Ideas"), savedNames())
     }
 
     @Test

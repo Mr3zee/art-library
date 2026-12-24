@@ -33,7 +33,31 @@ data class Library(
     val accountId: String? = null,
     /** The books in the crate, the oldest one first. [items] and all lists don't have them. */
     val crate: List<CratedBook> = emptyList(),
+    /** The labels on the ring, the oldest one first. */
+    val oldShelves: List<OldShelf> = emptyList(),
+    /** The oldest one is first. */
+    val cutStatuses: List<CutStatus> = emptyList(),
 )
+
+/**
+ * The label of a deleted shelf that had books. The shelf can come back.
+ *
+ * @property id also the ID of the shelf when it comes back. It isn't the ID of the deleted shelf.
+ * @property itemIds the books that come back with the shelf, in their old order: the ones that nobody moved since
+ * @property index the old place in the bookcase
+ */
+@Serializable
+data class OldShelf(val id: String, val name: String, val itemIds: List<String>, val index: Int)
+
+/**
+ * A deleted status of the user. It can come back.
+ *
+ * @property id also the ID of the status when it comes back. It isn't the ID of the deleted status.
+ * @property color `#rrggbb` in lowercase
+ * @property itemIds the books that get the status back, also in the crate: the ones that have no other status since
+ */
+@Serializable
+data class CutStatus(val id: String, val name: String, val color: String, val itemIds: List<String>)
 
 /**
  * A book in the crate. It is out of the library, also for friends, until the user takes it back or empties the crate.
@@ -50,6 +74,8 @@ data class Shelf(
     val name: String,
     /** From left to right. */
     val itemIds: List<String>,
+    /** The order that the user made by hand, after a tidy-up. It can come back. Empty: the present order is the one of the user. */
+    val handOrder: List<String> = emptyList(),
 )
 
 @Serializable

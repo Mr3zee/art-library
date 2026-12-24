@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.Messages
@@ -28,6 +29,7 @@ data class ShelvesState(
 
 /**
  * @property needsTarget the shelf has books, so a removal needs another shelf for them
+ * @property needsRingSpace the shelf has books, and the ring has no space for its label. The user must throw an old label away first.
  * @property keepReason the reason why the user can't remove the shelf, or `null`
  */
 data class ShelfLabel(
@@ -35,6 +37,7 @@ data class ShelfLabel(
     val name: String,
     val bookCount: Int,
     val needsTarget: Boolean,
+    val needsRingSpace: Boolean,
     val keepReason: String?,
 )
 
@@ -57,7 +60,6 @@ data class LabelDraft(
  */
 class ShelvesViewModel(
     private val store: LibraryStore,
-    private val undo: UndoStore,
     private val drafts: Drafts,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel<ShelvesState>(ShelvesState(), dispatcher) {
@@ -84,6 +86,7 @@ class ShelvesViewModel(
                     name = shelf.name,
                     bookCount = shelf.itemIds.size,
                     needsTarget = shelf.itemIds.isNotEmpty(),
+                    needsRingSpace = library?.needsRingSpace(shelf) == true,
                     keepReason = if (library?.shelves?.size == 1) Messages.LAST_SHELF else null,
                 )
             },
@@ -235,7 +238,7 @@ class ShelvesViewModel(
     }
 
     /**
-     * Removes a shelf. The user can undo it with [UndoStore].
+     * Removes a shelf. The label of a shelf with books goes to the ring, see [KeptThingsViewModel]. Without space on the ring, it does nothing.
      *
      * @param moveBooksTo the shelf that gets the books, required when [ShelfLabel.needsTarget] is true
      */
@@ -245,15 +248,22 @@ class ShelvesViewModel(
         val target = library.shelves.find { it.id == moveBooksTo && it.id != shelfId }?.id
         if (library.shelves.size == 1) return refuse(Messages.LAST_SHELF)
         if (shelf.itemIds.isNotEmpty() && target == null) return refuse(Messages.CHOOSE_SHELF_FOR_BOOKS)
+        if (library.needsRingSpace(shelf)) return
         val draft = drafts.label
         if (draft?.shelfId == shelfId) {
             if (draft.isSaving) return refuse(Messages.STILL_SAVING)
             drafts.label = null
         }
         show(problem = null)
-        undo.remove(
-            RemovedKind.SHELF, Messages.REMOVED_SHELF, { it.withoutShelf(shelfId, target) }, { it.indexOfShelf(shelfId) < 0 },
-        ) { deleteShelf(shelfId, target) }
+        drafts.scope.launch {
+            val problem = store.save(
+                preview = { it.withoutShelf(shelfId, target) },
+                send = { current -> deleteShelf(shelfId, target, current.oldShelves.map { it.id }) },
+                isSaved = { it.indexOfShelf(shelfId) < 0 },
+            ) ?: return@launch
+            show(problem)
+            drafts.touch()
+        }
     }
 
     fun dismissProblem() {
@@ -271,5 +281,7 @@ class ShelvesViewModel(
 
 private fun Library.findShelf(attempt: Attempt<String>): String? =
     shelves.find { it.id !in attempt.oldIds && it.name == attempt.request }?.id
+
+private fun Library.needsRingSpace(shelf: Shelf) = shelf.itemIds.isNotEmpty() && oldShelves.size >= LibraryLimits.MAX_OLD_SHELVES
 
 private fun Library.indexOfShelf(shelfId: String): Int = shelves.indexOfFirst { it.id == shelfId }

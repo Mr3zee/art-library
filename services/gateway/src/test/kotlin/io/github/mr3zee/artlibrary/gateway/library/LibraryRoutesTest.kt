@@ -60,6 +60,10 @@ import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
@@ -89,6 +93,12 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
@@ -200,6 +210,16 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
 
     override suspend fun deleteCustomStatus(message: DeleteCustomStatusRequest) =
         record(message).let { DeleteCustomStatusResponse { change = it } }
+
+    override suspend fun restoreShelfOrder(message: RestoreShelfOrderRequest) =
+        record(message).let { RestoreShelfOrderResponse { change = it } }
+
+    override suspend fun restoreShelf(message: RestoreShelfRequest) = record(message).let { RestoreShelfResponse { change = it } }
+    override suspend fun deleteOldShelf(message: DeleteOldShelfRequest) = record(message).let { DeleteOldShelfResponse { change = it } }
+    override suspend fun restoreCustomStatus(message: RestoreCustomStatusRequest) =
+        record(message).let { RestoreCustomStatusResponse { change = it } }
+
+    override suspend fun deleteCutStatus(message: DeleteCutStatusRequest) = record(message).let { DeleteCutStatusResponse { change = it } }
 }
 
 /** Has each edition whose ID doesn't start with `missing`. */
@@ -520,23 +540,69 @@ class LibraryRoutesTest {
             mapOf(notFound, conflict(ApiErrorCode.SHELF_CHANGED)),
         ),
         Change(
-            "DELETE /shelves/s?moveItemsTo=t",
-            null,
+            "POST /shelves/s/remove",
+            """{"moveItemsTo":"t","expectedOldShelfIds":["a","b"]}""",
             DeleteShelfRequest {
                 accountId = ACCOUNT_ID
                 shelfId = "s"
                 moveItemsToShelfId = "t"
+                expectedOldShelfIds = listOf("a", "b")
             },
-            mapOf(notFound, conflict(ApiErrorCode.SHELF_NOT_DELETABLE)),
+            mapOf(
+                notFound,
+                conflict(ApiErrorCode.SHELF_NOT_DELETABLE),
+                GrpcStatusCode.ABORTED to (409 to ApiErrorCode.OLD_SHELVES_CHANGED),
+                GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.OLD_SHELF_LIMIT),
+            ),
         ),
         Change(
-            "DELETE /shelves/s?moveItemsTo=%20",
-            null,
+            "POST /shelves/s/remove",
+            """{"moveItemsTo":" ","expectedOldShelfIds":[]}""",
             DeleteShelfRequest {
                 accountId = ACCOUNT_ID
                 shelfId = "s"
             },
             emptyMap(),
+        ),
+        Change(
+            "POST /shelves/s/restore-order",
+            null,
+            RestoreShelfOrderRequest {
+                accountId = ACCOUNT_ID
+                shelfId = "s"
+            },
+            mapOf(notFound, conflict(ApiErrorCode.SHELF_CHANGED)),
+        ),
+        Change(
+            "POST /old-shelves/o/restore",
+            """{"index":3,"expectedOldShelfIds":["o"]}""",
+            RestoreShelfRequest {
+                accountId = ACCOUNT_ID
+                oldShelfId = "o"
+                index = 3
+                expectedOldShelfIds = listOf("o")
+            },
+            mapOf(GrpcStatusCode.ABORTED to (409 to ApiErrorCode.OLD_SHELVES_CHANGED)),
+        ),
+        Change(
+            "POST /old-shelves/o/restore",
+            """{"expectedOldShelfIds":["o"]}""",
+            RestoreShelfRequest {
+                accountId = ACCOUNT_ID
+                oldShelfId = "o"
+                expectedOldShelfIds = listOf("o")
+            },
+            emptyMap(),
+        ),
+        Change(
+            "POST /old-shelves/o/discard",
+            """{"expectedOldShelfIds":["o"]}""",
+            DeleteOldShelfRequest {
+                accountId = ACCOUNT_ID
+                oldShelfId = "o"
+                expectedOldShelfIds = listOf("o")
+            },
+            mapOf(GrpcStatusCode.ABORTED to (409 to ApiErrorCode.OLD_SHELVES_CHANGED)),
         ),
         Change(
             "POST /statuses",
@@ -561,14 +627,42 @@ class LibraryRoutesTest {
             mapOf(notFound),
         ),
         Change(
-            "DELETE /statuses/c?replacement=DROPPED",
-            null,
+            "POST /statuses/c/cut",
+            """{"replacement":"DROPPED","expectedCutStatusIds":["a"]}""",
             DeleteCustomStatusRequest {
                 accountId = ACCOUNT_ID
                 statusId = "c"
                 replacement = BuiltInStatus.DROPPED
+                expectedCutStatusIds = listOf("a")
             },
-            mapOf(notFound),
+            mapOf(
+                notFound,
+                GrpcStatusCode.ABORTED to (409 to ApiErrorCode.CUT_STATUSES_CHANGED),
+                GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CUT_STATUS_LIMIT),
+            ),
+        ),
+        Change(
+            "POST /cut-statuses/c/restore",
+            """{"expectedCutStatusIds":["c"]}""",
+            RestoreCustomStatusRequest {
+                accountId = ACCOUNT_ID
+                cutStatusId = "c"
+                expectedCutStatusIds = listOf("c")
+            },
+            mapOf(
+                GrpcStatusCode.ABORTED to (409 to ApiErrorCode.CUT_STATUSES_CHANGED),
+                GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CUSTOM_STATUS_LIMIT),
+            ),
+        ),
+        Change(
+            "POST /cut-statuses/c/discard",
+            """{"expectedCutStatusIds":["c"]}""",
+            DeleteCutStatusRequest {
+                accountId = ACCOUNT_ID
+                cutStatusId = "c"
+                expectedCutStatusIds = listOf("c")
+            },
+            mapOf(GrpcStatusCode.ABORTED to (409 to ApiErrorCode.CUT_STATUSES_CHANGED)),
         ),
     )
 
@@ -639,8 +733,14 @@ class LibraryRoutesTest {
             "PUT /shelves/s/items" to """{"itemIds":[null]}""",
             "POST /statuses" to """{"name":"a","color":"red"}""",
             "PUT /statuses/c" to """{"name":"","color":"#aabbcc"}""",
-            "DELETE /statuses/c" to null,
-            "DELETE /statuses/c?replacement=read" to null,
+            "POST /statuses/c/cut" to """{"expectedCutStatusIds":[]}""",
+            "POST /statuses/c/cut" to """{"replacement":"read","expectedCutStatusIds":[]}""",
+            "POST /statuses/c/cut" to """{"replacement":"READ"}""",
+            "POST /shelves/s/remove" to """{"moveItemsTo":"t"}""",
+            "POST /old-shelves/o/restore" to """{"index":-1,"expectedOldShelfIds":[]}""",
+            "POST /old-shelves/o/discard" to "{}",
+            "POST /cut-statuses/c/restore" to "{}",
+            "POST /cut-statuses/c/discard" to "{}",
         )
         for ((request, body) in requests) {
             client.send(request, body).assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
@@ -919,7 +1019,7 @@ class LibraryRoutesTest {
         for (status in ApiBuiltInStatus.entries) {
             testGateway(library = library) {
                 library.requests.clear()
-                client.send("DELETE /statuses/c?replacement=$status")
+                client.send("POST /statuses/c/cut", """{"replacement":"$status","expectedCutStatusIds":[]}""")
                 assertEquals("$status", (library.requests.single() as DeleteCustomStatusRequest).replacement.toString())
             }
         }

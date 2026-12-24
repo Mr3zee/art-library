@@ -3,7 +3,7 @@ import type { BookView } from 'art-library-client'
 import type { GivenBook, RoomState } from '../src/world/objects/RoomObject.ts'
 
 // The fake browser must be there before the code of the room loads.
-const { createBookcaseViewModel, createCardCatalogViewModel, createInMemoryGateway, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
+const { createBookcaseViewModel, createCardCatalogViewModel, createInMemoryGateway, createOldShelvesViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
 const { BoxGeometry, Group, Mesh } = await import('three')
 const { tokens } = await import('../src/design/design.ts')
 const { CollisionCheck } = await import('../src/world/collisions.ts')
@@ -31,11 +31,12 @@ export async function createHeadlessRoom(books: number) {
   const model = createBookcaseViewModel(gateway)
   const undoModel = createUndoViewModel(gateway)
   const shelvesModel = createShelvesViewModel(gateway)
+  const oldLabelsModel = createOldShelvesViewModel(gateway)
   const settingsModel = createSettingsViewModel()
   const catalogModel = createCardCatalogViewModel(gateway, 'DAY_FIRST')
   let hasNews = true
   const news = () => { hasNews = true }
-  for (const each of [model, undoModel, shelvesModel, settingsModel, catalogModel]) each.subscribe(news)
+  for (const each of [model, undoModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.subscribe(news)
   while (!model.getSnapshot().isLoaded) await advance(20)
   const room = createRoom(model.getSnapshot().shape, tokens)
   const engine = new Engine(createRenderer() as never, room, false)
@@ -129,7 +130,9 @@ export async function createHeadlessRoom(books: number) {
     const undo = undoModel.getSnapshot()
     followSlip(undo.slip)
     state = {
-      engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
+      engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'],
+      oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
+      catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
       given: undo.slip?.removed === 'BOOK' ? given : null,
       desk: {
         view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,
@@ -280,7 +283,7 @@ export async function createHeadlessRoom(books: number) {
     /** The middle of an object or of a book on the window. */
     screen: (x: number, y: number, z: number) => engine.project(x, y, z),
     close: async () => {
-      for (const each of [model, undoModel, shelvesModel, settingsModel, catalogModel]) each.close()
+      for (const each of [model, undoModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.close()
       await settle()
     },
   }

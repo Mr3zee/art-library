@@ -13,8 +13,10 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.collection.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.collection.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.collection.CustomStatus
+import io.github.mr3zee.artlibrary.library.collection.CutStatus
 import io.github.mr3zee.artlibrary.library.collection.Item
 import io.github.mr3zee.artlibrary.library.collection.LibraryChange
+import io.github.mr3zee.artlibrary.library.collection.OldShelf
 import io.github.mr3zee.artlibrary.library.collection.Opinion
 import io.github.mr3zee.artlibrary.library.collection.OpinionValues
 import io.github.mr3zee.artlibrary.library.collection.Place
@@ -29,7 +31,9 @@ import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.CutStatuses
 import io.github.mr3zee.artlibrary.library.v1.InCrate
+import io.github.mr3zee.artlibrary.library.v1.OldShelves
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
@@ -46,9 +50,11 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatu
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine as ProtoCrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
+import io.github.mr3zee.artlibrary.library.v1.CutStatus as ProtoCutStatus
 import io.github.mr3zee.artlibrary.library.v1.Item as ProtoItem
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus as ProtoItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
+import io.github.mr3zee.artlibrary.library.v1.OldShelf as ProtoOldShelf
 import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
 import io.github.mr3zee.artlibrary.library.v1.Place as ProtoPlace
 import io.github.mr3zee.artlibrary.library.v1.Read as ProtoRead
@@ -70,6 +76,7 @@ private fun ErrorKind.toStatusCode(): GrpcStatusCode = when (this) {
     ErrorKind.NOT_FOUND -> GrpcStatusCode.NOT_FOUND
     ErrorKind.ALREADY_EXISTS -> GrpcStatusCode.ALREADY_EXISTS
     ErrorKind.WRONG_STATE -> GrpcStatusCode.FAILED_PRECONDITION
+    ErrorKind.CHANGED_ELSEWHERE -> GrpcStatusCode.ABORTED
     ErrorKind.LIMIT_REACHED -> GrpcStatusCode.RESOURCE_EXHAUSTED
 }
 
@@ -152,6 +159,8 @@ internal fun LibraryChange.toProto() = ProtoLibraryChange {
     change.customStatuses?.let { customStatuses = it.toProto() }
     revision = change.revision
     change.crate?.let { crate = it.toCrate() }
+    change.oldShelves?.let { oldShelves = it.toOldShelves() }
+    change.cutStatuses?.let { cutStatuses = it.toCutStatuses() }
 }
 
 internal fun Item.toProto() = ProtoItem {
@@ -232,6 +241,7 @@ internal fun Shelf.toProto() = ProtoShelf {
     id = this@toProto.id.toString()
     name = this@toProto.name
     itemIds = this@toProto.itemIds.toTexts()
+    handItemIds = this@toProto.handOrder.toTexts()
 }
 
 internal fun List<Item>.toCrate() = Crate {
@@ -244,6 +254,28 @@ internal fun List<Item>.toCrate() = Crate {
                     index = old.index
                 }
             }
+        }
+    }
+}
+
+internal fun List<OldShelf>.toOldShelves() = OldShelves {
+    shelves = this@toOldShelves.map { shelf ->
+        ProtoOldShelf {
+            id = shelf.id.toString()
+            name = shelf.name
+            itemIds = shelf.itemIds.toTexts()
+            index = shelf.index
+        }
+    }
+}
+
+internal fun List<CutStatus>.toCutStatuses() = CutStatuses {
+    statuses = this@toCutStatuses.map { cut ->
+        ProtoCutStatus {
+            id = cut.id.toString()
+            name = cut.name
+            color = cut.color
+            itemIds = cut.itemIds.toTexts()
         }
     }
 }

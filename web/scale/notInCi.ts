@@ -32,7 +32,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'It measures the places and the sizes of the letters.',
-    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space', 'the words below a crossed-out line stay on the card', 'in the test language, no word of the address book leaves its paper'],
+    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space', 'the words below a crossed-out line stay on the card', 'in the test language, no word of the address book leaves its paper', 'all words about old labels and cut ribbons have a place'],
   },
   {
     reason: 'It measures the contrast and the size of the words.',
@@ -47,7 +47,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'It checks the budgets of the picture. The lowest level of quality has other ones: the first frame of a motion draws all shadows again.',
-    tests: ['the scene stays in its budgets', 'the duster is one drawing with few triangles'],
+    tests: ['the scene stays in its budgets', 'the duster is one drawing with few triangles', 'the ring with its labels needs no texture'],
   },
   {
     reason: 'It compares the pixels of the books and the furniture.',

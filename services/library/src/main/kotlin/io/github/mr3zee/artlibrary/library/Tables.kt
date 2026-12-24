@@ -106,6 +106,37 @@ internal object ItemTable : Table("item") {
     val crated = bool("crated").databaseGenerated()
     val cratedFromShelfId = uuid("crated_from_shelf_id").nullable()
     val cratedFromPosition = integer("crated_from_position").nullable()
+    val handPosition = integer("hand_position").nullable()
+}
+
+/** The labels of the deleted shelves. An own table, so that no query for friends can select one by accident. The package `library.sharing` must not use it. */
+internal object OldShelfTable : Table("old_shelf") {
+    val id = uuid("id")
+    val accountId = uuid("account_id")
+    val name = text("name")
+    val position = integer("position")
+    val sequence = long("sequence").databaseGenerated()
+}
+
+internal object OldShelfItemTable : Table("old_shelf_item") {
+    val oldShelfId = uuid("old_shelf_id")
+    val itemId = uuid("item_id")
+    val position = integer("position")
+}
+
+/** The deleted custom statuses. An own table for the same reason as [OldShelfTable]. */
+internal object CutStatusTable : Table("cut_status") {
+    val id = uuid("id")
+    val accountId = uuid("account_id")
+    val name = text("name")
+    val color = text("color")
+    val statusSequence = long("status_sequence")
+    val sequence = long("sequence").databaseGenerated()
+}
+
+internal object CutStatusItemTable : Table("cut_status_item") {
+    val itemId = uuid("item_id")
+    val cutStatusId = uuid("cut_status_id")
 }
 
 /** An own table, so that no query for friends can select the notes by accident. The package `library.sharing` must not use it. */

@@ -3,6 +3,7 @@ import { BufferAttribute, CylinderGeometry, Group, PlaneGeometry } from 'three'
 import { hash } from '../src/design/noise.ts'
 import * as P from './paint.js'
 import { FOCUS, GAME_SCENES, cover, crop, look, scan, title } from './photo.js'
+import { CODE_OF, FACE, inline } from './marks3.js'
 import { S, game, item, matter, measured, mesh, solid, statusColor, texture } from './things.js'
 
 /** `plastic`: a hard case with a printed paper under a clear sleeve. The others are printed cardboard. */
@@ -33,11 +34,8 @@ export const PLATFORMS = {
   pcbox: { shape: 'bigbox', c: '#2c2c30', ink: '#e8c050', sign: 'pcbox', letter: 'P' },
   pc: { shape: 'keep', case: '#4a4c52', c: '#33363c', ink: '#e8c050', sign: 'pc', letter: 'P' },
 }
-/** The mark of a platform: always the first letter of its name in a round coin. One style for all. `on` is the platform. */
-export function sign(x, on, a, b, r, ink = PLATFORMS[on]?.ink ?? '#ffffff') {
-  if (ink.length === 4) ink = `#${[...ink.slice(1)].map((c) => c + c).join('')}`; const q = PLATFORMS[on]; P.disc(x, a, b, r * 1.25, ink); const cut = q && P.lum(ink) > 0.5 === P.lum(q.c) > 0.5 ? (P.lum(ink) > 0.5 ? '#23262c' : '#ffffff') : q?.c ?? '#23262c'
-  x.strokeStyle = cut; x.lineWidth = r * 0.11; x.beginPath(); x.arc(a, b, r * 1.06, 0, 7); x.stroke(); P.text(x, q?.letter ?? on, a, b + r * 0.12, r * 1.6, P.F.geo, cut, 'center', 700)
-}
+/** The mark of a platform: its code in a small plate. `a` and `b` are the middle, and `r` is a quarter of the height. */
+export function sign(x, on, a, b, r) { const [code, group] = CODE_OF[on]; const h = r * 2.5; const size = h * 0.98; x.font = `700 ${size}px "${FACE}"`; inline(x, code, group, a - (x.measureText(code).width + size * 0.5) / 2, b - h / 2, h, size) }
 const MIX = ['ps2', 'xbox', 'ps4', 'switch', 'pcbox', 'ps1', 'cart', 'ps2', 'ds', 'wii', 'xone', 'pc', 'pocket', 'cube', 'ps5', 'switch', 'ps4', 'cart', 'pcbox', 'xbox']
 export const play = (i, platform) => { const f = game(i); const on = platform ?? MIX[i % MIX.length]; return { ...f, scene: GAME_SCENES[Math.floor(hash(f.seed, 71, 3) * GAME_SCENES.length)], platform: on, on: PLATFORMS[on], shape: SHAPES[PLATFORMS[on].shape] } }
 export const ratio = (f) => f.shape.d / f.shape.h
