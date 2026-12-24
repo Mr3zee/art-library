@@ -43,30 +43,21 @@ function createPlayer(): Player | null {
   }
 }
 
-/** The page is still for this long before the audio starts, in milliseconds. */
-const QUIET_MS = 400
+/** The lift of the shutter runs for this long before the audio starts, in milliseconds. */
+const LIFT_MS = 100
 
 /**
  * Creates the audio before the first press. Chrome and Firefox stop the page for 100 to 200 ms to do it, so it must not come with the first
- * motion. The audio is suspended until the press, so it has no work. Call it when the room is ready.
+ * motion. The audio is suspended until the press, so it has no work.
  *
- * @param isBusy something moves, so the audio waits
+ * Call it when the shutter starts to go up. The browser moves the shutter without the page, and nothing else moves.
  */
-export function prepareAudio(isBusy: () => boolean): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const wait = () => {
-    timer = setTimeout(() => {
-      if (player || hasPressed) return
-      if (isBusy()) {
-        wait()
-        return
-      }
-      if (!isOn || document.hidden) return
-      player = createPlayer()
-      player?.context.suspend().catch(() => undefined)
-    }, QUIET_MS)
-  }
-  wait()
+export function prepareAudio(): () => void {
+  const timer = setTimeout(() => {
+    if (player || hasPressed || !isOn || document.hidden) return
+    player = createPlayer()
+    player?.context.suspend().catch(() => undefined)
+  }, LIFT_MS)
   return () => {
     clearTimeout(timer)
   }

@@ -193,7 +193,7 @@ export default function World() {
   useEffect(() => {
     void setSoundOn(settings.isSoundOn)
   }, [settings.isSoundOn])
-  useEffect(() => (isLifted ? prepareAudio(() => engine?.motor.isMoving ?? false) : undefined), [engine, isLifted, settings.isSoundOn])
+  useEffect(() => (isOpen ? prepareAudio() : undefined), [isOpen, settings.isSoundOn])
   useNotices(engine, view, model)
 
   // The objects of the room. The shelves move without React, and only a new stop renders their values.
