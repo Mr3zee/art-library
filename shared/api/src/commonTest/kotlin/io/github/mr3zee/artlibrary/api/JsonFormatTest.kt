@@ -32,6 +32,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
+import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CutStatus
 import io.github.mr3zee.artlibrary.api.library.CutStatusRequest
@@ -40,6 +41,8 @@ import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.GameCopy
+import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -49,9 +52,15 @@ import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
 import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GamePlatform
+import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.VideoMedium
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -97,6 +106,22 @@ class JsonFormatTest {
         assertJson("""{"expectedOldShelfIds":["o"]}""", DeleteOldShelfRequest(listOf("o")))
         assertJson("""{"replacement":"FINISHED","expectedCutStatusIds":["c"]}""", DeleteCustomStatusRequest(BuiltInStatus.FINISHED, listOf("c")))
         assertJson("""{"expectedCutStatusIds":["c"]}""", CutStatusRequest(listOf("c")))
+    }
+
+    @Test
+    fun writesTheCopiesWithTheirType() {
+        val copy = GameCopy(GameEdition(GamePlatform.PC, GameCase.DIGITAL), GameStore.GOG)
+        val game = """{"edition":{"platform":"PC","case":"DIGITAL"},"store":"GOG"}"""
+        assertJson(
+            """{"edition":$game,"holdings":[{"type":"VIDEO","medium":"DVD"},{"type":"GAME","copy":$game}]}""",
+            Copies(copy, listOf(Holding.Video(VideoMedium.DVD), Holding.Game(copy))),
+        )
+    }
+
+    @Test
+    fun aTotalNeedsItsNewValue() {
+        assertEquals(SetTotalMinutesRequest(null, shown = 5), Json.decodeFromString("""{"minutes":null,"shown":5}"""))
+        assertFailsWith<SerializationException> { Json.decodeFromString<SetTotalMinutesRequest>("""{"shown":5}""") }
     }
 
     @Test
