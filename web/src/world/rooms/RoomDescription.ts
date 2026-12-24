@@ -60,6 +60,8 @@ export interface LabelLook {
   metal: 'brass' | PaintLook
   /** `null` is paper with a dark print. */
   tape: { ground: string; ink: string; roughness: number } | null
+  /** The colors of the label for a new shelf. `null` is the same as `tape`. */
+  spareTape: { ground: string; ink: string } | null
 }
 
 export interface RoomLook {

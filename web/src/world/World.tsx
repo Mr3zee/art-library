@@ -13,7 +13,8 @@ import { pagesOf, spreadOf } from './books/spread.ts'
 import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
 import { createLateScript } from './lateScript.ts'
-import { firstRoom, ROOMS } from './rooms/rooms.ts'
+import { firstRoom } from './rooms/firstRoom.ts'
+import { ROOMS } from './rooms/rooms.ts'
 import { frameRoom } from './framing.ts'
 import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
@@ -73,7 +74,7 @@ const fonts = loadFonts()
 chooseRegion()
 
 /** The scripts that load after the shutter is gone. */
-const LATE = [bookScript, ...ROOMS.slice(1).map(({ load }) => createLateScript(load))]
+const LATE = [bookScript, ...ROOMS.slice(1).filter(({ isOpen }) => isOpen).map(({ load }) => createLateScript(load))]
 
 const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
 const createShelves = () => createShelvesViewModel(gateway)
@@ -115,7 +116,9 @@ export default function World() {
   const visit = useVisit({ engine, hasScene, isOwnRoomFree: isRoomFree, isOut: isSignedOut })
   const { isFriendRoom, isActive: isVisiting, isBlocked } = visit
   /** The library in the room: the own one, or the one of a friend. */
-  const view = visit.view ?? ownView
+  const library = visit.view ?? ownView
+  /** The part of it that stands in this room. */
+  const view = useMemo(() => description.library(library), [description, library])
   const roomModel = isFriendRoom ? readOnly(visit) : model
   const { announcement, announce } = useAnnouncements(view, isFriendRoom)
   const world = useRef<HTMLElement>(null)
@@ -209,9 +212,9 @@ export default function World() {
   })
   useLayoutEffect(() => {
     if (!isReady) return
-    engine?.arrange(view)
+    engine?.arrange(library)
     if (!isFriendRoom) engine?.returnHome()
-  }, [engine, isReady, view, isFriendRoom])
+  }, [engine, isReady, library, isFriendRoom])
   useLayoutEffect(() => {
     if (isVisiting) return
     if (isOut && !isRoomBusy) engine?.setAway(true)

@@ -5,7 +5,7 @@ import type { SurfaceRecipe } from '../../materials/surfaces.ts'
 const archesSource = /* glsl */ `
     // The radii of the rings, in parts of the largest one.
     const float RINGS[5] = float[5](1.0, 0.811, 0.622, 0.433, 0.244);
-    const float TONES[6] = float[6](0.0, -0.035, 0.03, -0.035, 0.03, -0.075);
+    const float TONES[6] = float[6](0.0, -0.06, 0.05, -0.06, 0.05, -0.12);
     vec4 surface(vec2 uv) {
       // A tile has two rows. One unit is the radius of an arch.
       vec2 at = uv * 2.0;

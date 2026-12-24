@@ -78,6 +78,8 @@
   "duster.as-it-was": "As it was",
   "duster.as-it-was.spoken": "As it was: the order that you made by hand",
   "duster.as-it-was.done": "{shelf} is as it was.",
+  "films.drawer.new": "+ New film",
+  "films.sign.books": "Books",
   "ring.spoken": "Ring with {count, plural, one {# old label} other {# old labels}}",
   "ring.fan.spoken": "Old labels",
   "ring.label.spoken": "{name}, {count, plural, one {# book} other {# books}}",

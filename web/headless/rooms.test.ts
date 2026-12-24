@@ -43,7 +43,9 @@ function looseThings(description: RoomDescription): { count: number; loose: stri
   const loose: string[] = []
   let count = 0
   for (const [role, fixing] of Object.entries(description.fixings)) {
-    const box = new Box3().setFromObject(objects[role as keyof typeof description.fixings].group)
+    const body = objects[role as keyof typeof description.fixings]
+    if (!body) continue
+    const box = new Box3().setFromObject(body.group)
     if (box.isEmpty()) continue
     count++
     const gap = measure[fixing](box)

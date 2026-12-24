@@ -32,7 +32,7 @@ export const room: RoomDescription = {
     floor: tokens['color.floor.base'],
     wood: 'as the desk',
     lampShade: tokens['color.shade.base'],
-    label: { holder: buildHolder, metal: 'brass', tape: null },
+    label: { holder: buildHolder, metal: 'brass', tape: null, spareTape: null },
     cratePaint: null,
     bookCloth: tokens['color.ribbon.dropped'],
     paints: {},

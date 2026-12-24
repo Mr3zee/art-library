@@ -1,4 +1,4 @@
-import { Box3, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Vector3, type BufferGeometry, type Material } from 'three'
+import { Box3, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { DrawerSpace } from '../books/Actor.ts'
 import { playSound } from '../../sound/player.ts'
@@ -23,8 +23,10 @@ const FRONT_MM = 13
 /** How the drawers of a room look. */
 export interface DrawerForm {
   /** The parts of one drawer. The origin is the lower left corner of its front. */
-  build: (place: DrawerPlace) => { wood: BufferGeometry; brass: BufferGeometry; paper: BufferGeometry | null; label: { x: number; y: number; width: number; height: number } }
+  build: (place: DrawerPlace) => { wood: BufferGeometry; brass: BufferGeometry; paper: BufferGeometry | null; label: { x: number; y: number; width: number; height: number; z?: number } }
   front: (materials: Materials) => Material
+  /** The color of each front, when they differ. The material is white then. */
+  colorOf?: (index: number, count: number) => string
   textOf: (index: number, count: number) => string
 }
 
@@ -36,7 +38,7 @@ export class CatalogDrawers implements Body {
   readonly hotspots: Hotspot[]
   private readonly places: readonly DrawerPlace[]
   private readonly slides: Spring[]
-  protected readonly meshes: InstancedMesh[]
+  private readonly meshes: InstancedMesh[]
   private readonly motor: Motor
   private readonly rects: InstancedBufferAttribute
   private readonly labels: { width: number; height: number }
@@ -69,9 +71,11 @@ export class CatalogDrawers implements Body {
     this.rects = new InstancedBufferAttribute(new Float32Array(this.places.length * 4), 4)
     this.labels = parts?.label ?? { width: 1, height: 1 }
     this.meshes = parts ? [mesh(parts.wood, form.front(materials)), mesh(parts.brass, materials.brass), ...(parts.paper ? [mesh(parts.paper, materials.indexCard)] : [])] : []
+    const { colorOf } = form
+    if (colorOf) this.places.forEach((_, index) => { this.meshes[0]?.setColorAt(index, new Color(colorOf(index, this.places.length))) })
     if (parts) {
-      const { x, y, width, height } = parts.label
-      const label = new PlaneGeometry(width, height).translate(x + width / 2, y + height / 2, 0.35)
+      const { x, y, width, height, z = 0.35 } = parts.label
+      const label = new PlaneGeometry(width, height).translate(x + width / 2, y + height / 2, z)
       label.setAttribute('tint', new InstancedBufferAttribute(new Float32Array(this.places.length).fill(1), 1))
       label.setAttribute('pictureRect', this.rects)
       this.meshes.push(mesh(label, materials.drawerLabel))
@@ -93,7 +97,7 @@ export class CatalogDrawers implements Body {
     this.density = density
     this.sheet?.texture.dispose()
     const { count } = this
-    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * 0.9, font: 'font.typewriter' as const, lines: 1 }))
+    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * 0.9, font: this.tape ? ('font.label' as const) : ('font.typewriter' as const), lines: 1 }))
     this.sheet = new TextSheet(texts, density)
     texts.forEach((_, index) => this.rects.setXYZW(index, ...(this.sheet?.rectOf(index) ?? [0, 0, 1, 1])))
     this.rects.needsUpdate = true

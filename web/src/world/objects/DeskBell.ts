@@ -6,7 +6,7 @@ import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { at, points } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
-import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot, type Public } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
@@ -141,7 +141,7 @@ function sheet(width: number, height: number, thickness: number) {
   return paper.build()
 }
 
-export const deskBell = defineObject({
+export const deskBell = defineObject<Public<DeskBell>>({
   create: (parts) => new DeskBell(parts),
   describe: (body, { desk }) => [
     {

@@ -15,6 +15,8 @@ export const LEVER_OUT_MM = 18
 export const CART_LEVER_OUT_MM = 8
 /** The right end of the lever with its ball, from its axis. */
 const LEVER_RIGHT_MM = 68
+/** From the middle of the room, the back post of the trolley is in front of the right part of the aisle. */
+const BEFORE_POST_MM = 10
 /** The small lever is wider than the one of the books. */
 const CART_LEVER_MORE_MM = 12
 
@@ -24,7 +26,7 @@ export function layOutFilmRoom(shape: Shape, tokens: Tokens): Room {
   const room = createRoom({ ...shape, spaceMm: SPACE_MM }, { ...tokens, 'size.base': base })
   const { opening, floor, cart, bays } = room
   // The phone and the spare label are between the lever and the trolley.
-  const free = (opening.right + LEVER_RIGHT_MM + cart.left) / 2
+  const free = (opening.right + LEVER_RIGHT_MM + cart.left) / 2 - BEFORE_POST_MM
   return {
     ...room,
     width: room.width + CART_LEVER_MORE_MM,

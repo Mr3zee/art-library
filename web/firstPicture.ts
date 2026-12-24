@@ -13,7 +13,9 @@ const LIMIT_S = 20
 
 /** `?bar=slats` in a page with demo data: the light between the slats shows the progress, and not the knob on the rail. */
 const CHOICE = 'first-bar.js'
-const CHOICE_SCRIPT = `if (new URLSearchParams(location.search).get('bar') === 'slats') document.documentElement.dataset.bar = 'slats'`
+const CHOICE_SCRIPT = `const asked = new URLSearchParams(location.search)
+if (asked.get('bar') === 'slats') document.documentElement.dataset.bar = 'slats'
+if (/^\\w+$/.test(asked.get('room') ?? '')) document.documentElement.dataset.room = asked.get('room')`
 
 /**
  * The first picture of the page (P-102): a shutter of oak slats with a sign of progress. It is there with the first paint,

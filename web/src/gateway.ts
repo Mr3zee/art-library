@@ -20,6 +20,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * - `?friends=1` has friends in each state, and `?friends=0` has none. `?visit=<address>` goes to one of them, see `world/visit/entrance.ts`.
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
  *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two own books from them.
+ * - `?room=films` starts in the room of the films. It isn't open for the readers yet. See `world/rooms/rooms.ts`.
  * - `?delay=1500` makes each answer slower, in milliseconds. So the sliding door shows the load of a large library.
  * - `?http=1` asks the server of the page, and has no demo data. A test gives the answers.
  */

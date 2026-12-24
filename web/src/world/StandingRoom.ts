@@ -90,7 +90,7 @@ export class StandingRoom {
 
   /** The objects without the desk. */
   get bodies(): Body[] {
-    return this.roles.map((name) => this.objects[name])
+    return this.roles.flatMap((name) => this.objects[name] ?? [])
   }
 
   private get roles(): Role[] {
@@ -167,7 +167,7 @@ export class StandingRoom {
     const { description: { look, visit }, objects, materials } = this
     materials.paintWalls(isFriend ? visit.colors : { wall: look.wall.color, lowerWall: look.lowerWall.color })
     objects.drawers.setBlank(isFriend)
-    for (const { group } of visit.hidden.map((name) => objects[name])) {
+    for (const { group } of visit.hidden.flatMap((name) => objects[name] ?? [])) {
       if (isFriend) group.removeFromParent()
       else this.group.add(group)
     }

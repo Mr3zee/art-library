@@ -14,6 +14,9 @@ export const PAINTS = {
   /** Developed film with an amber tone. */
   film: { color: '#8a4514', metalness: 0, roughness: 0.24 },
   black: { color: '#1b1817', metalness: 0, roughness: 0.42 },
+  orange: { color: ORANGE, metalness: 0, roughness: 0.4 },
+  /** Each drawer has a color of its own on it. */
+  white: { color: '#ffffff', metalness: 0, roughness: 0.42 },
   green: { color: '#1d4a38', metalness: 0, roughness: 0.32 },
 } as const satisfies Record<string, PaintLook>
 
@@ -27,5 +30,5 @@ export function paintOf({ paints }: Materials, name: Paint): Material {
 }
 
 /** Embossed tape: the letters are white where the tool stretched it. */
-export const TAPE = { ground: '#171413', ink: '#efe7d3', roughness: 0.34 }
+export const TAPE = { ground: '#171413', ink: '#efe7d3', roughness: 0.62 }
 export const HAND_TAPE = { ground: ORANGE, ink: '#fff4df' }

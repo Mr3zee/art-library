@@ -14,8 +14,8 @@ const { CARD_Z, placeCard } = await import('../src/world/papers/catalogRect.ts')
 const { standIn, UNIT } = await import('../src/world/papers/standIn.ts')
 const { SLIP_Z } = await import('../src/world/papers/slipRect.ts')
 const { PointerControl } = await import('../src/world/PointerControl.ts')
-const { firstRoom } = await import('../src/world/rooms/rooms.ts')
-const description = await firstRoom
+const { ROOMS } = await import('../src/world/rooms/rooms.ts')
+const { room: description } = await ROOMS[0].load()
 
 const FRAME = 1 / 60
 const [WIDTH, HEIGHT] = [1150, 650]

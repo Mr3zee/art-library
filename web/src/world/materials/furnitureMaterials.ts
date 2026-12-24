@@ -74,6 +74,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     ),
     crateTag: paper(),
     spareLabel: label(),
+    waySign: label(),
     /** Rough boards without wax. */
     crate: look.cratePaint
       ? createSolidMaterial({ color: look.cratePaint, normalMap: surfaces.oak.normal, roughness: tokens['material.paint.roughness'] })
