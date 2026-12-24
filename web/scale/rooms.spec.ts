@@ -1,0 +1,114 @@
+import { expect, type Page } from '@playwright/test'
+import { countPrograms } from './recorder.ts'
+import { findProblems, open, openBook, press, rest, restTexts, test } from './room.ts'
+
+/** Counts what the page holds on the graphics card. three.js knows only the things that it made itself. */
+function countGraphics() {
+  const held = { textures: 0, buffers: 0, programs: 0, framebuffers: 0 }
+  Object.assign(window, { held })
+  const { prototype } = WebGL2RenderingContext
+  for (const [key, name] of Object.entries({ textures: 'Texture', buffers: 'Buffer', programs: 'Program', framebuffers: 'Framebuffer' }) as [keyof typeof held, string][]) {
+    const [create, remove] = [`create${name}`, `delete${name}`]
+    const [make, drop] = [create, remove].map((method) => Reflect.get(prototype, method) as (this: unknown, ...args: unknown[]) => unknown) as [() => unknown, (each: unknown) => unknown]
+    const alive = new WeakSet()
+    Reflect.set(prototype, create, function (this: unknown) {
+      held[key]++
+      const made = make.call(this) as object
+      alive.add(made)
+      return made
+    })
+    Reflect.set(prototype, remove, function (this: unknown, each: object | null) {
+      if (each && alive.delete(each)) held[key]--
+      return drop.call(this, each)
+    })
+  }
+}
+
+const readHeld = (page: Page) =>
+  page.evaluate(() => {
+    const { memory, programs } = window.room.engine.renderer.info
+    return { ...(Reflect.get(window, 'held') as Record<'textures' | 'buffers' | 'programs' | 'framebuffers', number>), geometriesOfScene: memory.geometries, texturesOfScene: memory.textures, programsOfScene: programs?.length ?? 0 }
+  })
+
+/** The description of a room that only the tests have: another color and another pattern on the wall. */
+async function enter(page: Page, name: 'the test room' | 'the first room') {
+  await page.evaluate(async (name) => {
+    const { engine } = window.room
+    const { description } = engine
+    const first = (Reflect.get(window, 'firstRoom') as typeof description | undefined) ?? description
+    Object.assign(window, { firstRoom: first })
+    const { look } = first
+    const other: typeof description = { ...first, id: 'test', look: { ...look, wall: { surface: look.lowerWall.surface, color: '#7a3b2e' } } }
+    await engine.enterRoom(name === 'the first room' ? first : other)
+  }, name)
+  await rest(page)
+  await restTexts(page)
+  await rest(page)
+}
+
+const wallOf = (page: Page) => page.evaluate(() => window.room.engine.materials.wall.color.getHexString())
+const booksOf = (page: Page) => page.evaluate(() => window.room.books.map(({ itemId, x, y, z }) => [itemId, ...[x, y, z].map((each) => each.toFixed(1))].join(' ')).sort())
+const difference = (page: Page) => page.evaluate(() => window.room.engine.comparePicture().count)
+
+test('another room comes and leaves nothing behind', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(countGraphics)
+  await page.addInitScript(countPrograms)
+  await open(page)
+  await restTexts(page)
+  const [wall, books, start] = [await wallOf(page), await booksOf(page), await readHeld(page)]
+  const madePrograms = () => page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
+  const programs = await madePrograms()
+
+  await enter(page, 'the test room')
+  expect(await wallOf(page)).toBe('7a3b2e')
+  expect(await booksOf(page), 'The same books stand at the same places.').toEqual(books)
+  expect(await findProblems(page)).toEqual([])
+  expect(await difference(page), 'The picture on the screen is not the room.').toBe(0)
+  const second = await readHeld(page)
+  const { stats, budgets } = await page.evaluate(() => ({ stats: window.room.stats, budgets: window.room.engine.description.budgets }))
+  for (const key of ['lights', 'textures', 'textBytes'] as const) expect(stats[key], key).toBeLessThanOrEqual(budgets[key])
+  expect(await madePrograms(), 'The second room compiles no shader.').toBe(programs)
+  const frames = await page.evaluate(() => window.room.frames)
+  await page.waitForTimeout(1000)
+  expect(await page.evaluate(() => window.room.frames), 'A room at rest draws nothing.').toBe(frames)
+
+  await enter(page, 'the first room')
+  expect(await wallOf(page)).toBe(wall)
+  expect(await difference(page)).toBe(0)
+  const back = await readHeld(page)
+  expect(back).toEqual(start)
+  expect(second).toEqual(start)
+  expect(errors).toEqual([])
+})
+
+test('the things of the new room work, and the lamp stays as it was', async ({ page }) => {
+  await open(page)
+  const shelf = () => page.evaluate(() => window.room.engine.travels.bookcase.shelf)
+  await page.evaluate(() => { window.room.engine.travels.bookcase.goTo(6) })
+  await rest(page)
+  await press(page, 'lamp')
+  await rest(page)
+  await enter(page, 'the test room')
+  expect(await page.evaluate(() => window.room.engine.objects.lamp.isLampOn)).toBe(false)
+  expect(await difference(page)).toBe(0)
+  await press(page, 'lamp')
+  await rest(page)
+  expect(await page.evaluate(() => window.room.engine.objects.lamp.isLampOn)).toBe(true)
+  // The new room starts at its first shelf, and the first room waits where the reader left it.
+  expect(await shelf()).toBe(0)
+  const title = await page.evaluate(() => {
+    const { books } = window.room
+    return books.find(({ title, area }) => area === 'bookcase' && books.filter((each) => each.title === title).length === 1)?.title ?? ''
+  })
+  await openBook(page, title)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await press(page, 'lever')
+  await rest(page)
+  expect(await shelf()).toBeGreaterThan(0)
+  await enter(page, 'the first room')
+  expect(await shelf()).toBe(6)
+  expect(await difference(page)).toBe(0)
+})
