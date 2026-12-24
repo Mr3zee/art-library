@@ -15,6 +15,11 @@ void test('the catalog of the repository is correct', () => {
   assert.ok(loadCatalog().length > 50)
 })
 
+void test('a note of the reader\'s card has space on two lines, also when a translation is longer', () => {
+  const texts = JSON.parse(readFileSync(new URL('../../shared/messages/en-US.json', import.meta.url), 'utf8')) as Record<string, string>
+  for (const [name, text] of Object.entries(texts)) if (name.startsWith('client.')) assert.ok(text.replace(/, number}/, '}').length <= 60, `${name}: ${text}`)
+})
+
 void test('a form that the formatter doesn\'t know stops the build', () => {
   for (const [text, problem] of [
     ['{count, plural, other {# lines}}', /no form "one"/],
@@ -56,7 +61,7 @@ void test('the types have the parameters of each message', () => {
 void test('the test language is longer, has brackets, and keeps the parameters', () => {
   const write = (text: string, values = {}) => formatPattern(toTestLanguage(read(text).pattern), values, rules)
   assert.equal(write('Calm'), '[Çåłm ~]')
-  assert.equal(write('Welcome, {name}. The library opens.', { name: 'Ada' }), '[Wéłçömé, Ada. Thé łîbråřý öpéñš. ~~~~~~ ~~]'.replace('ř', 'r'))
+  assert.equal(write('Welcome, {name}. The library opens.', { name: 'Ada' }), '[Wéłçömé, Ada. Thé łîbrårý öpéñš. ~~~~~~ ~~]')
   assert.equal(write('{count, plural, one {# line} other {# lines}}', { count: 2 }), '[2 łîñéš ~]')
   for (const { text, pattern } of loadCatalog()) {
     if (typeof pattern !== 'string' || pattern.length < 8) continue

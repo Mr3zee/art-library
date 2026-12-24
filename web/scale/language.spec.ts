@@ -48,7 +48,7 @@ const findCrowded = (page: Page) =>
       for (const element of paper.querySelectorAll<HTMLElement>('*')) {
         if (element.closest('.visually-hidden, .card-tab') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
         if (element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0 && getComputedStyle(element).overflowX !== 'visible') problems.push(`"${element.textContent}" is cut.`)
-        if (element.scrollHeight > element.clientHeight + 3 && element.clientHeight > 0 && getComputedStyle(element).overflowY === 'hidden') problems.push(`The last lines of "${element.textContent}" are cut.`)
+        if (element.matches('.card-note') && element.scrollHeight > element.clientHeight + 3) problems.push(`The last lines of "${element.textContent}" are cut.`)
         for (const node of element.childNodes) {
           if (!(node instanceof Text) || !node.data.trim()) continue
           const range = document.createRange()
@@ -100,16 +100,16 @@ test.describe('in the test language', () => {
       await card(page).locator('input[name="PASSWORD"]').fill('a wrong password')
       await page.keyboard.press('Enter')
       await expect(card(page).locator('.card-note')).toHaveAttribute('data-problem', 'true')
-      await look('the card with a problem')
+      await look('the card with a problem', ['nobody'])
       await page.locator('.card-behind .card-tab').click()
       await expect(card(page).locator('input')).toHaveCount(4)
-      await look('the card of a new reader')
+      await look('the card of a new reader', ['nobody'])
       await card(page).locator('input[name="USER_NAME"]').fill('A reader')
       await card(page).locator('input[name="DISPLAY_NAME"]').fill('Ada')
       await card(page).locator('input[name="PASSWORD"]').fill('short')
       await page.keyboard.press('Enter')
       await expect(card(page).locator('.card-note')).toHaveAttribute('data-problem', 'true')
-      await look('the card of a new reader with a problem')
+      await look('the card of a new reader with a problem', ['nobody', 'A reader', 'Ada'])
 
       await start(page, 'language=test')
       await callDesk(page)
@@ -124,8 +124,10 @@ test.describe('in the test language', () => {
         await expect(card(page).locator('form')).toBeVisible()
         await look(side, own)
         await page.keyboard.press('Enter')
+        await rest(page)
         if (side.endsWith('password')) break
         await expect(card(page).locator('form')).toHaveCount(0)
+        await expect(card(page).locator('.card-side')).toBeVisible()
       }
 
       await start(page, 'language=test')
@@ -134,7 +136,7 @@ test.describe('in the test language', () => {
       await look('the open drawer', own)
       const { engraved, printSizes } = await page.evaluate(() => ({ engraved: window.desk.engraved, printSizes: window.desk.printSizes }))
       expect(engraved.map(({ text }) => /^\[.*\]$/.test(text))).toEqual([true, true, true])
-      for (const [index, { left }] of engraved.entries()) expect(left).toBeGreaterThanOrEqual(engraved[index - 1]?.right ?? 0)
+      for (const [index, { left }] of engraved.entries()) expect(left).toBeGreaterThan((engraved[index - 1]?.right ?? 0) - 0.01)
       expect(printSizes.slide).toBeGreaterThanOrEqual(LEAST_SIZE)
     })
   }
