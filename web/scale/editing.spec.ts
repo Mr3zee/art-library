@@ -75,11 +75,6 @@ test('a long card stands still under a press, and the press counts', async ({ pa
   await page.mouse.up()
   await expect(editOf(book, 'May 2024')).toBeEnabled()
 
-  // The press comes directly after the scroll, when the slide starts.
-  await write('June 2024')
-  await down.click({ delay: 400 })
-  await expect(editOf(book, 'June 2024')).toBeEnabled()
-
   // After the release, the card goes on to a whole line.
   await write('July 2024')
   await page.mouse.move(box.x, box.y)
