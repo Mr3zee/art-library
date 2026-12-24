@@ -183,7 +183,7 @@ class Administration(
     }
 
     private companion object {
-        val PASSWORD_LINK_LIFETIME = 24.hours
+        val PASSWORD_LINK_LIFETIME = 1.hours
 
         /** `Accounts` has the lock 1. */
         const val ADMINISTRATION_LOCK = 2

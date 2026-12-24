@@ -171,7 +171,7 @@ class AdministrationTest {
         assertEquals(expiry, entry.passwordLinkExpiresAt)
         assertFalse(list(ann).accounts.first().presence.hasPasswordLinkExpiresAt)
 
-        clock.advance(24.hours)
+        clock.advance(1.hours)
         assertFalse(list(ann).accounts.last().presence.hasPasswordLinkExpiresAt)
 
         link(ann, bob)
@@ -312,7 +312,7 @@ class AdministrationTest {
         val ann = register("ann").account.id
         val bob = register("bob")
         val link = link(ann, bob.account.id)
-        assertEquals((clock.now() + 24.hours).epochSeconds, link.expiresAt.seconds)
+        assertEquals((clock.now() + 1.hours).epochSeconds, link.expiresAt.seconds)
         // 256 bits in base64url.
         assertTrue(Regex("[A-Za-z0-9_-]{43}").matches(link.code), link.code)
         // The link alone changes nothing.
@@ -435,10 +435,10 @@ class AdministrationTest {
         useLink(kept)
 
         val last = link(ann, ids[5]).code
-        clock.advance(24.hours)
+        clock.advance(1.hours + 1.seconds)
         assertEquals(unknown, result(last))
         val inTime = link(ann, ids[5]).code
-        clock.advance(24.hours - 1.seconds)
+        clock.advance(59.minutes)
         useLink(inTime)
     }
 

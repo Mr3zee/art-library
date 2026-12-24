@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -189,7 +190,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
     fun aLinkSetsANewPasswordOneTime() = test {
         val created = accounts.createPasswordLink(id("bob"))
         assertTrue("/password#code=" in created.link, created.link)
-        assertTrue((created.expiresAt - clock.now() - 24.hours).absoluteValue < 1.milliseconds)
+        assertTrue((created.expiresAt - clock.now() - 1.hours).absoluteValue < 1.milliseconds)
         assertEquals(created.expiresAt, account("bob").passwordLinkExpiresAt)
         val code = assertNotNull(PasswordLink.parse(created.link).valueOrNull()).code
         auth.logout()
@@ -217,9 +218,17 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
     }
 
     @Test
-    fun aLinkEndsAfterOneDay() = test {
+    fun aLinkStillWorksAfter59Minutes() = test {
         val code = newCode("bob")
-        clock.advance(24.hours)
+        clock.advance(59.minutes)
+        auth.logout()
+        usePasswordLink(code)
+    }
+
+    @Test
+    fun aLinkEndsAfterOneHour() = test {
+        val code = newCode("bob")
+        clock.advance(1.hours + 1.seconds)
         assertBadLink(code)
         assertEquals(null, account("bob").passwordLinkExpiresAt)
         assertEquals(null to null, signIn("bob").let { it.passwordLinkUsedAt to it.lastPasswordLinkUseAt })

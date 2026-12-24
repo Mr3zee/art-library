@@ -434,7 +434,7 @@ active administrator. The changes run one after the other, so two administrators
 
 - `NewPasswordLink.link` is `<GATEWAY_PUBLIC_URL>/password#code=<code>`. The code has 256 random bits. `library` stores only its hash, so
   no later answer can show the link again. The browser doesn't send the part after the `#` to a server.
-- It works one time in 24 hours. A new link replaces the open one. A change of the own password and "off" cancel it.
+- It works one time, in 1 hour after its creation. A new link replaces the open one. A change of the own password and "off" cancel it.
 - Its use sets the new password, ends all sessions, and leaves the letter for the user. It starts no session.
 - A link that is unknown, used, replaced, canceled, or expired gets the same answer after the same work. The same applies when its
   account is off or deleted, also when the deletion happens during the call.
