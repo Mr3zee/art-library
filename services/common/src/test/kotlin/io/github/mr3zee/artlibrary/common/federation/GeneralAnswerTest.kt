@@ -16,6 +16,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
@@ -28,6 +29,10 @@ import kotlin.time.TimeSource
  * difference to the known domain in the same round, and the confidence interval of its median (99.99%). The test fails when
  * the complete interval is more than 1% of one signature check away from zero. The order is random, so a slow machine makes
  * the interval wider, but it doesn't move it.
+ *
+ * Each of the four domains has a new name in each round. A repeated name is up to 10 microseconds faster than a new one, also when the guard
+ * starts no load. The caller knows which names it repeats, so this shows nothing about the server. With a new name only for the unknown
+ * domain, this difference looked like a leak.
  *
  * The power: the test finds each difference that is larger than the width of the interval plus 1% of a check. With a width
  * above [MAX_WIDTH], noise could hide a leak. The test then adds rounds, and it fails when [MAX_TIME] isn't enough. So a green
@@ -50,6 +55,7 @@ class GeneralAnswerTest {
     // The JDK reads these two keys in different times. The guard must hide it.
     private val key = key(isSlow = true)
     private val fastKey = key(isSlow = false)
+    private val changedKey = InstanceKey.generate().publicKey
     private val message = ByteArray(200)
 
     private val peers = InMemoryPeers().apply {
@@ -57,7 +63,7 @@ class GeneralAnswerTest {
         setKnown(known, true)
         setKeys(blocked, fastKey)
         setAllowed(blocked, false)
-        setKeys(changed, InstanceKey.generate().publicKey)
+        setKeys(changed, changedKey)
         setKnown(changed, true)
         repeat(1_000) { setKeys(domain("other$it.example"), key) }
     }
@@ -68,9 +74,22 @@ class GeneralAnswerTest {
     private val clock = TestClock()
     private val loads = AtomicInteger()
 
+    /** The failed signatures that the scheduler didn't look at yet. */
+    private val waiting = AtomicInteger()
+
     /** Each load has a result at once. A failed one doesn't change the keys. */
     private val scheduler = DocumentLoadScheduler(
-        peers, clock,
+        peers,
+        // The delay of a load is real. With the test clock, all loads would start between two measurements.
+        object : FederationClock by clock {
+            override fun schedule(delay: Duration, task: () -> Unit): () -> Unit {
+                waiting.incrementAndGet()
+                return FederationClock.System.schedule(delay) {
+                    task()
+                    waiting.decrementAndGet()
+                }
+            }
+        },
         createLoader = {
             DocumentLoader {
                 loads.incrementAndGet()
@@ -95,18 +114,27 @@ class GeneralAnswerTest {
     }
 
     /** All parts are public, only the signature is by another key. */
-    private fun forgedHeaders(domain: FederationDomain): Metadata {
+    private fun forgedHeaders(domain: FederationDomain, name: FederationDomain = domain): Metadata {
         val nonce = Base64.getEncoder().encodeToString(ByteArray(16).also(random::nextBytes))
-        val parameters = SignatureParameters(clock.now().epochSecond, nonce, domain, (if (domain == blocked) fastKey else key).id)
+        val parameters = SignatureParameters(clock.now().epochSecond, nonce, name, (if (domain == blocked) fastKey else key).id)
         return RequestSignature.create(stranger, "/$CAPABILITIES", message, RECEIVER, parameters).toMetadata()
     }
 
-    /** Each unknown name is new, so each of its requests causes a load. */
-    private fun nameInRound(domain: FederationDomain, round: Int): FederationDomain =
-        if (domain == unknown) domain("b%06d.example".format(round)) else domain
+    /** A new name of the same kind as [domain]. Each request with a new unknown or changed one causes a load. */
+    private fun newName(domain: FederationDomain, round: Int): FederationDomain {
+        val name = domain("%c%06d.example".format(domain.toString().first(), round))
+        when (domain) {
+            known -> peers.setKeys(name, key)
+            blocked -> peers.setKeys(name, fastKey)
+            changed -> peers.setKeys(name, changedKey)
+        }
+        peers.setKnown(name, domain == known || domain == changed)
+        peers.setAllowed(name, domain != blocked)
+        return name
+    }
 
-    private fun send(channel: ManagedChannel, domain: FederationDomain, answers: MutableSet<String>): Long {
-        val headers = forgedHeaders(domain)
+    private fun send(channel: ManagedChannel, domain: FederationDomain, answers: MutableSet<String>, name: FederationDomain = domain): Long {
+        val headers = forgedHeaders(domain, name)
         val call = channel.newCall(bytesMethod(CAPABILITIES), CallOptions.DEFAULT)
         val listener = RawListener()
         val start = System.nanoTime()
@@ -141,6 +169,8 @@ class GeneralAnswerTest {
                 try {
                     val answers = mutableSetOf<String>()
                     repeat(WARM_UP) { send(channel, domains[it % domains.size], answers) }
+                    // They count for the limits of the loads.
+                    await { waiting.get() == 0 }
                     val forged = checkNotNull(RequestSignature.parse(forgedHeaders(known)))
                     val checks = mutableListOf<Long>()
                     val differences = (domains - known).associateWith { mutableListOf<Long>() }
@@ -148,11 +178,12 @@ class GeneralAnswerTest {
                     var shifts: Map<FederationDomain, Shift>
                     var isDone: Boolean
                     do {
-                        repeat(BLOCK) {
-                            val round = checks.size
-                            // Seven rounds have at most 28 failures and 7 unknown names, below each limit.
-                            if (round % 7 == 0) clock.advance(1.minutes)
-                            val times = domains.shuffled(order).associateWith { send(channel, nameInRound(it, round), answers) }
+                        val firstRound = checks.size
+                        val names = List(BLOCK) { round -> domains.associateWith { newName(it, firstRound + round) } }
+                        repeat(BLOCK) { index ->
+                            // Five rounds have 20 failures and 10 loads. The limit is 30, and the delay can move some loads to the next minute.
+                            if ((firstRound + index) % 5 == 0) clock.advance(1.minutes)
+                            val times = domains.shuffled(order).associateWith { send(channel, it, answers, names[index].getValue(it)) }
                             for ((domain, list) in differences) list += times.getValue(domain) - times.getValue(known)
                             val start = System.nanoTime()
                             forged.isSignedBy(key, "/$CAPABILITIES", message)
@@ -166,7 +197,7 @@ class GeneralAnswerTest {
                     } while (!isDone && end.hasNotPassedNow())
                     val result = "${guard.javaClass.simpleName}, with load: $withLoad, rounds: ${checks.size}, loads of documents: ${loads.get()}, $shifts"
                     println("Guard: $result")
-                    assertTrue(isDone, "No result after $MAX_TIME. $result")
+                    assertTrue(isDone, "No result after $MAX_TIME. The machine was too busy to measure: run this task alone. $result")
                     shifts
                 } finally {
                     load?.close()
@@ -226,8 +257,8 @@ class GeneralAnswerTest {
             // Only the width decides about the end, not the difference. So more rounds don't make a false result more probable.
             rounds >= MIN_ROUNDS && shifts.values.all { it.width <= MAX_WIDTH }
         }
-        // In the run without other callers, each unknown name has its load.
-        if (!withLoad) assertTrue(loads.get() >= rounds, "${loads.get()} loads")
+        // In the run without other callers, each unknown and each changed name has its load.
+        if (!withLoad) await { loads.get() >= 2 * rounds }
         for ((domain, shift) in shifts) assertTrue(!shift.isVisible, "$domain: $shift")
     }
 

@@ -822,7 +822,9 @@ What the caller learns:
   from the reason or from the time whether the two instances know each other. On instances with one user, this is the
   list of friends.
 - After the answer, the service loads the document for an unknown domain or key ID. The loads have limits. They change
-  nothing in the answer.
+  nothing in the answer. Each failed signature waits for 100 ms before the first look at the domain, also when no load is
+  necessary. Without this time, a load starts while the server still sends the answer. The answer is then 1 to 5 microseconds
+  later, and a stranger can measure which domains have contact.
 - All work before a valid signature uses one shared pool, for known and unknown domains. The domain in `keyid` is only a
   claim. A reserved place for a known domain would show a stranger who is known. Reserved capacity exists only after a
   valid signature.
@@ -948,7 +950,7 @@ and is responsible for the user name.
   dynamic DNS service count separately. The release contains a copy.
 - **The loads show nothing about other domains.** A stranger can watch the loads of an own domain on an own web server.
   So a failed signature uses the limits before the service looks at the key, the friendships, and the block list. Each load
-  starts at once and next to the others, because a queue shows a load by the delay of the next one. A common limit for
+  starts next to the others, because a queue shows a load by the delay of the next one. A common limit for
   known domains would show the friends of other users to an account with many own friend domains. Strangers, friends,
   and own users have separate connections and separate threads for DNS.
 - Without a friendship, one registrable domain has at most 200 nonces and 8 calls at the same time. So one owner can't
@@ -1897,7 +1899,7 @@ The real authorization also checks the state before the key.
 |---|---|---|
 | Checks of a request | `RequestVerifier` does all checks in one function. No other code can accept a request. | `FederationGuardTest`, and `rejectsEachChangedByteOfARequest` with changed HTTP/2 frames |
 | General answer | One status without text and trailers for each failure before a valid signature, also for an exception | `givesOneGeneralAnswer`, `hidesAFailureOfTheKeyStore`, `hidesAFailureOfTheGuard` |
-| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: at least 10,000 calls on an idle and 10,000 on a full server, with loads. A noisy machine makes more calls, until the result is exact enough. On each machine, it excludes a difference above about 35 microseconds. One check has about 280 on a laptop and 550 in CI. On a quiet laptop, it finds about 12. |
+| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: at least 10,000 calls on an idle and 10,000 on a full server, with loads. Each domain has a new name in each round, because a repeated name is faster. A noisy machine makes more calls, until the result is exact enough. A machine with too much other work gives no result after 5 minutes, and the test fails: run it alone. On each machine, it excludes a difference above about 35 microseconds. One check has about 280 on a laptop and 550 in CI. On a quiet laptop, it finds about 12. |
 | Equal loads | See [Limits](#limits). | `hidesTheVictimFromTheOwnerOfACanary` |
 | Proof of an error | `isSigned` is true only for an error whose signature this call checked. An error of the own code in the block, or of another call, isn't signed. A block can have only one call. | `countsOnlyTheAnswerOfThisCallAsSigned`, `allowsOneCallInABlock` |
 | A peer that doesn't read | The server resets the stream 2 seconds after the time limit. | `takesThePlaceOfAPeerThatDoesNotRead`, `closesIdleAndOldConnections` |

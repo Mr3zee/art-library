@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /** Gets each request with a signature that isn't valid. */
@@ -33,7 +34,9 @@ fun interface DocumentLoads {
  * - A domain with a friendship also has a load above these limits. This depends only on the domain itself. The friends have
  *   no common limit, because the owner of many such domains could see which other domains use it. One load in 5 minutes for
  *   each domain, and the limit for all failed signatures, bound the number of these loads.
- * - Each load starts at once and next to the others. The limits bound their number, so there is no queue that shows a load by
+ * - Each failed signature waits for [LOAD_DELAY] before the first look at the domain, also when no load is necessary. Without it, the load
+ *   starts while the server still sends the answer, and the answer is 1 to 5 microseconds later than one without a load.
+ * - After this time, each load starts next to the others. The limits bound their number, so there is no queue that shows a load by
  *   a delay.
  * - Strangers, friends, and own users each have their own connections and threads for DNS.
  *
@@ -42,7 +45,7 @@ fun interface DocumentLoads {
  */
 class DocumentLoadScheduler internal constructor(
     private val peers: Peers,
-    clock: FederationClock,
+    private val clock: FederationClock,
     createLoader: () -> DocumentLoader,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
@@ -69,6 +72,10 @@ class DocumentLoadScheduler internal constructor(
     private val loadsOfDomain = RateLimiter<FederationDomain>(1, 5.minutes, clock)
 
     override fun signatureFailed(domain: FederationDomain, source: String?, isKeyMissing: Boolean) {
+        clock.schedule(LOAD_DELAY) { startLoad(domain, source, isKeyMissing) }
+    }
+
+    private fun startLoad(domain: FederationDomain, source: String?, isKeyMissing: Boolean) {
         // This comes before each look at the domain.
         val isWithinLimits = (source == null || loadsOfSource.tryAcquire(source) == null) &&
             loadsInTotal.tryAcquire(Unit) == null
@@ -103,9 +110,11 @@ class DocumentLoadScheduler internal constructor(
         for (loader in listOf(strangers, friends, ownUsers)) if (loader is AutoCloseable) loader.close()
     }
 
-    private companion object {
-        const val LOADS_OF_SOURCE = 5
-        const val LOADS_IN_TOTAL = 30
-        const val LOADS_OF_USERS = 30
+    internal companion object {
+        /** Much longer than the time to send an answer without a message. */
+        val LOAD_DELAY = 100.milliseconds
+        private const val LOADS_OF_SOURCE = 5
+        private const val LOADS_IN_TOTAL = 30
+        private const val LOADS_OF_USERS = 30
     }
 }
