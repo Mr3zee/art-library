@@ -87,7 +87,7 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   `.github/workflows/ci.yml`, and change the 6 of `--shard`.
 - The runners are not equally fast: in the first three runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on
   another runner. A part takes about 9 minutes on the fastest runner and 18 on the slowest one.
-- A part took from 1.5 to 2.5 times as long on a runner as in the container of `tools/ci-like.sh` on an Apple M4 Max with little other work.
+- A part took from 1.5 to 2.5 times as long on a runner as in the container of `tools/ci-like.sh` on an Apple M4 Max.
 - Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
   only.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
