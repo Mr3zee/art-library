@@ -116,7 +116,7 @@ test('an open book of the crate shows everything, and nothing can change it', as
   await expectStill(page)
 })
 
-test('only the keys: remove a book, look at it, take it back, remove it again, and empty the crate', async ({ page }) => {
+test('only the keys: remove a book, look at it, take it back, remove it again, and empty the crate', async ({ page, browserName }) => {
   await open(page, 0)
   const book = page.locator('.mirror [data-item]').nth(2)
   const itemId = await book.getAttribute('data-item') ?? ''
@@ -133,7 +133,8 @@ test('only the keys: remove a book, look at it, take it back, remove it again, a
     await crateBook(page, itemId).focus()
     await page.keyboard.press('Enter')
     const word = strip(page).getByRole('button', { name })
-    for (let presses = 0; presses < 4 && !(await word.evaluate((element) => element === document.activeElement)); presses++) await page.keyboard.press('Tab')
+    // Tab alone doesn't stop at buttons in Safari. Option and Tab together do it.
+    for (let presses = 0; presses < 4 && !(await word.evaluate((element) => element === document.activeElement)); presses++) await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
     await expect(word).toBeFocused()
     await page.keyboard.press('Enter')
   }
@@ -190,7 +191,7 @@ test('the crate changed on another device: the floor closes, and the strip says 
   expect(await idsOf(page)).toEqual(rests)
   await expect(bookOf(page, gone)).toHaveCount(1)
   expect(await page.evaluate(() => window.room.crate)).toMatchObject({ isShut: true, ring: 0 })
-  await expect(strip(page)).toContainText('The books in the crate changed on another device.')
+  await expect(strip(page)).toContainText('The crate changed on another device.')
   await strip(page).getByRole('button', { name: 'Put away' }).click()
   await expect(strip(page)).toHaveCount(0)
   await expectStill(page)

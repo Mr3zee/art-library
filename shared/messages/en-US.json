@@ -160,7 +160,7 @@
   "client.card.password.too-short": "The password has fewer than {min, number} characters.",
   "client.card.password.too-long": "The password has more than {max, number} characters.",
   "client.crate.full": "The crate is full. Empty it, or take a book out.",
-  "client.crate.no-space": "The crate has no space for this book. Empty it, or take a book out.",
-  "client.crate.changed": "The books in the crate changed on another device. Look at them before you try again.",
+  "client.crate.no-space": "No space for this book. Empty the crate, or take a book out.",
+  "client.crate.changed": "The crate changed on another device. Look at it again.",
   "client.crate.shelf-is-gone": "Its shelf is gone. Carry it to a shelf."
 }
