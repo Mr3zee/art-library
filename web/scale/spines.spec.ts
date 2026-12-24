@@ -6,6 +6,9 @@ import { BOOKS, NIGHTLY, open, rest, test } from './room.ts'
 /** A letter with fewer pixels in its ink says nothing: its strokes are thinner than a pixel, so each of them also shows the cloth. */
 const LEAST_PIXELS = 30
 
+/** The mean step between two pixels above each other on cloth, from 0 to 255. */
+const LEAST_GRAIN = 4
+
 const lettersOf = async (page: Page, contrast: number) => {
   const all = await page.evaluate((contrast) => window.room.readLetters(contrast), contrast)
   return all.filter(({ pixels }) => pixels >= LEAST_PIXELS)
@@ -33,6 +36,33 @@ for (const { density, books } of DENSITIES) {
     })
   })
 }
+
+test.describe('the field behind a title', () => {
+  test.use({ deviceScaleFactor: 2 })
+
+  test('the painted field of a cloth spine keeps the threads of the cloth', { tag: NIGHTLY }, async ({ page }) => {
+    await open(page, 0)
+    const grain = await page.evaluate(() => {
+      const { engine, books } = window.room
+      const book = books.find(({ title }) => title === 'Sapiens')
+      if (!book) throw new Error('Sapiens is missing.')
+      let scene: import('three').Object3D = engine.field.group
+      while (scene.parent) scene = scene.parent
+      engine.renderer.render(scene, engine.rig.camera)
+      const context = engine.renderer.getContext()
+      const ratio = engine.renderer.getPixelRatio()
+      // Between the title and the author, in the middle of the spine.
+      const [width, height] = [Math.floor((book.right - book.left) * 0.5 * ratio), Math.floor((book.bottom - book.top) * 0.2 * ratio)]
+      const pixels = new Uint8Array(width * height * 4)
+      const bottom = book.top + (book.bottom - book.top) * 0.72
+      context.readPixels(Math.floor((book.left + (book.right - book.left) * 0.25) * ratio), Math.floor(context.drawingBufferHeight - bottom * ratio), width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
+      let sum = 0
+      for (let at = 0; at + width * 4 < pixels.length; at += 4) sum += Math.abs((pixels[at] ?? 0) - (pixels[at + width * 4] ?? 0))
+      return sum / width / (height - 1)
+    })
+    expect(grain).toBeGreaterThan(LEAST_GRAIN)
+  })
+})
 
 test.describe('the spines of a large library', () => {
   test.use({ deviceScaleFactor: process.env['CI'] ? 1 : 2 })

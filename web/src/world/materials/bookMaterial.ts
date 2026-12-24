@@ -254,6 +254,8 @@ export function createCoverMaterial(
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.75 + vec3(0.11, 0.095, 0.075), rubbed);
         diffuseColor.rgb *= 1.0 + (detail.r - 0.5) * uTone;
         float ink = 0.0;
+        // The part of the ink that is a letter, a line, or the label. The panel behind a title is only a tint of the cloth, with its threads.
+        float letter = 0.0;
         float foil = 0.0;
         vec2 dent = vec2(0.0);
         if (vPart < 0.5 && vShares.y > 0.0 && vNormal.z > -2.0) {
@@ -262,6 +264,7 @@ export function createCoverMaterial(
           vec4 text = texture2D(uAtlas, at);
           vec3 color = toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0));
           ink = text.a * vShares.y;
+          letter = ink * smoothstep(0.32, 0.5, distance(sqrt(color), sqrt(vColor.rgb)));
           foil = ink * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold)));
           dent = vec2(
             texture2D(uAtlas, at + vec2(uAtlasTexel.x, 0.0)).a - texture2D(uAtlas, at - vec2(uAtlasTexel.x, 0.0)).a,
@@ -284,7 +287,7 @@ export function createCoverMaterial(
         '#include <roughnessmap_fragment>',
         /* glsl */ `
         float roughnessFactor = mix(roughness * detail.g, 1.0, rubbed * 0.5);
-        roughnessFactor = mix(roughnessFactor, uInkRoughness, ink);
+        roughnessFactor = mix(roughnessFactor, uInkRoughness, letter);
         roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
         roughnessFactor = mix(roughnessFactor, uPrint, print * (1.0 - foil));`,
       )
@@ -294,7 +297,7 @@ export function createCoverMaterial(
         /* glsl */ `
         vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
         // The stamp presses the grain and the threads flat, so they don't cut the letters.
-        mapN.xy *= 1.0 - max(foil * 0.8, min(1.0, ink * 1.6));
+        mapN.xy *= 1.0 - max(foil * 0.8, min(1.0, letter * 1.6));
         mapN.xy *= 1.0 - 0.8 * print;
         mapN.xy *= reliefShare(normal, vViewPosition);
         mapN.xy += dent;
@@ -305,7 +308,7 @@ export function createCoverMaterial(
         /* glsl */ `#include <lights_physical_fragment>
         #ifdef USE_SHEEN
           // The fibers shine, and the ink on them doesn't.
-          material.sheenColor *= 1.0 - ink;
+          material.sheenColor *= 1.0 - letter;
         #endif`,
       )
       .replace(
