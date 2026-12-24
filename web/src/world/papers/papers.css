@@ -201,6 +201,21 @@
   }
 }
 
+.ribbon-row[data-cut] .ribbon-pick {
+  color: var(--color-ink-pencil);
+}
+
+.ribbon-row small {
+  display: block;
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-pencil);
+  line-height: 1;
+}
+
+.ribbon-row[data-cut] .paper-word {
+  text-align: end;
+}
+
 .ribbon-more {
   position: absolute;
   inset-inline: calc(var(--mm) * 6);
@@ -285,6 +300,16 @@
   font-family: var(--font-handwriting);
   font-size: var(--size-page-pencil);
   line-height: 1;
+}
+
+.ribbon-card footer[data-loose='true'] {
+  flex-wrap: wrap;
+  row-gap: calc(var(--mm) * 1.5);
+}
+
+.ribbon-card footer p[data-problem] {
+  flex: 1 0 100%;
+  color: var(--color-ink-stamp);
 }
 
 .ink-pad {

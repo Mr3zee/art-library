@@ -1,19 +1,24 @@
-import { getStatusColors, type OpenBookView, type OpenBookViewModel, type StatusOptionView } from 'art-library-client'
+import { createCutRibbonsViewModel, getStatusColors, type KeptThingView, type OpenBookView, type OpenBookViewModel, type StatusOptionView } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { tokens } from '../../design/design.ts'
+import { gateway } from '../../gateway.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
+import { useViewModel } from '../../useViewModel.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
+import { noticeText } from './noticeText.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
-import { CardRibbons } from './Ribbons3D.ts'
+import { CardRibbons, type Strip } from './Ribbons3D.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { layOutRolls, layOutStrips, shareOfStrip, type Cell } from './swatches.ts'
 
 const COLORS = getStatusColors()
+const createCutRibbons = () => createCutRibbonsViewModel(gateway)
 const CARD_Z = 263
 /** The parts of the card in millimeters of the book. */
 const EDGE = 6
@@ -21,6 +26,8 @@ const HEAD = 15
 const FOOT = 13
 /** The reason why there is no new ribbon takes two lines. */
 const FOOT_WITH_REASON = 20
+/** Two lines about the loss, and the two words below them. */
+const FOOT_WITH_LOSS = 28
 const ROW = 14.5
 const STRIP = 15
 const GAP = 5.5
@@ -55,7 +62,11 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const draw = useRef<(card: CardRibbons) => void>(() => undefined)
   const [build] = useState(() => (materials: Materials): PaperParts => {
     const sheet = createPaperSheet(materials, width, height, materials.indexCard)
-    const own = new CardRibbons(materials)
+    if (!engine) throw new Error('There is no 3D scene.')
+    const own = new CardRibbons(materials, engine.motor)
+    own.onChange = () => {
+      engine.changeShadows()
+    }
     ribbons.current = own
     draw.current(own)
     return {
@@ -74,27 +85,43 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   if (cut && !isWriting) setCut(null)
 
   const { statuses, statusLimitReason } = view
-  const foot = statusLimitReason && !isWriting ? FOOT_WITH_REASON : FOOT
+  const [kept, keptModel] = useViewModel(createCutRibbons)
+  /** The cut ribbons lie below the other ones, the newest one first. */
+  const cuts: readonly KeptThingView[] = isWriting ? [] : [...kept.things].reverse()
+  const [chosenCutId, setChosenCutId] = useState<string | null>(null)
+  const chosenCut = cuts.find(({ id }) => id === chosenCutId) ?? null
+  const isLoose = chosenCut !== null && kept.looseId === chosenCut.id
+  /** The ribbon that the user sewed on last. Its stitches stay until the card is away. */
+  const [sewnId, setSewnId] = useState<string | null>(null)
+  const isSewn = sewnId !== null && statuses.some(({ statusId }) => statusId === sewnId)
+  const [said, setSaid] = useState('')
+  const reason = noticeText(kept.notice, 'ribbon') ?? statusLimitReason
+  const foot = isLoose ? FOOT_WITH_LOSS : reason && !isWriting ? FOOT_WITH_REASON : FOOT
   const area = { left: EDGE, top: HEAD, width: width - 2 * EDGE, height: height - HEAD - foot }
   const builtIn = statuses.filter(({ status }) => status)
   const shown = cut ? builtIn : statuses
-  const list = layOutStrips(shown.length, cut ? { ...area, top: ROLLS_TOP, height: height - ROLLS_TOP - FOOT } : area, ROW, MORE)
+  const count = shown.length + cuts.length
+  const list = layOutStrips(count, cut ? { ...area, top: ROLLS_TOP, height: height - ROLLS_TOP - FOOT } : area, ROW, MORE)
   /** How far the list is scrolled, in millimeters. */
   const [scrolled, setScrolled] = useState(0)
   const scroll = list.isLong ? scrolled : 0
-  const below = shown.length - Math.round(scroll / list.row) - list.visible
+  const below = count - Math.round(scroll / list.row) - list.visible
   const rolls = layOutRolls(COLORS.length, { left: EDGE, top: ROLLS_TOP, width: width - 2 * EDGE, height: height - ROLLS_TOP - FOOT - 2 }, ROLL)
   const hasRolls = isWriting && !cut
   const color = view.statusDraft?.color
 
+  const stripAt = (index: number, color: string): Strip => ({
+    x: list.area.left - width / 2,
+    y: height / 2 - list.area.top - (index + 0.5) * list.row + scroll,
+    length: STRIP * shareOfStrip(list, index, scroll),
+    color,
+  })
   useLayoutEffect(() => {
     draw.current = (current) => {
-      const strips = shown.map((option, index) => ({
-        x: list.area.left - width / 2,
-        y: height / 2 - list.area.top - (index + 0.5) * list.row + scroll,
-        length: STRIP * shareOfStrip(list, index, scroll),
-        color: colorOf(option),
-      }))
+      const strips = [
+        ...shown.map((option, index) => ({ ...stripAt(index, colorOf(option)), isSewn: sewnId !== null && option.statusId === sewnId })),
+        ...cuts.map((thing, index) => ({ ...stripAt(shown.length + index, thing.color ?? ''), isCut: true })),
+      ]
       current.setStrips(hasRolls ? [] : strips.filter(({ length }) => length > 0))
       current.setRolls(
       hasRolls
@@ -120,6 +147,36 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     const first = Math.round(scroll / list.row)
     if (index < first) scrollTo(index, false)
     else if (index >= first + list.visible) scrollTo(index - list.visible + 1, false)
+  }
+  /** The ribbon that the user throws away now, with its last place on the card. */
+  const leaving = useRef<{ id: string; name: string; strip: Strip } | null>(null)
+  const sewnAt = statuses.findIndex(({ statusId }) => statusId && statusId === sewnId)
+  const latest = useRef({ reveal, sewnAt })
+  useLayoutEffect(() => {
+    latest.current = { reveal, sewnAt }
+  })
+  useEffect(() => {
+    if (!isSewn) return
+    latest.current.reveal(latest.current.sewnAt)
+    ribbons.current?.sew()
+    playSound('ribbon')
+  }, [isSewn])
+  const tornNumber = kept.lastTorn?.number
+  useEffect(() => {
+    const gone = leaving.current
+    if (tornNumber === undefined || !gone) return
+    leaving.current = null
+    ribbons.current?.drop({ ...gone.strip, isCut: true })
+    playSound('strike')
+    setSaid(t('ribbon.cut.throw.done', { name: gone.name }))
+    root.current?.querySelector<HTMLElement>('.ribbon-pick')?.focus({ preventScroll: true })
+  }, [tornNumber])
+  const sewOn = ({ id, name }: KeptThingView) => {
+    keptModel.bringBack(id)
+    setSewnId(id)
+    setChosenCutId(null)
+    setSaid(t('ribbon.cut.sew.done', { name }))
+    root.current?.querySelector<HTMLElement>('.ribbon-pick')?.focus({ preventScroll: true })
   }
   // The focus goes to the first thing that the user does on each side of the card.
   const side = cut ? 'cut' : isWriting ? 'write' : 'pick'
@@ -150,6 +207,12 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     }
   }
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && isLoose) {
+      keptModel.fasten()
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (event.key === 'Escape' && cut) {
       // One step back. The card itself stays.
       setCut(null)
@@ -254,8 +317,40 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                 )}
               </div>
             ))}
+            {cuts.map((thing, index) => (
+              <div
+                key={thing.id}
+                className="ribbon-row"
+                data-cut
+                style={{ height: list.row * unit }}
+                onFocus={() => {
+                  reveal(shown.length + index)
+                }}
+              >
+                <button
+                  type="button"
+                  className="ribbon-pick"
+                  aria-pressed={thing.id === chosenCut?.id}
+                  aria-label={t('ribbon.cut.spoken', { name: thing.name, count: thing.bookCount })}
+                  title={thing.name}
+                  style={{ paddingLeft: (STRIP + GAP) * unit }}
+                  onClick={() => {
+                    keptModel.fasten()
+                    setChosenCutId(thing.id === chosenCut?.id ? null : thing.id)
+                  }}
+                >
+                  {!engine && <i style={{ background: thing.color ?? '' }} />}
+                  <span dir="auto" data-long={thing.name.length > LONG_NAME}>{thing.name}</span>
+                  <small>{t('ribbon.cut.books', { count: thing.bookCount })}</small>
+                </button>
+                <button type="button" className="paper-word" aria-label={t('ribbon.cut.sew.spoken', { name: thing.name })} onClick={() => { sewOn(thing) }}>
+                  {t('ribbon.cut.sew')}
+                </button>
+              </div>
+            ))}
           </div>
         )}
+        <p className="visually-hidden" aria-live="polite">{said}</p>
         {!hasRolls && list.isLong && (
           <button
             type="button"
@@ -284,8 +379,31 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
               }}
             />
           ))}
-        <footer>
-          {isWriting ? (
+        <footer data-loose={isLoose}>
+          {chosenCut ? (
+            <>
+              {isLoose && <p data-problem>{t('ribbon.cut.lost', { name: chosenCut.name })}</p>}
+              <button
+                type="button"
+                className="paper-word"
+                onClick={() => {
+                  if (!isLoose) {
+                    keptModel.loosen(chosenCut.id)
+                    return
+                  }
+                  leaving.current = { id: chosenCut.id, name: chosenCut.name, strip: stripAt(shown.length + cuts.indexOf(chosenCut), chosenCut.color ?? '') }
+                  keptModel.tearOff(chosenCut.id)
+                }}
+              >
+                {isLoose ? t('ribbon.cut.throw.really') : t('ribbon.cut.throw')}
+              </button>
+              {isLoose && (
+                <button type="button" className="paper-word" data-quiet onClick={() => { keptModel.fasten() }}>
+                  {t('ribbon.cut.keep')}
+                </button>
+              )}
+            </>
+          ) : isWriting ? (
             <>
               {!cut && (
                 <button type="button" className="paper-word" aria-label="Write it down and save the ribbon" onClick={() => { model.saveStatus() }}>
@@ -301,14 +419,14 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                 </button>
               )}
             </>
-          ) : statusLimitReason ? (
-            <p>{statusLimitReason}</p>
+          ) : reason ? (
+            <p>{reason}</p>
           ) : (
             <button type="button" className="paper-word" onClick={() => { model.writeStatus() }}>
               New ribbon
             </button>
           )}
-          {!isWriting && (
+          {!isWriting && !isLoose && (
             <button type="button" className="paper-word" data-quiet aria-label="Put away the ribbons" onClick={onClose}>
               Put away
             </button>
