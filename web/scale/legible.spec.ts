@@ -38,8 +38,12 @@ async function tour(page: Page, look: (name: string) => Promise<void>) {
   await long.getByRole('textbox', { name: 'Review' }).fill(LONG_TEXT)
   await at('the form with a long text')
   await long.getByRole('button', { name: 'Write it down' }).click()
-  await expect(long.getByRole('button', { name: 'More below' })).toBeVisible()
-  await at('the full card')
+  await expect(page.locator('[aria-live]').first()).toContainText('is on the card.')
+  // The card shows its start or its end, because the reader saved the line from the lower end of a long form.
+  for (const part of ['one end', 'the other end']) {
+    await at(`the full card, ${part}`)
+    await long.getByRole('button', { name: /^(More below|Back to the top)$/ }).click()
+  }
   await leave('Dune')
   let book = await openBook(page, 'Hyperion')
   await book.getByRole('button', { name: 'Not finished? Write why' }).click()
