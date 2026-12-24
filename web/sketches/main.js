@@ -30,6 +30,7 @@ const materials = createMaterials(renderer, tokens, false, compiler)
 const baker = new Baker(renderer); S.surfaces = bakeSurfaces(baker, tokens)
 prepareRooms(materials, baker); if (what.r2) prepareEpochs()
 baker.compile(compiler); await compiler.finish(() => undefined); baker.finish(); materials.finish()
+S.renderer = renderer; S.night = Boolean(what.night)
 const scene = new Scene(); scene.environment = materials.environment.now
 const motor = new Motor()
 const view = { x: 684, y: 397, height: 794, ...what.view }
@@ -38,7 +39,7 @@ if (what.k) S.k = what.k
 const camera = new PerspectiveCamera(tokens['scene.lens'], width / height, 20, 20000)
 const z = view.z ?? 0
 camera.position.set(view.x, view.y, z + view.height / 2 / Math.tan((tokens['scene.lens'] * Math.PI) / 360)); camera.lookAt(view.x, view.y, z)
-const shots = await what.shots?.({ scene, motor, materials, camera, view, renderer })
+const shots = await what.shots?.({ S, scene, motor, materials, camera, view, renderer })
 const many = what.frames?.({ scene, motor, materials, camera, view, renderer }); if (!many && !shots) await what.build({ scene, motor, materials, camera, view, renderer })
 if (what.night !== undefined) materials.eye(what.night ? 1 : 0)
 scene.traverse((o) => { if (o.isLight && o.shadow) o.shadow.needsUpdate = true })
@@ -59,5 +60,5 @@ if (shots) {
   renderer.domElement.remove(); document.body.append(sheetOf(pics, many.xs, what.words))
 } else { renderer.render(scene, camera); renderer.render(scene, camera) }
 if (what.after) what.after(document.body)
-window.info = renderer.info.render
+window.info = what.check ? what.check({ scene, camera }) : renderer.info.render
 requestAnimationFrame(() => { window.ready = true })

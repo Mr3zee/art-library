@@ -34,11 +34,11 @@ export function slab(w, h, t, m, r = 4, { bevel = 0.8, holes = [], seg = 5 } = {
 export const card = (w, h, paint, { r = 0, t = 0.5, k = 8, rough = 0.9, coat = 0, relief = 0.8, shelf = false, own = false } = {}) => { const m = matter({ map: texture(P.canvas(w, h, k, paint)), rough, coat, relief, shelf, own }); return r ? slab(w, h, t, m, r, { bevel: 0.15, seg: 1 }) : solid(w, h, t, m, 0) }
 /** Embossed tape of a label maker, as in the 1960s: raised white letters on shiny plastic. */
 export function tape(text, { w, h = 12, color = '#1d1a19', size = h * 0.66 } = {}) {
-  const width = w ?? text.length * size * 0.86 + 8
+  const pace = size > 13 ? 0.61 : 0.86; const face = size > 13 ? 'Avenir Next Condensed' : 'Helvetica Neue'; const width = w ?? text.length * size * pace + 8
   return card(width, h, (x) => {
     P.rect(x, 0, 0, width, h, color); x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(0, 0, width, 0.7); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(0, h - 0.6, width, 0.6)
-    const t = text.toUpperCase(); let s = size; const step = () => Math.min((width - 5) / t.length, s * 0.86); s = Math.min(s, ((width - 5) / t.length) / 0.8)
-    ;[...t].forEach((c, i) => { const a = width / 2 + (i - (t.length - 1) / 2) * step(); const b = h / 2 + s * 0.05 + (Math.sin(i * 5.3) * s) / 40; x.save(); x.shadowColor = 'rgba(255,255,255,.55)'; x.shadowBlur = 5; P.text(x, c, a, b, s, 'Helvetica Neue', '#fbf8ef', 'center', 700); x.restore() })
+    const t = text.toUpperCase(); let s = size; const step = () => Math.min((width - 5) / t.length, s * pace); s = Math.min(s, ((width - 5) / t.length) / (pace * 0.93))
+    ;[...t].forEach((c, i) => { const a = width / 2 + (i - (t.length - 1) / 2) * step(); const b = h / 2 + s * 0.05 + (Math.sin(i * 5.3) * s) / 40; x.save(); x.shadowColor = 'rgba(255,255,255,.55)'; x.shadowBlur = 5; P.text(x, c, a, b, s, face, '#fbf8ef', 'center', 700); x.restore() })
   }, { r: 0.8, t: 0.8, k: 12, rough: 0.35, coat: 0.6, relief: 0.2 })
 }
 /** A thin line of thread on a round thing. */
