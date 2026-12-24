@@ -41,7 +41,7 @@ export class RatingWheel {
     for (const x of [-side - RIM, side]) rims.add(createRim(), new Matrix4().makeTranslation(x, 0, 0).multiply(new Matrix4().makeRotationY(Math.PI / 2)))
     // The axle.
     rims.add(new CylinderGeometry(0.9, 0.9, 2 * side + 2 * RIM + 0.8, 20), new Matrix4().makeRotationZ(Math.PI / 2))
-    this.group.add(new Mesh(this.drum, this.material), new Mesh(rims.build(), materials.brass))
+    this.group.add(new Mesh(this.drum, this.material), new Mesh(rims.build(), materials.toolBrass))
     this.group.position.set(0, WHEEL.y, WHEEL.z)
     this.turnTo(0)
   }

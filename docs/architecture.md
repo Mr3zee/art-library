@@ -1262,7 +1262,8 @@ A room is a value:
   of `RoomDescription`.
 - The materials have three sets. `materials.ts` has the shared ones, `furnitureMaterials.ts` the ones of the furniture and its objects, and
   `itemMaterials.ts` the ones of the items. The last two live as long as their room.
-- All rooms have the same shaders with other values. So a new room compiles no shader, and only its wallpaper needs new textures.
+- All rooms have the same shaders with other values. So a new room compiles only the shaders that draw the
+  pictures of its wall.
 - `items` in the description names the kind of the items (`books/itemKind.ts`). Today, all kinds have the type of the books.
 - The front desk isn't in a description, because the reader takes it from room to room.
 - `headless/rooms.test.ts` checks that each object reaches the thing that holds it.

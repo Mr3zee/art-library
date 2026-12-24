@@ -34,10 +34,11 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
 
   const all = {
     wood: wood(undefined, false, grain),
-    /** What the hand uses: a cord, a bell, a grip. */
-    hand: createHand(),
     shelfWood: { bookcase: wood(shelves.bookcase, false, grain), cart: wood(shelves.cart, false, grain) },
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
+    brass: brass(),
+    /** What the hand uses: a cord, a bell, a grip. */
+    hand: createHand(),
     shelfBrass: brass(shelves.bookcase),
     label: paper(shelves.bookcase),
     tag: paper(),

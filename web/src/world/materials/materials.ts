@@ -74,11 +74,11 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   const { wood, brass, paper, message } = recipes
 
   const all = {
-    /** The wooden parts of the tools in the hand. */
+    /** The wood and the brass of the tools in the hand. */
     toolWood: wood(),
+    toolBrass: brass(),
     /** The desk is near to the reader, so its relief is softer. */
     deskWood: Object.assign(wood(undefined, true), { normalScale: new Vector2(0.45, 0.45) }),
-    brass: brass(),
     deskBrass: brass(undefined, true),
     /** The sliding door in front of the reader. */
     door: {
