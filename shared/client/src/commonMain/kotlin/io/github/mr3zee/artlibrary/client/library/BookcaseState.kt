@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  * The bookcase, the cart next to it, and the feather duster.
  *
  * @property shape the size of the furniture
+ * @property hasCart false: a friend doesn't show the wishlist, so no cart stands there
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
  * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
@@ -17,6 +18,7 @@ data class BookcaseState(
     val shelves: List<BookRow> = emptyList(),
     val cart: BookRow = BookRow(ItemPlace.Cart, name = "", books = emptyList(), boards = 1),
     val shape: BookcaseShape = BookcaseShape(),
+    val hasCart: Boolean = true,
     val held: HeldBook? = null,
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,

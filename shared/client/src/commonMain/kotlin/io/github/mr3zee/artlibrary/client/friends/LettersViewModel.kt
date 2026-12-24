@@ -1,0 +1,255 @@
+package io.github.mr3zee.artlibrary.client.friends
+
+import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.Problem
+import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.client.session.SessionPhase
+import io.github.mr3zee.artlibrary.client.session.SessionStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+/**
+ * @property loading the state of the last request for the friends
+ * @property letters the oldest first. A letter without a time counts from the moment when this app saw it.
+ * @property readIds the letters that the user opened. The server doesn't store it, so all letters are unread after a reload of the page.
+ * @property busyIds the letters with an action that didn't end yet
+ * @property problem the reason why the last action failed, until the next action
+ */
+data class LettersState(
+    val loading: Loading = Loading.NotStarted,
+    val letters: List<MailLetter> = emptyList(),
+    val readIds: Set<String> = emptySet(),
+    val busyIds: Set<String> = emptySet(),
+    val problem: Problem? = null,
+)
+
+/**
+ * The mail: everything that waits for the reader, from the friends, the sharing settings, the account, and the instance.
+ *
+ * The server sends no event for a new letter. So this view model asks at the sign-in, when the page becomes visible or gets the focus, and at each
+ * [interval] while the page is visible. It asks nothing on a hidden page and without a session.
+ */
+class LettersViewModel(
+    private val session: SessionStore,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val clock: Clock = Clock.System,
+    private val interval: Duration = INTERVAL,
+) : ViewModel<LettersState>(LettersState(), dispatcher) {
+    private val friends = session.friends
+    private val sharing = session.sharing
+    private var owner = friends.state.value.owner
+    private var instanceKey: MailLetter.InstanceKey? = null
+
+    /** The time when the app saw a letter without a time. */
+    private val firstSeen = mutableMapOf<String, Instant>()
+
+    private var isVisible = true
+    private var accountId: String? = null
+    private var askedAt = Instant.DISTANT_PAST
+    private var timer: Job? = null
+
+    override fun onFirstSubscribe() {
+        scope.launch { friends.state.collect { show() } }
+        scope.launch { sharing.state.collect { show() } }
+        scope.launch {
+            session.state.collect {
+                val id = account?.id
+                if (id != accountId) {
+                    accountId = id
+                    askedAt = Instant.DISTANT_PAST
+                    schedule(MIN_GAP)
+                }
+                show()
+            }
+        }
+    }
+
+    private val account: Account? get() = (session.state.value.phase as? SessionPhase.SignedIn)?.account
+
+    /** Call it for each change of the visibility of the page. */
+    fun setPageVisible(isVisible: Boolean) {
+        if (isVisible == this.isVisible) return
+        this.isVisible = isVisible
+        schedule(MIN_GAP)
+    }
+
+    /** Looks for new letters now, for example at a focus of the window or when the address book opens. Many calls make one request in [MIN_GAP]. */
+    fun refresh() {
+        schedule(MIN_GAP)
+    }
+
+    /** Asks [gap] after the last request, and then at each interval. */
+    private fun schedule(gap: Duration) {
+        timer?.cancel()
+        if (!isVisible || accountId == null) return
+        timer = scope.launch {
+            delay(askedAt + gap - clock.now())
+            while (true) {
+                askedAt = clock.now()
+                // Not a part of the timer: a hidden page doesn't cancel a request.
+                this@LettersViewModel.scope.launch { ask() }
+                delay(interval)
+            }
+        }
+    }
+
+    private suspend fun ask() {
+        // This call also updates the account with the letter about its password.
+        friends.refresh()
+        sharing.refresh()
+        val account = account?.takeIf { it.role == AccountRole.ADMINISTRATOR } ?: return
+        val settings = try {
+            session.api.federation.getSettings()
+        } catch (_: GatewayException) {
+            return
+        }
+        if (account.id != this.account?.id) return
+        val isBackupMissing = settings.key?.backupConfirmed == false
+        instanceKey = if (isBackupMissing || settings.ownKeyRejected) MailLetter.InstanceKey(isBackupMissing, settings.ownKeyRejected) else null
+        show()
+    }
+
+    /** The user opened the letter. */
+    fun read(letterId: String) {
+        if (find(letterId) != null) show(readIds = state.value.readIds + letterId)
+    }
+
+    /**
+     * Accepts a friend request.
+     *
+     * @param confirmedKeyId the offered key that the user saw, for a letter with a new lock
+     */
+    fun accept(letterId: String, confirmedKeyId: String? = null) {
+        val letter = find(letterId) as? MailLetter.Request ?: return
+        change(letter) { acceptLetter(letter.id, confirmedKeyId) }
+    }
+
+    /** Nobody learns it, and no list keeps it (P-059). */
+    fun decline(letterId: String) {
+        val letter = find(letterId) as? MailLetter.Request ?: return
+        change(letter) { declineLetter(letter.id) }
+    }
+
+    /** The user compared the keys, and the new lock is right. @param confirmedKeyId the offered key that the user saw */
+    fun confirmLock(letterId: String, confirmedKeyId: String) {
+        val letter = find(letterId) as? MailLetter.NewLock ?: return
+        change(letter) { confirmNewLock(letter.targetId, confirmedKeyId) }
+    }
+
+    /** Removes the friend or the sent request that the letter is about. */
+    fun endContact(letterId: String) {
+        when (val letter = find(letterId)) {
+            is MailLetter.NewLock -> change(letter) {
+                if (letter.isFriend) removeFriend(letter.targetId) else cancelRequest(letter.targetId)
+            }
+
+            is MailLetter.InviteUsed -> letter.friendId?.let { id ->
+                change(letter) {
+                    val left = removeFriend(id)
+                    if (left.letters.any { it.id == letter.id }) declineLetter(letter.id) else left
+                }
+            }
+
+            else -> return
+        }
+    }
+
+    /** Blocks the sender of a request, or with [wholeDomain] each person of the sender's instance. The sender doesn't learn it. */
+    fun blockSender(letterId: String, wholeDomain: Boolean = false) {
+        val letter = find(letterId) as? MailLetter.Request ?: return
+        val domain = letter.address.substringAfter('@', "")
+        if (wholeDomain && domain.isEmpty()) return
+        change(letter) { addBlock(if (wholeDomain) BlockTarget.Domain(domain) else BlockTarget.Address(letter.address)) }
+    }
+
+    /** Removes a letter that needs no decision. See [MailLetter.canPutAway]. */
+    fun putAway(letterId: String) {
+        when (val letter = find(letterId)) {
+            is MailLetter.InviteUsed, is MailLetter.Other -> change(letter) { declineLetter(letter.id) }
+            is MailLetter.InviteNotValid -> change(letter) { cancelRequest(letter.requestId) }
+            is MailLetter.FriendsExist -> run(letter) { sharing.removeFriendsLetter() }
+            is MailLetter.PasswordLinkUsed -> run(letter) {
+                try {
+                    session.removePasswordLetter()
+                    null
+                } catch (e: GatewayException) {
+                    e
+                }
+            }
+
+            is MailLetter.Request, is MailLetter.NewLock, is MailLetter.InstanceKey, null -> return
+        }
+    }
+
+    fun dismissProblem() {
+        show(problem = null)
+    }
+
+    private fun find(letterId: String): MailLetter? =
+        state.value.letters.find { it.id == letterId }?.takeIf { letterId !in state.value.busyIds }
+
+    private fun change(letter: MailLetter, send: suspend FriendsApi.() -> Friends) {
+        run(letter) { friends.change(send = send) }
+    }
+
+    private fun run(letter: MailLetter, action: suspend () -> GatewayException?) {
+        show(busyIds = state.value.busyIds + letter.id, problem = null)
+        val owner = owner
+        scope.launch {
+            val error = action()?.takeUnless { it.isGone }
+            if (owner != friends.state.value.owner) return@launch
+            show(busyIds = state.value.busyIds - letter.id, problem = error?.toFriendProblem() ?: state.value.problem)
+        }
+    }
+
+    private fun show(
+        readIds: Set<String> = state.value.readIds,
+        busyIds: Set<String> = state.value.busyIds,
+        problem: Problem? = state.value.problem,
+    ) {
+        val stored = friends.state.value
+        if (stored.owner != owner) {
+            owner = stored.owner
+            instanceKey = null
+            firstSeen.clear()
+            mutableState.value = LettersState(stored.loading)
+            return
+        }
+        val letters = buildList {
+            addAll(stored.friends?.mail().orEmpty())
+            if (sharing.state.value.settings?.friendsLetter == true) add(MailLetter.FriendsExist)
+            account?.passwordLinkUsedAt?.let { add(MailLetter.PasswordLinkUsed(it)) }
+            instanceKey?.let(::add)
+        }
+        val ids = letters.mapTo(mutableSetOf()) { it.id }
+        firstSeen.keys.retainAll(ids)
+        val now = clock.now()
+        mutableState.value = LettersState(
+            loading = stored.loading,
+            letters = letters.sortedBy { letter -> letter.receivedAt ?: firstSeen.getOrPut(letter.id) { now } },
+            readIds = readIds intersect ids,
+            busyIds = busyIds,
+            problem = problem,
+        )
+    }
+
+    companion object {
+        val INTERVAL: Duration = 5.minutes
+
+        /** The shortest time between two requests of this view model. */
+        val MIN_GAP: Duration = 10.seconds
+    }
+}

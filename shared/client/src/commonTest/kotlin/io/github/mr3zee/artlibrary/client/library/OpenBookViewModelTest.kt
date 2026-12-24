@@ -47,7 +47,7 @@ class OpenBookViewModelTest {
     private inner class Room(scope: TestScope, val store: LibraryStore = LibraryStore(api.library), order: DateOrder = DateOrder.DAY_FIRST) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
         val undo = UndoStore(store, dispatcher)
-        val model = OpenBookViewModel(store, undo, drafts, order, dispatcher).apply { subscribe {} }
+        val model = OpenBookViewModel(store, undo, drafts, order, server.sharing, dispatcher).apply { subscribe {} }
         val state get() = model.state.value
         val entry get() = state.entry
 

@@ -311,7 +311,7 @@ A canvas bag with two handles and a paper tag: "For my wishlist". It is flat whe
 | `Added` with `isCoverMissing` | "Copied without its cover" |
 | `AlreadyInLibrary` | "You have this book" |
 | `SourceNotAvailable` | "Try again later" |
-| `NotOnCart` | "Try again". The next try loads the own library and calls only `putOnCart`. |
+| `NotPlaced` | "Try again". The next try loads the own library and calls only `place`. |
 
 - The copy goes to the wishlist only (P-047). The user moves it to a shelf at home. A direct way to a shelf needs a change of `WishlistCopy` and of P-047.
 - When the page is loaded again during a visit, the copies are on the cart, and no bag comes.

@@ -7,6 +7,10 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.domain.VisitLimits
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** The number of times that [VisitApi.visit] starts with the first page. */
 private const val MAX_STARTS = 3
@@ -47,15 +51,21 @@ interface VisitApi {
      * in all. Then it fails with [ApiErrorCode.FRIEND_LIBRARY_CHANGED]. Above the limits of [VisitLimits], it fails at once with
      * [ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE].
      *
-     * @param onPage runs after each page. A page with [VisitPage.firstItem] 0 is the start of a visit, also after a change. Each
-     *   page confirms the friendship, so a large library can take longer than an open room may stay without a confirmation.
+     * @param clock gives [VisitStep.sentAt]
+     * @param onPage runs after each page. Each page confirms the friendship, so a large library can take longer than an open room may stay
+     *   without a confirmation.
      */
-    suspend fun visit(friendId: String, knownVersion: String? = null, onPage: (VisitPage) -> Unit = {}): VisitResponse {
+    suspend fun visit(
+        friendId: String,
+        knownVersion: String? = null,
+        clock: Clock = Clock.System,
+        onPage: (VisitStep) -> Unit = {},
+    ): VisitResponse {
         var starts = 0
         while (true) {
             starts++
             try {
-                readAllPages(friendId, knownVersion, onPage)?.let { return it }
+                readAllPages(friendId, knownVersion, clock, starts, onPage)?.let { return it }
                 if (starts == MAX_STARTS) throw GatewayException("The pages of this visit don't belong together.")
             } catch (e: GatewayException) {
                 if (e.error?.code != ApiErrorCode.FRIEND_LIBRARY_CHANGED || starts == MAX_STARTS) throw e
@@ -65,21 +75,56 @@ interface VisitApi {
 }
 
 /** Returns `null` when the pages don't belong to one visit. */
-private suspend fun VisitApi.readAllPages(friendId: String, knownVersion: String?, onPage: (VisitPage) -> Unit): VisitResponse? {
+private suspend fun VisitApi.readAllPages(
+    friendId: String,
+    knownVersion: String?,
+    clock: Clock,
+    start: Int,
+    onPage: (VisitStep) -> Unit,
+): VisitResponse? {
+    var sentAt = clock.now()
     val first = firstPage(friendId, knownVersion)
-    onPage(first)
+    // Nobody may see an answer to a visit that ended.
+    currentCoroutineContext().ensureActive()
     val visit = VisitBuilder(first)
+    if (!visit.isValid) return null
+    onPage(VisitStep(first, sentAt, start, visit))
     if (first.room == null) return VisitResponse(first.version)
     var next = first.nextPage
     while (next != null) {
         if (!visit.allowsNextPage) tooLarge()
+        sentAt = clock.now()
         val page = nextPage(friendId, next)
+        currentCoroutineContext().ensureActive()
         if (!visit.add(page)) return null
         if (visit.isTooLarge) tooLarge()
-        onPage(page)
+        onPage(VisitStep(page, sentAt, start, visit))
         next = page.nextPage
     }
     return visit.build()
+}
+
+/**
+ * One page of a visit that arrived.
+ *
+ * @property sentAt the time when the app sent the request for this page. [VisitRefresh.confirmed] needs it.
+ * @property start 1 for the first try, and one more after each change of the library during the load. The pages then begin again.
+ */
+class VisitStep internal constructor(
+    val page: VisitPage,
+    val sentAt: Instant,
+    val start: Int,
+    private val visit: VisitBuilder,
+) {
+    /** The number of the pages of this start so far. */
+    val pages: Int = visit.pages
+
+    /** The number of the books so far, and of all books. Both are 0 without a room. */
+    val books: Int = visit.itemCount
+    val bookCount: Int = visit.bookCount
+
+    /** The room so far, or `null` when the page has no room. Call it only in the function that gets this step. */
+    fun part(): VisitPart? = visit.part()
 }
 
 private fun tooLarge(): Nothing {

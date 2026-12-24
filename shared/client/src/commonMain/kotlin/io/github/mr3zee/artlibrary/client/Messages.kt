@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 
 /** The texts of the view models for the user. The checks in `shared/domain` have their own texts. */
@@ -56,6 +57,33 @@ internal object Messages {
     const val COVER_NOT_AN_IMAGE = "The file isn't a picture that works here. Choose a JPEG, PNG, or WebP picture."
     const val COVER_BUSY = "Too many pictures are in work now. Try again later."
     const val COVER_LOST = "The picture is lost. Add it again."
+
+    const val WRONG_ADDRESS = "This address isn't possible. Look at it again."
+    const val OWN_ADDRESS = "This is your own address."
+    const val NO_ADDRESS_BOOK = "The address book doesn't open at the moment. Your own library works."
+    const val ALREADY_FRIENDS = "You are friends already."
+    const val ADDRESS_BLOCKED = "You block this address. Remove the block first."
+    const val NO_CONTACT = "This library has no contact with the other library."
+    const val LOCK_CHANGED = "The lock changed again. Compare the new key before you continue."
+    const val REQUEST_LIMIT = "You can send ${FriendLimits.MAX_REQUESTS_PER_DAY} requests in one day. Try again tomorrow."
+    const val FRIEND_LIMIT = "The address book is full. It has space for ${FriendLimits.MAX_FRIENDS} friends and requests."
+    const val INVITE_LIMIT = "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links. Revoke one first."
+    const val FRIENDS_UNCONFIRMED = "The server didn't confirm the change. Look at the address book before you try again."
+
+    const val VISIT_OFFLINE = "Nobody answers. The library is offline at the moment."
+    const val VISIT_TOO_LARGE = "This library is too large for a visit."
+    const val VISIT_CHANGING = "This library is changing at the moment. Try again in a few minutes."
+    const val VISIT_LOCK_CHECK = "The lock of this library is being checked. Try again later."
+    const val VISIT_PAUSED = "This library isn't open at the moment."
+    const val VISIT_NOT_FRIENDS = "This library doesn't know you any more."
+    const val VISIT_INCOMPATIBLE = "The two libraries have versions that don't fit. One of them needs an update."
+    const val VISIT_UNAVAILABLE = "Your own library can't reach other libraries at the moment."
+
+    const val COPY_ADDED = "For my wishlist"
+    const val COPY_WITHOUT_COVER = "Copied without its cover"
+    const val COPY_ALREADY_THERE = "You have this book"
+    const val COPY_LATER = "Try again later"
+    const val COPY_AGAIN = "Try again"
 
     const val NO_FORM = "Turn the card to a form first."
     const val FORM_NOT_POSSIBLE = "Sign in or out first to use this form."

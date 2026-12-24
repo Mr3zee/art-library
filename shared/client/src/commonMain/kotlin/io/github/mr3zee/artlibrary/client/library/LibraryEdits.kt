@@ -105,6 +105,8 @@ internal fun Library.withStatus(itemId: String, status: StatusRef): Library =
 
 internal fun Library.withFormat(itemId: String, format: BookFormat?): Library = withItem(itemId) { it.copy(format = format) }
 
+internal fun Library.withHidden(itemId: String, isHidden: Boolean): Library = withItem(itemId) { it.copy(hidden = isHidden) }
+
 internal fun Library.withCustomStatus(status: CustomStatus): Library =
     copy(customStatuses = customStatuses.map { if (it.id == status.id) status else it })
 

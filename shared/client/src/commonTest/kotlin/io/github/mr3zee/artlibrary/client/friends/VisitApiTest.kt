@@ -56,7 +56,7 @@ class VisitApiTest {
             { VisitPage("v", firstItem = 2, continuedReads = List(1) { VisitedRead(ratingQuarters = 12) }, items = listOf(item("3"), item("4"))) },
         )
         val pages = mutableListOf<Int>()
-        val library = assertNotNull(api.visit("f") { pages += it.firstItem }.library)
+        val library = assertNotNull(api.visit("f") { pages += it.page.firstItem }.library)
         assertEquals(listOf("first null", "next p1", "next p2"), api.requests)
         assertEquals(listOf(0, 2, 2), pages)
         assertEquals(listOf(listOf("1"), emptyList(), listOf("2", "3")), library.shelves.map { it.itemIds })
