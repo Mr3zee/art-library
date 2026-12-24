@@ -15,6 +15,7 @@ in a 3D room. The license is AGPL, and the repository is public.
 | `web/` | Web app: TypeScript, React, three.js. The room is in `web/src/world`, the browser tests are in `web/scale`. |
 | `deploy/` | Compose file, Dockerfile, smoke test |
 | `tools/` | Scripts for the work on this repository. Each one has `--help`. |
+| `site/` | The public documentation website, for readers and for people who run an instance. See `site/README.md`. |
 | `docs/` | Start with `architecture.md`. `DECISIONS.md` has the decisions (`P-` and `T-`). |
 
 ## Safety
@@ -54,6 +55,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
 | Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh`, or one part of it: `tools/ci-like.sh --part 2`. All parts need about an hour. |
 | IDs in the docs | `node tools/check-ids.mjs` |
+| Documentation website: build and all checks | `pnpm install && pnpm test`, in `site/` |
 | Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
 | Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |
 
@@ -109,6 +111,17 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
   proposed rows into your report.
 - A new row in `docs/tech-debt.md` has the ID `D-<package>-<n>`: the short name of your work package or branch in upper case,
   and a number that you count from 1. The old rows keep their IDs. Never use an ID again.
+
+## Documentation site (`site/`)
+
+- When a change alters what a reader sees or what a deployer does, update `site/` on the same branch. `site/content/use` is for
+  readers, and `site/content/run` is for deployers. Describe only what works today. The rest belongs on the page `next.md`.
+- The site is public: no IDs of decisions or debts, no internal documents, no real host names.
+- Preview: `pnpm install` one time, then `pnpm dev` in `site/`. Before your report: `pnpm test` in `site/`.
+- A new object in a table with world objects of `docs/product.md` needs a section with the mark `{objects: ...}`, or a line in
+  `site/objects.json`. A new setting in a Compose file needs a row in `site/content/run/settings.md`. The checks find both.
+- After a visible change of the room, run `pnpm site:shoot` in `web/`, or `pnpm site:shoot NAME`. It says which pictures
+  changed. Look at them, and commit them.
 
 ## Rules for one machine
 
