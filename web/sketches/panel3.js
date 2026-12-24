@@ -47,7 +47,7 @@ export function panel3({ small = false, row = 4, total = 53, moving = 0 } = {}) 
   const l = new PointLight('#5dffa0', S.night ? (small ? 9000 : 60000) : (small ? 300 : 2200), small ? 300 : 700, 2); l.position.set(w / 2, sy + sh / 2, 3.4); g.add(l); g.userData = { w, h, T }; return g
 }
 /** A steel tube with rings for a cable, as at a public telephone. */
-function conduit(pts, r) { const g = new Group(); const m = steel({ rough: 0.3 }); const t = tube(pts, r, m, 18); g.add(t); const curve = t.geometry.parameters?.path; if (curve) { const n = Math.floor(curve.getLength() / 2.6); for (let i = 1; i < n; i++) { const p = curve.getPointAt(i / n); const d = curve.getTangentAt(i / n); const k = ring(r, 0.75, m); k.position.copy(p); k.lookAt(p.x + d.x, p.y + d.y, p.z + d.z); g.add(k) } } return g }
+export function conduit(pts, r) { const g = new Group(); const m = steel({ rough: 0.3 }); const t = tube(pts, r, m, 18); g.add(t); const curve = t.geometry.parameters?.path; if (curve) { const n = Math.floor(curve.getLength() / 2.6); for (let i = 1; i < n; i++) { const p = curve.getPointAt(i / n); const d = curve.getTangentAt(i / n); const k = ring(r, 0.75, m); k.position.copy(p); k.lookAt(p.x + d.x, p.y + d.y, p.z + d.z); g.add(k) } } return g }
 const screwX = (g, x, y, z, m) => { put(g, cyl(3.4, 1.2, m, 'x'), x + 0.6, y, z); put(g, cyl(2.6, 2.6, m, 'x', 2.6, 6), x + 2.2, y, z) }
 /**
  * The panel at the side of the cabinet. `side` is the outer side of the cabinet, and `x` is the left edge of the panel.
