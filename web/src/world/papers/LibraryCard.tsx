@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import { dateText, surnames } from '../books/text.ts'
 import { localDay } from '../dates.ts'
 import { EntryForm, NotFinished, Numbers } from './EntryForm.tsx'
@@ -174,13 +175,13 @@ export function LibraryCard({ book, view, model, stamp, crossed }: LibraryCardPr
               <button
                 type="button"
                 className="page-free"
-                aria-label={`Show ${String(hidden.size)} crossed-out lines`}
+                aria-label={t('book.crossed.fold.spoken', { count: hidden.size })}
                 onClick={() => {
                   setFolded(new Set())
                   follow([...hidden][0] ?? '')
                 }}
               >
-                {hidden.size} crossed-out lines
+                {t('book.crossed.fold', { count: hidden.size })}
               </button>
             </li>
           )}

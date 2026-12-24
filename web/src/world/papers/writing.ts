@@ -1,4 +1,5 @@
 import type { BookView, CrossedOutLineView, RatingView } from 'art-library-client'
+import { t } from '../../texts/texts.ts'
 import { dateText } from '../books/text.ts'
 import type { AnyLine } from './lines.ts'
 
@@ -42,7 +43,12 @@ export function linesOfNote(text: string | null, crossedOut: readonly CrossedOut
 
 /** What a crossed-out line was, for a screen reader: "read of May 2024, rating 9. Better the second time." */
 export function describeWriting({ kind, date, rating, text }: Writing): string {
-  const name = kind === 'note' ? 'private note' : kind === 'opinion' ? 'the line “Not finished”' : date ? `read of ${dateText(date)}` : 'read without a date'
+  const name =
+    kind === 'note' ? t('book.writing.note.spoken')
+    : kind === 'opinion' ? t('book.writing.opinion.spoken')
+    : date ? t('book.writing.read.spoken', { date: dateText(date) })
+    : t('book.writing.read.undated.spoken')
+  const writing = rating ? t('book.writing.rated.spoken', { writing: name, rating: rating.text }) : name
   const start = text && (text.length > 80 ? `${text.slice(0, 80).trimEnd()}…` : text)
-  return [`${name}${rating ? `, rating ${rating.text}` : ''}.`, start].filter(Boolean).join(' ')
+  return start ? t('book.writing.text.spoken', { writing, text: start }) : t('book.writing.end.spoken', { writing })
 }

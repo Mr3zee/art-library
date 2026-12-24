@@ -3,6 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { useLatest } from '../../useLatest.ts'
+import { t } from '../../texts/texts.ts'
 import { dateText } from '../books/text.ts'
 import { NotFinished, Numbers } from './EntryForm.tsx'
 import { holdStill } from './holdStill.ts'
@@ -121,7 +122,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
           <button
             type="button"
             className="page-line-edit"
-            aria-label={`Crossed out: ${describeWriting(read)} Write it again, or rub it out.`}
+            aria-label={t('book.crossed.line.spoken', { line: describeWriting(read) })}
             aria-expanded={isOpen}
             aria-disabled={read.isSaving}
             onClick={isOff ? undefined : onToggle}
@@ -134,7 +135,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
             ) : (
               kind === 'read' && (
                 <span className={date ? 'page-date' : 'page-undated'} data-first>
-                  {date ? dateText(date, 'short') : 'No date'}
+                  {date ? dateText(date, 'short') : t('book.crossed.undated')}
                 </span>
               )
             )}
@@ -154,7 +155,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
               type="button"
               className="paper-word"
               data-quiet={isArmed}
-              aria-label={isArmed ? 'Leave it. The line stays, crossed out.' : 'Write it again'}
+              aria-label={isArmed ? t('book.crossed.leave.spoken') : t('book.crossed.write-again.spoken')}
               onClick={() => {
                 if (isArmed) onLeave()
                 else {
@@ -163,20 +164,20 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
                 }
               }}
             >
-              {isArmed ? 'Leave it' : 'Write it again'}
+              {isArmed ? t('book.crossed.leave') : t('book.crossed.write-again')}
             </button>
             <button
               type="button"
               className="paper-word"
               data-quiet={!isArmed}
-              aria-label={isArmed ? 'Rub all of it out. It is gone for good then.' : 'Rub it out. This asks a second time.'}
+              aria-label={isArmed ? t('book.crossed.rub-all.spoken') : t('book.crossed.rub-out.spoken')}
               onClick={(event) => {
                 if (isArmed && isRepeated(event)) return
                 if (isArmed) isRubbedOut.current = true
                 onRubOut()
               }}
             >
-              {isArmed ? 'Rub all of it out' : 'Rub it out'}
+              {isArmed ? t('book.crossed.rub-all') : t('book.crossed.rub-out')}
             </button>
           </div>
         )}

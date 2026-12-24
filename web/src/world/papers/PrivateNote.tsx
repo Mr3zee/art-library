@@ -3,6 +3,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import { paintInk } from '../books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
 import type { pagesOf, Sheet } from '../books/spread.ts'
@@ -258,7 +259,7 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
             }}
           />
           {crossedNotes.length > 0 && (
-            <ol className="crossed-notes" aria-label="Crossed-out private notes">
+            <ol className="crossed-notes" aria-label={t('book.crossed.notes.spoken')}>
               {crossedNotes.map((line) => (
                 <CrossedLine
                   key={line.key}

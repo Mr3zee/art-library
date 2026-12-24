@@ -1,5 +1,6 @@
 import type { OpenBookView } from 'art-library-client'
 import { useEffect, useRef } from 'react'
+import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { describeWriting, linesOfCard, linesOfNote, type Writing } from './papers/writing.ts'
 import { dateText, formatName, statusName } from './books/text.ts'
@@ -20,7 +21,7 @@ export function useBookNews(view: OpenBookView, announce: (text: string) => void
 export function newsOf(before: OpenBookView, view: OpenBookView): string | null {
   const { book, entry, notesDraft, privateNotes, problem } = view
   const old = before.book
-  if (view.rubbingId && view.rubbingId !== before.rubbingId) return 'Press “Rub all of it out” to remove the line for good, or leave it.'
+  if (view.rubbingId && view.rubbingId !== before.rubbingId) return t('book.crossed.news.first-press.spoken')
   if (!book || old?.itemId !== book.itemId || problem) return null
   if (before.entry?.isSaving && !entry) {
     if (before.entry.isOpinion) return book.opinion ? 'The line “Not finished” is on the card.' : null
@@ -44,12 +45,12 @@ function newsOfLines(before: OpenBookView, now: OpenBookView): string | null {
   const fresh = lines.filter(({ isCrossed, content }) => isCrossed && count(lines, content, true) > count(old, content, true))[0]
   if (fresh) {
     return count(old, fresh.content, false) > count(lines, fresh.content, false)
-      ? `Crossed out: ${describeWriting(fresh)}`
-      : `A text from another device stays, crossed out: ${describeWriting(fresh)}`
+      ? t('book.crossed.news.crossed.spoken', { line: describeWriting(fresh) })
+      : t('book.crossed.news.other-device.spoken', { line: describeWriting(fresh) })
   }
   const gone = old.filter(({ isCrossed, content }) => isCrossed && count(lines, content, true) < count(old, content, true))[0]
   if (!gone) return null
-  return count(lines, gone.content, false) > count(old, gone.content, false) ? `It is written again: ${describeWriting(gone)}` : 'The line is rubbed out. It is gone for good.'
+  return count(lines, gone.content, false) > count(old, gone.content, false) ? t('book.crossed.news.again.spoken', { line: describeWriting(gone) }) : t('book.crossed.news.rubbed-out.spoken')
 }
 
 const linesOf = ({ book, privateNotes, crossedOutNotes }: OpenBookView): Writing[] => [...(book ? linesOfCard(book, false) : []), ...linesOfNote(privateNotes ?? null, crossedOutNotes)]
