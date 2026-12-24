@@ -92,8 +92,11 @@ export const slowFrames = (page: Page, milliseconds: number) =>
     }
   }, milliseconds)
 
-/** The texts of the hidden boards come at rest, some time after the last motion. */
-export const restTexts = (page: Page) => page.waitForFunction(() => !window.room.engine.atlas.hasWork)
+/**
+ * The texts of the hidden boards come at rest, when the browser has nothing else to do. A question in each frame would keep it busy with the fast
+ * clock of the tests, so this one has pauses.
+ */
+export const restTexts = (page: Page) => page.waitForFunction(() => !window.room.engine.atlas.hasWork, undefined, { polling: 100 })
 
 /** The books that overlap, that leave their board, or that have no text. */
 export async function findProblems(page: Page) {
