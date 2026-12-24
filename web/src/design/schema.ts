@@ -53,6 +53,8 @@ export const tokenSchema = {
   'color.cord': color,
   'color.paper.card': color,
   'color.paper.slip': color,
+  /** The own writing paper of the reader, for the private note. It isn't the paper of the library. */
+  'color.paper.note': color,
   'color.crate': color,
   'color.twine': color,
   'color.pad.felt': color,
@@ -86,6 +88,8 @@ export const tokenSchema = {
   'color.ribbon.dropped': color,
   // Light.
   'color.light': lightColor(0.4),
+  /** The light of the bulb while it cools down. */
+  'color.ember': color,
   /** The light of the night, when the lamp is off. */
   'color.moon': lightColor(0.2),
   'color.night': color,
@@ -105,18 +109,17 @@ export const tokenSchema = {
   'light.lamp': number('ratio', 2.4, 8),
   'light.environment': number('ratio', 0.4, 1.5),
   'light.moon': number('ratio', 0.6, 3),
-  'light.night': number('ratio', 0.5, 1.5),
+  'light.night': number('ratio', 0.2, 1.5),
   /** The least brightness of a page in front of the reader with the lamp off, in parts of the color of its paper. */
-  'light.night-page': number('ratio', 0.3, 0.6),
+  'light.night-page': number('ratio', 0.24, 0.6),
   'light.exposure': number('ratio', 0.75, 2),
   /** The light of the parts of the lamp itself: the bulb, the inner side and the rim of the shade, and the air around it. */
   'light.bulb': number('ratio', 1, 12),
   'light.shade-inside': number('ratio', 0.1, 3),
   'light.shade-rim': number('ratio', 0, 1.5),
   'light.halo': number('ratio', 0, 1),
-  /** The place of the light: in front of the bookcase and above the floor, in parts of the size of the view. */
+  /** The place of the light in front of the bookcase, in parts of the width of the view. Its height is the rim of the shade. */
   'light.lamp-distance': number('ratio', 0.4, 1.2),
-  'light.lamp-height': number('ratio', 0.8, 1.8),
   'light.shadow-softness': number('ratio', 0, 6),
 
   // Physical materials. A design can't make a mirror: a roughness has a lower limit.
@@ -274,6 +277,10 @@ export const tokenSchema = {
   'motion.ribbon': spring,
   /** A paper that comes to the reader. */
   'motion.paper': spring,
+  /** The folded note comes out of its pocket and unfolds. */
+  'motion.note': spring,
+  /** The brass wheel of the stamp goes to its next face. */
+  'motion.wheel': spring,
   'motion.turn': number('ms', 200, 1500),
   'motion.open': number('ms', 200, 1500),
   'motion.light': number('ms', 100, 2000),

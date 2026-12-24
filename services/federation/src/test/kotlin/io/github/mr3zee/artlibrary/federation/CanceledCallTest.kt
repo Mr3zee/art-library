@@ -33,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -82,7 +83,7 @@ class CanceledCallTest {
     /** One service without its ports. */
     private inner class Service {
         val steps = Steps()
-        val config = TestPostgres.createDatabase()
+        val config = TestPostgres.createDatabase("federation")
         val database = ServiceDatabase.open("federation", config, steps.database)
         private val directory = createTempDirectory("federation-test")
 
@@ -371,7 +372,7 @@ class CanceledCallTest {
             val peers = KnownPeers(database, instance, clock)
             peers.strangers.update(documentOf("b.example", key), clock.now())
             var signals = 0
-            val messages = ReceivedMessages(database, OneAccount(), instance, peers, clock, onReceived = { signals++ }, onNewMessage = {})
+            val messages = ReceivedMessages(database, OneAccount(), instance, peers, clock, equalTime = Duration.ZERO, onReceived = { signals++ }, onNewMessage = {})
             val request = RequestFriendshipRequest {
                 friendshipId = ByteString(Uuid.random().toByteArray())
                 senderUserName = "kim"

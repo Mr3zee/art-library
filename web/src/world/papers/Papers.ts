@@ -43,6 +43,8 @@ export interface PaperSpec {
   onPlace?: (x: number, y: number, z: number) => void
   /** Called with the part of the way, from 0 at the home to 1 in front of the reader. */
   onWay?: (value: number) => void
+  /** Called when the paper comes to rest in front of the reader, and when it moves again. */
+  onStill?: (isStill: boolean) => void
   dispose: () => void
 }
 
@@ -208,6 +210,7 @@ export class Paper {
   private readonly shiftX = new Spring(0, 0.1, tokens['motion.paper'])
   private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
   private edge: number | null = null
+  private isStill = false
   private window = { width: window.innerWidth, height: window.innerHeight }
 
   private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
@@ -378,6 +381,10 @@ export class Paper {
         : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * Math.cos(turn)).toFixed(4)})`
     if (this.edge !== null) element.style.clipPath = cutAt((this.edge - y) / scale, rect, angle)
     element.dataset['still'] = String(isStill)
+    if (isStill !== this.isStill) {
+      this.isStill = isStill
+      this.spec.onStill?.(isStill)
+    }
     this.at = { x, y, angle, scaleX: scale, scaleY: Math.max(0.001, scale * Math.cos(turn)) }
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)

@@ -17,6 +17,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { CameraRig } from '../CameraRig.ts'
+import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import type { Rect } from '../papers/rect.ts'
@@ -29,6 +30,7 @@ import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
+import { FoldedNote } from './FoldedNote.ts'
 import { BEFORE_CRATE_MM, FRONT_MM } from './shuffle.ts'
 import { createSheet } from './sheetGeometry.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
@@ -72,6 +74,10 @@ export class PulledBook {
   private readonly covers: CoverShelf
   private readonly materials: Materials
   private readonly rig: CameraRig
+  /** The private note in the pocket of the card. */
+  readonly note: FoldedNote
+  /** The book goes back when the note is in its pocket again. */
+  private isWaitingForNote = false
   private readonly front = new Group()
   private readonly card = new Group()
   private readonly loose = Array.from({ length: LOOSE_SHEETS }, () => new Group())
@@ -115,6 +121,13 @@ export class PulledBook {
     this.field = field
     this.rig = rig
     this.motor = motor
+    this.note = new FoldedNote(materials, motor)
+    this.note.onChange = () => {
+      this.onChange()
+    }
+    this.note.onBack = () => {
+      if (this.isWaitingForNote) this.close()
+    }
     this.group.rotation.order = 'YZX'
     this.group.visible = false
   }
@@ -160,6 +173,7 @@ export class PulledBook {
   }
 
   open(book: BookView) {
+    this.isWaitingForNote = false
     if (this.book?.itemId !== book.itemId) {
       if (this.book) this.end()
       this.build(book)
@@ -208,6 +222,11 @@ export class PulledBook {
 
   close() {
     if (!this.book || !this.isOpen) return
+    this.isWaitingForNote = this.note.isAway
+    if (this.isWaitingForNote) {
+      this.note.putBack(true)
+      return
+    }
     this.isOpen = false
     this.isCoverMoving = false
     // A book that didn't leave its row yet goes back at once.
@@ -240,11 +259,12 @@ export class PulledBook {
     this.ink?.dispose()
     this.ink = null
     this.materials.ink.uInk.value = null
+    this.note.forgetInk()
   }
 
   /** The memory has a picture of the text of a page. */
   get hasInk(): boolean {
-    return this.ink !== null
+    return this.ink !== null || this.note.hasInk
   }
 
   /** The page with the real text, or `null` when it goes away. */
@@ -275,6 +295,23 @@ export class PulledBook {
     uInkShare.value = isPicture ? 1 : 0
     const { inkPlace, layer } = this
     const isAtRest = this.isReading && this.rig.isStill && inkPlace?.width === window.innerWidth && inkPlace.height === window.innerHeight
+    if (isAtRest) {
+      const { left, top, width, height } = inkPlace.rect
+      uInkPlace.value.set(left, inkPlace.height - top - height, width, height).multiplyScalar(ratio)
+    } else uInkPlace.value.setZ(0)
+    const text = String(isPicture)
+    if (layer && layer.dataset['picture'] !== text) layer.dataset['picture'] = text
+    this.showNote(ratio)
+  }
+
+  /** The same for the private note. The open note lies over the pages, so nothing that covers them covers it. */
+  private showNote(ratio: number) {
+    const { note } = this
+    const { uInkShare, uInkPlace } = this.materials.noteInk
+    const isPicture = !this.isReading || note.isOnItsWay || (this.isCovered && !note.isOpen)
+    uInkShare.value = isPicture ? 1 : 0
+    const { inkPlace, layer } = note
+    const isAtRest = this.isReading && !note.isOnItsWay && this.rig.isStill && inkPlace?.width === window.innerWidth && inkPlace.height === window.innerHeight
     if (isAtRest) {
       const { left, top, width, height } = inkPlace.rect
       uInkPlace.value.set(left, inkPlace.height - top - height, width, height).multiplyScalar(ratio)
@@ -455,6 +492,7 @@ export class PulledBook {
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.frustumCulled = false
+      mesh.renderOrder = DRAW_ORDER.openBook
       this.owned.push(mesh, geometry)
       return mesh
     }
@@ -494,6 +532,10 @@ export class PulledBook {
     this.card.clear()
     this.card.add(this.shadeOn(pages.card, -0.24), this.onCover(createSheet(pages.card, 'none'), pages.card, -0.4, materials.card))
     this.front.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
+    // The place of the pages, seen from the open cover.
+    const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top, 0, -fold).invert()
+    this.note.build(pages, height, toCover, top, fold)
+    this.front.add(this.note.group)
     group.add(this.front)
 
     const ribbon = ribbonColor(book, new Color())
@@ -547,6 +589,7 @@ export class PulledBook {
     this.owned.push(geometry)
     const mesh = new Mesh(geometry, material)
     mesh.receiveShadow = true
+    mesh.renderOrder = DRAW_ORDER.openBook
     return mesh
   }
 
@@ -581,6 +624,8 @@ export class PulledBook {
     this.start = null
     this.isCoverMoving = false
     this.setReading(false)
+    this.isWaitingForNote = false
+    this.note.clear()
     this.group.clear()
     this.group.visible = false
     this.ribbons = []

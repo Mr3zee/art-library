@@ -24,7 +24,7 @@ import io.github.mr3zee.artlibrary.domain.validateManualEdition
 
 sealed interface CopyResult {
     /**
-     * The copy is on the cart. Apply [AddItemResponse.change] to the own library.
+     * The copy is on the cart, or on the shelf that the user chose. Apply [AddItemResponse.change] to the own library.
      *
      * @property isCoverMissing the friend shows a cover, and the copy doesn't have it. The user can add one by hand.
      */
@@ -40,14 +40,14 @@ sealed interface CopyResult {
     data object SourceNotAvailable : CopyResult
 
     /**
-     * The catalog has the edition, but the step for the cart failed. Load the own library again, then call
-     * [WishlistCopy.putOnCart] with [edition].
+     * The catalog has the edition, but the step for the cart or the shelf failed. Load the own library again, then call
+     * [WishlistCopy.place] with [edition].
      */
-    data class NotOnCart(val edition: BookEdition, val error: GatewayException) : CopyResult
+    data class NotPlaced(val edition: BookEdition, val error: GatewayException) : CopyResult
 }
 
 /**
- * Puts a copy of a friend's book on the own cart (P-047). The own catalog goes first. When it doesn't find the book, the copy is a manual edition
+ * Puts a copy of a friend's book on the own cart (P-047), or on an own shelf. The own catalog goes first. When it doesn't find the book, the copy is a manual edition
  * of the own account with the text and the cover that the friend shows (P-060). "Copy to the own wishlist" in `docs/federation.md` has the
  * rules. The copy never has the status, the format, or the reads of the friend.
  *
@@ -59,16 +59,17 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
      *
      * @param item an item in the room of the friend
      * @param ownLibrary the last state of the own library
+     * @param target the place of the copy
      */
-    suspend fun copy(friendId: String, item: VisitedItem, ownLibrary: Library): CopyResult {
+    suspend fun copy(friendId: String, item: VisitedItem, ownLibrary: Library, target: ItemTarget = END_OF_CART): CopyResult {
         val book = item.edition
         if (ownLibrary.editions.any { it.isSameSource(book) || it.isSameText(book) }) return CopyResult.AlreadyInLibrary
         return when (val found = findPublic(book)) {
-            is Found.Edition -> putOnCart(found.edition)
+            is Found.Edition -> place(found.edition, target)
             Found.NotAvailable -> CopyResult.SourceNotAvailable
             Found.Nothing -> {
                 val cover = if (book.cover == null) null else copyCover(friendId, item.id)
-                val result = putOnCart(books.createManual(book.toManual().copy(coverKey = cover?.key)))
+                val result = place(books.createManual(book.toManual().copy(coverKey = cover?.key)), target)
                 if (result is CopyResult.Added) result.copy(isCoverMissing = book.cover != null && cover == null) else result
             }
         }
@@ -82,10 +83,10 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
         null
     }
 
-    suspend fun putOnCart(edition: BookEdition): CopyResult = try {
-        CopyResult.Added(library.addItem(edition.id, ItemTarget(ItemPlace.Cart, index = Int.MAX_VALUE)))
+    suspend fun place(edition: BookEdition, target: ItemTarget = END_OF_CART): CopyResult = try {
+        CopyResult.Added(library.addItem(edition.id, target))
     } catch (e: GatewayException) {
-        if (e.error?.code == ApiErrorCode.ALREADY_IN_LIBRARY) CopyResult.AlreadyInLibrary else CopyResult.NotOnCart(edition, e)
+        if (e.error?.code == ApiErrorCode.ALREADY_IN_LIBRARY) CopyResult.AlreadyInLibrary else CopyResult.NotPlaced(edition, e)
     }
 
     private suspend fun findPublic(book: VisitedEdition): Found {
@@ -117,9 +118,11 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
         data object NotAvailable : Found
     }
 
-    private companion object {
+    companion object {
+        val END_OF_CART = ItemTarget(ItemPlace.Cart, index = Int.MAX_VALUE)
+
         /** A malformed key or ISBN of the friend's library means that no public source of the own instance has the edition. */
-        val NOT_FOUND_CODES = setOf(ApiErrorCode.EDITION_NOT_FOUND, ApiErrorCode.INVALID_ISBN, ApiErrorCode.BAD_REQUEST, ApiErrorCode.SOURCE_NOT_CONFIGURED)
+        private val NOT_FOUND_CODES = setOf(ApiErrorCode.EDITION_NOT_FOUND, ApiErrorCode.INVALID_ISBN, ApiErrorCode.BAD_REQUEST, ApiErrorCode.SOURCE_NOT_CONFIGURED)
     }
 }
 

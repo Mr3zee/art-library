@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
-import { ALONE, BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, places, rest, someBook, test, WINDOWS } from './room.ts'
+import { within } from '../scripts/limits.ts'
+import { BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 const MAX_DRAW_CALLS = 130
@@ -41,44 +42,49 @@ test('all books stand on their boards, at each scroll position', async ({ page }
   if (IS_FULL) expect(labeled.size).toBe(await page.locator('.mirror section').count() - 1)
 })
 
-test('no book of a hidden board is in front of the furniture, also while the books move', async ({ page }) => {
-  // The books move already before the test can ask for them.
-  await page.addInitScript(() => {
-    const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>() }
-    Object.assign(window, { seen })
-    const look = () => {
-      // The test draws the frame two times more and compares the pixels, so it doesn't do this for each one.
-      if ('room' in window && seen.count++ % 5 === 0) {
-        const { books, pixels } = window.room.comparePixels(seen.before)
-        seen.books = Math.max(seen.books, books)
-        seen.pixels = Math.max(seen.pixels, pixels)
+test.describe('with enough pixels to compare', () => {
+  // With the density of the other tests in the CI, one pixel is wider than the edge of a board.
+  if (process.env['CI']) test.use({ deviceScaleFactor: 0.5 })
+
+  test('no book of a hidden board is in front of the furniture, also while the books move', async ({ page }) => {
+    // The books move already before the test can ask for them.
+    await page.addInitScript(() => {
+      const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>() }
+      Object.assign(window, { seen })
+      const look = () => {
+        // The test draws the frame two times more and compares the pixels, so it doesn't do this for each one.
+        if ('room' in window && seen.count++ % 5 === 0) {
+          const { books, pixels } = window.room.comparePixels(seen.before)
+          seen.books = Math.max(seen.books, books)
+          seen.pixels = Math.max(seen.pixels, pixels)
+        }
+        requestAnimationFrame(look)
       }
       requestAnimationFrame(look)
-    }
-    requestAnimationFrame(look)
+    })
+    await open(page)
+    const seen = () => page.evaluate(() => {
+      const { books, pixels } = Reflect.get(window, 'seen') as { books: number; pixels: number }
+      return { books, pixels }
+    })
+    expect((await seen()).pixels).toBe(0)
+    // The long shelf has more boards than the view.
+    await page.locator('[data-object="duster"]').focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menu', { name: 'Sort the shelf The long shelf' })).toBeVisible()
+    await rest(page)
+    await page.evaluate(() => {
+      Object.assign(Reflect.get(window, 'seen') as object, { before: window.room.boards })
+    })
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[aria-live]')).toContainText('The long shelf is tidy.')
+    await rest(page)
+    const { books, pixels } = await seen()
+    expect(books).toBeGreaterThan(0)
+    expect(pixels).toBe(0)
+    expect(await findProblems(page)).toEqual([])
   })
-  await open(page)
-  const seen = () => page.evaluate(() => {
-    const { books, pixels } = Reflect.get(window, 'seen') as { books: number; pixels: number }
-    return { books, pixels }
-  })
-  expect((await seen()).pixels).toBe(0)
-  // The long shelf has more boards than the view.
-  await page.locator('[data-object="duster"]').focus()
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('menu', { name: 'Sort the shelf The long shelf' })).toBeVisible()
-  await rest(page)
-  await page.evaluate(() => {
-    Object.assign(Reflect.get(window, 'seen') as object, { before: window.room.boards })
-  })
-  await page.keyboard.press('Enter')
-  await expect(page.locator('[aria-live]')).toContainText('The long shelf is tidy.')
-  await rest(page)
-  const { books, pixels } = await seen()
-  expect(books).toBeGreaterThan(0)
-  expect(pixels).toBe(0)
-  expect(await findProblems(page)).toEqual([])
 })
 
 test('a new size of the window moves only the camera', async ({ page }) => {
@@ -153,12 +159,12 @@ test('a reload and another window keep the place of each book', { tag: NIGHTLY }
   expect(await places(page)).toEqual(before)
 })
 
-test('the scene stays in its budgets and draws nothing at rest', { tag: ALONE }, async ({ page }) => {
+test('the scene stays in its budgets and draws nothing at rest', async ({ page }) => {
   await open(page)
   const atRest = await page.evaluate(() => window.room.stats)
   expect(atRest.drawCalls).toBeLessThan(MAX_DRAW_CALLS)
   const frames = await page.evaluate(() => window.room.frames)
-  await page.waitForTimeout(4000)
+  await pass(page, 10_000)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
   // The page around the canvas has no motion either. The first picture of the room has one.
   expect(await page.evaluate(() => document.getAnimations().filter((each) => each.playState === 'running').length)).toBe(0)
@@ -171,7 +177,7 @@ test('the scene stays in its budgets and draws nothing at rest', { tag: ALONE },
   await rest(page)
   const hovered = await page.evaluate(() => window.room.frames)
   for (let step = 0; step < 30; step++) await page.mouse.move(x + (step % 3), y + step)
-  await page.waitForTimeout(300)
+  await pass(page, 300)
   expect(await page.evaluate(() => window.room.frames)).toBe(hovered)
 
   const most = await page.evaluate(async () => {
@@ -221,13 +227,13 @@ test('a book that goes two boards down moves the other books in one motion, and 
   expect(await findProblems(page)).toEqual([])
   const after = await places(page)
   expect(after).not.toEqual(before)
-  await page.waitForTimeout(1500)
+  await pass(page, 1500)
   expect(await places(page)).toEqual(after)
 })
 
 test.describe('on a screen with two pixels for one', () => {
   test.use({ deviceScaleFactor: 2 })
-  test('the room at rest is sharp also on a slow computer, and it draws nothing', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+  test('the room at rest is sharp also on a slow computer, and it draws nothing', { tag: NIGHTLY }, async ({ page }) => {
     await open(page)
     const textures = await page.evaluate(() => window.room.stats.textures)
     const full = await page.evaluate(() => window.room.sharpness)
@@ -245,13 +251,13 @@ test.describe('on a screen with two pixels for one', () => {
       window.room.slowDown()
       engine.travels.bookcase.stepBy(1)
     })
-    await page.waitForFunction(() => !window.room.isMoving && window.room.sharpness.ratio === 2 && (Reflect.get(window, 'ratios') as number[]).length > 1, null, { timeout: 30_000 })
+    await page.waitForFunction(() => !window.room.isMoving && window.room.sharpness.ratio === 2 && (Reflect.get(window, 'ratios') as number[]).length > 1, null, { timeout: within(30_000, 40) })
     await expectStill(page)
     expect(await page.evaluate(() => window.room.sharpness)).toEqual(full)
     // One change for the motion and one for the rest.
     expect((await page.evaluate(() => Reflect.get(window, 'ratios') as number[])).slice(-2)).toEqual([1, 2])
     const frames = await page.evaluate(() => window.room.frames)
-    await page.waitForTimeout(3000)
+    await pass(page, 10_000)
     expect(await page.evaluate(() => window.room.frames)).toBe(frames)
     expect(await page.evaluate(() => window.room.stats.textures)).toBeLessThanOrEqual(textures)
   })

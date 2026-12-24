@@ -1,41 +1,37 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { report, type Spec, type Suite } from './report.ts'
+import { serveRoom } from './serveRoom.ts'
+import { findUnused } from '../scale/engines.ts'
 
-const HELP = `Runs the browser tests of the room. Each run builds the app and uses its own free port.
+const HELP = `Runs the browser tests of the room. Each run uses its own free port. The app is built only when its code is new on this machine.
 
   pnpm test:quick [spec...] [--browser <name>] [options]
       One browser, Firefox by default. Without a spec, it runs the most important tests, the ones without @nightly.
       With specs, it runs all their tests: pnpm test:quick papers editing
+  pnpm test:merge [options]
+      All tests in Firefox, and in WebKit and Chromium the ones that depend on the engine, see scale/engines.ts. The page has the fast clock of
+      scale/clock.ts, so a busy machine makes this run slower and not red. It leaves out the tests that measure frames.
   pnpm test:scale [options]
-      All tests in Firefox, WebKit, and Chromium. It waits until no other heavy run uses the machine.
+      All tests in Firefox, WebKit, and Chromium, with the real clock. It waits until no other heavy run uses the machine.
   pnpm test:repeat <spec> [-g <title>] [--times <n>] [--browser <name>] [--workers <n>]
       Repeats tests, 10 times by default, and prints how often each test passed.
 
-Other options go to Playwright, for example: -g <title>, --project=webkit.
+Other options go to Playwright, for example: -g <title>, --project=webkit, --shard=1/3.
 Variables: SCALE_PORT (a fixed port), SCALE_URL (a server that runs already), SCALE_WORKERS (the tests at the same time),
-SCALE_FULL=1 (all sizes of the window).`
-
-interface Spec {
-  title: string
-  file: string
-  tags: string[]
-  tests: { projectName: string; results: { status: string; duration: number }[] }[]
-}
-interface Suite {
-  specs?: Spec[]
-  suites?: Suite[]
-}
+SCALE_FULL=1 (all sizes of the window), SCALE_SPEED (how fast the clock of the page is while the room moves: 4, or 1 for test:scale and in the CI).`
 
 const web = fileURLToPath(new URL('..', import.meta.url))
 const heavyRun = fileURLToPath(new URL('../../tools/heavy-run.sh', import.meta.url))
 const results = `${web}node_modules/.scale/results.json`
-// The CI draws with the processor, so one test uses all of it.
-const defaultWorkers = process.env['CI'] ? 1 : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
+const isSoftware = Boolean(process.env['CI'])
+// Without a graphics card, a browser draws with all processors, and two tests use the time in which the other one waits.
+const defaultWorkers = isSoftware ? Math.max(1, Math.floor(availableParallelism() / 2)) : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
 
 const [mode, ...rest] = process.argv.slice(2)
-if (!mode || !['quick', 'all', 'repeat'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
+if (!mode || !['quick', 'merge', 'all', 'repeat'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
   console.log(HELP)
   process.exit(mode && rest.length > 0 ? 0 : 2)
 }
@@ -75,7 +71,7 @@ const hasProject = rest.some((each) => each.startsWith('--project'))
 // Playwright looks for a filter in the whole path. The name of a worktree can have the same word, so a name becomes a path.
 const options = rest.map((each) => (existsSync(`${web}scale/${each}.spec.ts`) ? `/web/scale/${each}\\.spec\\.ts` : each))
 if (browser) options.push(`--project=${browser}`)
-else if (mode !== 'all' && !hasProject) options.push('--project=firefox')
+else if ((mode === 'quick' || mode === 'repeat') && !hasProject) options.push('--project=firefox')
 // Without a filter, the quick tier is the subset of the pull requests.
 const hasFilter = rest.some((each) => !each.startsWith('--project'))
 if (mode === 'quick' && !hasFilter) options.push('--grep-invert=@nightly')
@@ -92,30 +88,65 @@ if (mode === 'all' && !process.env['CI'] && !process.env['HEAVY_RUN'] && existsS
   process.exit(spawnSync('/bin/sh', again, { cwd: web, stdio: 'inherit' }).status ?? 1)
 }
 
-// A list first: a wrong name of a spec fails here, and a part without tests doesn't start a server.
-const list = playwright([...options, '--list', '--reporter=json'], {}, 'pipe')
-if (list.status !== 0) {
+if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
+// Without a graphics card, a frame needs more time than on the screen, so more frames would only make the tests slower.
+process.env['SCALE_SPEED'] ??= process.env['CI'] || mode === 'all' ? '1' : '4'
+
+/** The tests of a part. With `--shard`, each part has its own share. */
+function listOf(part: string, needsTests: boolean) {
+  const list = playwright([...options, '--list', '--reporter=json', ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }, 'pipe')
+  if (list.status === 0) return specsOf(JSON.parse(list.output) as Suite)
   const { errors } = JSON.parse(list.output || '{"errors":[]}') as { errors: { message?: string }[] }
   for (const { message } of errors) console.error(message)
   process.exit(list.status)
 }
-const isAlone = ({ tags }: Spec) => tags.some((tag) => tag.replace('@', '') === 'alone')
-const found = specsOf(JSON.parse(list.output) as Suite)
+// A list first: a wrong name of a spec fails here, and a part without tests doesn't start.
+const found = listOf('', true)
+const unused = mode === 'merge' && !hasFilter && !hasProject && !browser ? findUnused(found.map(({ title }) => title)) : []
+if (unused.length > 0) {
+  console.error(`scale/engines.ts names tests that don't exist: ${unused.join(', ')}. Give it the new titles.`)
+  process.exit(1)
+}
+// The measured tests are the first ones, because the load of the machine is still high after the other ones.
 const parts = [
-  { name: 'parallel', count: found.filter((spec) => !isAlone(spec)).length, workers },
-  { name: 'alone', count: found.filter(isAlone).length, workers: mode === 'repeat' ? workers : 1 },
+  { name: 'alone', count: mode === 'merge' ? 0 : listOf('alone', false).length, workers: mode === 'repeat' ? workers : 1 },
+  { name: 'parallel', count: listOf('parallel', false).length, workers },
 ].filter(({ count }) => count > 0)
 
 const start = performance.now()
 let status = 0
 const ran: Spec[] = []
+const server = process.env['SCALE_URL'] ? null : await serveRoom()
+const url = process.env['SCALE_URL'] ?? server?.url ?? ''
+
+/** The time limits of the tests depend on the speed of a computer without a graphics card. */
+let frameMs = 0
+if (isSoftware) {
+  const speed = spawnSync(process.execPath, [`${web}scale/speed.ts`, url], { cwd: web, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  frameMs = Number(speed.stdout.trim() || NaN)
+  if (speed.status !== 0 || !(frameMs > 0)) {
+    server?.stop()
+    console.error('The room draws no motion on this computer, so the tests can\'t run.')
+    process.exit(1)
+  }
+  console.log(`This computer has no graphics card. One frame of a motion with 2,000 books takes ${String(frameMs)} ms.`)
+}
 for (const part of parts) {
   const [load = 0] = loadavg()
   if (part.name === 'alone' && load > availableParallelism() * 0.75) {
-    console.warn(`The load of this machine is ${load.toFixed(1)}. The next tests measure frames, and they can fail because of the load.`)
+    console.warn(`The load of this machine is ${load.toFixed(1)}. The next tests measure frames, and a slow frame says nothing then.`)
   }
   console.log(`\n${String(part.count)} tests, ${part.workers === 1 ? 'one after the other' : `${String(part.workers)} at the same time`}`)
-  const env = { SCALE_PART: part.name, PLAYWRIGHT_JSON_OUTPUT_FILE: results }
+  const env = {
+    SCALE_URL: url,
+    SCALE_PART: part.name,
+    PLAYWRIGHT_JSON_OUTPUT_FILE: results,
+    // The second part must not delete the traces of the first one.
+    SCALE_RESULTS: `node_modules/.scale/results/${part.name}`,
+    // Tests at the same time share the processors.
+    ...(frameMs > 0 ? { SCALE_FRAME_MS: String(frameMs * part.workers) } : {}),
+  }
+  if (existsSync(results)) unlinkSync(results)
   const run = playwright([...options, `--workers=${String(part.workers)}`, '--reporter=list,json'], env, 'inherit')
   status = Math.max(status, run.status)
   if (existsSync(results)) ran.push(...specsOf(JSON.parse(readFileSync(results, 'utf8')) as Suite))
@@ -134,6 +165,17 @@ if (mode === 'repeat') {
   }
   console.log('\nPassed:')
   for (const [name, { passed, count }] of rates) console.log(`  ${String(passed)} of ${String(count)} (${String(Math.round((passed / count) * 100))}%)  ${name}`)
+}
+server?.stop()
+const text = report(ran)
+if (text) console.log(`\n${text}`)
+const summary = process.env['GITHUB_STEP_SUMMARY']
+if (summary && text) appendFileSync(summary, `### Room tests\n\n\`\`\`\n${text}\n\`\`\`\n`)
+for (const spec of ran) {
+  for (const { projectName, annotations = [] } of spec.tests) {
+    const reason = annotations.find(({ type, description = '' }) => type === 'skip' && description.startsWith('Not measured'))?.description
+    if (reason) console.log(`NOT MEASURED [${projectName}] ${spec.file} › ${spec.title}. ${reason}`)
+  }
 }
 console.log(`\n${status === 0 ? 'Passed' : 'FAILED'} after ${minutes(start)}.`)
 process.exit(status)

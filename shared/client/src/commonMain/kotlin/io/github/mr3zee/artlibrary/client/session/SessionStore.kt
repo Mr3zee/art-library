@@ -13,6 +13,10 @@ import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.WatchedGateway
+import io.github.mr3zee.artlibrary.client.friends.CopyStore
+import io.github.mr3zee.artlibrary.client.friends.FriendsStore
+import io.github.mr3zee.artlibrary.client.friends.SharingStore
+import io.github.mr3zee.artlibrary.client.friends.VisitStore
 import io.github.mr3zee.artlibrary.client.isSessionEnd
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.UndoStore
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 /** @property instance `null` until the gateway answers */
 data class SessionState(val phase: SessionPhase = SessionPhase.Unknown, val instance: InstanceInfo? = null)
@@ -42,12 +47,16 @@ sealed interface SessionPhase {
 }
 
 /**
- * The session of one client, and everything that belongs to it: the library, the last removal, and the drafts.
+ * The session of one client, and everything that belongs to it: the library, the last removal, the drafts, the friends, and the visit.
  *
  * All view models must use [api], because it finds the end of the session in the answer to any call. Then the library is
  * empty and the phase is [SessionPhase.SignedOut]. The [drafts] stay for the same account.
  */
-class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) {
+class SessionStore(
+    private val gateway: GatewayApi,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    clock: Clock = Clock.System,
+) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
@@ -63,6 +72,10 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
     val library = LibraryStore(api.library)
     val undo = UndoStore(library, dispatcher)
     val drafts = Drafts(dispatcher)
+    val friends = FriendsStore(api.friends)
+    val sharing = SharingStore(api.sharing)
+    val visit = VisitStore(api.visits, friends, dispatcher, clock)
+    val copies = CopyStore(api, visit, library, undo, dispatcher)
 
     /** Finds the phase. Throws a [GatewayException] when the gateway doesn't answer. */
     internal suspend fun check() {
@@ -89,6 +102,7 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
         if (account == null && state.value.phase !is SessionPhase.SignedIn) {
             // Without a session, the first load of the library failed.
             library.clear()
+            clearFriends()
             val signedOut = state.value.phase as? SessionPhase.SignedOut ?: SessionPhase.SignedOut()
             setPhase(if (instance.hasAccounts) signedOut else SessionPhase.FirstRun)
         }
@@ -137,6 +151,12 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
         if (state.value.phase is SessionPhase.SignedIn) setPhase(SessionPhase.SignedIn(account))
     }
 
+    /** Puts the letter about a used password link away. */
+    internal suspend fun removePasswordLetter() {
+        val account = api.auth.removePasswordLetter()
+        if ((state.value.phase as? SessionPhase.SignedIn)?.account?.id == account.id) setPhase(SessionPhase.SignedIn(account))
+    }
+
     internal suspend fun changePassword(request: ChangePasswordRequest) {
         api.auth.changePassword(request)
     }
@@ -156,6 +176,7 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
         draftOwner = account.id
         if (isOtherReader) {
             library.clear()
+            clearFriends()
             drafts.clear()
             undo.forget()
         }
@@ -163,16 +184,24 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
         mutableState.value = SessionState(SessionPhase.SignedIn(account), instance)
         val mustReload = hasFailedCheck
         hasFailedCheck = false
+        if (mustReload) clearFriends()
         scope.launch { if (mustReload) library.refresh() else library.load() }
+        scope.launch { friends.loadIfUsed() }
+        scope.launch { sharing.loadIfUsed() }
     }
 
     /** Fails without a change when the cookie belongs to another account than the library in the room. */
     private suspend fun verify() {
         val account = (state.value.phase as? SessionPhase.SignedIn)?.account ?: return
         val before = number
+        val phase = state.value.phase
         val current = gateway.auth.me()
         if (number != before) throw rejection(401, ApiErrorCode.UNAUTHENTICATED, Messages.SIGNED_OUT)
-        if (current.id == account.id) return
+        if (current.id == account.id) {
+            // Another device or an administrator can change the account. A change of this app during the call is newer.
+            if (current != account && state.value.phase === phase) setPhase(SessionPhase.SignedIn(current))
+            return
+        }
         enter(current)
         throw rejection(409, ApiErrorCode.CONFLICT, Messages.OTHER_READER)
     }
@@ -190,6 +219,15 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
         number++
         setPhase(phase)
         library.clear()
+        clearFriends()
+    }
+
+    /** Nothing of the friends stays after the end of a session, also not for the same account. */
+    private fun clearFriends() {
+        copies.clear()
+        visit.clear()
+        friends.clear()
+        sharing.clear()
     }
 
     private fun setPhase(phase: SessionPhase) {

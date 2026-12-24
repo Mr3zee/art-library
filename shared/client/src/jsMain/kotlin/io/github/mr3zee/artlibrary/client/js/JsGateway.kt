@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.session.SessionStore
@@ -36,6 +37,9 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param generatedBooks more than 0 creates a large library with this number of difficult books on the shelves
  * @param registrationMode `OPEN`, `INVITE`, or `CLOSED`
  * @param isNew the library has no accounts yet. The other parameters for the account have no effect then.
+ * @param domain the domain of the instance, or `null` when only friends on this instance are possible
+ * @param demoFriends `NONE`, `EACH_STATE`, or `EACH_SWITCH`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
+ * @param friendCount the number of more friends, for a large address book. They need a [domain].
  */
 @JsExport
 fun createInMemoryGateway(
@@ -44,6 +48,9 @@ fun createInMemoryGateway(
     generatedBooks: Int = 0,
     registrationMode: String = RegistrationMode.OPEN.name,
     isNew: Boolean = false,
+    domain: String? = null,
+    demoFriends: String = DemoFriends.NONE.name,
+    friendCount: Int = 0,
 ): JsGateway = JsGateway(
     InMemoryGateway(
         seed = if (isNew) MemorySeed.EMPTY else MemorySeed.DEMO,
@@ -52,6 +59,9 @@ fun createInMemoryGateway(
         delay = delayMillis.milliseconds,
         batchDelay = delayMillis.milliseconds,
         generatedBooks = generatedBooks,
+        domain = domain,
+        demoFriends = DemoFriends.valueOf(demoFriends),
+        friendCount = friendCount,
     ),
 )
 
@@ -82,6 +92,29 @@ fun endSession(gateway: JsGateway) {
 @JsExport
 fun failNextLookup(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.failNextLookup()
+}
+
+/**
+ * Something happens on another instance. The app finds it with its next request. Only a gateway of [createInMemoryGateway] with a domain can do it.
+ *
+ * @param event `REQUEST` and `ACCEPT` need a user of the demo, and `END` a friend. `OFFLINE`, `ONLINE`, `PAUSED`, and `NEW_LOCK` are about the
+ *   complete instance.
+ * @param address the complete address of the user, for example `kim@b.example`
+ */
+@JsExport
+fun simulateFriend(gateway: JsGateway, event: String, address: String) {
+    val instances = (gateway.api as? InMemoryGateway)?.otherInstances ?: return
+    val domain = address.substringAfter('@')
+    when (event) {
+        "REQUEST" -> instances.sendRequest(address, InMemoryGateway.DEMO_USER_NAME)
+        "ACCEPT" -> instances.acceptRequest(address, InMemoryGateway.DEMO_USER_NAME)
+        "END" -> instances.end(address, InMemoryGateway.DEMO_USER_NAME)
+        "OFFLINE" -> instances.setOnline(domain, isOnline = false)
+        "ONLINE" -> instances.setOnline(domain, isOnline = true)
+        "PAUSED" -> instances.setPaused(domain, isPaused = true)
+        "NEW_LOCK" -> instances.changeLock(domain)
+        else -> error("The event $event doesn't exist.")
+    }
 }
 
 @JsExport

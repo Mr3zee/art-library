@@ -185,11 +185,6 @@ export class ShelfLabels implements Body {
     return x.value + labelSize().width / 2 > (this.room.bays.at(-1)?.right ?? 0)
   }
 
-  /** The hand has a label. */
-  get isInHand(): boolean {
-    return this.dragged !== null
-  }
-
   /** A label is on its way in front of the boards. */
   get isInWay(): boolean {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
@@ -320,6 +315,9 @@ interface Cabinet {
   isWaiting: boolean
 }
 
+/** The doors are gone at this part of their turn. The spring needs long for the rest, and a book for the new shelf comes then. */
+const GONE = 0.95
+
 /** Pairs of doors close the free space below the last shelf of a bay. They open when a shelf needs the space. */
 export class CabinetDoors implements Body {
   readonly group = new Group()
@@ -420,7 +418,7 @@ export class CabinetDoors implements Body {
         cabinet.open.aim(0)
         cabinet.isWaiting = true
       }
-      if (cabinet.isLeaving && cabinet.open.value > 0.99) {
+      if (cabinet.isLeaving && cabinet.open.value > GONE) {
         this.cabinets.delete(key)
         continue
       }
@@ -428,9 +426,9 @@ export class CabinetDoors implements Body {
       const kind = cabinet.rows - 1
       if (!bay) continue
       const y = -(cabinet.board + cabinet.rows) * this.room.row + this.room.plank
-      // An open door is thin for the reader, and at the end it is gone.
+      // An open door is thin for the reader, and near the end it is gone.
       const angle = cabinet.open.value * 1.62
-      const size = 1 - Math.max(0, cabinet.open.value - 0.75) * 4
+      const size = 1 - Math.max(0, cabinet.open.value - (GONE - 0.25)) * 4
       for (const side of [0, 1]) {
         matrix.makeTranslation(side === 0 ? bay.left + 0.6 : bay.right - 0.6, y, 0)
         matrix.multiply(turn.makeRotationY(side === 0 ? -angle : angle))

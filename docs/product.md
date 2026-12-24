@@ -58,7 +58,10 @@ Every function of the app is an object in the room (P-006, P-021):
 | Wishlist | Library cart next to the bookcase | Drag a book from the cart to a shelf to move it to the library. |
 | Book details | The book | Pull the book from the shelf. The book turns its cover to the user and opens. |
 | Reads | Library card in the pocket of the book | Write a date and a review on a new line. Stamp the rating. |
-| Latest rating | Sticker at the foot of the spine | The sticker shows the rating of the latest read (P-027). |
+| Quarters of a rating | Brass wheel on the rating stamp | A click, the mouse wheel, a drag, or the arrows turn it to .00, .25, .50, or .75. A whole rating stays one press (P-082). |
+| Why a book isn't finished, and the next lines of a long card | Foot of the library card | It offers to write why a book isn't finished. On a long card it shows the next lines. |
+| Private note | Folded note in the pocket of the library card | A press takes it out and unfolds it on the title page. "Fold it back", a press beside it, or Escape saves it and puts it back. Only the owner sees it (P-084). |
+| Latest rating | Sticker at the foot of the spine | The whole number in a ring. The filled part of the ring shows the quarters. It is the rating of the latest read, or of the line "Not finished" (P-027, P-083). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
 | Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. The slip can take it back. |
 | Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
@@ -67,7 +70,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. The slip can take the move back. |
 | New shelf | Spare label holders on the wall | Take one and type the name. |
 | Give a book away | Wooden crate on the floor | Drop the book into the crate. It stands there until the slip is gone. |
-| Take something back | Paper slip | The slip comes after each removal and each move of a shelf. Its line of ink dries up in 8 seconds. |
+| Take something back | Paper slip | The slip comes after each removal and each move of a shelf. Its line of ink dries up in 8 seconds, from the moment the slip lies still. |
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |

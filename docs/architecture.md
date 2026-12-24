@@ -825,12 +825,21 @@ Rules for the modules:
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
 | `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
+| `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
+| `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
+| `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
+| `SharingViewModel` | Card "What friends see" | The four switches, and the number of hidden books |
+| `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
+| `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
+| `ReadOnlyBookViewModel` | Open book of a friend | The book |
+| `CopyViewModel` | Copies of a friend's books | The copies that run, the last result, and the way back |
 
-- `SessionStore` owns the library store, the last removal, and the drafts of one client. The view models use its `api`, so
+- `SessionStore` owns the stores and the drafts of one client. The view models use its `api`, so
   a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
   the library or creates an object first checks that the cookie still has the same account.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
-- `UndoStore` shows a removal at once and sends it after 8 seconds. The next change of the library sends it earlier,
+- `UndoStore` shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
+  rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
   because the positions in that change don't count the removed object. A new text that replaces an older one is different: the server gets it at
   once, and the undo sends the old text. The next change of the library ends this undo.
 - An undo can bring a text back while a form of the open book is open: a read, the line "Not finished", or the private note. It closes a form in
@@ -841,6 +850,55 @@ Rules for the modules:
 - `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
   size in the hand and on its board.
 - `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
+
+### Friends in the client
+
+`SessionStore` also owns `FriendsStore`, `SharingStore`, `VisitStore`, and `CopyStore`. The end of a session clears all of them, also for the same
+account. A store that a view model used before loads its data again after the next sign-in.
+
+**One state.** Each answer about the friends has the complete state. `FriendsStore` sends one call at a time, so an older answer never replaces a newer
+one. It loads the friends again after an unknown result, a 404, and a 409.
+
+**What the sender of a request sees (P-046).**
+
+- `FriendsViewModel.sendRequest` shows the result after at least 1 second. The card and the list of the friends change at the same moment, so the time of
+  the answer is invisible.
+- Each request ends in the phase `SENT`. Only an error of the own side has another end, after the same time.
+- The client never tells a decline, a block, and an unknown address apart, because `SentRequest` doesn't. A card has no state for it.
+
+**Letters.** The server sends no event for a new letter. `LettersViewModel` asks at the sign-in, at each focus, when the page becomes visible, and each
+5 minutes while the page is visible. Two requests have at least 10 seconds between them. A hidden page and a page without a session ask nothing. The
+call for the friends also checks the account, and `SessionStore` takes the new account from this check. So the letter about a password link needs no other
+call.
+
+**A visit.**
+
+| Phase | Meaning |
+|---|---|
+| `Home` | No visit |
+| `Waiting` | No page arrived |
+| `Loading` | The room has the books so far. The reader can use it. |
+| `Open` | The room is complete. `VisitRefresh` has the times of the confirmations. |
+| `Closing` | The room must close. The books are still there for the motion. The state has no reason, so the motion is the same for each one. It ends after `finishClosing()`, or after 10 seconds. |
+| `Refused` | The room is empty, and the state has the reason |
+
+- `VisitApi.visit` calls `onPage` with a `VisitStep`: the time of the request, the start, and the room so far. A part has the shelves up to the one that
+  grows. The last book of a page comes with the next page, because its reads can continue there.
+- `ReadOnlyBookcaseViewModel` leaves out the last board of the shelf that grows, because the next book decides if the last book of a board leans. So no
+  book changes its place when a page arrives (P-037). A change by the friend starts the load again, and the room then follows the new first page.
+- A confirmation replaces an open room in one step, after all pages of the new version arrived.
+- A new visit cancels the one before. The end of a visit drops the room. `VisitState.endedCovers` has the addresses of the images that the scene must drop.
+
+**A room without actions.** `RoomSource` has only the state of a room. `LibraryStore` and `VisitStore` implement it. The read-only view models get a
+`RoomSource`, so they have no function that changes a book. `VisitedRooms` gives the room of a friend the type `Library`. In it, no item has a private note
+or the mark of a hidden book, because the answer of the server has neither.
+
+**A copy.** `CopyStore` copies one book at a time with `WishlistCopy`, to the wishlist or onto an own shelf. A copy that runs ends also when the visit
+ends. The state then keeps only the ID of the new book in the own library. `takeBack` uses `UndoStore`. After a failure of the last step, a new try does
+only this step again.
+
+**Demo data.** `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
+the demo friends. `simulateFriend` lets something happen on another instance.
 
 ## Data
 
@@ -952,7 +1010,7 @@ The files are in `web/src/design`:
 | `color.*` | Materials, inks for the day and the night, ribbons, and lights | `world/materials`, the pictures of the texts, and CSS |
 | `material.*` | The roughness, the metalness, the sheen, and the clear coat | `world/materials/materials.ts` and `bookMaterial.ts` |
 | `texture.*` | The strength and the size of the patterns | `world/materials/surfaces.ts` |
-| `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts` and `world/materials/environment.ts` |
+| `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts`, `world/objects/beams.ts`, `world/materials/environment.ts`, and `world/materials/eye.ts` |
 | `font.*`, `size.*-text`, `size.page-*` | The texts | The pictures of the texts, and CSS |
 | `size.*`, `radius.*` | The shape of the furniture | `world/room.ts` and `world/objects/furniture.ts` |
 | `scene.*` | The lens of the camera and the smallest readable text | `world/framing.ts` and `world/CameraRig.ts` |
@@ -972,7 +1030,18 @@ How the tokens become a room:
 
 - Materials: `surfaces.ts` draws the patterns one time on the graphics card. There are no image files. A length in `mm`
   is a millimeter of the room, so a pattern has the same size on each screen.
-- Light: the lamp is the only key light, at the upper right. With the lamp off, the same light is the moon at the left.
+- Light: the light of the night is always there, and the lamp adds its light to it. So a switch never goes through black.
+  - The moon shines from the left, through a window behind the reader. Its panes and bars are a patch of light on the wall,
+    the bookcase, and the floor. The eye needs `motion.light` to get used to it.
+  - The bulb throws a cone below the shade. The cone hangs on the lamp and swings with it. A second light at the height of
+    the rim brings the light to the fronts of the furniture (`beams.ts`). The wall above the shade stays dark.
+  - `Filament` gives the light of the bulb: about 200 ms to warm up, and a long orange glow after the switch.
+  - Each of the two lights with shadows draws its shadows only while it is visible.
+  - `environment.ts` adds the light around the furniture of the lamp and of the night into one picture, only while it changes.
+  - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
+    dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
+    with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
+  - At the levels 3 to 5 of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -998,7 +1067,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
-| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
+| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `first/` | The shutter in front of the room during the first load |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
@@ -1021,8 +1090,27 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
-- `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
-  The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
+- `quality.ts` has six levels of the quality. It goes one level down after several slow phases in a row, and tries the higher
+  one again later:
+
+  | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
+  |---|---|---|---|---|---|
+  | 0 | 2 | 2048 | Each frame | Each frame | The start with a graphics card |
+  | 1 | 1.5 | 2048 | Each frame | Each frame | A slower graphics card |
+  | 2 | 1.25 | 1024 | Each frame | Each frame | A slower graphics card |
+  | 3 | 1 | 1024 | Each frame | Each third frame | The last level that a graphics card reaches step by step |
+  | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
+  | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
+
+  A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
+  sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
+- All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
+  computer shows a motion in fewer frames, and it still shows all of it (P-103).
+- A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
+  `findWebGl.ts` finds it by the name of the renderer. Then the canvas has no antialiasing, which is more than a half of the
+  time of a frame, the duster has fewer and wider plumes, the pictures of the materials are smaller, and the quality control
+  starts at level 5. A slow graphics card gets level 5 after 6 frames, and it keeps the antialiasing and the plumes.
+- `drawOrder.ts` draws the near things first, and the wall last, so a graphics card computes no light for a hidden wall.
 
 First picture (P-102):
 
@@ -1030,8 +1118,8 @@ First picture (P-102):
   `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   only when one of them ends. It never goes back.
-- Behind the shutter, `Motor` runs each motion to its end in a few frames. The shutter rolls up when the room is ready and
-  draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
+- Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, at each
+  level of the quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
 - When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
@@ -1070,7 +1158,8 @@ Ways of the books (P-089):
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
   them.
 - The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
-- The books in the crate stand side by side, and each one stays for its own 8 seconds. Then it goes down behind the front
+- The books in the crate stand side by side. The newest one stays as long as its slip, and an older one stays for 8 seconds
+  after it came. Then it goes down behind the front
   of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
   crate. The slip takes only the last book back.
 
@@ -1092,11 +1181,25 @@ Papers in front of the reader:
 - The shader puts the picture on the page after the light, with the colors of the screen. On a book at rest, one pixel of
   the picture is one pixel of the canvas. So the picture looks the same as the elements.
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
-  read. The inks change in the dark moment between the two lights.
+  read. The inks change when the lamp has a quarter of its light.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
+- `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
+  the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
+  the control for the wheel.
+- `FoldedNote` is the private note in the pocket. It isn't one of the `papers`: it is a part of the open book, so it moves with the book.
+  `noteShape.ts` gives its places and folds. `PrivateNote` has its text. While the note moves, a picture of its own is on its panels, with the
+  same shader as the pages. The picture goes away with the book. The cover of the book waits until the note is in its pocket.
+- `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
+- `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
+  painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
-  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
-  after a new start of the graphics card too.
+  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
+  right after a new start of the graphics card too.
+- The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
+  computer, the way of the slip takes some seconds. `Paper` reports the rest, and `useSlip.ts` passes it to the owner of the
+  time: `UndoStore` for a removal, and `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
+  lies there already has its own 8 seconds. When the user goes to the desk, the time starts too, because the slip waits
+  below the window then.
 - A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.

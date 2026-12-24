@@ -8,6 +8,9 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
@@ -16,6 +19,10 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
+import io.github.mr3zee.artlibrary.client.friends.FriendsApi
+import io.github.mr3zee.artlibrary.client.friends.SharingApi
+import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -137,5 +144,43 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
 
         override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus) =
             call("deleteCustomStatus") { api.deleteCustomStatus(statusId, replacement) }
+    }
+
+    override val friends = object : FriendsApi {
+        private val api = this@FaultyGateway.api.friends
+        override suspend fun getFriends() = call("getFriends") { api.getFriends() }
+        override suspend fun sendRequest(address: String, invite: InviteTicket?) = call("sendRequest") { api.sendRequest(address, invite) }
+        override suspend fun cancelRequest(requestId: String) = call("cancelRequest") { api.cancelRequest(requestId) }
+        override suspend fun acceptLetter(letterId: String, confirmedKeyId: String?) =
+            call("acceptLetter") { api.acceptLetter(letterId, confirmedKeyId) }
+
+        override suspend fun declineLetter(letterId: String) = call("declineLetter") { api.declineLetter(letterId) }
+        override suspend fun removeFriend(friendId: String) = call("removeFriend") { api.removeFriend(friendId) }
+        override suspend fun confirmNewLock(id: String, confirmedKeyId: String) =
+            call("confirmNewLock") { api.confirmNewLock(id, confirmedKeyId) }
+
+        override suspend fun createInvite() = call("createFriendInvite") { api.createInvite() }
+        override suspend fun revokeInvite(inviteId: String) = call("revokeInvite") { api.revokeInvite(inviteId) }
+        override suspend fun addBlock(target: BlockTarget) = call("addBlock") { api.addBlock(target) }
+        override suspend fun removeBlock(blockId: String) = call("removeBlock") { api.removeBlock(blockId) }
+    }
+
+    override val visits = object : VisitApi {
+        private val api = this@FaultyGateway.api.visits
+        override suspend fun firstPage(friendId: String, knownVersion: String?) = call("firstPage") { api.firstPage(friendId, knownVersion) }
+        override suspend fun nextPage(friendId: String, page: String) = call("nextPage") { api.nextPage(friendId, page) }
+        override suspend fun copyCover(friendId: String, itemId: String) = call("copyCover") { api.copyCover(friendId, itemId) }
+    }
+
+    override val sharing = object : SharingApi {
+        private val api = this@FaultyGateway.api.sharing
+        override suspend fun getSharing() = call("getSharing") { api.getSharing() }
+        override suspend fun setSwitches(switches: SharingSwitches) = call("setSwitches") { api.setSwitches(switches) }
+        override suspend fun removeFriendsLetter() = call("removeFriendsLetter") { api.removeFriendsLetter() }
+        override suspend fun setHidden(itemId: String, hidden: Boolean) = call("setHidden") { api.setHidden(itemId, hidden) }
+    }
+
+    override val federation = object : FederationAdminApi by api.federation {
+        override suspend fun getSettings() = call("getSettings") { api.federation.getSettings() }
     }
 }

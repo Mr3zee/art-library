@@ -35,6 +35,7 @@ Other parameters start the demo at the front desk:
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
 | `pnpm test:quick` | The most important tests of the room in one browser, Firefox by default. With names of specs, it runs all tests of these specs: `pnpm test:quick papers editing`. `--browser=webkit` selects another browser. |
+| `pnpm test:merge` | All tests of the room in Firefox, and in WebKit and Chromium the ones that depend on the browser engine, see `scale/engines.ts`. `tools/verify.sh` runs it after a merge. |
 | `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
 | `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI doesn't run it. In a pull request, the CI runs only a part of `pnpm test:scale`: the tests without the tag `@nightly`, in Chromium. |
 | `pnpm test:repeat <spec> -g <title>` | The same tests 10 times, or `--times <n>`. It prints how often each test passed. Use it for a new test and for a test that failed one time. |
@@ -42,10 +43,27 @@ Other parameters start the demo at the front desk:
 
 The browser tests:
 
-- `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure times or frames, and they run one
-  after the other. All others run at the same time, 6 by default. `SCALE_WORKERS` changes the number.
-- Each run builds the app and serves it on its own free port. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that
-  runs already.
+- `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure how fast the room is, and they run first, one after the
+  other. All others run at the same time, 6 by default, and in the CI a half of the processors. `SCALE_WORKERS` changes the number.
+- In all commands except `pnpm test:scale`, the page has a clock of its own, see `scale/clock.ts`. While something moves, the frames come up
+  to four times as fast as on a screen, and each one is 1/60 s for the page. So a test is faster, and a slow frame is no long step.
+  An action of the test, for example a click, comes at a later time of the page than with the real clock. So a second action during a motion
+  can meet another moment of it.
+  `SCALE_SPEED=1` gives the real clock. The CI and `tools/ci-like.sh` always have the real clock. A test with `slowFrames` needs it too:
+  `test.use({ clock: 'real' })`.
+- A test that measures a time says "not measured" when it misses its limit on a busy machine, see `scale/measure.ts`.
+- Each run serves the app on its own free port for both parts. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that runs already.
+- `scripts/builtApp.ts` keeps the built apps in the temporary directory of the machine. A run builds the app only when no worktree built the
+  same code before.
+- At the end, the run prints each failed test with its place, its time, and its first error lines, and the slowest tests.
+- The CI has no graphics card: Chromium computes each pixel with the processor (SwiftShader). At the start, `scale/speed.ts`
+  measures the time of one frame of a motion there, and the limits of the waits have a number of these frames. In the CI, a
+  failed test keeps a trace, and the run has the traces as the artifacts `room-test-traces-<part>`.
+- `tools/ci-like.sh` runs the tests as the CI does, in a Linux container with two processors.
+- The CI job `room` has six runners, and each one runs a sixth of the tests: `pnpm test:scale --project=chromium --shard=1/6`.
+  For more tests, add a number to `matrix.part` in `.github/workflows/ci.yml` and change the 6 of `--shard`.
+- Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
+  only. A test that compares pixels needs a `deviceScaleFactor` of 0.5 there.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
 - There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
 - The stress test plays random actions and fails on each contact. `pnpm test:quick stress` is the short form, and

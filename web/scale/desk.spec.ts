@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
-import { ALONE, announced, expectStill, labelOf, lift, NIGHTLY, objectOf, open, openBook, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
+import { announced, expectStill, labelOf, lift, NIGHTLY, objectOf, open, openBook, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
 
 declare global {
   interface Window {
@@ -19,7 +19,6 @@ const behind = (page: Page) => page.locator('.card-behind .card-tab')
 
 /** The front desk without a session. */
 async function arrive(page: Page, query = 'signedOut=1') {
-  await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
   await page.goto(`/?${query}`)
   await page.waitForFunction(() => 'desk' in window)
   await page.evaluate(() => document.fonts.ready)
@@ -165,7 +164,7 @@ test('without a session, the reader is at the desk with an empty card, and the b
   await expectStill(page)
 })
 
-test('the keyboard hands in the card, and the library opens without the desk', { tag: ALONE }, async ({ page }) => {
+test('the keyboard hands in the card, and the library opens without the desk', async ({ page }) => {
   await arrive(page)
   await watchParts(page)
   await page.keyboard.type('reader')
@@ -435,7 +434,7 @@ test('the bell and the closed drawer show the focus of the keyboard', async ({ p
   }
 })
 
-test('the slip goes away before the desk comes, and its time and its action go on', { tag: ALONE }, async ({ page }) => {
+test('the slip goes away before the desk comes, and its time and its action go on', async ({ page }) => {
   await open(page, 0)
   const book = await someBook(page)
   await lift(page, book)
@@ -512,7 +511,8 @@ test('no private note stays in the room for another reader', async ({ page }) =>
   await words(book).click()
   await page.keyboard.type(saved)
   await page.keyboard.press('Control+Enter')
-  await expect(book.getByRole('button', { name: /^Change the private note/ })).toBeEnabled()
+  await expect(book.getByRole('button', { name: /^Open the private note/ })).toBeEnabled()
+  await rest(page)
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
   await rest(page)
@@ -546,7 +546,9 @@ test('no private note stays in the room for another reader', async ({ page }) =>
   expect(await secrets()).toEqual([])
   await page.keyboard.press('Escape')
   await rest(page)
-  await expect((await openBook(page, 'Neuromancer')).locator('[data-read="note"] p')).toHaveText(saved)
+  await openBook(page, 'Neuromancer')
+  await page.getByRole('button', { name: /^Open the private note/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Private note' })).toHaveValue(saved)
 })
 
 test('the card of the catalog goes into its drawer before the desk comes, and at the end of a session', async ({ page }) => {
@@ -728,7 +730,7 @@ test('the session ends while a book is open: the book goes back first, and the s
   await openLibrary(page)
 })
 
-test('quick hands never push one part of the desk through another one', { tag: ALONE }, async ({ page }) => {
+test('quick hands never push one part of the desk through another one', async ({ page }) => {
   await open(page, 0)
   await watchParts(page)
   const click = (selector: string, text = '') => page.locator(selector, { hasText: text }).first().dispatchEvent('click')
@@ -750,7 +752,7 @@ test('quick hands never push one part of the desk through another one', { tag: A
   await expectStill(page)
 })
 
-test('the drawer has the bell and the slide, and the next visit remembers them', { tag: ALONE }, async ({ page }) => {
+test('the drawer has the bell and the slide, and the next visit remembers them', async ({ page }) => {
   await open(page, 0)
   await watchParts(page)
   const audio = () => page.evaluate(() => (Reflect.get(window, 'audioContexts') as AudioContext[]).map((context) => context.state))

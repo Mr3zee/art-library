@@ -32,7 +32,7 @@ class RestoredFriendsTest {
     private val network = TestNetwork()
     private val keyFileOfB: Path = createTempDirectory("restored-friends").resolve("instance.key")
     private val libraryOfB = FakeLibrary()
-    private var databaseOfB = TestPostgres.createDatabase()
+    private var databaseOfB = TestPostgres.createDatabase("federation")
     private var endpointOfB: PublicEndpoint? = null
 
     private fun startB() = TestFederation(

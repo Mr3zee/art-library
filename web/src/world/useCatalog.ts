@@ -3,9 +3,7 @@ import { useEffect, useState } from 'react'
 import { useLatest } from '../useLatest.ts'
 import type { Engine } from './Engine.ts'
 import { findBook, rowName } from './library.ts'
-
-/** The user can take a new book back in this time, as long as a removal. */
-const UNDO_MS = 8000
+import { UNDO_MS, useSlipTime } from './slipTime.ts'
 
 /** The three cards of a drawer: for one book, for all lines of a book by hand, and for a list of ISBNs. */
 export type CardKind = 'find' | 'hand' | 'list'
@@ -17,6 +15,8 @@ export interface AddedBooks {
   text: string
   isList: boolean
   startedAtMillis: number
+  /** The slip lies still since this time, or `null`. */
+  restedAtMillis: number | null
   windowMillis: number
 }
 
@@ -57,7 +57,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
   const [isInUse, setIsInUse] = useState(false)
   /** The shelf or the cart whose books are on their way back into the drawer. */
   const [backFrom, setBackFrom] = useState<string | null>(null)
-  const [lastAdded, setLastAdded] = useState<Omit<AddedBooks, 'text' | 'windowMillis'> | null>(null)
+  const [lastAdded, setLastAdded] = useState<Omit<AddedBooks, 'text' | 'restedAtMillis' | 'windowMillis'> | null>(null)
   /** The books of a list that ended. Its slip comes when all of them left the drawer. */
   const [ended, setEnded] = useState<readonly string[] | null>(null)
 
@@ -102,15 +102,9 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
       clearTimeout(timer)
     }
   }, [ended, isInUse])
-  useEffect(() => {
-    if (!lastAdded) return
-    const timer = setTimeout(() => {
-      setLastAdded(null)
-    }, UNDO_MS)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [lastAdded])
+  const { restedAtMillis, slipRested } = useSlipTime(lastAdded, () => {
+    setLastAdded(null)
+  })
 
   // The books come with a later change of the library. After the end, nothing more comes from the drawer.
   const placing = isPlacing ? inHand.book : null
@@ -184,6 +178,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     ...lastAdded,
     itemIds: found.map(({ placed }) => placed.book.itemId),
     text: lastAdded.isList ? `${place}: ${String(found.length)} new ${found.length === 1 ? 'book' : 'books'}.` : `${place}: ${fitTitle(place, first.placed.book.title)}`,
+    restedAtMillis,
     windowMillis: UNDO_MS,
   } : null
   const kind: CardKind = chosenKind === 'hand' && (!manual || inHand) ? 'find' : chosenKind
@@ -239,6 +234,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
       setIsInUse(false)
     },
     added,
+    slipRested,
     takeBack: () => {
       if (!added) return
       setLastAdded(null)

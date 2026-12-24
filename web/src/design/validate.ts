@@ -49,6 +49,9 @@ const READABLE_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
   ['color.ink.pencil', 'color.paper.base'],
   ['color.ink.pencil', 'color.paper.card'],
   ['color.ink.pencil', 'color.paper.slip'],
+  ['color.ink.pen', 'color.paper.note'],
+  ['color.ink.pencil', 'color.paper.note'],
+  ['color.ink.stamp', 'color.paper.note'],
   ['color.ink.stamp', 'color.paper.light'],
   ['color.ink.stamp', 'color.paper.card'],
   ['color.ink.stamp', 'color.paper.slip'],
@@ -57,7 +60,7 @@ const READABLE_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
 ]
 
 /** The papers in front of the reader. */
-const READING_PAPERS = ['color.paper.light', 'color.paper.card', 'color.paper.slip'] as const
+const READING_PAPERS = ['color.paper.light', 'color.paper.card', 'color.paper.slip', 'color.paper.note'] as const
 const NIGHT_INKS = ['color.night-ink.print', 'color.night-ink.faded', 'color.night-ink.pen', 'color.night-ink.stamp', 'color.night-ink.pencil'] as const
 const NIGHT_PAIRS = NIGHT_INKS.flatMap((ink) => READING_PAPERS.map((paper) => [ink, paper] as const))
 

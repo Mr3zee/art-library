@@ -1,9 +1,10 @@
-import type { BookView } from 'art-library-client'
+import type { BookView, RatingView } from 'art-library-client'
 import { colorsOfSpine } from './spineColors.ts'
 import { layOutSpine, type SpineLayout } from './spineLayout.ts'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
 import { hash } from '../../design/noise.ts'
+import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { BANDS } from './caseGeometry.ts'
 import { breakLines, directionOf, shorten } from './textFit.ts'
 
@@ -54,7 +55,7 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
   }
   context.restore()
   const rating = book.shelfRating
-  if (rating) paintSticker(context, book, rating.text)
+  if (rating) paintSticker(context, book, rating)
 }
 
 function paintOrnament(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout, ink: string, panel: string) {
@@ -169,24 +170,34 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
   return lines
 }
 
-/** The paper label with the rating at the foot of the spine. */
-function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: string) {
-  const width = Math.min(13, book.thicknessMm - 1.6)
+/** The paper label at the foot of the spine: the whole part of the rating, and a ring with the quarters (P-083). */
+function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: RatingView) {
+  const width = Math.min(13, book.thicknessMm - 0.9)
   const height = Math.min(13, width * 1.3)
+  // On a thin spine, the strokes are thicker in parts of the sticker. Otherwise nobody sees them on a screen.
+  const fill = Math.max(1, width * 0.12)
+  const line = Math.max(0.22, width * 0.025)
+  const radius = width / 2 - Math.max(0.2, width * 0.05) - fill / 2
   context.save()
   context.translate(book.thicknessMm / 2, book.heightMm - 5.5 - height / 2)
   context.rotate(((hash(book.variation, 5, 71) - 0.5) * 2.4 * Math.PI) / 180)
   context.fillStyle = tokens['color.paper.light']
   context.fillRect(-width / 2, -height / 2, width, height)
   context.strokeStyle = tokens['color.ink.stamp']
-  context.lineWidth = 0.35
-  context.strokeRect(-width / 2 + 0.9, -height / 2 + 0.9, width - 1.8, height - 1.8)
+  context.lineWidth = line
+  context.beginPath()
+  context.arc(0, 0, radius, 0, Math.PI * 2)
+  context.stroke()
+  context.lineWidth = fill
+  context.stroke(new Path2D(ringFill(quartersOf(rating), radius)))
   context.fillStyle = tokens['color.ink.print']
-  const size = Math.min(tokens['size.sticker-text'], width * (rating.length > 1 ? 1.24 / rating.length : 0.86))
+  const text = String(wholeOf(rating))
+  // The 10 has no quarters, so it has the complete space in the thin ring.
+  const size = Math.min(tokens['size.sticker-text'], text.length > 1 ? (2 * radius - line) * 0.76 : (2 * radius - fill) * 1.12)
   context.font = `600 ${String(size)}px "${tokens['font.typewriter']}"`
   context.direction = 'ltr'
   context.letterSpacing = '0px'
   context.textAlign = 'center'
-  context.fillText(rating, 0, size * 0.08)
+  context.fillText(text, 0, size * 0.08)
   context.restore()
 }

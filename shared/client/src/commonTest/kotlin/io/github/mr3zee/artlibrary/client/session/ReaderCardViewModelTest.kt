@@ -367,7 +367,7 @@ class ReaderCardViewModelTest {
     fun theEndOfTheSessionKeepsTheDrafts() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val session = desk.session
-        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
+        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
         val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
         val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
         val book = desk.library!!.shelves[0].itemIds[0]
@@ -533,7 +533,7 @@ class ReaderCardViewModelTest {
                 assertNull(shelves.state.value.draft)
             },
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeStatus()
                 open.typeStatusName("New")
@@ -542,7 +542,7 @@ class ReaderCardViewModelTest {
                 assertNull(open.state.value.book)
             },
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeEntry("2015")
                 switchInAnotherTab()
@@ -587,7 +587,7 @@ class ReaderCardViewModelTest {
     fun aLateFirstCheckKeepsTheDrafts() = runTest {
         val desk = Desk(this, InMemoryGateway())
         val session = desk.session
-        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
+        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
         BookcaseViewModel(session.library, desk.dispatcher).subscribe {}
         desk.api.reject("me", noConnection)
         desk.start()
@@ -608,7 +608,7 @@ class ReaderCardViewModelTest {
     fun theViewModelsForgetClearedDraftsAtOnce() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val session = desk.session
-        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
+        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
         open.pullOut(desk.library!!.shelves[0].itemIds[0])
         open.writeEntry("2015")
         session.drafts.clear()
@@ -653,13 +653,13 @@ class ReaderCardViewModelTest {
     fun aRetryNeverGivesItsTextToTheNextReader() = runTest {
         val retries = listOf<suspend Desk.() -> Unit>(
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeEntry("2015")
                 loseThenSwitch("addRead") { open.saveEntry() }
             },
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeStatus()
                 open.typeStatusName("Private")

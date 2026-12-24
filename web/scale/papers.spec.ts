@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { ALONE, announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 
 /** Winds own ribbons until the card says that there are enough. */
@@ -74,12 +74,14 @@ for (const isOn of [true, false]) {
     await press(page, 'spare')
     await look('new shelf')
     await page.keyboard.press('Escape')
+    // The form gives the focus back when it is gone. Before that, a key for a book can come to the spare labels.
+    await expect(page.locator('[data-object="spare"]')).toBeFocused()
     await item(page, 'Neuromancer').focus()
     await page.keyboard.press('Space')
     await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
     await page.keyboard.press('Delete')
     await expect(slip(page)).toContainText('The book is removed.')
-    await expect(slip(page)).toHaveAttribute('data-still', 'true')
+    await pass(page, 700)
     pale.push(...(await findPaleWords(page, 'slip')))
     await slip(page).getByRole('button', { name: 'Remove it now' }).click()
     const unfinished = await openBook(page, 'Thinking, Fast and Slow')
@@ -90,11 +92,12 @@ for (const isOn of [true, false]) {
     await look('book')
     await book.getByRole('button', { name: 'Private note', exact: true }).click()
     await look('empty private note')
+    await book.getByRole('textbox', { name: 'Private note' }).fill('x '.repeat(5001))
+    await look('private note with a problem')
     await book.getByRole('textbox', { name: 'Private note' }).fill('Bob has it')
-    await book.getByRole('button', { name: 'Write it down' }).click()
-    await expect(book.getByRole('button', { name: /^Change the private note/ })).toBeEnabled()
-    // The ink dries in CSS, and `rest` sees only the canvas.
-    await expect(book.locator('[data-read="note"] p')).toHaveCSS('opacity', '1')
+    await look('private note')
+    await book.getByRole('button', { name: 'Fold it back' }).click()
+    await expect(book.getByRole('button', { name: /^Open the private note/ })).toBeVisible()
     await look('book with a private note')
     await book.getByRole('button', { name: 'Write a line' }).click()
     await look('empty form')
@@ -181,7 +184,7 @@ for (const isOn of [true, false]) {
   })
 }
 
-test('the ink is on the picture of the page when the stamp lifts', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   await book.getByRole('button', { name: 'Write a line' }).click()
@@ -197,8 +200,9 @@ test('the ink is on the picture of the page when the stamp lifts', { tag: [NIGHT
       if (!canvas || !page) return 0
       const box = button.getBoundingClientRect()
       const scale = canvas.width / page.width
-      const { data } = canvas.getContext('2d')?.getImageData((box.left - page.left - 1) * scale, (box.top + box.height / 2 - page.top) * scale, 4 * scale, 1) ?? { data: [] }
-      return Math.max(0, ...data.filter((_, at) => at % 4 === 3))
+      const { data } = canvas.getContext('2d')?.getImageData((box.left + box.width / 2 - (box.height / 2) * 0.86 - page.left - 2) * scale, (box.top + box.height / 2 - page.top) * scale, 4 * scale, 1) ?? { data: [] }
+      // The line is thinner than a pixel, so two pixels can share it.
+      return Array.from(data).reduce((sum, value, at) => (at % 4 === 3 ? sum + value : sum), 0) / scale
     }
     const seen: { time: number; alpha: number }[] = []
     const start = performance.now()
@@ -317,7 +321,10 @@ test('the keyboard moves a shelf to the first and to the last place, and the typ
   for (const [way, last] of [['earlier', 'Ideas'], ['later', 'Wishlist cart']] as const) {
     const word = page.getByRole('button', { name: `Move the shelf one place ${way}` })
     await word.focus()
-    for (let step = 0; step < 4; step++) await page.keyboard.press('Enter')
+    for (let step = 0; step < 4; step++) {
+      await page.keyboard.press('Enter')
+      await pass(page, 250)
+    }
     await expect(word).toBeFocused()
     await expect(word).toHaveAttribute('aria-disabled', 'true')
     await expect(field).toHaveValue('Half a na')
@@ -398,7 +405,7 @@ test('a finger on a label scrolls, and after a long press it moves the shelf wit
   await expect(page.locator('.label-editor')).toHaveCount(0)
 
   await finger('pointerdown', from.x, from.y)
-  await page.waitForFunction(() => window.room.isLabelInHand)
+  await pass(page, 500)
   await drag()
   expect(await order()).not.toEqual(before)
   await expect(slip(page)).toContainText('The shelf Classics has another place.')

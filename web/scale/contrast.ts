@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { press, rest } from './room.ts'
 
-const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .page-tab, .paper *'
+const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .note-layer *, .paper *'
 const READABLE = 4.5
 
 export async function turnLampOff(page: Page) {
@@ -10,14 +10,32 @@ export async function turnLampOff(page: Page) {
   await rest(page)
 }
 
+interface Word {
+  text: string
+  /** The contrast of WCAG 2 between the word and its paper. */
+  contrast: number
+  opacity: number
+  /** The light of the paper, from 0 to 1. */
+  paper: number
+}
+
+/** The words with too little contrast, see `readWords`. */
+export async function findPaleWords(page: Page, name: string) {
+  return (await readWords(page)).flatMap(({ text, contrast, opacity }) => (contrast < READABLE || opacity < 0.99 ? [`${name}: "${text}" has ${contrast.toFixed(2)}`] : []))
+}
+
 /**
- * The words with too little contrast. The color of a word comes from its style, and the paper is the brightest usual color
+ * The contrast of all words on the papers. The color of a word comes from its style, and the paper is the brightest usual color
  * of the pixels around it on a screenshot without the words.
  */
-export async function findPaleWords(page: Page, name: string) {
+export async function readWords(page: Page): Promise<Word[]> {
   const texts = await page.evaluate((selector) => {
     const words = [...document.querySelectorAll<HTMLElement>(selector)].flatMap((element) => {
-      const box = element.getBoundingClientRect()
+      const whole = element.getBoundingClientRect()
+      // A long text is larger than the paper that shows it.
+      const seen = element.closest('.note-rows, .page-card ol')?.getBoundingClientRect() ?? whole
+      const [left, top] = [Math.max(whole.left, seen.left), Math.max(whole.top, seen.top)]
+      const box = { left, top, width: Math.min(whole.right, seen.right) - left, height: Math.min(whole.bottom, seen.bottom) - top }
       const isField = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
       const own = isField ? element.value || element.placeholder : [...element.childNodes].filter((node) => node instanceof Text).map((node) => node.data).join('').trim()
       const style = getComputedStyle(element)
@@ -35,7 +53,7 @@ export async function findPaleWords(page: Page, name: string) {
   }, PAPER_TEXT)
   const image = (await page.screenshot({ scale: 'css' })).toString('base64')
   return page.evaluate(
-    async ({ image, texts, name, least }) => {
+    async ({ image, texts }) => {
       document.querySelector('#no-words')?.remove()
       const picture = new Image()
       picture.src = `data:image/png;base64,${image}`
@@ -44,11 +62,11 @@ export async function findPaleWords(page: Page, name: string) {
       canvas.width = picture.width
       canvas.height = picture.height
       const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) return ['There is no canvas.']
+      if (!context) throw new Error('There is no canvas.')
       context.drawImage(picture, 0, 0)
       const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
       const luminance = (red: number, green: number, blue: number) => 0.2126 * linear(red / 255) + 0.7152 * linear(green / 255) + 0.0722 * linear(blue / 255)
-      return texts.flatMap(({ text, color, opacity, box }) => {
+      return texts.map(({ text, color, opacity, box }) => {
         const [red = 0, green = 0, blue = 0] = (color.match(/[\d.]+/g) ?? []).map(Number)
         const { data } = context.getImageData(box.left, box.top, Math.max(1, box.width), Math.max(1, box.height))
         const tones: number[] = []
@@ -56,10 +74,10 @@ export async function findPaleWords(page: Page, name: string) {
         tones.sort((a, b) => a - b)
         const paper = tones[Math.floor(tones.length / 2)] ?? 0
         const ink = luminance(red, green, blue)
-        const ratio = (Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05)
-        return ratio < least || opacity < 0.99 ? [`${name}: "${text}" has ${ratio.toFixed(2)}`] : []
+        const contrast = (Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05)
+        return { text, contrast, opacity, paper }
       })
     },
-    { image, texts, name, least: READABLE },
+    { image, texts },
   )
 }

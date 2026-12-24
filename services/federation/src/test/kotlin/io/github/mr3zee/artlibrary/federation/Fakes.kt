@@ -229,9 +229,12 @@ class FakeOwner(val id: String, val userName: String) {
 class FakeLibrary {
     private val lookupCount = AtomicInteger()
 
-    /** Runs in each lookup of an account: after the check of a message, and before its transaction. */
+    /**
+     * Runs in each lookup of an account: after the check of a message, and before its transaction. The user name is `null` for a lookup by
+     * the ID.
+     */
     @Volatile
-    var duringLookup: suspend () -> Unit = {}
+    var duringLookup: suspend (userName: String?) -> Unit = {}
 
     /** The number of calls that looked for an account. */
     val lookups: Int get() = lookupCount.get()
@@ -310,7 +313,7 @@ class FakeLibrary {
 
         override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse {
             lookupCount.incrementAndGet()
-            duringLookup()
+            duringLookup((message.key as? FindAccountRequest.Key.UserName)?.value)
             val owner = when (val key = message.key) {
                 is FindAccountRequest.Key.AccountId -> owners.values.find { it.id == key.value }
                 is FindAccountRequest.Key.UserName -> owners[key.value]

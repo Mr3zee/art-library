@@ -8,6 +8,7 @@ import { layOutSpine } from './books/spineLayout.ts'
 import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
+import { progressSums } from './first/shutter.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */
@@ -69,7 +70,7 @@ function createProbe(engine: Engine) {
     /** Looks for things that pass through each other in each frame until `stopCollisions`. */
     watchCollisions() {
       collisions?.stop()
-      collisions = new CollisionCheck(engine)
+      collisions = new CollisionCheck(engine, !engine.materials.isSlow)
     },
     stopCollisions(): CollisionReport | null {
       const report = collisions?.stop() ?? null
@@ -77,12 +78,18 @@ function createProbe(engine: Engine) {
       return report
     },
     engine,
+    /** Each sum of the progress of the first load, from 0 to 1. */
+    progressSums,
     /** The number of the frames since the start. */
     get frames() {
       return engine.frames
     },
     get isMoving() {
       return engine.motor.isMoving || engine.hasWaitingChange
+    },
+    /** Nothing moves, and no sharper picture follows. */
+    get isSettled() {
+      return engine.isSettled
     },
     get stats() {
       return {
@@ -293,10 +300,6 @@ function createProbe(engine: Engine) {
       const { min, max } = hotspot.box
       return { ...toScreen((min.x + max.x) / 2, (min.y + max.y) / 2, max.z), ...boxOf(min.x, min.y, max.z, max.x - min.x, max.y - min.y) }
     },
-    /** The label of a shelf is in the hand, for example after a long press. */
-    get isLabelInHand() {
-      return engine.objects.labels.isInHand
-    },
     /** The parts of the bookcase between the uprights. */
     get bays() {
       const { bays, opening } = engine.room
@@ -309,10 +312,14 @@ function createProbe(engine: Engine) {
       const { bookcase, cart } = engine.travels
       return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
     },
-    /** Frames that are so slow that the quality control goes to its lowest level. */
+    /** Frames that are so slow that the quality control goes to the lowest level for a computer with a graphics card. */
     slowDown() {
       // Each step down must make the frames faster. Otherwise the control takes the step back.
-      for (const [milliseconds, frames] of [[150, 120], [100, 144], [60, 144]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+      for (const [milliseconds, frames] of [[95, 120], [70, 144], [45, 144]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+    },
+    /** Frames as on a computer without a graphics card. */
+    crawl() {
+      for (let count = 0; count < 6; count++) engine.reportFrameTime(500)
     },
     /** The pixels for one CSS pixel, and the size of the picture of the shadows. */
     get sharpness() {
@@ -328,8 +335,14 @@ function createProbe(engine: Engine) {
     },
     /** Who shows the text of the open book: the picture on its pages, or the elements over them. */
     get pageText() {
-      const layer = document.querySelector('.page')
+      const layer = document.querySelector('.page-text')
       return { picture: engine.materials.ink.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
+    },
+    /** The private note: its way from the pocket (0) to the page (1), and who shows its text. */
+    get note() {
+      const { note } = engine.pulled
+      const layer = document.querySelector('.note-layer')
+      return { way: note.progress, picture: engine.materials.noteInk.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
     },
     get isLampOn() {
       return engine.objects.lamp.isLampOn

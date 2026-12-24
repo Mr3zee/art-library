@@ -1,39 +1,68 @@
-import type { EntryView, NotesDraftView, OpenBookViewModel, RatingView } from 'art-library-client'
-import { useId, useState, type KeyboardEvent } from 'react'
+import type { EntryView, OpenBookViewModel, RatingView } from 'art-library-client'
+import { useId, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
+import { digitOf, type RatingStamp } from './RatingStamp.ts'
 
 const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
 
-/** The printed number that has the stamp. For 8.75, the stamp is on the 8. */
-const stampedNumber = (rating: RatingView | null | undefined) => (rating ? Math.floor(rating.quarters / 4) : null)
+/** The ring on the card, in parts of a half of its size. The thick part and the thin line have the same middle. */
+const RING = { radius: 0.86, line: 0.09, fill: 0.27 }
 
-/** The printed numbers of a line with the ring of the stamp. A rating with a quarter has its complete text in the ring. */
+interface RingProps {
+  /** A rating in quarters. */
+  rating: number
+  /** `lands`: the ink comes with the stamp. `covered`: the next print takes its place then. `fades`: the user removed it. */
+  change?: 'lands' | 'covered' | 'fades'
+}
+
+/** The print of the stamp round a number: the same ring as on the sticker of the spine (P-083). */
+function Ring({ rating, change }: RingProps) {
+  const fill = ringFill(quartersOf({ quarters: rating }), RING.radius)
+  return (
+    <svg className="page-ring" viewBox="-1 -1 2 2" aria-hidden data-change={change}>
+      <circle r={RING.radius} strokeWidth={RING.line} />
+      {fill && <path d={fill} strokeWidth={RING.fill} />}
+    </svg>
+  )
+}
+
+/** The printed numbers of a line with the print of the stamp. The complete rating is in the name of the row. */
 export function Numbers({ rating }: { rating: RatingView }) {
-  const stamped = stampedNumber(rating)
+  const stamped = wholeOf(rating)
   return (
     <span className="page-rating" role="img" aria-label={`Rated ${rating.text} of 10`}>
       {RATINGS.map((value) => (
-        <i key={value} data-stamped={value === stamped} data-quarter={value === stamped && rating.quarters % 4 !== 0}>
-          {value === stamped ? rating.text : value}
+        <i key={value} data-stamped={value === stamped}>
+          {value}
+          {value === stamped && <Ring rating={rating.quarters} />}
         </i>
       ))}
     </span>
   )
 }
 
+/** The print of a rubber stamp in the place of the date. */
+export const NotFinished = () => <span className="page-unfinished">Not finished</span>
+
 interface EntryFormProps {
   entry: EntryView
   model: OpenBookViewModel
-  onStamp: (element: HTMLElement) => void
+  stamp: RatingStamp
   /** `null` for a new line. */
   onRemove: (() => void) | null
 }
 
 /** A line that the user writes: real fields without a frame, and the caret is the pen. */
-export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
+export function EntryForm({ entry, model, stamp, onRemove }: EntryFormProps) {
   const id = useId()
   // A date that already has these words needs no note.
   const isUnderstood = entry.understoodDate?.toLowerCase() === entry.date.trim().toLowerCase()
+  /** The date whose ink fades, after the user pressed "No date". */
+  const [faded, setFaded] = useState<string | null>(null)
+  // A problem takes the complete line.
+  const hasDate = entry.date !== '' && !entry.dateProblem
   const save = () => {
     playSound('pen')
     model.saveEntry()
@@ -49,7 +78,7 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
     <div className="entry" role="group" aria-label={entry.isOpinion ? 'Not finished' : onRemove ? 'Change a line' : 'New line'} onKeyDown={onKeyDown}>
       {entry.isOpinion ? (
         <div className="entry-row">
-          <span className="page-printed">Not finished</span>
+          <NotFinished />
         </div>
       ) : (
         <>
@@ -71,14 +100,41 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
                 model.finishDate()
               }}
             />
+            {faded !== null && (
+              <span
+                className="page-date entry-faded"
+                aria-hidden
+                onAnimationEnd={() => {
+                  setFaded(null)
+                }}
+              >
+                {faded}
+              </span>
+            )}
           </div>
           {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
-          <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
-            {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
-          </p>
+          <div className="entry-date-row">
+            <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
+              {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
+            </p>
+            {/* A key that erases the text does the same, so the Tab key goes past it. */}
+            <button
+              type="button"
+              className="page-hint entry-no-date"
+              tabIndex={-1}
+              data-shown={hasDate}
+              onClick={({ currentTarget }) => {
+                setFaded(prefersReducedMotion() ? null : entry.date)
+                model.typeDate('')
+                currentTarget.closest('.entry')?.querySelector('input')?.focus({ preventScroll: true })
+              }}
+            >
+              No date
+            </button>
+          </div>
         </>
       )}
-      <Stamps rating={entry.rating} model={model} onStamp={onStamp} />
+      <Stamps rating={entry.rating} stamp={stamp} />
       <LongText
         name="Review"
         text={entry.review}
@@ -122,30 +178,46 @@ interface LongTextProps {
   onType: (text: string) => void
 }
 
-/** A field that grows with its text, on the ruled lines of the card. */
+interface GrowingTextProps {
+  name: string
+  text: string
+  describedBy: string
+  isInvalid: boolean
+  placeholder?: string
+  onType: (text: string) => void
+}
+
+/** A field that grows with its text. */
+export function GrowingText({ name, text, describedBy, isInvalid, placeholder, onType }: GrowingTextProps) {
+  return (
+    <div className="entry-review">
+      {/* The same text without the field gives the height, and the picture of the page shows it. */}
+      <span aria-hidden data-ink dir="auto">
+        {text || ' '}
+        {text.endsWith('\n') && ' '}
+      </span>
+      <textarea
+        aria-label={name}
+        aria-describedby={describedBy}
+        aria-invalid={isInvalid}
+        {...(placeholder ? { placeholder } : {})}
+        dir="auto"
+        rows={1}
+        value={text}
+        onChange={(event) => {
+          onType(event.target.value)
+        }}
+      />
+    </div>
+  )
+}
+
+/** A long text of a line, with the note about its length. */
 function LongText({ name, text, remaining, problem, onType }: LongTextProps) {
   const id = useId()
   return (
     <>
-      <div className="entry-review">
-        {/* The same text without the field gives the height, and the picture of the page shows it. */}
-        <span aria-hidden data-ink dir="auto">
-          {text || ' '}
-          {text.endsWith('\n') && ' '}
-        </span>
-        <textarea
-          aria-label={name}
-          aria-describedby={id}
-          aria-invalid={!!problem}
-          placeholder="A few words"
-          dir="auto"
-          rows={1}
-          value={text}
-          onChange={(event) => {
-            onType(event.target.value)
-          }}
-        />
-      </div>
+      <GrowingText name={name} text={text} describedBy={id} isInvalid={!!problem} placeholder="A few words" onType={onType} />
       <p id={id} className="entry-note" data-problem={!!problem} aria-live="polite">
         {problem ?? (remaining === null || remaining === undefined ? null : `Space for ${String(remaining)} more letters`)}
       </p>
@@ -153,128 +225,70 @@ function LongText({ name, text, remaining, problem, onType }: LongTextProps) {
   )
 }
 
-interface NoteFormProps {
-  draft: NotesDraftView
-  model: OpenBookViewModel
-  /** `null` when the book has no saved note. */
-  onRemove: (() => void) | null
-}
-
-/** The private note that the user writes. It has the look of a line, without a date and a stamp. */
-export function NoteForm({ draft, model, onRemove }: NoteFormProps) {
-  const save = () => {
-    playSound('pen')
-    model.saveNotes()
-  }
-  return (
-    <div
-      className="entry"
-      data-note
-      role="group"
-      aria-label="Private note"
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
-        event.preventDefault()
-        save()
-      }}
-    >
-      <div className="entry-row">
-        <span className="page-printed">{PRIVATE_WORDS}</span>
-      </div>
-      <LongText
-        name="Private note"
-        text={draft.text}
-        remaining={draft.remaining}
-        problem={draft.problem}
-        onType={(text) => {
-          model.typeNotes(text)
-        }}
-      />
-      <div className="entry-actions">
-        <button type="button" className="paper-word" aria-label="Write it down and save the private note" onClick={save}>
-          Write it down
-        </button>
-        <button
-          type="button"
-          className="paper-word"
-          data-quiet
-          aria-label="Leave it and drop the changes of the private note"
-          onClick={() => {
-            model.cancelNotes()
-          }}
-        >
-          Leave it
-        </button>
-        {onRemove && (
-          <button type="button" className="paper-word" data-quiet aria-label="Cross out the private note" onClick={onRemove}>
-            Cross out
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** The printed words of the private note. */
-export const PRIVATE_WORDS = 'Only you see this'
-
-/** The ten numbers as places for the stamp. The arrow keys go from one to the next, and a digit stamps its number. */
-function Stamps({ rating, model, onStamp }: { rating: EntryView['rating']; model: OpenBookViewModel; onStamp: (element: HTMLElement) => void }) {
-  const stamped = stampedNumber(rating)
+/**
+ * The ten numbers as places for the stamp. The arrows to the left and to the right go from one to the next, the arrows up and
+ * down turn the wheel of the stamp, and a digit stamps its number.
+ */
+function Stamps({ rating, stamp }: { rating: EntryView['rating']; stamp: RatingStamp }) {
+  const id = useId()
+  const { print, message } = useSyncExternalStore(stamp.subscribe, stamp.snapshot)
+  const stamped = rating ? wholeOf(rating) : null
   const [active, setActive] = useState(stamped ?? 1)
-  /** The number that the user stamped last. Its ink lands together with the stamp. */
-  const [landing, setLanding] = useState<number | null>(null)
-  const press = (value: number, element: HTMLElement | null) => {
-    setActive(value)
-    if (value === stamped) {
-      setLanding(null)
-      playSound('paper')
-      model.stampRating(null)
-      return
-    }
-    setLanding(value)
-    model.stampRating(value * 4)
-    if (element) onStamp(element)
-  }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
-    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
-    const digit = /^\d$/.test(event.key) ? Number(event.key) || 10 : null
-    const buttonOf = (value: number) => event.currentTarget.querySelectorAll('button')[value - 1] ?? null
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+    const turn = { ArrowUp: 1, ArrowDown: -1 }[event.key]
+    const digit = digitOf(event.key)
+    const focus = (value: number) => event.currentTarget.querySelectorAll('button')[value - 1]?.focus({ preventScroll: true })
     if (step) {
       const next = Math.min(10, Math.max(1, active + step))
       setActive(next)
-      buttonOf(next)?.focus({ preventScroll: true })
-    } else if (digit !== null) {
-      buttonOf(digit)?.focus({ preventScroll: true })
-      if (digit !== stamped) press(digit, buttonOf(digit))
+      focus(next)
+    } else if (turn) stamp.turn(turn)
+    else if (digit !== null) {
+      focus(digit)
+      stamp.stampNumber(digit)
     } else return
     event.preventDefault()
   }
   return (
-    <div className="entry-row" role="group" aria-label="Rating">
+    <div className="entry-row" role="group" aria-label="Rating" aria-describedby={id}>
       <span className="entry-hint">Stamp</span>
       <span className="page-rating" onKeyDown={onKeyDown}>
-        {RATINGS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-label={`${value === stamped && rating ? rating.text : String(value)} of 10`}
-            aria-pressed={value === stamped}
-            tabIndex={value === active ? 0 : -1}
-            data-stamped={value === stamped}
-            data-quarter={value === stamped && !!rating && rating.quarters % 4 !== 0}
-            data-landing={value === landing}
-            onFocus={() => {
-              setActive(value)
-            }}
-            onClick={(event) => {
-              press(value, event.currentTarget)
-            }}
-          >
-            {value === stamped && rating ? rating.text : value}
-          </button>
-        ))}
+        {RATINGS.map((value) => {
+          const has = (quarters: number | null): quarters is number => quarters !== null && wholeOf({ quarters }) === value
+          const [isShown, isOld] = [has(print.shown), has(print.old)]
+          const change = print.change === 'none' ? undefined : print.change
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-label={`${value === stamped && rating ? rating.text : String(value)} of 10`}
+              aria-pressed={value === stamped}
+              tabIndex={value === active ? 0 : -1}
+              data-stamped={isShown}
+              // The number under a print that changes stays red.
+              data-change={isShown === isOld ? undefined : isShown ? change : change === 'lands' ? 'covered' : change}
+              onFocus={() => {
+                setActive(value)
+              }}
+              onClick={() => {
+                setActive(value)
+                stamp.press(value)
+              }}
+            >
+              {value}
+              {isOld && has(print.old) && <Ring key={`old ${String(print.old)}`} rating={print.old} change={change === 'lands' ? 'covered' : 'fades'} />}
+              {isShown && has(print.shown) && <Ring key={print.shown} rating={print.shown} {...(change ? { change } : {})} />}
+            </button>
+          )
+        })}
+      </span>
+      <span id={id} hidden>
+        A digit stamps a number. The up and down arrows turn the wheel of the stamp for the quarters.
+      </span>
+      <span className="visually-hidden" role="status">
+        {message}
       </span>
     </div>
   )

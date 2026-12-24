@@ -42,7 +42,7 @@ class EditionServiceTest {
             addFox()
             on(FOX_COVER) { awaitCancellation() }
         }
-        ServiceDatabase.open("catalog", TestPostgres.createDatabase(), dispatcher).use { database ->
+        ServiceDatabase.open("catalog", TestPostgres.createDatabase("catalog"), dispatcher).use { database ->
             val http = SourceHttp(web.engine, "TestAgent", OpenTelemetry.noop(), noLimit)
             val files = CoverFiles.open(coverDir)
             val converter = CoverConverter(backgroundScope)

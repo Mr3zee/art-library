@@ -38,7 +38,7 @@ export async function createHeadlessRoom(books: number) {
   for (const each of [model, undoModel, shelvesModel, settingsModel, catalogModel]) each.subscribe(news)
   while (!model.getSnapshot().isLoaded) await advance(20)
   const room = createRoom(model.getSnapshot().shape, tokens)
-  const engine = new Engine(createRenderer() as never, room)
+  const engine = new Engine(createRenderer() as never, room, false)
   const framing = frameRoom(WIDTH, HEIGHT, room, tokens)
   engine.frame(framing)
   engine.setPixelRatio(1)
@@ -95,6 +95,14 @@ export async function createHeadlessRoom(books: number) {
   let isAtDesk = false
   /** The reader signed out. */
   let isOut = false
+  let restedSlip: number | null = null
+  /** The 8 seconds of the slip start when it lies in front of the user, as in `useSlip`. */
+  const followSlip = (slip: ReturnType<typeof undoModel.getSnapshot>['slip']) => {
+    if (!slip || slip.number === restedSlip) return
+    const { number } = slip
+    restedSlip = number
+    setTimeout(() => { undoModel.slipRested(number) }, tokens['motion.paper'].duration)
+  }
   /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
   const followCatalog = () => {
     const { inHand, lastPlaced, list } = catalogModel.getSnapshot()
@@ -119,6 +127,7 @@ export async function createHeadlessRoom(books: number) {
     if (isOut) return
     const view = model.getSnapshot()
     const undo = undoModel.getSnapshot()
+    followSlip(undo.slip)
     state = {
       engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
       given: undo.slip?.removed === 'BOOK' ? given : null,

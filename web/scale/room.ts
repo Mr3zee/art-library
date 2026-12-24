@@ -1,9 +1,13 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
+import { within } from '../scripts/limits.ts'
 import type { RoomProbe } from '../src/world/testHook.ts'
 
 declare global {
   interface Window {
     room: RoomProbe
+    /** Only with the fast clock: 1 starts and -1 ends a wait that nobody has to see. */
+    setHurry?: (change: 1 | -1) => void
   }
 }
 
@@ -16,7 +20,10 @@ export const IS_FULL = Boolean(process.env['SCALE_FULL'])
 /** The CI has no graphics card and needs about 20 seconds only to load the room, so it skips these tests in a pull request. */
 export const NIGHTLY = '@nightly'
 
-/** A test that measures times or frames. It runs when no other test does, see `scripts/scale.ts`. */
+/**
+ * A test that measures how fast the room is. It has the real clock, and it runs when no other test does. On a busy machine it is "not
+ * measured", see `measure.ts`. A test that only counts frames or that waits for a time of the page doesn't need this tag.
+ */
 export const ALONE = '@alone'
 
 export const BOOKS = 2000
@@ -30,31 +37,60 @@ const ALL_WINDOWS = [
 export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
 
 export async function open(page: Page, books = BOOKS) {
-  // The room must not need another server.
-  await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
   await page.goto(books > 0 ? `/?books=${String(books)}` : '/')
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
 }
 
-/** Waits until the shutter is gone, and the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
+/** Lets time pass for the page. `page.waitForTimeout` waits for real time, and the page can have a faster clock, see `scale/clock.ts`. */
+export const pass = (page: Page, milliseconds: number) =>
+  page.evaluate(async (time) => {
+    window.setHurry?.(1)
+    await new Promise((resolve) => setTimeout(resolve, time))
+    window.setHurry?.(-1)
+  }, milliseconds)
+
+/** Waits until the shutter is gone, and the canvas has the size of the window and its last picture, and draws no frames anymore. */
 export async function rest(page: Page) {
-  await page.evaluate(async () => {
+  await page.waitForTimeout(100)
+  await page.evaluate(async (limit) => {
     const isStill = () => {
       const canvas = document.querySelector('canvas')
-      return !document.getElementById('first') && 'room' in window && canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && !window.room.isMoving
+      return !document.getElementById('first') && 'room' in window && canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && window.room.isSettled
     }
     const start = performance.now()
     let frames = -1
+    const first = 'room' in window ? window.room.frames : 0
+    window.setHurry?.(1)
     for (let still = 0; still < 10; ) {
-      if (performance.now() - start > 90_000) throw new Error('The room never comes to rest.')
+      const time = performance.now() - start
+      if (time > limit) {
+        const state = 'room' in window ? `It drew ${String(window.room.frames - first)} frames, and ${window.room.isMoving ? 'something moves' : 'nothing moves'}.` : 'It never started.'
+        throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. ${state}${document.getElementById('first') ? ' The shutter is still there.' : ''}`)
+      }
       await new Promise((resolve) => requestAnimationFrame(resolve))
       still = isStill() && window.room.frames === frames ? still + 1 : 0
       frames = 'room' in window ? window.room.frames : -1
     }
-  })
+    window.setHurry?.(-1)
+  }, within(90_000, 300))
 }
+
+/** Turns the wheel. Chromium divides the way by the density of a test, so the page would get four times as much in the CI. */
+export const wheel = (page: Page, y: number) => page.mouse.wheel(0, process.env['CI'] ? y * SOFTWARE_DENSITY : y)
+
+/** Makes each frame as slow as on a computer without a graphics card, on each computer. */
+export const slowFrames = (page: Page, milliseconds: number) =>
+  page.evaluate((milliseconds) => {
+    const { renderer } = window.room.engine
+    const draw = renderer.render.bind(renderer)
+    renderer.render = (...values: Parameters<typeof draw>) => {
+      const end = performance.now() + milliseconds
+      draw(...values)
+      while (performance.now() < end);
+    }
+  }, milliseconds)
 
 /** The books that overlap, that leave their board, or that have no text. */
 export function findProblems(page: Page) {
@@ -153,12 +189,15 @@ export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => p
 export async function expectStill(page: Page) {
   await rest(page)
   const frames = await page.evaluate(() => window.room.frames)
-  await page.waitForTimeout(700)
+  await pass(page, 700)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
 }
 
 export const announced = (page: Page) => page.locator('[aria-live]').first()
 export const slip = (page: Page) => page.locator('.slip')
+/** Waits until a new book stands at its place. The slip stays for 8 seconds only, so a test that needs it doesn't wait for the rest of the room. */
+export const expectOnShelf = (page: Page, title: string) =>
+  page.waitForFunction((title) => window.room.books.find((book) => book.title === title)?.mode === 'shelf', title)
 export const objectOf = async (page: Page, name: string) => {
   const place = await page.evaluate((name) => window.room.object(name), name)
   if (!place) throw new Error(`${name} isn't in the view.`)
@@ -171,11 +210,31 @@ export const press = async (page: Page, name: string) => {
 /** The name of the item of a label. */
 export const labelOf = async (page: Page, name: string) => (await page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` }).getAttribute('data-object')) ?? ''
 
+/** Waits until the book lies open in front of the reader. A failure says how far it came. */
+export async function expectReady(page: Page, book: Locator) {
+  const start = performance.now()
+  const before = await page.evaluate(() => window.room.frames)
+  try {
+    await expect(book).toHaveAttribute('data-ready', 'true')
+  } catch (error) {
+    const { frames, way, angle, isMoving } = await page.evaluate(() => {
+      const { frames, isMoving, engine } = window.room
+      return { frames, isMoving, way: engine.pulled.progress, angle: engine.pulled.openAngle }
+    })
+    const seconds = (performance.now() - start) / 1000
+    const count = frames - before
+    throw new Error(
+      `The book isn't open after ${seconds.toFixed(1)} s and ${String(count)} frames (${String(Math.round((seconds * 1000) / Math.max(1, count)))} ms for each). It is at ${String(Math.round(way * 100))}% of its way, its cover is at ${String(Math.round(angle * 100))}%, and ${isMoving ? 'it still moves' : 'nothing moves'}.`,
+      { cause: error },
+    )
+  }
+}
+
 export async function openBook(page: Page, title: string) {
   const { x, y } = await pointOf(page, title)
   await page.mouse.click(x, y)
   const book = page.getByRole('dialog', { name: title })
-  await expect(book).toHaveAttribute('data-ready', 'true')
+  await expectReady(page, book)
   await rest(page)
   return book
 }

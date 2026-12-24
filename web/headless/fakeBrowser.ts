@@ -47,6 +47,7 @@ define('Element', class { readonly isFake = true })
 define('WheelEvent', { DOM_DELTA_PIXEL: 0, DOM_DELTA_LINE: 1, DOM_DELTA_PAGE: 2 })
 Object.assign(globalThis, { innerWidth: 1150, innerHeight: 650, devicePixelRatio: 1, ...events, matchMedia: () => ({ matches: false, ...events }) })
 define('Image', class { set src(_: string) { /* No picture loads. */ } })
+define('Path2D', class { readonly isFake = true })
 define('OffscreenCanvas', class { getContext() { return context() } })
 
 /** The time of the tests. It goes on only with `advance`, so each run is the same on each machine. */

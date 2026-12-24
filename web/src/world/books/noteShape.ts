@@ -1,0 +1,54 @@
+import type { Rect } from '../papers/rect.ts'
+
+/** How much of the folded note stands out of the pocket: one line of the card. */
+export const NOTE_CORNER_MM = 9.4
+/** The ribbon hangs along the fold, beside the note. */
+const RIBBON_ROOM = 12
+/** The gap below the folded note in the pocket. */
+const POCKET_FLOOR = 1.5
+
+/**
+ * The places of the private note in the open book. The sheet has two columns and three rows of panels. Folded, only one panel
+ * is visible, and it is at the left side of the pocket. The ink pad lies on the right side.
+ */
+export function noteSheets(pages: { width: number; height: number; pocket: Rect }): { folded: Rect; open: Rect } {
+  const { pocket, width, height } = pages
+  const panel = { width: pocket.width * 0.385, height: pocket.height - POCKET_FLOOR + NOTE_CORNER_MM }
+  const sheet = { width: panel.width * 2, height: panel.height * 3 }
+  return {
+    folded: { left: pocket.left + pocket.width * 0.03, top: pocket.top - NOTE_CORNER_MM, ...panel },
+    open: { left: RIBBON_ROOM + (width - RIBBON_ROOM - sheet.width) / 2, top: (height - sheet.height) / 2, ...sheet },
+  }
+}
+
+const smooth = (from: number, to: number, value: number) => {
+  const share = Math.min(1, Math.max(0, (value - from) / (to - from)))
+  return share * share * (3 - 2 * share)
+}
+
+/** The parts of the motion, each from 0 to 1. */
+export interface NotePose {
+  /** Out of the pocket, along the card. */
+  rise: number
+  /** From the card to the page. */
+  cross: number
+  /** Above the book. A stamp on its way passes below the note. */
+  lift: number
+  /** The right half opens first, and then the upper and the lower third. */
+  side: number
+  upper: number
+  lower: number
+}
+
+/** @param value the way from the pocket (0) to the page (1) */
+export function notePose(value: number): NotePose {
+  return {
+    rise: smooth(0, 0.26, value),
+    // It stays over its place until it is above the stamp.
+    cross: smooth(0.32, 0.78, value),
+    lift: smooth(0.25, 0.45, value) * (1 - smooth(0.72, 1, value)),
+    side: smooth(0.38, 0.66, value),
+    upper: smooth(0.62, 0.9, value),
+    lower: smooth(0.7, 0.97, value),
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { IS_FULL, NIGHTLY, open, rest, test } from './room.ts'
+import { IS_FULL, NIGHTLY, open, pass, rest, test, wheel } from './room.ts'
 import { createRandom, describe, newIsbns, playRound, seedsFrom, type Player, type Point } from './stress.ts'
 
 /**
@@ -32,7 +32,7 @@ function createPlayer(page: Page, books: number): Player {
     move: ({ x, y }) => page.mouse.move(x, y),
     press: () => page.mouse.down(),
     release: () => page.mouse.up(),
-    wheel: (pixels) => page.mouse.wheel(0, pixels),
+    wheel: (pixels) => wheel(page, pixels),
     escape: () => page.keyboard.press('Escape'),
     failNextChange: () => page.evaluate(() => { window.room.failNextChange() }),
     add: async (number, to) => {
@@ -72,7 +72,7 @@ function createPlayer(page: Page, books: number): Player {
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => !window.desk.isAway && window.room.books.length > 0)
     },
-    wait: (seconds) => page.waitForTimeout(seconds * 1000),
+    wait: (seconds) => pass(page, seconds * 1000),
   }
 }
 

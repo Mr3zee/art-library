@@ -10,7 +10,7 @@ import { pagesOf, spreadOf } from './books/spread.ts'
 import type { Engine } from './Engine.ts'
 import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
-import { hasWebGl } from './hasWebGl.ts'
+import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
@@ -66,7 +66,8 @@ export default function World() {
   const [catalogView, catalogModel] = useViewModel(createCatalog)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
-  const [canDraw] = useState(hasWebGl)
+  const [webGl] = useState(findWebGl)
+  const canDraw = webGl !== 'none'
   const [isLost, setIsLost] = useState(false)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
   const { announcement, announce } = useAnnouncements(view)
@@ -86,7 +87,10 @@ export default function World() {
       engine?.objects.desk.pushCard()
     },
     onHome: (item) => {
-      focus.focusNewItem(item)
+      // The mirror is active again after the next render.
+      requestAnimationFrame(() => {
+        focus.focusItem(item)
+      })
     },
     toggleSound: () => {
       settingsModel.toggleSound()
@@ -100,7 +104,7 @@ export default function World() {
   if (catalog.isOpen && (isOut || desk.view !== 'library')) catalog.close()
   const page = useRef<PageHandle>(null)
   const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
-  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, announce)
+  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, desk.view !== 'library', announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -154,13 +158,19 @@ export default function World() {
   const { onReturned, onLanded, onLabelClosed, onDrawerFree } = useLatest({
     onLabelClosed: (item: string) => {
       if (isOut) return
-      focus.focusNewItem(item)
+      // The item of a new shelf comes with the next render.
+      requestAnimationFrame(() => {
+        focus.focusItem(item)
+      })
     },
     onReturned: (itemId: string) => {
       openBook.forget()
       // The session ended, and the pen goes to the card.
       if (isOut) return
-      focus.returnFocus(itemId, focusAtClose.current)
+      // The mirror is active again after the next render. The user can already be in a label or on the slip then.
+      requestAnimationFrame(() => {
+        focus.offerFocus(itemId, focusAtClose.current)
+      })
     },
     onLanded: (itemId: string) => {
       focus.offerFocus(itemId)
@@ -352,6 +362,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
+          isSlow={webGl === 'processor'}
           maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}
@@ -432,6 +443,7 @@ export default function World() {
         note={isAtDesk || isOut ? null : slip.note}
         rect={slipRect(screen.width, screen.height, slipPlace)}
         onUndo={slip.undo}
+        onStill={slip.setIsStill}
         onLeave={slip.leave}
       />
     </main>

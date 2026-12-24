@@ -53,3 +53,71 @@ void test('a small motion draws at most every second frame of a fast screen', as
   assert.equal(requests.length, waiting + 2)
   motor.dispose()
 })
+
+void test('a slow frame moves all things by the same time, in small steps', () => {
+  const motor = new Motor()
+  const steps: number[] = []
+  let clock = 0
+  const spring = new Spring(0, 0.01, { duration: 0.6, bounce: 0 })
+  spring.aim(1)
+  motor.start((seconds) => spring.step(seconds))
+  motor.start((seconds) => {
+    steps.push(seconds)
+    clock += seconds
+    return true
+  })
+  motor.tick(0.08)
+  assert.ok(steps.every((step) => step <= 1 / 24 + 1e-9), String(steps))
+  assert.ok(Math.abs(clock - 0.08) < 1e-9, String(clock))
+  const fast = new Spring(0, 0.01, { duration: 0.6, bounce: 0 })
+  fast.aim(1)
+  for (let frame = 0; frame < 8; frame++) fast.step(0.01)
+  assert.ok(Math.abs(spring.value - fast.value) < 0.005, `${String(spring.value)} ${String(fast.value)}`)
+})
+
+void test('behind the shutter, a motion ends in a few frames, and the leading motion is still the first in each step', () => {
+  const motor = new Motor()
+  motor.isHurried = true
+  let leader = 0
+  let follower = 0
+  let late = 0
+  motor.start((seconds) => {
+    follower += seconds
+    if (Math.abs(leader - follower) > 1e-9) late++
+    return follower < 1
+  })
+  const lead = (seconds: number) => (leader += seconds) < 1
+  motor.lead(lead)
+  motor.start(lead)
+  let frames = 0
+  while (motor.isMoving) {
+    motor.tick(1 / 1000)
+    frames++
+  }
+  assert.ok(frames <= 3, String(frames))
+  assert.ok(follower >= 1, String(follower))
+  assert.equal(late, 0)
+})
+
+void test('the leading motion is the first in each step of a slow frame', () => {
+  const motor = new Motor()
+  const order: string[] = []
+  motor.start(() => order.push('follower') > 0)
+  const lead = () => order.push('leader') > 0
+  motor.lead(lead)
+  motor.start(lead)
+  motor.tick(0.08)
+  assert.deepEqual(order, ['leader', 'follower', 'leader', 'follower'])
+})
+
+void test('a very slow frame shows a part of a motion, and not its end', () => {
+  const motor = new Motor()
+  let clock = 0
+  motor.start((seconds) => (clock += seconds) < 1)
+  let frames = 0
+  while (motor.isMoving) {
+    motor.tick(0.5)
+    frames++
+  }
+  assert.ok(frames >= 9 && frames <= 11, String(frames))
+})

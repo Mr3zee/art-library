@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { ALONE, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, press, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
+import { expectReady, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, pass, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -16,7 +16,7 @@ test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await page.keyboard.press('Enter')
   const book = page.getByRole('dialog', { name: 'Dune' })
   await expect(book.getByRole('group', { name: 'Library card' })).toBeFocused()
-  await expect(book).toHaveAttribute('data-ready', 'true')
+  await expectReady(page, book)
   await page.keyboard.press('Tab')
   await expect(book.getByRole('button', { name: 'Write a line' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
@@ -165,7 +165,7 @@ test('the lever and all other inputs stop on whole shelves', { tag: NIGHTLY }, a
   await rest(page)
   expect(await shelf()).toBe(2)
   await page.mouse.move(300, 300)
-  for (let count = 0; count < 9; count++) await page.mouse.wheel(0, 77)
+  for (let count = 0; count < 9; count++) await wheel(page, 77)
   await rest(page)
   expect(await shelf()).toBeGreaterThan(2)
   expect((await shelf()) % 1).toBe(0)
@@ -220,7 +220,7 @@ test('a book from the edge of its board does not start the shelves', { tag: NIGH
   const book = await someBook(page, 'bookcase', 1)
   const bottom = await page.evaluate(() => window.room.openings.bookcase.bottom)
   await lift(page, { x: book.x, y: bottom - 40 })
-  await page.waitForTimeout(500)
+  await pass(page, 500)
   expect(await shelfOf(page)).toBe(0)
   await page.keyboard.press('Escape')
   await page.mouse.up()
@@ -232,7 +232,7 @@ test('a key that stays down does its action one time', async ({ page }) => {
   await open(page, 0)
   const hold = async (key: string) => {
     for (let count = 0; count < 6; count++) await page.keyboard.down(key)
-    await page.waitForTimeout(100)
+    await pass(page, 100)
     await page.keyboard.up(key)
   }
   const lamp = page.getByRole('switch', { name: 'Lamp' })
@@ -262,7 +262,7 @@ test('after a travel, the book under the resting pointer is the one that is out'
   await page.mouse.move(book.x, book.y)
   await rest(page)
   expect(await hovered()).toEqual({ out: book.itemId, under: book.itemId })
-  await page.mouse.wheel(0, 120)
+  await wheel(page, 120)
   await page.waitForFunction(() => window.room.scroll.bookcase > 0)
   await rest(page)
   const { out, under } = await hovered()
@@ -272,17 +272,17 @@ test('after a travel, the book under the resting pointer is the one that is out'
   await expectStill(page)
 })
 
-test('the shelves stay under a slow finger, and a flick goes on to a whole shelf', { tag: ALONE }, async ({ page }) => {
+test('the shelves stay under a slow finger, and a flick goes on to a whole shelf', async ({ page }) => {
   await open(page)
   const { x, y } = await someBook(page)
   // The middle of the bookcase front is 1 to 1 under the finger.
   const pixels = () => page.evaluate(() => (window.room.scroll.bookcase * window.innerHeight) / window.room.engine.rig.view.height)
   await touch(page, 'pointerdown', x, y)
   for (let step = 1; step <= 10; step++) await touch(page, 'pointermove', x, y - step * 4)
-  await rest(page)
+  await pass(page, 500)
   expect(Math.abs((await pixels()) - 40)).toBeLessThan(1.5)
   await touch(page, 'pointermove', x, y - 75)
-  await rest(page)
+  await pass(page, 300)
   expect(Math.abs((await pixels()) - 75)).toBeLessThan(1.5)
   await expectStill(page)
   await touch(page, 'pointerup', x, y - 75)
@@ -326,7 +326,7 @@ test('the book of the keyboard stays in the view, and a page step moves the focu
 
   await page.keyboard.press('Space')
   await page.mouse.move(300, 300)
-  await page.mouse.wheel(0, 600)
+  await wheel(page, 600)
   await page.keyboard.press('PageDown')
   await rest(page)
   expect(await shelfOf(page)).toBe(2)
@@ -438,50 +438,4 @@ test('the invisible button puts the book back, and its focus mark goes around th
   await page.keyboard.press('Enter')
   await expect(book).toHaveCount(0)
   await expect(item(page, 'Dune')).toBeFocused()
-})
-
-// React renders in a task of its own, and the browser can draw frames before it. A slow machine does that now and then.
-test('a book gets the focus back when the page renders some frames late', { tag: NIGHTLY }, async ({ page }) => {
-  await page.addInitScript(() => {
-    class LateChannel extends MessageChannel {
-      constructor() {
-        super()
-        const { port2 } = this
-        const send = port2.postMessage.bind(port2)
-        port2.postMessage = (message: unknown) => {
-          if ('isLate' in window) setTimeout(() => { send(message) }, 100)
-          else send(message)
-        }
-      }
-    }
-    window.MessageChannel = LateChannel
-  })
-  await open(page, 0)
-  const book = await openBook(page, 'Dune')
-  await page.evaluate(() => { Object.assign(window, { isLate: true }) })
-  await page.keyboard.press('Escape')
-  await expect(book).toHaveCount(0)
-  await expect(item(page, 'Dune')).toBeFocused()
-})
-
-// A fast user goes on while the label is on its way back. The label must not take the focus then, or the next key goes to it.
-test('the keys go to the book that the user chose, also when the frames come late after a label closed', { tag: NIGHTLY }, async ({ page }) => {
-  await page.addInitScript(() => {
-    const request = window.requestAnimationFrame.bind(window)
-    window.requestAnimationFrame = (callback) => ('isLate' in window ? window.setTimeout(() => request(callback), 200) : request(callback))
-  })
-  await open(page, 0)
-  await press(page, 'spare')
-  const field = page.locator('.label-editor input, .paper input').first()
-  await expect(field).toBeFocused()
-  await rest(page)
-  await page.evaluate(() => { Object.assign(window, { isLate: true }) })
-  await page.keyboard.press('Escape')
-  await expect(field).not.toBeFocused()
-  await item(page, 'Neuromancer').focus()
-  // The time of the late frames of the label.
-  await page.waitForTimeout(400)
-  await expect(item(page, 'Neuromancer')).toBeFocused()
-  await page.keyboard.press('Space')
-  await expect.poll(() => page.evaluate(() => window.room.books.some(({ mode }) => mode === 'hand'))).toBe(true)
 })

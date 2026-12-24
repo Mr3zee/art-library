@@ -373,20 +373,25 @@ Details of A:
 | Turn the wheel before the first press | The wheel clicks to the next face. Nothing is printed. |
 | Turn the wheel after a press | The wheel clicks. The stamp then falls again on the same number, and the new print replaces the old one. During fast turns, the stamp waits for the last face. |
 | Press the stamped number again | The print fades, and the line has no rating. This is the behavior of today. |
-| Press 10 | The wheel turns back to `.00` and prints 10. On 10, the wheel moves a little and springs back, because no rating is above 10. |
+| Press 10 | The wheel turns back to `.00` and the stamp prints 10. On 10, the wheel moves a little and springs back, because no rating is above 10. |
+| Remove the rating | The wheel turns back to `.00`, so the next whole rating is one press again. |
 | Open a new line | The wheel is on `.00`. For an existing line, it has the face of the rating. |
 
+- **Form.** The wheel is a brass drum at the back of the round foot. Two brass cheeks hold it, and a window shows one
+  engraved face. Two toothed rims are at its sides. The stamp leans on its pad, so the window looks at the reader, and
+  the handle doesn't cover it.
 - **Place.** The stamp waits on the ink pad, at the pocket of the card. The complete stamp on its pad is the target for the
-  wheel, about 80 × 54 pixels on a laptop. The small wheel alone is too small for a finger.
-- **Print.** A whole rating prints the round ring of today. A quarter prints an oval of 13 × 6 mm with the complete value,
-  for example `8.75`, in the place of the number. The pale printed numbers under the oval aren't visible. The oval is
-  the same in the form and on the saved line, so nothing jumps.
-- **Direction of the wheel.** Clicks go forward: `.00`, `.25`, `.50`, `.75`, `.00`. The mouse wheel goes in both
+  wheel, about 69 × 55 pixels in a window of 1150 × 650. The small wheel alone is too small for a finger.
+- **Print.** Each rating prints the round ring around the printed number. The ring is thin, and a thick arc shows the
+  quarters, as on the sticker: one quarter of the ring for each 0.25, clockwise from the top. The form, the saved line, and
+  the sticker draw the same path (`ringFill`), so nothing jumps. The card doesn't print the text `8.75`. The names in the
+  DOM have it.
+- **Direction of the wheel.** Clicks go forward: `.00`, `.25`, `.50`, `.75`, `.00`. The mouse wheel and a drag go in both
   directions. The wheel never changes the number.
 - **Keyboard.** A digit stamps its number, and `0` stamps 10. The left and right arrows move between the numbers. The up
   and down arrows turn the wheel.
-- **Screen reader.** Two groups: "Rating" with ten numbers, and "Quarter" with four faces. After each stamp, the app
-  announces "8.75 of 10".
+- **Screen reader.** Two groups: "Rating" with ten numbers, and "Quarter" with four faces. After each stamp and each turn,
+  the form announces "8.75 of 10", or the face of the wheel when the line has no rating.
 - **Sound.** The wheel has a short click, and the stamp has its sound of today.
 - **Reduced motion.** The wheel and the print change at once.
 
@@ -404,31 +409,37 @@ ring shows the quarters.
 
 - Each sticker has the ring, so all stickers have one shape and one size.
 - The fill starts at the top and goes clockwise.
-- The number keeps the size of today, because the sticker never holds more than two digits.
-- The filled part and the empty part of the ring need a contrast that is visible from the distance of the room, with the
-  lamp on and off. On the thinnest spine (6 mm) the ring is about 4.4 mm wide.
+- The ring takes the place of the red frame. The sticker is 0.9 mm narrower than the spine, and at most 13 mm wide.
+- The filled part is a solid arc in the red of the stamp, and the empty part is a thin line. On a thin spine, the strokes
+  are thicker in comparison with the sticker: at least 1 mm for the fill and 0.22 mm for the line.
+- The number fits in the ring, so it is smaller than before on a thin spine. On the thinnest spine (6 mm), the ring is
+  4.6 mm wide. At 1 pixel for each millimeter, the quarters are visible there, but the number isn't legible.
 - The label of the book in the DOM mirror and the open book have the complete number, such as `8.75`.
-
-The step L2b checks the ring in screenshots with 1 and 2 device pixels for each CSS pixel.
 
 ### The date line
 
 | Case | On the card |
 |---|---|
 | New line | The date of today in words, for example `24 December 2026`, in fresh ink. The text is selected, so typing replaces it. |
-| The user doesn't know the date | The user deletes the text, or presses the pencil words "No date" next to it. The ink fades, and the ruled line is empty. |
-| Saved read without a date | The ruled line has no text in the column "Date read". The rating and the review have their usual places. |
+| The user doesn't know the date | The user deletes the text, or presses the pencil words "No date" below it. The ink fades, and the ruled line is empty. |
+| Saved read without a date | The column "Date read" has the words "No date" in pencil. The rating and the review have their usual places. |
 | Hint for an empty field | "a day, a month, a year, or nothing" |
 
 - The accessible name of such a line is "Change the line without a date".
 - After the save, the line moves to its place among the lines without a date, at the top. The card has this animation
   already.
 
+**A long card.** The lines slide by whole lines under the printed head, and the newest read is always the first one. The foot of the card has the words
+"More below", and "Back to the top" at the end. The card doesn't turn over: a form would be on two sides, and the list has one order for the keyboard and a
+screen reader.
+
 ### The rating of a book without a read
 
-- The opinion is the last line of the card, below the oldest read (P-097). In the place of the date, it has the printed words "Not finished".
-- A book without a read and without an opinion has two pencil lines: "Write a line" and "Not finished? Write why". When
-  the status is dropped or postponed, the second one is above the first one.
+- The opinion is the last line of the card, below the oldest read (P-097). In the place of the date, it has the print of a rubber stamp:
+  "Not finished" in a red frame. A read has handwriting there.
+- The free line for a new read stays at the top (P-097). The offer to write the opinion is on the printed foot of the card, above the pocket:
+  "Not finished? Write why". The foot has it for a book on a shelf without a read and without an opinion. The words are dark when the status is
+  dropped or postponed, and faded otherwise.
 - The form is the form of a read without the date field: the same stamp, the same pad, and the same review.
 - "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064). For an undo while a form
   is open, see `UndoStore` in [architecture.md](architecture.md).
@@ -444,17 +455,24 @@ The step L2b checks the ring in screenshots with 1 and 2 device pixels for each 
 | **A folded note in the pocket (recommended)** | It is a separate paper, so nobody takes it for a review. The reads and the notes are visible at the same time. The ribbon card already has the technique: a paper that comes from the book and lies over a page. | The pocket also holds the slip of an import (P-073). |
 | The back of the library card | It is on the card itself. | The card must become a separate sheet that turns. The front isn't visible during the reading. A user doesn't see that the back has a text. |
 
-- **No notes:** pencil words at the edge of the pocket: "Private note". A press takes an empty sheet out of the pocket.
-- **With notes:** the corner of a folded gray sheet stands out of the left side of the pocket. The slip of an import is
-  white with a printed edge and stands at the right side.
-- **Open:** the sheet comes out, unfolds, and lies over the title page. The card stays visible. The head of the sheet has
-  the printed words "Only you can read this".
-- **Write:** the text is in the handwriting of the card. The words "Fold it back" save the text, and "Leave it" drops the
-  change. A draft stays when the user closes the book, as for a line of the card.
-- **Long text:** the sheet scrolls by whole lines, as the card.
-- **Close:** the sheet folds and goes back into the pocket.
+The first option is built. The note is a part of the open book (`FoldedNote.ts`), and its text is a DOM layer (`PrivateNote.tsx`).
+
+- **Form:** a sheet of blue writing paper without print and without ruled lines, because it belongs to the reader and not to the library. It
+  has two columns and three rows of panels. Its creases stay visible.
+- **In the pocket:** the folded note stands at the left side of the pocket, and one line of it is visible, with the words "Private note". They
+  are in pencil on a blank note, and in ink on a note with a text. So the user finds the note also when it is empty. The foot of the card keeps its place free.
+  The ink pad lies on the right side of the pocket.
+- **Open:** the note goes up out of the pocket and over the card to the title page. On its way, the right half opens, and then the upper and the lower
+  third. It goes above the stamp, and it waits while the stamp is on its way. The card stays visible. The head of the sheet has the words "Only you see this".
+- **Write:** the sheet is always ready for the pen, in the handwriting of the card.
+- **Close:** the words "Fold it back", a press beside the note, and Escape save the text, and the note goes back into the pocket. "Leave it" drops
+  the change. "Cross out" erases the note, with an undo.
+- **Too long:** the note stays open and shows the reason.
+- **Long text:** the text slides by whole lines, as on the card. The words "More below" show the next lines.
+- **Drafts:** when the user closes the book with a text that isn't valid, the draft stays, and the note comes out again with the book.
+- **Other papers:** the ribbon card and the way back of the book wait until the note is in its pocket.
 - **On the cart:** the note works, although the card doesn't accept a line there.
-- **In the room of a friend:** the pocket has no corner and no pencil words.
+- **In the room of a friend:** the pocket has no note.
 
 ## Changes for each module
 
@@ -486,7 +504,15 @@ The step L1b is done.
 The step L1c is done. It also has the plain line "Not finished" and the order of the lines of P-097.
 
 The step L1d is done, so L1 is complete. It also has the private note as a plain last line of the card, with the words "Only you see this", for a
-book on a shelf and on the cart. L2d replaces this line with the folded note.
+book on a shelf and on the cart. L2d replaced this line with the folded note.
+
+The step L2a is done: the brass wheel on the stamp, and the ring with the quarters on the card.
+
+The step L2b is done: the ring on the sticker of the spine.
+
+The step L2c is done: the pencil words "No date", the stamped words "Not finished", and the foot of the card with the offer and the words for a long card.
+
+The step L2d is done: the folded note in the pocket, with its way to the title page and back.
 
 L1 needs F10, which changes the filter and the contracts for friends. L1 also needs the merge of the web branch of WP5b-2,
 because the JavaScript types change.
@@ -504,10 +530,10 @@ because the JavaScript types change.
 
 | Step | Content | Needs | Tests that must exist |
 |---|---|---|---|
-| L2a. Stamp with the quarter wheel | The wheel, the oval print, keys, screen reader, sound | L1a | Each of the 37 values by mouse, touch, and keyboard. The wheel on 10. Fast turns save only the last value. Reduced motion. |
+| L2a. Stamp with the quarter wheel | The wheel, the print with the ring, keys, screen reader, sound | L1a | Each of the 37 values by mouse, touch, and keyboard. The wheel on 10. Fast turns save only the last value. Reduced motion. |
 | L2b. Sticker | The number with the ring, the fill for the quarters | L1c | Screenshots of spines with 6, 12, 22, and 40 mm and the ratings 8, 8.25, 8.5, 8.75, and 10, with 1 and 2 device pixels, with the lamp on and off. The scene with 2,000 books keeps its frame time (P-030). |
 | L2c. Lines of the card | The date of today, "No date", the empty date line, the line "Not finished" with its form and undo | L1b, L1c, L2a | The two pencil lines for each status. The order of the lines after a save. The focus after each action. |
-| L2d. Folded note | The sheet, its corner in the pocket, the draft | L1d | The corner is there only with notes. The note on a book of the cart. The room of a friend has no corner. |
+| L2d. Folded note | The sheet, its corner in the pocket, the draft | L1d | The corner is there with and without notes. The note on a book of the cart. The room of a friend has no corner. |
 
 L2b and L2d can run at the same time as L2a. Each step ends with a check in Firefox, Safari, and Chrome (P-040).
 

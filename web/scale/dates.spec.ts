@@ -45,15 +45,15 @@ test.describe('in a time zone that is a day ahead', () => {
     // A read without a date is the oldest one, so it is the last line.
     const undated = 'Change the line without a date'
     expect(await labelsOf(page)).toEqual(['Change the line of 1 January 2027', ...before, undated])
-    await expect(book.locator('.page-line').last()).toHaveText('As a child')
+    await expect(book.locator('.page-line').last()).toHaveText('No dateAs a child')
 
     // A saved read loses its date, and gets one again.
     await linesOf(page).first().click()
     await field(page).fill('')
     await save(page)
     expect(await labelsOf(page)).toEqual([...before, undated, undated])
-    // The second one has no other value, and it keeps its empty ruled line.
-    const lines = () => book.locator('.page-line').nth(before.length).evaluate((each) => each.getBoundingClientRect().height / parseFloat(getComputedStyle(each).lineHeight))
+    // The last one has no other value, and it keeps its ruled line with the pencil words.
+    const lines = () => book.locator('.page-line').last().evaluate((each) => each.getBoundingClientRect().height / parseFloat(getComputedStyle(each).lineHeight))
     // The line opens with an animation.
     await expect.poll(lines).toBeCloseTo(1, 1)
     await linesOf(page).last().click()
