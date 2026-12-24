@@ -166,19 +166,24 @@ test('the lamp lights the things below it, and the night has another light', asy
   expect(off['left bay'], 'the eye keeps some detail').toBeGreaterThan(0.015)
 })
 
-test('at night, the papers and the spines sink into the dark room and lose their colors', async ({ page }) => {
-  await open(page)
-  const on = await readSurfaces(page)
-  await pull(page)
-  await rest(page)
-  const off = await readSurfaces(page)
-  expect(off.label.light, 'a paper is brighter than wood').toBeGreaterThan(off.wood.light * 1.3)
-  expect(off.label.light, 'a paper is not a lamp').toBeLessThan(off.wall.light * 3)
-  expect(off.label.light, 'a paper is never white').toBeLessThan(0.1)
-  expect(off.spines.light, 'the spines are not brighter than the room').toBeLessThan(off.wall.light * 2)
-  expect(off.spines.light).toBeLessThan(on.spines.light * 0.35)
-  expect(off.spines.color).toBeLessThan(on.spines.color * 0.4)
-  expect(off.spines.light, 'the spines are visible').toBeGreaterThan(off.wood.light)
+test.describe('with one pixel for each CSS pixel', () => {
+  // The CI draws a quarter of the pixels. Then each pixel of a narrow spine also has the light of the things next to it.
+  test.use({ deviceScaleFactor: 1 })
+
+  test('at night, the papers and the spines sink into the dark room and lose their colors', async ({ page }) => {
+    await open(page)
+    const on = await readSurfaces(page)
+    await pull(page)
+    await rest(page)
+    const off = await readSurfaces(page)
+    expect(off.label.light, 'a paper is brighter than wood').toBeGreaterThan(off.wood.light * 1.3)
+    expect(off.label.light, 'a paper is not a lamp').toBeLessThan(off.wall.light * 3)
+    expect(off.label.light, 'a paper is never white').toBeLessThan(0.1)
+    expect(off.spines.light, 'the spines are not brighter than the room').toBeLessThan(off.wall.light * 2)
+    expect(off.spines.light).toBeLessThan(on.spines.light * 0.35)
+    expect(off.spines.color).toBeLessThan(on.spines.color * 0.4)
+    expect(off.spines.light, 'the spines are visible').toBeGreaterThan(off.wood.light)
+  })
 })
 
 test('at night, all papers in front of the reader have the same light, and their words are readable', async ({ page }, info) => {
