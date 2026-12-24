@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, TorusGeometry, Vector3 } from 'three'
-import { addScrew, at, facing, lying } from '../objects/furniture.ts'
+import { addScrew, at, facing, lying } from '../objects/parts.ts'
 import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
 import { CARD, DOOR } from './doorPlan.ts'

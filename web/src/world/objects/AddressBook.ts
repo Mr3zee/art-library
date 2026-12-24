@@ -9,7 +9,7 @@ import { isFront, type Quad } from '../friends/quad.ts'
 import { outlineOf, type Point } from '../papers/cutOut.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { planRack } from './FriendsRack.ts'
-import { createPaper } from './PaperSigns.ts'
+import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 

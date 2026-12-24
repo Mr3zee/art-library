@@ -19,12 +19,12 @@ import { findBook } from '../library.ts'
 import type { Materials } from '../materials/materials.ts'
 import { behind, type Box } from '../room.ts'
 import { SLIP_Z } from '../papers/slipRect.ts'
-import { CART } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildFeatherHead } from './featherHead.ts'
-import { at, lying, WALL_Z } from './furniture.ts'
-import { createPaper } from './PaperSigns.ts'
-import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot, type RoomState } from './RoomObject.ts'
+import { at, lying, WALL_Z } from './parts.ts'
+import { createPaper } from './paperSheet.ts'
+import { hangDuster, putDuster } from './dusterActions.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SOLID } from '../solids.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
@@ -532,18 +532,6 @@ export class DusterObject implements Body {
 
 /** A shorter way from the hook is a click. */
 const DRAG_MM = 50
-
-/** Puts the duster from the hand on a shelf, or back on its hook. */
-export function putDuster({ engine, model, focusItem }: RoomState, { x, y }: GrabPoint) {
-  const hit = engine?.locate(x, y)
-  if (hit && hit.rowId !== CART) model.aimDuster(hit.rowId)
-  else hangDuster({ model, focusItem })
-}
-
-export function hangDuster({ model, focusItem }: Pick<RoomState, 'model' | 'focusItem'>) {
-  model.hangDuster()
-  focusItem('duster')
-}
 
 export const duster = defineObject({
   create: (parts) => new DusterObject(parts),

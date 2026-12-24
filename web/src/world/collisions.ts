@@ -1,6 +1,6 @@
 import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
 import type { Engine } from './Engine.ts'
-import { CRATE_BOTTOM_MM } from './objects/CrateObject.ts'
+import { CRATE_BOTTOM_MM } from './objects/crateForm.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { SolidPart } from './objects/SolidBuilder.ts'
 import type { Picture } from './picture/Picture.ts'

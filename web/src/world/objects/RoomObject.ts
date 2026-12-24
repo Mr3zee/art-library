@@ -7,7 +7,7 @@ import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
 import type { Travel } from '../Travel.ts'
 import type { DeskControls } from '../useDesk.ts'
-import type { CartPlan } from './furniture.ts'
+import type { CartPlan } from './plans.ts'
 
 /** The place where an item reacts to the pointer, in millimeters of the room. The focus draws a line of light around it. */
 export interface Hotspot {

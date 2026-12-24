@@ -1,20 +1,13 @@
-import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
-import { addFrame, addScrew, at, CART_POST_MM, WALL_Z } from './furniture.ts'
+import { addFrame, addScrew, at, WALL_Z } from './parts.ts'
+import { CART_POST_MM } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
+import { createPaper } from './paperSheet.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
-
-/** A sheet that shows a part of a picture. The middle of its upper edge is the origin. */
-export function createPaper(width: number, height: number, rect: readonly [number, number, number, number]): PlaneGeometry {
-  const geometry = new PlaneGeometry(width, height, 6, 6).translate(0, -height / 2, 0)
-  const count = geometry.getAttribute('position').count
-  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(count).fill(1), 1))
-  geometry.setAttribute('pictureRect', new BufferAttribute(new Float32Array(Array.from({ length: count }, () => rect).flat()), 4))
-  return geometry
-}
 
 const REFUSAL = 'This book has a line on its card. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
