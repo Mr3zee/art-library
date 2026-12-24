@@ -242,8 +242,8 @@ test.describe('on a screen with two pixels for one', () => {
       const { engine } = window.room
       const ratios: number[] = []
       Object.assign(window, { ratios })
-      const draw = engine.renderer.render.bind(engine.renderer)
-      engine.renderer.render = (...values: Parameters<typeof draw>) => {
+      const draw = engine.picture.draw.bind(engine.picture)
+      engine.picture.draw = (...values: Parameters<typeof draw>) => {
         draw(...values)
         const ratio = engine.renderer.getPixelRatio()
         if (ratios.at(-1) !== ratio) ratios.push(ratio)

@@ -1,5 +1,6 @@
 import type { BookView } from 'art-library-client'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
+import { countDrawing } from '../picture/reach.ts'
 import { clearSpine, paintSpine } from './paintSpine.ts'
 
 export interface Cell {
@@ -235,6 +236,7 @@ export class SpineAtlas {
     const before = this.renderer.getRenderTarget()
     this.renderer.setRenderTarget(target)
     this.renderer.clear()
+    countDrawing(target.texture)
     this.renderer.setRenderTarget(before)
   }
 
@@ -302,6 +304,8 @@ export class SpineAtlas {
     group.forEach(({ slot, x }, index) => {
       target.texture.generateMipmaps = isLast && index === group.length - 1
       this.copy(desk.texture, target.texture, x, slot.width, slot.x, slot.strip * this.stripHeight)
+      // Its book shows the old text already. A new text comes with a change of its book.
+      if (slot.isPainted) countDrawing(target.texture)
       this.fresh.add(slot)
       this.painted++
     })

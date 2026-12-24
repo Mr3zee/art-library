@@ -1,4 +1,5 @@
 import type { BookView } from 'art-library-client'
+import { countDrawing } from '../picture/reach.ts'
 import { drawTitle } from './drawTitle.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
@@ -210,6 +211,7 @@ export class CoverShelf {
     }
     target.scissorTest = false
     renderer.setRenderTarget(before)
+    countDrawing(target.texture)
     // One copy computes the small versions of the texture again.
     this.paintEntry(last, true)
   }

@@ -29,8 +29,6 @@ export class Picture {
   /** The next frames leave the shadows as they are. The first frame without it has them all. */
   keepsShadows = false
   private areShadowsOld = false
-  /** For a measurement: the graphics card does the work of each frame so many times. */
-  repeats = 1
   cost: PictureCost = { share: 0, areas: 0, shadows: 0, drawCalls: 0, triangles: 0 }
   private readonly renderer: WebGLRenderer
   private readonly gl: WebGL2RenderingContext
@@ -85,10 +83,10 @@ export class Picture {
     }
     renderer.info.autoReset = false
     renderer.info.reset()
-    for (let count = 0; count < this.repeats; count++) this.work(scene, camera, needsShadows)
+    this.work(scene, camera, needsShadows)
     renderer.info.autoReset = true
-    this.cost.drawCalls = renderer.info.render.calls / this.repeats
-    this.cost.triangles = renderer.info.render.triangles / this.repeats
+    this.cost.drawCalls = renderer.info.render.calls
+    this.cost.triangles = renderer.info.render.triangles
     this.show()
   }
 
@@ -190,12 +188,12 @@ export class Picture {
     state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
   }
 
-  /** The complete picture as bytes, for the tests. */
-  read(): Uint8Array {
-    const { gl, size, renderer: { state } } = this
-    const bytes = new Uint8Array(size.x * size.y * 4)
+  /** A part of the picture as bytes, or all of it, for the tests. The first row is the lowest one. */
+  read(x = 0, y = 0, width = this.size.x, height = this.size.y): Uint8Array {
+    const { gl, renderer: { state } } = this
+    const bytes = new Uint8Array(width * height * 4)
     state.bindFramebuffer(gl.FRAMEBUFFER, this.samples > 0 ? this.pixels : this.points)
-    gl.readPixels(0, 0, size.x, size.y, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
+    gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
     state.bindFramebuffer(gl.FRAMEBUFFER, null)
     return bytes
   }

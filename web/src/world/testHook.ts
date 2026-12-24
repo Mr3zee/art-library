@@ -170,7 +170,7 @@ function createProbe(engine: Engine) {
      * @returns the number of the flying books of hidden boards, and the number of their pixels in front of the furniture
      */
     comparePixels(before: Map<string, number>): { books: number; pixels: number } {
-      const { renderer, room, travels, rig, field } = engine
+      const { renderer, room, travels, field } = engine
       const isHidden = (board: number | undefined) => {
         const first = travels.bookcase.position / room.row
         return board !== undefined && (board <= first - 1 || board >= first + room.visibleRows)
@@ -185,13 +185,11 @@ function createProbe(engine: Engine) {
       const ratio = renderer.getPixelRatio()
       const height = context.drawingBufferHeight
       const read = () => {
-        renderer.render(scene, rig.camera)
+        const picture = engine.takePicture()
         // The front edges of the boards are a little in front of the opening.
         return [[height - (top - EDGE_PX) * ratio, height], [0, height - (bottom + EDGE_PX) * ratio]].map(([low = 0, high = 0]) => {
           const [x, y, width, tall] = [left * ratio, low, (right - left) * ratio, high - low].map(Math.floor)
-          const pixels = new Uint8Array((width ?? 0) * (tall ?? 0) * BYTES)
-          context.readPixels(x ?? 0, y ?? 0, width ?? 0, tall ?? 0, context.RGBA, context.UNSIGNED_BYTE, pixels)
-          return pixels
+          return picture.read(x, y, width, tall)
         })
       }
       field.hide(ids, true)
@@ -266,7 +264,7 @@ function createProbe(engine: Engine) {
      * @returns its upper and its lower end on the screen, and the places where something covers it, from 0 (head) to 1 (free end)
      */
     findRibbonGaps(): { top: number; bottom: number; gaps: number[] } | null {
-      const { renderer, rig, pulled, materials } = engine
+      const { renderer, pulled, materials } = engine
       const scene = pulled.group.parent?.parent
       const ribbons = pulled.group.children.filter((each): each is InstancedMesh => each instanceof InstancedMesh && each.material === materials.ribbon && each.visible)
       // The first ribbon hangs over the head of the spine, and the last one lies on the page.
@@ -280,22 +278,15 @@ function createProbe(engine: Engine) {
       const context = renderer.getContext()
       const ratio = renderer.getPixelRatio()
       const read = () => {
-        renderer.render(scene, rig.camera)
-        return places.map(({ x, y }) => {
-          const pixel = new Uint8Array(BYTES)
-          context.readPixels(Math.floor(x * ratio), Math.floor(context.drawingBufferHeight - y * ratio), 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel)
-          return pixel
-        })
+        // The shadow of a covered ribbon must not count as the ribbon.
+        const picture = engine.takePicture(true)
+        return places.map(({ x, y }) => picture.read(Math.floor(x * ratio), Math.floor(context.drawingBufferHeight - y * ratio), 1, 1))
       }
-      const { autoUpdate } = renderer.shadowMap
-      // The shadow of a covered ribbon must not count as the ribbon.
-      renderer.shadowMap.autoUpdate = false
       const shown = read()
       ribbon.visible = false
       const without = read()
       ribbon.visible = true
-      renderer.render(scene, rig.camera)
-      renderer.shadowMap.autoUpdate = autoUpdate
+      engine.takePicture()
       const gaps = places.filter((_, at) => !shown[at]?.some((value, channel) => Math.abs(value - (without[at]?.[channel] ?? 0)) > VISIBLE)).map(({ share }) => share)
       return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
     },

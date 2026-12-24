@@ -16,12 +16,13 @@ Usage: pnpm frames [options]
   --browser NAME   chromium, firefox, or webkit. The default is chromium.
   --software       Chromium without a graphics card.
   --slow N         Chromium runs the scripts N times slower. The stand-in for an average computer has 4.
-  --graphics N     The graphics card is N times slower. The stand-in for an average computer has 10.
+  --graphics N     The graphics card draws each thing N times in one call.
   --size WxH       The size of the window. The default is 1440x900.
   --density N      The pixels for one CSS pixel. The default is 2.
   --books N        The default is 2000.
   --level N        Keeps one level of the quality.
-  --only TEXT      Only the motions whose names have this text. The motions before them run too, but the table doesn't show them.
+  --only TEXTS     Only the motions whose names have one of these texts, with commas between them. The motions before them run too, but the
+                   table doesn't show them.
   --json           Prints all frames.
 
 pnpm frames waits for the other heavy runs, and it refuses when the load of the machine is high.
@@ -60,11 +61,13 @@ async function main() {
     await installRecorder(page, { hasTimer: name === 'chromium' && !isSoftware })
     const rows: string[][] = [['motion', 'frames', 'median', 'p95', 'p99', 'worst', '>18', '>33', 'script med', 'p95', 'worst', 'gpu med', 'p95', 'input', 'draws', 'share', 'whole', 'shadows', 'buffer KB', 'texture KB', 'commits', 'ratio']]
     const all: Record<string, unknown> = {}
-    const ends = MOTIONS.findLastIndex((motion) => motion.name.includes(values.only))
+    const texts = values.only.split(',')
+    const isWanted = ({ name }: { name: string }) => texts.some((text) => name.includes(text))
+    const ends = MOTIONS.findLastIndex(isWanted)
     for (const motion of MOTIONS.slice(0, ends + 1)) {
       await motion.prepare?.(page)
       const { frames, graphics, inputDelay } = await record(page, () => motion.start(page), rest)
-      if (!motion.name.includes(values.only)) continue
+      if (!isWanted(motion)) continue
       all[motion.name] = { frames, graphics, inputDelay }
       const intervals = frames.flatMap(({ interval }) => interval ?? [])
       const scripts = frames.map(({ script }) => script)

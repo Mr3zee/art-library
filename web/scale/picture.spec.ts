@@ -1,0 +1,159 @@
+import { expect, type Page } from '@playwright/test'
+import { MOTIONS } from './motions.ts'
+import { NIGHTLY, open, press, rest, test } from './room.ts'
+
+/**
+ * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
+ * new picture of the same moment.
+ *
+ * The books of the cart can get another order, and then thin lines of their shadows change a little. Everything else is equal.
+ */
+const MOST = 16
+const MOST_VALUES = 4000
+
+interface Difference {
+  frame: number
+  count: number
+  most: number
+  place: { left: number; bottom: number; right: number; top: number }
+}
+
+/** Compares each frame that the room draws, or only some of them. */
+const compareFrames = (page: Page, every = 1) =>
+  page.evaluate((every) => {
+    const { engine } = window.room
+    const log = { frames: 0, checked: 0, differences: [] as Difference[] }
+    Object.assign(window, { comparison: log })
+    const draw = engine.draw.bind(engine)
+    engine.draw = () => {
+      draw()
+      if (++log.frames % every !== 0) return
+      log.checked++
+      const { count, most, place } = engine.comparePicture()
+      if (count > 0) log.differences.push({ frame: log.frames, count, most, place })
+    }
+  }, every)
+
+const result = (page: Page) =>
+  page.evaluate(() => {
+    const log = Reflect.get(window, 'comparison') as { frames: number; checked: number; differences: Difference[] }
+    const { checked, differences } = log
+    Object.assign(log, { frames: 0, checked: 0, differences: [] })
+    return { checked, differences }
+  })
+
+const tooLarge = ({ count, most }: Difference) => most > MOST || count > MOST_VALUES
+
+/** The difference of the picture on the screen now from a new one. */
+const differenceNow = (page: Page) =>
+  page.evaluate(() => window.room.engine.comparePicture().count)
+
+test('each frame of a scroll is the same as a complete new picture', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page)
+  await compareFrames(page)
+  const scroll = MOTIONS.find(({ name }) => name === 'scroll')
+  if (!scroll) throw new Error('There is no scroll.')
+  for (let round = 0; round < 20; round++) {
+    // Each round starts at another shelf.
+    await page.evaluate((round) => { window.room.engine.travels.bookcase.goTo(round * 2) }, round)
+    await rest(page)
+    await scroll.prepare?.(page)
+    await scroll.start(page)
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect(checked).toBeGreaterThan(10)
+    expect(differences.filter(tooLarge), `round ${String(round)}`).toEqual([])
+  }
+})
+
+test('the frames of all motions are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page)
+  await compareFrames(page, 4)
+  for (const motion of MOTIONS) {
+    await motion.prepare?.(page)
+    await rest(page)
+    await result(page)
+    await motion.start(page)
+    await rest(page)
+    expect((await result(page)).differences.filter(tooLarge), motion.name).toEqual([])
+  }
+})
+
+test('a small motion draws only a small part of the picture', async ({ page }) => {
+  await open(page)
+  const most = await page.evaluate(async () => {
+    const { engine } = window.room
+    const shares: number[] = []
+    const draw = engine.draw.bind(engine)
+    engine.draw = () => {
+      draw()
+      shares.push(engine.picture.cost.share)
+    }
+    engine.objects.duster.hotspot.onHover?.(true)
+    while (window.room.isMoving) await new Promise(requestAnimationFrame)
+    engine.draw = draw
+    return { frames: shares.length, share: Math.max(...shares) }
+  })
+  expect(most.frames).toBeGreaterThan(3)
+  expect(most.share).toBeGreaterThan(0)
+  expect(most.share).toBeLessThan(0.2)
+})
+
+test('the kept picture notices the pictures that go directly to the graphics card', async ({ page }) => {
+  await open(page)
+  // The fonts changed: the texts have the same places in the texture and look different.
+  await page.evaluate(() => {
+    const { engine } = window.room
+    const { atlas } = engine
+    const context = Reflect.get(atlas, 'context') as CanvasRenderingContext2D
+    const fill = context.fillText.bind(context)
+    context.fillText = (text, x, y) => { fill(text.replaceAll(/\p{L}/gu, 'X'), x, y) }
+    atlas.repaint()
+    atlas.paint(Infinity)
+    engine.motor.redraw()
+  })
+  await rest(page)
+  expect(await differenceNow(page), 'another text').toBe(0)
+  await page.evaluate(() => {
+    const { engine } = window.room
+    engine.atlas.forget()
+    engine.motor.redraw()
+  })
+  await rest(page)
+  expect(await differenceNow(page), 'an empty texture').toBe(0)
+})
+
+test('the light of the lamp and the size of the window draw a new picture', async ({ page }) => {
+  await open(page)
+  await press(page, 'lamp')
+  await rest(page)
+  expect(await differenceNow(page), 'the lamp').toBe(0)
+  await page.setViewportSize({ width: 1240, height: 710 })
+  await rest(page)
+  expect(await differenceNow(page), 'the size').toBe(0)
+})
+
+test('no book shows above the bookcase while the shelves move', async ({ page }) => {
+  await open(page)
+  const lines = await page.evaluate(() => {
+    const { engine, openings } = window.room
+    const { travels, renderer, room } = engine
+    const spring = Reflect.get(travels.bookcase, 'spring') as { jump: (position: number) => void }
+    const onMove = Reflect.get(travels.bookcase, 'onMove') as () => void
+    const ratio = renderer.getPixelRatio()
+    const { left, right, top } = openings.bookcase
+    const height = renderer.getContext().drawingBufferHeight
+    const [x, y, width, tall] = [left * ratio, height - (top - 6) * ratio, (Math.min(right, 860) - left) * ratio, 50 * ratio].map(Math.floor) as [number, number, number, number]
+    const wallAt = (position: number) => {
+      spring.jump(position)
+      onMove()
+      return engine.takePicture().read(x, y, width, tall)
+    }
+    const wall = wallAt(0)
+    const seen: number[] = []
+    // An edge of a book shows only in a few positions, about 20 mm in a row.
+    for (let position = 7; position < room.row * 14; position += 14) if (wallAt(position).some((value, at) => Math.abs(value - (wall[at] ?? 0)) > 12)) seen.push(position)
+    return seen
+  })
+  expect(lines).toEqual([])
+})

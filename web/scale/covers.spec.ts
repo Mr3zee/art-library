@@ -73,7 +73,7 @@ const isPictureInHand = (page: Page) =>
 /** The room as the next frame draws it, so a change that didn't ask for a frame shows too. */
 const picture = async (page: Page) => {
   await page.evaluate(() => {
-    window.room.engine.renderNow()
+    window.room.engine.takePicture()
   })
   return page.screenshot()
 }

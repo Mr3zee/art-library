@@ -810,6 +810,28 @@ export class Engine {
     this.picture.draw(stage, this.rig.camera, true)
   }
 
+  /**
+   * Draws the complete room now, and returns a picture that a test can read. The canvas shows it too.
+   *
+   * @param keepsShadows the shadows stay as they are, also for a thing that the test hid
+   */
+  takePicture(keepsShadows = false): Picture {
+    const { picture, stage } = this
+    if (!stage) throw new Error('The room is not on the screen.')
+    const before = picture.keepsShadows
+    picture.keepsShadows = keepsShadows
+    picture.watch.forget()
+    picture.draw(stage, this.rig.camera, true)
+    picture.keepsShadows = before
+    return picture
+  }
+
+  /** Compares the picture on the screen with a complete new one, for the tests. */
+  comparePicture() {
+    if (!this.stage) throw new Error('The room is not on the screen.')
+    return this.picture.compareWithPlain(this.stage, this.rig.camera)
+  }
+
   /** Draws what `tick` changed. */
   draw() {
     const { stage } = this

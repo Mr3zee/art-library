@@ -55,7 +55,8 @@ async function drawSlats({ count, width, height, pixels }: typeof SLATS) {
   camera.updateMatrixWorld()
   camera.projectionMatrix.makeOrthographic(0, width, count * height, 0, 1, 200)
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-  engine.renderer.render(scene, camera)
+  engine.picture.watch.forget()
+  engine.picture.draw(scene, camera, true)
   const canvas = document.createElement('canvas')
   canvas.width = pixels.width
   canvas.height = pixels.height

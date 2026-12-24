@@ -83,9 +83,9 @@ export const wheel = (page: Page, y: number) => page.mouse.wheel(0, process.env[
 /** Makes each frame as slow as on a computer without a graphics card, on each computer. */
 export const slowFrames = (page: Page, milliseconds: number) =>
   page.evaluate((milliseconds) => {
-    const { renderer } = window.room.engine
-    const draw = renderer.render.bind(renderer)
-    renderer.render = (...values: Parameters<typeof draw>) => {
+    const { picture } = window.room.engine
+    const draw = picture.draw.bind(picture)
+    picture.draw = (...values: Parameters<typeof draw>) => {
       const end = performance.now() + milliseconds
       draw(...values)
       while (performance.now() < end);
