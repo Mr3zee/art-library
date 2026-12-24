@@ -75,7 +75,6 @@ data class OpenBookState(
  */
 class OpenBookViewModel(
     private val store: LibraryStore,
-    private val undo: UndoStore,
     private val drafts: Drafts,
     private val dateOrder: DateOrder,
     private val sharing: SharingApi,
@@ -599,7 +598,8 @@ class OpenBookViewModel(
     }
 
     /**
-     * Removes a status of the user. The user can undo it with [UndoStore].
+     * Removes a status of the user. Its cut ribbon stays on the ribbon card, see [KeptThingsViewModel]. The card has space for a limited number of
+     * them ([KeptThingsState.isFull]).
      *
      * @param replacement the new status of the books that have the removed one
      */
@@ -612,12 +612,15 @@ class OpenBookViewModel(
             drafts.status = null
         }
         show(problem = null)
-        undo.remove(
-            RemovedKind.STATUS,
-            Messages.REMOVED_STATUS,
-            { it.withoutCustomStatus(statusId, replacement) },
-            { current -> current.customStatuses.none { it.id == statusId } },
-        ) { deleteCustomStatus(statusId, replacement) }
+        drafts.scope.launch {
+            val problem = store.save(
+                preview = { it.withoutCustomStatus(statusId, replacement) },
+                send = { current -> deleteCustomStatus(statusId, replacement, current.cutStatuses.map { it.id }) },
+                isSaved = { current -> current.customStatuses.none { it.id == statusId } },
+            ) ?: return@launch
+            show(problem)
+            drafts.touch()
+        }
     }
 
     private fun library(): Library? = store.state.value.library

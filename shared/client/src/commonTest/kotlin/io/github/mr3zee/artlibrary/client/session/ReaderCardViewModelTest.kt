@@ -20,7 +20,6 @@ import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
 import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
 import io.github.mr3zee.artlibrary.client.library.ShelvesViewModel
-import io.github.mr3zee.artlibrary.client.library.removeWithSlip
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.noConnection
@@ -284,17 +283,6 @@ class ReaderCardViewModelTest {
     }
 
     @Test
-    fun signOutSendsTheLastRemoval() = runTest {
-        val desk = Desk(this, InMemoryGateway()).start()
-        desk.session.undo.removeWithSlip(desk.library!!.cart[0])
-        desk.model.signOut()
-        assertEquals(listOf("removeItem", "logout"), desk.api.calls.takeLast(2))
-        assertNull(desk.session.undo.state.value.slip)
-        desk.signIn()
-        assertEquals(39, desk.library?.items?.size)
-    }
-
-    @Test
     fun aFailedSignOutKeepsTheSession() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         desk.api.reject("logout", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
@@ -370,11 +358,10 @@ class ReaderCardViewModelTest {
     fun theEndOfTheSessionKeepsTheDrafts() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val session = desk.session
-        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
-        val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
-        val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
+        val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
+        val catalog = CardCatalogViewModel(session.api.books, session.library, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
+        val shelves = ShelvesViewModel(session.library, session.drafts, desk.dispatcher).apply { subscribe {} }
         val book = desk.library!!.shelves[0].itemIds[0]
-        val otherBook = desk.library!!.shelves[0].itemIds[1]
         open.pullOut(book)
         open.writeEntry()
         open.typeDate("2015")
@@ -383,7 +370,6 @@ class ReaderCardViewModelTest {
         catalog.writeByHand()
         shelves.addShelf()
         shelves.typeLabel("New")
-        session.undo.removeWithSlip(otherBook)
 
         desk.server.auth.logout()
         open.saveEntry()
@@ -392,8 +378,6 @@ class ReaderCardViewModelTest {
         assertNull(desk.library)
         assertNull(open.state.value.book)
         assertEquals(emptyList(), shelves.state.value.labels)
-        assertNull(session.undo.state.value.slip)
-        assertEquals(Messages.REMOVAL_LOST, session.undo.state.value.problem?.text)
 
         desk.signIn()
         open.pullOut(book)
@@ -402,8 +386,6 @@ class ReaderCardViewModelTest {
         assertEquals("roald dahl", catalog.state.value.text)
         assertNotNull(catalog.state.value.manual)
         assertEquals("New", shelves.state.value.draft?.text)
-        // The server never got the removal.
-        assertTrue(desk.library!!.items.any { it.id == otherBook })
         open.saveEntry()
         assertNull(open.state.value.entry)
 
@@ -422,7 +404,7 @@ class ReaderCardViewModelTest {
     fun anotherAccountAfterTheEndOfTheSessionGetsNoDrafts() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val session = desk.session
-        val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
+        val catalog = CardCatalogViewModel(session.api.books, session.library, session.drafts, DateOrder.DAY_FIRST, desk.dispatcher).apply { subscribe {} }
         catalog.type("9780142410370")
         catalog.submit()
         desk.server.auth.logout()
@@ -463,7 +445,7 @@ class ReaderCardViewModelTest {
         val lateLookup = desk.api.stop("lookup")
         desk.api.reject("lookup", apiError(401, ApiErrorCode.UNAUTHENTICATED))
         val catalog = CardCatalogViewModel(
-            desk.session.api.books, desk.session.library, desk.session.undo, desk.session.drafts,
+            desk.session.api.books, desk.session.library, desk.session.drafts,
             DateOrder.DAY_FIRST, desk.dispatcher,
         )
         catalog.type("9780142410370")
@@ -517,7 +499,6 @@ class ReaderCardViewModelTest {
         val desk = Desk(this, InMemoryGateway()).start()
         desk.model.createInvite()
         desk.model.openForm(ReaderFormKind.DISPLAY_NAME)
-        desk.session.undo.removeWithSlip(desk.library!!.cart[0])
         desk.model.checkSession()
         assertNotNull(desk.form)
         assertNotNull(desk.state.invite)
@@ -528,9 +509,7 @@ class ReaderCardViewModelTest {
         desk.model.checkSession()
         desk.assertShowsBob()
         assertFalse(desk.state.isBusy)
-        assertNull(desk.session.undo.state.value.slip)
         assertNull(desk.session.undo.state.value.problem)
-        assertEquals(0, desk.api.count("removeItem"))
     }
 
     /** Without a check, each call that could change the library of the other reader finds the switch. */
@@ -539,7 +518,7 @@ class ReaderCardViewModelTest {
         val book = "edition-9780142410370"
         val actions = listOf<suspend Desk.() -> Unit>(
             {
-                val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                val shelves = ShelvesViewModel(session.library, session.drafts, dispatcher).apply { subscribe {} }
                 shelves.addShelf()
                 shelves.typeLabel("New")
                 server.auth.logout()
@@ -548,7 +527,7 @@ class ReaderCardViewModelTest {
                 assertNull(shelves.state.value.draft)
             },
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeStatus()
                 open.typeStatusName("New")
@@ -557,7 +536,7 @@ class ReaderCardViewModelTest {
                 assertNull(open.state.value.book)
             },
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeEntry("2015")
                 switchInAnotherTab()
@@ -566,7 +545,7 @@ class ReaderCardViewModelTest {
                 assertTrue(session.drafts.reads.isEmpty())
             },
             {
-                val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, dispatcher)
+                val catalog = CardCatalogViewModel(session.api.books, session.library, session.drafts, DateOrder.DAY_FIRST, dispatcher)
                     .apply { subscribe {} }
                 catalog.type("9780142410370")
                 catalog.submit()
@@ -602,7 +581,7 @@ class ReaderCardViewModelTest {
     fun aLateFirstCheckKeepsTheDrafts() = runTest {
         val desk = Desk(this, InMemoryGateway())
         val session = desk.session
-        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
+        val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
         BookcaseViewModel(session.library, desk.dispatcher).subscribe {}
         desk.api.reject("me", noConnection)
         desk.start()
@@ -623,7 +602,7 @@ class ReaderCardViewModelTest {
     fun theViewModelsForgetClearedDraftsAtOnce() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val session = desk.session
-        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
+        val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, desk.dispatcher).apply { subscribe {} }
         open.pullOut(desk.library!!.shelves[0].itemIds[0])
         open.writeEntry("2015")
         session.drafts.clear()
@@ -668,20 +647,20 @@ class ReaderCardViewModelTest {
     fun aRetryNeverGivesItsTextToTheNextReader() = runTest {
         val retries = listOf<suspend Desk.() -> Unit>(
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeEntry("2015")
                 loseThenSwitch("addRead") { open.saveEntry() }
             },
             {
-                val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
+                val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, dispatcher).apply { subscribe {} }
                 open.pullOut(library!!.shelves[0].itemIds[0])
                 open.writeStatus()
                 open.typeStatusName("Private")
                 loseThenSwitch("createCustomStatus") { open.saveStatus() }
             },
             {
-                val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                val shelves = ShelvesViewModel(session.library, session.drafts, dispatcher).apply { subscribe {} }
                 shelves.addShelf()
                 shelves.typeLabel("Private")
                 loseThenSwitch("createShelf") { shelves.commitLabel() }
@@ -721,7 +700,7 @@ class ReaderCardViewModelTest {
         for (error in listOf(noConnection, apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))) {
             val desk = Desk(this, InMemoryGateway()).start()
             val session = desk.session
-            val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
+            val shelves = ShelvesViewModel(session.library, session.drafts, desk.dispatcher).apply { subscribe {} }
             shelves.addShelf()
             shelves.typeLabel("New")
             desk.api.reject("me", error)

@@ -6,11 +6,12 @@ import { build } from 'vite'
 /**
  * The most that each script of the app has, in thousands of bytes: without compression, because the browser reads all of it, and with gzip, as the
  * gateway sends it. A bound is about 5 percent above the size of today.
+ * The one of the room is only 1 percent above it, until its papers load later (D-WB56-2).
  */
 const LIMITS: Record<string, [raw: number, gzip: number]> = {
   index: [28, 10],
-  World: [605, 207],
-  client: [1320, 375],
+  World: [630, 215],
+  client: [1415, 395],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],

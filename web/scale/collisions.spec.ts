@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { within } from '../scripts/limits.ts'
-import { crossedLine, rubAll, rubOut } from './card.ts'
+import { crossedLine, expectDry, rubAll, rubOut } from './card.ts'
 import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slowFrames, someBook, test, wheel } from './room.ts'
 import { expectSolid } from './watch.ts'
 
@@ -211,6 +211,7 @@ for (const books of LIBRARIES) {
       await expectSolid(page, `the crossed-out line ${at}`, async () => {
         await book.getByRole('button', { name: /^Change the line of/ }).first().click()
         await book.getByRole('button', { name: 'Cross out' }).click()
+        await expectDry(crossedLine(book).first())
         await crossedLine(book).first().click()
         await rubOut(book).click()
         await rest(page)

@@ -86,15 +86,32 @@ its Postgres container, or one process of the unit tests.
   `tools/slots.sh status`. Report a holder that seems forgotten. If there is none, start the same command again in the background.
 - Never go around the budget: no own `playwright test` command, no own number of workers or test JVMs, no own `TEST_SLOTS...` variable. Never delete
   the files of the budget. `web/testSlots.test.ts` fails for a script that goes around it.
-- `tools/slots.sh status` shows who has slots, who waits, and why. Only the coordinator uses `tools/slots.sh set N`.
+- `tools/slots.sh status` shows who has slots, who waits, and why, and also the quiet window and the queue of the heavy runs. Only the coordinator uses
+  `tools/slots.sh set N` and `tools/slots.sh quiet`.
 - A script of yours that starts several workers runs with `tools/slots.sh run --slots N --name "what it is" -- COMMAND`.
 
 ### Heavy runs
 
 - `pnpm test:scale` takes the lock of the machine itself. For another heavy command, use
-  `tools/heavy-run.sh --name "what it is" -- COMMAND`. `tools/heavy-run.sh --status` shows the current run.
-- Measure frame times only with `pnpm frames` in `web/`, or with `tools/heavy-run.sh --measure -- COMMAND`. Both refuse when the load is high.
-- A run can wait for a long time. Start it in the background.
+  `tools/heavy-run.sh --name "what it is" -- COMMAND`. `tools/heavy-run.sh --status` shows the current run and the queue.
+- The runs start in the order of their requests. A run that waits prints its place every 30 seconds:
+  `Waiting for the lock of the heavy runs: 2nd; holder: X, in TREE, since 14:05; ahead: Y, in TREE, since 14:10.` Let it wait in the background. A
+  second start of the same command goes to the end of the queue.
+- Measure frame times only with `pnpm frames` in `web/`, or with `tools/heavy-run.sh --measure -- COMMAND`. Both refuse when the load is high at the
+  start. At the end, they print the highest load of the run. After a note that the load rose above the limit, repeat the measurement.
+
+### A quiet window for a measurement
+
+- An agent doesn't open a window. Write to the coordinator: the name of your worktree, and how many minutes the measurement needs. Then start the
+  measurement in the background: `tools/heavy-run.sh --quiet-window --name "what it is" -- COMMAND`. It waits for the window and blocks no other run.
+  `pnpm frames` also starts in a window for your worktree, but without a window it takes its place in the usual queue.
+- The coordinator opens it in the main checkout: `tools/slots.sh quiet --for 20m --name NAME`. `NAME` is the name of the measurement or of its worktree.
+  From then on, no test and no other heavy run starts. Tests that run go on to their end. The command ends when the machine is quiet, or with code 75
+  after 30 minutes (`--wait`). The window ends itself after its time, or with `tools/slots.sh quiet --end`.
+- `a quiet window is being prepared for X; tests go on at about 14:20` in a line of a run that waits is normal. The run keeps its place, and the time
+  of the window doesn't count for its timeout. Don't start it again.
+- The window can't stop work that takes no slots: compile jobs, builds, dev servers, and the apps of the person at the machine. When you know that a
+  window is open, start no build.
 
 ### The disk of Docker
 

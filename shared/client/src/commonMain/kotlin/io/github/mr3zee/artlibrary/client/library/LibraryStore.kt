@@ -11,7 +11,6 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.toLoadFailure
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,23 +80,11 @@ sealed interface ChangeResult {
 class LibraryStore(private val api: LibraryApi) : RoomSource {
     private class Pending(val preview: (Library) -> Library)
 
-    /** A change that the store shows but doesn't send yet. The user can still undo it. */
-    internal class HeldChange(
-        val session: Int,
-        val preview: (Library) -> Library,
-        val send: suspend LibraryApi.(Library) -> LibraryChange,
-    ) {
-        /** True: send the change. False: the user undid it. */
-        val isFinal = CompletableDeferred<Boolean>()
-        var result: ChangeResult? = null
-    }
-
     private val mutableState = MutableStateFlow(StoredLibrary())
     override val state: StateFlow<StoredLibrary> = mutableState.asStateFlow()
 
     private val turn = Mutex()
     private val pending = mutableListOf<Pending>()
-    private val held = mutableMapOf<HeldChange, Pending>()
 
     /** Increases when the session ends. An answer for an older session must not reach the next account. */
     private var session = 0
@@ -166,13 +153,10 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         val entry = Pending(preview)
         val session = session
         pending += entry
-        // The positions in this change don't count the objects that a held change removed.
-        val earlier = held.keys.toList().filter { it.finish() }
         publish()
         try {
             return turn.withLock {
                 withContext(NonCancellable) {
-                    for (change in earlier) sendHeldInTurn(change)
                     sendInTurn(session, send)
                 }
             }
@@ -180,32 +164,6 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
             pending -= entry
             publish()
         }
-    }
-
-    /**
-     * Shows the result of [preview] at once, but doesn't send the change. Then call [sendHeld] or [undo]. The next
-     * call of [change] sends the held changes first, and after it the user can't undo them.
-     */
-    internal fun hold(
-        preview: (Library) -> Library,
-        send: suspend LibraryApi.(Library) -> LibraryChange,
-    ): HeldChange {
-        val change = HeldChange(session, preview, send)
-        val entry = Pending(preview)
-        held[change] = entry
-        pending += entry
-        publish()
-        return change
-    }
-
-    /** Returns false when it is too late to undo the change. */
-    internal fun undo(change: HeldChange): Boolean {
-        if (change.isFinal.isCompleted) return false
-        // First remove it: the code that waits for the decision can start another change at once, and this change sends
-        // everything that is still held.
-        held.remove(change)?.let { pending -= it }
-        publish()
-        return change.isFinal.complete(false)
     }
 
     /** Tells the room where the user put a book. */
@@ -224,15 +182,9 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         }
     }
 
-    internal suspend fun sendHeld(change: HeldChange): ChangeResult {
-        change.isFinal.complete(true)
-        return turn.withLock { sendHeldInTurn(change) }
-    }
-
-    /** Sends all held changes, and waits for the changes that are on their way. */
-    internal suspend fun sendAll() {
-        val changes = held.keys.toList().filter { it.finish() }
-        turn.withLock { for (change in changes) sendHeldInTurn(change) }
+    /** Waits for the changes that are on their way. */
+    internal suspend fun finishChanges() {
+        turn.withLock {}
     }
 
     /** Forgets the library when the session ends. The changes that aren't sent yet are lost. */
@@ -240,26 +192,8 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         session++
         saved = null
         isOutdated = true
-        val changes = held.keys.toList()
-        held.clear()
         pending.clear()
         mutableState.value = StoredLibrary(number = state.value.number + 1)
-        for (change in changes) change.isFinal.complete(true)
-    }
-
-    /** Returns true when the change isn't sent yet. The end of the wait can send it at once. */
-    private fun HeldChange.finish(): Boolean {
-        isFinal.complete(true)
-        return result == null
-    }
-
-    private suspend fun sendHeldInTurn(change: HeldChange): ChangeResult = change.result ?: run {
-        // The caller can be a view model that closes. The change belongs to the user, not to this view model.
-        val result = withContext(NonCancellable) { sendInTurn(change.session, change.send) }
-        change.result = result
-        held.remove(change)?.let { pending -= it }
-        publish()
-        result
     }
 
     private suspend fun sendInTurn(

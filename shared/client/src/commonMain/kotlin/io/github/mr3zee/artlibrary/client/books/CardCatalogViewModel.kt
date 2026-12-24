@@ -15,7 +15,6 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
-import io.github.mr3zee.artlibrary.client.library.UndoStore
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.save
@@ -61,7 +60,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 class CardCatalogViewModel(
     private val books: BooksApi,
     private val store: LibraryStore,
-    private val undo: UndoStore,
     private val drafts: Drafts,
     private val dateOrder: DateOrder,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
@@ -591,7 +589,6 @@ class CardCatalogViewModel(
             if (isTwice) finishLine(index, LineState.TWICE, Messages.TWICE_ON_LIST) else finishLine(index, LineState.OWNED, book.text)
             return null
         }
-        waitForUndo()
         if (isListStopping.value) return null
         val problem = add(edition, ItemTarget(place, Int.MAX_VALUE))
         if (problem == null) {
@@ -625,14 +622,6 @@ class CardCatalogViewModel(
                 failures++
             }
         }
-    }
-
-    /** A change of the library ends the time to undo the last removal, and the user didn't make this change just now. */
-    private suspend fun waitForUndo() {
-        if (undo.state.value.slip == null) return
-        changeList { it.copy(waitsForUndo = true) }
-        combine(undo.state, isListStopping) { undo, isStopping -> undo.slip == null || isStopping }.first { it }
-        changeList { it.copy(waitsForUndo = false) }
     }
 
     private fun finishLine(index: Int, state: LineState, note: String, itemId: String? = null) = changeList { list ->

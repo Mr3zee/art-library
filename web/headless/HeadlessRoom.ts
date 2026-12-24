@@ -4,7 +4,7 @@ import type { RoomState } from '../src/world/objects/RoomObject.ts'
 import type { CrateControls } from '../src/world/useCrate.ts'
 
 // The fake browser must be there before the code of the room loads.
-const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
+const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createOldShelvesViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
 const { BoxGeometry, Group, Mesh } = await import('three')
 const { tokens } = await import('../src/design/design.ts')
 const { CollisionCheck } = await import('../src/world/collisions.ts')
@@ -34,11 +34,12 @@ export async function createHeadlessRoom(books: number, crated = 0) {
   const crateModel = createCrateViewModel(gateway)
   const undoModel = createUndoViewModel(gateway)
   const shelvesModel = createShelvesViewModel(gateway)
+  const oldLabelsModel = createOldShelvesViewModel(gateway)
   const settingsModel = createSettingsViewModel()
   const catalogModel = createCardCatalogViewModel(gateway, 'DAY_FIRST')
   let hasNews = true
   const news = () => { hasNews = true }
-  for (const each of [model, crateModel, undoModel, shelvesModel, settingsModel, catalogModel]) each.subscribe(news)
+  for (const each of [model, crateModel, undoModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.subscribe(news)
   while (!model.getSnapshot().isLoaded) await advance(20)
   const room = createRoom(model.getSnapshot().shape, tokens)
   const engine = new Engine(createRenderer() as never, room, false)
@@ -99,14 +100,6 @@ export async function createHeadlessRoom(books: number, crated = 0) {
   let isAtDesk = false
   /** The reader signed out. */
   let isOut = false
-  let restedSlip: number | null = null
-  /** The 8 seconds of the slip start when it lies in front of the user, as in `useSlip`. */
-  const followSlip = (slip: ReturnType<typeof undoModel.getSnapshot>['slip']) => {
-    if (!slip || slip.number === restedSlip) return
-    const { number } = slip
-    restedSlip = number
-    setTimeout(() => { undoModel.slipRested(number) }, tokens['motion.paper'].duration)
-  }
   /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
   const followCatalog = () => {
     const { inHand, lastPlaced, list } = catalogModel.getSnapshot()
@@ -153,9 +146,10 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     if (isOut) return
     const view = model.getSnapshot()
     const undo = undoModel.getSnapshot()
-    followSlip(undo.slip)
     state = {
-      engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel, crate: crateOf(),
+      engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'],
+      oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
+      catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel, crate: crateOf(),
       desk: {
         view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,
         cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, toggleSound: none,
@@ -268,8 +262,6 @@ export async function createHeadlessRoom(books: number, crated = 0) {
       if (isAtDesk) ring()
       if (state.view.heldItemId) { pointer.cancel(); model.putBack() } else if (state.view.isDusterInHand) model.hangDuster()
       await run(0.2)
-      // The end of a session ends the slip too.
-      undoModel.finish()
       crateModel.closeFloor()
       isOut = true
       engine.setAway(true)
@@ -315,7 +307,7 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     /** The middle of an object or of a book on the window. */
     screen: (x: number, y: number, z: number) => engine.project(x, y, z),
     close: async () => {
-      for (const each of [model, crateModel, undoModel, shelvesModel, settingsModel, catalogModel]) each.close()
+      for (const each of [model, crateModel, undoModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.close()
       await settle()
     },
   }

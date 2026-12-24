@@ -1,5 +1,6 @@
 import type { BookcaseView } from 'art-library-client'
 import { useState } from 'react'
+import { t } from '../texts/texts.ts'
 import { findBook, findMoved, rowName } from './library.ts'
 
 export interface Announcement {
@@ -55,7 +56,8 @@ function describeChange(before: BookcaseView, view: BookcaseView, origin: string
   }
   const tidyUp = view.lastTidyUp
   if (tidyUp?.isSaved && !(before.lastTidyUp?.isSaved && before.lastTidyUp.number === tidyUp.number)) {
-    return `${view.shelves.find((row) => row.id === tidyUp.shelfId)?.name ?? ''} is tidy.`
+    const shelf = view.shelves.find((row) => row.id === tidyUp.shelfId)?.name ?? ''
+    return tidyUp.isByHand ? t('duster.as-it-was.done', { shelf }) : `${shelf} is tidy.`
   }
   if (before.heldItemId && !view.heldItemId) return resultOf(view, before.heldItemId, origin)
   return null

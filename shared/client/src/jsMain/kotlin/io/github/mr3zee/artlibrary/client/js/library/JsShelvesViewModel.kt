@@ -14,7 +14,7 @@ import io.github.mr3zee.artlibrary.client.library.ShelvesViewModel
 @JsExport
 @JsName("createShelvesViewModel")
 fun createJsShelvesViewModel(gateway: JsGateway): JsShelvesViewModel =
-    JsShelvesViewModel(ShelvesViewModel(gateway.library, gateway.session.undo, gateway.session.drafts))
+    JsShelvesViewModel(ShelvesViewModel(gateway.library, gateway.session.drafts))
 
 /** See `ShelvesViewModel` in `shared/client` for the rules of the actions. */
 @JsExport
@@ -68,6 +68,7 @@ class ShelfLabelView internal constructor(label: ShelfLabel) {
     val name: String = label.name
     val bookCount: Int = label.bookCount
     val needsTarget: Boolean = label.needsTarget
+    val needsRingSpace: Boolean = label.needsRingSpace
     val keepReason: String? = label.keepReason
 }
 

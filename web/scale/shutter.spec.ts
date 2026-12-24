@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { pagePolicy } from './csp.ts'
-import { announced, expectStill, pass, rest, test } from './room.ts'
+import { announced, expectStill, pass, rest, START_LIMIT, test } from './room.ts'
 
 /** What a page wrote down about its shutter. */
 interface Log {
@@ -278,7 +278,7 @@ test('the sign of progress follows the real load and never goes backward', async
   expect(await share(page)).toBe(0.1)
   release()
   // The library is held, so everything else is there before it.
-  await expect.poll(() => share(page)).toBe(0.85)
+  await expect.poll(() => share(page), { timeout: START_LIMIT }).toBe(0.85)
   expect(await phase(page)).toBe('load')
   await releaseLibrary(page)
   await rest(page)
@@ -310,7 +310,7 @@ test('a fast load has the same whole lift in less time', async ({ page }) => {
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {
   await openWithHold(page, '&signedOut=1')
-  await page.waitForFunction(() => 'room' in window && window.room.frames > 3)
+  await page.waitForFunction(() => 'room' in window && window.room.frames > 3, null, { timeout: START_LIMIT })
   await expect(page.locator('.world')).toHaveAttribute('inert')
   for (const key of ['Tab', 'Enter', 'PageDown', 'a']) await page.keyboard.press(key)
   await page.mouse.click(575, 330)
@@ -331,7 +331,7 @@ test('the room gets no input and says nothing while the shutter is closed', asyn
 
 test('the keys don’t move the shelves behind the shutter', async ({ page }) => {
   await openWithHold(page, '&books=2000')
-  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
   await page.keyboard.press('PageDown')
   expect(await phase(page)).toBe('load')
   await releaseLibrary(page)

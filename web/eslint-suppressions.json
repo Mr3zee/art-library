@@ -116,7 +116,7 @@
   },
   "src/world/papers/ListSide.tsx": {
     "texts/catalog-only": {
-      "count": 39
+      "count": 38
     }
   },
   "src/world/papers/RatingStamp.ts": {
@@ -136,7 +136,7 @@
   },
   "src/world/papers/UndoSlip.tsx": {
     "texts/catalog-only": {
-      "count": 10
+      "count": 8
     }
   },
   "src/world/papers/resultPages.ts": {

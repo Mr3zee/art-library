@@ -39,7 +39,7 @@ export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
 /** @param crated the books in the crate at the start, or `full` */
 export async function open(page: Page, books = BOOKS, crated: number | 'full' = 0) {
   await page.goto(`/?crate=${String(crated)}${books > 0 ? `&books=${String(books)}` : ''}`)
-  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
 }
@@ -51,6 +51,9 @@ export const pass = (page: Page, milliseconds: number) =>
     await new Promise((resolve) => setTimeout(resolve, time))
     window.setHurry?.(-1)
   }, milliseconds)
+
+/** The room can take this time to start and to come to rest. The first frames of a room take about 50 seconds on a runner of the CI. */
+export const START_LIMIT = within(90_000, 300)
 
 /** Waits until the shutter is gone, and the canvas has the size of the window and its last picture, and draws no frames anymore. */
 export async function rest(page: Page) {
@@ -75,7 +78,7 @@ export async function rest(page: Page) {
       frames = 'room' in window ? window.room.frames : -1
     }
     window.setHurry?.(-1)
-  }, within(90_000, 300))
+  }, START_LIMIT)
 }
 
 /** Turns the wheel. Chromium divides the way by the density of a test, so the page would get four times as much in the CI. */
@@ -195,8 +198,9 @@ export async function someBook(page: Page, area: 'bookcase' | 'cart' = 'bookcase
 /** The place of the shelves, in shelves. */
 export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.scroll[area] / window.room.scroll.row, area)
 
-/** Nothing draws a frame while nothing moves. */
+/** Nothing draws a frame while nothing moves. A slip that the user can take back leaves by itself, so it has to be gone before. */
 export async function expectStill(page: Page) {
+  await expect(page.locator('.slip-line')).toHaveCount(0)
   await rest(page)
   const frames = await page.evaluate(() => window.room.frames)
   await pass(page, 700)
@@ -205,6 +209,16 @@ export async function expectStill(page: Page) {
 
 export const announced = (page: Page) => page.locator('[aria-live]').first()
 export const slip = (page: Page) => page.locator('.slip')
+/**
+ * Presses a button of the slip. Playwright waits for two frames without a motion before a click, and in the CI these frames can take longer
+ * than the 8 seconds of the slip. The slip goes away soon (P-117), and this function with it.
+ */
+export async function pressSlip(page: Page, name: string) {
+  const button = slip(page).getByRole('button', { name })
+  if (!process.env['CI']) return button.click()
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await button.dispatchEvent('click')
+}
 /** Waits until a new book stands at its place. The slip stays for 8 seconds only, so a test that needs it doesn't wait for the rest of the room. */
 export const expectOnShelf = (page: Page, title: string) =>
   page.waitForFunction((title) => window.room.books.find((book) => book.title === title)?.mode === 'shelf', title)

@@ -24,8 +24,8 @@ test('a friend\'s room has the books of the friend, and nothing that changes the
   expect(await findProblems(page)).toEqual([])
   // The things of the own room aren't in the scene.
   expect(await page.evaluate(() => {
-    const { deskBell, duster, spareLabel, crate, note } = window.room.engine.objects
-    return [deskBell, duster, spareLabel, crate, note].filter(({ group }) => group.parent !== null).length
+    const { deskBell, duster, spareLabel, oldLabels, crate, note } = window.room.engine.objects
+    return [deskBell, duster, spareLabel, oldLabels, crate, note].filter(({ group }) => group.parent !== null).length
   })).toBe(0)
   await expect(page.locator('.slip, .label-editor, .page, .catalog-card')).toHaveCount(0)
 })
@@ -174,8 +174,16 @@ test('the door stays shut and has the reason when a visit isn\'t possible', asyn
     await expect(note.getByRole('button').first(), friend).toBeFocused()
     expect(await findPaleWords(page, friend)).toEqual([])
     if (friend === 'lee') {
-      await note.getByRole('button', { name: 'Knock again' }).click()
-      await expect(note.getByRole('alert')).toHaveCount(0)
+      // The answer comes after 120 ms, so a slow computer never sees the note without its reason. The page itself looks at each change.
+      const isAsking = page.evaluate(() => new Promise<void>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (document.querySelector('.door-note [role="alert"]')) return
+          observer.disconnect()
+          resolve()
+        })
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['role'] })
+      }))
+      await Promise.all([isAsking, note.getByRole('button', { name: 'Knock again' }).click()])
       await expect(note.getByRole('alert')).toContainText(text, { timeout: 30_000 })
       await rest(page)
     }

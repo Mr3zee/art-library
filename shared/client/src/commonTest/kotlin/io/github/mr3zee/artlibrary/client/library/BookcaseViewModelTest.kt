@@ -567,6 +567,55 @@ class BookcaseViewModelTest {
     }
 
     @Test
+    fun bringsBackTheOrderByHand() = runTest {
+        model().start().use { model ->
+            val shelf = shelf(1)
+            val byHand = saved(shelf)
+            fun canGoBack() = model.state.value.row(shelf)!!.hasHandOrder
+            model.takeDuster()
+            model.aimDuster(shelf.shelfId)
+            model.restoreOrder()
+            assertEquals(emptyList(), api.changes)
+            assertEquals(Duster.OverShelf(shelf.shelfId), model.state.value.duster)
+            for (sort in listOf(ShelfSort.TITLE, ShelfSort.AUTHOR)) {
+                model.takeDuster()
+                model.aimDuster(shelf.shelfId)
+                model.tidyUp(sort)
+            }
+            assertTrue(canGoBack())
+            // Only the shelf under the duster gets its order back.
+            model.restoreOrder()
+            assertTrue(canGoBack())
+            model.takeDuster()
+            model.aimDuster(shelf.shelfId)
+            model.restoreOrder()
+            assertEquals(Duster.OnHook, model.state.value.duster)
+            assertEquals(TidyUp(shelf.shelfId, sort = null, number = 3, isSaved = true), model.state.value.lastTidyUp)
+            assertEquals(byHand, saved(shelf))
+            assertFalse(canGoBack())
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    /** The tag must go at once, because the old order isn't the last one of the user any more. */
+    @Test
+    fun aBookMovedByHandEndsTheOldOrderAtOnce() = runTest {
+        model().start().use { model ->
+            val shelf = shelf(1)
+            model.takeDuster()
+            model.aimDuster(shelf.shelfId)
+            model.tidyUp(ShelfSort.TITLE)
+            api.closeGate()
+            model.pickUp(model.ids(shelf)[0])
+            model.carry(CarryDirection.RIGHT)
+            model.drop()
+            assertFalse(model.state.value.row(shelf)!!.hasHandOrder)
+            api.gate.complete(Unit)
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
     fun aBookWithoutADatedReadIsAfterTheOthers() = runTest {
         val library = gateway.library.getLibrary()
         val shelf = library.shelves.first { it.itemIds.size >= 5 }
@@ -657,7 +706,7 @@ class BookcaseViewModelTest {
         val store = LibraryStore(api)
         model(store).start().use { bookcase ->
             val dispatcher = UnconfinedTestDispatcher(testScheduler)
-            OpenBookViewModel(store, UndoStore(store, dispatcher), Drafts(dispatcher), DateOrder.DAY_FIRST, gateway.sharing, dispatcher).use { open ->
+            OpenBookViewModel(store, Drafts(dispatcher), DateOrder.DAY_FIRST, gateway.sharing, dispatcher).use { open ->
                 open.subscribe {}
                 val shelf = shelf(0)
                 val ids = saved(shelf)

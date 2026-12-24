@@ -4,14 +4,14 @@ import { hash } from '../src/design/noise.ts'
 import { WALL_Z } from '../src/world/objects/furniture.ts'
 import { SolidBuilder } from '../src/world/objects/SolidBuilder.ts'
 import * as P from './paint.js'
-import { cradle } from './cans.js'
 import { stack3 } from './cans3.js'
-import { cover } from './photo.js'
 import { M, ROOMS, boardY, bookRoom, buildScene } from './rooms.js'
-import { birch as woodOfGames, epochLamp, gamepad, plainWall, stripes, wallpaper } from './rooms2.js'
-import { Group, at, ball, brassy, chrome, clear, cyl, gloss, lathe, put, range, ring, slab, soft, steel, tape, tube, turnX, turnZ } from './kit3.js'
-import { RED, lockers } from './steel3.js'
-import { F, HAND, cordEnd, crate3, duster3, friends3, lever3, phone3, spare3, trolley3, walnut } from './objects3.js'
+import { birch as woodOfGames, epochLamp, gamepad, wallpaper } from './rooms2.js'
+import { Group, at, brassy, chrome, clear, cyl, gloss, lathe, put, range, ring, slab, soft, steel, tape, tube, turnX, turnZ } from './kit3.js'
+import { SIDE, TOP, lockers } from './steel3.js'
+import { grooved } from './groove3.js'
+import { F, HAND, cartLever3, cordEnd, crate3, duster3, friends3, lever3, phone3, spare3, trolley3, walnut } from './objects3.js'
+import { race } from './race3.js'
 import { measured, mesh, solid, texture } from './things.js'
 
 /** The product's own view: 794 mm high. In a window of 16:9, it is 1,411 mm wide. */
@@ -36,8 +36,12 @@ export const PAPERS = {
 export const CHOSEN = 'arches'
 /** The wall of a room: calm paper above, and plain paint below a pale rail. */
 export function wall3(kind, from, to, paper = CHOSEN) {
-  const g = new Group(); const wood = new SolidBuilder()
-  if (kind === 'games') { g.add(wallpaper(from, to, F, F + 2300, [300, 300], plainWall('#8fa3a4'), 0.9)); if (to > 1200 && from < 900) g.add(stripes(from, to, ['#c9d3d2', '#a9b8b8', '#c9d3d2'])); wood.block({ x: from, y: F, z: WALL_Z - 6, width: to - from, height: 46, depth: 15, bevel: 3, grain: 'x', seed: 9 }); g.add(mesh(wood.build(), soft({ color: '#dfe5e3', surface: 'paint', rough: 0.6 }))); return g }
+  const g = new Group()
+  if (kind === 'games') {
+    // Warm cream with large soft squares, tone on tone, and a white skirting.
+    const soft2000 = (x, w, h) => { P.rect(x, 0, 0, w, h, '#dcc49c'); for (const [a, b] of [[0.25, 0.25], [0.75, 0.75]]) for (const [q, c] of [[0.42, '#e0caa4'], [0.3, '#dac198'], [0.17, '#e2cda9']]) { x.fillStyle = c; x.beginPath(); x.roundRect((a - q / 2) * w, (b - q / 2) * h, q * w, q * h, q * w * 0.34); x.fill() } speckle(x, w, h) }
+    g.add(wallpaper(from, to, F, F + 2300, [260, 260], soft2000, 0.92)); const white = soft({ color: '#efe6d4', surface: 'paint', rough: 0.5, relief: 0.4, coat: 0.2 }); put(g, solid(to - from, 74, 14, white, 3), from, F, WALL_Z + 14); put(g, solid(to - from, 8, 9, white, 3), from, F + 74, WALL_Z + 9); return g
+  }
   const p = PAPERS[paper]; const dado = soft({ color: p.dado, surface: 'paint', rough: 0.7, relief: 0.7 }); const rail = soft({ color: p.rail, surface: 'paint', rough: 0.6, relief: 0.5 }); const w = to - from
   g.add(wallpaper(from, to, F + 270, F + 2300, p.tile, p.paint)); put(g, solid(w, 280, 6, dado, 0), from, F, WALL_Z + 4); put(g, solid(w, 15, 13, rail, 3), from, F + 276, WALL_Z + 11); put(g, solid(w, 5, 9, rail, 2), from, F + 264, WALL_Z + 8); put(g, solid(w, 48, 13, dado, 3), from, F, WALL_Z + 13); return g
 }
@@ -56,7 +60,7 @@ export function filmUnit({ door = 1 } = {}) {
   // The sliding door of thin slats.
   const s0 = x0 + cols * dw + 14; const sn = 44; const sw = (o.right - 20 - s0) / sn; const h = high - plank - low - 20; for (let i = 0; i < sn * door; i++) w.add(new CylinderGeometry(sw * 0.54, sw * 0.54, h, 14), at(s0 + (i + 0.5) * sw, low + 16 + h / 2, -7), 0.94 + 0.2 * hash(i, 4, 4), 30 + i); w.block({ x: s0 - 11, y: low + 14, z: -16, width: 9, height: h + 4, depth: 17, bevel: 2, grain: 'y', seed: 3 }); put(g, slab(9, 54, 5, brassy(), 4.4, { bevel: 1.4 }), s0 + (door < 1 ? sn * door * sw - 12 : 14), low + 40, 2)
   // The boards, their rails, and the round posts.
-  for (const r of [0, 1]) { const y = boardAt(r); w.block({ x: o.left - 5, y: y - plank, z: -D, width: W + 10, height: plank, depth: D + 5, bevel: 5, grain: 'x', seed: 20 + r, tint: 1.05 }); for (const b of BAYS) cradle(w, b.left, y - 0.5, 440, 60 + r) }
+  for (const r of [0, 1]) { grooved(w, { x: o.left - 5, top: boardAt(r), width: W + 10, plank, back: -D, front: 5, seed: 20 + r }) }
   for (const x of [o.left + 11.5, BAYS[0].right + 11.5, o.right - 11.5]) { w.add(new CylinderGeometry(8, 8, top - high + 6, 40), at(x, (top + high) / 2, -9), 1.05, 71); for (const y of [boardAt(1) + 2, boardAt(0) - plank - 2, boardAt(0) + 2, top - 2]) br.add(new CylinderGeometry(9.6, 9.6, 4, 40), at(x, y, -9)) }
   // The cornice: a board, a dark gap, a line of brass, and a wide upper board.
   w.block({ x: o.left - 5, y: top, z: -D, width: W + 10, height: 12, depth: D + 5, bevel: 3, grain: 'x', seed: 25 }); put(g, solid(W - 8, 8, D - 14, dark, 0), o.left + 4, top + 11, -10); br.block({ x: o.left - 8, y: top + 18, z: -D, width: W + 16, height: 2.4, depth: D + 8, bevel: 0.8, grain: 'x', seed: 2 }); w.block({ x: o.left - 12, y: top + 20, z: -D, width: W + 24, height: 20, depth: D + 13, bevel: 6, grain: 'x', seed: 26, tint: 1.08 })
@@ -65,18 +69,19 @@ export function filmUnit({ door = 1 } = {}) {
 /** A square cell of the shelf unit of the games: 214 wide and 205 high. */
 export const CELL = 214
 /** The locker wall of the games. */
-export const gameUnit = (doors) => lockers({ left: IN.left, right: IN.right, top: IN.top, floor: F, bays: BAYS, boards: [boardAt(0), boardAt(1)], cell: CELL, doors })
-/** A shade of red steel with a silver rim and vents that let the warm air and some light out. */
-function steelShade(l, night) {
-  const { body, drop } = l; body.children.slice(-15).forEach((o) => { o.visible = false }); const s = new Group(); s.position.y = -drop - 74; body.add(s); const m = gloss(RED, { rough: 0.3, coat: 0.9, double: true }); const q = put(s, lathe([[60, 0], [60, 42], [57, 47], [22, 60], [20, 74], [0, 75]], m, 'y', 96), 0, 0, 0); q.castShadow = false; put(s, ring(60, 1.8, steel(), 'y'), 0, 0.6, 0).castShadow = false
-  const glow = new MeshBasicMaterial({ color: night ? '#2a1a14' : '#ffd9a0' }); put(s, cyl(57, 1, glow), 0, 5, 0).castShadow = false; for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; const w = solid(12, 3, 0.8, glow, 1); w.geometry.translate(-6, 0, 0); w.rotation.y = a; w.position.set(Math.sin(a) * 60.6, 25, Math.cos(a) * 60.6); w.castShadow = false; s.add(w); const v = w.clone(); v.position.y = 33; s.add(v) }
+export const gameUnit = (doors) => lockers({ top: IN.top, floor: F, bays: BAYS, boards: [boardAt(0), boardAt(1)], cell: CELL, doors })
+/** A drum of cream fabric between two silver rings. It gives a soft, warm light. */
+function drumShade(l, night) {
+  const { body, drop } = l; body.children.slice(-15).forEach((o) => { o.visible = false }); const s = new Group(); s.position.y = -drop - 72; body.add(s); const cloth = soft({ color: '#f3e4c6', surface: 'cloth', rough: 1, relief: 1.2, double: true }); cloth.emissive.set('#ffbe78'); cloth.emissiveIntensity = night ? 0 : 0.5
+  const q = put(s, lathe([[62, 0], [60, 56]], cloth, 'y', 96), 0, 0, 0); q.castShadow = false; for (const [r, y] of [[62.2, 0.4], [60.2, 56]]) put(s, ring(r, 1.3, steel(), 'y'), 0, y, 0).castShadow = false
+  const glow = new MeshBasicMaterial({ color: night ? '#241812' : '#ffdca8' }); put(s, cyl(59, 1, glow), 0, 3, 0).castShadow = false; for (let i = 0; i < 3; i++) { const w = cyl(0.9, 59, steel(), 'x'); w.geometry.translate(30, 0, 0); w.rotation.y = i * 2.094; w.position.y = 55; w.castShadow = false; s.add(w) } put(s, cyl(4, 20, steel()), 0, 62, 0).castShadow = false
 }
-export function lamp3(kind, motor, night) { const l = epochLamp(kind, motor, night); const { string } = l; for (const c of string.children) c.visible = false; const e = cordEnd(kind); e.position.y = -36; string.add(e); if (kind === 'games') steelShade(l, night); return l }
+export function lamp3(kind, motor, night) { const l = epochLamp(kind, motor, night); const { string } = l; for (const c of string.children) c.visible = false; const e = cordEnd(kind); e.position.y = -36; string.add(e); if (kind === 'games') drumShade(l, night); return l }
 
 const GREEN = '#1f4a3b'
 const plate = (w, h, t, dir, size) => slab(w, h, 2.6, soft({ map: texture(P.canvas(w, h, 10, (c) => { P.rect(c, 0, 0, w, h, GREEN); c.strokeStyle = '#f3e9cd'; c.lineWidth = h * 0.026; c.beginPath(); c.roundRect(h * 0.08, h * 0.08, w - h * 0.16, h - h * 0.16, h * 0.1); c.stroke(); const s = h * 0.17; const a = dir < 0 ? h * 0.42 : w - h * 0.42; P.poly(c, [[a - dir * s * 0.8, h / 2 - s], [a + dir * s, h / 2], [a - dir * s * 0.8, h / 2 + s]], '#f3e9cd'); P.text(c, t, w / 2 - dir * h * 0.2, h / 2 + h * 0.03, size, P.F.old, '#f3e9cd', 'center', 600) })), surface: 'paint', rough: 0.34, relief: 0.2, coat: 0.5 }), h * 0.14, { bevel: 0.7 })
 /** The small sign in the corner of the wall. The view at rest shows it, and the room doesn't get smaller for it. */
-export function corner3(x, t, dir) { const g = new Group(); const w = 96; const h = 27; const y = 731; put(g, slab(w + 5, h + 5, 3, brassy(), 5), x - 2.5, y - 2.5, WALL_Z + 9); put(g, plate(w, h, t, dir, 15), x, y, WALL_Z + 11.4); for (const a of [6, w - 6]) put(g, lathe([[0, 1.5], [1.6, 1], [2, 0]], brassy(), 'z', 20), x + a, y + (a > 10 ? h - 5 : h - 5), WALL_Z + 11.6); return g }
+export function corner3(x, t, dir) { const g = new Group(); const w = 96; const h = 27; const y = 731; put(g, slab(w + 5, h + 5, 4, brassy(), 5), x - 2.5, y - 2.5, WALL_Z + 4); put(g, plate(w, h, t, dir, 15), x, y, WALL_Z + 6); for (const a of [4.6, w - 4.6]) for (const b of [4.6, h - 4.6]) put(g, lathe([[0, 1.7], [1.7, 1.2], [2.2, 0]], brassy(), 'z', 20), x + a, y + b, WALL_Z + 6); return g }
 /** The oak column at the border of two rooms with one sign for each of them. */
 export function column3(x, left, right) {
   const g = new Group(); const b = new SolidBuilder(); const w = COL; const H = 1500; const d = 190
@@ -84,12 +89,6 @@ export function column3(x, left, right) {
   g.add(mesh(b.build(), M.materials.wood)); const z = WALL_Z + d + 6; [[left, -1], [right, 1]].forEach(([t, dir], i) => { const W = 128; const h = 37; const y = 497 - i * 50; put(g, slab(W + 5, h + 5, 3, brassy(), 7), x - W / 2 - 2.5, y - 2.5, z); put(g, plate(W, h, t, dir, 20), x - W / 2, y, z + 2.6); for (const a of [-1, 1]) put(g, lathe([[0, 1.8], [2, 1.2], [2.6, 0]], brassy(), 'z', 24), x + a * (W / 2 - 5.5), y + h - 5.6, z + 2.8) }); return g
 }
 
-/** The oak box steps of a library, with green leather on the treads. The one thing in the extension of the book room. */
-export function steps3(x) {
-  const g = new Group(); const b = new SolidBuilder(); const w = 250; const h = 92; const leather = soft({ color: '#2a4a36', surface: 'leather', rough: 0.55, relief: 1 })
-  range(3, 0, (i) => { const z = -40 - i * 62; const y = F + (i + 1) * h; const a = x - w / 2; for (const s of [a, a + w - 16]) b.block({ x: s, y: F + 4, z: z - 62, width: 16, height: y - F - 16, depth: 62, bevel: 2, grain: 'y', seed: 20 + i + s }); b.block({ x: a + 14, y: y - h + 2, z: z - 14, width: w - 28, height: h - 14, depth: 8, bevel: 2, grain: 'x', seed: 30 + i, tint: 0.9 }); b.block({ x: a - 7, y: y - 13, z: z - 66, width: w + 14, height: 13, depth: 76, bevel: 4.5, grain: 'x', seed: 40 + i, tint: 1.05 }); put(g, solid(w - 24, 1.4, 52, leather, 0.6), a + 12, y, z + 2); put(g, solid(w - 8, 3, 3, brassy(), 1), a + 4, y - 9, z + 11.4) })
-  const r = brassy(); for (const [a, z, yy] of [[x - w / 2 + 9, -200, F + 3 * h]]) { put(g, cyl(5, 210, r), a, yy + 105, z); put(g, ball(9, r), a, yy + 214, z); put(g, lathe([[0, 6], [9, 5], [12, 0]], r), a, yy + 1, z) } g.add(mesh(b.build(), M.materials.wood)); return g
-}
 /** One seat of an old cinema: red velvet, walnut arms, and an iron foot. The seat is up. */
 export function seat3(x) {
   const g = new Group(); const red = soft({ color: '#8a1f22', surface: 'cloth', rough: 0.95, relief: 1.6, sheen: 1 }); const iron = gloss('#23282a', { rough: 0.45 }); const w = 222; const a = x - w / 2; const wood = soft({ color: '#7a3f1e', surface: 'leather', rough: 0.35, relief: 0.4, coat: 0.7 })
@@ -132,16 +131,16 @@ export function projector3(x, night = false) {
   g.add(tube([[x + 106, top + 30, Z - 80], [x + 134, top + 22, Z - 90], [x + 156, top + 6, Z - 96], [x + 171, top - 14, Z - 100], [x + 172, F + 120, Z - 110], [x + 176, F + 20, Z - 116], [x + 190, F + 4, Z - 122], [x + 215, F + 4, Z - 150], [x + 222, F + 6, WALL_Z + 10]], 2.7, dark, 14)); if (night) { const l = new PointLight('#ff9a40', 2600, 260, 2); l.position.set(x + 84, top + 120, Z + 40); g.add(l) } return g
 }
 /** The television of about 2003 with a flat tube, on a stand of steel and glass, with one console and one controller. */
-export function tele3(x, game, night) {
+export function tele3(x, night, moment = 0) {
   const g = new Group(); const top = F + 236; const silver = gloss('#c9ced1', { rough: 0.4 }); const dark = gloss('#1d2225', { rough: 0.35 }); const m = steel(); const glass = clear('#9fc4c8', { opacity: 0.42 })
   for (const a of [-168, 168]) { put(g, cyl(9, 236, m), x + a, F + 118, -70); put(g, cyl(9, 236, m), x + a, F + 118, -216); for (const z of [-70, -216]) put(g, lathe([[0, 0], [15, 0], [15, 4], [9, 7], [0, 7]], dark), x + a, F, z) } for (const y of [top, F + 104]) { put(g, slab(364, 9, 186, glass, 3), x - 182, y - 9, -48); for (const a of [-168, 168]) for (const z of [-70, -216]) put(g, cyl(11, 13, m), x + a, y - 4.5, z) }
   put(g, slab(318, 252, 26, silver, [26, 26, 20, 20], { bevel: 8, seg: 8 }), x - 159, top + 10, -52); put(g, slab(286, 226, 90, gloss('#aeb5b9', { rough: 0.5 }), 26, { bevel: 14, seg: 8 }), x - 143, top + 20, -78); put(g, slab(200, 12, 90, dark, 5), x - 100, top, -70)
-  put(g, slab(256, 192, 5, dark, 13, { bevel: 1.6 }), x - 128, top + 56, -47.5); const pic = P.canvas(232, 168, 5, (c) => { const q = cover({ ...game, scene: 'realm' }, 1.38, false); c.drawImage(q, 0, 0, q.width, q.height, 0, 0, 232, 168); for (let i = 0; i < 168; i += 1.4) P.rect(c, 0, i, 232, 0.4, 'rgba(0,0,0,.2)'); const v = c.createRadialGradient(116, 84, 70, 116, 84, 150); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); c.fillStyle = v; c.fillRect(0, 0, 232, 168) })
-  const tex = texture(pic); const tubeM = new MeshPhysicalMaterial({ color: '#0a0c0e', roughness: 0.18, clearcoat: 1, emissive: '#fff', emissiveMap: tex, emissiveIntensity: night ? 0.55 : 0.85 }); put(g, slab(232, 168, 2, tubeM, 9, { bevel: 0.6 }), x - 116, top + 68, -46.4).castShadow = false
+  put(g, slab(256, 192, 5, dark, 13, { bevel: 1.6 }), x - 128, top + 56, -47.5); const pic = P.canvas(232, 168, 6, (c) => race(c, 232, 168, moment))
+  const tex = texture(pic); const tubeM = new MeshPhysicalMaterial({ color: '#0a0c0e', roughness: 1, specularIntensity: 0, emissive: '#fff', emissiveMap: tex, emissiveIntensity: night ? 0.7 : 1 }); tubeM.name = 'screen'; put(g, slab(232, 168, 2, tubeM, 9, { bevel: 0.6 }), x - 116, top + 68, -46.4).castShadow = false
   for (const e of [-1, 1]) for (let i = 0; i < 26; i++) for (let r = 0; r < 2; r++) put(g, cyl(1.25, 1, dark, 'z', 1.25, 12), x + e * (46 + i * 3.6), top + 30 + r * 4.4, -51.6); put(g, lathe([[0, 3], [7, 2.6], [8.6, 0]], clear(HAND.games), 'z', 48), x, top + 32, -52); const led = new MeshBasicMaterial({ color: '#7dffa0' }); put(g, cyl(1.4, 1, led, 'z', 1.4, 20), x + 17, top + 32, -51.6)
   // The console: a dark box with a clear door, and the controller in front of it.
   const y = F + 104; put(g, slab(208, 42, 140, dark, 7, { bevel: 3 }), x - 138, y + 3, -66); put(g, slab(118, 14, 3, clear(HAND.games, { opacity: 0.85 }), 4), x - 126, y + 21, -64); put(g, lathe([[0, 3], [5, 2.6], [6, 0]], silver, 'z', 40), x + 48, y + 28, -66); put(g, solid(196, 1, 0.5, silver, 0), x - 132, y + 13, -65.8); const pad = pad3(x + 92, y + 2, -62); g.add(pad)
-  g.add(tube([[x + 120, y + 22, -66], [x + 118, y + 34, -80], [x + 100, y + 38, -100], [x + 84, y + 30, -110], [x + 70, y + 22, -100]], 1.8, dark, 16)); if (night) { const l = new PointLight('#9ac4ff', 14000, 900, 2); l.position.set(x, top + 140, 60); g.add(l) } return g
+  g.add(tube([[x + 120, y + 22, -66], [x + 118, y + 34, -80], [x + 100, y + 38, -100], [x + 84, y + 30, -110], [x + 70, y + 22, -100]], 1.8, dark, 16)); for (const [a, y0, z, p] of [[0, top + 130, 90, 1], [-60, F + 70, 170, 0.8]]) { const l = new PointLight('#ff9a6a', (night ? 40000 : 34000) * p, 1100, 2); l.position.set(x + a, y0, z); g.add(l) } return g
 }
 /** A controller in a form of our own, smooth and with real buttons. */
 export function pad3(x, y, z) { const g = new Group(); const m = gloss('#d8dcde', { rough: 0.36 }); const d = gloss('#26292c'); put(g, slab(66, 30, 20, m, 14, { bevel: 7, seg: 8 }), x, y + 10, z); for (const e of [-1, 1]) { const h = mesh(measured(new SphereGeometry(13.6, 48, 36)), m); h.scale.set(0.95, 1.6, 0.8); put(g, h, x + 33 + e * 24, y + 16, z - 9, e * 0.32) } for (const [a, b, r, c] of [[17, 28, 6.4, d], [49, 28, 7.6, d]]) put(g, lathe([[0, 5], [r - 2, 5.4], [r, 3.6], [r - 2.4, 0]], c, 'z', 48), x + a, y + b, z); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; put(g, lathe([[0, 1.6], [1.8, 1.2], [2, 0]], clear([HAND.games, '#e8762a', '#c6de3a', '#f0f0f0'][i], { opacity: 0.95 }), 'z', 24), x + 49 + Math.cos(a) * 4.4, y + 28 + Math.sin(a) * 4.4, z + 5) } return g }
@@ -154,11 +153,14 @@ export function room3(kind, { motor, night = false, x = 0, wishes = [[], []], go
   if (kind === 'books') { const g = buildScene('books', { motor, night, x, from: ext[0] ? -EXT : -140 - wide, to: ext[1] ? ROOM_W + EXT : ROOM_W + 140 + wide, cartItems: wishes, withLamp: lampOn }); fill?.(g); if (signs[0]) g.add(corner3(-50, signs[0], -1)); if (signs[1]) g.add(corner3(1348, signs[1], 1)); return g }
   const g = new Group(); g.position.x = x; const from = ext[0] ? -EXT : -140 - wide; const to = ext[1] ? ROOM_W + EXT : ROOM_W + 140 + wide
   g.add(wall3(kind, from, to, paper), kind === 'films' ? filmUnit({ door }) : gameUnit(door === 0))
-  const press = { lever: lever3(kind, 985, 500, 676), cartLever: lever3(kind, 0, 0, 300), duster: duster3(kind, motor, kind === 'games' ? 1079 : 1070, 694), phone: phone3(kind, 1066, 296), spare: spare3(kind, 1050, 236), crate: crate3(kind, gone), trolley: trolley3(kind, wishes) }; press.cartLever.scale.setScalar(0.52); press.cartLever.position.set(1331, 290, -14); g.add(...Object.values(press)); g.userData.press = press
-  const t = kind === 'films' ? IN.top + 40 : IN.top + 26; if (top) { press.friends = friends3(kind, 512, t, -60); g.add(press.friends); if (kind === 'films') g.add(vase3(150, t)) }
-  if (signs[0]) { press.signLeft = corner3(-50, signs[0], -1); g.add(press.signLeft) } if (signs[1]) { press.signRight = corner3(1348, signs[1], 1); g.add(press.signRight) } if (lampOn) { const l = lamp3(kind, motor, night); g.add(l.group); g.userData.lamp = l; press.cord = l.string } fill?.(g); return g
+  const side = kind === 'films' ? IN.right : BAYS[1].right + SIDE; const press = { lever: lever3(kind, side), cartLever: cartLever3(kind, 1316), duster: duster3(kind, motor, kind === 'games' ? 1094 : 1067, 700), phone: phone3(kind, kind === 'films' ? 1048 : 1056, kind === 'films' ? 290 : 272), spare: spare3(kind, kind === 'films' ? 1054 : 1045, 232), crate: crate3(kind, gone), trolley: trolley3(kind, wishes) }; g.add(...Object.values(press)); g.userData.press = press
+  const t = kind === 'films' ? IN.top + 40 : IN.top + TOP; if (top) { press.friends = friends3(kind, 512, t, -60); g.add(press.friends); if (kind === 'films') g.add(vase3(150, t)) }
+  if (kind === 'games') g.add(rug3(130, 860)); if (signs[0]) { press.signLeft = corner3(-50, signs[0], -1); g.add(press.signLeft) } if (signs[1]) { press.signRight = corner3(1348, signs[1], 1); g.add(press.signRight) } if (lampOn) { const l = lamp3(kind, motor, night); g.add(l.group); g.userData.lamp = l; press.cord = l.string } fill?.(g); return g
 }
+/** A rug of soft wool in front of the cabinet: quiet stripes and a short fringe. */
+function rug3(from, to) { const g = new Group(); const w = to - from; const d = 480; const m = soft({ map: texture(P.canvas(w, d, 2.4, (x) => { P.rect(x, 0, 0, w, d, '#cdb892'); for (const [a, b, c] of [[20, 16, '#8f2a26'], [44, 5, '#efe3c8'], [60, 26, '#5f8488'], [98, 5, '#efe3c8'], [116, 9, '#b88a3c'], [220, 60, '#b9a27a']]) P.rect(x, 0, a, w, b, c); for (let i = 0; i < 5000; i++) { x.fillStyle = i % 2 ? 'rgba(255,245,220,.10)' : 'rgba(60,30,10,.10)'; x.fillRect(hash(i, 1, 6) * w, hash(i, 2, 6) * d, 5, 0.8) } })), surface: 'cloth', rough: 1, relief: 2.4 }); const p = new PlaneGeometry(w, d); p.rotateX(-Math.PI / 2); put(g, mesh(measured(p), m), (from + to) / 2, F + 5.8, 34 + d / 2); put(g, solid(w, 5, d, soft({ color: '#b9a27a', surface: 'cloth', rough: 1 }), 2), from, F, 34 + d); return g }
 function vase3(x, top) { const g = new Group(); put(g, lathe([[0, 0], [22, 0], [31, 9], [34, 24], [28, 40], [14, 52], [9.6, 60], [10, 66], [14, 70], [12.6, 70.6], [8, 64], [0, 40]], gloss('#c98a2a', { rough: 0.24 }), 'y', 96), x, top, -100); return g }
 /** The soft light over an extension. It has no lamp in the picture: it is the light that a baked wall would have. */
 export function wash(x, { night = false, power = 1 } = {}) { const l = new SpotLight(night ? '#9ab4e8' : '#ffd6a0', (night ? 0.5 : 3.6) * 1e6 * power, 0, 0.62, 0.9, 2); l.position.set(x + 160, 1080, 760); l.target.position.set(x, 330, -160); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.radius = 7; l.shadow.bias = -0.0008; l.shadow.normalBias = 1; l.shadow.camera.near = 200; l.shadow.camera.far = 2400; const g = new Group(); g.add(l, l.target); return g }
+export { walnut as walnutWood } from './objects3.js'
 export { PlaneGeometry, bookRoom, gamepad, turnX, woodOfGames }

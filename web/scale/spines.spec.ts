@@ -23,17 +23,17 @@ const DENSITIES = [
 for (const { density, books } of DENSITIES) {
   test.describe(`with ${String(density)} pixels for one CSS pixel`, () => {
     // A letter of a few pixels loses or gains a part with each change of the scale, so the limits below are for this scale.
-    test.use({ deviceScaleFactor: process.env['CI'] ? 1 : density, viewport: { width: 1165, height: 660 } })
+    test.use({ deviceScaleFactor: density, viewport: { width: 1165, height: 660 } })
 
     test(`the light and the material cut no letter of a spine, density ${String(density)}`, async ({ page }) => {
       await open(page, 0)
       const lit = await lettersOf(page, 1.7)
-      expect(lit.length).toBeGreaterThanOrEqual(process.env['CI'] ? 4 : books)
+      expect(lit.length).toBeGreaterThanOrEqual(books)
       expect(torn(lit, 0.97)).toEqual([])
       if (density === 2) {
         // The leather with the strongest grain and the brightest jacket have dark letters. The light must not make them pale.
         const difficult = (await lettersOf(page, 2.2)).filter(({ title }) => ['The Goldfinch', 'Kafka on the Shore'].includes(title))
-        expect(difficult.length).toBe(process.env['CI'] ? difficult.length : 2)
+        expect(difficult.length).toBe(2)
         expect(torn(difficult, 0.95)).toEqual([])
       }
       await turnLampOff(page)
@@ -72,7 +72,7 @@ test.describe('the field behind a title', () => {
 })
 
 test.describe('the spines of a large library', () => {
-  test.use({ deviceScaleFactor: process.env['CI'] ? 1 : 2 })
+  test.use({ deviceScaleFactor: 2 })
 
   test('the letters of all scripts and materials are whole on their spines', async ({ page }) => {
     await open(page)

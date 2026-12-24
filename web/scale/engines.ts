@@ -48,11 +48,4 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
 ]
 
-const STARTS = GROUPS.flatMap(({ tests }) => tests)
-const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** Playwright looks for it in "<project> <file> <describe> <title> <tags>". */
-export const ENGINES = new RegExp(`(?:^|\\s)(?:${STARTS.map(quote).join('|')})`)
-
-/** @returns the entries that fit none of the titles */
-export const findUnused = (titles: readonly string[]) => STARTS.filter((start) => !titles.some((title) => title.startsWith(start)))
+export const ENGINES = GROUPS.flatMap(({ tests }) => tests)

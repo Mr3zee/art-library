@@ -10,9 +10,9 @@ import { SLIP_Z } from './slipRect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
 
-/** What the slip says: the last removal, the last move of a shelf, the last new books, or a problem. */
+/** What the slip says: the last move of a shelf, the last new books, or a problem. */
 export type SlipNote =
-  | { kind: 'removal' | 'move' | 'added' | 'list'; key: string; text: string; restedAtMillis: number | null; windowMillis: number }
+  | { kind: 'move' | 'added' | 'list'; key: string; text: string; restedAtMillis: number | null; windowMillis: number }
   | { kind: 'problem'; key: string; text: string }
 
 interface UndoSlipProps {
@@ -45,7 +45,7 @@ export function UndoSlip({ engine, note, rect, onUndo, onStill, onLeave }: UndoS
   return (
     <PaperLayer engine={engine} className="slip" isOpen={note !== null} rect={rect} unit={UNIT} z={SLIP_Z} home={belowWindow(rect)} build={build} onStill={onStill}>
       {kept && (
-        <div role="group" aria-label={{ removal: 'Slip for the last removal', move: 'Slip for the last move', added: 'Slip for the new book', list: 'Slip for the list', problem: 'Note' }[kept.kind]} className="slip-text" key={kept.key}>
+        <div role="group" aria-label={{ move: 'Slip for the last move', added: 'Slip for the new book', list: 'Slip for the list', problem: 'Note' }[kept.kind]} className="slip-text" key={kept.key}>
           <p dir="auto" data-problem={kept.kind === 'problem'}>{kept.text}</p>
           {kept.kind !== 'problem' && <InkLine restedAt={kept.restedAtMillis} window={kept.windowMillis} />}
           <div className="slip-actions">
@@ -67,7 +67,7 @@ export function UndoSlip({ engine, note, rect, onUndo, onStill, onLeave }: UndoS
 /** What happens without an undo. */
 function leaveText(kind: SlipNote['kind']): string {
   if (kind === 'problem') return 'Put away'
-  return kind === 'removal' ? 'Remove it now' : kind === 'list' ? 'Keep them' : 'Keep it'
+  return kind === 'list' ? 'Keep them' : 'Keep it'
 }
 
 const builder = (width: number, height: number) => (materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT, materials.nearSlip)

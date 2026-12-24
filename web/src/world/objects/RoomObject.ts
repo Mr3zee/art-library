@@ -1,4 +1,4 @@
-import type { BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
+import type { KeptThingsView, BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
 import type { Box3, Group } from 'three'
 import type { Area } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
@@ -56,6 +56,16 @@ export interface CatalogDrawer {
   toggle: (index: number) => void
 }
 
+/** The labels of the removed shelves on the ring. */
+export interface OldLabelsControls {
+  view: KeptThingsView
+  /** The ring is in front of the reader, or on its way there or back. */
+  isInFront: boolean
+  open: () => void
+  /** The shelf comes back. @param index its position in the bookcase, or `null` for the old one */
+  hangUp: (id: string, index: number | null) => void
+}
+
 /** What an object knows about the app, for each render of React. */
 export interface RoomState {
   /** `null` in a browser without WebGL, and while the graphics card starts again. */
@@ -68,6 +78,7 @@ export interface RoomState {
   settingsModel: ReturnType<typeof createSettingsViewModel>
   shelves: ShelvesView
   labelActions: LabelActions
+  oldLabels: OldLabelsControls
   catalog: CatalogDrawer
   undo: UndoView
   undoModel: UndoViewModel

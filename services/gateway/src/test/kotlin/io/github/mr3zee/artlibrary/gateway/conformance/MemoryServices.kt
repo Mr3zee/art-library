@@ -14,9 +14,11 @@ import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.CutStatus as ApiCutStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.OldShelf as ApiOldShelf
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -101,10 +103,16 @@ import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineResponse
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.CutStatus
+import io.github.mr3zee.artlibrary.library.v1.CutStatuses
 import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteAccountResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
@@ -131,6 +139,8 @@ import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.OldShelf
+import io.github.mr3zee.artlibrary.library.v1.OldShelves
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
@@ -151,6 +161,12 @@ import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
@@ -359,6 +375,8 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 revision = library.revision
                 accountId = message.accountId
                 crate = library.crate.toProto()
+                oldShelves = library.oldShelves.toOldShelves()
+                cutStatuses = library.cutStatuses.toCutStatuses()
             }
         }
 
@@ -448,8 +466,19 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun deleteShelf(message: DeleteShelfRequest) = change(message.accountId) {
             val target = message.moveItemsToShelfId.takeIf { message.presence.hasMoveItemsToShelfId }
-            api.deleteShelf(message.shelfId, target)
+            api.deleteShelf(message.shelfId, target, message.expectedOldShelfIds)
         }.let { DeleteShelfResponse { change = it } }
+
+        override suspend fun restoreShelf(message: RestoreShelfRequest) = change(message.accountId) {
+            api.restoreShelf(message.oldShelfId, message.index.takeIf { message.presence.hasIndex }, message.expectedOldShelfIds)
+        }.let { RestoreShelfResponse { change = it } }
+
+        override suspend fun deleteOldShelf(message: DeleteOldShelfRequest) =
+            change(message.accountId) { api.deleteOldShelf(message.oldShelfId, message.expectedOldShelfIds) }
+                .let { DeleteOldShelfResponse { change = it } }
+
+        override suspend fun restoreShelfOrder(message: RestoreShelfOrderRequest) =
+            change(message.accountId) { api.restoreShelfOrder(message.shelfId) }.let { RestoreShelfOrderResponse { change = it } }
 
         override suspend fun createCustomStatus(message: CreateCustomStatusRequest) = call {
             checkAccount(message.accountId)
@@ -465,8 +494,18 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }.let { UpdateCustomStatusResponse { change = it } }
 
         override suspend fun deleteCustomStatus(message: DeleteCustomStatusRequest) = change(message.accountId) {
-            api.deleteCustomStatus(message.statusId, DomainBuiltInStatus.valueOf(message.replacement.toString()))
+            api.deleteCustomStatus(
+                message.statusId, DomainBuiltInStatus.valueOf(message.replacement.toString()), message.expectedCutStatusIds,
+            )
         }.let { DeleteCustomStatusResponse { change = it } }
+
+        override suspend fun restoreCustomStatus(message: RestoreCustomStatusRequest) =
+            change(message.accountId) { api.restoreCustomStatus(message.cutStatusId, message.expectedCutStatusIds) }
+                .let { RestoreCustomStatusResponse { change = it } }
+
+        override suspend fun deleteCutStatus(message: DeleteCutStatusRequest) =
+            change(message.accountId) { api.deleteCutStatus(message.cutStatusId, message.expectedCutStatusIds) }
+                .let { DeleteCutStatusResponse { change = it } }
 
         private suspend fun change(accountId: String, change: suspend () -> ApiLibraryChange): LibraryChange = call {
             checkAccount(accountId)
@@ -596,6 +635,7 @@ private suspend fun <T> call(block: suspend () -> T): T = try {
         404 -> GrpcStatusCode.NOT_FOUND
         409 -> when (e.error?.code) {
             ApiErrorCode.ALREADY_IN_LIBRARY, ApiErrorCode.USER_NAME_TAKEN -> GrpcStatusCode.ALREADY_EXISTS
+            ApiErrorCode.OLD_SHELVES_CHANGED, ApiErrorCode.CUT_STATUSES_CHANGED -> GrpcStatusCode.ABORTED
             else -> GrpcStatusCode.FAILED_PRECONDITION
         }
 
@@ -641,6 +681,30 @@ private fun ApiLibraryChange.toProto(): LibraryChange {
         api.cart?.let { cart = Cart { itemIds = it } }
         api.customStatuses?.let { all -> customStatuses = CustomStatuses { statuses = all.map { it.toProto() } } }
         api.crate?.let { crate = it.toProto() }
+        api.oldShelves?.let { oldShelves = it.toOldShelves() }
+        api.cutStatuses?.let { cutStatuses = it.toCutStatuses() }
+    }
+}
+
+private fun List<ApiOldShelf>.toOldShelves() = OldShelves {
+    shelves = map { old ->
+        OldShelf {
+            id = old.id
+            name = old.name
+            itemIds = old.itemIds
+            index = old.index
+        }
+    }
+}
+
+private fun List<ApiCutStatus>.toCutStatuses() = CutStatuses {
+    statuses = map { cut ->
+        CutStatus {
+            id = cut.id
+            name = cut.name
+            color = cut.color
+            itemIds = cut.itemIds
+        }
     }
 }
 
@@ -675,6 +739,7 @@ private fun ApiShelf.toProto(): Shelf {
         id = api.id
         name = api.name
         itemIds = api.itemIds
+        handItemIds = api.handOrder
     }
 }
 

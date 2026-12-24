@@ -16,8 +16,9 @@ interface Seen {
   ended: number
   /** The part of the line of ink that was dry when the slip came to rest. */
   dryAtRest: number
-  /** The same shortly before the end. */
+  /** The same in the last frame before the end, and the time of this frame. */
   dryAtEnd: number
+  looked: number
 }
 
 /** Writes down the life of the next slip. */
@@ -31,7 +32,7 @@ const watchSlip = (page: Page) =>
       const dry = ink?.effect?.getComputedTiming().progress ?? 0
       if (paper) seen.came ??= performance.now()
       if (paper?.dataset['still'] === 'true' && seen.rested === undefined) Object.assign(seen, { rested: performance.now(), dryAtRest: dry })
-      if (paper && seen.rested !== undefined) seen.dryAtEnd = dry
+      if (paper && seen.rested !== undefined) Object.assign(seen, { looked: performance.now(), dryAtEnd: dry })
       if (!paper && seen.came !== undefined) seen.ended = performance.now()
       if (seen.ended === undefined) requestAnimationFrame(look)
     }
@@ -43,7 +44,7 @@ const dry = (page: Page) => page.locator('.slip-line').evaluate((line) => line.g
 
 const MATILDA = '9780142410370'
 
-/** What the user does for each slip, and the words on it. `UndoStore` has the time of a removal, and `useSlipTime` the time of the others. */
+/** What the user does for each slip, and the words on it. `useSlipTime` has its time. */
 const slips: { name: string; text: string; isSmall?: true; act: (page: Page) => Promise<void> }[] = [
   {
     name: 'a new book', text: 'On the wishlist cart: Matilda', isSmall: true,
@@ -85,12 +86,13 @@ for (const { name, text, isSmall, act } of slips) {
     await act(page)
     await expect(slip(page)).toContainText(text)
     await page.waitForFunction(() => (Reflect.get(window, 'seen') as Partial<Seen>).ended !== undefined)
-    const { came, rested, ended, dryAtRest, dryAtEnd } = await page.evaluate(() => Reflect.get(window, 'seen') as Seen)
+    const { came, rested, looked, ended, dryAtRest, dryAtEnd } = await page.evaluate(() => Reflect.get(window, 'seen') as Seen)
     expect(rested - came, 'The way of the slip is slow in this test.').toBeGreaterThan(1000)
     expect(ended - rested).toBeGreaterThan(WINDOW_MS - 500)
     expect(ended - rested).toBeLessThan(WINDOW_MS + 4000)
     expect(dryAtRest).toBeLessThan(0.05)
-    expect(dryAtEnd).toBeGreaterThan(0.85)
+    // The line dries as fast as the time goes, also when the last frame comes long before the end.
+    expect(Math.abs(dryAtEnd - (looked - rested) / WINDOW_MS)).toBeLessThan(0.1)
   })
 }
 

@@ -792,6 +792,11 @@ export class Actor {
     return this.mode === 'shelf' && this.x.isAtRest
   }
 
+  /** The books beside this one stopped it before its place on the board. */
+  get isHeldBack(): boolean {
+    return this.mode === 'shelf' && !(this.x.isAtRest && this.lean.isAtRest)
+  }
+
   get isLeaving(): boolean {
     return this.flight?.kind === 'leave' || this.isStored || this.isGiven
   }

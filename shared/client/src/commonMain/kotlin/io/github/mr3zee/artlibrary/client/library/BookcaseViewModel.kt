@@ -191,7 +191,15 @@ class BookcaseViewModel(
             confirmTidyUp()
             return
         }
-        change({ it.withItemIds(place, order(it)) }, ::confirmTidyUp) { reorderShelf(shelfId, order(it)) }
+        change({ it.tidied(shelfId, order(it)) }, ::confirmTidyUp) { reorderShelf(shelfId, order(it)) }
+    }
+
+    /** Brings the order back that the user made by hand on the shelf under the duster, and hangs the duster on its hook. */
+    fun restoreOrder() {
+        val shelfId = (state.value.duster as? Duster.OverShelf)?.shelfId ?: return
+        if (state.value.row(ItemPlace.OnShelf(shelfId))?.hasHandOrder != true) return
+        update { it.copy(duster = Duster.OnHook, lastTidyUp = TidyUp(shelfId, sort = null, (it.lastTidyUp?.number ?: 0) + 1)) }
+        change({ it.withHandOrder(shelfId) }, ::confirmTidyUp) { restoreShelfOrder(shelfId) }
     }
 
     /** The preview and the request usually get the same library, and a large shelf needs its order fast. */

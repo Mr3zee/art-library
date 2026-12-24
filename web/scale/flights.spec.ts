@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
-import { expectOnShelf, isbnOf, open, press, rest, slip, test } from './room.ts'
+import { expectOnShelf, isbnOf, open, press, pressSlip, rest, slip, test } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRAWER = 2
@@ -89,7 +89,7 @@ for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['cart', 2000],
     await expect(drawer(page)).toHaveAttribute('aria-expanded', 'false')
 
     const back = await watch(page)
-    await slip(page).getByRole('button', { name: 'Take it back' }).click()
+    await pressSlip(page, 'Take it back')
     await expectGone(page)
     await rest(page)
     const home = await back()
@@ -141,7 +141,7 @@ test('the books of a list go through nothing on their way to the cart and back',
   expect(out.isSlipEarly).toBe(false)
   expect(out.waiting).toBeGreaterThan(10)
   const back = await watch(page)
-  await slip(page).getByRole('button', { name: 'Take the list back' }).click()
+  await pressSlip(page, 'Take the list back')
   await expectGone(page)
   await rest(page)
   const { frames, contacts } = await back()

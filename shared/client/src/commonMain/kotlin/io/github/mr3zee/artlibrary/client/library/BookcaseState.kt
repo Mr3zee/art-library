@@ -58,8 +58,15 @@ data class BookcaseShape(
  *
  * @property books in the order of the list. While the user holds a book, the held book is at the place
  * where it would land. When it can't land anywhere, no row has it.
+ * @property hasHandOrder [BookcaseViewModel.restoreOrder] can bring back the order that the user made by hand
  */
-data class BookRow(val place: ItemPlace, val name: String, val books: List<PlacedBook>, val boards: Int)
+data class BookRow(
+    val place: ItemPlace,
+    val name: String,
+    val books: List<PlacedBook>,
+    val boards: Int,
+    val hasHandOrder: Boolean = false,
+)
 
 /**
  * @property index the position in the row
@@ -90,10 +97,11 @@ sealed interface Duster {
 }
 
 /**
+ * @property sort `null`: the shelf got the order back that the user made by hand
  * @property number is different for each tidy-up
  * @property isSaved the server has the new order
  */
-data class TidyUp(val shelfId: String, val sort: ShelfSort, val number: Int, val isSaved: Boolean = false)
+data class TidyUp(val shelfId: String, val sort: ShelfSort?, val number: Int, val isSaved: Boolean = false)
 
 /** A message that stays in the room until [BookcaseViewModel.dismissNotice] or the next action. */
 sealed interface Notice {

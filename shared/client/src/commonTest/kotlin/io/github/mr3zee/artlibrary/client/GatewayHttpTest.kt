@@ -187,16 +187,18 @@ class GatewayHttpTest {
     }
 
     @Test
-    fun encodesIdsAndLeavesOutAbsentParameters() = runTest {
+    fun encodesIds() = runTest {
         val engine = engine(HttpStatusCode.OK, "application/json", """{"revision":1}""")
         GatewayClient("http://gateway", engine).library.run {
-            deleteShelf("a/b?c", "d&e")
-            deleteShelf("s")
+            renameShelf("a/b?c", "d&e")
+            deleteOldShelf("a/b", emptyList())
+            deleteCutStatus("s?", emptyList())
         }
         assertEquals(
             listOf(
-                "http://gateway/api/v1/library/shelves/a%2Fb%3Fc?moveItemsTo=d%26e",
-                "http://gateway/api/v1/library/shelves/s",
+                "http://gateway/api/v1/library/shelves/a%2Fb%3Fc/name",
+                "http://gateway/api/v1/library/old-shelves/a%2Fb/discard",
+                "http://gateway/api/v1/library/cut-statuses/s%3F/discard",
             ),
             engine.requestHistory.map { it.url.toString() },
         )
