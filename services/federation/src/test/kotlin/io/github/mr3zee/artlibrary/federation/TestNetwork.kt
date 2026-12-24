@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation
 
+import io.github.mr3zee.artlibrary.common.federation.CallKind
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoader
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
@@ -337,7 +338,7 @@ internal class Stranger(private val app: TestFederation, val domain: String, var
     }
 
     suspend fun read(id: Uuid, from: String = "eve") = send {
-        app.contact.messages.authorizeRead(caller, ByteString(id.toByteArray()), from)
+        app.contact.messages.authorizeRead(caller, ByteString(id.toByteArray()), from, CallKind.LIBRARY)
     }
 
     fun library(id: Uuid, from: String = "eve", version: ByteString? = null, token: ByteString? = null): Flow<ReadSharedLibraryResponse> =

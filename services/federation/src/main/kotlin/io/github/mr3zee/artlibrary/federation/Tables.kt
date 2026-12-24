@@ -124,6 +124,7 @@ internal object SeenRequestTable : Table("seen_request") {
 internal object InboxTable : Table("inbox") {
     val id = long("id").databaseGenerated()
     val domain = text("domain")
+    val owner = text("owner")
     val senderUserName = text("sender_user_name")
     val recipientUserName = text("recipient_user_name")
     val kind = enumerationByName<InboxKind>("kind", 20)

@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.federation.remote
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.common.federation.CallKind
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
@@ -123,8 +124,13 @@ internal class SharedLibraryServiceImpl(
         readCover(VerifiedCaller.current().toCaller(), message)
 
     /** Checks the friendship for each page again. */
-    private inner class Reader(private val caller: Caller, private val friendshipId: ByteString, private val userName: String) {
-        suspend fun authorize(): AllowedRead = messages.authorizeRead(caller, friendshipId, userName)
+    private inner class Reader(
+        private val caller: Caller,
+        private val friendshipId: ByteString,
+        private val userName: String,
+        private val call: CallKind,
+    ) {
+        suspend fun authorize(): AllowedRead = messages.authorizeRead(caller, friendshipId, userName, call)
 
         /** Fails when the friendship ended, or when its ID now belongs to another owner. */
         suspend fun checkAgain(owner: AllowedRead) {
@@ -148,7 +154,7 @@ internal class SharedLibraryServiceImpl(
     }
 
     fun readLibrary(caller: Caller, message: ReadSharedLibraryRequest): Flow<ReadSharedLibraryResponse> = pausedWhenOff {
-        val reader = Reader(caller, message.friendshipId, message.readerUserName)
+        val reader = Reader(caller, message.friendshipId, message.readerUserName, CallKind.LIBRARY)
         // The token has no effect before this check. So a caller without a friendship gets the same answer with each token.
         val allowed = reader.authorize()
         val friendship = reader.friendshipWith(allowed)
@@ -214,7 +220,7 @@ internal class SharedLibraryServiceImpl(
     private fun startMessage(start: SharedPageStart) = ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Start(start) }
 
     fun readCover(caller: Caller, message: ReadSharedCoverRequest): Flow<ReadSharedCoverResponse> = pausedWhenOff {
-        val reader = Reader(caller, message.friendshipId, message.readerUserName)
+        val reader = Reader(caller, message.friendshipId, message.readerUserName, CallKind.COVER)
         val owner = reader.authorize()
         limits.countCover(reader.friendshipWith(owner))
         val key = libraries.findCover(owner.ownerId, message.itemId) ?: noCover()

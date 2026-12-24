@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.federation.instance.RuleList
 import io.github.mr3zee.artlibrary.federation.peers.KnownPeers
 import io.github.mr3zee.artlibrary.federation.remote.Caller
 import io.github.mr3zee.artlibrary.federation.remote.ReceivedMessages
+import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import java.sql.DriverManager
@@ -380,6 +381,29 @@ class CanceledCallTest {
                 recipientUserName = "ann"
             }
             val isDone = steps.run(step) { messages.request(caller, request) } != null
+            assertEquals(count("inbox"), signals, "step $step")
+            isDone
+        }
+        assertTrue(canceled >= 3, "$canceled")
+    }
+
+    /** The other instance can cancel in the rest of the fixed time too. */
+    @Test
+    fun endOfAnotherInstance() {
+        val key = InstanceKey.generate()
+        val caller = Caller(domain("b.example"), key.publicKey)
+        val canceled = forEachStep { step ->
+            val instance = instance()
+            val peers = KnownPeers(database, instance, clock)
+            peers.strangers.update(documentOf("b.example", key), clock.now())
+            var signals = 0
+            val messages = ReceivedMessages(database, OneAccount(), instance, peers, clock, equalTime = Duration.ZERO, onReceived = { signals++ }, onNewMessage = {})
+            val request = EndFriendshipRequest {
+                friendshipId = ByteString(Uuid.random().toByteArray())
+                senderUserName = "kim"
+                recipientUserName = "ann"
+            }
+            val isDone = steps.run(step) { messages.end(caller, request) } != null
             assertEquals(count("inbox"), signals, "step $step")
             isDone
         }

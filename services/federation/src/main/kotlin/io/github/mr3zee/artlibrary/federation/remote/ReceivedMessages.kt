@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.federation.remote
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.cleanName
+import io.github.mr3zee.artlibrary.common.federation.CallKind
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
@@ -40,11 +41,13 @@ import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -53,6 +56,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.bytestring.ByteString
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.slf4j.LoggerFactory
+
+/** The messages of one registrable domain that wait at the same time, of the 10,000 places for all domains. */
+internal const val INBOX_PLACES_OF_OWNER = 1_000
 
 /** The instance that signed a message. */
 internal data class Caller(val domain: FederationDomain, val key: InstancePublicKey)
@@ -68,6 +74,8 @@ internal class AllowedRead(val ownerId: Uuid, val ownerName: String)
  * - The lookup and all transactions after it have one common time, [inEqualTime]. Each waiting message has its own one, because their sum
  *   grows with the number of messages that the other instance sends.
  * - A call that needs the waiting messages of a sender waits for the end of this time ([turns]), not only for the end of the work.
+ * - The limits of the inbox count the messages of the sender and of all senders, and they come first. So an answer above them is the same for
+ *   each recipient, and it has the common time too.
  * - The statements are the same for a user without a record and for no user. So when this time isn't enough, only a small difference stays.
  */
 internal class ReceivedMessages(
@@ -77,6 +85,7 @@ internal class ReceivedMessages(
     private val peers: KnownPeers,
     private val clock: Clock,
     private val equalTime: Duration = EQUAL_TIME,
+    private val inboxPlacesOfOwner: Int = INBOX_PLACES_OF_OWNER,
     /** The inbox has a new message. */
     private val onReceived: () -> Unit,
     /** The outbox has a new message. */
@@ -88,7 +97,10 @@ internal class ReceivedMessages(
     private val markersOfOwner = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
 
     /** One call or job at a time handles the messages of one sender. The turn ends with the fixed time of the last message. */
-    private val turns = Places(perKey = 1, MAX_WAIT) { throw FederationException(FederationError.RATE_LIMITED) }
+    private val turns = Places(perKey = 1, maxWait = CallKind.entries.minOf { it.turnWait }) { throw FederationException(FederationError.RATE_LIMITED) }
+
+    /** The senders whose messages the job skipped, because a call had their turn. */
+    private val skipped: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private fun nanoTime(): Long = (clock.now() - Instant.fromEpochSeconds(0)).inWholeNanoseconds
 
@@ -113,11 +125,12 @@ internal class ReceivedMessages(
             // The other instance can cancel its call at any time, and the copy of the peers must still follow the database.
             withContext(NonCancellable) {
                 database.write {
+                    requirePlaceInInbox(caller)
                     if (isStranger) countStranger(caller, received.receivedAt)
                     // The key must be in the database before a record needs it.
                     PeerStore.addIfAbsent(peers.strangers.toPeer(caller.domain, received.receivedAt))
                     PeerStore.setReceived(received.pair.domain, received.receivedAt)
-                    add(received)
+                    Inbox.add(received, caller.domain.registrable)
                 }
                 peers.recordsChanged(caller.domain)
                 onReceived()
@@ -137,18 +150,22 @@ internal class ReceivedMessages(
         val isPaused = inEqualTime(equalTime) {
             val account = accounts.byUserName(pair.recipient)
             val now = clock.nowInMicros()
-            database.write {
-                if (isStranger) countStranger(caller, now)
-                // The key and the record must belong together.
-                shareDomains(setOf(pair.domain))
-                val records = FriendStore.records(accountIdOf(pair, account), pair.from, now)
-                val isPaused = records.receiveEnd(id, currentKeyOf(pair.domain, caller.key), now) is EndResult.Paused
-                if (!isPaused) add(InboxMessage(pair, InboxKind.END, id, displayName = null, inviteProof = null, caller.key, now))
-                isPaused
+            // The other instance can cancel its call after the commit, and the job must still start.
+            withContext(NonCancellable) {
+                database.write {
+                    requirePlaceInInbox(caller)
+                    if (isStranger) countStranger(caller, now)
+                    // The key and the record must belong together.
+                    shareDomains(setOf(pair.domain))
+                    val records = FriendStore.records(accountIdOf(pair, account), pair.from, now)
+                    val isPaused = records.receiveEnd(id, currentKeyOf(pair.domain, caller.key), now) is EndResult.Paused
+                    val received = InboxMessage(pair, InboxKind.END, id, displayName = null, inviteProof = null, caller.key, now)
+                    if (!isPaused) Inbox.add(received, caller.domain.registrable)
+                    isPaused
+                }.also { if (!it) onReceived() }
             }
         }
         if (isPaused) throw FederationException(FederationError.FRIENDSHIP_PAUSED)
-        onReceived()
     }
 
     /** The answer is the same for each recipient, because only an agreement of an own user makes a domain known. */
@@ -156,9 +173,13 @@ internal class ReceivedMessages(
         if (!StrangerMessages.add(caller.domain.registrable, now)) throw FederationException(FederationError.RATE_LIMITED)
     }
 
-    private fun add(message: InboxMessage) {
-        if (Inbox.size() >= MAX_INBOX) throw FederationException(FederationError.RATE_LIMITED)
-        Inbox.add(message)
+    /**
+     * The other instance tries again later. The share of a registrable domain keeps places for the others. Calls at the same time can take some
+     * places more.
+     */
+    private fun requirePlaceInInbox(caller: Caller) {
+        val hasPlace = Inbox.countOf(caller.domain.registrable) < inboxPlacesOfOwner && !Inbox.isFull(MAX_INBOX)
+        if (!hasPlace) throw FederationException(FederationError.RATE_LIMITED)
     }
 
     /** `ConfirmFriendship` */
@@ -167,7 +188,7 @@ internal class ReceivedMessages(
         val pair = pairOf(caller, message.accepterUserName, message.requesterUserName)
         val id = message.friendshipId.toId()
         val superseded = if (message.presence.hasSupersededFriendshipId) message.supersededFriendshipId.toId() else null
-        handleMessages(pair.from) { listOf(pair) }
+        handleMessages(pair.from, CallKind.MESSAGE) { listOf(pair) }
         val result = inEqualTime(equalTime) {
             val account = accounts.byUserName(pair.recipient)
             withContext(NonCancellable) {
@@ -192,14 +213,15 @@ internal class ReceivedMessages(
     /**
      * Checks a read of the library or of a cover, in the order of "Authorization" in `docs/federation.md`.
      *
-     * @throws FederationException with [FederationError.NOT_FRIENDS] or [FederationError.FRIENDSHIP_PAUSED]
+     * @throws FederationException with [FederationError.NOT_FRIENDS] or [FederationError.FRIENDSHIP_PAUSED], or with
+     * [FederationError.RATE_LIMITED] when another call of the reader has the turn for too long
      */
-    suspend fun authorizeRead(caller: Caller, friendshipId: ByteString, readerUserName: String): AllowedRead {
+    suspend fun authorizeRead(caller: Caller, friendshipId: ByteString, readerUserName: String, call: CallKind): AllowedRead {
         val id = friendshipId.toId()
         if (!USER_NAME.matches(readerUserName)) invalidArgument()
         val domain = caller.domain.toString()
         val reader = FriendAddress(readerUserName, domain)
-        handleMessages(reader) { database.query { Inbox.pairs() }.filter { it.from == reader } }
+        handleMessages(reader, call) { database.query { Inbox.pairsFrom(domain, readerUserName) } }
         // The other instance selects the ID of its requests. So one ID can be in the records of two users, and then it is no proof.
         val ownerId = database.query { FriendStore.ownersOf(reader, id, clock.nowInMicros()) }.singleOrNull() ?: notFriends()
         val owner = accounts.byId(ownerId) ?: notFriends()
@@ -221,32 +243,64 @@ internal class ReceivedMessages(
 
     // The inbox.
 
-    /** Handles all messages. A failure of one pair doesn't stop the other ones. */
+    /**
+     * Handles all messages. The registrable domains take turns with one message each, so a domain with many messages delays the others only by
+     * one message in each round. A failure of one pair doesn't stop the other ones.
+     *
+     * It never waits for the turn of a sender, because all others would wait too. The call that has the turn starts the job again.
+     */
     suspend fun handleInbox() {
-        for (pair in database.query { Inbox.pairs() }) {
-            try {
-                handleMessages(pair.from) { listOf(pair) }
-            } catch (e: Exception) {
-                // The timeout of a call is also a CancellationException.
-                currentCoroutineContext().ensureActive()
-                log.warn("The messages of another instance wait, because the service can't handle them now", e)
+        val start = TimeSource.Monotonic.markNow()
+        val failed = mutableSetOf<InboxPair>()
+        while (start.elapsedNow() < MAX_RUN) {
+            var isDone = true
+            for (pairs in database.query { Inbox.pairsByOwner() }) {
+                if (pairs.any { it !in failed && handleFirst(it, failed) }) isDone = false
             }
+            if (isDone) return
+        }
+        onReceived()
+    }
+
+    /** Handles the first message of [pair], or adds the pair to [failed]. Returns `false` when a call has the turn of the sender. */
+    private suspend fun handleFirst(pair: InboxPair, failed: MutableSet<InboxPair>): Boolean {
+        val sender = "${pair.from}"
+        // Before the try. Otherwise the call can end between the two lines, and nothing starts the job again.
+        skipped += sender
+        return try {
+            turns.tryWithPlaceOf(sender) {
+                skipped -= sender
+                database.query { Inbox.first(pair) }?.let { handleInEqualTime(it) }
+            }
+        } catch (e: Exception) {
+            // The timeout of a call is also a CancellationException.
+            currentCoroutineContext().ensureActive()
+            log.warn("The messages of another instance wait, because the service can't handle them now", e)
+            failed += pair
+            true
         }
     }
 
     /**
-     * Handles the waiting messages of [sender]. Each one has its own transaction and its own time.
+     * Handles the waiting messages of [sender] for a call. Each one has its own transaction and its own time.
      *
      * @param pairs runs in the turn of the sender. Before it, the result would show if the work for a message is over.
      */
-    private suspend fun handleMessages(sender: FriendAddress, pairs: suspend () -> List<InboxPair>) = turns.withPlaceOf("$sender") {
-        for (pair in pairs()) {
-            while (true) {
-                val message = database.query { Inbox.first(pair) } ?: break
-                // A canceled call must not end the turn before the fixed time.
-                withContext(NonCancellable) { inEqualTime(equalTime) { handle(message, accounts.byUserName(pair.recipient)) } }
+    private suspend fun handleMessages(sender: FriendAddress, call: CallKind, pairs: suspend () -> List<InboxPair>) {
+        try {
+            turns.withPlaceOf("$sender", call.turnWait) {
+                for (pair in pairs()) {
+                    while (true) handleInEqualTime(database.query { Inbox.first(pair) } ?: break)
+                }
             }
+        } finally {
+            if (skipped.remove("$sender")) onReceived()
         }
+    }
+
+    /** A canceled call must not end the turn before the fixed time. */
+    private suspend fun handleInEqualTime(message: InboxMessage) = withContext(NonCancellable) {
+        inEqualTime(equalTime) { handle(message, accounts.byUserName(message.pair.recipient)) }
     }
 
     private suspend fun handle(message: InboxMessage, account: LocalAccount?) {
@@ -396,7 +450,10 @@ internal class ReceivedMessages(
         const val MAX_INBOX = 10_000L
         const val MAX_FAILURES = 5
 
-        /** Longer than the time of [MESSAGES_OF_OWNER] messages, and shorter than the time limit of the other instance. */
-        val MAX_WAIT = 20.seconds
+        /** After this time, the job starts again, so that messages with a failure get their next try while others arrive. */
+        val MAX_RUN = 10.seconds
+
+        /** A read can wait two times before its first message, and it must still have time for the work. */
+        val CallKind.turnWait: Duration get() = patience / 3
     }
 }
