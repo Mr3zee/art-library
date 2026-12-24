@@ -525,7 +525,7 @@ Read in this order. Each file has one question.
 |---|---|---|
 | 1 | `proto/.../federation/v1/shared_library.proto`: the comment of the service, `ReadSharedLibraryRequest`, `Wing`, `SharedItem` | Does the contract say the rules, and does no field tell why a wing is absent? |
 | 2 | F `remote/SharedWings.kt`, complete (about 50 lines) | The only rule for which wings a friend sees. Can a false feature open a wing? |
-| 3 | F `grpc/OwnLibraries.kt`: `readOutline`, `withoutContent`, `ofBooks` | Each read for a friend goes through `readOutline`. Is the answer for a closed wing free of all data except the name of the owner? |
+| 3 | F `grpc/OwnLibraries.kt`: `readOutline`, `withoutContent`, `ofBooks` | The first page and each comparison go through `readOutline`, and an empty library has no later page. Is the answer for a closed wing free of all data except the name of the owner? |
 | 4 | F `remote/SharedLibraryServiceImpl.kt`: `readLibrary`, `visitTo` | Does the check of the friendship come before the wing? Is the token bound to the wing? |
 | 5 | F `remote/RemoteRoom.kt`: `readRemotePage`, `PageContent.unknownItems`, `knownItems` | What of an unknown item goes on to the client? Only its place, and its later reads when it is the last item of a page. |
 | 6 | `shared/client/.../friends/VisitBuilder.kt`: `places`, `part` | Can a wrong place break the room? |

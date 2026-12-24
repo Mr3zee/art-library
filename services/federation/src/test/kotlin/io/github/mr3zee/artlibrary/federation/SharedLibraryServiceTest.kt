@@ -373,7 +373,7 @@ class SharedLibraryServiceTest {
     fun aStalledPageOfTheRealPortEndsAfterTenSeconds() = test {
         owner.setBooks { listOf(FakeBook()) }
         val libraries = app.contact.sharedLibraries
-        val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve" }
+        val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve"; wing = Wing.BOOKS }
         val time = measureTime {
             val end = assertFailsWith<FederationException> {
                 withTimeout(25.seconds) {
@@ -397,7 +397,7 @@ class SharedLibraryServiceTest {
         val libraries = SharedLibraryServiceImpl(
             app.contact.messages, OwnLibraries(app.library.sharingService, app.catalog), memory, PageTokens(), sendTimeLimit = 1.seconds,
         )
-        val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve" }
+        val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve"; wing = Wing.BOOKS }
         val time = measureTime {
             val end = assertFailsWith<FederationException> {
                 withTimeout(20.seconds) {

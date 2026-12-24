@@ -185,7 +185,8 @@ class JsonFormatTest {
     fun visitHasOnlyTheKnownFields() {
         fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
         assertEquals(setOf("ownerDisplayName", "shelves", "cart", "items", "customStatuses"), names(VisitedLibrary.serializer()))
-        assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "nextPage"), names(VisitPage.serializer()))
+        // `unknownItems` has only places of items that the other instance sent after its filter. So it can't show a hidden item.
+        assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "unknownItems", "nextPage"), names(VisitPage.serializer()))
         assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
         assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
         assertEquals(setOf("id", "edition", "status", "format", "reads", "opinion"), names(VisitedItem.serializer()))

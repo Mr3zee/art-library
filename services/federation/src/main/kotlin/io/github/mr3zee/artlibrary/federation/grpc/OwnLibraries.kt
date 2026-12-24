@@ -283,7 +283,10 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         data object TooLarge : OutlineRead
     }
 
-    /** Each read for a friend starts here, so a wing that the friend doesn't see is an empty library in all of them. */
+    /**
+     * Each first page and each comparison of a version starts here, so a wing that the friend doesn't see is an empty library in all of them. An empty
+     * library has no later page, and the token of a page works only for its wing.
+     */
     private suspend fun readOutline(owner: Owner): OutlineRead = try {
         val response = callBackend(
             GrpcStatusCode.NOT_FOUND,

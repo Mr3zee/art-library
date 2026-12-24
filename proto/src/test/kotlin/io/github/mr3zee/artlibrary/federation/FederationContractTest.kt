@@ -113,7 +113,12 @@ class FederationContractTest {
             val path = location.pathList
             val name = when (path.first()) {
                 FileDescriptorProto.MESSAGE_TYPE_FIELD_NUMBER -> file.getMessageType(path[1]).let { message ->
-                    if (path.size == 2) message.name else "${message.name}.${message.getField(path[3]).name}"
+                    when {
+                        path.size == 2 -> message.name
+                        path[2] == DescriptorProto.FIELD_FIELD_NUMBER -> "${message.name}.${message.getField(path[3]).name}"
+                        // A `oneof` or a reserved number.
+                        else -> return@mapNotNull null
+                    }
                 }
 
                 FileDescriptorProto.SERVICE_FIELD_NUMBER -> file.getService(path[1]).let { service ->
