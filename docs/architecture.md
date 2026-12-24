@@ -541,10 +541,15 @@ All these routes need a session.
 | `PUT /library/shelves/{shelfId}/name` | `RenameShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/shelves/{shelfId}/index` | `MoveShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/shelves/{shelfId}/items` | `ReorderShelfRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `SHELF_CHANGED` |
-| `DELETE /library/shelves/{shelfId}` | Query: `moveItemsTo`, optional shelf ID | `LibraryChange` | 404 `NOT_FOUND`, 409 `SHELF_NOT_DELETABLE` |
+| `POST /library/shelves/{shelfId}/remove` | `DeleteShelfRequest`: the shelf that gets the books, and all old labels that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `SHELF_NOT_DELETABLE`, 409 `OLD_SHELVES_CHANGED`, 429 `OLD_SHELF_LIMIT` |
+| `POST /library/shelves/{shelfId}/restore-order` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `SHELF_CHANGED` |
+| `POST /library/old-shelves/{oldShelfId}/restore` | `RestoreShelfRequest`: the place, optional, and all old labels that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `OLD_SHELVES_CHANGED` |
+| `POST /library/old-shelves/{oldShelfId}/discard` | `DeleteOldShelfRequest`: all old labels that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `OLD_SHELVES_CHANGED` |
 | `POST /library/statuses` | `CustomStatusRequest` | 201 `CreateCustomStatusResponse` | 429 `CUSTOM_STATUS_LIMIT` |
 | `PUT /library/statuses/{statusId}` | `CustomStatusRequest` | `LibraryChange` | 404 `NOT_FOUND` |
-| `DELETE /library/statuses/{statusId}` | Query: `replacement`, required `BuiltInStatus` | `LibraryChange` | 404 `NOT_FOUND` |
+| `POST /library/statuses/{statusId}/cut` | `DeleteCustomStatusRequest`: the replacement, and all cut statuses that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED`, 429 `CUT_STATUS_LIMIT` |
+| `POST /library/cut-statuses/{cutStatusId}/restore` | `CutStatusRequest`: all cut statuses that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED`, 429 `CUSTOM_STATUS_LIMIT` |
+| `POST /library/cut-statuses/{cutStatusId}/discard` | `CutStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED` |
 
 `Library` has the ID of its account in `accountId`. Another tab of the browser can sign in another account, so a client
 compares the ID with the account that it shows. `LibraryChange` has no account ID.
@@ -914,6 +919,7 @@ Rules for the modules:
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
 | `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. The room doesn't use it yet. |
 | `UndoViewModel` | Slip of paper after a removal | The last removal or replaced text, and the removal of a book |
+| `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
 | `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
@@ -1029,7 +1035,9 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `reserved_user_name` | The hashes of the user names of deleted accounts |
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, rating and review of the opinion |
+| `item` | Account, catalog edition ID, shelf, position, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion |
+| `old_shelf`, `old_shelf_item` | The labels of the deleted shelves that had books: account, name, position, order of deletion. The items that come back, with their old positions. |
+| `cut_status`, `cut_status_item` | The deleted own statuses: account, name, color, order of creation, order of deletion. The items that get the status back. |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 | `private_notes` | Item, text. The row goes away with its item. |
 
@@ -1037,13 +1045,16 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 - An item in the crate has its old position, and its old shelf until somebody deletes the shelf. An item from a shelf has a status, and an item from the
   cart has none. So an item with a status and without an old shelf lost its shelf.
 - Each query for a friend, for a count, or for a list must have a condition on `crated`. Without it, an item in the crate looks like an item on the cart.
+- `old_shelf` and `cut_status` with their lists of items, and `item.hand_position`, are for the owner only ([Ways back](ways-back.md#4-the-other-ways-back)). No query for a friend reads
+  them. An old shelf isn't a row of `shelf`, and a cut status isn't a row of `custom_status`, so no other query needs a condition.
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
 - An item on a shelf or on the cart can have private notes. Only the calls of the owner read `private_notes`. The filter for friends doesn't use
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
-  the library, of the switches, and of the display name, but not with a change of the private notes or when the user empties the crate. For the filter, see [Hidden data](federation.md#hidden-data).
+  the library, of the switches, and of the display name, but not with a change of the private notes or when the user empties the crate, throws an old label away, or throws a cut
+  status away. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
   100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.

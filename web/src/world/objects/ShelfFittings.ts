@@ -29,6 +29,8 @@ interface Label {
   isWaiting: boolean
   /** The label hangs on the ring at this place of the room until the way is free, or it is on its way to the front. */
   origin: Vector3 | null
+  /** The hand let the label go in front of the bookcase. It waits there, in front of all doors. */
+  isFromHand: boolean
   /** The size of the holder: an old label has only its paper until it is at its board. */
   holder: Spring
 }
@@ -42,6 +44,8 @@ const NEW_Z = 60
 const HAND_Z = 82
 /** A label from the ring goes to the side when it is this far in front of the furniture. */
 const FROM_RING_Z = 60
+/** The space between a label that waits in front of the doors and the edge of a door that turns. */
+const DOOR_GAP_MM = 14
 /** A label goes to another board in front of the knobs of the doors, and behind the books. One that goes up passes in front of one that goes down. */
 const OVER_Z = { down: 20, up: 23.3 }
 
@@ -124,7 +128,7 @@ export class ShelfLabels implements Body {
         const origin = old || board > 0 ? null : (this.origins.get(row.id) ?? null)
         this.origins.delete(row.id)
         const label = old ?? {
-          shelfId: row.id, picture: 0, origin, isLeaving: false, isWaiting: !isFirst,
+          shelfId: row.id, picture: 0, origin, isLeaving: false, isWaiting: !isFirst, isFromHand: (origin?.z ?? 0) > 0,
           x: new Spring(origin?.x ?? x, 0.1, settle), y: new Spring(origin?.y ?? y, 0.1, settle), z: new Spring(origin?.z ?? 0, 0.1, settle),
           in: new Spring(isFirst || origin ? 1 : 0, 0.002, settle), holder: new Spring(origin ? 0 : 1, 0.002, settle),
         }
@@ -166,6 +170,10 @@ export class ShelfLabels implements Body {
       }
       label.isWaiting &&= !label.isLeaving && !this.isWayFree(label)
       if (!label.isWaiting) isMoving = this.move(label, seconds) || isMoving
+      else if (label.isFromHand) {
+        label.z.aim(this.beforeDoors + DOOR_GAP_MM)
+        isMoving = label.z.step(seconds) || isMoving
+      }
       if (label.isLeaving && label.in.isAtRest) {
         this.labels.delete(key)
         continue
@@ -196,7 +204,8 @@ export class ShelfLabels implements Body {
     const isHeld = label.shelfId === this.dragged
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
     if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? HAND_Z : over)
-    if (label.origin && label.z.value > FROM_RING_Z) {
+    // A label that waited in front of the doors comes back to the depth of the hand first.
+    if (label.origin && label.z.value > FROM_RING_Z && label.z.value < HAND_Z + 1) {
       label.origin = null
       this.onLeave(label.shelfId, null)
     }
@@ -215,6 +224,16 @@ export class ShelfLabels implements Body {
   /** A label is on its way in front of the boards. */
   get isInWay(): boolean {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
+  }
+
+  /** A label from the hand is still where a door turns. */
+  get isBeforeDoors(): boolean {
+    return [...this.labels.values()].some(({ isWaiting, isFromHand, z }) => isWaiting && isFromHand && z.value < this.beforeDoors)
+  }
+
+  /** An open door of the widest bay reaches this far. */
+  private get beforeDoors(): number {
+    return Math.max(...this.room.bays.map(({ left, right }) => (right - left) / 2))
   }
 
   /** A label is off its board, so no book can go through the front edge of a row. A new label comes straight to its board. */

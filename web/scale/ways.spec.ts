@@ -9,18 +9,32 @@ const fan = (page: Page) => page.getByRole('dialog', { name: 'Old labels' })
 const word = (page: Page, name: string) => fan(page).getByRole('button', { name, exact: true })
 const shelf = (page: Page, name: string, books: number) => page.getByRole('region', { name: `${name}, ${String(books)} book${books === 1 ? '' : 's'}`, exact: true })
 
-/** Takes a shelf away with the keyboard, so the shelf can be out of the view. */
-async function removeShelf(page: Page, name: string, target: string) {
-  await page.locator(`[data-object="${await labelOf(page, name)}"]`).press('Enter')
+/** Takes a shelf away with the keyboard, so the shelf can be out of the view. @param label the name of its item @param target the first shelf without a name */
+async function removeLabel(page: Page, label: string, target?: string) {
+  await page.locator(`[data-object="${label}"]`).press('Enter')
   await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
-  await page.locator('.targets').getByRole('button', { name: target, exact: true }).press('Enter')
+  const targets = page.locator('.targets').getByRole('button')
+  await (target === undefined ? targets.first() : targets.filter({ hasText: target })).press('Enter')
   await expect(page.locator('.label-editor')).toHaveCount(0)
+}
+
+const removeShelf = async (page: Page, name: string, target: string) => removeLabel(page, await labelOf(page, name), target)
+
+/** Carries a book to another shelf with the keyboard. */
+async function carry(page: Page, title: string, steps: readonly string[], place: string | RegExp) {
+  await item(page, title).focus()
+  await page.keyboard.press('Space')
+  await expect(announced(page)).toContainText(`${title} over`)
+  for (const step of steps) await page.keyboard.press(step)
+  await expect(announced(page)).toContainText(place)
+  await page.keyboard.press('Space')
+  await rest(page)
 }
 
 async function openRing(page: Page) {
   await rest(page)
   await page.locator(RING).press('Enter')
-  await expect(fan(page)).toBeVisible()
+  await expect(fan(page).locator('button.old-label').first()).toBeFocused()
   await rest(page)
 }
 
@@ -59,11 +73,7 @@ test('a book that the user moved since the removal stays at its new place', { ta
   await rest(page)
   const from = await rowOf(page, 'Cosmos')
   expect(from).toContain('Other worlds')
-  await item(page, 'Cosmos').focus()
-  await page.keyboard.press(' ')
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('Enter')
-  await rest(page)
+  await carry(page, 'Cosmos', ['ArrowDown', 'ArrowDown'], 'Cosmos over Classics')
   expect(await rowOf(page, 'Cosmos')).toContain('Classics')
   await openRing(page)
   await expect(fan(page).getByRole('button', { name: 'Ideas, 7 books' })).toHaveCount(1)
@@ -102,13 +112,14 @@ test('an old label goes away for good in two steps, and the first one can be tak
 
 test('the ring has space for 10 labels, and the label of the next shelf says what to do', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
-  const names = (await page.locator('.mirror section').evaluateAll((all) => all.filter((each) => !/, 0 books$|^Wishlist/.test(each.getAttribute('aria-label') ?? '')).map((each) => (each.getAttribute('aria-label') ?? '').replace(/, [\d,]+ books?$/, ''))))
-  expect(names.length).toBeGreaterThan(11)
-  const [target = '', ...others] = names
-  for (const name of others.slice(0, 10)) await removeShelf(page, name, target)
+  // The first shelf gets all books. The items of the labels have the order of the shelves.
+  const books = await page.locator('.mirror section').evaluateAll((all) => all.map((each) => each.querySelectorAll('[data-item]').length))
+  const labels = (await page.locator('[data-object^="label "]').evaluateAll((all) => all.map((each) => each.getAttribute('data-object') ?? ''))).filter((_, index) => index > 0 && books[index])
+  expect(labels.length).toBeGreaterThan(10)
+  for (const label of labels.slice(0, 10)) await removeLabel(page, label)
   await rest(page)
   await expect(page.locator(RING)).toHaveAccessibleName('Ring with 10 old labels')
-  await page.locator(`[data-object="${await labelOf(page, others[10] ?? '')}"]`).press('Enter')
+  await page.locator(`[data-object="${labels[10] ?? ''}"]`).press('Enter')
   await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
   await expect(page.locator('#label-note')).toHaveText('The ring is full. Throw an old label away first.')
   await expect(page.locator('.targets')).toHaveCount(0)
@@ -313,11 +324,7 @@ test('a book that the user moves on the shelf ends the way back to the old order
   await open(page, 0)
   await item(page, 'Dune').focus()
   await dust(page, 'Title')
-  await item(page, 'Hyperion').focus()
-  await page.keyboard.press(' ')
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('Enter')
-  await rest(page)
+  await carry(page, 'Hyperion', ['ArrowRight'], 'Hyperion over Other worlds')
   await page.locator('[data-object="duster"]').press('Enter')
   await expect(tags(page)).toHaveCount(5)
 })

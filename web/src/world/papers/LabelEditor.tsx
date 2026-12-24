@@ -139,10 +139,10 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
     // The home is the place of the middle of the rectangle, and the holder is at its upper end.
     return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: place.z }
   }
-  const [flight] = useState(() => ({ isToRing: false }))
+  const [flight] = useState(() => new Flight())
   const [build] = useState(() => (materials: Materials) => buildParts(materials, unit, height / unit, tag / unit, flight))
   useLayoutEffect(() => {
-    flight.isToRing = isToRing
+    flight.goTo(isToRing)
     return isToRing ? engine?.objects.oldLabels.expect() : undefined
   }, [engine, flight, isToRing])
 
@@ -289,7 +289,16 @@ function placeOf(engine: Engine | null, shelfId: string | null) {
 }
 
 /** The holder at the upper end, and the paper tag on two threads below it. The unit is a millimeter of the label. */
-function buildParts(materials: Materials, unit: number, height: number, tag: number, flight: { isToRing: boolean }): PaperParts {
+/** Where the label goes from the reader: to its shelf, or to the ring on the wall. */
+class Flight {
+  isToRing = false
+
+  goTo(isToRing: boolean) {
+    this.isToRing = isToRing
+  }
+}
+
+function buildParts(materials: Materials, unit: number, height: number, tag: number, flight: Flight): PaperParts {
   const { width, height: holderHeight } = labelSize()
   const own = labelPaper()
   const middle = height / 2 - holderHeight / 2

@@ -1,5 +1,6 @@
-import { CylinderGeometry, Group, Mesh, type BufferGeometry, type Object3D } from 'three'
+import { CylinderGeometry, Group, Mesh, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
+import { LENS } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { at } from '../objects/furniture.ts'
 import { buildLoop, hangOf, RING } from '../objects/LabelRing.ts'
@@ -9,8 +10,11 @@ import { Spring, type Motor } from '../springs.ts'
 import { FAN, type FanPlan } from './fan.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 
-/** The two halves of a torn label fall, in CSS pixels and seconds. */
-const FALL = { gravity: 2600, push: 160, turn: 2.6 }
+/**
+ * The two halves of a torn label fall, in CSS pixels and seconds. They come nearer to the reader on this part of the way to the eye, so they leave
+ * the window in front of the floor.
+ */
+const FALL = { gravity: 2600, push: 160, turn: 2.6, near: 0.36 }
 const CHOSEN_Z = 3
 const LABEL_Z = 3
 /** The labels open after this part of the way from the wall, so they don't touch the furniture. */
@@ -22,6 +26,8 @@ export interface LabelPose {
   half: 'left' | 'right' | null
   left: number
   top: number
+  /** The size on the window: a half that falls comes nearer. */
+  scale: number
   /** Clockwise, in radians, around the left end of a label or the middle of a half. */
   angle: number
   /** The height of the label, in parts of its height in the fan. */
@@ -173,12 +179,17 @@ export class LabelFan3D {
 
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
+    // The other labels close the gap after the halves are gone.
+    const isTearing = [...this.labels.values()].some(({ torn }) => torn !== null)
     for (const label of [...this.labels.values()]) {
-      for (const spring of [label.x, label.y, label.loose, label.near]) isMoving = spring.step(seconds) || isMoving
+      for (const spring of [...(isTearing ? [] : [label.x, label.y]), label.loose, label.near]) isMoving = spring.step(seconds) || isMoving
       if (label.torn === null) continue
       isMoving = true
       label.torn += seconds
-      if (FALL.gravity * label.torn * label.torn < 2 * window.innerHeight) continue
+      const { rect, label: size } = this.plan
+      // The halves turn, so their corners reach farther than the height of the label.
+      const top = rect.top + label.y.value - size.width / 2
+      if (top + (FALL.gravity * label.torn * label.torn) / 2 < window.innerHeight) continue
       this.remove(label)
       this.onTornGone(label.id)
     }
@@ -210,21 +221,34 @@ export class LabelFan3D {
       label.group.scale.set(1, tall, 1)
       label.group.rotation.z = -angle
       label.group.position.set((left - rect.width / 2) / unit, (rect.height / 2 - middle) / unit, mix(5.2 - deep, LABEL_Z + label.near.value * CHOSEN_Z))
-      const pose = { id: label.id, open, tall, isFront: label.index === 0 }
+      const pose = { id: label.id, open, tall, scale: 1, isFront: label.index === 0 }
       if (label.torn === null) {
         poses.push({ ...pose, half: null, left, top: middle - size.height / 2, angle })
         continue
       }
       const { torn } = label
+      const seconds = Math.sqrt((2 * (window.innerHeight - rect.top)) / FALL.gravity)
+      const near = Math.min(1, torn / seconds) * FALL.near
+      const scale = 1 / (1 - near)
+      const depth = (near * window.innerHeight) / 2 / LENS / unit
+      /** The place on the window of a point that comes nearer to the eye. */
+      const seen = (value: number, start: number, all: number) => all / 2 + (start + value - all / 2) * scale - start
       label.halves.forEach((half, index) => {
         const side = index === 0 ? -1 : 1
         const along = size.width * (index === 0 ? 0.25 : 0.75) + side * FALL.push * torn
         const down = (FALL.gravity * torn * torn) / 2
         const turn = side * FALL.turn * torn
-        half.position.set(along / unit, -down / unit, 4)
+        half.position.set(along / unit, -down / unit, 4 + depth)
         half.rotation.z = -turn
         const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-        poses.push({ ...pose, half: index === 0 ? 'left' : 'right', left: left + along * cos - down * sin - size.width * (index === 0 ? 0.25 : 0.75), top: middle + along * sin + down * cos - size.height / 2, angle: angle + turn })
+        poses.push({
+          ...pose,
+          half: index === 0 ? 'left' : 'right',
+          left: seen(left + along * cos - down * sin, rect.left, window.innerWidth) - size.width * (index === 0 ? 0.25 : 0.75),
+          top: seen(middle + along * sin + down * cos, rect.top, window.innerHeight) - size.height / 2,
+          angle: angle + turn,
+          scale,
+        })
       })
     }
     this.onPose(poses)
@@ -233,7 +257,7 @@ export class LabelFan3D {
   dispose() {
     this.motor.stop(this.step)
     for (const label of [...this.labels.values()]) this.remove(label)
-    for (const mesh of [this.brass, this.twine, this.threads]) (mesh.geometry as BufferGeometry).dispose()
+    for (const mesh of [this.brass, this.twine, this.threads]) mesh.geometry.dispose()
     this.tagSheet.dispose()
   }
 }

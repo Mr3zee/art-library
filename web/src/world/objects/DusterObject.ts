@@ -178,7 +178,7 @@ export class DusterObject implements Body {
     for (let index = 0; index < MOST_TAGS; index++) {
       const tag = new Group()
       tag.visible = index < this.count
-      const paper = new Mesh(createPaper(TAG.width, TAG.height, this.sheet?.rectOf(index) ?? [0, 0, 1, 1]).translate(0, -TAG.string, 0), this.materials.tag)
+      const paper = new Mesh(createPaper(TAG.width, TAG.height, this.sheet.rectOf(index)).translate(0, -TAG.string, 0), this.materials.tag)
       const string = new Mesh(buildThread(), this.materials.cord)
       string.userData[SOLID] = true
       const eye = new Mesh(new TorusGeometry(2.1, 0.7, 8, 20).translate(0, -TAG.string - 4, 0.6), this.materials.brassRing)

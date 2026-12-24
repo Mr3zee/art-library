@@ -3,7 +3,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import type { Materials } from '../materials/materials.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { at, facing, WALL_Z } from './furniture.ts'
@@ -279,9 +278,6 @@ export class LabelRing implements Body {
     })
   }
 }
-
-/** The materials of the ring, for the paper that shows it to the reader. */
-export const ringMaterials = ({ brass, twine }: Materials) => ({ brass, twine })
 
 export const oldLabels = defineObject({
   create: (parts) => new LabelRing(parts),

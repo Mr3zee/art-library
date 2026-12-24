@@ -1,6 +1,6 @@
 # Ways back without a time limit
 
-Status: step 1 of [section 6](#6-build-steps) is built, the crate on the server. The room doesn't use it yet. The document follows P-116 and P-117: the room has no undo with a time limit, and each
+Status: steps 1, 5, and 6 of [section 6](#6-build-steps) are built: the crate on the server, the old labels with the cut ribbons, and "As it was". The document follows P-116 and P-117: the room has no undo with a time limit, and each
 action has its own way back in the world.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -321,7 +321,7 @@ CREATE TABLE crossed_out_line (
 
 ### Old labels
 
-**Look:** a brass ring with a loop of twine on the wall, below "New shelf". It holds the paper labels of removed shelves, at most 10. The newest one is in front. Without a label, the ring isn't there. It
+**Look:** a brass ring with a loop of twine on the wall, beside "New shelf": above it where the bell leaves space, and below it otherwise (`ringPlace.ts`). It holds the paper labels of removed shelves, at most 10. The newest one is in front. Without a label, the ring isn't there. It
 comes with the first label (P-038).
 
 | Step | What happens |
@@ -332,28 +332,34 @@ comes with the first label (P-038).
 | "Throw it away", two presses | The first press bends the label. The second one tears it, as the card of a friend (P-109). No book is lost. |
 | The ring has 10 labels | The app refuses the next removal of a shelf with books: "The ring is full. Throw an old label away first." |
 
-- **Database:** a table `old_shelf` (`id`, `account_id`, `name`, `position`, `sequence`), and the columns `item.old_shelf_id` and `item.old_shelf_position`. A move of a book by hand and the
-  crate clear these two columns.
-- **API:** `Library.oldShelves` with the number of books, `RestoreShelf`, and `DeleteOldShelf`. `DeleteShelf` stores the old shelf when it had books.
+- **Which books come back:** a book that still stands where the removal put it. A move by hand, the crate, and a removal end this. A tidy-up, a new status, and a removal of the shelf that got
+  the books don't. A book that was in the crate already stays there, and its old place is the shelf again.
+- **An empty shelf** leaves no label and needs no space on the ring.
+- **By hand:** the user can drag the newest label from the ring to a place in the bookcase. The shelf comes back there.
+- **Database:** the tables `old_shelf` and `old_shelf_item`. The first draft had columns in `item`. Own tables are safer: no query for friends reads them, and a forgotten condition can't show
+  them.
+- **API:** `Library.oldShelves` with the IDs of the books, `RestoreShelf`, and `DeleteOldShelf`. `DeleteShelf` stores the old shelf when it had books. Each call has the IDs of the labels that
+  the client knows. With other ones, nothing changes (`OLD_SHELVES_CHANGED`).
+- **IDs:** a label has a new random ID, and the shelf gets it when it comes back.
 - **Friends:** they see only the shelves and the books at their places. An old label isn't a part of the filter.
 - **Keyboard:** the ring is a button that opens a list. The label editor gets no new control.
 
 ### Cut ribbons
 
 - The ribbon card already asks which status the books get. After it, the cut ribbon lies at the foot of the ribbon card, with its name and the number of its books.
-- "Sew it on again" gives the status back to the books that still have the replacement. "Throw it away" needs two presses.
-- **Database:** `custom_status.cut boolean`, and `item.cut_status_id`. A cut deletes nothing. The books get the replacement in the usual columns, so the filter for friends doesn't change. A new
-  status of a book clears `cut_status_id`.
-- A cut status doesn't count for the limit of own statuses. At the limit, "Sew it on again" shows the reason of today.
+- "Sew it on again" gives the status back to the books whose status nobody set since, also when the user set the same one again. "Throw it away" needs two presses.
+- **Database:** the tables `cut_status` and `cut_status_item`, for the same reason as `old_shelf`. The books get the replacement in the usual columns, so the filter for friends doesn't change.
+- A cut status stays also without books. It doesn't count for the limit of own statuses. At the limit, "Sew it on again" shows the reason of today. An account has at most 20 cut statuses.
 - **API:** `DeleteCustomStatus` cuts, `RestoreCustomStatus` and `DeleteCutStatus` are new. `Library.cutStatuses` has the list.
 
 ### "As it was" on the duster
 
 - After a tidy-up, the duster has a sixth tag over this shelf: "As it was". It brings back the last order that the user made by hand.
 - Two tidy-ups in a row keep the order from before the first one.
-- When the user moves a book on this shelf by hand, or a new book comes, the present order is the new one by hand. The tag goes away.
-- **Database:** `item.hand_position integer`. `ReorderShelf` sets it when the shelf has none. A move, an addition, and a removal on the shelf clear it for the shelf.
-- **API:** `Shelf.hasHandOrder`, and `RestoreShelfOrder(shelf_id)`.
+- The rule in one sentence: the duster remembers the order that you made by hand until you change the shelf by hand again. So a book that moves, comes, or leaves ends it. The tag goes away.
+- A tidy-up that gives the order by hand again stores nothing.
+- **Database:** `item.hand_position`. `ReorderShelf` sets it when the shelf has none. A move, an addition, and a removal on the shelf clear it for the shelf. No query for friends reads it.
+- **API:** `Shelf.handOrder`, the order itself, and `RestoreShelfOrder(shelf_id)`. A friend gets only the present order.
 - **Keyboard:** the tag is one more button in the group of the tags.
 
 ### New books, moved shelves, and copies
@@ -398,8 +404,8 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | 2. Crate object | The wide aisle, the deep crate, the ring, the boards, the hole in the floor, the tag with its sides, the strip, the sounds. Shown only through the test hook. | None | Collisions for a full crate, the fall, a book of 262 mm height, and a book of 300 mm width. Both lamp states. Zero frames at rest. | – (parallel with 1) | L |
 | 3. Crate in use | A removed book goes into the crate for good. Refusal, take back, both pulls, one book alone, keyboard, mirror, the card catalog and the copy with a crated book. The slip for books ends here. | None | View models: full, changed on another device, an unknown result of the second pull. Browser: remove, reload, take back, empty. | 1, 2 | L |
 | 4. Crossed-out lines | Card and note, the rubber, the text from another device. The slip for lines and notes ends here. | Migration for `crossed_out_line`, cross out, restore, delete, the field with the expected values | A friend never gets a crossed-out line. Two devices write one line. The order after a restore. | 1 | L |
-| 5. Old labels and cut ribbons | The ring, the foot of the ribbon card. The slip for shelves and statuses ends here. | Migration for `old_shelf`, the cut status, their calls | A book that the user moved stays. The full ring. The limit of the statuses. | 1. Parallel with 4 when the migrations have fixed numbers. | M |
-| 6. "As it was" | The sixth tag of the duster | Migration for `hand_position`, `RestoreShelfOrder` | Two tidy-ups in a row. A move between them. | 1. Parallel with 4 and 5. | S |
+| 5. Old labels and cut ribbons. **Done.** | The ring, the foot of the ribbon card. The slip for shelves and statuses ends here. | Migration for `old_shelf`, the cut status, their calls | A book that the user moved stays. The full ring. The limit of the statuses. | 1. Parallel with 4 when the migrations have fixed numbers. | M |
+| 6. "As it was". **Done.** | The sixth tag of the duster | Migration for `hand_position`, `RestoreShelfOrder` | Two tidy-ups in a row. A move between them. | 1. Parallel with 4 and 5. | S |
 | 7. The slip goes away | New books, moved shelves, and copies without a slip. `ProblemSlip`. Section 5. The docs. | `RemoveItem` only for an untouched book on the cart | No timer in the room code. Each problem still has its paper. | 3, 4, 5, and the bag of the friends | M |
 
 Step 8, the clean-up of the catalog after a fall, went away with P-128.

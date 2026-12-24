@@ -91,7 +91,7 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
     for (const pose of poses) {
       const element = texts.current.get(`${pose.id} ${pose.half ?? ''}`)
       if (!element) continue
-      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad)`
+      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad) scale(${pose.scale.toFixed(4)})`
       element.style.setProperty('--open', pose.open.toFixed(3))
       // The newest label covers the other ones on the wall.
       element.style.opacity = pose.isFront ? '1' : String(Math.max(0, (pose.open - 0.6) * 2.5))
