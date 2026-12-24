@@ -23,6 +23,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
@@ -70,6 +71,8 @@ private const val COPIES = 4
  * @property firstItem the number of items before this page
  * @property continuedReads more reads of [continuedItem], the last item before this page
  * @property hasNext another page follows
+ * @property unknownItems the places in this page, from 0 and in order, of the items with a kind that this release doesn't know. They aren't in [items],
+ *   but the header counts them. A page of an own library has none.
  */
 internal class LibraryPage(
     val version: ByteString,
@@ -79,6 +82,7 @@ internal class LibraryPage(
     val continuedReads: List<SharedRead>,
     val items: List<SharedItem>,
     val hasNext: Boolean,
+    val unknownItems: List<Int> = emptyList(),
 ) {
     /** The memory of the page until its last message leaves, as an estimate. */
     val memoryBytes: Long
@@ -92,7 +96,7 @@ internal class LibraryPage(
 
     /** The size of the items by the rules of [VisitLimits]. */
     val visitSize: Long
-        get() = items.sumOf { it.visitSize() } + continuedReads.sumOf { it.visitSize() }
+        get() = items.sumOf { it.visitSize() } + continuedReads.sumOf { it.visitSize() } + unknownItems.size * VisitLimits.ITEM_SIZE
 
     /** The messages of the page between two instances. The reads of a large item follow in `more_reads`. */
     fun batches(): List<SharedLibraryBatch> {
@@ -130,8 +134,11 @@ internal class LibraryPage(
     }
 }
 
+/** The edition of a book, or `null` for an item with a kind that this release doesn't know. */
+internal val SharedItem.edition: SharedEdition? get() = (record as? SharedItem.Record.Edition)?.value
+
 private fun SharedItem.visitSize(): Long {
-    val texts = edition.run { listOf(title, subtitle, publisher, publishDate, isbn13, language, sourceKey.key) + authors + cover.dominantColors }
+    val texts = edition?.run { listOf(title, subtitle, publisher, publishDate, isbn13, language, sourceKey.key) + authors + cover.dominantColors }.orEmpty()
     return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.visitSize() } +
         if (presence.hasOpinion) opinion.visitSize() else 0L
 }
@@ -162,7 +169,7 @@ private fun List<SharedRead>.chunkedByBytes(bytesBefore: Int): List<List<SharedR
 internal fun SharedItem.withReads(reads: List<SharedRead>) = SharedItem {
     val item = this@withReads
     id = item.id
-    edition = item.edition
+    record = item.record
     if (item.presence.hasStatus) status = item.status
     if (item.presence.hasFormat) format = item.format
     this.reads = reads
@@ -189,7 +196,7 @@ internal class ItemSpace {
 }
 
 /**
- * The version and the header of a library, with the same data for each friend.
+ * The version and the header of a library, with the same data for each friend whose instance knows the same wings.
  *
  * @property editionSum the sum of [sumPart] for all items. Each page subtracts its editions. So a change in the catalog between two pages shows at
  *   the last page, without a stored state.
@@ -200,11 +207,13 @@ internal class LibraryMeasure(val header: SharedLibraryHeader, val version: Byte
  * Adds the hashes of the editions to an outline. An item without an edition in the catalog is absent everywhere, as a hidden item.
  *
  * @param ownerName the user name of the owner, for a display name without a visible character
+ * @param shownWings all wings that the friend sees
  * @param hashesOf returns the hash of each edition that the catalog has
  */
 internal suspend fun measure(
     outline: SharedOutline,
     ownerName: String,
+    shownWings: List<Wing>,
     hashesOf: suspend (editionIds: List<String>) -> Map<String, ByteArray>,
 ): LibraryMeasure {
     val count = outline.itemHashes.size / HASH_BYTES
@@ -251,6 +260,7 @@ internal suspend fun measure(
             }
         }
         itemCount = shownOfList.sum()
+        wings = shownWings
     }
     // The hash has exactly the data that the friend gets. So an item without an edition changes nothing.
     val version = MessageDigest.getInstance("SHA-256")
@@ -277,7 +287,7 @@ private fun <T : Any> GrpcMarshaller<T>.toBytes(value: T): ByteArray = encode(va
 internal fun LibraryItem.toShared(edition: SharedEdition) = SharedItem {
     val item = this@toShared
     id = item.id
-    this.edition = edition
+    record = SharedItem.Record.Edition(edition)
     if (item.presence.hasStatus) item.status.toShared()?.let { status = it }
     if (item.presence.hasFormat) format = when (item.format) {
         BookFormat.PAPER -> SharedBookFormat.PAPER

@@ -1,6 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
-import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
@@ -41,7 +41,7 @@ internal data class ReadInput(
     val unconfirmed: ReadRequest? = null,
 ) {
     /** @param write the text of a date in the region of the user */
-    constructor(read: BookRead, write: (PartialDate) -> String) : this(
+    constructor(read: Experience, write: (PartialDate) -> String) : this(
         date = read.partialDate?.let(write) ?: read.date.orEmpty(),
         rating = read.rating,
         review = read.review.orEmpty(),

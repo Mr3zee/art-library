@@ -46,7 +46,7 @@ internal class MemoryAccountAdminApi(
         state.accounts.remove(account.account.userName)
         state.reservedNames += account.account.userName
         state.invites.values.removeAll { it.createdBy == account }
-        val used = state.accounts.values.flatMap { it.library.items }.map { it.editionId }.toSet()
+        val used = state.accounts.values.flatMap { it.library.items }.map { it.recordId }.toSet()
         state.editions.values.removeAll { it.createdBy == accountId && it.edition.id !in used }
         list()
     }

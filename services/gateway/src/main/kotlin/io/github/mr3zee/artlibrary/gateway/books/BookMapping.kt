@@ -7,7 +7,7 @@ import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
@@ -48,7 +48,7 @@ internal fun Edition.toApi() = BookEdition(
     sourceKey = sourceKey,
 )
 
-internal fun Cover.toApi() = BookCover(
+internal fun Cover.toApi() = RecordCover(
     key = key,
     coverUrl = "/api/v1/covers/$key",
     smallUrl = "/api/v1/covers/$key?size=small",

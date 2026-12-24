@@ -1268,8 +1268,22 @@ A library of any size comes in pages, so its size never stops a visit. A friend 
   their own limit for each friendship, and above it the answer is `RATE_LIMITED`. An honest visit needs one for each change.
 - **Items without an edition:** the token has only the last item that the friend got. So a change of an item that the catalog doesn't
   have never ends a visit.
-- **The client** checks that the pages belong together. It removes an item with the ID of an earlier one. Only the client sees all
+- **One wing:** a visit reads one wing, and the token is bound to it. Each page repeats the wing.
+- **The client** checks that the pages belong together. It removes the place of an item with an unknown kind, and an item with the ID of an earlier one. Only the client sees all
   pages.
+
+### Wings and kinds
+
+A library has wings: the books, films with series, and games. Today, only the books are open. `AskedWing` in `remote/SharedWings.kt` is the only rule for
+which wings a friend sees.
+
+- **A closed wing** is an empty library with the name of the owner. The answer is the same for a wing that this release doesn't have, a wing that
+  no release has, and a request without a wing (P-046). A later step adds the wings that the owner doesn't show, with the same answer.
+- **`wings` in the first page** has the wings that the friend can ask for. An absent wing has no reason.
+- **The features** of the reader in the request limit the wings and the kinds. Nobody trusts them: a false list shows only what the same friend can see
+  with another release. The features are `wing-video` and `wing-games`. An instance names a feature only when the wing is open.
+- **An unknown kind** is an item without a known `record`. The reader's `federation` counts it for the structure and removes its data. The client
+  gets only its place (`unknown_items`) and removes it too. No text and no log has a number of removed items.
 
 The reader's instance doesn't trust the content:
 
@@ -1531,6 +1545,9 @@ largest valid answer of v1 to the current reader.
 | Status | The book without a ribbon |
 | Format | No format |
 | Source of an edition | An edition without a source key |
+| Kind of an item (`record`) | Nothing. The shelf has one item less. |
+| Wing in a request | An empty library, as for each closed wing |
+| Wing in `wings` | Nothing |
 | Cover size in a request | The large image |
 | Part of a stream | Nothing. The message counts for the signature. |
 | Reason | The meaning of the gRPC status |
@@ -1559,7 +1576,7 @@ largest valid answer of v1 to the current reader.
 
 No code compares release numbers. A hostile or changed release number has no effect.
 
-The first feature is `friend-invites`. A later one is `room-design`.
+The first feature is `friend-invites`. `wing-video` and `wing-games` come with their wings. A later one is `room-design`.
 
 ### Deprecation
 
@@ -2264,6 +2281,9 @@ Changes of `artlibrary.federation.v1` after the first version of F10. No release
 | `SharedLibraryHeader` | No `version` and no `unchanged` |
 | `SharedShelf`, `SharedCart` | `item_count` in place of the IDs of the items |
 
+The next change is for the wings of a library (step M0 of [media-model.md](media-model.md#new-fields-of-artlibraryfederationv1)). That document has the
+table of the messages and the order for a review.
+
 ### F11: administrator routes and self-test
 
 This part has the services and the client. The web app doesn't use them yet.
@@ -2549,7 +2569,7 @@ The notice is no oracle for P-046:
 
 `POST /friends/{friendId}/items/{itemId}/cover/copy` has no body. The gateway reads the cover with `VisitService.ReadFriendCover`, so the
 friendship, the visibility, the signature, and the limits are the ones of a visit. It takes the large image, or the medium one when the large one has
-more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` and returns the new `BookCover`. An image that isn't complete never
+more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` and returns the new `RecordCover`. An image that isn't complete never
 reaches the catalog.
 
 #### Where the tests are

@@ -67,7 +67,7 @@ class MemoryLibraryApiTest : LibraryApiSuite() {
             assertEquals(item.reads.sortedByDescending { it.date }, item.reads)
         }
         assertTrue(demo.items.any { it.status is StatusRef.Custom })
-        assertEquals(demo.items.map { it.editionId }.toSet(), demo.editions.map { it.id }.toSet())
+        assertEquals(demo.items.map { it.recordId }.toSet(), demo.editions.map { it.id }.toSet())
         assertEquals(demo, InMemoryGateway().library.getLibrary())
     }
 }

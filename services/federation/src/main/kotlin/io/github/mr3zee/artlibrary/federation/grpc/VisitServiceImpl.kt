@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.federation.friends.Friends
 import io.github.mr3zee.artlibrary.federation.friends.VisitedFriend
 import io.github.mr3zee.artlibrary.federation.parseId
+import io.github.mr3zee.artlibrary.federation.remote.AskedWing
 import io.github.mr3zee.artlibrary.federation.remote.RemoteFriend
 import io.github.mr3zee.artlibrary.federation.remote.RemotePage
 import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
@@ -95,7 +96,7 @@ internal class VisitServiceImpl(
         val visit = listOf("own user", message.accountId, "${friend.recordId}", "${friend.ownerId}")
         val token = message.pageToken()
         val place = token?.let { tokens.open(it, visit)?.let(PagePlace::parse) ?: return VisitResult.Closed(RoomClosedReason.CHANGED) }
-        val owner = OwnLibraries.Owner(friend.ownerId, friend.ownerName)
+        val owner = OwnLibraries.Owner(friend.ownerId, friend.ownerName, AskedWing.OWN_BOOKS)
         return memory.reserve(message.accountId) {
             val read = if (place != null) libraries.nextPage(owner, place) else libraries.firstPage(owner, message.knownVersion())
             val current = when (read) {
@@ -166,6 +167,7 @@ internal class VisitServiceImpl(
         firstItem = page.firstItem
         continuedReads = page.continuedReads
         items = page.items
+        unknownItems = page.unknownItems
         token?.let { nextPageToken = it }
     }
 

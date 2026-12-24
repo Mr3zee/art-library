@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition as ProtoFriendCondition
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
@@ -166,6 +167,7 @@ class TlsVisitTest {
                 emit(ReadSharedLibraryResponse {
                     part = ReadSharedLibraryResponse.Part.Start(SharedPageStart {
                         version = ByteString(ByteArray(16))
+                        wing = Wing.BOOKS
                         library = SharedLibraryHeader {
                             shelves = listOf(SharedShelf { id = "s"; itemCount = 1 })
                             itemCount = 1
@@ -174,7 +176,7 @@ class TlsVisitTest {
                 })
                 emit(ReadSharedLibraryResponse {
                     part = ReadSharedLibraryResponse.Part.Batch(SharedLibraryBatch {
-                        items = listOf(SharedItem { id = "1"; edition = SharedEdition { title = "Title"; authors = List(count) { "" } } })
+                        items = listOf(SharedItem { id = "1"; record = SharedItem.Record.Edition(SharedEdition { title = "Title"; authors = List(count) { "" } }) })
                     })
                 })
             }

@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.federation.remote.SharedLibraryServiceImpl
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
@@ -73,6 +74,7 @@ class RealLibraryTest {
                 friendshipId = ByteString(id.toByteArray())
                 readerUserName = "eve"
                 token?.let { pageToken = it }
+                wing = Wing.BOOKS
             }
             val first = shared.readLibrary(eve.caller, request).toList().first()
             return assertIs<ReadSharedLibraryResponse.Part.Start>(first.part).value
@@ -98,6 +100,7 @@ class RealLibraryTest {
                 friendshipId = ByteString(id.toByteArray())
                 readerUserName = "eve"
                 token?.let { pageToken = it }
+                wing = Wing.BOOKS
             }
             val parts = try {
                 shared.readLibrary(eve.caller, request).toList().map { it.part }

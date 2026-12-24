@@ -8,9 +8,9 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -229,12 +229,12 @@ private fun MemoryState.crossedOutLines(title: String) = listOf(
 private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
     val shelf = account.library.shelves.single()
     val items = seedOtherBooks.take(8).mapIndexed { index, book ->
-        val read = BookRead(nextId("read"), "2024-0${index + 1}", ratingQuarters = 12 + index * 5, review = "A note about ${book.title}.")
+        val read = Experience(nextId("read"), "2024-0${index + 1}", ratingQuarters = 12 + index * 5, review = "A note about ${book.title}.")
         account.readNumbers[read.id] = nextNumber()
         val isOnCart = index >= 6
         LibraryItem(
             id = nextId("item"),
-            editionId = store(book.toEdition()).id,
+            recordId = store(book.toEdition()).id,
             place = if (isOnCart) ItemPlace.Cart else ItemPlace.OnShelf(shelf.id),
             status = if (isOnCart) null else StatusRef.BuiltIn(BuiltInStatus.READ),
             reads = if (isOnCart) emptyList() else listOf(read),

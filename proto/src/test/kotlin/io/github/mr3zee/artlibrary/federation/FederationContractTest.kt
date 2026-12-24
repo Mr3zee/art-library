@@ -79,6 +79,8 @@ class FederationContractTest {
         for (message in file.messageTypeList) {
             add("message ${message.name}")
             for (field in message.fieldList) add("  ${field.number} ${describe(message, field)}")
+            for (range in message.reservedRangeList) for (number in range.start until range.end) add("  $number reserved")
+            for (name in message.reservedNameList) add("  reserved $name")
         }
         for (enum in file.enumTypeList) {
             add("enum ${enum.name}")
@@ -111,7 +113,12 @@ class FederationContractTest {
             val path = location.pathList
             val name = when (path.first()) {
                 FileDescriptorProto.MESSAGE_TYPE_FIELD_NUMBER -> file.getMessageType(path[1]).let { message ->
-                    if (path.size == 2) message.name else "${message.name}.${message.getField(path[3]).name}"
+                    when {
+                        path.size == 2 -> message.name
+                        path[2] == DescriptorProto.FIELD_FIELD_NUMBER -> "${message.name}.${message.getField(path[3]).name}"
+                        // A `oneof` or a reserved number.
+                        else -> return@mapNotNull null
+                    }
                 }
 
                 FileDescriptorProto.SERVICE_FIELD_NUMBER -> file.getService(path[1]).let { service ->
@@ -140,6 +147,7 @@ class FederationContractTest {
             ),
             "SharedLibraryService.ReadSharedCover" to listOf("at most 1,024 messages"),
             "ReadSharedLibraryRequest.known_version" to listOf("16 bytes"),
+            "ReadSharedLibraryRequest.features" to listOf("At most 100 names"),
             "ReadSharedLibraryRequest.page_token" to listOf("At most 256 bytes"),
             "SharedPageStart.version" to listOf("16 bytes"),
             "SharedPageStart.next_page_token" to listOf("1 to 256 bytes"),

@@ -55,7 +55,7 @@ fun Library.with(change: LibraryChange): ApplyResult {
     val removed = change.removedItemIds.toSet()
     val newItems = items.filter { it.id !in changedItems && it.id !in removed } + change.items
     val newCrate = change.crate ?: crate
-    val editionIds = (newItems + newCrate.map { it.item }).map { it.editionId }.toSet()
+    val editionIds = (newItems + newCrate.map { it.item }).map { it.recordId }.toSet()
     return ApplyResult.Applied(
         Library(
             shelves = (change.shelfOrder ?: shelves.map { it.id }).map(shelvesById::getValue),

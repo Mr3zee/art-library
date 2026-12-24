@@ -3,7 +3,6 @@ package io.github.mr3zee.artlibrary.client.memory
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
@@ -11,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -58,7 +58,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
 
     override suspend fun loadLibrary(known: String?): TaggedLibrary? = call {
         val library = state.session().library.run {
-            copy(editions = (items + crate.map { it.item }).mapNotNull { state.editions[it.editionId]?.edition })
+            copy(editions = (items + crate.map { it.item }).mapNotNull { state.editions[it.recordId]?.edition })
         }
         val account = state.session().account.id
         val answer = tagged[account]?.takeIf { it.library == library } ?: TaggedLibrary(library, "library-${++tags}")
@@ -66,24 +66,24 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         answer.takeIf { it.tag != known }
     }
 
-    override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse = call {
+    override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse = call {
         val session = state.session()
         val library = session.library
         checkIndex(target.index)
         checkTarget(target.place)
-        val edition = state.editions[editionId]?.edition
+        val edition = state.editions[recordId]?.edition
             ?: fail(404, ApiErrorCode.EDITION_NOT_FOUND, "This edition doesn't exist.")
         library.checkPlace(target.place)
-        if (library.items.any { it.editionId == editionId }) {
+        if (library.items.any { it.recordId == recordId }) {
             conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already.")
         }
-        if (library.crate.any { it.item.editionId == editionId }) {
+        if (library.crate.any { it.item.recordId == recordId }) {
             conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already. It is in the crate.")
         }
 
         val item = LibraryItem(
             id = state.nextId("item"),
-            editionId = editionId,
+            recordId = recordId,
             place = target.place,
             status = statusAt(target.place, before = null),
             addedAt = state.clock.now(),
@@ -204,7 +204,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val item = session.library.itemWithRead(readId)
         item.checkNotInCrate()
         val old = item.reads.single { it.id == readId }
-        val shown = request.shown.run { BookRead(readId, date, ratingQuarters, review) }
+        val shown = request.shown.run { Experience(readId, date, ratingQuarters, review) }
         val kept = if (isKept(old, read, shown)) session.crossOut(item, old) else item
         session.apply(change(items = listOf(session.inCardOrder(kept.copy(reads = item.reads.map { if (it.id == readId) read else it })))))
     }
@@ -225,7 +225,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val rest = item.copy(crossedOut = item.crossedOut - line)
         val changed = when (line.kind) {
             CrossedOutKind.READ -> {
-                val read = BookRead(state.nextId("read"), line.date, line.ratingQuarters, line.text)
+                val read = Experience(state.nextId("read"), line.date, line.ratingQuarters, line.text)
                 // The card can still have this read, when the line is an older text of it.
                 val old = session.lineNumbers.getValue(lineId).read?.takeIf { number -> item.reads.none { session.readNumbers[it.id] == number } }
                 session.readNumbers[read.id] = old ?: state.nextNumber()
@@ -254,11 +254,11 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         }
         val id = state.nextId("line")
         val line = when (old) {
-            is BookRead -> CrossedOutLine(id, CrossedOutKind.READ, old.date, old.ratingQuarters, old.review)
+            is Experience -> CrossedOutLine(id, CrossedOutKind.READ, old.date, old.ratingQuarters, old.review)
             is Opinion -> CrossedOutLine(id, CrossedOutKind.OPINION, date = null, old.ratingQuarters, old.review)
             else -> CrossedOutLine(id, CrossedOutKind.NOTES, text = old as String)
         }
-        lineNumbers[id] = LineNumbers((old as? BookRead)?.let { readNumbers.getValue(it.id) }, state.nextNumber())
+        lineNumbers[id] = LineNumbers((old as? Experience)?.let { readNumbers.getValue(it.id) }, state.nextNumber())
         return inCardOrder(item.copy(crossedOut = item.crossedOut + line))
     }
 
@@ -549,9 +549,9 @@ private fun List<String>.inserted(id: String, index: Int): List<String> {
     return take(position) + id + drop(position)
 }
 
-private fun MemoryAccount.sortedReads(reads: List<BookRead>): List<BookRead> =
+private fun MemoryAccount.sortedReads(reads: List<Experience>): List<Experience> =
     reads.sortedWith(
-        compareBy<BookRead, PartialDate?>(newestDateFirst) { read -> read.partialDate }
+        compareBy<Experience, PartialDate?>(newestDateFirst) { read -> read.partialDate }
             .thenByDescending { readNumbers.getValue(it.id) },
     )
 
@@ -572,7 +572,7 @@ private fun MemoryAccount.inCardOrder(item: LibraryItem): LibraryItem {
     })
 }
 
-private fun ReadRequest.toRead(id: String) = BookRead(
+private fun ReadRequest.toRead(id: String) = Experience(
     id = id,
     date = date?.let { PartialDate.parse(it).orBadRequest().toString() },
     ratingQuarters = checkedRating(ratingQuarters),

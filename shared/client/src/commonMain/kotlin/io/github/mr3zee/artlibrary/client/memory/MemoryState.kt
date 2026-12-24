@@ -4,8 +4,8 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -114,7 +114,7 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
 
     /** The stored editions by edition ID. */
     val editions = mutableMapOf<String, StoredEdition>()
-    val covers = mutableMapOf<String, BookCover>()
+    val covers = mutableMapOf<String, RecordCover>()
 
     private var lastNumber = 0
 

@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { budget, checkout, root, sleep, until } from './testMachine.ts'
+import { budget, checkout, MINUTE, root, until } from './testMachine.ts'
 
 const { describeLoad } = await import(join(root, 'tools/heavyQueue.mjs')) as { describeLoad: (first: number, highest: number, limit: number) => string }
 
 /** A machine of its own for one test: test slots, the lock of the heavy runs, and a load that the test sets. */
 function machine(slots = 2) {
   const state = budget(slots)
-  const { directory, query } = state
+  const { directory, query, setValue } = state
   const env = { ...state.env, HEAVY_RUN_MAX_LOAD: '5' }
   const log = join(directory, 'log')
-  const setLoad = (load: number) => { writeFileSync(join(directory, 'load'), String(load)) }
+  const setLoad = (load: number) => { setValue('load', load) }
+  let passed = 0
+  /** Moves the clock of the scripts forward. No test waits for a real time to pass. */
+  const pass = (minutes: number) => {
+    passed += minutes * MINUTE
+    setValue('clock', passed)
+  }
   setLoad(1)
   writeFileSync(log, '')
   const [, main = ''] = checkout(true)
@@ -54,7 +60,7 @@ function machine(slots = 2) {
   const isOpen = () => query('SELECT ends FROM quiet_window WHERE ends IS NOT NULL').length > 0
   const hasWindow = () => query('SELECT name FROM quiet_window').length > 0
   const status = () => spawnSync(process.execPath, [tree, 'status'], { env, encoding: 'utf8' }).stdout
-  return { ...state, env, tree, launch, launchHeavy, work, started, queue, quiet, isOpen, hasWindow, status, setLoad }
+  return { ...state, env, tree, launch, launchHeavy, work, started, queue, quiet, isOpen, hasWindow, status, setLoad, pass }
 }
 
 void test('the heavy runs start in the order of their requests, and each one says its place, the holder, and the runs before it', async () => {
@@ -69,11 +75,11 @@ void test('the heavy runs start in the order of their requests, and each one say
   await until('the last run says its place', () => three.run.output.includes('3rd'))
   assert.match(three.run.output, /Waiting for the lock of the heavy runs: 3rd; holder: holder, in \S+, since \d\d:\d\d; ahead: one, in \S+, since \d\d:\d\d, two, in \S+, since \d\d:\d\d\.\n/)
   // Only the first one asks the operating system for the lock, so nobody else can win it.
+  await until('the first one asks for the lock', () => query('SELECT name FROM heavy_runs WHERE attempt > 0 AND since IS NULL').length > 0)
   assert.deepEqual(query('SELECT name FROM heavy_runs WHERE attempt > 0 AND since IS NULL').map((row) => ({ ...row as object })), [{ name: 'one' }])
   assert.match(status(), /Heavy run: holder, in \S+, since \d\d:\d\d, process \d+\n {2}1st, waits since .* one .*\n {2}2nd, .* two .*\n {2}3rd, .* three /)
   for (const [index, run] of runs.entries()) {
     await until(`${run.name} starts`, () => started().length === index + 1)
-    await sleep(150)
     assert.deepEqual(started(), ['holder', 'one', 'two', 'three'].slice(0, index + 1))
     run.end()
     assert.equal(await run.closed, 0)
@@ -94,6 +100,7 @@ void test('a run that waits and crashes blocks nobody, also when another process
     await until('the run is dead', () => child.signalCode !== null)
   }
   holder.end()
+  await holder.closed
   await until('the third run starts', () => started().includes('third'))
   assert.deepEqual(started(), ['holder', 'third'])
   assert.deepEqual(query('SELECT name FROM heavy_runs'), query("SELECT name FROM heavy_runs WHERE name = 'third'"))
@@ -102,15 +109,16 @@ void test('a run that waits and crashes blocks nobody, also when another process
 })
 
 void test('a heavy run ends with the code of its command, and a stop or a timeout takes it out of the queue', async () => {
-  const { launchHeavy, queue, started, query } = machine()
+  const { launchHeavy, queue, started, query, pass } = machine()
   assert.equal(await launchHeavy(['--no-docker', '--', 'sh', '-c', 'exit 7']).closed, 7)
   // The code 75 of a command that ran isn't the code of a run that waited too long.
   assert.equal(await launchHeavy(['--no-docker', '--', 'sh', '-c', 'exit 75']).closed, 75)
   const holder = await queue('holder')
   await until('the holder starts', () => started().length === 1)
-  const late = await queue('late', '--timeout', '1')
+  const late = await queue('late', '--timeout', '600')
+  pass(11)
   assert.equal(await late.closed, 75)
-  assert.match(late.run.output, /did not start after 1 s, and it lost its place/)
+  assert.match(late.run.output, /did not start after 600 s, and it lost its place/)
   const stopped = await queue('stopped')
   stopped.child.kill('SIGTERM')
   assert.equal(await stopped.closed, 143)
@@ -126,14 +134,14 @@ void test('a heavy run ends with the code of its command, and a stop or a timeou
 })
 
 void test('a quiet window: tests end, nothing new starts, the measurement runs, and then all runs go on in their order', async () => {
-  const { start, queue, quiet, isOpen, hasWindow, started, status, setLoad, names } = machine()
+  const { start, queue, quiet, isOpen, hasWindow, started, status, setLoad, names, pass } = machine()
   const works = start('works', [])
   await until('a test works', () => works.granted === 1)
   const holder = await queue('holder')
   await until('the heavy run works', () => started().length === 1)
   const other = await queue('other')
   setLoad(9)
-  const window = quiet('--for', '6s', '--name', 'frames')
+  const window = quiet('--for', '1h', '--name', 'frames')
   await until('the window is prepared', () => window.output.includes('Not quiet yet'))
   assert.match(window.output, /1 test slot is in use; the lock of the heavy runs isn't free \(holder, in \S+, since \d\d:\d\d\); the load is 9\.0, and the limit is 5/)
 
@@ -161,7 +169,6 @@ void test('a quiet window: tests end, nothing new starts, the measurement runs, 
   await until('the measurement starts', () => started().length === 2)
   assert.match(status(), /Quiet window for frames: open, ends at/)
   setLoad(8)
-  await sleep(500)
   frames.end()
   assert.equal(await frames.closed, 0)
   assert.match(frames.run.output, /NOTE: the load rose from 2\.0 to 8\.0 during the measurement, above the limit of 5/)
@@ -169,6 +176,7 @@ void test('a quiet window: tests end, nothing new starts, the measurement runs, 
   assert.deepEqual(started(), ['holder', 'frames'])
 
   // Nobody ends the window.
+  pass(61)
   await until('the window ends', () => !hasWindow())
   await until('the first test goes on', () => early.granted === 2)
   assert.equal(late.granted, 0)
@@ -188,7 +196,7 @@ void test('the run that had the lock before the window still gets its slots', as
   const { command, end } = work('heavy')
   const heavy = launchHeavy(['--no-docker', '--name', 'heavy', '--', process.execPath, tree, 'run', '--name', 'its tests', '--', ...command])
   await until('the heavy run waits for slots', () => query("SELECT id FROM runs WHERE name = 'its tests'").length > 0)
-  const window = quiet('--for', '1m', '--name', 'frames')
+  const window = quiet('--for', '1h', '--name', 'frames')
   await until('the window is prepared', () => window.output.includes('Not quiet yet'))
   works.end()
   await until('the heavy run works', () => started().includes('heavy'))
@@ -199,14 +207,14 @@ void test('the run that had the lock before the window still gets its slots', as
 
 void test('only the main checkout opens a window, and only one at a time', async () => {
   const { quiet, launch, tree, hasWindow, start } = machine()
-  for (const args of [['--for', '1m', '--name', 'mine'], ['--end']]) {
+  for (const args of [['--for', '1h', '--name', 'mine'], ['--end']]) {
     const refused = launch(process.execPath, [tree, 'quiet', ...args])
     assert.equal(await refused.closed, 2)
     assert.match(refused.output, /Only the coordinator opens and ends a quiet window, in the main checkout/)
   }
   assert.equal(hasWindow(), false)
-  assert.equal(await quiet('--for', '1m', '--name', 'frames').closed, 0)
-  const second = quiet('--for', '1m', '--name', 'others')
+  assert.equal(await quiet('--for', '1h', '--name', 'frames').closed, 0)
+  const second = quiet('--for', '1h', '--name', 'others')
   assert.equal(await second.closed, 1)
   assert.match(second.output, /Only one quiet window at a time: a quiet window is open for frames; tests go on at about \d\d:\d\d\./)
   const waits = start('waits', [])
@@ -222,9 +230,11 @@ void test('only the main checkout opens a window, and only one at a time', async
 })
 
 void test('the preparation gives up after its limit, and a window whose guard is gone ends', async () => {
-  const { quiet, setLoad, start, hasWindow, query } = machine()
+  const { quiet, setLoad, start, hasWindow, query, pass } = machine()
   setLoad(9)
-  const window = quiet('--for', '1m', '--wait', '1s', '--name', 'frames')
+  const window = quiet('--for', '1h', '--wait', '10m', '--name', 'frames')
+  await until('only the load is too high', () => window.output.includes('Not quiet yet: the load is 9.0'))
+  pass(11)
   assert.equal(await window.closed, 75)
   assert.match(window.output, /The machine did not get quiet in time: the load is 9\.0, and the limit is 5\. The tests and the heavy runs go on\./)
   const next = start('next', [])
@@ -233,7 +243,7 @@ void test('the preparation gives up after its limit, and a window whose guard is
   await next.closed
 
   setLoad(1)
-  assert.equal(await quiet('--for', '1m', '--name', 'frames').closed, 0)
+  assert.equal(await quiet('--for', '1h', '--name', 'frames').closed, 0)
   const waits = start('waits', [])
   await until('the test waits', () => waits.output.includes('quiet window'))
   process.kill(query<{ pid: number }>('SELECT pid FROM quiet_window')[0]?.pid ?? 0, 'SIGKILL')
@@ -244,15 +254,16 @@ void test('the preparation gives up after its limit, and a window whose guard is
 })
 
 void test('a run with --quiet-window waits for its window, blocks no other run, and fails when the window ends first', async () => {
-  const { queue, quiet, started, setLoad, status } = machine()
+  const { queue, quiet, started, setLoad, status, pass } = machine()
   const [frames, tooLate] = [await queue('frames', '--quiet-window'), await queue('too late', '--quiet-window')]
   const other = await queue('other')
   await until('the other run starts', () => started().includes('other'))
+  await until('the measurement says that it waits', () => frames.run.output.includes('\n'))
   assert.match(frames.run.output, /Waiting for a quiet window: no quiet window is open for frames or \S+\. The coordinator opens it\./)
   assert.match(status(), /needs a quiet window, waits since .* frames /)
   other.end()
   await other.closed
-  assert.equal(await quiet('--for', '1m', '--name', 'frames').closed, 0)
+  assert.equal(await quiet('--for', '1h', '--name', 'frames').closed, 0)
   await until('the measurement starts', () => started().includes('frames'))
   frames.end()
   assert.equal(await frames.closed, 0)
@@ -262,7 +273,7 @@ void test('a run with --quiet-window waits for its window, blocks no other run, 
   // The load of the first measurement can still be there. The next one waits for a low load, and it doesn't fail.
   setLoad(1)
   await until('the window is gone', () => status().includes('No quiet window'))
-  assert.equal(await quiet('--for', '1m', '--name', 'too late').closed, 0)
+  assert.equal(await quiet('--for', '1h', '--name', 'too late').closed, 0)
   assert.equal(tooLate.child.exitCode, null)
   await until('it starts', () => started().includes('too late'))
   setLoad(9)
@@ -277,23 +288,29 @@ void test('a run with --quiet-window waits for its window, blocks no other run, 
   assert.match(again.run.output, /The load of this machine is 9\.0, and a measurement needs 5 or less/)
   assert.equal(missed.child.exitCode, null)
   setLoad(9)
-  const window = quiet('--for', '1m', '--wait', '1s', '--name', 'missed')
+  const window = quiet('--for', '1h', '--wait', '10m', '--name', 'missed')
+  // The second line comes from a later look at the window than the first one.
+  await until('the measurement sees its window', () => missed.run.output.split('getting quiet for this measurement').length > 2)
+  pass(11)
   assert.equal(await missed.closed, 75)
   assert.match(missed.run.output, /The quiet window ended before this measurement could start/)
   assert.equal(await window.closed, 75)
 })
 
 void test('the lock stays taken when a window ends before its measurement', async () => {
-  const { queue, quiet, started, hasWindow } = machine()
+  const { queue, quiet, started, hasWindow, query } = machine()
   const frames = await queue('frames', '--quiet-window')
-  assert.equal(await quiet('--for', '1m', '--name', 'frames').closed, 0)
+  assert.equal(await quiet('--for', '1h', '--name', 'frames').closed, 0)
   await until('the measurement starts', () => started().includes('frames'))
   const other = await queue('other')
+  const guard = query<{ pid: number }>('SELECT pid FROM quiet_window')[0]?.pid ?? 0
   const end = quiet('--end')
   assert.equal(await end.closed, 0)
   assert.match(end.output, /frames in \S+ still runs\. It keeps the lock/)
-  await sleep(500)
   assert.equal(hasWindow(), false)
+  // These lines come after the end of the window: the other run tries to get the lock.
+  await until('the other run waits for the lock only', () => (other.run.output.match(/1st; holder: frames, in \S+, since \d\d:\d\d\.\n/g) ?? []).length > 2)
+  assert.ok(process.kill(guard, 0))
   assert.deepEqual(started(), ['frames'])
   frames.end()
   assert.equal(await frames.closed, 0)
@@ -304,41 +321,48 @@ void test('the lock stays taken when a window ends before its measurement', asyn
 })
 
 void test('the time of a quiet window costs no test its place', async () => {
-  const { quiet, start, names, hasWindow } = machine()
-  assert.equal(await quiet('--for', '3s', '--name', 'frames').closed, 0)
-  const waits = start('waits', ['--timeout', '1'])
-  await until('the test waits', () => names().includes('waits'))
+  const { quiet, start, pass } = machine()
+  assert.equal(await quiet('--for', '1h', '--name', 'frames').closed, 0)
+  const waits = start('waits', ['--timeout', '600'])
+  await until('the test waits', () => waits.output.includes('quiet window'))
+  pass(30)
+  const lines = waits.output.length
+  await until('the test still waits after 30 minutes', () => waits.output.slice(lines).split('a quiet window is open').length > 2)
+  assert.equal(waits.granted, 0)
+  pass(31)
   await until('the test starts after the window', () => waits.granted === 1)
-  assert.equal(hasWindow(), false)
   waits.end()
   await waits.closed
 })
 
 void test('a window also stops the scripts of an older version, which know only the lock file and the table of the slots', async () => {
-  const { directory, quiet, query, launch, started, work, start, hasWindow } = machine()
+  const { directory, quiet, query, launch, started, work, start, hasWindow, pass } = machine()
   const lock = join(directory, `heavy-run-${String(process.getuid?.() ?? 0)}.lock`)
   const { command, end } = work('old')
-  const locker = spawnSync('sh', ['-c', 'command -v lockf']).status === 0 ? ['lockf', '-k', '-s'] : ['flock', '--close']
+  const hasLockf = spawnSync('sh', ['-c', 'command -v lockf']).status === 0
+  const locker = hasLockf ? ['lockf', '-k', '-s'] : ['flock', '--close']
+  const isTaken = () => spawnSync(hasLockf ? 'lockf' : 'flock', [...(hasLockf ? ['-k', '-s', '-t', '0'] : ['--conflict-exit-code', '75', '--timeout', '0']), lock, 'true']).status === 75
   const works = start('works', [])
   await until('a test works', () => works.granted === 1)
-  const window = quiet('--for', '4s', '--name', 'frames')
+  const window = quiet('--for', '1h', '--name', 'frames')
   await until('the window is prepared', () => window.output.includes('Not quiet yet'))
   const used = () => query<{ used: number }>('SELECT SUM(granted) AS used FROM runs')[0]?.used ?? 0
   await until('no slot is free', () => used() >= 2)
   // An old run with the lock started before the window. It gets the slots that it needs, and only when they are free.
   query(`INSERT INTO runs (scope, name, place, want, least, priority, asked, pid) VALUES (0, 'its tests', 'elsewhere', 2, 2, 2, 0, ${String(process.pid)})`)
-  await sleep(300)
-  assert.equal(used(), 3)
+  // The guard writes its entry again, so it saw the old run.
+  query('UPDATE runs SET granted = 99 WHERE id = (SELECT blocker FROM quiet_window)')
+  await until('the guard looked again', () => used() === 3)
   works.end()
   await until('the slots are free for it', () => used() === 0)
   assert.equal(hasWindow(), true)
   query("DELETE FROM runs WHERE name = 'its tests'")
   assert.equal(await window.closed, 0)
-  assert.ok(existsSync(lock))
+  assert.ok(isTaken())
+  await until('no slot is free again', () => used() === 2)
   const old = launch(locker[0] ?? '', [...locker.slice(1), lock, ...command])
-  await sleep(500)
   assert.deepEqual(started(), [])
-  assert.equal(used(), 2)
+  pass(61)
   await until('the old run starts', () => started().includes('old'))
   assert.equal(used(), 0)
   end()

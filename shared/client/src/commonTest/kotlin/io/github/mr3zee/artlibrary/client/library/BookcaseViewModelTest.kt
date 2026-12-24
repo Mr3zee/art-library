@@ -924,8 +924,8 @@ class BookcaseViewModelTest {
     fun aNewBookHasTheSizeThatItHasOnTheBoard() = runTest {
         val library = gateway.library.getLibrary()
         val shape = BookcaseShape(spaceMm = 150)
-        val item = library.items.first { item -> library.editions.any { it.id == item.editionId } }
-        val edition = library.editions.first { it.id == item.editionId }
+        val item = library.items.first { item -> library.editions.any { it.id == item.recordId } }
+        val edition = library.editions.first { it.id == item.recordId }
         assertEquals(library.bookFace(item.id, shape)!!.look, edition.newBookFace(shape).look)
         assertEquals(shape.tallestBookMm, edition.newBookFace(shape).look.heightMm)
     }

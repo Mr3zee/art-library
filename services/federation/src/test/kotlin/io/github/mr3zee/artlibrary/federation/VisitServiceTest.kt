@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.grpc.edition
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
@@ -22,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -92,10 +94,11 @@ class VisitServiceTest {
         assertEquals(SharedStatus.Kind.CustomStatusId(status), first.status.kind)
         assertEquals("Good" to 28, first.reads.single().let { it.review to it.ratingQuarters })
         assertFalse(second.presence.hasStatus)
-        assertEquals("Author", first.edition.authors.single())
+        val edition = assertNotNull(first.edition)
+        assertEquals("Author", edition.authors.single())
         // A manual edition has no key: it is the ID of the edition.
-        assertFalse(first.edition.presence.hasSourceKey)
-        assertTrue(first.edition.presence.hasCover)
+        assertFalse(edition.presence.hasSourceKey)
+        assertTrue(edition.presence.hasCover)
         val text = room.content
         for (secret in listOf(shelf.editionId, cart.editionId, owner.id, "key-")) assertFalse(secret in text)
         assertFalse(owner.outline().version == room.version)

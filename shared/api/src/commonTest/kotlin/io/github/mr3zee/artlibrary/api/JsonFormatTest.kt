@@ -5,9 +5,9 @@ import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.Friend
 import io.github.mr3zee.artlibrary.api.friends.FriendBlock
@@ -32,7 +32,6 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
-import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CutStatus
 import io.github.mr3zee.artlibrary.api.library.CutStatusRequest
@@ -40,6 +39,7 @@ import io.github.mr3zee.artlibrary.api.library.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
+import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -72,7 +72,7 @@ class JsonFormatTest {
     @Test
     fun writesPlaceWithType() {
         assertJson(
-            """{"editionId":"e","target":{"place":{"type":"SHELF","shelfId":"s"},"index":2}}""",
+            """{"recordId":"e","target":{"place":{"type":"SHELF","shelfId":"s"},"index":2}}""",
             AddItemRequest("e", ItemTarget(ItemPlace.OnShelf("s"), index = 2)),
         )
         assertJson("""{"place":{"type":"CART"},"index":0}""", ItemTarget(ItemPlace.Cart, index = 0))
@@ -81,7 +81,7 @@ class JsonFormatTest {
     @Test
     fun writesTheCrate() {
         val item = LibraryItem("i", "e", ItemPlace.Crate, addedAt = Instant.parse("2026-12-22T10:00:00Z"))
-        val json = """{"item":{"id":"i","editionId":"e","place":{"type":"CRATE"},"addedAt":"2026-12-22T10:00:00Z"}"""
+        val json = """{"item":{"id":"i","recordId":"e","place":{"type":"CRATE"},"addedAt":"2026-12-22T10:00:00Z"}"""
         assertJson("$json,\"from\":{\"place\":{\"type\":\"CART\"},\"index\":1}}", CratedBook(item, ItemTarget(ItemPlace.Cart, 1)))
         assertJson("$json}", CratedBook(item))
         assertJson("""{"itemId":"i","expectedCrateIds":[]}""", PutInCrateRequest("i", emptyList()))
@@ -109,16 +109,16 @@ class JsonFormatTest {
     fun acceptsAbsentValues() {
         val item = LibraryItem(
             id = "i",
-            editionId = "e",
+            recordId = "e",
             place = ItemPlace.Cart,
             format = BookFormat.EBOOK,
-            reads = listOf(BookRead("r", "2015-03"), BookRead("s")),
+            reads = listOf(Experience("r", "2015-03"), Experience("s")),
             opinion = Opinion(35),
             privateNotes = "Lent",
             addedAt = Instant.parse("2026-12-22T10:00:00Z"),
         )
         assertJson(
-            """{"revision":7,"items":[{"id":"i","editionId":"e",""" +
+            """{"revision":7,"items":[{"id":"i","recordId":"e",""" +
                 """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"},{"id":"s"}],""" +
                 """"addedAt":"2026-12-22T10:00:00Z","opinion":{"ratingQuarters":35},"privateNotes":"Lent"}],""" +
                 """"editions":[{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"}]}""",
@@ -134,11 +134,11 @@ class JsonFormatTest {
     fun coverWithoutSizesHasOneAddress() {
         assertJson(
             """{"key":"k","coverUrl":"/k","width":2,"height":3,"dominantColors":["#112233"]}""",
-            BookCover("k", "/k", 2, 3, listOf("#112233"), smallUrl = "/k", mediumUrl = "/k"),
+            RecordCover("k", "/k", 2, 3, listOf("#112233"), smallUrl = "/k", mediumUrl = "/k"),
         )
         assertJson(
             """{"key":"k","coverUrl":"/k","width":2,"height":3,"dominantColors":[],"smallUrl":"/s","mediumUrl":"/m"}""",
-            BookCover("k", "/k", 2, 3, emptyList(), smallUrl = "/s", mediumUrl = "/m"),
+            RecordCover("k", "/k", 2, 3, emptyList(), smallUrl = "/s", mediumUrl = "/m"),
         )
     }
 
@@ -203,7 +203,8 @@ class JsonFormatTest {
     fun visitHasOnlyTheKnownFields() {
         fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
         assertEquals(setOf("ownerDisplayName", "shelves", "cart", "items", "customStatuses"), names(VisitedLibrary.serializer()))
-        assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "nextPage"), names(VisitPage.serializer()))
+        // `unknownItems` has only places of items that the other instance sent after its filter. So it can't show a hidden item.
+        assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "unknownItems", "nextPage"), names(VisitPage.serializer()))
         assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
         assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
         assertEquals(setOf("id", "edition", "status", "format", "reads", "opinion"), names(VisitedItem.serializer()))

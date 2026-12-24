@@ -13,9 +13,13 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ItemTarget(val place: ItemPlace, val index: Int)
 
-/** The body of `POST /api/v1/library/items`. */
+/**
+ * The body of `POST /api/v1/library/items`.
+ *
+ * @property recordId for a book, the ID of an edition in the catalog
+ */
 @Serializable
-data class AddItemRequest(val editionId: String, val target: ItemTarget)
+data class AddItemRequest(val recordId: String, val target: ItemTarget)
 
 @Serializable
 data class AddItemResponse(val itemId: String, val change: LibraryChange)

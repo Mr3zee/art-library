@@ -5,7 +5,7 @@ import { availableParallelism, constants, totalmem } from 'node:os'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describeQueue } from './heavyQueue.mjs'
-import { change, clean, clock, describeWindow, isMainCheckout, LINE_MS, minutesSince, openState, place, POLL_MS, readInfo, readWindow, removeRun, root, sleep, startOf, TIMED_OUT } from './machine.mjs'
+import { change, clean, clock, currentTime, describeWindow, isMainCheckout, LINE_MS, minutesSince, openState, place, POLL_MS, readInfo, readWindow, removeRun, root, sleep, startOf, TIMED_OUT } from './machine.mjs'
 import { describeOpenWindow, endWindow, openWindow } from './quietWindow.mjs'
 
 export { isMainCheckout }
@@ -95,7 +95,7 @@ function budgetOf(db, scope) {
  *
  * @returns for each run: `count`, its slots or 0, and `keeper`, the earlier run for which the free slots are kept.
  */
-export function plan(waiting, free, budget, now = Date.now()) {
+export function plan(waiting, free, budget, now = currentTime()) {
   let left = free
   let keeper = null
   return waiting.map((row) => {
@@ -129,7 +129,7 @@ function grant(db, id) {
   return change(db, () => {
     const { scope } = db.prepare('SELECT scope FROM runs WHERE id = ?').get(id)
     const { count } = planOf(db, scope).find(({ row }) => row.id === id)
-    if (count > 0) db.prepare('UPDATE runs SET granted = ?, since = ? WHERE id = ?').run(count, Date.now(), id)
+    if (count > 0) db.prepare('UPDATE runs SET granted = ?, since = ? WHERE id = ?').run(count, currentTime(), id)
     return count
   })
 }
@@ -140,14 +140,14 @@ function reasonOf({ row, least, left, count, keeper, window }) {
   if (count > 0) return 'starts now'
   if (keeper) return `${left >= least ? 'fits, but' : `needs ${String(least)}, and`} the free slots are kept for ${keeper.place} (${keeper.name}) since ${clock(turnOf(keeper))}`
   const needs = `needs ${String(least)}, ${String(left)} free`
-  return Date.now() < turnOf(row) ? `${needs}, others can pass it until ${clock(turnOf(row))}` : `${needs}, nothing passes it since ${clock(turnOf(row))}`
+  return currentTime() < turnOf(row) ? `${needs}, others can pass it until ${clock(turnOf(row))}` : `${needs}, nothing passes it since ${clock(turnOf(row))}`
 }
 
 function describeHolders(db, scope) {
   const holders = holdersOf(db, scope)
   const used = holders.reduce((sum, { granted }) => sum + granted, 0)
   const names = holders.map(({ granted, name, place, since, pid }) => {
-    const old = Date.now() - since > OLD_MS ? `, for ${String(minutesSince(since))} minutes, process ${String(pid)}: is it forgotten?` : ''
+    const old = currentTime() - since > OLD_MS ? `, for ${String(minutesSince(since))} minutes, process ${String(pid)}: is it forgotten?` : ''
     return `${place} (${String(granted)}, ${name}${old})`
   })
   return `${String(used)} of ${String(budgetOf(db, scope))} in use by: ${names.join('; ') || 'nobody'}`
@@ -166,12 +166,13 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
 
   const db = await openState()
   clean(db)
+  const start = currentTime()
   const id = change(db, () => {
     const outer = Number(process.env.TEST_SLOTS_SCOPE ?? MACHINE)
     // The outer run can be gone.
     const scope = budgetOf(db, outer) > 0 ? outer : MACHINE
     return Number(db.prepare('INSERT INTO runs (scope, name, place, want, least, priority, asked, pid, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(scope, name, place, want, Math.min(least, want), priorityOfThisRun(), Date.now(), process.pid, startOf(process.pid)).lastInsertRowid)
+      .run(scope, name, place, want, Math.min(least, want), priorityOfThisRun(), start, process.pid, startOf(process.pid)).lastInsertRowid)
   })
   let isHeld = true
   const release = () => {
@@ -186,32 +187,35 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
   }
   process.once('exit', release)
 
-  const start = Date.now()
   let nextLine = start
   let inWindow = 0
+  let wasOpen = false
   let last = start
   for (;;) {
     const count = grant(db, id)
     if (count > 0) {
       const env = isShared ? { TEST_SLOTS_SCOPE: String(id) } : { TEST_SLOTS_GRANTED: String(count) }
       const setChild = (pid) => { db.prepare('UPDATE runs SET child = ?, child_started = ? WHERE id = ?').run(pid, startOf(pid), id) }
-      if (nextLine > start) say(`Got ${String(count)} test ${count === 1 ? 'slot' : 'slots'} after ${String(Math.round((Date.now() - start) / 1000))} s.`)
+      if (nextLine > start) say(`Got ${String(count)} test ${count === 1 ? 'slot' : 'slots'} after ${String(Math.round((currentTime() - start) / 1000))} s.`)
       return { count, env, setChild, release }
     }
     const { scope } = db.prepare('SELECT scope FROM runs WHERE id = ?').get(id)
     // The time of a quiet window is no wait for other tests, so it costs no run its place.
-    if (scope === MACHINE && readWindow(db)) inWindow += Date.now() - last
-    last = Date.now()
+    const isOpen = scope === MACHINE && readWindow(db) !== null
+    const now = currentTime()
+    if (isOpen || wasOpen) inWindow += now - last
+    wasOpen = isOpen
+    last = now
     if (last - start - inWindow >= timeout * 1000) {
       const holders = describeHolders(db, scope)
       release()
       throw Object.assign(new Error(`No test slot after ${String(timeout)} s, so no test ran, and the run lost its place in the queue: ${holders}. This is no failure of a test. Look at tools/slots.sh status. When a holder seems forgotten, report it to the coordinator. If not, start the same command again in the background.`), { code: TIMED_OUT })
     }
-    if (Date.now() >= nextLine) {
+    if (currentTime() >= nextLine) {
       const queue = planOf(db, scope)
       const ahead = queue.findIndex(({ row }) => row.id === id)
       say(`Waiting for a test slot: ${describeHolders(db, scope)}. ${String(ahead)} ${ahead === 1 ? 'run is' : 'runs are'} before this one. This run ${reasonOf(queue[ahead])}.`)
-      nextLine = Date.now() + LINE_MS
+      nextLine = currentTime() + LINE_MS
     }
     await sleep(POLL_MS)
     clean(db)
@@ -280,7 +284,7 @@ async function status() {
   const print = (row, indent) => {
     const { id, granted, want, name, place, since, asked, pid, priority } = row
     const state = granted > 0
-      ? `${String(granted).padStart(2)} ${granted === 1 ? 'slot ' : 'slots'} since ${clock(since)} (${String(minutesSince(since))} min)${Date.now() - since > OLD_MS ? ', is it forgotten?' : ''}`
+      ? `${String(granted).padStart(2)} ${granted === 1 ? 'slot ' : 'slots'} since ${clock(since)} (${String(minutesSince(since))} min)${currentTime() - since > OLD_MS ? ', is it forgotten?' : ''}`
       : `waits since ${clock(asked)} (${String(minutesSince(asked))} min) for ${String(want)}${PLACES[priority] ?? ''}: ${reasons.get(id) ?? 'starts now'}`
     console.log(`${indent}${state}  ${place}  ${name}  process ${String(pid)}`)
     for (const inner of rows.filter(({ scope }) => scope === id)) print(inner, `${indent}    `)

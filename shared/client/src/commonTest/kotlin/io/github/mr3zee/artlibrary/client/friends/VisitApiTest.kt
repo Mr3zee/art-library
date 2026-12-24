@@ -148,6 +148,33 @@ class VisitApiTest {
         }
     }
 
+    /** An item with an unknown kind counts for the structure only. The room has no gap for it, and no number tells of it. */
+    @Test
+    fun removesItemsWithAnUnknownKind() = runTest {
+        val api = Pages(
+            { VisitPage("v", room(3, 2, cart = 1), items = listOf(item("1")), unknownItems = listOf(1), nextPage = "p1") },
+            // More reads of the unknown item, and then one more item at the end of each shelf.
+            { VisitPage("v", firstItem = 2, continuedReads = listOf(VisitedRead(ratingQuarters = 8)), items = listOf(item("2")), nextPage = "p2") },
+            { VisitPage("v", firstItem = 3, unknownItems = listOf(0), nextPage = "p3") },
+            { VisitPage("v", firstItem = 4, items = listOf(item("3")), unknownItems = listOf(1)) },
+        )
+        val steps = mutableListOf<Pair<Int, Int>>()
+        val library = assertNotNull(api.visit("f") { steps += it.books to it.bookCount }.library)
+        assertEquals(listOf(listOf("1", "2"), listOf("3")), library.shelves.map { it.itemIds })
+        assertEquals(emptyList(), library.cart)
+        assertEquals(listOf("1", "2", "3"), library.items.map { it.id })
+        assertTrue(library.items.all { it.reads.isEmpty() })
+        assertEquals(listOf(1 to 5, 2 to 5, 2 to 4, 3 to 3), steps)
+    }
+
+    @Test
+    fun rejectsAWrongPlaceOfAnUnknownItem() = runTest {
+        for (places in listOf(listOf(-1), listOf(2), listOf(0, 0))) {
+            val first = { VisitPage("v", room(1 + places.size), items = listOf(item("1")), unknownItems = places) }
+            assertFailsWith<GatewayException>("$places") { Pages(first, first, first).visit("f") }
+        }
+    }
+
     /** Each page is valid, and none is the last one. */
     private class EndlessPages(private val itemCount: Int, private val content: (page: Int) -> List<VisitedItem>) : VisitApi {
         var pages = 0

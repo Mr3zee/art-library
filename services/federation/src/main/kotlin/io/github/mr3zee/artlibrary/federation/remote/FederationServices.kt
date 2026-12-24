@@ -74,7 +74,7 @@ internal class InstanceServiceImpl(private val database: ServiceDatabase, privat
         // A new key without a proof belongs to no friendship yet.
         val isFriend = database.query { PeerStore.hasRecord(caller.domain, listOf(FriendshipState.ACTIVE), now, caller.key) }
         return GetCapabilitiesResponse {
-            features = listOf(FRIEND_INVITES)
+            features = ownFeatures()
             if (isFriend) softwareVersion = io.github.mr3zee.artlibrary.federation.remote.softwareVersion
             serverTime = Timestamp {
                 seconds = now.epochSeconds

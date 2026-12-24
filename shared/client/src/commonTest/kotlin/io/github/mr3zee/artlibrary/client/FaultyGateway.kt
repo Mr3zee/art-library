@@ -117,7 +117,7 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         private val api = this@FaultyGateway.api.library
         override suspend fun getLibrary() = call("getLibrary") { api.getLibrary() }
         override suspend fun loadLibrary(known: String?) = call("getLibrary") { api.loadLibrary(known) }
-        override suspend fun addItem(editionId: String, target: ItemTarget) = call("addItem") { api.addItem(editionId, target) }
+        override suspend fun addItem(recordId: String, target: ItemTarget) = call("addItem") { api.addItem(recordId, target) }
         override suspend fun moveItem(itemId: String, target: ItemTarget) = call("moveItem") { api.moveItem(itemId, target) }
         override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>) =
             call("putInCrate") { api.putInCrate(itemId, expectedCrateIds) }
