@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Box3, Group, Mesh, Plane, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
+import { Box3, Group, Mesh, Plane, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, type BufferGeometry, type Material, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -25,6 +25,7 @@ import { outlineOf } from './papers/cutOut.ts'
 import { CARD_Z } from './papers/catalogRect.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
+import type { Quality } from './quality.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
@@ -42,6 +43,10 @@ export interface FrameWatcher {
   onFrame: (isMoving: boolean) => void
   /** A sharper picture follows when nothing moves. */
   isPending: () => boolean
+  /** The room is ready, and the shutter still hides it. */
+  onReady: () => void
+  /** For a measurement: the quality stays at this level. */
+  keepLevel: (level: number) => void
 }
 
 export interface EngineListeners {
@@ -65,6 +70,10 @@ const FOCUS_MARGIN = 5
 const FAR = 1e6
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
+/** The frames of one measurement. One frame alone would mostly measure the wait for the answer. */
+const MEASURED_FRAMES = 3
+/** No card gets from this time to a smooth frame only because it is awake. */
+const TOO_SLOW_MS = 60
 
 /**
  * The 3D scene. React creates it one time for the fixed room and gives it the library and the size of the window. The
@@ -133,6 +142,9 @@ export class Engine {
   private wasMoving = false
   private readonly linesAhead = new LinesAhead()
   private shadowEvery = 1
+  /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
+  private ratio = 0
+  private isInFrame = false
   private hasOldShadows = false
   /** The number of the frames since the start. */
   frames = 0
@@ -374,16 +386,75 @@ export class Engine {
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
     this.thinShadows()
+    this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
+    this.isInFrame = false
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
   }
 
-  /** See `Quality.shadowEvery`. */
-  setShadowEvery(frames: number) {
-    this.shadowEvery = frames
+  /**
+   * Changes the quality of the picture. In a frame, it comes before the drawing.
+   *
+   * @param ratio the pixels for one CSS pixel
+   */
+  setQuality({ shadowSize, shadowEvery, lightEvery = 1 }: Quality, ratio: number) {
+    const { lamp } = this.objects
+    this.ratio = ratio
+    this.shadowEvery = shadowEvery
+    lamp.setLightEvery(lightEvery)
+    lamp.setShadowSize(shadowSize)
+    // Outside of a frame, the canvas would be empty until the next one.
+    if (this.applyRatio() && !this.isInFrame) this.renderNow()
+  }
+
+  /** React Three Fiber sets the pixels of the screen after a change of the window. */
+  private applyRatio(): boolean {
+    if (this.renderer.getPixelRatio() === this.ratio) return false
+    this.renderer.setPixelRatio(this.ratio)
+    return true
+  }
+
+  /** The room is ready, but nobody sees it. The quality for this computer is chosen now. */
+  prepareToShow() {
+    this.watcher?.onReady()
+  }
+
+  /** Leaves out what a slow graphics card can't draw in time. The user must not see the change. */
+  simplify() {
+    this.objects.duster.simplify()
+  }
+
+  /**
+   * Measures how long the computer needs for one frame of a motion with all shadows. The user must not see the canvas.
+   *
+   * @param ratio the pixels for one CSS pixel
+   * @returns milliseconds
+   */
+  measureFrame(ratio: number): number {
+    const { renderer, ratio: before } = this
+    this.ratio = ratio
+    const context = renderer.getContext()
+    const pixel = new Uint8Array(4)
+    const draw = (count: number) => {
+      const start = performance.now()
+      for (let frame = 0; frame < count; frame++) {
+        this.objects.lamp.changeShadows()
+        renderer.shadowMap.needsUpdate = true
+        this.renderNow()
+      }
+      // The answer comes only after the graphics card has drawn all of it.
+      context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel)
+      return (performance.now() - start) / count
+    }
+    // A graphics card that rests is slow at first. A card that is far too slow needs no exact number, and the reader waits.
+    let time = draw(MEASURED_FRAMES)
+    if (time < TOO_SLOW_MS) time = Math.min(draw(MEASURED_FRAMES), draw(MEASURED_FRAMES))
+    this.ratio = before
+    if (ratio !== before) this.renderNow()
+    return time
   }
 
   /** A slow computer draws the shadows of a motion in some of the frames only. The last frame has them. */
@@ -424,6 +495,10 @@ export class Engine {
 
   watchFrames(watcher: FrameWatcher | null) {
     this.watcher = watcher
+  }
+
+  keepLevel(level: number) {
+    this.watcher?.keepLevel(level)
   }
 
   reportFrameTime(milliseconds: number) {
@@ -524,9 +599,11 @@ export class Engine {
   }
 
   /** Draws a frame now. A canvas with a new size is empty until then. */
-  renderNow(scene: Scene) {
+  renderNow() {
+    if (!(this.root.parent instanceof Scene)) return
+    if (this.ratio > 0) this.applyRatio()
     this.pulled.showText(this.renderer.getPixelRatio())
-    this.renderer.render(scene, this.rig.camera)
+    this.renderer.render(this.root.parent, this.rig.camera)
   }
 
   /** Draws the texts for the pixel density of the screen. */

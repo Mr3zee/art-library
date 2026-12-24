@@ -315,7 +315,11 @@ function createProbe(engine: Engine) {
     /** Frames that are so slow that the quality control goes to the lowest level for a computer with a graphics card. */
     slowDown() {
       // Each step down must make the frames faster. Otherwise the control takes the step back.
-      for (const [milliseconds, frames] of [[95, 120], [70, 144], [45, 144]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+      for (const [milliseconds, frames] of [[95, 96], [70, 120], [45, 120]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+    },
+    /** Keeps a level of `quality.ts`, for a measurement. */
+    keepLevel(level: number) {
+      engine.keepLevel(level)
     },
     /** Frames as on a computer without a graphics card. */
     crawl() {
