@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test'
-import type { SpotLight } from 'three'
+import type { Object3D, SpotLight } from 'three'
 import type {} from './room.ts'
 
 /** One frame that the room drew. */
@@ -142,9 +142,12 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       shadows = 0
     }
     const draw = renderer.render.bind(renderer)
-    const lights = () => {
-      const { key, moon } = engine.objects.lamp as unknown as { key: SpotLight; moon: SpotLight }
-      return [key, moon]
+    /** All lights with shadows, also a new one that this file doesn't know. The scene has the same ones all the time. */
+    let lights: SpotLight[] | null = null
+    const findLights = (scene: Object3D) => {
+      const found: SpotLight[] = []
+      scene.traverse((object) => { if ('isLight' in object && object.castShadow) found.push(object as SpotLight) })
+      return found
     }
     renderer.render = (...values: Parameters<typeof draw>) => {
       // Another picture, for example the light around the furniture, isn't a frame.
@@ -152,7 +155,7 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
         draw(...values)
         return
       }
-      if (renderer.shadowMap.needsUpdate || renderer.shadowMap.autoUpdate) shadows += lights().filter(({ intensity, castShadow, shadow }) => intensity > 0 && castShadow && (shadow.needsUpdate || shadow.autoUpdate)).length
+      if (renderer.shadowMap.needsUpdate || renderer.shadowMap.autoUpdate) shadows += (lights ??= findLights(values[0])).filter(({ intensity, shadow }) => intensity > 0 && (shadow.needsUpdate || shadow.autoUpdate)).length
       const query = timer ? gl.createQuery() : null
       if (timer && query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
       draw(...values)
