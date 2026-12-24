@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { turnLampOff } from './contrast.ts'
 import { NIGHTLY, open, openBook, rest, test } from './room.ts'
+import { expectSolid } from './watch.ts'
 
 interface Area { x: number; y: number; width: number; height: number }
 
@@ -57,3 +58,78 @@ test('the ink pad has one narrow shadow, and its stamp has none beside it', { ta
     await rest(page)
   }
 })
+
+/** The free ends of the threads and cords of the tags, and how far each one is from the thing that holds it, in millimeters. */
+const readEnds = (page: Page) =>
+  page.evaluate(() => {
+    const { duster } = window.room.engine.objects
+    type Part = import('three').Object3D
+    const { group } = duster
+    const { materials } = window.room.engine
+    group.updateMatrixWorld(true)
+    const Point = group.position.constructor as new (x: number, y: number, z: number) => import('three').Vector3
+    const at = (part: Part, x: number, y: number, z: number) => new Point(x, y, z).applyMatrix4(part.matrixWorld)
+    const all: import('three').Mesh[] = []
+    group.traverse((each) => { if ('isMesh' in each) all.push(each as import('three').Mesh) })
+    const boxOfMesh = (mesh: import('three').Mesh) => {
+      mesh.geometry.computeBoundingBox()
+      return mesh.geometry.boundingBox ?? new Error('no box')
+    }
+    const wide = (mesh: import('three').Mesh) => { const box = boxOfMesh(mesh); return box instanceof Error ? 0 : box.max.x - box.min.x }
+    const rail = all.filter(({ material }) => material === materials.brass).sort((a, b) => wide(b) - wide(a))[0]
+    if (!rail) throw new Error('There is no rail.')
+    const half = wide(rail) / 2
+    const threads = all.filter(({ material, userData }) => material === materials.cord && userData['isSolid'] === true)
+    // The thread of a tag has its loop at its own origin. A cord goes from the handle to the rail.
+    const tags = threads.filter(({ parent }) => parent !== group)
+    const cords = threads.filter(({ parent }) => parent === group)
+    const fromRail = (point: import('three').Vector3) => {
+      const local = rail.worldToLocal(point.clone())
+      return Math.hypot(Math.max(0, Math.abs(local.x) - half), local.y, local.z)
+    }
+    const body = all.find(({ material }) => material === materials.wood)?.parent
+    if (!body) throw new Error('There is no handle.')
+    const fromHandle = (point: import('three').Vector3) => {
+      const local = body.worldToLocal(point.clone())
+      return Math.hypot(local.x, local.z) + Math.max(0, local.y)
+    }
+    return {
+      isShown: rail.parent?.visible === true,
+      tags: tags.map((tag) => fromRail(at(tag, 0, 0, 0))),
+      cords: cords.map((cord) => ({ rail: fromRail(at(cord, 0, -0.5, 0)), handle: fromHandle(at(cord, 0, 0.5, 0)) })),
+    }
+  })
+
+test('each tag of the duster hangs from the rail, and the rail hangs from the handle, on the whole way', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await expectSolid(page, 'the tags come, one is lifted, and they go', async () => {
+    await page.locator('[data-object="duster"]').focus()
+    await page.keyboard.press('Enter')
+    const expectHeld = async () => {
+      const { isShown, tags, cords } = await readEnds(page)
+      if (!isShown) return false
+      expect(tags).toHaveLength(5)
+      expect(cords).toHaveLength(2)
+      expect(Math.max(...tags, ...cords.flatMap(({ rail, handle }) => [rail, handle]))).toBeLessThan(1)
+      return true
+    }
+    await expect.poll(expectHeld).toBe(true)
+    await rest(page)
+    expect(await expectHeld()).toBe(true)
+    await page.keyboard.press('ArrowRight')
+    await rest(page)
+    expect(await expectHeld()).toBe(true)
+    await page.keyboard.press('Escape')
+    await rest(page)
+  })
+})
+
+for (const [width, height] of [[1150, 650], [820, 600], [1440, 900]] as const) {
+  test.describe(`at ${String(width)}x${String(height)}`, () => {
+    test.use({ viewport: { width, height } })
+    test(`nothing is in front of the spare label holder, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
+      await open(page, 0)
+      expect(await page.evaluate(() => window.room.coversOf('spareLabel'))).toEqual([])
+    })
+  })
+}
