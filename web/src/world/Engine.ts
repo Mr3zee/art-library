@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Box3, Group, Mesh, Plane, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Texture, Vector2, Vector3, type BufferGeometry, type Material, type WebGLRenderer } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, type BufferGeometry, type Material, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -17,6 +17,7 @@ import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
 import { DRAW_ORDER } from './drawOrder.ts'
 import { createMaterials } from './materials/materials.ts'
+import { NO_END } from './materials/solidMaterial.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
 import { createBodies, type Bodies } from './objects/index.ts'
 import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
@@ -66,8 +67,6 @@ const TEXT_DENSITY = 1.6
 /** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
 const BOARDS_STEP = 8
 const FOCUS_MARGIN = 5
-/** Farther than each place of the room, in millimeters. */
-const FAR = 1e6
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
 /** The frames of one measurement. One frame alone would mostly measure the wait for the answer. */
@@ -104,8 +103,6 @@ export class Engine {
   private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
   /** The books on the shelves belong to a reader who left. */
   private isStale = false
-  /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
-  private readonly floorEnd = new Plane(new Vector3(0, 0, -1), FAR)
   private deskPlan: DeskPlan | null = null
   private deskView: DeskView = 'library'
   private readonly focusLine: Mesh
@@ -157,8 +154,6 @@ export class Engine {
     this.renderer = renderer
     this.room = room
     const materials = createMaterials(renderer, tokens, isSlow)
-    renderer.localClippingEnabled = true
-    materials.floor.clippingPlanes = [this.floorEnd]
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
@@ -361,10 +356,6 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    // The desk gets its words when the fonts are there. A material with a picture has another shader than one without it.
-    const picture = new Texture()
-    picture.colorSpace = SRGBColorSpace
-    for (const material of [this.materials.deskPlate, this.materials.deskLabel]) material.map ??= picture
     const { endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = this.materials
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
@@ -539,7 +530,7 @@ export class Engine {
     const { x, y, distance } = this.rig.view
     const { desk } = this.objects
     desk.place(x, y - this.deskPlan.above.library + this.rig.deskLift, distance - this.deskPlan.distance - this.rig.leanedBack)
-    this.floorEnd.constant = desk.edge === null ? FAR : desk.group.position.z
+    this.materials.floorEnd.value = desk.edge === null ? NO_END : desk.group.position.z
     this.papers.cutBelow(desk.edge)
     this.placeFocusLine()
   }

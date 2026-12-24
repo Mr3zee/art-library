@@ -1,4 +1,4 @@
-import { ShaderChunk } from 'three'
+import { ShaderChunk, ShaderLib } from 'three'
 
 /**
  * The five places in the picture of a shadow that give the light of one pixel, in steps. In each direction along the picture, they are at -2, -1, 0,
@@ -22,4 +22,22 @@ export function smoothShadows() {
     .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[^;]*;/, `shadow = ( ${reads.join(' + ')} ) * 0.2;`)
   if (!changed.includes('stepSize') || changed.includes(', phi ) * radius')) throw new Error('three.js has another filter for its shadows.')
   ShaderChunk.shadowmap_pars_fragment = changed
+}
+
+/**
+ * A picture of a shadow has only depths, and the graphics card writes them itself. three.js also computes a color from the depth, in a long
+ * shader that nobody reads. This one is short, so the browser compiles it fast. A material can still drop pixels, see `createShelfShadow`.
+ */
+export function shortenShadows() {
+  ShaderLib.depth.fragmentShader = /* glsl */ `
+    #include <common>
+    #include <uv_pars_fragment>
+    #include <map_pars_fragment>
+    void main() {
+      vec4 diffuseColor = vec4(1.0);
+      #include <clipping_planes_fragment>
+      #include <map_fragment>
+      #include <alphatest_fragment>
+      gl_FragColor = vec4(1.0);
+    }`
 }

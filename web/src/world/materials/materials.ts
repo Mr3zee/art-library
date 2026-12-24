@@ -1,16 +1,16 @@
-import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, Vector4, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three'
+import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, Vector2, Vector4, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Binding } from '../books/caseGeometry.ts'
 import { Baker } from './bake.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
 import { createEnvironment } from './environment.ts'
-import { createEye, OWN_LIGHT } from './eye.ts'
+import { createEye } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
 import { skipDarkLights } from './lights.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
-import { smoothShadows } from './shadows.ts'
-import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
+import { shortenShadows, smoothShadows } from './shadows.ts'
+import { blank, createPlainMaterial, createShelfShadow, createSolidMaterial, NO_END, shareSides, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeSurfaces } from './surfaces.ts'
 
 const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
@@ -33,6 +33,7 @@ function nightPage(tokens: Tokens): Color {
  */
 export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow: boolean) {
   smoothShadows()
+  shortenShadows()
   const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
   const environment = createEnvironment(renderer, tokens)
@@ -54,6 +55,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
   /** The private note has its own picture: while it is folded, it covers another part of the pages than its text. */
   const noteInk: InkUniforms = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() } }
   const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) } }
+  /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
+  const floorEnd: IUniform<number> = { value: NO_END }
   const feathers = createFeatherMaterials(baker, tokens)
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
@@ -114,10 +117,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.6, roughness: tokens['material.brass.roughness'] * 1.5, normalMap: surfaces.brass.normal },
       { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true, isOnDesk: true },
     ),
-    deskFelt: Object.assign(
-      new MeshStandardMaterial({ color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.62), roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(1.4, 1.4) }),
-      { defines: { STANDARD: '', [OWN_LIGHT]: '' } },
-    ),
+    deskFelt: createPlainMaterial({ color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.62), roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(1.4, 1.4) }, true),
     bellCard: paper(),
     /** The folded paper below `bellCard`. It stands on the bookcase, so it has only the light of the room. */
     bellPaper: createSolidMaterial(
@@ -140,14 +140,14 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       { map: surfaces.oak.color, color: new Color(tokens['color.crate']).multiplyScalar(1.5), normalMap: surfaces.oak.normal, roughness: tokens['material.crate.roughness'] },
       { hasRoots: true, wear: tokens['texture.wear.strength'] },
     ),
-    twine: new MeshStandardMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
-    padFelt: new MeshStandardMaterial({
+    twine: createPlainMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
+    padFelt: createPlainMaterial({
       color: tokens['color.pad.felt'],
       roughness: tokens['material.felt.roughness'],
     }),
-    padTin: new MeshStandardMaterial({ color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
+    padTin: createPlainMaterial({ color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
     /** A ribbon on a roll. Each roll has its own color. */
-    roll: new MeshStandardMaterial({ roughness: tokens['material.ribbon.roughness'] }),
+    roll: createPlainMaterial({ roughness: tokens['material.ribbon.roughness'] }),
     shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
     wall: createSolidMaterial(
       { color: tokens['color.wall.base'], roughness: tokens['material.wallpaper.roughness'], normalMap: surfaces.wallpaper.normal },
@@ -164,7 +164,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
         normalMap: surfaces.oak.normal,
         roughness: tokens['material.floor.roughness'],
       },
-      { hasRoots: true, wear: tokens['texture.wear.strength'] },
+      { hasRoots: true, wear: tokens['texture.wear.strength'], end: floorEnd },
     ),
     endpaper: createSolidMaterial(
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
@@ -203,20 +203,20 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       clearcoatRoughness: tokens['material.enamel.clearcoat-roughness'],
       emissive: tokens['color.light'],
     }),
-    enamelInside: new MeshStandardMaterial({
+    enamelInside: createPlainMaterial({
       color: tokens['color.paper.light'],
       roughness: tokens['material.shade-inside.roughness'],
       side: DoubleSide,
       emissive: tokens['color.light'],
     }),
-    bulb: new MeshStandardMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
+    bulb: createPlainMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
     halo: createHaloMaterial(tokens['color.light']),
-    brassRing: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
+    brassRing: createPlainMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
     /** The faces of the wheel on the stamp. They are matt, so a reflection never hides a number. */
-    wheelFace: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.35, roughness: 0.6 }),
-    cord: new MeshStandardMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
-    rubber: new MeshStandardMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
-    felt: new MeshStandardMaterial({
+    wheelFace: createPlainMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.35, roughness: 0.6 }),
+    cord: createPlainMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
+    rubber: createPlainMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
+    felt: createPlainMaterial({
       color: tokens['color.ribbon.dropped'],
       roughness: tokens['material.felt.roughness'],
       normalMap: surfaces.cloth.normal,
@@ -232,6 +232,10 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     pages: createPagesMaterial(surfaces.pages, book, tokens),
     ribbon: createRibbonMaterial(book, tokens),
     bookShadow: createBookShadow(book),
+  }
+  for (const material of [all.enamel, all.enamelRim]) {
+    material.onBeforeCompile = shareSides
+    material.customProgramCacheKey = () => 'enamel'
   }
   /** A cover for the book in front of the reader, which has its own picture. */
   const createOwnCover = (binding: Binding, cover: IUniform<Texture | null>) =>
@@ -258,9 +262,11 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     book,
     featherBend: feathers.bend,
     shelves,
+    floorEnd,
     dispose: () => {
       baker.dispose()
       environment.dispose()
+      blank.dispose()
       for (const value of Object.values(all)) {
         const materials = 'isMaterial' in value ? [value] : (Object.values(value) as Material[])
         for (const material of materials) material.dispose()
