@@ -26,3 +26,21 @@ void test('the shelves of a reader leave completely before the library comes bac
   assert.equal(room.engine.field.visible.every(({ mode }) => mode === 'shelf'), true)
   await room.close()
 })
+
+void test('nobody takes a thing from the shelves that are on their way out', async () => {
+  const room = await createHeadlessRoom(0)
+  await room.rest()
+  const share = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]
+  const found = () => share.flatMap((x) => share.map((y) => room.engine.pick(x, y))).filter((target) => target !== null).length
+  assert.ok(found() > 0)
+  await room.changeReader(true)
+  let looks = 0
+  for (; room.engine.isSwitching; looks++) {
+    assert.equal(found(), 0)
+    await room.run(0.05)
+  }
+  assert.ok(looks > 0)
+  await room.rest()
+  assert.ok(found() > 0)
+  await room.close()
+})
