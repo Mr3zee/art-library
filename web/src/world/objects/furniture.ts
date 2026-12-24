@@ -271,10 +271,11 @@ function addShaft(floor: SolidBuilder, room: Room) {
   side(from, front, to - from, 4)
 }
 
-/** The dark places where the furniture stands on the floor, and where metal lies on the wall. */
+/** The dark places where the furniture stands on the floor, and where metal lies on the wall. `own` belongs to the things that only the own room has. */
 export function buildFootShades(room: Room, tokens: Tokens) {
   const flat: BufferGeometry[] = []
   const round: BufferGeometry[] = []
+  const own: BufferGeometry[] = []
   const depth = tokens['size.board-depth']
   const lay = (geometry: BufferGeometry, x: number, z: number) => geometry.rotateX(-Math.PI / 2).translate(x, room.floor + 0.35, z)
   const width = room.bookcase.right - room.bookcase.left
@@ -285,10 +286,10 @@ export function buildFootShades(room: Room, tokens: Tokens) {
   const bell = behind(room, room.bell.x, room.bell.y, WALL_Z)
   round.push(new PlaneGeometry(52, 82).translate(bell.x - 2, bell.y + 9, WALL_Z + 0.5))
   const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
-  round.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
-  round.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
-  const merged = { flat: mergeGeometries(flat), round: mergeGeometries(round) }
-  for (const geometry of [...flat, ...round]) geometry.dispose()
+  own.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
+  own.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
+  const merged = { flat: mergeGeometries(flat), round: mergeGeometries(round), own: mergeGeometries(own) }
+  for (const geometry of [...flat, ...round, ...own]) geometry.dispose()
   return merged
 }
 

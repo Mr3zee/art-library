@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test'
 import { announced, expectStill, lift, open, press, rest, someBook, test } from './room.ts'
+import { goHome, openHome, visit } from './visits.ts'
 import { expectSolid } from './watch.ts'
 
 /** Real changes of the library through the crate. `crate.spec.ts` is about the object itself. */
 
-async function openCrate(page: Page, crate: number | 'full', books = 0) {
-  await page.goto(`/?crate=${String(crate)}${books > 0 ? `&books=${String(books)}` : ''}`)
+async function openCrate(page: Page, crate: number | 'full', books = 0, options = '') {
+  await page.goto(`/?crate=${String(crate)}${books > 0 ? `&books=${String(books)}` : ''}${options}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.some(({ mode }) => mode === 'crate'))
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
@@ -34,6 +35,9 @@ async function giveByHand(page: Page, book: { x: number; y: number }) {
   const { x, y } = await overCrate(page)
   await lift(page, book)
   await page.mouse.move(x, y, { steps: 10 })
+  await page.waitForTimeout(300)
+  // The tag says when a book has no space. These books have it.
+  expect(await page.evaluate(() => window.room.crate.tag)).toBe('Give away')
   await page.mouse.up()
 }
 
@@ -229,4 +233,97 @@ test('the shelves refuse nothing that the crate has space for: a failed removal 
   expect(await rowOf(page, book.itemId)).toEqual(row)
   expect(await idsOf(page)).toEqual([])
   await expect(page.locator('[data-object="note"]')).toHaveCount(1)
+})
+
+test('a book goes into the last free space of a crate, and it touches no other one', async ({ page }) => {
+  await openCrate(page, 'full')
+  const before = await crated(page)
+  const book = first(before)
+  await crateBook(page, book.itemId).press('Enter')
+  await strip(page).getByRole('button', { name: /^Put it back on / }).click()
+  await rest(page)
+  expect(await idsOf(page)).toHaveLength(before.length - 1)
+  const from = await page.evaluate((itemId) => {
+    const { engine } = window.room
+    engine.reveal(itemId)
+    return itemId
+  }, book.itemId)
+  await rest(page)
+  const place = await page.evaluate((itemId) => window.room.books.find((each) => each.itemId === itemId), from)
+  if (!place) throw new Error('The book is not in the view.')
+  await expectSolid(page, 'the book goes back into the crate', () => giveByHand(page, { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2 }))
+  expect((await idsOf(page)).toSorted()).toEqual(before.map(({ itemId }) => itemId).toSorted())
+})
+
+test('the card of the catalog leads to a book that lies in the crate', async ({ page }) => {
+  await open(page, 0)
+  await page.locator('.mirror [data-item]', { hasText: /^Dune by/ }).focus()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('Delete')
+  await rest(page)
+  const itemId = first(await idsOf(page))
+  await press(page, 'drawer-2')
+  const card = page.locator('.catalog-card:not([inert])')
+  await expect(card).toHaveAttribute('data-still', 'true')
+  await page.keyboard.type('9780441172719')
+  await expect(card).toContainText('This book is in the crate.')
+  await card.getByRole('button', { name: 'Show it to me' }).click()
+  await expect(page.locator('.catalog-card')).toHaveCount(0)
+  await expect(strip(page)).toContainText('Dune')
+  await expect(crateBook(page, itemId)).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('a friend’s room has no crate and no trapdoor, and at home the books are still in the crate', async ({ page }) => {
+  await openHome(page, 'crate=3')
+  const before = await crated(page)
+  expect(before).toHaveLength(3)
+  await press(page, 'crate-ring')
+  await rest(page)
+  await visit(page, 'mila', 'Mila Stern, mila@a.example')
+  expect(await crated(page)).toEqual([])
+  await expect(group(page)).toHaveCount(0)
+  await expect(strip(page)).toHaveCount(0)
+  const floors = () => page.evaluate(() => {
+    const seen: boolean[] = []
+    window.room.engine.objects.lever.group.parent?.traverse((object) => { if (object.name === 'floor') seen.push(object.visible) })
+    return seen
+  })
+  expect(await floors()).toEqual([false, true])
+  await goHome(page)
+  expect(await floors()).toEqual([true, false])
+  expect(await crated(page)).toEqual(before)
+  expect(await page.evaluate(() => window.room.crate)).toMatchObject({ isShut: true, ring: 0 })
+})
+
+test('in the test language, the strip and the tag of the crate have space for their words', async ({ page }) => {
+  await openCrate(page, 5, 0, '&language=test')
+  const look = async (name: string) => {
+    await rest(page)
+    if (process.env['PICTURES']) await page.screenshot({ path: `${process.env['PICTURES']}/crate-${name}.png` })
+    const problems = await page.evaluate(() => {
+      const paper = document.querySelector('.crate-strip')
+      const text = paper?.querySelector('.slip-text')
+      if (!paper || !text) return ['There is no strip.']
+      const area = paper.getBoundingClientRect()
+      return [...text.querySelectorAll<HTMLElement>('p, small, button')].flatMap((each) => {
+        const { left, right, bottom } = each.getBoundingClientRect()
+        const isCut = each.scrollWidth > each.clientWidth + 1 || each.scrollHeight > each.clientHeight + 3
+        const isOut = left < area.left || right > area.right || bottom > area.bottom
+        const isPlain = each.matches('small, button') && !/^\[.*\]$/s.test(each.textContent)
+        return isCut || isOut || isPlain ? [`"${each.textContent}" ${isCut ? 'is cut' : isOut ? 'leaves the paper' : 'is not from the catalog'}.`] : []
+      })
+    })
+    expect.soft(problems, name).toEqual([])
+  }
+  const [book] = await crated(page)
+  if (!book) throw new Error('The crate is empty.')
+  const words = strip(page).getByRole('button')
+  await crateBook(page, book.itemId).press('Enter')
+  await look('book')
+  await words.nth(2).click()
+  await look('floor-under-one')
+  await words.nth(1).click()
+  await press(page, 'crate-ring')
+  await look('floor')
+  await page.keyboard.press('Escape')
 })

@@ -131,7 +131,7 @@ export class Engine {
   readonly extras = new Map<string, RoomExtra>()
   /** The room is the one of a friend. The number is another one for each change of the library behind the door. */
   private guest = { isFriend: false, number: 0 }
-  private floors: { own: Mesh; plain: Mesh } | null = null
+  private ownParts: { floor: Mesh; plainFloor: Mesh; shades: Mesh } | null = null
   /** Where the reader was in the own room before the visit. */
   private home: { shelves: Record<Area, number>; x: number } | null = null
   private readonly root = new Group()
@@ -368,7 +368,6 @@ export class Engine {
     const plainFloor = this.add(place.plainFloor, materials.floor, false)
     plainFloor.name = 'floor'
     plainFloor.visible = false
-    this.floors = { own: floor, plain: plainFloor }
     // Most of the wall is behind the furniture. After it, the graphics card computes only the visible part.
     for (const each of [wall, wainscot, floor, plainFloor, rail]) each.renderOrder = DRAW_ORDER.wall
     this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
@@ -381,6 +380,9 @@ export class Engine {
     for (const [geometry, material] of [[shades.flat, materials.shade], [shades.round, materials.footShade]] as const) {
       this.add(geometry, material, false).receiveShadow = false
     }
+    const ownShades = this.add(shades.own, materials.footShade, false)
+    ownShades.receiveShadow = false
+    this.ownParts = { floor, plainFloor, shades: ownShades }
   }
 
   /** @param boards the geometry of the boards from the top of the first shelf down */
@@ -828,9 +830,10 @@ export class Engine {
   /** The things that only the own room has. */
   private setPrivateThings(isThere: boolean) {
     this.objects.drawers.setBlank(!isThere)
-    if (this.floors) {
-      this.floors.own.visible = isThere
-      this.floors.plain.visible = !isThere
+    if (this.ownParts) {
+      const { floor, plainFloor, shades } = this.ownParts
+      floor.visible = shades.visible = isThere
+      plainFloor.visible = !isThere
     }
     for (const { group } of PRIVATE_THINGS.map((name) => this.objects[name])) {
       if (isThere) this.root.add(group)

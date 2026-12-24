@@ -44,10 +44,12 @@ const REFUSAL_MILLIS = 2600
 /** More thin books don't fit. */
 const MOST_BOOKS = 26
 const willFall = (count: number) => t('crate.tag.will-fall', { count: Math.min(count, MOST_BOOKS) })
-/** All texts of the tag. The short ones are on one line in large letters. */
+/** A text of the tag with so many letters fits on one line. */
+const SHORT = 12
+/** All texts of the tag, with the size of the letters. */
 const tagTexts = () => [
-  ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, share: 1, lines: 1 })),
-  ...[t('crate.tag.no-space'), ...Array.from({ length: MOST_BOOKS }, (_, index) => willFall(index + 1))].map((text) => ({ text, share: 0.86, lines: 2 })),
+  ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, share: 1 })),
+  ...[t('crate.tag.no-space'), ...Array.from({ length: MOST_BOOKS }, (_, index) => willFall(index + 1))].map((text) => ({ text, share: 0.86 })),
 ]
 
 /** The front of the crate with its tag, for the papers that must not cover it. */
@@ -207,7 +209,7 @@ export class CrateObject implements Body {
       this.card.remove(paper)
       paper.geometry.dispose()
     }
-    this.sheet = new TextSheet(tagTexts().map(({ text, share, lines }) => ({ ...TAG, text, size: tokens['size.tag-text'] * share, font: 'font.typewriter', lines })), density * 1.1)
+    this.sheet = new TextSheet(tagTexts().map(({ text, share }) => ({ ...TAG, text, size: tokens['size.tag-text'] * share, font: 'font.typewriter', lines: text.length > SHORT ? 2 : 1 })), density * 1.1)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     for (const side of [0, 1]) {
