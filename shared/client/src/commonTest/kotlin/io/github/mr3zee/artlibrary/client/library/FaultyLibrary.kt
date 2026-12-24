@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
-import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayException
 import kotlinx.coroutines.CompletableDeferred
@@ -27,14 +26,19 @@ internal class FaultyLibrary(private val api: LibraryApi) : LibraryApi by api {
     /** Each load waits for it. */
     var loadGate = CompletableDeferred(Unit)
 
-    override suspend fun getLibrary(): Library {
+    /** How many of the [loads] had a library in the answer. */
+    var answers = 0
+    val knownTags = mutableListOf<String?>()
+
+    override suspend fun loadLibrary(known: String?): TaggedLibrary? {
         loads++
+        knownTags += known
         loadGate.await()
         loadError?.let {
             loadError = null
             throw it
         }
-        return api.getLibrary()
+        return api.loadLibrary(known).also { if (it != null) answers++ }
     }
 
     override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange =

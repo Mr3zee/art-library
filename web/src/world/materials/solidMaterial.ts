@@ -23,11 +23,13 @@ export interface InkUniforms extends Record<string, IUniform> {
   uInkSize: IUniform<[width: number, height: number]>
 }
 
-/** The pages in front of the reader keep some light when the lamp is off. */
+/** The pages in front of the reader have enough light to read, wherever they are, and they keep some of it when the lamp is off. */
 export interface NightUniforms extends Record<string, IUniform> {
   /** From 0 with the lamp to 1 in the full light of the night. */
   uNight: IUniform<number>
   uNightPage: IUniform<Color>
+  /** The brightness of a page in the light of the lamp, in parts of its color. It goes to 0 with the lamp. */
+  uDayPage: IUniform<number>
 }
 
 interface SolidOptions {
@@ -64,6 +66,18 @@ const clip = /* glsl */ `
 
 /** The part of the real light on a page with the lamp off. It keeps the shadows, and the rest is `light.night-page`. */
 const LIT_AT_NIGHT = '0.15'
+
+/**
+ * The light of the lamp gets weaker with the distance, and the reader holds a page into the light. So a page that has less
+ * light than `light.day-page` keeps only this part of the difference: its shadows stay visible, and its words stay readable.
+ */
+const LESS_BY_DAY = '0.15'
+
+const lightOnPage = /* glsl */ `
+  const vec3 PAGE_TONE = vec3(0.2126, 0.7152, 0.0722);
+  float lit = max(0.001, dot(outgoingLight, PAGE_TONE) / max(0.001, dot(diffuseColor.rgb, PAGE_TONE)));
+  vec3 byDay = outgoingLight * (lit < uDayPage ? mix(uDayPage, lit, ${LESS_BY_DAY}) / lit : 1.0);
+  outgoingLight = mix(byDay, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);`
 
 /**
  * The text comes after the light, with the colors of the screen, as the browser draws the layer over the canvas. So the
@@ -129,6 +143,7 @@ const fragmentPars = /* glsl */ `
   uniform float uInkTone;
   uniform float uNight;
   uniform vec3 uNightPage;
+  uniform float uDayPage;
   float worn = 0.0;`
 
 const discardOutside = 'if (vFront > uEnd || (uIsInShelf && (vHeight < uRange.x || vHeight > uRange.y))) discard;'
@@ -222,6 +237,7 @@ export function createSolidMaterial(
     uInkSize: { value: [1, 1] },
     uNight: { value: 0 },
     uNightPage: { value: new Color() },
+    uDayPage: { value: 0 },
     ...shelf,
     ...ink,
     ...night,
@@ -242,7 +258,7 @@ export function createSolidMaterial(
       .replace('#include <roughnessmap_fragment>', roughness)
       .replace('#include <normal_fragment_maps>', relief)
       .replace('#include <aomap_fragment>', occlusion)
-      .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);\n#include <opaque_fragment>`)
+      .replace('#include <opaque_fragment>', `${lightOnPage}\n#include <opaque_fragment>`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${inkOnPage}`)
   }
   material.customProgramCacheKey = () => 'solid'

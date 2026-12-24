@@ -120,7 +120,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     engine.expectList(listDrawer)
     return () => {
       engine.expectList(null)
-      setIsInUse(engine.field.hasBooksInDrawer)
+      setIsInUse(engine.hasBooksInDrawer)
     }
   }, [engine, listDrawer, isListRunning])
   // A book doesn't leave the drawer through a card that goes down into it.

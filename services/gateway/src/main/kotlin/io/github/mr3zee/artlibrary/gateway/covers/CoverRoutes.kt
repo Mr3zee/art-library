@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.failBrokenAnswer
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.grpcStream
+import io.github.mr3zee.artlibrary.gateway.hasCopyOf
 import io.github.mr3zee.artlibrary.gateway.isBodyIncomplete
 import io.github.mr3zee.artlibrary.gateway.receiveWithin
 import io.github.mr3zee.artlibrary.gateway.setRequestLimit
@@ -95,11 +96,6 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
 /** Returns `small`, `medium`, or `large`. */
 internal fun ApplicationCall.coverSizeName(): String = (request.queryParameters["size"] ?: "large")
     .also { if (it !in SIZES) badRequest("The size of a cover is small, medium, or large.") }
-
-private fun ApplicationCall.hasCopyOf(tag: String): Boolean =
-    request.headers.getAll(HttpHeaders.IfNoneMatch).orEmpty()
-        .flatMap { it.split(',') }
-        .any { it.trim().removePrefix("W/") == tag }
 
 private fun ApplicationCall.addCacheHeaders(tag: String) {
     response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")

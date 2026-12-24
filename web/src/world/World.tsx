@@ -92,12 +92,7 @@ export default function World() {
     onPush: () => {
       engine?.objects.desk.pushCard()
     },
-    onHome: (item) => {
-      // The mirror is active again after the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
-    },
+    onHome: focus.giveBack,
     toggleSound: () => {
       settingsModel.toggleSound()
       if (!settings.isSoundOn) void setSoundOn(true).then(() => {
@@ -133,6 +128,7 @@ export default function World() {
     })
   }, [])
   const [isShown, setIsShown] = useState(false)
+  const [isSwitching, setIsSwitching] = useState(false)
   const isReady = hasFonts && (engine !== null || !canDraw) && view.isLoaded
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
@@ -161,21 +157,11 @@ export default function World() {
     if (isClosing) focusAtClose.current = document.activeElement
   }, [isClosing])
   const { onReturned, onLanded, onLabelClosed, onDrawerFree } = useLatest({
-    onLabelClosed: (item: string) => {
-      if (isOut) return
-      // The item of a new shelf comes with the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
-    },
+    onLabelClosed: focus.giveBack,
     onReturned: (itemId: string) => {
       openBook.forget()
-      // The session ended, and the pen goes to the card.
-      if (isOut) return
       // The mirror is active again after the next render. The user can already be in a label or on the slip then.
-      requestAnimationFrame(() => {
-        focus.offerFocus(itemId, focusAtClose.current)
-      })
+      focus.giveBackToBook(itemId, focusAtClose.current)
     },
     onLanded: (itemId: string) => {
       focus.offerFocus(itemId)
@@ -188,6 +174,7 @@ export default function World() {
       onReturned,
       onLanded,
       onDrawerFree,
+      onSwitch: setIsSwitching,
       onShown: () => {
         setIsShown(true)
       },
@@ -234,6 +221,12 @@ export default function World() {
   useLayoutEffect(() => {
     engine?.setItems(items)
   })
+  // The papers close in this render, and the elements of the room are active again.
+  useLayoutEffect(() => {
+    // The session ended, and the pen goes to the card.
+    if (isOut) focus.forgetOwed()
+    else focus.settle()
+  })
   useEffect(() => {
     if (engine) updateBodies(engine.objects, state)
   })
@@ -248,6 +241,15 @@ export default function World() {
     else focus.focusItem('crate')
   }
   const { isDusterInHand } = view
+  const { onDuster } = useLatest({
+    // The duster goes over the front of the shelves, where the card stands.
+    onDuster: () => {
+      catalog.close()
+    },
+  })
+  useEffect(() => {
+    if (isDusterInHand) onDuster()
+  }, [isDusterInHand, onDuster])
   // Nothing stays in the hand of a reader who left.
   useEffect(() => {
     if (isOut && isDusterInHand) hangDuster({ model, focusItem: () => undefined })
@@ -373,7 +375,7 @@ export default function World() {
         isInert={shown !== null && (isRoomInert || !hasScene)}
         isVisible={!hasScene}
         isAtDesk={isAtDesk}
-        isClosed={isOut}
+        isClosed={isOut || isSwitching}
         awayId={shown?.itemId ?? null}
         onOpen={(itemId) => {
           if (!isBusy) openOnly(itemId)

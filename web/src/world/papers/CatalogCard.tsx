@@ -108,8 +108,9 @@ function Pile({ engine, isOpen, view, place, drawer }: PileProps) {
   }, [engine, isOpen, count, total])
   const rect = { left: card.left + card.width - PILE.width - PILE.right, top: card.top + PILE.top, width: PILE.width, height: PILE.height }
   // The pile goes with its card, so it stands on the same drawer.
+  const { home, stands } = standIn(engine, drawer, place)
   return (
-    <PaperLayer engine={engine} className="catalog-pile" isOpen={isOpen} rect={rect} unit={UNIT} z={DEPTH.list + 0.6} home={standIn(engine, drawer, place).home} build={build}>
+    <PaperLayer engine={engine} className="catalog-pile" isOpen={isOpen} rect={rect} unit={UNIT} z={DEPTH.list + 0.6} home={home} drift={stands.drift} build={build}>
       {null}
     </PaperLayer>
   )

@@ -25,10 +25,19 @@ interface Label {
   /** From 0 for a label that isn't there to 1 for a fixed one. */
   in: Spring
   isLeaving: boolean
+  /** The way to the new place isn't free yet. */
+  isWaiting: boolean
 }
 
-/** A label in the hand is in front of the books. */
-const HAND_Z = 60
+/** The label is at its board, but it can still be in front of it. */
+const isPlaced = ({ x, y }: Label) => x.isAtRest && y.isAtRest
+
+/** A new label comes from here. */
+const NEW_Z = 60
+/** A label in the hand is in front of the books and of the crate. */
+const HAND_Z = 82
+/** A label goes to another board in front of the knobs of the doors, and behind the books. One that goes up passes in front of one that goes down. */
+const OVER_Z = { down: 20, up: 23.3 }
 
 /**
  * The brass holders with the names of the shelves. When a shelf gets one more board, the labels below it move down with
@@ -49,6 +58,8 @@ export class ShelfLabels implements Body {
   private readonly room: Room
   private readonly motor: Motor
   onMove: () => void = () => undefined
+  /** No door turns, and none is at the new places. */
+  canMove: () => boolean = () => true
 
   constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
@@ -94,12 +105,11 @@ export class ShelfLabels implements Body {
         const y = -(start + board + 1) * height + plank * 0.45
         const x = (place.left + place.right) / 2
         const settle = tokens['motion.settle']
-        const label = before.get(key) ?? { shelfId: row.id, picture: 0, x: new Spring(x, 0.1, settle), y: new Spring(y, 0.1, settle), z: new Spring(0, 0.1, settle), in: new Spring(isFirst ? 1 : 0, 0.002, settle), isLeaving: false }
+        const label = before.get(key) ?? { shelfId: row.id, picture: 0, x: new Spring(x, 0.1, settle), y: new Spring(y, 0.1, settle), z: new Spring(0, 0.1, settle), in: new Spring(isFirst ? 1 : 0, 0.002, settle), isLeaving: false, isWaiting: !isFirst }
         label.picture = pictures.get(row.name) ?? -1
         label.in.aim(1)
         label.isLeaving = false
-        // A label that goes to another bay passes in front of the bookcase.
-        if (Math.abs(label.x.target - x) > 1) label.z.push(HAND_Z * 14)
+        if (label.x.target !== x || label.y.target !== y) label.isWaiting = true
         label.x.aim(x)
         label.y.aim(y)
         this.labels.set(key, label)
@@ -122,13 +132,14 @@ export class ShelfLabels implements Body {
     const matrix = new Matrix4()
     for (const [key, label] of this.labels) {
       if (index === MAX_LABELS) break
-      for (const spring of [label.x, label.y, label.z, label.in]) isMoving = spring.step(seconds) || isMoving
+      label.isWaiting &&= !label.isLeaving && !this.isWayFree(label)
+      if (!label.isWaiting) isMoving = this.move(label, seconds) || isMoving
       if (label.isLeaving && label.in.isAtRest) {
         this.labels.delete(key)
         continue
       }
       const size = this.isHidden(label) ? 0 : Math.max(0, label.in.value)
-      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + (1 - label.in.value) * HAND_Z)
+      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * NEW_Z)
       this.brass.setMatrixAt(index, matrix)
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
       this.paper.setMatrixAt(index, matrix)
@@ -138,6 +149,45 @@ export class ShelfLabels implements Body {
     for (const mesh of [this.brass, this.paper]) mesh.setTotal(index)
     this.onMove()
     return isMoving
+  }
+
+  /** The labels that go away leave first, then the other ones move, and then the new ones come. */
+  private isWayFree(label: Label): boolean {
+    const others = [...this.labels.values()].filter((other) => other !== label)
+    return this.canMove() && others.every((other) => !other.isLeaving && (label.in.value > 0 || other.in.value === 0 || (isPlaced(other) && other.z.isAtRest)))
+  }
+
+  /** Lifts the label from its board, moves it to the new place, and puts it there. */
+  private move(label: Label, seconds: number): boolean {
+    const isHeld = label.shelfId === this.dragged
+    const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
+    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? HAND_Z : over)
+    const isLifted = isHeld || label.z.value > over - 1
+    return [...(isLifted ? [label.x, label.y] : []), label.z, label.in].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
+  }
+
+  /** The hand let the label go beside the shelves, where the crate is. */
+  private isBesideBays({ x }: Label): boolean {
+    return x.value + labelSize().width / 2 > (this.room.bays.at(-1)?.right ?? 0)
+  }
+
+  /** A label is on its way in front of the boards. */
+  get isInWay(): boolean {
+    return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
+  }
+
+  /** A label is off its board, so no book can go through the front edge of a row. A new label comes straight to its board. */
+  get isCrossing(): boolean {
+    return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, isWaiting }) => !isWaiting && ![x, y, z].every(({ isAtRest }) => isAtRest))
+  }
+
+  get isWaiting(): boolean {
+    return [...this.labels.values()].some(({ isWaiting }) => isWaiting)
+  }
+
+  /** Lets the labels go that wait. */
+  check() {
+    if (this.isWaiting && this.canMove()) this.motor.start(this.step)
   }
 
   private isHidden({ shelfId }: Label): boolean {
@@ -195,7 +245,6 @@ export class ShelfLabels implements Body {
         label?.y.aim(-(start + board + 1) * height + plank * 0.45)
       }
     }
-    for (const label of this.labels.values()) label.z.aim(0)
     this.motor.start(this.step)
   }
 
@@ -248,6 +297,8 @@ interface Cabinet {
   /** From 0 for closed doors to 1 for open ones. */
   open: Spring
   isLeaving: boolean
+  /** The doors stay open until no book is where they turn. */
+  isWaiting: boolean
 }
 
 /** The doors are gone at this part of their turn. The spring needs long for the rest, and a book for the new shelf comes then. */
@@ -264,6 +315,8 @@ export class CabinetDoors implements Body {
   private readonly motor: Motor
   private hasPlan = false
   onMove: () => void = () => undefined
+  /** No book is where the doors turn. */
+  canTurn: (isOpening: boolean) => boolean = () => true
 
   constructor({ materials, room, motor }: BodyParts) {
     this.room = room
@@ -276,9 +329,14 @@ export class CabinetDoors implements Body {
     this.group.add(...this.wood, ...this.brass)
   }
 
-  /** @param ends the first free board of each bay @param rows the number of the boards of the highest bay */
-  arrange(ends: readonly number[], rows: number) {
-    const wanted = new Map<string, Omit<Cabinet, 'open' | 'isLeaving'>>()
+  /** A pair of closed doors is in front of boards that get books now. The parameters are the same as for `arrange`. */
+  mustOpen(ends: readonly number[], rows: number): boolean {
+    const wanted = this.plan(ends, rows)
+    return this.hasPlan && [...this.cabinets].some(([key, { isLeaving }]) => !isLeaving && !wanted.has(key))
+  }
+
+  private plan(ends: readonly number[], rows: number) {
+    const wanted = new Map<string, Omit<Cabinet, 'open' | 'isLeaving' | 'isWaiting'>>()
     for (const [bay, end] of ends.entries()) {
       for (let board = rows; board > end; board -= 2) {
         // From the bottom, so doors that stay don't change.
@@ -286,22 +344,52 @@ export class CabinetDoors implements Body {
         wanted.set([bay, rows - board, height].join(), { bay, board: board - height, rows: height })
       }
     }
+    return wanted
+  }
+
+  /** @param ends the first free board of each bay @param rows the number of the boards of the highest bay */
+  arrange(ends: readonly number[], rows: number) {
+    const wanted = this.plan(ends, rows)
     for (const [key, cabinet] of this.cabinets) {
       const next = wanted.get(key)
       if (next) Object.assign(cabinet, next)
-      else {
-        cabinet.isLeaving = true
-        cabinet.open.aim(1)
+      if (!next !== cabinet.isLeaving) {
+        cabinet.isLeaving = !next
+        const { open } = cabinet
+        const isClosed = open.value === 0
+        // Doors that turn already go on until they are open. The next step closes them again when they must stay.
+        open.aim(next && isClosed ? 0 : 1)
+        // The doors turn where the books go, so they wait until the front is free.
+        cabinet.isWaiting = !next && isClosed
       }
       if (next) wanted.delete(key)
     }
     for (const [key, cabinet] of wanted) {
       const open = new Spring(this.hasPlan ? 1 : 0, 0.002, { duration: tokens['motion.turn'] / 1000, bounce: 0 })
       open.aim(0)
-      this.cabinets.set(key, { ...cabinet, open, isLeaving: false })
+      this.cabinets.set(key, { ...cabinet, open, isLeaving: false, isWaiting: this.hasPlan })
     }
     this.hasPlan = true
     this.motor.start(this.step)
+  }
+
+  /** A door turns in front of the shelves, or it must open before a book goes in. */
+  get isInWay(): boolean {
+    return [...this.cabinets.values()].some(({ open, isLeaving, isWaiting }) => (isLeaving || !isWaiting) && !open.isAtRest)
+  }
+
+  /** A door turns now. One that waits for the books doesn't stop a book that doesn't go behind it. */
+  get isTurning(): boolean {
+    return [...this.cabinets.values()].some(({ open, isWaiting }) => !isWaiting && !open.isAtRest)
+  }
+
+  /** Lets the doors turn that wait. */
+  check() {
+    for (const cabinet of this.cabinets.values()) {
+      if (!cabinet.isWaiting || !this.canTurn(cabinet.isLeaving)) continue
+      cabinet.isWaiting = false
+      this.motor.start(this.step)
+    }
   }
 
   private readonly step = (seconds: number): boolean => {
@@ -310,7 +398,12 @@ export class CabinetDoors implements Body {
     const matrix = new Matrix4()
     const turn = new Matrix4()
     for (const [key, cabinet] of this.cabinets) {
-      isMoving = cabinet.open.step(seconds) || isMoving
+      if (!cabinet.isWaiting) isMoving = cabinet.open.step(seconds) || isMoving
+      if (!cabinet.isLeaving && cabinet.open.target === 1 && cabinet.open.value > 0.99) {
+        cabinet.open.jump(1)
+        cabinet.open.aim(0)
+        cabinet.isWaiting = true
+      }
       if (cabinet.isLeaving && cabinet.open.value > GONE) {
         this.cabinets.delete(key)
         continue

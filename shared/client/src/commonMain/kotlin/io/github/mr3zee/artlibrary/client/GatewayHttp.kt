@@ -10,11 +10,14 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
@@ -56,6 +59,18 @@ internal class GatewayHttp(
     suspend inline fun <reified T> get(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
         send(HttpMethod.Get, path, configure) { it.body<T>() }
 
+    /**
+     * Gets the content, unless it still has the tag [known]. Then the gateway sends no body, and the result is `null`.
+     *
+     * @param result gets the body and its tag
+     */
+    suspend inline fun <reified T, R : Any> getUnlessKnown(path: String, known: String?, crossinline result: (T, String?) -> R): R? = send(
+        HttpMethod.Get,
+        path,
+        configure = { known?.let { header(HttpHeaders.IfNoneMatch, it) } },
+        isAnswer = { it.isSuccess() || known != null && it == HttpStatusCode.NotModified },
+    ) { if (it.status == HttpStatusCode.NotModified) null else result(it.body<T>(), it.headers[HttpHeaders.ETag]) }
+
     suspend inline fun <reified T> post(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
         send(HttpMethod.Post, path, configure) { it.body<T>() }
 
@@ -91,6 +106,7 @@ internal class GatewayHttp(
         method: HttpMethod,
         path: String,
         configure: HttpRequestBuilder.() -> Unit,
+        isAnswer: (HttpStatusCode) -> Boolean = { it.isSuccess() },
         read: suspend (HttpResponse) -> T,
     ): T {
         var status: Int? = null
@@ -100,7 +116,7 @@ internal class GatewayHttp(
                 configure()
             }
             status = response.status.value
-            if (response.status.isSuccess()) return read(response)
+            if (isAnswer(response.status)) return read(response)
             throw response.toException()
         } catch (e: Throwable) {
             // On JavaScript, a network failure is an Error and not an Exception.

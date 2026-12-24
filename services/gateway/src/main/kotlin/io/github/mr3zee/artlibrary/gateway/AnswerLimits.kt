@@ -3,9 +3,12 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.application
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.sync.Mutex
@@ -169,14 +172,27 @@ internal class Budget(size: Int) {
     }
 }
 
-/** Sends the JSON of a complete library. [limits] includes the calls to the services in [read]. */
+/**
+ * Sends the JSON of a complete library. [limits] includes the calls to the services in [read].
+ *
+ * @param tagged true: the answer has a tag, and a client that sends the tag of the same JSON gets 304. Only for the own library: a visit
+ * has its own version, and no answer about a friend has a tag.
+ */
 internal suspend inline fun <reified T> ApplicationCall.respondLibrary(
     limits: AnswerLimits,
+    tagged: Boolean = false,
     crossinline read: suspend () -> T,
 ) = limits.withAnswerOf(accountId) { memory ->
     val json = apiJson.encodeToString(read()).encodeToByteArray()
-    memory.resizeToBytes(json.size)
-    respondWithin(application.timeLimits.answer, json)
+    val tag = if (tagged) contentTag(json) else null
+    if (tag != null) response.header(HttpHeaders.ETag, "W/$tag")
+    if (tag != null && hasCopyOf(tag)) {
+        respond(HttpStatusCode.NotModified)
+    } else {
+        memory.resizeToBytes(json.size)
+        allowCompression()
+        respondWithin(application.timeLimits.answer, json)
+    }
 }
 
 /**

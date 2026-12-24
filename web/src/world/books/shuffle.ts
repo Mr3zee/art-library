@@ -2,6 +2,8 @@ import { smooth, type Pose } from './pose.ts'
 
 /** The back of the nearest books in front of the shelf. The knobs of the doors, the cornice, and the sign are behind it. */
 export const FRONT_MM = 27
+/** The front of the crate with its tag is behind this depth. */
+export const BEFORE_CRATE_MM = 86
 const BETWEEN_MM = 4
 /** Books in more lanes than this would come too near to the reader, so they go in rounds. */
 const MAX_LANES = 4
@@ -15,8 +17,6 @@ export interface Mover {
   thickness: number
   height: number
   width: number
-  /** The book is in front of the shelf already, because a new action came during the last one. */
-  isOut: boolean
 }
 
 /** The way of one book in the time of the shuffle, in seconds. */
@@ -36,6 +36,8 @@ export interface Shuffle {
   tracks: Track[]
   /** The depth of all lanes that the books use at the same time, with the one for the new row. */
   depth: number
+  /** From this time on, books are everywhere in front of the shelves. Until then, only the ones behind the duster are out. */
+  gateAt: number
   out: number
   across: number
 }
@@ -53,18 +55,18 @@ const RIPPLE = 0.16
  *
  * At the start and at the end, no book is in front of another one, so the ways in and out are always free.
  *
- * @param delayOf when a book can come out, in seconds
+ * @param delayOf when a book can come out, in seconds, or `null` for a book that waits until all other ones can
  * @param nearest the back of the books in the first lane
  */
-export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) => number = () => 0, nearest = FRONT_MM): Shuffle {
+export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) => number | null = () => 0, nearest = FRONT_MM): Shuffle {
   const lanes = colorLanes(movers)
   const count = Math.max(0, ...lanes) + 1
   const depth = Math.max(0, ...movers.map(({ width }) => width)) + BETWEEN_MM
-  const isOut = movers.some((mover) => mover.isOut)
-  const size = isOut || count <= MAX_LANES ? count : MAX_LANES - 1
+  const size = count <= MAX_LANES ? count : MAX_LANES - 1
   const rounds = Math.ceil(count / size)
   const [out, across] = SECONDS[Math.min(rounds, SECONDS.length) - 1] ?? SECONDS[0]
-  const start = Math.max(0, ...movers.map(delayOf))
+  const delays = movers.map(delayOf)
+  const start = Math.max(0, ...delays.map((delay) => delay ?? 0))
   const zOf = (lane: number, { width }: Mover) => nearest + lane * depth + width
   const lefts = movers.map(({ to }) => to.x)
   const [low, high] = [Math.min(...lefts), Math.max(...lefts)]
@@ -74,7 +76,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
     const round = Math.floor(color / size)
     const begin = start + round * (out + across)
     return {
-      outAt: round === 0 ? delayOf(mover) : begin,
+      outAt: round === 0 ? (delays[index] ?? start) : begin,
       acrossAt: begin + out,
       lane: zOf(color % size, mover),
       frontAt: round < rounds - 1 ? begin + out + across : Infinity,
@@ -82,7 +84,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
       inAt: end + (RIPPLE * (mover.to.x - low)) / Math.max(1, high - low),
     }
   })
-  return { tracks, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
+  return { tracks, gateAt: delays.includes(null) ? start : start > 0 ? start + out : 0, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
 }
 
 /** Writes where a book is before it goes in. @returns `true` when it waits in front of its gap */
@@ -94,18 +96,18 @@ export function moveOnTrack(pose: Pose, from: Pose, to: Pose, track: Track, { ou
   pose.x = mix(from.x, to.x, share)
   pose.y = mix(from.y, to.y, share)
   pose.z = mix(mix(from.z, track.lane, outShare), track.front, front)
-  pose.tip = mix(from.tip, 0, outShare)
+  // A book under the pointer is tipped. It stands up before other ones pass in front of it.
+  pose.tip = mix(from.tip, 0, Math.max(outShare, smooth(0, out / 2, time)))
   pose.lean = mix(from.lean, to.lean, share)
   pose.yaw = mix(from.yaw, to.yaw, share)
   return time >= track.inAt
 }
 
-/** The first free lane for each book. A book that is in front of another one gets a lane in front of it. */
+/** The first free lane for each book. */
 function colorLanes(movers: readonly Mover[]): number[] {
   const order = movers.map((_, index) => index).sort((a, b) => {
     const [first, second] = [movers[a], movers[b]]
     if (!first || !second) return 0
-    if (first.isOut || second.isOut) return first.from.z - second.from.z
     return second.from.y - first.from.y || first.from.x - second.from.x
   })
   const colors = movers.map(() => -1)
@@ -114,10 +116,6 @@ function colorLanes(movers: readonly Mover[]): number[] {
     const mover = movers[index]
     if (!mover) continue
     let lane = 0
-    colors.forEach((color, other) => {
-      const behind = movers[other]
-      if (color >= lane && behind && (mover.isOut || behind.isOut) && overlaps(mover, behind, mover.from, behind.from)) lane = color + 1
-    })
     while (lanes[lane]?.some((other) => meets(mover, movers[other]))) lane++
     ;(lanes[lane] ??= []).push(index)
     colors[index] = lane
@@ -138,11 +136,6 @@ function frame({ thickness, height, width }: Mover, { x, y, lean, yaw }: Pose) {
     width: (thickness * cosine + height * Math.abs(sine)) / 2 + beside,
     height: (thickness * Math.abs(sine) + height * cosine) / 2,
   }
-}
-
-function overlaps(first: Mover, second: Mover, a: Pose, b: Pose): boolean {
-  const [one, two] = [frame(first, a), frame(second, b)]
-  return Math.abs(one.x - two.x) < one.width + two.width - SLACK_MM && Math.abs(one.y - two.y) < one.height + two.height - SLACK_MM
 }
 
 /** Two books in one lane would touch on their ways. Both move with the same share of their ways at each time. */

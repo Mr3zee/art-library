@@ -423,6 +423,17 @@ test('the words on the card are easy to read, also at night', { tag: NIGHTLY }, 
     await word(page, 'Tear it up').click()
     await closeDrawer(page)
     await rest(page)
+    // The first drawer is the farthest from the lamp.
+    await openDrawer(page, 0)
+    await tab(page, 'A list').click()
+    await card(page).getByRole('textbox').fill(UNKNOWN)
+    await rest(page)
+    problems.push(...(await findPaleWords(page, `${light}, first drawer`)))
+    await card(page).getByRole('textbox').fill('')
+    await tab(page, 'One book').click()
+    await rest(page)
+    await closeDrawer(page, 0)
+    await rest(page)
   }
   expect(problems).toEqual([])
 })

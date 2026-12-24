@@ -102,6 +102,15 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
     /** Increases when the session ends. An answer for an older session must not reach the next account. */
     private var session = 0
     private var saved: Library? = null
+        set(value) {
+            // Without its tag, the next load is complete. With the old tag, a server that lost a change could answer that this library is
+            // the current one.
+            if (value != field) tag = null
+            field = value
+        }
+
+    /** The tag of exactly [saved], or `null` after a change of it. */
+    private var tag: String? = null
     private var isOutdated = true
     private var placedNumber = 0
 
@@ -131,15 +140,12 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
             val loading = state.value.loading
             if (loading != Loading.Done && loading !is Loading.Failed) return
             val session = session
-            val library = try {
-                api.getLibrary()
+            try {
+                if (!fetch()) return
             } catch (_: GatewayException) {
                 if (session == this.session) isOutdated = true
                 return
             }
-            if (session != this.session) return
-            saved = library
-            isOutdated = false
             mutableState.value = state.value.copy(loading = Loading.Done)
             publish()
         }
@@ -314,10 +320,7 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         val session = session
         mutableState.value = state.value.copy(loading = Loading.Running)
         try {
-            val library = api.getLibrary()
-            if (session != this.session) return Messages.SIGNED_OUT
-            saved = library
-            isOutdated = false
+            if (!fetch()) return Messages.SIGNED_OUT
             mutableState.value = state.value.copy(loading = Loading.Done)
             return null
         } catch (e: GatewayException) {
@@ -327,6 +330,19 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
             if (session == this.session) mutableState.value = state.value.copy(loading = Loading.NotStarted)
             throw e
         }
+    }
+
+    /** Makes [saved] the current library of the server. Returns false without a change when the session ended during the load. */
+    private suspend fun fetch(): Boolean {
+        val session = session
+        val loaded = api.loadLibrary(tag)
+        if (session != this.session) return false
+        if (loaded != null) {
+            saved = loaded.library
+            tag = loaded.tag
+        }
+        isOutdated = false
+        return true
     }
 
     private fun publish() {

@@ -136,7 +136,8 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
   }, [])
   const hadFocus = useRef(false)
   const wasOpen = useRef(true)
-  useEffect(() => {
+  // Before the browser draws, so the shelf has the focus again when the next key comes.
+  useLayoutEffect(() => {
     if (isOpen || !wasOpen.current) return
     wasOpen.current = false
     playSound('label', { delay: tokens['motion.paper'].duration * 0.8 })
@@ -272,7 +273,7 @@ function buildParts(materials: Materials, unit: number, height: number, tag: num
   const brass = new Mesh(buildHolder(), materials.brass)
   brass.position.y = middle
   brass.castShadow = brass.receiveShadow = true
-  const paper = createPaperSheet(materials, own.width, own.height, materials.indexCard)
+  const paper = createPaperSheet(materials, own.width, own.height, materials.lowCard)
   const paperGroup = new Group()
   paperGroup.add(paper.parts[1] ?? new Group())
   paperGroup.position.set(0, middle, 0.8)

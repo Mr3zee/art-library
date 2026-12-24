@@ -289,8 +289,8 @@ The gateway protects the user against requests from other sites (CSRF):
 - `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
 - The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
   library again. So two tabs or two devices don't overwrite the changes of each other.
-- The server sends no news. When the page becomes visible again, the room asks for the session and loads the library in the background. A room that
-  stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
+- The server sends no news. When the page becomes visible again, the room asks for the session and for the library in the background. When the
+  library is still the same, the gateway answers without it, see [Caching and compression](#caching-and-compression). A room that stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
 - When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
   back.
 - `tools/e2e.sh` runs the user stories of `web/e2e` on the image in real browsers, see [Web app](../web/README.md#user-stories).
@@ -310,6 +310,43 @@ The gateway sends the header `Content-Security-Policy` with each response:
 - The policy blocks workers and audio worklets from `blob:` URLs, and `fetch` of a `data:` URL. So a sound or a worklet
   must be a file of the build. Vite puts small files into the script as `data:` URLs, so set `build.assetsInlineLimit`
   to keep audio files out of it.
+
+### Caching and compression
+
+| Answer | `Cache-Control` | Tag | Compressed |
+|---|---|---|---|
+| `GET /library` | `no-store` | `W/"<hash of the JSON>"` | Yes |
+| `GET /friends/{friendId}/library` | `no-store` | No | Yes |
+| `GET /books/search`, `GET /books/batch/{batchId}` | `no-store` | No | Yes |
+| All other JSON, the errors, and the instance document | `no-store` | No | No |
+| An own cover | `private, max-age=31536000, immutable`, or `private, max-age=60` for a fallback | `"{key}-{size}"`, or no tag for a fallback | No |
+| The cover of a friend | `private, max-age=900`, or `private, max-age=60` for a fallback | No | No |
+| Web app: `/assets/*`, with a content hash in each name | `max-age=31536000, public, immutable` | No | Text, scripts, and SVG |
+| Web app: `index.html` and all other files | `no-cache`, so a new release is visible at once | No | The same |
+
+The tag of the library:
+
+- `LibraryStore` keeps the tag of the library that it has. For the next load, it sends the tag in `If-None-Match`. When the JSON is still the same,
+  the gateway answers 304 without a body.
+- The tag is a hash of the complete JSON, not the revision. A new cover and a change of a manual edition keep the revision, and after the restore of
+  a backup, a revision can come a second time with other content.
+- The services return items and editions in no specific order. The gateway sorts them by ID, so that the same library gives the same tag.
+- After an own change, the store forgets the tag. The next load is then complete.
+- No cache stores the library, because it has the private notes. The client keeps the library and the tag only in memory. So the header stays
+  `no-store`.
+- No answer about a friend has a tag or the revision of a library (T-104).
+- A 304 saves the transfer and the work of the browser. The gateway still reads the library from the services.
+
+The compression:
+
+- The gateway has gzip with the default level 6 of the JDK, for answers from 1 KiB. Ktor has no Brotli, and its Zstandard needs a native library.
+- Only a route that calls `allowCompression` is compressed. The size of a compressed answer tells whether a text of an attacker is equal to a secret in
+  the same answer (the attack BREACH). So an answer with an invite code, an invite link, or a password link is never compressed. The list of friends isn't
+  either: it has the last characters of the invite links and names that strangers choose.
+- A request with `Range` gets the complete answer without compression.
+- A client with HTTP/1.0 gets the answer without compression, because a compressed answer has no `Content-Length`.
+- The gateway never decodes the body of a request. A compressed body is an unreadable JSON, and the answer is 400. Otherwise, a small body could become
+  larger than the limit of its route.
 
 ### Common errors
 
@@ -487,7 +524,7 @@ All these routes need a session.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
-| `GET /library` | | `Library` | |
+| `GET /library` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | |
 | `POST /library/items` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND`, 404 `NOT_FOUND` (shelf), 409 `ALREADY_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/place` | `MoveItemRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
@@ -1034,7 +1071,7 @@ Validation:
 
 - A value out of its range, a missing token, and an unknown token make a design invalid.
 - The ranges of the lights have minimums that keep the spines readable, also with all of them at the minimum.
-- Each ink has a contrast of at least 4.5 on its papers. The inks of the night have it on a page with the brightness
+- Each ink has a contrast of at least 4.5 on its papers with the brightness `light.day-page`. The inks of the night have it on a page with the brightness
   `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
 - A cloth or leather spine has at most the chroma `color.cloth.max-chroma`, with the luminance of its cover color. A printed spine keeps its color.
@@ -1154,15 +1191,33 @@ First picture (P-102):
 
 Ways of the books (P-089):
 
-- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the motions.
+- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the known motions. The
+  stress tests check random actions: `scale/stress.spec.ts` in the browser, and `headless/stress.test.ts` in Node. A
+  failure names the library, the seed, and the round.
 - A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
 - `planShuffle` in `shuffle.ts` gives the lanes to books that change their places together. Two books share a lane only
   when their ways don't meet. For many lanes, the books go in rounds. A book to or from a hidden board goes straight up or
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
-  After three lanes, the next book waits in its row.
+  No lane is in front of `LAST_LANE`, because the papers of the reader are there. Without a free lane, the action waits.
+- No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
+  on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
+  waits only for motions that started before it.
+- The things in front of the shelves take turns: the books, the doors of the hidden boards, the labels, the duster, and the
+  index cards. An index card comes out of its drawer and goes back only when nothing else moves there. When books move, the
+  cards that are out come in front of all lanes, at the same place on the window (`Papers.makeWay`).
+- The duster goes to its hook or leaves it only while no book is in the hand. A book opens only while the duster is on its
+  hook.
+- The doors of the hidden boards open for a new shelf only after each new book has left its drawer.
+- When the user moves the shelves away from the place of a new book, the shelves show this place until the book is there,
+  and then they go back (`Engine.detours`).
+- An index card on its drawer stays at its place in the room while the camera goes down to the front desk.
+- When the reader signs out, each book goes to its place first. Then the shelves leave with their books. A reader who signs
+  in before the shelves are gone gets their library after that, and until then nobody can use the room
+  (`Engine.isSwitching`).
 - A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
-- A book that waits in front of its gap goes a lane further out when another book must come out behind it.
+- A single book comes out of its row at once, or its action doesn't start. So a book in front of a gap never waits for a book
+  behind it.
 - `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.
 - A flying book has gates (`Gate` in `Actor.ts`). It goes into its gap only when the books beside the gap made room.
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
@@ -1190,8 +1245,12 @@ Papers in front of the reader:
   `PulledBook.ts`).
 - The shader puts the picture on the page after the light, with the colors of the screen. On a book at rest, one pixel of
   the picture is one pixel of the canvas. So the picture looks the same as the elements.
+- The light of the lamp gets weaker with the distance, but the words must stay readable at each place of the window. So the
+  shader lifts a paper in front of the reader near to `light.day-page` (`solidMaterial.ts`). A part of the shadows stays.
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change when the lamp has a quarter of its light.
+- A paper that closes gives the focus back to its object in the same render (`giveBack` in `useFocus.ts`), so the next key
+  finds it. An open book does it when it is back on its board.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
 - `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
   the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
