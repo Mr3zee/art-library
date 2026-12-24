@@ -24,7 +24,10 @@ abstract class TestSlots : BuildService<TestSlots.Parameters>, OperationCompleti
     /** Waits for up to [want] slots for the task [path] and returns their number. */
     fun acquire(path: String, want: Int, logger: Logger): Int {
         val script = parameters.script.get().asFile.path
-        val process = ProcessBuilder(script, "hold", "--slots", want.toString(), "--name", path).redirectErrorStream(true).start()
+        val builder = ProcessBuilder(script, "hold", "--slots", want.toString(), "--name", path).redirectErrorStream(true)
+        // The daemon gets the variables of each build. A build always uses the slots of the machine.
+        builder.environment().keys.removeAll(TOOL_TEST_VARIABLES)
+        val process = builder.start()
         holders[path] = process
         var last = ""
         // Not `useLines`: it closes the stream of a process that still runs.
@@ -58,6 +61,9 @@ abstract class TestSlots : BuildService<TestSlots.Parameters>, OperationCompleti
 
     private companion object {
         const val GRANTED = "GRANTED "
+
+        /** Only the tests of the tools in `web/` set these. */
+        val TOOL_TEST_VARIABLES = setOf("TEST_SLOTS_DIR", "TEST_SLOTS_PRIVATE_ONLY", "TEST_SLOTS_POLL_MS", "TEST_SLOTS_LINE_MS")
 
         /** The shell doesn't find `node`, or `tools/slots.mjs` needs a newer one. */
         val NO_NODE = setOf(127, 69)

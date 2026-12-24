@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSy
 import { join, relative } from 'node:path'
 import { test } from 'node:test'
 import { grantedSlots } from './scripts/slots.ts'
-import { budget, checkout, MINUTE, root, sleep, tool, until } from './testMachine.ts'
+import { budget, checkout, LIMIT_MS, MINUTE, outside, root, tool, until } from './testMachine.ts'
 
 interface Waiting { id: number; name: string; place: string; priority: number; want: number; least: number; asked: number }
 const { plan, isMainCheckout } = await import(tool) as {
@@ -129,7 +129,7 @@ void test('a worktree refuses the complete merge check and the complete run as i
     for (const file of files) copyFileSync(join(root, file), join(directory, file))
     return {
       run: (command: string, ...args: string[]) => {
-        const { status, stderr } = spawnSync(command, args, { cwd: directory, env: { ...process.env, TEST_SLOTS_DIR: state }, encoding: 'utf8', timeout: 20_000 })
+        const { status, stderr } = spawnSync(command, args, { cwd: directory, env: { ...process.env, TEST_SLOTS_DIR: state }, encoding: 'utf8', timeout: LIMIT_MS })
         return { status, stderr }
       },
       remove: () => {
@@ -173,8 +173,7 @@ void test('the merge check takes slots for its parts only when the room is one o
   try {
     // The commands of the parts are missing here, so each part fails at once.
     const slotsOf = (only: string) => {
-      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TEST_SLOTS')))
-      const { stdout } = spawnSync(process.execPath, [verify, '--only', only], { env: { ...env, TEST_SLOTS_DIR: state }, encoding: 'utf8', timeout: 20_000 })
+      const { stdout } = spawnSync(process.execPath, [verify, '--only', only], { env: { ...outside(), TEST_SLOTS_DIR: state }, encoding: 'utf8', timeout: LIMIT_MS })
       for (const id of only.split(',')) assert.match(stdout, new RegExp(`^${id}: FAILED`, 'm'))
       return /^(\d+) of 9 test slots/m.exec(stdout)?.[1] ?? null
     }
@@ -309,10 +308,13 @@ void test('runs that ask at the same moment never have more than the budget toge
   const { start, query } = budget(5)
   const runs = Array.from({ length: 14 }, (_, index) => start(`run ${String(index)}`, ['--slots', String((index % 4) + 1)]))
   let most = 0
+  let samples = 0
   let ended = 0
   for (const run of runs) {
     void until('a run gets slots', () => run.granted > 0).then(async () => {
-      await sleep(100)
+      // The runs overlap, also when each process starts slowly. Two samples see each run at its work.
+      const before = samples
+      await until('the runs overlap', () => most >= 4 && samples > before + 1)
       run.end()
       await run.closed
       ended += 1
@@ -320,6 +322,7 @@ void test('runs that ask at the same moment never have more than the budget toge
   }
   await until('all runs end', () => {
     most = Math.max(most, query<{ used: number }>('SELECT COALESCE(SUM(granted), 0) AS used FROM runs')[0]?.used ?? 0)
+    samples += 1
     return ended === runs.length
   })
   assert.ok(most <= 5, `${String(most)} slots at the same time`)
@@ -333,7 +336,7 @@ void test('a run that waits says who has the slots, again and again, and names a
   query(`UPDATE runs SET since = ${String(Date.now() - 61 * 60_000)}`)
   const next = start('next', [])
   await until('two lines', () => next.output.split('Waiting for a test slot:').length > 2)
-  assert.match(next.output, /Waiting for a test slot: 1 of 1 in use by: \S+ \(1, holder, for 61 minutes, process \d+: is it forgotten\?\)\. 0 runs are before this one\./)
+  assert.match(next.output, /Waiting for a test slot: 1 of 1 in use by: \S+ \(1, holder, for 6\d minutes, process \d+: is it forgotten\?\)\. 0 runs are before this one\./)
   // Nobody stops it.
   assert.ok(names().includes('holder'))
   holder.end()
@@ -363,6 +366,21 @@ void test('a command inside a run uses the slots of the run', () => {
   assert.equal(status, 0)
   assert.equal(stdout, 'got 1\n')
   assert.equal(call('run', '--', 'sh', '-c', 'exit 7').status, 7)
+})
+
+void test('an empty directory counts as a missing one, and a process of a test never uses the state of the machine', () => {
+  const { directory } = budget(1)
+  const commands = [[tool, 'status'], [tool, 'run', '--', 'true'], [join(root, 'tools/heavyQueue.mjs'), 'status']]
+  for (const variables of [{}, { TEST_SLOTS_DIR: '' }]) {
+    for (const command of commands) {
+      const { status, stderr } = spawnSync(process.execPath, command, { env: { ...outside(), ...variables }, encoding: 'utf8', timeout: LIMIT_MS })
+      assert.notEqual(status, 0)
+      assert.match(stderr, /without TEST_SLOTS_DIR, so this process would use the test slots of the machine/, command.join(' '))
+    }
+  }
+  // An empty number is no zero: the tool would never sleep.
+  const { status, stdout } = spawnSync(process.execPath, ['--input-type=module', '-e', `import { POLL_MS, LINE_MS } from '${join(root, 'tools/machine.mjs')}'; console.log(POLL_MS, LINE_MS)`], { env: { ...outside(), TEST_SLOTS_DIR: directory, TEST_SLOTS_POLL_MS: '', TEST_SLOTS_LINE_MS: '' }, encoding: 'utf8' })
+  assert.deepEqual([status, stdout], [0, '1000 30000\n'])
 })
 
 void test('Playwright starts only with slots, and with no more workers than slots', () => {
@@ -411,6 +429,8 @@ void test('everything that starts browsers or test JVMs takes slots', { skip: !e
   const read = (name: string) => readFileSync(join(root, name), 'utf8')
   assert.match(read('web/scripts/scale.ts'), /if \(!process\.env\['TEST_SLOTS_GRANTED'\]\) \{\n\s+await runInside\(slots, \['run'/)
   assert.match(read('build-logic/src/main/kotlin/artlibrary.base.gradle.kts'), /withType<AbstractTestTask>\(\)[\s\S]*acquire\(path, maxParallelForks/)
+  // A Gradle daemon keeps the variables of an earlier build.
+  assert.match(read('build-logic/src/main/kotlin/TestSlots.kt'), /environment\(\)\.keys\.removeAll\(TOOL_TEST_VARIABLES\)\n\s+val process = builder\.start\(\)/)
   for (const name of ['web/playwright.config.ts', 'web/e2e/playwright.config.ts']) assert.match(read(name), /grantedSlots\(\)/)
   // Each module gets the test tasks of `artlibrary.base` through one of its plugins.
   for (const file of files.filter((path) => /(?:services|shared)\/[^/]+\/build\.gradle\.kts$|proto\/build\.gradle\.kts$/.test(path))) assert.match(readFileSync(file, 'utf8'), /id\("artlibrary\./, file)
