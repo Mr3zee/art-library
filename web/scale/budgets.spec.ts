@@ -27,6 +27,14 @@ const FRAME_BUDGETS = {
 type Budget = keyof typeof FRAME_BUDGETS & keyof FrameRecord
 const KEYS = Object.keys(FRAME_BUDGETS) as Budget[]
 
+/**
+ * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
+ * that changed, so a slow graphics card has less work, see `Picture.ts`.
+ */
+const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away'])
+/** Nothing with a shadow moves, so the pictures of the shadows stay. */
+const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
+
 const ROOM_BUDGETS = {
   /** Each light costs time in each pixel, also a light without shadows. */
   lights: 4,
@@ -59,6 +67,8 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     expect(frames.length, `The motion "${motion.name}" drew no frames.`).toBeGreaterThan(0)
     for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
+    if (!WHOLE_PICTURE.has(motion.name)) expect.soft(frames.filter(({ share }) => share === 1).length, `The motion "${motion.name}" draws the whole picture again. ${RAISE}`).toBe(0)
+    if (WITHOUT_SHADOWS.has(motion.name)) expect.soft(Math.max(...frames.map(({ shadows }) => shadows)), `The motion "${motion.name}" draws shadows again. ${RAISE}`).toBe(0)
     const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
     expect.soft(commits, `The motion "${motion.name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
   }
@@ -134,17 +144,17 @@ const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a bo
 async function measureMotions(page: Page) {
   await installRecorder(page)
   const intervals: number[] = []
-  let firstRatio: number | null = null
+  const ratios = new Set<number>()
   let worstDelay = { milliseconds: 0, motion: '' }
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
     const { frames, inputDelay } = await record(page, () => motion.start(page), rest)
-    firstRatio ??= frames[0]?.ratio ?? null
+    for (const { ratio } of frames) ratios.add(ratio)
     if (!TIMED.includes(motion.name)) continue
     intervals.push(...frames.flatMap(({ interval }) => interval ?? []))
     if (inputDelay !== null && inputDelay > worstDelay.milliseconds) worstDelay = { milliseconds: inputDelay, motion: motion.name }
   }
-  return { p95: percentile(intervals, 0.95), p99: percentile(intervals, 0.99), firstRatio, worstDelay }
+  return { p95: percentile(intervals, 0.95), p99: percentile(intervals, 0.99), ratios: [...ratios], worstDelay }
 }
 
 test.describe('on the stand-in for an average computer', () => {
@@ -154,9 +164,8 @@ test.describe('on the stand-in for an average computer', () => {
   test('a graphics card that is 10 times slower draws the motions in time', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await slowGraphics(context, 10)
     await open(page)
-    const { p95, firstRatio } = await measureMotions(page)
-    // Later, slow frames also give a lower level. But then the reader has seen them.
-    expect(firstRatio, 'The first motion after the shutter has the best quality on a slow card. See `QualityControl.start` in `quality.ts`.').toBeLessThan(2)
+    const { p95, ratios } = await measureMotions(page)
+    expect(ratios, 'A slow card draws fewer pixels.').toEqual([2])
     expectFaster('a slow frame (95 %) with a slow card', p95, 20)
   })
 

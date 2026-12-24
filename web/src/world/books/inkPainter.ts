@@ -9,6 +9,9 @@ import { restOfInk, rowsOfInk, SMEAR } from './rubbing.ts'
  * It knows text, solid borders, the circles and paths of an SVG picture, the ruled lines of `data-rules`, and the strokes of `data-strokes`. An element with `data-clip` cuts its content. A field
  * has no text nodes, so it shows its value, or an element with `data-ink` has the same text for the picture. An element with `data-rubbed` loses its ink, see `rubbing.ts`.
  *
+ * The canvas stays in the memory of the graphics card where the browser can do that. Chromium needed 20 ms on a slow computer to send a page
+ * from the other memory.
+ *
  * @param scale pixels of the canvas for one CSS pixel
  * @returns the place of the picture on the window. Its edges are at whole pixels of the screen.
  */
@@ -18,7 +21,7 @@ export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: nu
   const top = Math.floor(area.top * scale)
   canvas.width = Math.max(1, Math.ceil(area.right * scale) - left)
   canvas.height = Math.max(1, Math.ceil(area.bottom * scale) - top)
-  const context = canvas.getContext('2d', { willReadFrequently: true })
+  const context = canvas.getContext('2d')
   if (context) {
     context.setTransform(scale, 0, 0, scale, -left, -top)
     paintElement(context, root)

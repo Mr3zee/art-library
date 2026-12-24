@@ -1,11 +1,9 @@
 import type { BookView } from 'art-library-client'
 import {
-  CanvasTexture,
   Color,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
-  LinearFilter,
   Matrix4,
   Mesh,
   PlaneGeometry,
@@ -20,10 +18,9 @@ import type { CameraRig } from '../CameraRig.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import type { Rect } from '../papers/rect.ts'
 import { drawnWidth } from './Actor.ts'
 import type { BookField } from './BookField.ts'
-import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
+import { HEAD_STIFFNESS, ribbonPlace, setBookReach } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
@@ -31,6 +28,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
 import { FoldedNote } from './FoldedNote.ts'
+import { InkPicture } from './InkPicture.ts'
 import { BEFORE_CRATE_MM, FRONT_MM } from './shuffle.ts'
 import { createSheet } from './sheetGeometry.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
@@ -91,9 +89,7 @@ export class PulledBook {
   private ribbonMeshes: InstancedMesh[] = []
   private tail: Mesh | null = null
   private picture: CoverPicture | null = null
-  private ink: CanvasTexture | null = null
-  /** The place of the picture on the window, for the size of the window that it was drawn for. */
-  private inkPlace: { rect: Rect; width: number; height: number } | null = null
+  private readonly ink: InkPicture
   /** The elements with the real text. */
   private layer: HTMLElement | null = null
   private isCovered = false
@@ -121,6 +117,7 @@ export class PulledBook {
     this.field = field
     this.rig = rig
     this.motor = motor
+    this.ink = new InkPicture(materials.ink.uInk)
     this.note = new FoldedNote(materials, motor)
     this.note.onChange = () => {
       this.onChange()
@@ -239,34 +236,29 @@ export class PulledBook {
   }
 
   /**
-   * The text of the pages as a picture. The layer with the real text takes its place while the reader reads.
+   * Paints the text of the pages for the 3D scene. The layer with the real text takes its place while the reader reads.
    *
-   * @param rect the place of the picture on the window
+   * @param ratio pixels of the picture for one CSS pixel
    */
-  setInk(canvas: HTMLCanvasElement, rect: Rect) {
-    this.inkPlace = { rect, width: window.innerWidth, height: window.innerHeight }
-    this.ink?.dispose()
-    this.ink = new CanvasTexture(canvas)
-    this.ink.premultiplyAlpha = true
-    this.ink.generateMipmaps = false
-    this.ink.minFilter = LinearFilter
-    this.ink.anisotropy = 4
-    this.materials.ink.uInk.value = this.ink
+  paintInk(pages: HTMLElement, ratio: number) {
+    this.ink.paint(pages, ratio)
     // The text of the page covers the picture while the reader reads or writes.
     if (this.materials.ink.uInkShare.value > 0) this.motor.redraw()
   }
 
-  /** The picture can have a private note, so it goes away with the book. */
   private forgetInk() {
-    this.ink?.dispose()
-    this.ink = null
-    this.materials.ink.uInk.value = null
-    this.note.forgetInk()
+    this.ink.forget()
+    this.note.ink.forget()
+  }
+
+  /** Nobody sees the pages before the cover opens, so their first picture can wait for some frames. */
+  get isShut(): boolean {
+    return !this.isReading && this.cover.value === 0 && !this.motor.isHurried && !prefersReducedMotion()
   }
 
   /** The memory has a picture of the text of a page. */
   get hasInk(): boolean {
-    return this.ink !== null || this.note.hasInk
+    return this.ink.isPainted || this.note.ink.isPainted
   }
 
   /** The page with the real text, or `null` when it goes away. */
@@ -296,11 +288,11 @@ export class PulledBook {
     const { uInkShare, uInkPlace } = this.materials.ink
     const isPicture = !this.isReading || this.isCovered
     uInkShare.value = isPicture ? 1 : 0
-    const { inkPlace, layer } = this
-    const isAtRest = this.isReading && this.rig.isStill && inkPlace?.width === window.innerWidth && inkPlace.height === window.innerHeight
+    const { layer, ink: { place } } = this
+    const isAtRest = this.isReading && this.rig.isStill && place?.width === window.innerWidth && place.height === window.innerHeight
     if (isAtRest) {
-      const { left, top, width, height } = inkPlace.rect
-      uInkPlace.value.set(left, inkPlace.height - top - height, width, height).multiplyScalar(ratio)
+      const { left, top, width, height } = place.rect
+      uInkPlace.value.set(left, place.height - top - height, width, height).multiplyScalar(ratio)
     } else uInkPlace.value.setZ(0)
     const text = String(isPicture)
     if (layer && layer.dataset['picture'] !== text) layer.dataset['picture'] = text
@@ -313,11 +305,11 @@ export class PulledBook {
     const { uInkShare, uInkPlace } = this.materials.noteInk
     const isPicture = !this.isReading || note.isOnItsWay || (note.isOpen ? this.isNoteCovered : this.isCovered)
     uInkShare.value = isPicture ? 1 : 0
-    const { inkPlace, layer } = note
-    const isAtRest = this.isReading && !note.isOnItsWay && this.rig.isStill && inkPlace?.width === window.innerWidth && inkPlace.height === window.innerHeight
+    const { layer, ink: { place } } = note
+    const isAtRest = this.isReading && !note.isOnItsWay && this.rig.isStill && place?.width === window.innerWidth && place.height === window.innerHeight
     if (isAtRest) {
-      const { left, top, width, height } = inkPlace.rect
-      uInkPlace.value.set(left, inkPlace.height - top - height, width, height).multiplyScalar(ratio)
+      const { left, top, width, height } = place.rect
+      uInkPlace.value.set(left, place.height - top - height, width, height).multiplyScalar(ratio)
     } else uInkPlace.value.setZ(0)
     const text = String(isPicture)
     if (layer && layer.dataset['picture'] !== text) layer.dataset['picture'] = text
@@ -489,8 +481,10 @@ export class PulledBook {
       const mesh = new InstancedMesh(geometry, own, 1)
       mesh.setMatrixAt(0, new Matrix4())
       mesh.setColorAt(0, tone)
-      geometry.setAttribute('bookSize', new InstancedBufferAttribute(new Float32Array(size), 3))
-      geometry.setAttribute('traits', new InstancedBufferAttribute(new Float32Array(traits), 4))
+      const [sizes, ownTraits] = [new InstancedBufferAttribute(new Float32Array(size), 3), new InstancedBufferAttribute(new Float32Array(traits), 4)]
+      geometry.setAttribute('bookSize', sizes)
+      geometry.setAttribute('traits', ownTraits)
+      setBookReach(mesh, sizes, ownTraits, materials.book)
       mesh.customDepthMaterial = materials.bookShadow
       mesh.castShadow = true
       mesh.receiveShadow = true

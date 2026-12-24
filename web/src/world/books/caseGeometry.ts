@@ -190,11 +190,16 @@ class CaseBuilder {
         this.parts.push(point.part, 1, point.arc)
       }
     }
-    for (let ring = 0; ring + 1 < rings.length; ring++) {
-      for (let index = 0; index + 1 < outline.length; index++) {
-        const a = start + ring * outline.length + index
-        const c = a + outline.length
-        this.indices.push(a, a + 1, c + 1, a, c + 1, c)
+    // On a shelf, the spine covers the rest of the book. With the spine first, the graphics card computes no light for the hidden parts.
+    const isSpine = (index: number) => outline[index]?.part === PART.spine && outline[index + 1]?.part === PART.spine
+    for (const isFirst of [true, false]) {
+      for (let ring = 0; ring + 1 < rings.length; ring++) {
+        for (let index = 0; index + 1 < outline.length; index++) {
+          if (isSpine(index) !== isFirst) continue
+          const a = start + ring * outline.length + index
+          const c = a + outline.length
+          this.indices.push(a, a + 1, c + 1, a, c + 1, c)
+        }
       }
     }
   }

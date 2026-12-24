@@ -52,16 +52,13 @@ test.describe('the field behind a title', () => {
       const { engine, books } = window.room
       const book = books.find(({ title }) => title === 'Sapiens')
       if (!book) throw new Error('Sapiens is missing.')
-      let scene: import('three').Object3D = engine.field.group
-      while (scene.parent) scene = scene.parent
-      engine.renderer.render(scene, engine.rig.camera)
+      const picture = engine.takePicture()
       const context = engine.renderer.getContext()
       const ratio = engine.renderer.getPixelRatio()
       // Between the title and the author, in the middle of the spine.
       const [width, height] = [Math.floor((book.right - book.left) * 0.5 * ratio), Math.floor((book.bottom - book.top) * 0.2 * ratio)]
-      const pixels = new Uint8Array(width * height * 4)
       const bottom = book.top + (book.bottom - book.top) * 0.72
-      context.readPixels(Math.floor((book.left + (book.right - book.left) * 0.25) * ratio), Math.floor(context.drawingBufferHeight - bottom * ratio), width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
+      const pixels = picture.read(Math.floor((book.left + (book.right - book.left) * 0.25) * ratio), Math.floor(context.drawingBufferHeight - bottom * ratio), width, height)
       let sum = 0
       for (let at = 0; at + width * 4 < pixels.length; at += 4) sum += Math.abs((pixels[at] ?? 0) - (pixels[at + width * 4] ?? 0))
       return sum / width / (height - 1)
@@ -138,16 +135,12 @@ function readSparkle(page: Page, steps: number) {
     const [x, width, height] = [bay.left * ratio, (bay.right - bay.left) * ratio, (bottom - top) * ratio].map(Math.floor) as [number, number, number]
     const { left } = engine.room.bookcase
     const pixelMm = 100 / Math.abs(engine.project(left, 0, 0).y - engine.project(left, 100, 0).y) / ratio
-    let scene: import('three').Object3D = engine.field.group
-    while (scene.parent) scene = scene.parent
     const readGrain = async (step: number) => {
       spring.jump(start + step * pixelMm)
       onMove()
       // The shadows of this place come with its frames.
       for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame)
-      engine.renderer.render(scene, engine.rig.camera)
-      const pixels = new Uint8Array(width * height * 4)
-      context.readPixels(x, Math.floor(context.drawingBufferHeight - bottom * ratio) + step, width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
+      const pixels = engine.takePicture().read(x, Math.floor(context.drawingBufferHeight - bottom * ratio) + step, width, height)
       const red = (column: number, line: number) => pixels[(line * width + column) * 4] ?? 0
       const grain = new Float32Array(width * height)
       for (let line = 1; line < height - 1; line++) {

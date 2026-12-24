@@ -11,14 +11,19 @@ type Limits = Record<string, [raw: number, gzip: number]>
  */
 const FIRST: Limits = {
   index: [28, 10],
-  World: [591, 204],
+  World: [589, 203],
   client: [1415, 395],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
+  texts: [21.5, 6.6],
 }
-/** The scripts that load after the shutter is gone, see `src/world/useLateScripts.ts`. The page doesn't name them, and no script of the first view needs them. */
+/**
+ * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` loads after the shutter is gone, see
+ * `src/world/useLateScripts.ts`. Only a browser without a graphics card needs `NoCard`, the note.
+ */
 const LATE: Limits = {
+  NoCard: [2, 1],
   BookPages: [40, 14],
 }
 const LIMITS = { ...FIRST, ...LATE }

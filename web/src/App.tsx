@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { isHolding, scripts } from './world/first/hold.ts'
+import { findWebGl } from './world/findWebGl.ts'
 import { reachStage } from './world/first/shutter.ts'
 
 // The 3D scene is large, so it loads at the same time as the fonts.
-const load = () => import('./world/World.tsx')
+// A browser without a graphics card doesn't start it.
+const load = () => (findWebGl() === 'processor' ? import('./noCard/NoCard.tsx') : import('./world/World.tsx'))
 /** A constant of the build, see `scripts/messages.ts`. */
 declare const HAS_TEST_LANGUAGE: boolean
 const isAsked = new URLSearchParams(window.location.search).get('language') === 'test'

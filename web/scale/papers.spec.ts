@@ -161,11 +161,11 @@ for (const isOn of [true, false]) {
     expect(mean).toBeLessThan(6)
 
     await page.evaluate(() => {
-      const { renderer } = window.room.engine
-      const draw = renderer.render.bind(renderer)
+      const { picture } = window.room.engine
+      const draw = picture.draw.bind(picture)
       const frames: { picture: number; elements: number }[] = []
       Object.assign(window, { textFrames: frames })
-      renderer.render = (...values: Parameters<typeof draw>) => {
+      picture.draw = (...values: Parameters<typeof draw>) => {
         draw(...values)
         frames.push(window.room.pageText)
       }

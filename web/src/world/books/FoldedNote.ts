@@ -1,9 +1,9 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Group, LinearFilter, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
-import type { Rect } from '../papers/rect.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { InkPicture } from './InkPicture.ts'
 import { NOTE_CORNER_MM, notePose, noteSheets } from './noteShape.ts'
 import type { Sheet } from './spread.ts'
 
@@ -46,8 +46,7 @@ export class FoldedNote {
   private shade: Mesh | null = null
   private size = { width: 0, height: 0 }
   private isMoving = false
-  private picture: CanvasTexture | null = null
-  inkPlace: { rect: Rect; width: number; height: number } | null = null
+  readonly ink: InkPicture
   layer: HTMLElement | null = null
   /** The note is back in its pocket. */
   onBack: () => void = () => undefined
@@ -57,6 +56,7 @@ export class FoldedNote {
   constructor(materials: Materials, motor: Motor) {
     this.materials = materials
     this.motor = motor
+    this.ink = new InkPicture(materials.noteInk.uInk)
   }
 
   /**
@@ -214,27 +214,10 @@ export class FoldedNote {
     group.updateMatrixWorld()
   }
 
-  setInk(canvas: HTMLCanvasElement, rect: Rect) {
-    this.inkPlace = { rect, width: window.innerWidth, height: window.innerHeight }
-    this.forgetInk()
-    this.picture = new CanvasTexture(canvas)
-    this.picture.premultiplyAlpha = true
-    this.picture.generateMipmaps = false
-    this.picture.minFilter = LinearFilter
-    this.picture.anisotropy = 4
-    this.materials.noteInk.uInk.value = this.picture
+  /** Paints the text of the note for the 3D scene, see `PulledBook.paintInk`. */
+  paintInk(note: HTMLElement, ratio: number) {
+    this.ink.paint(note, ratio)
     if (this.materials.noteInk.uInkShare.value > 0) this.motor.redraw()
-  }
-
-  /** The picture has a private text, so it goes away with the book. */
-  forgetInk() {
-    this.picture?.dispose()
-    this.picture = null
-    this.materials.noteInk.uInk.value = null
-  }
-
-  get hasInk(): boolean {
-    return this.picture !== null
   }
 
   clear() {

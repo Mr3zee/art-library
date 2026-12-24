@@ -14,7 +14,7 @@ const noEvents = () => ({ enabled: false, priority: 0 })
 
 interface EngineOwnerProps {
   room: Room
-  /** The computer has no graphics card. */
+  /** The computer of the tests has no graphics card. */
   isSlow: boolean
   onEngine: (engine: Engine | null) => void
   onLost: (isLost: boolean) => void
@@ -22,7 +22,7 @@ interface EngineOwnerProps {
 
 interface StageProps extends EngineOwnerProps {
   engine: Engine | null
-  /** The pixels for one CSS pixel at rest. A motion on a slow computer has fewer. */
+  /** The pixels for one CSS pixel. */
   maxPixelRatio: number
   /** The first frames can be incomplete, so the canvas isn't visible at once. */
   isShown: boolean
@@ -41,8 +41,8 @@ export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) 
       events={noEvents}
       resize={{ scroll: false, debounce: 0 }}
       shadows={{ type: PCFShadowMap, autoUpdate: false }}
-      // The smooth edges are more than a half of the time of a frame without a graphics card.
-      gl={{ antialias: !owner.isSlow, alpha: false, stencil: false, powerPreference: 'default', toneMapping: EYE_TONE_MAPPING }}
+      // `Picture` has the smooth edges.
+      gl={{ antialias: false, alpha: false, stencil: false, powerPreference: 'default', toneMapping: EYE_TONE_MAPPING }}
     >
       <EngineOwner {...owner} />
       {engine && <Frames engine={engine} room={owner.room} />}
@@ -108,6 +108,8 @@ function Frames({ engine, room }: { engine: Engine; room: Room }) {
   }, [engine, scene, room, width, height, ratio])
   useFrame((_, seconds) => {
     engine.tick(seconds)
-  })
+    engine.draw()
+    // With a number here, React Three Fiber draws nothing itself.
+  }, 1)
   return null
 }

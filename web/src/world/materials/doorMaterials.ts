@@ -1,5 +1,6 @@
 import { Color, ShaderChunk, Vector3, type IUniform, type MeshStandardMaterial } from 'three'
 import type { Tokens } from '../../design/schema.ts'
+import { setUniforms, uniformsOf } from '../picture/reach.ts'
 
 /** From the upper left of the reader. */
 const DIRECTION = new Vector3(-0.52, 0.62, 0.72).normalize()
@@ -35,6 +36,7 @@ const LAMPS = /#if \( NUM_POINT_LIGHTS > 0 \) &&[^]*?(?=#if defined\( RE_Indirec
 export function inDoorLight<M extends MeshStandardMaterial>(material: M, { uDoorLight }: DoorLight): M {
   const compile = material.onBeforeCompile.bind(material)
   const key = material.customProgramCacheKey.bind(material)
+  setUniforms(material, { ...uniformsOf(material), uDoorLight })
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer)
     shader.uniforms['uDoorLight'] = uDoorLight

@@ -9,6 +9,8 @@ import { chance, clothColor, ribbonColor, ribbonLength, wearOf } from './bookSty
 import { BOARD_MM, createCase, createPages, createRibbon, CURVE, OVERHANG_MM, type Binding } from './caseGeometry.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import { isGilded } from './paintSpine.ts'
+import { setReach } from '../picture/reach.ts'
+import type { BookUniforms } from '../materials/bookMaterial.ts'
 import { writePose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
@@ -31,7 +33,7 @@ class Part {
   /** Whether the cover is visible, and how much of the text is visible, for its fade. */
   readonly shares = new InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2)
 
-  constructor(geometry: BufferGeometry, material: InstancedMesh['material'], shadow: InstancedMesh['customDepthMaterial'], hasPictures: boolean) {
+  constructor(geometry: BufferGeometry, material: InstancedMesh['material'], shadow: InstancedMesh['customDepthMaterial'], hasPictures: boolean, uniforms: BookUniforms) {
     this.mesh = new InstancedMesh(geometry, material, CAPACITY)
     this.mesh.count = 0
     this.mesh.renderOrder = DRAW_ORDER.books
@@ -40,6 +42,7 @@ class Part {
     this.mesh.receiveShadow = true
     this.mesh.customDepthMaterial = shadow
     this.mesh.setColorAt(0, new Color(1, 1, 1))
+    setBookReach(this.mesh, this.sizes, this.traits, uniforms)
     geometry.setAttribute('bookSize', this.sizes)
     geometry.setAttribute('traits', this.traits)
     if (!hasPictures) return
@@ -81,7 +84,7 @@ export class BookInstances {
     this.atlas = atlas
     this.covers = covers
     const part = (geometry: BufferGeometry, material: InstancedMesh['material'], hasPictures = false) => {
-      const created = new Part(geometry, material, materials.bookShadow, hasPictures)
+      const created = new Part(geometry, material, materials.bookShadow, hasPictures, materials.book)
       this.group.add(created.mesh)
       return created
     }
@@ -95,10 +98,16 @@ export class BookInstances {
     this.parts = [...Object.values(this.cases), this.pages, this.ribbons]
   }
 
-  /** Gives each book its instances again. */
-  fill(actors: Iterable<Actor>) {
+  /**
+   * Gives each book its instances again. The books in the middle of the view come first: the reader sees only their spines, and they cover the
+   * sides of the books beside them. So the graphics card computes no light for these sides. The picture is the same in each order.
+   *
+   * @param middle the place of the camera from left to right
+   */
+  fill(actors: Iterable<Actor>, middle: number) {
     for (const part of this.parts) part.mesh.count = 0
-    for (const actor of actors) {
+    const inOrder = Array.from(actors).sort((one, other) => Math.abs(one.pose.x - middle) - Math.abs(other.pose.x - middle))
+    for (const actor of inOrder) {
       if (this.pages.mesh.count >= CAPACITY) break
       this.add(actor)
       this.writeMatrices(actor)
@@ -258,4 +267,32 @@ function hit(m: ArrayLike<number>, at: number, ray: Ray, book: BookView): number
     far = Math.min(far, Math.max(a, b))
   }
   return near <= far ? near : Infinity
+}
+
+/** The raised bands and the headbands stand out of the size of the book. */
+const BANDS_MM = 5
+/** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. The slanted end is longer than the ribbon, see `createTail`. */
+const RIBBON = { across: 60, depth: 40, curl: 4, end: 4 }
+
+/** The shader makes the book from the size of the instance, see `bookMaterial.ts`. */
+export function setBookReach(mesh: InstancedMesh, sizes: InstancedBufferAttribute, traits: InstancedBufferAttribute, { uClip }: BookUniforms) {
+  setReach(mesh, {
+    looks: ['atlasRect', 'coverRect', 'shares'],
+    boxOf: (_, index, box) => {
+      const [width, height, depth] = [sizes.getX(index), sizes.getY(index), sizes.getZ(index)]
+      box.min.set(-BANDS_MM, -BANDS_MM, -depth - BANDS_MM)
+      box.max.set(width + BANDS_MM, height + BANDS_MM, BANDS_MM)
+      // A ribbon hangs down from its origin, and it has no depth.
+      if (depth > 1) return
+      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across, Math.abs(traits.getZ(index)) * RIBBON.depth + RIBBON.curl]
+      box.min.set(-across - 1, -height - RIBBON.end, -out)
+      box.max.set(width + across + 1, 1, out)
+    },
+    rangeOf: (_, index) => {
+      // A book that flies to a hidden board, or through the room, isn't cut at its own height.
+      const area = traits.getW(index) & (CUT + DRAWER)
+      const { value: clip } = uClip
+      return area === 0 ? [clip[0], clip[1]] : area === 1 ? [clip[2], clip[3]] : null
+    },
+  })
 }
