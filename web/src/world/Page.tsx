@@ -8,6 +8,7 @@ import { FormatStamp } from './papers/FormatStamp.tsx'
 import { InkPad } from './papers/InkPad.tsx'
 import { LibraryCard } from './papers/LibraryCard.tsx'
 import type { StampFoot } from './papers/StampTool.ts'
+import { useRatingStamp } from './papers/useRatingStamp.ts'
 import { RibbonCard } from './papers/RibbonCard.tsx'
 import { useNight } from './useNight.ts'
 import { tokens } from '../design/design.ts'
@@ -183,6 +184,15 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     const { left, top, width, height } = element.getBoundingClientRect()
     engine?.stamp.press(foot, left + width / 2, top + height / 2, scale)
   }
+  const ratingStamp = useRatingStamp({
+    engine: hasScene ? engine : null,
+    model,
+    entry: isWriting ? entry : null,
+    onPress: (whole) => {
+      const number = ink.current?.querySelectorAll<HTMLElement>('.entry .page-rating button')[whole - 1]
+      if (number) stamp('rating')(number)
+    },
+  })
   const askForStatus = () => {
     if (shelfOnlyReason) {
       setIsRefused(true)
@@ -219,7 +229,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     >
       <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
         <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
-          <LibraryCard book={book} view={view} model={model} onStamp={stamp('rating')} />
+          <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} />
         </div>
         <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
           <span>Art Library</span>
@@ -269,7 +279,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         Put back
       </button>
     </div>
-    {engine && hasScene && <InkPad engine={engine} isOpen={isWriting && isReading} pocket={onWindow(pages.pocket)} unit={scale} />}
+    {engine && hasScene && <InkPad engine={engine} stamp={ratingStamp} isOpen={isWriting && isReading} pocket={onWindow(pages.pocket)} unit={scale} />}
     <RibbonCard
       engine={hasScene ? engine : null}
       isOpen={canChoose}

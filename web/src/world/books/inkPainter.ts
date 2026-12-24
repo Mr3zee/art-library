@@ -5,7 +5,7 @@ import { graphemes } from './textFit.ts'
  * Draws the text of elements into a canvas, at the same place and with the same letters. The open book shows this
  * picture while it moves, and the elements take its place when it is at rest.
  *
- * It knows text, solid borders, and the ruled lines of `data-rules`. An element with `data-clip` cuts its content. A field
+ * It knows text, solid borders, the circles and paths of an SVG picture, and the ruled lines of `data-rules`. An element with `data-clip` cuts its content. A field
  * has no text nodes, so it shows its value, or an element with `data-ink` has the same text for the picture.
  *
  * @param scale pixels of the canvas for one CSS pixel
@@ -49,7 +49,29 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
   if (element instanceof HTMLInputElement) paintValue(context, element, box, style)
   for (const child of element.childNodes) {
     if (child instanceof HTMLElement) paintElement(context, child)
+    else if (child instanceof SVGSVGElement) paintPicture(context, child)
     else if (child instanceof Text) paintText(context, child, style)
+  }
+  context.restore()
+}
+
+/** The strokes of a small picture, such as the ring round a rating. Its `viewBox` has the shape of its place. */
+function paintPicture(context: CanvasRenderingContext2D, picture: SVGSVGElement) {
+  const { opacity, stroke } = getComputedStyle(picture)
+  if (Number(opacity) === 0) return
+  const box = picture.getBoundingClientRect()
+  const view = picture.viewBox.baseVal
+  context.save()
+  context.globalAlpha *= Number(opacity)
+  context.translate(box.left, box.top)
+  context.scale(box.width / view.width, box.height / view.height)
+  context.translate(-view.x, -view.y)
+  context.strokeStyle = stroke
+  for (const shape of picture.children) {
+    const path = new Path2D(shape instanceof SVGPathElement ? (shape.getAttribute('d') ?? '') : undefined)
+    if (shape instanceof SVGCircleElement) path.arc(shape.cx.baseVal.value, shape.cy.baseVal.value, shape.r.baseVal.value, 0, Math.PI * 2)
+    context.lineWidth = parseFloat(getComputedStyle(shape).strokeWidth)
+    context.stroke(path)
   }
   context.restore()
 }
