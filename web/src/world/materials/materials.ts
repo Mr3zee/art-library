@@ -43,6 +43,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     uFocus: { value: new Color(tokens['color.focus']).multiplyScalar(1.4) },
   }
   const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkTone: { value: 1 }, uInkSize: { value: [1, 1] } }
+  /** The private note has its own picture: while it is folded, it covers another part of the pages than its text. */
+  const noteInk: InkUniforms = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() } }
   const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) } }
   const feathers = createFeatherMaterials(baker, tokens)
   /** The covers of the books on the boards. */
@@ -169,6 +171,11 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       { color: tokens['color.paper.card'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink, night },
     ),
+    /** The folded note of the reader. Each face is an own sheet, because the back has another text. */
+    privateNote: createSolidMaterial(
+      { color: tokens['color.paper.note'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: noteInk, night },
+    ),
     shade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'] * 0.42),
     footShade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'], true),
     /** The dark air behind the book in front of the reader. */
@@ -237,6 +244,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     environment,
     eye,
     ink,
+    noteInk,
     night,
     book,
     featherBend: feathers.bend,

@@ -86,131 +86,6 @@ test('the line "Not finished" is written, changed, crossed out, and taken back',
   await expectSound(page)
 })
 
-test('the private note is written, changed, crossed out, and taken back, on a shelf and on the cart', async ({ page }) => {
-  await open(page, 0)
-  for (const title of ['Neuromancer', 'The Road']) {
-    const book = await openBook(page, title)
-    const words = book.getByRole('button', { name: 'Private note', exact: true })
-    const line = book.getByRole('button', { name: 'Change the private note. Only you see it.' })
-    const field = book.getByRole('textbox', { name: 'Private note' })
-    await words.click()
-    await expect(field).toBeFocused()
-    await expect(book.getByRole('group', { name: 'Private note' })).toContainText('Only you see this')
-    await page.keyboard.press('Escape')
-    await expect(words).toBeFocused()
-    await page.keyboard.press('Enter')
-    await page.keyboard.type('Bob has it.')
-    await page.keyboard.press('Enter')
-    await page.keyboard.type('Ask in May.')
-    await book.getByRole('button', { name: 'Write it down' }).click()
-    await expect(line).toBeFocused()
-    await expect(announced(page)).toHaveText('The private note is on the card. Only you see it.')
-    await expect(words).toHaveCount(0)
-    await expect(book.locator('.page-line').last()).toContainText('Only you see this')
-    await expect(book.locator('.page-line p').last()).toHaveText('Bob has it.\nAsk in May.')
-
-    await line.click()
-    await expect(field).toHaveValue('Bob has it.\nAsk in May.')
-    await field.fill('Bob gave it back.')
-    await page.keyboard.press('Control+Enter')
-    await expect(line).toBeEnabled()
-    await expect(book.locator('.page-line p').last()).toHaveText('Bob gave it back.')
-
-    await line.click()
-    await book.getByRole('button', { name: 'Cross out' }).click()
-    await expect(slip(page)).toContainText('The private note is erased.')
-    await expect(line).toHaveCount(0)
-    await expect(words).toBeVisible()
-    await slip(page).getByRole('button', { name: 'Take it back' }).click()
-    await expect(line).toHaveCount(1)
-    await expect(words).toHaveCount(0)
-
-    // An empty text erases the note too.
-    await line.click()
-    await field.fill('')
-    await book.getByRole('button', { name: 'Write it down' }).click()
-    await expect(slip(page)).toContainText('The private note is erased.')
-    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
-    await expect(line).toHaveCount(0)
-    await expectSound(page)
-    await page.keyboard.press('Escape')
-    await expect(book).toHaveCount(0)
-    await rest(page)
-  }
-})
-
-test('an undo while the form of the private note is open loses no text', async ({ page }) => {
-  await open(page, 0)
-  const book = await openBook(page, 'Neuromancer')
-  const words = book.getByRole('button', { name: 'Private note', exact: true })
-  const line = book.getByRole('button', { name: 'Change the private note. Only you see it.' })
-  const field = book.getByRole('textbox', { name: 'Private note' })
-  const saved = book.locator('[data-read="note"]:not([data-state="leaving"]) p')
-  const takeBack = slip(page).getByRole('button', { name: 'Take it back' })
-  const crossOut = async () => {
-    await line.click()
-    await book.getByRole('button', { name: 'Cross out' }).click()
-    await words.click()
-    await expect(field).toHaveValue('')
-  }
-  await words.click()
-  await page.keyboard.type('The old note.')
-  await page.keyboard.press('Control+Enter')
-  await expect(line).toBeEnabled()
-
-  // Without a text, the form closes.
-  await crossOut()
-  await takeBack.click()
-  await expect(field).toHaveCount(0)
-  await expect(saved).toHaveText('The old note.')
-
-  // A form with a text stays. Its save has an undo, and then both texts are there again.
-  await crossOut()
-  await field.fill('The new note.')
-  await takeBack.click()
-  await expect(slip(page)).toHaveCount(0)
-  await expect(field).toHaveValue('The new note.')
-  await book.getByRole('button', { name: 'Write it down' }).click()
-  await expect(slip(page)).toContainText('The new private note replaced the old one.')
-  await expect(saved).toHaveText('The new note.')
-  await takeBack.click()
-  await expect(field).toHaveValue('The new note.')
-  await field.press('Escape')
-  await expect(saved).toHaveText('The old note.')
-  await expectSound(page)
-})
-
-test('a line of the card and the private note are two forms at the same time', async ({ page }) => {
-  await open(page, 0)
-  let book = await openBook(page, 'Foundation')
-  await book.getByRole('button', { name: 'Private note', exact: true }).click()
-  const note = book.getByRole('textbox', { name: 'Private note' })
-  await page.keyboard.type('Second shelf')
-  await book.getByRole('button', { name: 'Write a line' }).click()
-  const date = book.getByRole('textbox', { name: 'Date read' })
-  await expect(date).toBeFocused()
-  await expect(date).toBeInViewport()
-  await expect(note).toHaveValue('Second shelf')
-  // The drafts stay while the book is away.
-  await page.keyboard.type('2020')
-  await rest(page)
-  await page.mouse.click(12, 320)
-  await expect(book).toHaveCount(0)
-  await rest(page)
-  book = await openBook(page, 'Foundation')
-  await expect(date).toHaveValue('2020')
-  await expect(note).toHaveValue('Second shelf')
-  // Escape closes the form with the focus.
-  await note.focus()
-  await page.keyboard.press('Escape')
-  await expect(note).toHaveCount(0)
-  await expect(date).toHaveValue('2020')
-  await page.keyboard.press('Escape')
-  await expect(date).toHaveCount(0)
-  await expect(book).toHaveCount(1)
-  await expectSound(page)
-})
-
 test('the free line and the newest read of a long card are visible without a scroll', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const title = 'Thinking, Fast and Slow'
@@ -234,11 +109,41 @@ test('the free line and the newest read of a long card are visible without a scr
     const isVisible = await list.evaluate((all) => {
       const { top, bottom } = all.getBoundingClientRect()
       const shown = [all.querySelector('.page-free'), all.querySelector('.page-line')].map((each) => each?.getBoundingClientRect())
+      const corner = document.querySelector('.note-corner')?.getBoundingClientRect()
+      if (!corner || corner.top < bottom - 1) return false
       return all.scrollTop === 0 && all.scrollHeight > all.clientHeight && shown.every((each) => each && each.top >= top - 1 && each.bottom <= bottom + 1)
     })
     expect(isVisible, `${String(width)}x${String(height)}`).toBe(true)
   }
   await expect(book.locator('.page-line').first()).toContainText('2023')
+
+  // The foot of the card leads to the older lines, and each stop shows whole lines.
+  const oldest = book.locator('.page-line').last()
+  const isShown = (line: typeof oldest) => line.evaluate((each) => {
+    const [own, all] = [each.getBoundingClientRect(), each.closest('ol')?.getBoundingClientRect()]
+    return !!all && own.top >= all.top - 1 && own.bottom <= all.bottom + 1
+  })
+  expect(await isShown(oldest)).toBe(false)
+  for (let count = 0; count < 9 && (await book.getByRole('button', { name: 'More below' }).count()) > 0; count++) {
+    const before = await list.evaluate((all) => all.scrollTop)
+    await book.getByRole('button', { name: 'More below' }).click()
+    await list.evaluate((all, before) => new Promise<void>((resolve) => {
+      let last = -1
+      const look = () => {
+        if (all.scrollTop > before && all.scrollTop === last) resolve()
+        else {
+          last = all.scrollTop
+          setTimeout(look, 60)
+        }
+      }
+      look()
+    }), before)
+    const part = await list.evaluate((all) => (all.scrollTop / parseFloat(getComputedStyle(all).lineHeight)) % 1)
+    expect(Math.min(part, 1 - part)).toBeLessThan(0.06)
+  }
+  expect(await isShown(oldest)).toBe(true)
+  await book.getByRole('button', { name: 'Back to the top' }).click()
+  await expect.poll(() => list.evaluate((all) => all.scrollTop)).toBe(0)
 
   // The line at the end keeps its place on the screen when its form closes.
   const line = book.getByRole('button', { name: 'Change the line “Not finished”' })

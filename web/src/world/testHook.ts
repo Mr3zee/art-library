@@ -327,8 +327,14 @@ function createProbe(engine: Engine) {
     },
     /** Who shows the text of the open book: the picture on its pages, or the elements over them. */
     get pageText() {
-      const layer = document.querySelector('.page')
+      const layer = document.querySelector('.page-text')
       return { picture: engine.materials.ink.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
+    },
+    /** The private note: its way from the pocket (0) to the page (1), and who shows its text. */
+    get note() {
+      const { note } = engine.pulled
+      const layer = document.querySelector('.note-layer')
+      return { way: note.progress, picture: engine.materials.noteInk.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
     },
     get isLampOn() {
       return engine.objects.lamp.isLampOn
