@@ -14,7 +14,9 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -45,6 +47,8 @@ import kotlinx.coroutines.launch
  * @property shelfOnlyReason the reason why this book can't have a status or a read, or `null`
  * @property problem the reason why the last action failed, until the next action. It can be about a book that is closed.
  * @property canTryAgain [OpenBookViewModel.tryAgain] can do the failed action again
+ * @property whyClosed the reason why the open book closed without an action of this user, until the next book or [OpenBookViewModel.dismissProblem]. It says
+ *   more than a [problem] of the same moment.
  */
 data class OpenBookState(
     val book: BookFace? = null,
@@ -58,6 +62,7 @@ data class OpenBookState(
     val shelfOnlyReason: String? = null,
     val problem: Problem? = null,
     val canTryAgain: Boolean = false,
+    val whyClosed: Message? = null,
 )
 
 /**
@@ -106,6 +111,7 @@ class OpenBookViewModel(
         this.itemId = itemId
         owner = drafts.owner
         rubbingId = null
+        own.whyClosed = null
         show(problem = null)
     }
 
@@ -117,6 +123,10 @@ class OpenBookViewModel(
     }
 
     fun dismissProblem() {
+        // Below the reason can be an older failure that the user can still try again.
+        val isAboutClosing = own.whyClosed != null
+        own.whyClosed = null
+        if (isAboutClosing && own.bookRetry != null) return show()
         show(problem = null)
     }
 
@@ -755,9 +765,7 @@ class OpenBookViewModel(
 
     /** Ends work that can be older than the view model that shows its result. @param retry does the work again when it can work later */
     private fun finish(problem: Problem?, retry: () -> Unit) {
-        // The new library came before this answer and closed the book, and its reason says more.
-        val isExplained = problem?.kind == ProblemKind.NOT_FOUND && own.bookProblem?.text in GONE
-        if (!isExplained) own.bookProblem = problem
+        own.bookProblem = problem
         if (problem?.canPass == true) own.bookRetry = retry
         show()
         drafts.touch()
@@ -770,7 +778,7 @@ class OpenBookViewModel(
         val library = library()
         val item = openItem()
         if (item == null) {
-            if (library != null) whyGone(library)?.let { own.bookProblem = it }
+            if (library != null) whyGone(library)?.let { own.whyClosed = it }
             itemId = null
         }
         if (item?.crossedOut?.any { it.id == rubbingId } != true) rubbingId = null
@@ -788,19 +796,19 @@ class OpenBookViewModel(
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
             problem = own.bookProblem,
             canTryAgain = own.bookRetry != null,
+            whyClosed = own.whyClosed,
         )
     }
 
     /** The reason why the open book isn't in the new [library], or `null` without an open book and for the library of another reader. */
-    private fun whyGone(library: Library): Problem? {
+    private fun whyGone(library: Library): Message? {
         val gone = itemId?.takeIf { owner == drafts.owner } ?: return null
         val hasText = drafts.openReads[gone]?.let { drafts.reads[it] }?.isUntouched == false || drafts.notes[gone]?.isUntouched == false
-        val text = when {
-            library.cratedBook(gone) == null -> Messages.GIVEN_AWAY_ELSEWHERE
-            hasText -> Messages.CRATED_WITH_TEXT
-            else -> Messages.CRATED_ELSEWHERE
+        return when {
+            library.cratedBook(gone) == null -> ClientMessages.bookGivenAwayElsewhere()
+            hasText -> ClientMessages.bookCratedWithText()
+            else -> ClientMessages.bookCratedElsewhere()
         }
-        return Problem(ProblemKind.NOT_FOUND, text)
     }
 
     /** Ends the drafts with an unknown result when the loaded library has them. */
@@ -850,8 +858,6 @@ class OpenBookViewModel(
         own.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
     }
 }
-
-private val GONE = setOf(Messages.CRATED_ELSEWHERE, Messages.CRATED_WITH_TEXT, Messages.GIVEN_AWAY_ELSEWHERE)
 
 /** The values that the library has for the line of [key], or `null`. */
 private fun LibraryItem.savedLine(key: ReadKey): ReadRequest? =

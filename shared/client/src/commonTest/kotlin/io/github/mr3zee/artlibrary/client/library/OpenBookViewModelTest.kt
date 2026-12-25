@@ -1400,10 +1400,11 @@ class OpenBookViewModelTest {
             server.library.putInCrate(id, crateIds())
             if (isSaving) room.model.saveEntry() else room.store.refresh()
             assertNull(room.state.book)
-            assertEquals(Messages.CRATED_WITH_TEXT, room.state.problem?.text)
+            assertEquals("client.book.crated-with-text", room.state.whyClosed?.id)
             assertFalse(room.state.canTryAgain)
             room.model.dismissProblem()
             assertNull(room.state.problem)
+            assertNull(room.state.whyClosed)
 
             server.library.moveItem(id, ItemTarget(from, 0))
             room.store.refresh()
@@ -1423,13 +1424,13 @@ class OpenBookViewModelTest {
             server.library.deleteItem(id)
             if (isSaving) room.model.saveEntry() else room.store.refresh()
             assertNull(room.state.book)
-            assertEquals(Messages.GIVEN_AWAY_ELSEWHERE, room.state.problem?.text)
+            assertEquals("client.book.given-away-elsewhere", room.state.whyClosed?.id)
             room.model.dismissProblem()
         }
         val room = open(items().first().id)
         server.library.putInCrate(items().first().id, crateIds())
         room.store.refresh()
-        assertEquals(Messages.CRATED_ELSEWHERE, room.state.problem?.text)
+        assertEquals("client.book.crated-elsewhere", room.state.whyClosed?.id)
     }
 
     /** The library of the next reader doesn't have the open book either, and that is no news about the book. */
@@ -1441,6 +1442,7 @@ class OpenBookViewModelTest {
         room.store.refresh()
         assertNull(room.state.book)
         assertNull(room.state.problem)
+        assertNull(room.state.whyClosed)
     }
 
     @Test
