@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, expectDry, writeLine } from './card.ts'
-import { announced, expectStill, lift, open, openBook, press, rest, someBook, test } from './room.ts'
+import { announced, expectStill, lift, objectOf, open, openBook, press, rest, someBook, test } from './room.ts'
 import { goHome, openHome, visit } from './visits.ts'
 import { expectSolid } from './watch.ts'
 
@@ -423,13 +423,18 @@ test.describe('on a slow computer', () => {
   test.use({ clock: 'real' })
   test('a click on the ring counts when a long frame comes between the press and the release', async ({ page }) => {
     await openCrate(page, 4)
-    await page.evaluate(() => {
-      window.addEventListener('pointerdown', () => {
-        const start = performance.now()
-        while (performance.now() - start < 600);
-      }, { once: true })
-    })
-    await press(page, 'crate-ring')
+    const ring = await objectOf(page, 'crate-ring')
+    await page.mouse.move(ring.x, ring.y)
+    await page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('canvas')
+      // Both events have almost the same time, because the hand was quick.
+      const [down, up] = ['pointerdown', 'pointerup'].map((type) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y }))
+      if (!canvas || !down || !up) throw new Error('There is no canvas.')
+      canvas.dispatchEvent(down)
+      const start = performance.now()
+      while (performance.now() - start < 600);
+      canvas.dispatchEvent(up)
+    }, ring)
     await expect(strip(page)).toContainText('4 books will fall.')
   })
 })
