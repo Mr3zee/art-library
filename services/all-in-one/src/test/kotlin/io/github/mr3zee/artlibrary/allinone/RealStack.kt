@@ -159,6 +159,11 @@ class RealStack(
     /** Runs [sql] in the database of the catalog. */
     fun changeCatalog(sql: String): Unit = catalogDatabase.connect { it.createStatement().execute(sql) }
 
+    /** Writes the file of a cover. Its row in the database is the work of the caller. */
+    fun storeCoverFile(key: String, content: ByteArray) {
+        Files.write(Files.createDirectories(coverDir.resolve(key.take(2))).resolve(key), content)
+    }
+
     /** Returns the paths of all stored covers. */
     fun storedCovers(): Set<String> =
         Files.walk(coverDir).use { files -> files.filter(Files::isRegularFile).map { it.toString() }.toList().toSet() }
