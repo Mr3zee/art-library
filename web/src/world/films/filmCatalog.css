@@ -75,3 +75,18 @@
   min-width: 0;
   font-size: calc(var(--size-card-line) * 0.864);
 }
+
+/* The lines are close to each other. A shadow inside of an input also shows a part at its upper edge on the tilted card. */
+.paper .catalog-text .film-seasons input:is(:focus-visible, [aria-invalid='true']) {
+  background: linear-gradient(currentcolor, currentcolor) bottom / 100% calc(var(--size-card-line) * 0.068) no-repeat;
+  box-shadow: none;
+}
+
+.catalog-text .film-seasons input[aria-invalid='true'] {
+  color: var(--color-ink-stamp);
+}
+
+.film-seasons li .paper-word {
+  flex: none;
+  font-size: calc(var(--size-card-line) * 0.8);
+}
