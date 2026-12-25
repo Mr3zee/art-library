@@ -26,6 +26,11 @@ export function wearOf(book: BookView): number {
   return Math.min(1, chance(book, 1) ** 1.7 * (book.binding === 'PAPER' ? 1 : 0.8) + 0.12)
 }
 
+/** The width of a book on its board. The deepest place is a little less than the board, so a very wide book touches the back of the bookcase. */
+export function drawnWidth(book: BookView): number {
+  return Math.min(book.widthMm, tokens['size.board-depth'] - tokens['size.setback'] - 8)
+}
+
 const HEAVY_BOOK_MM3 = 2_100_000
 
 /** The weight of a book from 0 to 1. A book of 1,200 pages has about 1. */

@@ -13,13 +13,13 @@ const FIRST: Limits = {
   index: [8.5, 4.1],
   design: [20.5, 6.2],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [332, 116.9],
+  World: [332.3, 117],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
-  parts: [98.3, 36.4],
+  parts: [100.1, 37.1],
   /** The objects that more than one room has. */
-  things: [200.1, 66.7],
+  things: [193.6, 64.9],
   /** The room that the reader sees first. */
-  bookRoom: [10.6, 4.4],
+  bookRoom: [25.5, 9.7],
   client: [1473, 418],
   three: [980, 255],
   react: [230, 71],
@@ -34,7 +34,7 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [52.7, 17.1],
   /** The room is closed, so nothing loads it. */
-  filmRoom: [25, 9.8],
+  filmRoom: [25.8, 10.2],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

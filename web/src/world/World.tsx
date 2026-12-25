@@ -636,6 +636,7 @@ export default function World() {
         view={view}
         items={items.filter(({ name }) => name !== POINTER_ONLY)}
         owner={owner}
+        describe={description.items.describe}
         tabStops={focus.tabStops}
         // The rack gets the focus while the address book is still on its way back.
         isInert={visit.book !== null || addressBook.isOpen || letters.isOpen || (shown !== null && (isRoomInert || !hasScene))}

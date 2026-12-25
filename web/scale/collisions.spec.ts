@@ -74,14 +74,18 @@ const giveAway = async (page: Page, from: { x: number; y: number }) => {
   await drag(page, from, { x: crate.x, y: crate.y - 60 }, 8)
 }
 
-/** The next book of a board that a hand can give away: thin enough for a crate with others. */
-const thinBook = (page: Page) =>
-  page.evaluate(() => {
-    const found = window.room.books.filter((each) => each.area === 'bookcase' && each.mode === 'shelf' && !each.isAway && each.thickness > 13 && each.thickness < 24 && each.top > 0 && each.bottom < window.innerHeight)
+/**
+ * The next book of a board that a hand can give away: thin enough for a crate with others.
+ *
+ * @param given the books that the test gave away. One can still stand in its row, because it waits until the way to the crate is free.
+ */
+const thinBook = (page: Page, given: readonly string[]) =>
+  page.evaluate((given) => {
+    const found = window.room.books.filter((each) => each.area === 'bookcase' && each.mode === 'shelf' && !each.isAway && !given.includes(each.itemId) && each.thickness > 13 && each.thickness < 24 && each.top > 0 && each.bottom < window.innerHeight)
       .sort((a, b) => a.board - b.board || a.x - b.x)[4]
     if (!found) throw new Error('There is no thin book.')
-    return { x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
-  })
+    return { itemId: found.itemId, x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+  }, given)
 
 /** Lays the duster on the shelf of a book and presses one of its tags. */
 const tidyUp = async (page: Page, book: { x: number; y: number }, sort: number) => {
@@ -163,7 +167,12 @@ for (const books of LIBRARIES) {
     await open(page, books)
     await expectSolid(page, 'one book', async () => { await giveAway(page, await middleBook(page, 1)) })
     await expectSolid(page, 'five books', async () => {
-      for (let count = 0; count < 5; count++) await giveAway(page, await thinBook(page))
+      const given: string[] = []
+      while (given.length < 5) {
+        const book = await thinBook(page, given)
+        await giveAway(page, book)
+        given.push(book.itemId)
+      }
     })
     const before = await cratedIds(page)
     expect(before).toHaveLength(6)

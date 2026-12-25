@@ -232,6 +232,22 @@ class InboxTest {
         holder.join()
     }
 
+    /**
+     * Each search for a waiting message is in a fixed time. Its own time depends on the length of the work before it, so a search between two
+     * fixed times would show that length.
+     */
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun aCallHasNoSearchBetweenTwoFixedTimes() = turnsTest { turns ->
+        for (messages in 0..2) {
+            repeat(messages) { turns.request("evil.example", "ann") }
+            val start = currentTime
+            assertEquals(FederationError.NO_REQUEST, turns.confirm("evil.example", "ann"))
+            // One for each message, one for the search that finds nothing, and one for the confirmation.
+            assertEquals((messages + 2) * EQUAL_TIME.inWholeMilliseconds, currentTime - start, "$messages messages")
+        }
+    }
+
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
     fun theJobNeverWaitsForASender() = turnsTest { turns ->

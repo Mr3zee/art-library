@@ -1,6 +1,6 @@
 import { tokens } from '../../design/design.ts'
 import type { Room } from '../room.ts'
-import type { BookOnTrap, Trap } from '../books/BookField.ts'
+import type { BookOnTrap, Trap } from '../books/ItemField.ts'
 import { CRATE } from './crateForm.ts'
 
 /** A part of the floor, seen from above. */

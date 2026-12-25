@@ -3,6 +3,9 @@
 This folder answers one question of `docs/media-speed.md`: how fast can the room draw 2,000 round film cans? It isn't product code. No product file
 imports it, and `eslint.config.js` skips it. Remove it when step F3 is built.
 
+The spike runs only with the code from before step F1, because it replaces files that have other names now. The can of the tests in `web/scale/cans`
+goes through the seam of the product.
+
 ## How it works
 
 `vite.config.ts` builds the room of the product two times from the same entry:

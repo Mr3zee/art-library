@@ -2,7 +2,7 @@ import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
-import { describeBook } from './books/text.ts'
+import type { ItemKind } from './books/itemKind.ts'
 import { rowsOf, type Step } from './library.ts'
 import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
@@ -34,6 +34,8 @@ interface MirrorProps extends BookActions {
   awayId: string | null
   /** The room is the one of a friend. The mirror names the friend at each book, and the user can't move a book. */
   owner?: { name: string; address: string; status: string | null } | null
+  /** The text of an item for a screen reader. */
+  describe: ItemKind['describe']
   onFocusItem: (name: string | null) => void
   /** Something is in front of the room when this mirror is new. So its books come in parts, and no frame gets long. */
   isCovered: boolean
@@ -109,6 +111,7 @@ export function Mirror(props: MirrorProps) {
             tabStop={tabStops[row.id] ?? null}
             awayId={props.awayId}
             ownerName={owner?.name ?? null}
+            describe={props.describe}
             actions={actions}
           />
         ))}
@@ -261,11 +264,12 @@ interface RowProps {
   tabStop: string | null
   awayId: string | null
   ownerName: string | null
+  describe: ItemKind['describe']
   actions: BookActions
 }
 
 /** A change of the library renders only the rows that changed. */
-const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, actions }: RowProps) {
+const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, describe, actions }: RowProps) {
   const stop = row.books.some(({ book }) => book.itemId === tabStop) ? tabStop : row.books[0]?.book.itemId
   return (
     <section aria-label={label} data-row={row.id}>
@@ -280,6 +284,7 @@ const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, actions 
             isTabStop={placed.book.itemId === stop}
             isAway={placed.book.itemId === awayId}
             ownerName={ownerName}
+            describe={describe}
             actions={actions}
           />
         ))}
@@ -295,10 +300,11 @@ interface BookProps {
   isTabStop: boolean
   isAway: boolean
   ownerName: string | null
+  describe: ItemKind['describe']
   actions: BookActions
 }
 
-const Book = memo(function Book({ placed: { book }, position, count, isTabStop, isAway, ownerName, actions }: BookProps) {
+const Book = memo(function Book({ placed: { book }, position, count, isTabStop, isAway, ownerName, describe, actions }: BookProps) {
   const { itemId } = book
   return (
     <li aria-posinset={position} aria-setsize={count}>
@@ -328,7 +334,7 @@ const Book = memo(function Book({ placed: { book }, position, count, isTabStop, 
           event.stopPropagation()
         }}
       >
-        {ownerName === null ? describeBook(book) : `${describeBook(book)}, in the library of ${ownerName}`}
+        {ownerName === null ? describe(book) : `${describe(book)}, in the library of ${ownerName}`}
       </button>
     </li>
   )

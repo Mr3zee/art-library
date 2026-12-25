@@ -73,10 +73,7 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
   const latestGone = useRef(onGone)
   useLayoutEffect(() => {
     latestRect.current = rect
-    latestGone.current = () => {
-      engine?.objects.addressBook.setCovered([])
-      onGone()
-    }
+    latestGone.current = onGone
   })
   useImperativeHandle(ref, () => ({
     turnOver: (onSide) => {
@@ -87,7 +84,8 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
       tool.outline = outline
       const { current } = text
       if (current) current.style.clipPath = cutOut(latestRect.current, { ...middleOf(latestRect.current), angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
-      engine?.objects.addressBook.setCovered([cornersOf(latestRect.current), ...(outline ? [outline] : [])])
+      const [now] = paper.current?.covered ?? []
+      if (now) engine?.objects.addressBook.setCovered([cornersOf(now), ...(outline ? [outline] : [])])
     },
   }))
   useEffect(() => {
@@ -148,6 +146,8 @@ const builder = (engine: Engine | null, width: number, height: number, seed: num
     parts: sheet.parts,
     dispose: () => {
       sheet.dispose()
+      // Only here: until the card is gone, the rubber can still move and make a new hole.
+      engine.objects.addressBook.setCovered([])
     },
     onPlace: () => {
       const paper = own()

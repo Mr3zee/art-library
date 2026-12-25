@@ -138,8 +138,11 @@ internal class OwnKeys private constructor(
         }
     }
 
-    /** Fails when [keyId] isn't the current key, for example because another rotation ended. */
-    suspend fun requireCurrent(keyId: String) = locked { checkCurrent(keyId) }
+    /** Returns the current key. Fails when it isn't [keyId], for example because another rotation ended. */
+    suspend fun requireCurrent(keyId: String): InstancePublicKey = locked {
+        checkCurrent(keyId)
+        current.publicKey
+    }
 
     private fun checkCurrent(keyId: String) {
         if (keyId != current.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the current key. Load the settings again.")

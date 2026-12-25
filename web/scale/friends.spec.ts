@@ -613,42 +613,45 @@ test('no card jumps to another place when a new card comes: only a leaf shows th
   expect(await page.evaluate(() => (window as unknown as { turns: { count: number } }).turns.count)).toBe(1)
 })
 
-test('the sender sees no difference between a reader who is there, one who blocks, one who declines, nobody, and a silent library', async ({ page }) => {
-  test.slow()
-  const seen: { address: string; words: string; time: { card: number; still: number } }[] = []
-  for (const address of ['ben@b.example', 'olga@a.example', 'rosa@a.example', 'missing@b.example', 'who@offline.example']) {
-    await openHome(page)
-    await openBook(page)
-    await toEmptyCard(page)
-    // The demo has a request to Olga already.
-    await rubOut(page, 'olga@a.example')
-    await page.keyboard.press('Escape')
-    await rest(page)
-    await openBook(page)
-    await write(page, address)
-    const time = await sendCard(page, address)
-    const said = await announced(page).innerText()
-    if (address === 'rosa@a.example') {
-      await page.evaluate(() => { window.room.declineRequest('rosa@a.example') })
+test.describe('with the same time for each frame', () => {
+  test.use({ clock: 'counted' })
+  test('the sender sees no difference between a reader who is there, one who blocks, one who declines, nobody, and a silent library', async ({ page }) => {
+    test.slow()
+    const seen: { address: string; words: string; time: { card: number; still: number } }[] = []
+    for (const address of ['ben@b.example', 'olga@a.example', 'rosa@a.example', 'missing@b.example', 'who@offline.example']) {
+      await openHome(page)
+      await openBook(page)
+      await toEmptyCard(page)
+      // The demo has a request to Olga already.
+      await rubOut(page, 'olga@a.example')
       await page.keyboard.press('Escape')
       await rest(page)
       await openBook(page)
-      await page.keyboard.press('r')
+      await write(page, address)
+      const time = await sendCard(page, address)
+      const said = await announced(page).innerText()
+      if (address === 'rosa@a.example') {
+        await page.evaluate(() => { window.room.declineRequest('rosa@a.example') })
+        await page.keyboard.press('Escape')
+        await rest(page)
+        await openBook(page)
+        await page.keyboard.press('r')
+        await rest(page)
+      }
+      const outside = await cardOn(page, address).evaluate((element) => element.outerHTML)
+      await cardOn(page, address).click()
       await rest(page)
+      const inside = await page.locator('.friend-card-text').evaluate((element) => element.outerHTML)
+      const words = `${said}|${outside}|${inside}`.replace(/data-card="[^"]*"/, '').replace(/top: [\d.]+px/, '').replaceAll(address, 'ADDRESS').replaceAll(address.replace(/@.*/, ''), 'NAME').replaceAll(address.replace(/^[^@]*/, ''), 'DOMAIN')
+      seen.push({ address, words, time })
     }
-    const outside = await cardOn(page, address).evaluate((element) => element.outerHTML)
-    await cardOn(page, address).click()
-    await rest(page)
-    const inside = await page.locator('.friend-card-text').evaluate((element) => element.outerHTML)
-    const words = `${said}|${outside}|${inside}`.replace(/data-card="[^"]*"/, '').replace(/top: [\d.]+px/, '').replaceAll(address, 'ADDRESS').replaceAll(address.replace(/@.*/, ''), 'NAME').replaceAll(address.replace(/^[^@]*/, ''), 'DOMAIN')
-    seen.push({ address, words, time })
-  }
-  for (const { address, words } of seen) expect(words, address).toBe(seen[0]?.words)
-  for (const part of ['card', 'still'] as const) {
-    const times = seen.map(({ time }) => time[part])
-    expect(Math.min(...times), part).toBeGreaterThanOrEqual(1000)
-    expect(Math.max(...times) - Math.min(...times), `${part}: ${times.join(', ')}`).toBeLessThan(250)
-  }
+    for (const { address, words } of seen) expect(words, address).toBe(seen[0]?.words)
+    for (const part of ['card', 'still'] as const) {
+      const times = seen.map(({ time }) => time[part])
+      expect(Math.min(...times), part).toBeGreaterThanOrEqual(1000)
+      expect(Math.max(...times) - Math.min(...times), `${part}: ${times.join(', ')}`).toBeLessThan(250)
+    }
+  })
 })
 
 test('a wrong address gets a note on the card, and nothing goes out', async ({ page }) => {
@@ -699,6 +702,29 @@ test('only the second press of the rubber takes a sent request back', async ({ p
   expect(await requests(page)).not.toContain('ada@b.example')
   await expect(cardOn(page, 'ada@b.example')).toHaveCount(0)
   await expect(emptyCard(page)).toBeFocused()
+})
+
+test('a card that is back before the rubber is away leaves no hole in the words of its page', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await take(page, 'ada', 'ada@b.example')
+  await word(page, 'Rub it out').click()
+  await rest(page)
+  await page.evaluate(() => {
+    const { rubber, objects: { addressBook } } = window.room.engine
+    // The rubber stays, as on a slow computer, and it moves once more in the frame in which the card comes back.
+    rubber.withdraw = () => undefined
+    const setCovered = addressBook.setCovered.bind(addressBook)
+    addressBook.setCovered = (outlines) => {
+      setCovered(outlines)
+      if (outlines.length === 0) queueMicrotask(() => { rubber.place() })
+    }
+  })
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect(taken(page)).toHaveCount(0)
+  await cardOn(page, 'ada@b.example').click()
+  await expect(taken(page)).toHaveAttribute('data-still', 'true')
 })
 
 /** The clipboard of the page. The test reads the link there, because no part of the page has it. */
@@ -1062,42 +1088,45 @@ test('the script of the open book loads by itself after the shutter is gone, so 
   await expect(book(page).getByRole('heading', { name: 'What friends see' })).toHaveCount(1)
 })
 
-test('a press before the script is there brings the shut book, and it opens when the script comes', async ({ page }) => {
-  const release = await holdBookScript(page)
-  await openHome(page)
-  await page.evaluate(() => {
-    const seen: { way: number; openness: number }[] = []
-    Object.assign(window, { seen })
-    const look = () => {
-      const { way, openness } = window.room.addressBook
-      seen.push({ way, openness })
-      requestAnimationFrame(look)
+test.describe('with the same time for each frame', () => {
+  test.use({ clock: 'counted' })
+  test('a press before the script is there brings the shut book, and it opens when the script comes', async ({ page }) => {
+    const release = await holdBookScript(page)
+    await openHome(page)
+    await page.evaluate(() => {
+      const seen: { way: number; openness: number }[] = []
+      Object.assign(window, { seen })
+      const look = () => {
+        const { way, openness } = window.room.addressBook
+        seen.push({ way, openness })
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    await bringShutBook(page)
+    expect(await inRack(page)).toMatchObject({ way: 1, openness: 0, isStill: false })
+    await expect(book(page)).toHaveCount(0)
+    await moveAway(page)
+    // The book waits without a frame.
+    await expectStill(page)
+    release()
+    await page.waitForFunction(() => window.room.addressBook.isStill)
+    await rest(page)
+    await expect(book(page)).toHaveCount(1)
+    expect(await page.evaluate(() => document.activeElement?.closest('.address-book') !== null)).toBe(true)
+    const seen = await page.evaluate(() => (window as unknown as { seen: { way: number; openness: number }[] }).seen)
+    // Each part of the motion has its frames, and nothing jumps or goes back.
+    for (const part of ['way', 'openness'] as const) {
+      const values = seen.map((each) => each[part])
+      const steps = values.slice(1).map((value, index) => value - (values[index] ?? 0))
+      expect(Math.min(...steps), part).toBeGreaterThanOrEqual(0)
+      expect(Math.max(...steps), part).toBeLessThan(0.25)
+      expect(values.filter((value) => value > 0 && value < 1).length, part).toBeGreaterThan(8)
     }
-    look()
+    await page.keyboard.press('Escape')
+    await rest(page)
+    expect((await inRack(page)).isHome).toBe(true)
   })
-  await bringShutBook(page)
-  expect(await inRack(page)).toMatchObject({ way: 1, openness: 0, isStill: false })
-  await expect(book(page)).toHaveCount(0)
-  await moveAway(page)
-  // The book waits without a frame.
-  await expectStill(page)
-  release()
-  await page.waitForFunction(() => window.room.addressBook.isStill)
-  await rest(page)
-  await expect(book(page)).toHaveCount(1)
-  expect(await page.evaluate(() => document.activeElement?.closest('.address-book') !== null)).toBe(true)
-  const seen = await page.evaluate(() => (window as unknown as { seen: { way: number; openness: number }[] }).seen)
-  // Each part of the motion has its frames, and nothing jumps or goes back.
-  for (const part of ['way', 'openness'] as const) {
-    const values = seen.map((each) => each[part])
-    const steps = values.slice(1).map((value, index) => value - (values[index] ?? 0))
-    expect(Math.min(...steps), part).toBeGreaterThanOrEqual(0)
-    expect(Math.max(...steps), part).toBeLessThan(0.25)
-    expect(values.filter((value) => value > 0 && value < 1).length, part).toBeGreaterThan(8)
-  }
-  await page.keyboard.press('Escape')
-  await rest(page)
-  expect((await inRack(page)).isHome).toBe(true)
 })
 
 test('the pages come only after the book is in front of the reader, also when the script comes on its way', async ({ page }) => {

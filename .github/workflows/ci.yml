@@ -163,7 +163,7 @@ jobs:
           path: '**/build/reports/tests/'
 
   # The tests that measure real time. Here, nothing else uses the processors at the same time, and a failure doesn't hide the
-  # results of the job `build`. `EqualWorkTest` in `federation` takes about 23 minutes, because it waits for the fixed time in each
+  # results of the job `build`. `EqualWorkTest` in `federation` takes about 27 minutes, because it waits for the fixed time in each
   # measurement. So it has its own runner.
   timing-tests:
     name: timing tests (${{ matrix.part }})
@@ -204,6 +204,12 @@ jobs:
       # One worker: the test tasks run one after the other.
       - name: Run the timing tests
         run: ./gradlew ${{ matrix.tasks }} --continue --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      # Also after a success: the numbers of several runs show if a difference is near its limit.
+      - name: Show the measured times
+        if: ${{ !cancelled() }}
+        run: |
+          find . -path '*/build/test-results/timingTest/*.xml' -exec grep -hE '<testcase |standard deviations|the test finds|Request to an|of work: median|medians differ' {} +
 
       - name: Upload test reports
         if: ${{ !cancelled() }}
