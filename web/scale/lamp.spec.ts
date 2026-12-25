@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { readWords } from './contrast.ts'
-import { announced, item, labelOf, moveShelf, open, openBook, pass, press, rest, slip, test } from './room.ts'
+import { announced, failMove, item, labelOf, open, openBook, pass, press, rest, test } from './room.ts'
 
 type Spot = 'left bay' | 'right bay' | 'cart' | 'above the shade' | 'below the shade'
 type Light = Record<Spot, number>
@@ -215,8 +215,7 @@ test('at night, all papers in front of the reader have the same light, and their
   await page.keyboard.press('Escape')
   await expect(page.locator('.crate-strip')).toHaveCount(0)
   await rest(page)
-  await moveShelf(page, 'Classics', 'Other worlds')
-  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await failMove(page, 'Classics', 'Other worlds')
   await look('slip')
   await info.attach('papers', { body: JSON.stringify(papers, null, 1), contentType: 'application/json' })
   for (const [name, { contrast, paper }] of Object.entries(papers)) {
