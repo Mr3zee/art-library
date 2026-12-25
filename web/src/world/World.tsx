@@ -58,6 +58,7 @@ import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
 import { modelsOf } from './roomModels.ts'
 import { useRooms } from './useRooms.ts'
+import { withWays } from './ways.ts'
 import { useSameLibrary } from './useSameLibrary.ts'
 import { useSecondFrame } from './useSecondFrame.ts'
 import { useSession } from './useSession.ts'
@@ -233,6 +234,8 @@ export default function World() {
     },
     remember: (id) => { settingsModel.setRoom(id) },
   })
+  /** The room with the columns of the rooms beside it. */
+  const roomInRow = useMemo(() => withWays(room, way.ways), [room, way.ways])
   const late = useMemo(() => [bookScript, ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [neighbors])
 
   // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
@@ -390,7 +393,7 @@ export default function World() {
     letters: { waiting: letters.waiting, isOpen: letters.isOpen, open: letters.open },
     way, undo, undoModel, crate, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
-  const framing = frameRoom(screen.width, screen.height, room, tokens)
+  const framing = frameRoom(screen.width, screen.height, roomInRow, tokens)
   const door = useSlidingDoor(engine, framing, visit)
   const items = [
     ...describeItems(description, state).filter((item) => !isBlocked && (isFriendRoom ? description.visit.usable.includes(item.name) : !isAtDesk || isDeskItem(item.name))),
@@ -643,7 +646,7 @@ export default function World() {
           engine={engine}
           description={description}
           shape={shape}
-          room={room}
+          room={roomInRow}
           isSlow={webGl === 'tests'}
           maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}

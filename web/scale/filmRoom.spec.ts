@@ -195,7 +195,7 @@ for (const language of ['', 'language=test']) {
           const { camera } = engine.rig
           return Object.entries(texts).flatMap(([material, role]) => {
             const found: { name: string; x: number; y: number; width: number; height: number }[] = []
-            engine.objects[role]?.group.traverseVisible((mesh: Shown) => {
+            engine.objects[role].group.traverseVisible((mesh: Shown) => {
               if (!mesh.geometry || mesh.material !== Reflect.get(engine.materials, material)) return
               mesh.geometry.computeBoundingBox()
               const box = mesh.geometry.boundingBox

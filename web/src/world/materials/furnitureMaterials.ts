@@ -78,7 +78,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     crateTag: paper(),
     spareLabel: label(),
     /** The words on the signs of the ways. The picture has the color of the enamel. */
-    waySign: createSolidMaterial({ color: 'white', roughness: 0.62, side: DoubleSide }, { hasPictures: true }),
+    waySign: createSolidMaterial({ color: 'white', roughness: 0.32, side: DoubleSide }, { hasPictures: true }),
     wayEnamel: createSolidMaterial({ color: ways.enamel, roughness: 0.32 }),
     /** The arrow of each sign has a lamp behind it. */
     wayLamp: { left: createWayLamp(), right: createWayLamp() },

@@ -16,7 +16,8 @@ import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
-const WALL_SIGN = { width: 122, height: 32 }
+/** The lamp of the book room hangs beside the sign, so it is narrow. */
+const WALL_SIGN = { width: 102, height: 32 }
 const COLUMN_SIGN = { width: 128, height: 37 }
 /** A narrow window sees the wall from the outer bay, so the sign isn't at the edge. */
 const FROM_LEFT_MM = 44
@@ -125,7 +126,7 @@ export class WaySigns implements Body {
     for (const end of [-1, 1]) addScrew(brass, end * (width / 2 - 6), 0, 1 + DEPTH, 2, end)
     const arrow = new SolidBuilder()
     const out = side === 'left' ? -1 : 1
-    arrow.add(turned([[0, -4], [6, -4], [6.2, -3.4], [0.4, 7], [0, 7]], 3, 1), at(out * (width / 2 - 21), 0, 0.4 + DEPTH).multiply(at(0, 0, 0).makeRotationZ((-out * Math.PI) / 2)).multiply(at(0, 0, 0).makeScale(1.6, 1.6, 0.25)))
+    arrow.add(turned([[0, -4], [6, -4], [6.2, -3.4], [0.4, 7], [0, 7]], 3, 1), at(out * (width / 2 - 19), 0, 0.4 + DEPTH).multiply(at(0, 0, 0).makeRotationZ((-out * Math.PI) / 2)).multiply(at(0, 0, 0).makeScale(1.6, 1.6, 0.25)))
     const board = new Mesh(enamel.build(), wayEnamel)
     sign.add(board, new Mesh(brass.build(), metal), new Mesh(arrow.build(), wayLamp[side]))
     sign.traverse((object) => {
@@ -141,7 +142,7 @@ export class WaySigns implements Body {
     this.density = density
     this.takePapersOff()
     if (this.signs.length === 0) return
-    const front = { width: 84, height: 22 }
+    const front = { width: 66, height: 22 }
     const back = { width: WALL_SIGN.width - 8, height: WALL_SIGN.height - 6 }
     const texts: PaperText[] = [
       ...this.signs.map(({ side }) => ({ ...front, text: roomName(this.ways[side] ?? ''), size: 17, font: 'font.label', tape: TAPE, lines: 1 }) as const),

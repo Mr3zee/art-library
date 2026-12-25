@@ -211,8 +211,7 @@ export class Engine {
   private row: readonly string[] = []
   /** The room that the reader enters next. It is complete, and it isn't in the scene. */
   private ahead: { id: string; room: StandingRoom; isReady: boolean; whenReady: Promise<StandingRoom | null> } | null = null
-  /** Called when the next room is ready, or when it isn't there anymore. */
-  onAhead: () => void = () => undefined
+  private onAhead: () => void = () => undefined
   /** When the reader came to this room. */
   private arrivedAt = -Infinity
   /** Where the reader was in each room. */
@@ -874,6 +873,11 @@ export class Engine {
     if (this.view?.heldItemId || !this.objects.duster.isHome) return 'hand'
     if (this.papers.all.length > 0 || this.pulled.awayId !== null || this.wanted || !this.objects.addressBook.isHome) return 'paper'
     return this.field.isCrateAtRest ? null : 'crate'
+  }
+
+  /** @param onAhead runs when the next room is ready, and when it isn't there anymore */
+  listenToAhead(onAhead: () => void) {
+    this.onAhead = onAhead
   }
 
   /** @param row the IDs of the rooms of the reader, from the left to the right */

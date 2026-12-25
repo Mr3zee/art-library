@@ -81,7 +81,7 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
 
   useLayoutEffect(() => {
     if (!engine) return
-    engine.onAhead = () => { setCount((count) => count + 1) }
+    engine.listenToAhead(() => { setCount((count) => count + 1) })
     if (row && !isMisplaced) engine.setRow(row)
   }, [engine, row, isMisplaced])
 
@@ -110,8 +110,6 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
   const canChange = isMisplaced && (engine !== null || !hasScene)
   useEffect(() => {
     if (canChange) void change(isCovered())
-    // Only the start of this state matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canChange, change])
   const isInRow = row?.includes(id) ?? false
   useEffect(() => {

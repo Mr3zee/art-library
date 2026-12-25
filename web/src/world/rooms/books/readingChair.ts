@@ -9,7 +9,7 @@ import type { Extension, Piece } from '../RoomDescription.ts'
 /** The body of the chair without its arms, and the height of its lower edge. */
 const CHAIR = { width: 262, low: 46, turn: 0.2 }
 /** The chair stands at the left, and the table at the right, both from the middle of the extension. */
-const PLACES = { chair: { x: -52, z: -92 }, table: { x: 146, z: -70 } }
+const PLACES = { chair: { x: -40, z: -92 }, table: { x: 154, z: -70 } }
 const TABLE = { height: 196, radius: 57 }
 /** The distances of the buttons in the back. */
 const TUFT = { x: 47, y: 42 }
