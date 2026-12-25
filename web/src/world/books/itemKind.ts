@@ -113,6 +113,8 @@ export interface FrontFace {
  */
 export interface ItemKind {
   readonly name: string
+  /** What the reader has on the screen while the item is in front of them: the pages of a book, or only a paper tag with the name. */
+  readonly opensAs: 'pages' | 'tag'
   readonly sizeOf: (item: BookView) => ItemSize
   /** From 0 to 1. It changes the speed of the motions and the sounds. */
   readonly weightOf: (item: BookView) => number
@@ -133,6 +135,8 @@ export interface ItemKind {
   readonly sounds: { readonly lift: SoundName; readonly land: SoundName; readonly plunge: SoundName }
   /** The text of the item for a screen reader. */
   readonly describe: (item: BookView) => string
+  /** The name of a shelf with its items for a screen reader. @param name `null` for the cart */
+  readonly describeRow: (name: string | null, count: number) => string
   createMaterials(shared: SharedMaterials, tokens: Tokens): { materials: ItemMaterials; dispose: () => void }
   /** Most kinds only call `createItems` here. */
   create(parts: ItemParts): ItemsOnBoards

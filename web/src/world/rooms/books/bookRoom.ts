@@ -1,5 +1,6 @@
 import { tokens } from '../../../design/design.ts'
 import { books } from '../../books/books.ts'
+import { onlyItems } from '../../books/emptyShelves.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { bell } from '../../objects/BellObject.ts'
 import { drawers } from '../../objects/CatalogDrawers.ts'
@@ -25,8 +26,7 @@ export const room: RoomDescription = {
   id: 'books',
   wing: 'BOOKS',
   items: books,
-  library: (view) => view,
-  crated: (books) => books,
+  ...onlyItems(false),
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },

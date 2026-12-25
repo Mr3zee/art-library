@@ -2,7 +2,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Place } from '../../src/world/books/Actor.ts'
 import { AREAS } from '../../src/world/books/Boards.ts'
 import type { ItemField } from '../../src/world/books/ItemField.ts'
-import type { Position } from '../../src/world/books/itemKind.ts'
+import type { ItemKind, Position } from '../../src/world/books/itemKind.ts'
 import { spaceOf, type Unit } from '../../src/world/books/positions.ts'
 import type { Sides } from '../../src/world/books/rowSpace.ts'
 import type { Engine } from '../../src/world/Engine.ts'
@@ -29,8 +29,10 @@ function strips(sides: readonly Sides[], rows: number, { row, plank }: Room) {
 interface Wanted { position: Position; stack?: string }
 
 /**
- * The room of the books with cans on its boards, only for the tests. The records and their order come from the client. The places come from here,
- * because the client has no positions yet.
+ * A room with cans on its boards that also lie and show their fronts, only for the tests. The records and their order come from the client. The places
+ * come from here, because the client has no positions yet.
+ *
+ * @param first the room of the books, which gets the cans of the tests, or the room of the films, which keeps its own cans
  */
 export function createCanRoom(first: RoomDescription) {
   const wanted = new Map<string, Wanted>()
@@ -68,7 +70,7 @@ export function createCanRoom(first: RoomDescription) {
     })
   }
 
-  const items = createCans((field) => {
+  const prepare = (field: ItemField) => {
     const { bays, cart } = room
     const sidesOf = { bookcase: bays, cart: [{ left: cart.boardLeft, right: cart.boardLeft + cart.boardWidth }] }
     const layOut = <T extends { boards: Record<Place['area'], Place[][]> }>(change: T): T => ({
@@ -85,7 +87,11 @@ export function createCanRoom(first: RoomDescription) {
       canArrange: (change: Parameters<typeof canArrange>[0]) => canArrange(layOut(change)),
       stopsOf: (change: Parameters<typeof stopsOf>[0]) => stopsOf(layOut(change)),
     } satisfies Partial<ItemField>)
-  })
+  }
+  const ownsCans = first.items.opensAs === 'tag'
+  const items: ItemKind = ownsCans
+    ? { ...first.items, create: (parts) => { const all = first.items.create(parts); prepare(all.field); return all } }
+    : createCans(prepare)
 
   let room: Room
   const { furniture } = first
@@ -94,7 +100,8 @@ export function createCanRoom(first: RoomDescription) {
     id: 'test cans',
     items,
     layout: (...all) => (room = first.layout(...all)),
-    furniture: {
+    // The cabinet of the films has its groove already.
+    furniture: ownsCans ? furniture : {
       ...furniture,
       boards: (own, rows, tokens) => mergeBoards([furniture.boards(own, rows, tokens), strips(own.bays, rows, own)]),
       cartBoards: (own, rows, tokens) => mergeBoards([furniture.cartBoards(own, rows, tokens), strips([{ left: own.cart.boardLeft, right: own.cart.boardLeft + own.cart.boardWidth }], rows, own)]),

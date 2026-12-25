@@ -1338,7 +1338,8 @@ A room is a value:
 - All rooms have the same shaders with other values. So a new room compiles only the shaders that draw the
   pictures of its wall.
 - `items` in the description names the kind of the items, see below.
-- `library` gives the part of the reader's library that stands in the room. The room of the films has empty shelves, and its kind is `noItems`.
+- `library` gives the part of the reader's library that stands in the room. The view models have one library for the page, so a room that comes in place of the first one shows empty shelves
+  (`onlyItems`) until F5 gives each room its own.
 - An entry of `rooms.ts` with `isOpen: false` is a closed room. No script loads it for a reader. Only the tests (`window.room.enterRoom`) and the demo (`?room=films`) go there.
 - The front desk isn't in a description, because the reader takes it from room to room.
 - A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
@@ -1349,7 +1350,7 @@ An item on a shelf is a value too:
 
 - `ItemKind` (`books/itemKind.ts`) has everything that differs between two kinds: the size of an item, its solid parts with their
   triangles, the texts and pictures on its edge and its front, the marks of the user, the boxes for the pointer and the collisions, the sounds, and the
-  text for a screen reader. `books/books.ts` is the first kind. `books/noItems.ts` is the kind of a room whose items don't exist yet.
+  text for a screen reader. `books/books.ts` is the kind of the books, and `films/films.ts` the one of the film cans. `books/noItems.ts` is the kind of a room whose items don't exist yet.
 - The field, the actors, and the instances never ask which kind they have. `books/itemKind.test.ts` checks that.
 - An item has one of three positions (`books/positions.ts`): it stands, it lies in a stack, or it shows its front. Each one has a width on the
   board, a height over it, and a lift before the item comes out. `null` is a position that the kind doesn't have.
@@ -1358,6 +1359,17 @@ An item on a shelf is a value too:
 - `ItemField.refusalOf` says why an item doesn't fit, and how many millimeters it needs. No control of the room uses it today.
 - `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.
 - The library stores the position of an item, but `BoardLayout` in the client lays out only standing books. So all books stand (D-F1-2).
+
+The film can (`films/`):
+
+- All cans on the boards are one mesh with instances. The shader of the books has one more branch for them (`canShader.ts`), so all items have one program.
+- `canForm.ts` has the measures: the lips, the tape, and the places of the picture, the title, the year, and the rating on the band.
+- The atlas of the edges (`SpineAtlas`) has only the ink of a band: the title, the rule, the year, and the sticker. The paper has the color of the
+  instance. The part of the poster comes from the pictures of the covers (`CoverShelf`). So the cans need no texture that the books don't have.
+- A band has one cell in the atlas. When the can lies, the shader turns the squares of the year and the rating.
+- The color of the tape is one number in `traits`, because the shader has no free attribute.
+- `PulledCan` is the can in front of the reader, with a finer mesh and its paper tag. Both have the same program as the cans on the boards.
+- `opensAs` in the kind says what the DOM shows for the item in front of the reader: the pages of a book, or `CanTag`.
 
 How a kind adds its shaders:
 
@@ -1749,6 +1761,7 @@ To measure all motions, run this on a quiet computer:
 cd web
 pnpm frames --slow 6
 pnpm frames --graphics 30 --size 1920x1080 --density 1
+pnpm frames --room films --graphics 30 --size 1366x768 --density 1
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them. The ones with a star

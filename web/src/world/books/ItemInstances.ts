@@ -24,7 +24,7 @@ class Part {
   readonly traits = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
   readonly rects = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
   readonly covers = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
-  /** Whether the cover is visible, and how much of the text is visible, for its fade. */
+  /** What the front shows, and how much of the text is visible, for its fade. See `createCoverMaterial`. */
   readonly shares = new InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2)
 
   constructor(geometry: BufferGeometry, material: InstancedMesh['material'], shadow: InstancedMesh['customDepthMaterial'], hasPictures: boolean, uniforms: BookUniforms) {
@@ -154,7 +154,8 @@ export class ItemInstances {
     if (actor.drawn.length === 0) return
     const { part, index } = bodyOf(actor)
     const hasText = this.atlas.find(actor.place.book)?.isPainted === true
-    part.shares.setXY(index, actor.picture !== null && this.covers.cell(actor.picture) ? 1 : 0, hasText ? actor.text.value : 0)
+    const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : actor.picture === actor.place.book.smallCoverUrl ? 2 : 1
+    part.shares.setXY(index, front, hasText ? actor.text.value : 0)
   }
 
   writeMatrices(actor: Actor) {

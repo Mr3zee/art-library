@@ -131,7 +131,9 @@ export async function findProblems(page: Page) {
       if (!area || book.x < area.left - tolerance || book.x + book.thickness > area.right + tolerance) problems.push(`${id} leaves its board.`)
       const top = book.area === 'cart' ? engine.cart.top : engine.room.opening.top
       const floor = top - (book.board + 1) * row + plank + window.room.scroll[book.area]
-      if (Math.abs(book.y - floor) > tolerance) problems.push(`${id} doesn't stand on its board.`)
+      // A can stands in the groove of its board.
+      const rise = engine.field.kind.positions.standing?.rise ?? 0
+      if (Math.abs(book.y - floor - rise) > tolerance) problems.push(`${id} doesn't stand on its board.`)
       if (book.height > space) problems.push(`${id} is higher than its board.`)
       if (!book.hasText) problems.push(`${id} has no text.`)
       const opening = openings[book.area]

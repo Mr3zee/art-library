@@ -16,7 +16,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'It judges the colors of the books.',
-    tests: ['the books of the demo have the colors of cloth and paper'],
+    tests: ['the books of the demo have the colors of cloth and paper', 'the tape of a can has the color of the status'],
   },
   {
     reason: 'It reads the brightness, the colors, or the shadows of the picture, or the colors of the inks.',
@@ -37,7 +37,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'It measures the contrast and the size of the words.',
     tests: [
-      'all words of the film room are readable', 'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
+      'all words of the film room are readable', 'the titles on the cans are readable', 'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
       'the address book stands in its rack, and its word is readable', 'all words of the address book are readable', 'all words of the letters are readable',
       'all words of the empty card and of the calling cards are readable',
     ],
@@ -55,7 +55,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: [
       'each frame of a scroll is the same as a complete new picture', 'the frames of all motions are the same as complete new pictures',
       'the rubber and its crumbs are complete in each frame', 'the frames of the address book are the same as complete new pictures', 'the frames of the letters are the same as complete new pictures',
-      'the frames of the old labels and of a cut ribbon are the same as complete new pictures',
+      'the frames of the old labels and of a cut ribbon are the same as complete new pictures', 'each frame of a can on its ways',
       'a small motion draws only a small part of the picture', 'the kept picture notices the pictures that go directly to the graphics card',
       'the feathers look as if each pixel had its own light', 'the light of the lamp and the size of the window draw a new picture',
       'no book shows above the bookcase while the shelves move',
