@@ -96,8 +96,8 @@ export function partsOfRow({ width, height }: { width: number; height: number },
     return {
       number: { x: numberWidth / 2, y: 40 },
       rings: { left: numberWidth, top: 8, width: width - numberWidth - 2, height: height - 56 },
-      counter: { x: 0, y: low - 20 },
-      date: { x: 0, y: low, width: width - RATING_MM - ICON_MM },
+      counter: { x: numberWidth + 1, y: low - 20 },
+      date: { x: numberWidth + 1, y: low, width: width - numberWidth - 1 - RATING_MM - ICON_MM },
       icon: { x: width - RATING_MM - ICON_MM / 2, y: low },
       rating: { x: width - RATING_MM / 2, y: low },
     }

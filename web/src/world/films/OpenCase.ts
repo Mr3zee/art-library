@@ -789,7 +789,7 @@ export class OpenCase implements OpenItem {
       rod.position.set((ends.left + ends.right) / 2, index === 0 ? -STRIP_TOP_MM + ROD_RADIUS * 0.6 : -bottom - ROD_RADIUS * 0.6, z + 0.4)
     })
     const at = this.tip.value - this.run.value + strip.rowHeight / 2
-    const isSeen = this.shown?.print.seasons.length !== 0 && !strip.isSingle && strip.columns.length === 1 && at > 0 && at < strip.viewHeight
+    const isSeen = this.shown?.print.seasons.length !== 0 && strip.columns.length === 1 && at > 0 && at < strip.viewHeight
     const size = isSeen ? smooth(0.9, 1, out) : 0
     tips.forEach((tip, index) => {
       tip.visible = size > 0

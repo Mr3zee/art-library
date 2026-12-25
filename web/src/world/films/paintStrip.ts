@@ -112,7 +112,7 @@ export class StripPicture {
     this.paintEpisodes(context, season, parts.rings, isSingle)
     context.restore()
     context.fillStyle = tokens['color.ink.print']
-    if (parts.counter && season.counter) writeFit(context, season.counter, familyOf('font.typewriter'), { ...parts.counter, size: Math.max(least, 9), least, width, align: 'left' })
+    if (parts.counter && season.counter) writeFit(context, season.counter, familyOf('font.typewriter'), { ...parts.counter, size: Math.max(least, 9), least, width: width - parts.counter.x, align: 'left' })
     context.fillStyle = tokens['color.ink.pen']
     if (season.date) writeFit(context, season.date, familyOf('font.handwriting'), { ...parts.date, size: Math.max(least * 1.15, 10.5), least: least * 1.05, align: 'left' })
     if (season.offer) {
@@ -139,7 +139,8 @@ export class StripPicture {
     rings.forEach(({ x, y }, index) => {
       const isSeen = index < seen
       const isNext = index === seen
-      context.lineWidth = Math.max(0.5, radius * (isNext ? 0.26 : 0.16))
+      // A line is never thinner than one pixel of the window, because a pale ring disappears in the light of the lamp.
+      context.lineWidth = Math.max((1.15 * least) / LEAST_PX, radius * (isNext ? 0.26 : 0.16))
       context.strokeStyle = isNext ? colors.strip.next : colors.strip.ring
       if (count === null && !isSeen) context.setLineDash([radius * 0.6, radius * 0.4])
       context.beginPath()
