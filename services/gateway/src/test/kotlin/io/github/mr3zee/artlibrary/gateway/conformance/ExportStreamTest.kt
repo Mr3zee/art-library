@@ -23,6 +23,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -85,19 +86,20 @@ class ExportStreamTest {
         repeat(2) { assertFailsWith<IOException> { send().body().readAllBytes() } }
     }
 
-    /** The browser reads nothing, so no call to a service is late. */
+    /** Each part arrives in time, but there are too many of them. */
     @Test
-    fun aBrowserThatDoesNotReadLosesTheConnection() {
-        val stopped = CompletableDeferred<Unit>()
+    fun aSlowExportLosesTheConnection() {
+        var isComplete = false
         withExport({
-            try {
-                while (true) emit(coverChunk(Random.nextBytes(65_536)))
-            } finally {
-                stopped.complete(Unit)
+            repeat(600) {
+                emit(coverChunk(Random.nextBytes(1_024)))
+                delay(50.milliseconds)
             }
+            isComplete = true
         }, limit = 2.seconds) { send ->
-            send().body().use { runBlocking { withTimeout(60.seconds) { stopped.await() } } }
+            assertFailsWith<IOException> { send().body().readAllBytes() }
         }
+        assertFalse(isComplete, "The gateway read the picture for 30 seconds.")
     }
 
     /** The gateway waits for the catalog then, so no write tells it that the browser left. */
@@ -116,7 +118,8 @@ class ExportStreamTest {
             val body = send().body()
             runBlocking { withTimeout(60.seconds) { waits.await() } }
             body.close()
-            runBlocking { withTimeout(60.seconds) { stopped.await() } }
+            // Shorter than the 10 seconds after which the gateway stops to wait for a message of the catalog.
+            runBlocking { withTimeout(8.seconds) { stopped.await() } }
         }
     }
 
