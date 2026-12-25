@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import colors from '../../design/films.colors.json' with { type: 'json' }
 import { RULE_SHARE } from '../books/inkPainter.ts'
 import type { Sheet } from '../books/spread.ts'
 import type { Rect } from '../papers/rect.ts'
@@ -19,4 +20,5 @@ export const at = placeOn(CARD)
 export const filmLayer = layerOf(CARD)
 /** The wide card of a season and of a series. */
 export const atSeries = placeOn(SERIES_CARD)
-export const seriesLayer = layerOf(SERIES_CARD)
+/** The next ring on a card has the color of the one on the strip. */
+export const seriesLayer = (plan: Parameters<ReturnType<typeof layerOf>>[0]): CSSProperties => ({ ...layerOf(SERIES_CARD)(plan), '--next-ring': colors.strip.next }) as CSSProperties
