@@ -767,8 +767,8 @@ wings. `SharedWingsTest`, `RemoteRoomTest`, and `VisibleStacksTest` have the par
 - Which test compares complete answers and not only fields? Both: they compare the bytes of each answer of `library`, also for each page and each counter.
 
 **"What friends see" before the first friend.** The owner must confirm the card once before the first request, the first acceptance, and the first link.
-`library` stores the answer (`account.sharing_reviewed`), and only the client checks it (`mustReview`). No server rejects a request without it. A server
-rule can protect nobody: the client sends both calls, and all switches and rooms are open by default (P-043, P-163).
+`library` stores the answer (`account.sharing_reviewed`), and only the client checks it (`mustReview`). No server rejects a request without it,
+so a client with a mistake can skip the card. Until then, all switches and rooms are open (P-043, P-163).
 
 ### Limits and time
 

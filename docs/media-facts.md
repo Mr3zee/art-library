@@ -129,7 +129,7 @@ The words for the cards:
 | Wishlist | The same card | The same box for all rooms (Model 2, question 5) | The same | Not applicable | The same box |
 | Hours, episodes, stores | Not applicable | Not applicable | Episodes: the box for dates (default of Q-055). The card doesn't say it: **UNCLEAR** MF23 | The same | Hours: the box for dates. Store: always visible. The card doesn't say it: **UNCLEAR** MF23 |
 | Place of the showing, story or everything | Not applicable | Always visible (Model 9). No object says it: **GAP** MF23 | The same | The same | The same |
-| The complete room | Friends see the books at once when they are the first room (Model 14) | "Can your friends see this room?" (P-146). No object asks it, and none changes the answer: **GAP** MF16 | The same as a film | Not applicable | **GAP** MF16 |
+| The complete room | Friends see it at once (P-163). No object closes it yet: **GAP** MF16 | The same | The same | Not applicable | The same |
 | What a friend sees in a visit | The same room in blue, read-only (Objects) | **NOT DRAWN** MF23 | **NOT DRAWN** MF23 | **NOT DRAWN** MF23 | **NOT DRAWN** MF23 |
 
 ### Actions

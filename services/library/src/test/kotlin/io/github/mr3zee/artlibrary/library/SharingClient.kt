@@ -106,7 +106,8 @@ class SharingCalls(
 
     /** Reads the outline and all items, as the `federation` service does. It starts again after a change. */
     suspend fun visit(): Visit {
-        while (true) return readVisit() ?: continue
+        repeat(1_000) { readVisit()?.let { return it } }
+        error("The library changes during each visit.")
     }
 
     private suspend fun readVisit(): Visit? {
@@ -149,7 +150,7 @@ class SharingCalls(
                 val own = parts.indexOfLast { it.items.isNotEmpty() }
                 last!!.reads.size + parts.drop(own + 1).sumOf { it.continuedReads.size }
             } else null
-            parts += items(last?.id, reads)
+            parts += items(last?.id, reads).also { assertTrue(it.items.isNotEmpty() || it.continuedReads.isNotEmpty(), "A part without content") }
         }
         val counter = counter()
         assertEquals(setOf(counter), (parts.map { it.sharingCounter } + outline.sharingCounter).toSet())
