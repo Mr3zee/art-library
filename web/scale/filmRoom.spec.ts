@@ -95,7 +95,7 @@ test('the lever moves the boards of the film room with their cans, and its film 
     const { engine, scroll, books } = window.room
     const parts: number[] = []
     engine.objects.lever.group.traverse(({ position }) => parts.push(Math.round(position.y * 100) / 100))
-    return { place: scroll.bookcase / scroll.row, parts, first: books.find(({ mode }) => mode === 'shelf')?.itemId }
+    return { place: scroll.bookcase / scroll.row, parts, can: books.find(({ mode, area }) => mode === 'shelf' && area === 'bookcase')?.y ?? 0, row: scroll.row }
   })
   const before = await read()
   await press(page, 'lever')
@@ -104,7 +104,7 @@ test('the lever moves the boards of the film room with their cans, and its film 
   expect(after.place).toBeGreaterThan(before.place)
   // The pointer goes down from the upper end of its scale.
   expect(after.parts).not.toEqual(before.parts)
-  expect(after.first).not.toBe(before.first)
+  expect((after.can - before.can) / before.row).toBeCloseTo(after.place - before.place, 3)
 })
 
 test('the keyboard reaches each thing of the film room in the order of the roles', async ({ page, browserName }) => {

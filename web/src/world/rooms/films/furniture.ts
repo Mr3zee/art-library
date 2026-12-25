@@ -35,7 +35,7 @@ function boardOutline(back: number, front: number, top: number, thick: number) {
 
 function buildBoard(wood: SolidBuilder, left: number, right: number, top: number, thick: number, depth: number, seed: number) {
   const outline = boardOutline(-depth, 0, top, thick)
-  wood.molding(outline, left, right, seed)
+  wood.molding(outline, left, right, seed, { front: -GROOVE.front, middle: -(GROOVE.front + GROOVE.back) / 2, floor: top - GROOVE.deep })
 }
 
 /** The boards and the dark back. The origin is the top of the first board. */

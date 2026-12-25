@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, type BufferGeometry, type Material, type Mesh } from 'three'
+import { Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Vector3, type BufferGeometry, type Material, type Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
@@ -74,6 +74,8 @@ export class PulledCan implements OpenItem {
   /** The can is on the last part of its way back, straight into its gap. */
   private isEntering = false
   private isLanding = false
+  private readonly axis = new Vector3()
+  private readonly middle = new Vector3()
 
   constructor(parts: ItemParts, own: CanMaterials, atlas: SpineAtlas, covers: CoverShelf, field: ItemField) {
     this.parts = parts
@@ -169,6 +171,7 @@ export class PulledCan implements OpenItem {
       }
       if (way.value < 0.004 && drop.value < 0.004) {
         this.clear()
+        way.jump(0)
         this.field.setAway(null)
         this.onChange()
         this.onReturned(item.itemId)
@@ -194,10 +197,7 @@ export class PulledCan implements OpenItem {
     const lift = this.isCrated ? Math.max(0, field.crateTop - start.y) : rulesOf(field.kind, place?.position ?? 'standing').lift
     const up = smooth(0, upWay, way) * lift
     const near = this.isCrated || place?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
-    /** How far the can goes back from its front edge, with this angle. */
-    const reach = (yaw: number, scale: number) => depth * scale * Math.cos(yaw)
     const out = smooth(upWay, OUT_WAY, way)
-    const front = mix(start.z, Math.max(start.z, near + reach(start.yaw, 1)), out)
     const turn = smooth(OUT_WAY, 1, way)
     const nearer = distance / (distance - READING_Z)
     const hand = handPlace(diameter, width, height)
@@ -206,8 +206,10 @@ export class PulledCan implements OpenItem {
     // A thick can is flatter there, which the reader can't see from the front.
     const thick = mix(1, Math.min(scale, (READING_Z - BEFORE_CRATE_MM - TAG.behind) / thickness), turn)
     const yaw = mix(start.yaw, -QUARTER, turn)
+    group.rotation.set(start.tip * (1 - turn), yaw, start.lean * (1 - turn))
+    const front = mix(start.z, Math.max(start.z, near + this.reach(1, 1)), out)
     // The can grows while it turns, and its back must not go into the shelf again.
-    const clear = mix(near, BEFORE_CRATE_MM + TAG.behind, Math.min(1, turn * 8)) + reach(yaw, wide)
+    const clear = mix(near, BEFORE_CRATE_MM + TAG.behind, Math.min(1, turn * 8)) + this.reach(thick, wide)
     // The lens moves a near point away from the middle of the view.
     const middle = y + (height / 2 - hand.middle) / nearer
     group.position.set(
@@ -215,19 +217,27 @@ export class PulledCan implements OpenItem {
       mix(start.y + up, middle - (diameter * scale) / 2, turn),
       Math.max(mix(front, READING_Z - thickness * thick, turn), turn > 0 ? mix(front, clear, Math.min(1, turn * 8)) : 0),
     )
-    group.rotation.set(start.tip * (1 - turn), yaw, start.lean * (1 - turn))
     group.scale.set(thick, wide, wide)
     const { value: drop } = this.drop
     tag.mesh.visible = drop > 0.001
     tag.holder.position.set(-TAG.behind / 2, tagTop(diameter, drop) - TAG.height, -(depth - TAG.width) / 2)
     group.updateMatrixWorld()
     const { left, right, bottom, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
-    const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && group.position.z - reach(yaw, 1) < 0) || !this.isOpen)
+    const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && group.position.z - this.reach(1, 1) < 0) || !this.isOpen)
     field.setPulled({
       inRow: isInRow ? { x: left, wantedX: left, lean: 0, wantedLean: 0, thickness: right - left, height: top - bottom, isFixed: true } : null,
       y: start.y,
       isMoving: !this.way.isAtRest || !this.drop.isAtRest,
     })
+  }
+
+  /** How far the can goes back from its origin, with its rotation of now. The can is a cylinder around its own X. */
+  private reach(thick: number, wide: number): number {
+    const { group: { rotation }, size } = this
+    const radius = (size.depth / 2) * wide
+    const axis = this.axis.set(1, 0, 0).applyEuler(rotation).z
+    const middle = this.middle.set(0, radius, -radius).applyEuler(rotation).z
+    return radius * Math.sqrt(Math.max(0, 1 - axis ** 2)) - middle - Math.min(0, axis * size.thickness * thick)
   }
 
   private build(item: BookView) {

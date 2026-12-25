@@ -203,7 +203,7 @@ test('the tape of a can has the color of the status', { tag: NIGHTLY }, async ({
       const [r = 0, g = 0, b = 0] = picture.read(Math.round((x / innerWidth) * width), Math.round(height - (y / innerHeight) * height), 1, 1)
       const [red, green, blue] = [r, g, b].map((value) => (value / 255) ** 2.2 + 0.0005) as [number, number, number]
       const sum = red + green + blue
-      return [{ status: place.book.ribbon?.color ?? 'none', color: [red / sum, green / sum] as [number, number] }]
+      return [{ status: place.book.ribbon ? [place.book.ribbon.status, place.book.ribbon.name].join(' ') : 'none', color: [red / sum, green / sum] as [number, number] }]
     })
   })
   const groups = groupBy(cans, ({ status }) => status).filter((group) => group.length > 2)
@@ -249,8 +249,8 @@ for (const language of ['', '&language=test']) {
       const clips = await page.evaluate(() => {
         const { engine } = window.room
         return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase').map(({ place: { book }, pose }) => {
-          const [start, end] = [35, 50].map((down) => engine.project(pose.x + 3, pose.y + book.heightMm / 2 + 45 - down, pose.z))
-          const right = engine.project(pose.x + book.thicknessMm - 3, 0, pose.z)
+          const [start, end] = [25, -30].map((up) => engine.project(pose.x + 2.6, pose.y + book.heightMm / 2 + up, pose.z))
+          const right = engine.project(pose.x + book.thicknessMm - 2.6, 0, pose.z)
           return { title: book.title, x: start?.x ?? 0, y: start?.y ?? 0, width: right.x - (start?.x ?? 0), height: (end?.y ?? 0) - (start?.y ?? 0) }
         })
       })
