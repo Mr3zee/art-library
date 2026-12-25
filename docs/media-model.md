@@ -1,7 +1,7 @@
 # Films, series, and video games: the model
 
-Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0, M1, M2, and M5a of section 10 are built. The rest isn't.
-The decisions P-132 to P-154 are newer than the first text. Section 14 lists what they change here.
+Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0, M1, M2, M4, and M5a of section 10 are built. The rest isn't.
+The decisions from P-132 on are newer than the first text. Section 14 lists what they change here.
 
 - Sections 1 and 2 are for the stakeholder.
 - Section 9 is for the stakeholder's own review of the security code.
@@ -80,20 +80,21 @@ Kind and wing are different because films and series are two kinds in one wing. 
 |---|---|---|---|---|
 | Work | Work | The film | The show | The game |
 | Record of the item | Edition | The film | The show | The game |
-| Edition | Yes, it has the ISBN, the cover, and the size | None | None | Only a remaster or a collection with its own entry in the source |
+| Edition | Yes, it has the ISBN, the cover, and the size | None | None | The main edition: the platform and the case on the shelf (P-162). A remaster or a collection is a game of its own. |
 | Parts | None | None | Seasons, episodes | DLC, as a list in the record |
-| Own copy | One format tag (P-019) | 0 to 50 holdings: VHS, DVD, Blu-ray, UHD Blu-ray, digital | As a film | 0 to 50 holdings: platform, physical or digital, store |
+| Own copy | One format tag (P-019) | 0 to 50 holdings: VHS, DVD, Blu-ray, UHD Blu-ray, digital | As a film | 0 to 50 holdings beside the main edition: platform, case, and for a PC game the store |
 | Experience | A read | A watch of the film | A watch of the show, or of one season | A play to the end |
-| Facts of an experience | Date, rating, review | The same, and the place: cinema, home, elsewhere | The same, the start date, and the season | The same, the start date, and the extent: story or everything (100%) |
+| Facts of an experience | Date, rating, review | The same, and the place: cinema, home, elsewhere | The same as a film, and the season | The same as a book, the extent (story or everything), and the minutes |
 | Rating and review without an end | Opinion: "Not finished" | Opinion | Opinion: "So far" | Opinion: also for an endless game |
-| Progress | None | None | Episodes seen in each season | Start date, minutes played |
+| Progress | None | None | Episodes seen in each season | None. The total of the hours is on the card. |
 | Repeat | One more read | One more watch | One more watch | One more play |
-| Private note, hidden, crate | Yes | Yes | Yes | Yes |
+| Private note, hidden, crate | Yes | Yes | Yes, and a note for each season | Yes |
 
 ### What doesn't match
 
 - **A film has no edition.** A book item points to an edition, because the edition gives the spine its size and its cover. A film item points to the film.
-- **A season isn't an item.** It has a rating and a review, but no status and no place.
+- **A season isn't an item.** It has lines, an opinion ("So far"), a private note, and the episodes seen, but no status and no place.
+- **No kind has a start date (P-162).** An experience has the day on which it ended, or no date. A season in progress shows "now" without a date.
 - **A game can have no end.** An endless game gets no experience. Its rating is the opinion.
 - **An outside service counts other things.** It can have episodes with dates, or hours without an end. Those details stay in `sync` (section 8).
 - **The word "copy" has two meanings.** P-047 uses it for a friend's item on the own wishlist. So the code uses "holding" for a disc or a file.
@@ -105,7 +106,12 @@ Kind and wing are different because films and series are two kinds in one wing. 
 3. The shelf rating is the rating of the latest experience of the whole work, or else the opinion. An experience with a season doesn't count.
 4. The app doesn't calculate the rating of a show from its seasons.
 5. A new experience of the whole work sets the status to `FINISHED`, as a new read does today. An experience of a season doesn't change the status.
-6. The minutes played are one number on the item. The user or the sync sets it. The app doesn't calculate it from the plays.
+6. The hours of a game (P-162): each play can have its minutes, and the game can have an own total. The card shows the own total, or else the sum of the
+   plays. `totalMinutes` in `shared/domain` is the only place of this rule. `library` stores both and never writes the sum. The sync writes the own total.
+7. An item with an experience, an opinion, an episode seen, or an own total can't move to the wishlist. The server refuses the move and says the reason. The
+   copies, the private notes, and the crossed-out lines go along. An own total of 0 also counts.
+8. Each season has its own card: its own crossed-out lines with their own limit.
+9. The number of episodes seen doesn't change the status, also with the last episode. The user says when a season is finished.
 
 ### Statuses
 
@@ -122,6 +128,12 @@ The code gets neutral names. The numbers in the messages stay.
 | `ENDLESS` | New | – | – | – | No end |
 
 "100%" isn't a status. It is the extent of a play.
+
+- `builtInStatusesOf(kind)` in `shared/domain` has the statuses of a kind. The server, the database, and the in-memory gateway reject each other one.
+- An own status belongs to a wing. When the user cuts it, only a status of all kinds of the wing can replace it: `builtInStatusesOf(wing)`. So `WAITING` can't
+  replace an own status of the video wing, because a film can have the own status too.
+- `WAITING` and `ENDLESS` stay after a new experience.
+- The words of this table aren't in the code yet, except the ones of a book. The catalog of the texts rejects a text without a use, so M8 adds them with the ribbon card.
 
 ### The shape of the tables
 
@@ -169,10 +181,23 @@ There were nine runs of each version in turns, on a machine with other heavy wor
 The medians of the runs differ by more than the two versions do, because of the other work. A test with both schemas in one process showed 0.3 ms
 more for the query of all items, which reads three more columns. The plans of the queries are the same.
 
+Step M4 measured the same load again. Its first version was 14% slower for `GetLibrary`: each book read nine columns that only a film, a series, or a
+game can fill, in 6,000 rows. Now the wing of the books doesn't read them (`notForBooks` in `Tables.kt`), and it makes no query for copies and
+seasons. Nine runs of each version in turns, on a machine with other heavy work:
+
+| Call | Queries | Fastest 10%, best run | Fastest 10%, middle run | Median, best run | Median, middle run |
+|---|---|---|---|---|---|
+| `GetLibrary` before | 12 | 19.0 ms | 19.7 ms | 20.1 ms | 21.0 ms |
+| `GetLibrary` after | 12 | 19.9 ms | 20.7 ms | 20.9 ms | 23.8 ms |
+| `GetSharedOutline` before | – | 13.4 ms | 13.9 ms | 14.2 ms | 14.7 ms |
+| `GetSharedOutline` after | – | 13.6 ms | 14.6 ms | 14.6 ms | 16.0 ms |
+
+`GetLibrary` is about 1 ms slower. The largest difference is in the median of the middle run, where the other work counts most.
+
 ## 4. The tables
 
 The library migrations V10 to V13 belong to `docs/ways-back.md`. The new ones start at V14.
-The trial ran a draft of V14 and V15 after V9 and a draft of the crate migration V10. V14 is built, and this section shows its main parts. V15 is a design.
+The trial ran a draft of V14 and V15 after V9 and a draft of the crate migration V10. V14 to V16 are built, and this section shows their main parts.
 
 ### `library`, V14: wings and kinds
 
@@ -224,27 +249,49 @@ The position stays one number for the complete shelf. The first item of a stack 
 - A stack of one item is possible: the item lies alone.
 - `library` has no limit for the height of a stack. The room has it, because it depends on the sizes of the objects.
 
-### `library`, V15: experiences and side tables
+### `library`, V15 and V16: status names and experiences
 
-`read` becomes `experience`, with these new columns:
+V15 changes only the names of the built-in statuses. V16 has the rest. The first plan had the opposite order. The names came first, because their commit
+changes many files and nothing else.
+
+`read` becomes `experience`. All rows, their IDs, and their order stay. The new columns:
 
 | Column | Kinds | Values |
 |---|---|---|
 | `kind` | All | The kind of the item. A foreign key on `(item_id, kind)` checks it. |
-| `started` | Series, game | A partial date, as `date` |
-| `season` | Series | A number. 0 is the specials. Empty means the whole show. |
+| `season` | Series | A number. 0 is the specials. Empty means the complete show. |
 | `venue` | Film, series | `CINEMA`, `HOME`, `ELSEWHERE` |
 | `extent` | Game | `STORY`, `EVERYTHING` |
+| `minutes` | Game | The time of this play, from 0 |
 
-The new side tables:
+`item` gets the facts that its object on the shelf shows, and the own total:
+
+| Column | Kinds | Values |
+|---|---|---|
+| `face_out` | All | The third position (P-158). The check `item_face_out_in_no_stack` rejects it together with a `stack_id`. |
+| `edition_platform`, `edition_case`, `edition_store`, `edition_own_name`, `edition_own_code` | Game | The main edition. The size, the color, and the code of the spine depend on it. Only `PC` has a store, and only `OTHER` has an own name with its code. |
+| `total_minutes` | Game | The total that the user wrote. Empty: the total is the sum of the plays. Never on the cart. |
+| `standing_crop`, `lying_crop` | All | The part of the cover (P-141): left edge, upper edge, and height, in units of 1/10,000 of the cover |
+| `built_in_status` | All | The seven names. `WAITING` only for a series, `ENDLESS` only for a game. |
+
+The side tables:
 
 | Table | Key | Columns |
 |---|---|---|
-| `holding` | Item, position | `kind`, `form`, `platform` (games only), `store` |
-| `season_progress` | Item, season | `episodes`: how many the user saw |
-| `play_progress` | Item | `started`, `minutes` |
+| `holding` | Item, position | `kind`. For a film and a series the `medium`. For a game `platform`, `case_family`, `store`, `own_name`, `own_code`. The same copy twice is rejected. |
+| `season_progress` | Item, season | `episodes` seen, `opinion_rating_quarters`, `opinion_review`. A row without a value doesn't exist. |
+| `private_notes` | Item, season | `text`. An empty season is the note of the item. |
 
-The names of the built-in statuses change in V16, together with the code (section 7).
+`crossed_out_line` gets `item_kind`, `season`, `venue`, `extent`, and `minutes`, and its kind `READ` becomes `EXPERIENCE`.
+
+- **The main edition and the copies (P-162).** A game on two platforms is one item. The main edition is on `item`, because the shelf shows it and a friend gets it in M6.
+  Each further copy is a stamp, and `holding` has it. No query for friends uses this table. `SetHoldings` writes both in one step, so that they can change places.
+- **No shop, no day of purchase, and no price** for any kind. The store of a PC game says where the game runs, not where the user bought it.
+- **Three positions.** Without `stack_id` and `face_out`, an item stands. "Nothing stands behind a face-out item" is a rule of the room, because `library` doesn't know the
+  size of an object. A face-out item keeps its position on the cart, in the crate, and on each way back, as an item in a stack does.
+- **`library` doesn't know the seasons of a show.** `catalog` has them. So `library` accepts each season number from 0 to 9,999, and the caller compares it.
+- **An old page.** Reads, opinions, and notes keep the value of another device as a crossed-out line. The copies, the episodes, and the own total have no such line.
+  So these calls send the value that the user saw, and `library` answers `ABORTED` when it stores another one.
 
 ### What the trial checked
 
@@ -346,10 +393,15 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 |---|---|
 | `GetLibraryRequest` | M2: `wing` |
 | `GetLibraryResponse`, `LibraryChange` | M2: `wing`. The revision is the revision of the wing. |
-| `Item` | M2: `kind`, `record_id`, `stack_id`. M4: `holdings`, `season_progress`, `play_progress` |
-| `Read`, later `Experience` | M4: `started`, `season`, `venue`, `extent` |
-| `AddItemRequest` | M2: `kind` |
-| `Target` | M2: `pose` |
+| `Item` | M2: `kind`, `record_id`, `stack_id`. M4: `face_out`, `edition`, `holdings`, `seasons`, `total_minutes`, `standing_crop`, `lying_crop` |
+| `Experience`, before M4 `Read` | M4: `season`. `ExperienceContent` has `venue`, `extent`, and `minutes`. |
+| `CrossedOutLine` | M4: `season`, `venue`, `extent`, `minutes` |
+| `AddExperience`, `UpdateExperience`, `CrossOutExperience` | M4: the new names of the calls for a read |
+| `SetOpinion`, `SetPrivateNotes` | M4: `season` |
+| `SetEpisodesSeen` | M4: punches episodes and takes punches back. It has the new number and the number that the user saw. |
+| `SetTotalMinutes`, `SetHoldings`, `SetCoverCrops` | M4: new |
+| `AddItemRequest` | M2: `kind`. M4: `edition` |
+| `Target` | M2: `pose`. M4: `face_out` in it |
 | `CreateShelfRequest`, `CreateCustomStatusRequest` | M2: `wing` |
 | `ListWings`, `OpenWing`, `ReorderWings` | M2: new calls for the rooms of an account |
 | `FindUsedRecords` | M2: the new name of `FindUsedEditions`. It looks at the items of all kinds, so the deletion of an account keeps a film that another user has. |
@@ -366,7 +418,9 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 | `GET /api/v1/library/wings`, `PUT /api/v1/library/wings/{wing}`, `PUT /api/v1/library/wings` | M3: new. The wings of the account in their order, open one, and set the order. |
 | `GET /api/v1/library?wing=VIDEO` | M3: each wing has its own tag and its own 304 (T-145). Without `wing`, the answer is 404, because no old client exists (T-148). |
 | `POST /api/v1/library/items`, `/shelves`, `/statuses` | M3: `?wing=`, as for the library |
-| `/api/v1/library/items/...` and other routes with an ID | None. The change names its wing. |
+| `/api/v1/library/items/...` and other routes with an ID | M3: the change names its wing. M4: a target on a shelf has a pose (stands, starts a stack, joins a stack, face-out). |
+| `/api/v1/library/items/{itemId}/seasons/{season}/reads`, `/opinion`, `/private-notes`, `/episodes` | M4: new. The card of one season. |
+| `/api/v1/library/items/{itemId}/total-minutes`, `/copies`, `/cover-crops` | M4: new |
 | `/api/v1/records/...` | New, beside `/books`: search, find by ID, entry by hand, own platforms. One family of routes, because the three kinds have the same calls and rules. |
 | `GET /api/v1/friends/.../library?wing=video` | As for the own library |
 | `/api/v1/covers/...` | None |
@@ -432,8 +486,9 @@ The order that disturbs other work least:
 
 1. Rename directly, without aliases: the product isn't shipped (T-148). Each rename is one commit without a change of behavior.
 2. M1 renamed the types of `shared/api` in all modules that use them: `Experience`, `RecordCover`, and `recordId` of an item. The JSON has `recordId` too.
-3. M2 renamed `edition_id` of an item in `library.proto` and in the database. M4 renames `Read` and `ReadContent` in `library.proto`.
-4. M4 renames the values of `BuiltInStatus` in one commit with the migration V16, because the database stores the names.
+3. M2 renamed `edition_id` of an item in `library.proto` and in the database. M4 renamed `Read` and `ReadContent` in `library.proto`.
+4. M4 renamed the values of `BuiltInStatus` in one commit with the migration V15, because the database stores the names. `SharedBuiltInStatus` between
+   instances keeps the old names until M7.
 5. M8 renames and splits `OpenBookViewModel`, together with its JS export and `web`.
 
 | Risk | Answer |
@@ -458,8 +513,8 @@ The order that disturbs other work least:
 ### Fields of a conflict
 
 - For all kinds: status, experiences, opinion.
-- For series: `season_progress`.
-- For games: `play_progress`, holdings.
+- For series: the episodes seen, and the opinion of each season.
+- For games: the own total, the main edition, holdings.
 
 The user's private note, the hidden mark, and the place never come from a sync.
 
@@ -491,7 +546,7 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 1 | Only the owner's session reads the owner's library. | G `auth/Session.kt` | None | Suites for both gateways |
 | 2 | Only a confirmed friend reads a shared library. | F `remote/ReceivedMessages.kt`, `authorizeRead` | None. It runs before the wing is read. | `InboxTest`, `SharedLibraryServiceTest` |
 | 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `itemsForFriends` (T-149) | M2 added the wing, and `wingsForFriends` in the same file. M6 adds the known kinds. | `SharedLibraryPropertyTest`, `WingsTest` |
-| 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | New visible columns: season, venue, extent, start date, platform, store, minutes played, episodes seen (P-135) | The same |
+| 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | M4 added none: until M6, friends get no new fact. M6 adds: season, venue, extent, edition, holdings, minutes, episodes seen (P-135, P-162) | The same |
 | 5 | Private notes, crossed-out lines, and the crate have no field in a message for friends. Hours, stores, and the progress in a series have one (P-135). | `proto`, `PrivateNotesContractTest` | None | The same |
 | 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | Built in M2: it increases the counter of one wing | `eachWingHasItsOwnCounters` in `WingsTest`, `SharedLibraryPropertyTest` |
 | 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, `AskedWing`. L `sharing/VisibleItems.kt`, `wingsForFriends` | M0 built the part of the instance, and M2 the part of the owner. M6 adds the question, and the list of the shared wings for `SharedWings.kt`. | `SharedWingsTest`, `eachClosedWingHasTheSameAnswer` in `SharedLibraryServiceTest`, `allWingsThatFriendsDoNotSeeGiveOneAnswer` in `WingsTest` |
@@ -502,9 +557,8 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 12 | The keys of the sources are only in `catalog`. The tokens of users are only in `sync`. | Their configuration | New keys | `TelemetryPrivacyTest` |
 | 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
 
-The start date of an experience follows the switch for dates. The season, the place, and the extent are visible when the experience is visible.
-P-135 doesn't say which switch covers the hours and the episodes seen. M6 must answer it. Proposal: the switch for dates covers both, and the
-platform and the store are always visible, as the format of a book is.
+The season, the place, and the extent are visible when the experience is visible. The hours and the episodes seen get their own switch, "progress" (P-162). M6 builds it.
+The platform and the store are always visible, as the format of a book is.
 
 ### The filter after the change
 
@@ -602,6 +656,21 @@ Read in this order. Each file has one question.
 
 A friend doesn't get `stack_id` yet. M6 adds it to the visible columns and to the hash of an item.
 
+### Reading guide for the security review of M4
+
+M4 stores new facts, and friends get none of them. Read in this order. Each file has one question.
+
+| # | File | Question |
+|---|---|---|
+| 1 | L `sharing/VisibleItems.kt`: `experiencesForFriends` and its comment | The only new line in the filter: a line of a season isn't there for a friend. Do all four queries of the experiences start with it? |
+| 2 | The same file: `visibleColumns`, `reads`, and the queries with `select` | Each query names its columns. Is one of the new columns in the list? |
+| 3 | L `sharing/Sharing.kt`: `reviewCount` | The number of reviews for the owner's switch uses the same condition. |
+| 4 | L `db/library/V16__experiences.sql` | Are the notes, the copies, and the progress in tables that the code of `sharing/` never names? |
+| 5 | L `collection/Libraries.kt`: `setPrivateNotes`, `restoreLine` with `isOnlyForOwner` | Does the note of a season keep the sharing counter, as the note of an item does? |
+| 6 | F `grpc/Room.kt`: `BuiltInStatus.toShared` | "Waiting" and "No end" have no value in the contract yet, so a friend sees no ribbon. |
+| 7 | `filterForFriendsDoesNotKnowWhatOnlyTheOwnerSees` in `SharingServiceTest`, `answerDoesNotShowTheFactsOfFilmsSeriesAndGames` in `SharedLibraryPropertyTest` | The first test reads the code of `sharing/`. The second one compares the answers before and after the new facts, in all three wings. |
+| 8 | G `library/CardRoutes.kt` | Each route takes the account from the session, and only the ID of the item from the path. Does each call go to `LibraryService`, and none to `SharingService`? |
+
 ### Reading guide for the security review of M3
 
 | # | File | Question |
@@ -639,7 +708,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M1 | Neutral types in `shared/domain` and `shared/api`, without aliases (T-148), `wingOf`, `OPEN_WINGS`. **Done.** | – | M, not S: the names are in 60 files |
 | M2 | Library V14: wings, kinds, counters for each wing, the order of the rooms (P-151), standing or lying (P-140). All items are books. Measure the load. **Done.** | M1, V10 to V13 of `docs/ways-back.md` | L |
 | M3 | `gateway`, `LibraryStore`, and `InMemoryGateway` for each wing, with its own tag, and the setting `LIBRARY_OPEN_WINGS`. **Done.** | M2 | M |
-| M4 | Library V15 and V16: experiences, side tables, status names | M2 | L |
+| M4 | Library V15 and V16: status names, experiences, seasons, copies, hours, face-out, the part of the cover. **Done.** | M2 | L |
 | M5a | Catalog tables, split of `BookSource`, entry by hand for films, series, and games. **Done.** | M1 | M |
 | M5b | Adapter for films and series. It waits (P-144). | M5a, choice of the source | M |
 | M5c | Adapter for games. It waits (P-144). | M5a, choice of the source | M |
@@ -715,7 +784,6 @@ From `docs/media-services.md`:
 
 - The trial of the tables has no measurement on an idle machine, and none of the complete path through `gateway`.
 - The sizes of the steps don't come from similar work in the past.
-- `crossed_out_line` must get the kinds in V15. V14 gave the wing to the old labels and the cut ribbons.
 - An anime can be a show in one source and a season in another. The model stores what the source of the record has.
 - A source can split or join records. `record_identifier` can have several keys of one source for a joined record. M5b must decide what a split does.
 - A holding has no own date and no price.
@@ -733,7 +801,10 @@ Where this document and `docs/DECISIONS.md` differ, the decision log is right.
 | P-146 | A new library is closed to friends until the owner answers | The same. The question is "Can your friends see this room?" |
 | P-151 | No order of the wings | A friend sees the rooms in the owner's order. `wing_state` has the position. M6 sends it to friends. |
 | P-140 | An item has only a position | It also stands or lies, with `stack_id` (section 4). M6 must send it to friends. |
-| P-141 | A record has a cover | An item also has the part of the cover that its spine shows. M4 needs columns for it. |
-| P-142, P-150 | `holding` has a platform | It can be "Other", with a code of 2 to 3 characters that the user writes. M4 needs a column for the code. |
+| P-141 | A record has a cover | An item also has the part of the cover that its spine shows, one for each position. M4 built it (section 4). |
+| P-142, P-150 | `holding` has a platform | It can be "Other", with a code of 2 to 3 characters that the user writes. M4 built it, for the main edition and for each copy. |
+| P-158 | An item stands or lies | It can also be face-out. M4 stores it as `face_out` (section 4). M6 must send it to friends together with `stack_id`. |
+| P-162 | A start date for a series and for a play, one number of minutes, a holding for each platform, the switch for dates also for hours | No start date. Minutes for each play and an own total. A main edition and further copies. A season has its own lines, opinion, and note. An own switch for the progress, which M6 builds. Corrected in sections 3, 4, 6, and 9. |
+| P-163 | A new wing is closed to friends until the owner answers | Each room is open to friends as soon as it exists. M6 changes the meaning of `wing_state.is_shared`. M4 changed nothing here, so a new wing is still closed. |
 | P-144 | Adapters and imports follow the tables | Entry by hand and one abstract interface come first. M5b, M5c, and M11 wait. |
 | P-147 | The export has the private notes | The user can leave them out. Corrected in section 8. |

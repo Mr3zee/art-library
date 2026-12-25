@@ -187,7 +187,7 @@ class BookcaseViewModelTest {
     fun showsStatusAndLatestRead() = runTest {
         model().start().use { model ->
             val faces = model.state.value.shelves.flatMap { it.books }.associate { it.face.title to it.face }
-            assertEquals(Ribbon.BuiltIn(BuiltInStatus.READING), faces.getValue("Neuromancer").ribbon)
+            assertEquals(Ribbon.BuiltIn(BuiltInStatus.IN_PROGRESS), faces.getValue("Neuromancer").ribbon)
             assertEquals("Lent out", assertIs<Ribbon.Custom>(faces.getValue("The Martian").ribbon).name)
             assertEquals("2024-03-02", faces.getValue("Dune").latestRead?.date)
             assertTrue(model.state.value.cart.books.all { it.face.ribbon == null })
@@ -283,7 +283,7 @@ class BookcaseViewModelTest {
             model.carryOver(shelf, board = 0, offsetMm = 0.0)
             model.drop()
             assertEquals(item, saved(shelf).first())
-            assertEquals(Ribbon.BuiltIn(BuiltInStatus.UNREAD), model.state.value.row(shelf)!!.books.first().face.ribbon)
+            assertEquals(Ribbon.BuiltIn(BuiltInStatus.NOT_STARTED), model.state.value.row(shelf)!!.books.first().face.ribbon)
 
             model.pickUp(item)
             model.carryOver(ItemPlace.Cart, board = 0, offsetMm = 0.0)
@@ -736,7 +736,7 @@ class BookcaseViewModelTest {
     fun aMoveFromTheCartMakesTheBookUnread() = runTest {
         val item = saved(ItemPlace.Cart)[0]
         val moved = gateway.library.getLibrary().withMovedItem(item, ItemTarget(shelf(0), 3))
-        assertEquals(StatusRef.BuiltIn(BuiltInStatus.UNREAD), moved.item(item)?.status)
+        assertEquals(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED), moved.item(item)?.status)
         assertEquals(3, moved.itemIds(shelf(0))?.indexOf(item))
     }
 

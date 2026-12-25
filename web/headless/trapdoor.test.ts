@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { BookOnTrap } from '../src/world/books/BookField.ts'
+import type { BookOnTrap } from '../src/world/books/ItemField.ts'
 import type { FloorPart } from '../src/world/objects/trapdoor.ts'
 import './fakeBrowser.ts'
 

@@ -115,7 +115,7 @@ test('a book moves from the cart to a shelf and to another place, also after a r
   await page.keyboard.press('Space')
   await expect.poll(async () => (await api.places())['cart']).toEqual([])
   expect((await api.places())[name]).toHaveLength(3)
-  expect((await api.itemOf('Third')).status).toMatchObject({ status: 'UNREAD' })
+  expect((await api.itemOf('Third')).status).toMatchObject({ status: 'NOT_STARTED' })
 
   // The arrow up goes to the nearest place above the cart, and it depends on the widths of the books.
   const last = (await api.places())[name] ?? []

@@ -5,14 +5,14 @@ import io.github.mr3zee.artlibrary.library.collection.OpinionValues
 import io.github.mr3zee.artlibrary.library.collection.opinionOf
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
-import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
-import io.github.mr3zee.artlibrary.library.v1.AddReadResponse
+import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
-import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
-import io.github.mr3zee.artlibrary.library.v1.CrossOutReadResponse
+import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
@@ -54,18 +54,26 @@ import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineResponse
+import io.github.mr3zee.artlibrary.library.v1.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.library.v1.SetCoverCropsResponse
+import io.github.mr3zee.artlibrary.library.v1.SetEpisodesSeenRequest
+import io.github.mr3zee.artlibrary.library.v1.SetEpisodesSeenResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
+import io.github.mr3zee.artlibrary.library.v1.SetHoldingsRequest
+import io.github.mr3zee.artlibrary.library.v1.SetHoldingsResponse
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.library.v1.SetTotalMinutesResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusResponse
-import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
-import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
+import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 
@@ -111,7 +119,10 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     }
 
     override suspend fun addItem(message: AddItemRequest): AddItemResponse = answer {
-        val created = libraries.addItem(message.accountId, message.kind.toCore(), message.recordId, message.target.toCore())
+        val created = libraries.addItem(
+            message.accountId, message.kind.toCore(), message.recordId, message.target.toCore(),
+            edition = if (message.presence.hasEdition) message.edition.toCore() else null,
+        )
         AddItemResponse {
             itemId = created.id.toString()
             change = created.change.toProto()
@@ -157,33 +168,60 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     override suspend fun setOpinion(message: SetOpinionRequest): SetOpinionResponse = answer {
         val values = if (message.presence.hasOpinion) message.opinion.toCore() else OpinionValues(ratingQuarters = null, review = null)
         val shown = if (message.presence.hasShown) message.shown.toCore() else OpinionValues(ratingQuarters = null, review = null)
-        val changed = libraries.setOpinion(message.accountId, message.itemId, values, opinionOf(shown.ratingQuarters, shown.review))
+        val season = if (message.presence.hasSeason) message.season else null
+        val changed = libraries.setOpinion(message.accountId, message.itemId, season, values, opinionOf(shown.ratingQuarters, shown.review))
         SetOpinionResponse { change = changed.toProto() }
     }
 
     override suspend fun setPrivateNotes(message: SetPrivateNotesRequest): SetPrivateNotesResponse = answer {
         val text = if (message.presence.hasPrivateNotes) message.privateNotes else null
         val shown = if (message.presence.hasShown) message.shown else null
-        val changed = libraries.setPrivateNotes(message.accountId, message.itemId, text, shown)
+        val season = if (message.presence.hasSeason) message.season else null
+        val changed = libraries.setPrivateNotes(message.accountId, message.itemId, season, text, shown)
         SetPrivateNotesResponse { change = changed.toProto() }
     }
 
-    override suspend fun addRead(message: AddReadRequest): AddReadResponse = answer {
-        val created = libraries.addRead(message.accountId, message.itemId, message.content.toCore())
-        AddReadResponse {
-            readId = created.id.toString()
+    override suspend fun addExperience(message: AddExperienceRequest): AddExperienceResponse = answer {
+        val season = if (message.presence.hasSeason) message.season else null
+        val created = libraries.addExperience(message.accountId, message.itemId, season, message.content.toCore())
+        AddExperienceResponse {
+            experienceId = created.id.toString()
             change = created.change.toProto()
         }
     }
 
-    override suspend fun updateRead(message: UpdateReadRequest): UpdateReadResponse = answer {
-        val changed = libraries.updateRead(message.accountId, message.readId, message.content.toCore(), message.shown.toCore())
-        UpdateReadResponse { change = changed.toProto() }
+    override suspend fun updateExperience(message: UpdateExperienceRequest): UpdateExperienceResponse = answer {
+        val changed = libraries.updateExperience(message.accountId, message.experienceId, message.content.toCore(), message.shown.toCore())
+        UpdateExperienceResponse { change = changed.toProto() }
     }
 
-    override suspend fun crossOutRead(message: CrossOutReadRequest): CrossOutReadResponse = answer {
-        val changed = libraries.crossOutRead(message.accountId, message.readId)
-        CrossOutReadResponse { change = changed.toProto() }
+    override suspend fun crossOutExperience(message: CrossOutExperienceRequest): CrossOutExperienceResponse = answer {
+        val changed = libraries.crossOutExperience(message.accountId, message.experienceId)
+        CrossOutExperienceResponse { change = changed.toProto() }
+    }
+
+    override suspend fun setEpisodesSeen(message: SetEpisodesSeenRequest): SetEpisodesSeenResponse = answer {
+        val changed = libraries.setEpisodesSeen(message.accountId, message.itemId, message.season, message.episodes, message.shownEpisodes)
+        SetEpisodesSeenResponse { change = changed.toProto() }
+    }
+
+    override suspend fun setTotalMinutes(message: SetTotalMinutesRequest): SetTotalMinutesResponse = answer {
+        val minutes = if (message.presence.hasTotalMinutes) message.totalMinutes else null
+        val shown = if (message.presence.hasShownTotalMinutes) message.shownTotalMinutes else null
+        val changed = libraries.setTotalMinutes(message.accountId, message.itemId, minutes, shown)
+        SetTotalMinutesResponse { change = changed.toProto() }
+    }
+
+    override suspend fun setHoldings(message: SetHoldingsRequest): SetHoldingsResponse = answer {
+        val changed = libraries.setCopies(message.accountId, message.itemId, message.copies.toCore(), message.shown.toCore())
+        SetHoldingsResponse { change = changed.toProto() }
+    }
+
+    override suspend fun setCoverCrops(message: SetCoverCropsRequest): SetCoverCropsResponse = answer {
+        val standing = if (message.presence.hasStanding) message.standing.toCore() else null
+        val lying = if (message.presence.hasLying) message.lying.toCore() else null
+        val changed = libraries.setCoverCrops(message.accountId, message.itemId, standing, lying)
+        SetCoverCropsResponse { change = changed.toProto() }
     }
 
     override suspend fun restoreLine(message: RestoreLineRequest): RestoreLineResponse = answer {

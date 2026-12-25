@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway.library
 
 import com.google.protobuf.kotlin.toInstant
-import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
@@ -9,20 +8,19 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CutStatus
 import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
-import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
-import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.validateIndex
@@ -39,8 +37,10 @@ import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Place
-import io.github.mr3zee.artlibrary.library.v1.Read
-import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.Pose
+import io.github.mr3zee.artlibrary.library.v1.FaceOut
+import io.github.mr3zee.artlibrary.library.v1.NewStack
+import io.github.mr3zee.artlibrary.library.v1.Standing
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -121,18 +121,26 @@ internal fun Item.toApi() = LibraryItem(
     place = place.toApi(),
     status = if (presence.hasStatus) status.toApi() else null,
     format = if (presence.hasFormat) format.toApi() else null,
-    reads = reads.map { it.toApi() },
+    reads = experiences.map { it.toApi() },
     addedAt = addedAt.toInstant(),
     hidden = hidden,
     opinion = if (presence.hasOpinion) opinion.toApi() else null,
     privateNotes = if (presence.hasPrivateNotes) privateNotes else null,
     crossedOut = crossedOut.map { it.toApi() },
+    stackId = stackId.takeIf { presence.hasStackId },
+    faceOut = faceOut,
+    edition = if (presence.hasEdition) edition.toApi() else null,
+    holdings = holdings.map { it.toApi() },
+    seasons = seasons.map { it.toApi() },
+    ownTotalMinutes = totalMinutes.takeIf { presence.hasTotalMinutes },
+    standingCrop = if (presence.hasStandingCrop) standingCrop.toApi() else null,
+    lyingCrop = if (presence.hasLyingCrop) lyingCrop.toApi() else null,
 )
 
 private fun ProtoCrossedOutLine.toApi() = CrossedOutLine(
     id = id,
     kind = when (kind) {
-        ProtoCrossedOutKind.READ -> CrossedOutKind.READ
+        ProtoCrossedOutKind.EXPERIENCE -> CrossedOutKind.READ
         ProtoCrossedOutKind.OPINION -> CrossedOutKind.OPINION
         ProtoCrossedOutKind.NOTES -> CrossedOutKind.NOTES
         ProtoCrossedOutKind.UNSPECIFIED, is ProtoCrossedOutKind.UNRECOGNIZED -> error("The library returned a crossed-out line of the kind $kind.")
@@ -140,19 +148,16 @@ private fun ProtoCrossedOutLine.toApi() = CrossedOutLine(
     date = date.takeIf { presence.hasDate },
     ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
     text = text.takeIf { presence.hasText },
-    readsAbove = readsAbove,
+    readsAbove = experiencesAbove,
+    season = season.takeIf { presence.hasSeason },
+    venue = if (presence.hasVenue) venue.toApi() else null,
+    extent = if (presence.hasExtent) extent.toApi() else null,
+    minutes = minutes.takeIf { presence.hasMinutes },
 )
 
-private fun ProtoOpinion.toApi() = Opinion(
+internal fun ProtoOpinion.toApi() = Opinion(
     ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
     review = review.takeIf { presence.hasReview },
-)
-
-private fun Read.toApi() = Experience(
-    id = id,
-    date = content.date.takeIf { content.presence.hasDate },
-    ratingQuarters = content.ratingQuarters.takeIf { content.presence.hasRatingQuarters },
-    review = content.review.takeIf { content.presence.hasReview },
 )
 
 private fun Place.toApi(): ItemPlace = when (val kind = kind) {
@@ -169,11 +174,13 @@ private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {
 }
 
 private fun ProtoBuiltInStatus.toApi(): BuiltInStatus = when (this) {
-    ProtoBuiltInStatus.UNREAD -> BuiltInStatus.UNREAD
-    ProtoBuiltInStatus.READING -> BuiltInStatus.READING
-    ProtoBuiltInStatus.READ -> BuiltInStatus.READ
+    ProtoBuiltInStatus.NOT_STARTED -> BuiltInStatus.NOT_STARTED
+    ProtoBuiltInStatus.IN_PROGRESS -> BuiltInStatus.IN_PROGRESS
+    ProtoBuiltInStatus.FINISHED -> BuiltInStatus.FINISHED
     ProtoBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
     ProtoBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
+    ProtoBuiltInStatus.WAITING -> BuiltInStatus.WAITING
+    ProtoBuiltInStatus.ENDLESS -> BuiltInStatus.ENDLESS
     ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> error("The library returned the status $this.")
 }
 
@@ -185,11 +192,13 @@ private fun ProtoBookFormat.toApi(): BookFormat = when (this) {
 }
 
 internal fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
-    BuiltInStatus.UNREAD -> ProtoBuiltInStatus.UNREAD
-    BuiltInStatus.READING -> ProtoBuiltInStatus.READING
-    BuiltInStatus.READ -> ProtoBuiltInStatus.READ
+    BuiltInStatus.NOT_STARTED -> ProtoBuiltInStatus.NOT_STARTED
+    BuiltInStatus.IN_PROGRESS -> ProtoBuiltInStatus.IN_PROGRESS
+    BuiltInStatus.FINISHED -> ProtoBuiltInStatus.FINISHED
     BuiltInStatus.POSTPONED -> ProtoBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
+    BuiltInStatus.WAITING -> ProtoBuiltInStatus.WAITING
+    BuiltInStatus.ENDLESS -> ProtoBuiltInStatus.ENDLESS
 }
 
 internal fun BookFormat.toProto(): ProtoBookFormat = when (this) {
@@ -206,9 +215,11 @@ internal fun StatusRef.toProto(): ItemStatus {
     return ItemStatus { kind = protoKind }
 }
 
-/** Checks the index. */
+/** Checks the index and the pose. */
 internal fun ItemTarget.toProto(): Target {
     val validIndex = validPosition(index)
+    val protoPose = pose?.toProto()
+    if (protoPose != null && place !is ItemPlace.OnShelf) badRequest("Only an item on a shelf stands or lies.")
     val protoKind = when (val place = place) {
         ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
         is ItemPlace.OnShelf -> Place.Kind.ShelfId(place.shelfId)
@@ -217,23 +228,21 @@ internal fun ItemTarget.toProto(): Target {
     return Target {
         place = Place { kind = protoKind }
         index = validIndex
+        protoPose?.let { pose = it }
+    }
+}
+
+private fun ItemPose.toProto() = Pose {
+    kind = when (val pose = this@toProto) {
+        ItemPose.Standing -> Pose.Kind.Standing(Standing {})
+        ItemPose.NewStack -> Pose.Kind.NewStack(NewStack {})
+        is ItemPose.StackOf -> Pose.Kind.StackOfItemId(pose.itemId)
+        ItemPose.FaceOut -> Pose.Kind.FaceOut(FaceOut {})
     }
 }
 
 /** Checks only that [index] isn't negative, because the gateway doesn't have the size of the list. */
 internal fun validPosition(index: Int): Int = validateIndex(index, size = Int.MAX_VALUE).orBadRequest()
-
-/** Checks and normalizes the values. */
-internal fun ReadRequest.toProto(): ReadContent {
-    val validDate = date?.let { PartialDate.parse(it).orBadRequest().toString() }
-    val validRating = ratingQuarters?.let { Rating.ofQuarters(it).orBadRequest().quarters }
-    val validReview = validateReview(review).orBadRequest()
-    return ReadContent {
-        validDate?.let { date = it }
-        validRating?.let { ratingQuarters = it }
-        if (validReview.isNotEmpty()) review = validReview
-    }
-}
 
 /** Checks and normalizes the values. */
 internal fun OpinionRequest.toProto(): ProtoOpinion {
@@ -245,17 +254,7 @@ internal fun OpinionRequest.toProto(): ProtoOpinion {
     }
 }
 
-/** The values that the user saw. The library only compares them, so a wrong value isn't an error. */
-internal fun ReadRequest.toUncheckedProto(): ReadContent {
-    val shown = this
-    return ReadContent {
-        shown.date?.let { date = it }
-        shown.ratingQuarters?.let { ratingQuarters = it }
-        shown.review?.let { review = it }
-    }
-}
-
-/** See [toUncheckedProto]. */
+/** For the opinion that the user saw. The library only compares it, so a wrong value isn't an error. */
 internal fun Opinion.toProto(): ProtoOpinion {
     val shown = this
     return ProtoOpinion {

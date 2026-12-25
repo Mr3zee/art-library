@@ -1,0 +1,223 @@
+import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector3, type BufferGeometry } from 'three'
+import type { Tokens } from '../../../design/schema.ts'
+import { DRAW_ORDER } from '../../drawOrder.ts'
+import { buildFootShades, buildRoom } from '../../objects/furniture.ts'
+import { addScrew, at, facing, lying, WALL_Z } from '../../objects/parts.ts'
+import type { CartPlan } from '../../objects/plans.ts'
+import { SolidBuilder } from '../../objects/SolidBuilder.ts'
+import { turned } from '../../objects/turned.ts'
+import type { Room } from '../../room.ts'
+import type { FurnitureBuilders } from '../RoomDescription.ts'
+import { BASE, LEG_MM } from './layout.ts'
+import { paintOf } from './paints.ts'
+
+const FLAT = { castsShadow: false, receivesShadow: false }
+const BESIDE = 2600
+const ABOVE = 2600
+/** The petrol paint on the lower part of the wall. */
+const DADO_MM = 270
+const POST = { radius: 8, z: -9.5 }
+/** The groove in each board (P-157). A can stands in it and doesn't roll. */
+export const GROOVE = { front: 74, back: 122, deep: 3 } as const
+/** The tint of the inside of the cabinet: walnut in the shade. */
+const DARK = 0.34
+
+/** A board with rounded edges and the groove, as a closed outline of [z, y]. Its upper side is at `top`. */
+function boardOutline(back: number, front: number, top: number, thick: number) {
+  const low = top - thick
+  const { front: near, back: far, deep } = GROOVE
+  return [
+    [back, low], [front - 3, low], [front - 0.8, low + 0.9], [front, low + 3], [front, top - 3.4], [front - 0.9, top - 1], [front - 3.4, top],
+    [-near + 1.4, top], [-near + 0.4, top - 0.4], [-near, top - 1.4], [-near - 0.5, top - deep + 0.5], [-near - 1.6, top - deep],
+    [-far + 1.6, top - deep], [-far + 0.5, top - deep + 0.5], [-far, top - 1.4], [-far - 0.4, top - 0.4], [-far - 1.4, top], [back, top],
+  ] as [number, number][]
+}
+
+function buildBoard(wood: SolidBuilder, left: number, right: number, top: number, thick: number, depth: number, seed: number) {
+  const outline = boardOutline(-depth, 0, top, thick)
+  wood.molding(outline, left, right, seed)
+}
+
+/** The boards and the dark back. The origin is the top of the first board. */
+function buildBoards({ row, plank, bays }: Room, rows: number, tokens: Tokens): BufferGeometry {
+  const wood = new SolidBuilder()
+  const depth = tokens['size.board-depth']
+  bays.forEach(({ left, right }, bay) => {
+    for (let board = -1; board < rows; board++) buildBoard(wood, left, right, -(board + 1) * row + plank, plank, depth, 211 + bay * 53 + board)
+    // One flat plate for the back of a bay, so the wall never shows.
+    wood.block({ x: left - 5, y: -rows * row - 60, z: -depth - 6, width: right - left + 10, height: rows * row + 120, depth: 6, bevel: 0.3, grain: 'y', seed: 131 + bay, tint: DARK })
+  })
+  return wood.build()
+}
+
+/** The sides, the round posts, the base with its sliding door, the legs, and the cornice. */
+function buildCabinet(room: Room, tokens: Tokens) {
+  const wood = new SolidBuilder()
+  const brass = new SolidBuilder()
+  const { bookcase, opening, bays, drawers } = room
+  const depth = tokens['size.board-depth']
+  const stile = tokens['size.stile']
+  const { left, right } = bookcase
+  const low = bookcase.bottom + LEG_MM
+  const width = right - left
+  const sides = [opening.left, ...bays.map((bay) => bay.right)]
+
+  sides.forEach((x, index) => {
+    // The side is behind the post, so its front is in the shade.
+    wood.block({ x, y: low, z: -depth - 6, width: stile, height: opening.top - low + 4, depth: depth - 13, bevel: 1.4, grain: 'y', seed: 101 + index, tint: 0.74 })
+    const middle = x + stile / 2
+    wood.addTurned(new CylinderGeometry(POST.radius, POST.radius, opening.top - opening.bottom + 4, 40), at(middle, (opening.top + opening.bottom) / 2, POST.z), 71 + index)
+    // The rings are at the ends of the post and beside the boards at rest.
+    const heights = Array.from({ length: room.visibleRows + 1 }, (_, board) => opening.bottom + board * room.row).flatMap((y, board) => [...(board > 0 ? [y - 2.5] : []), ...(board < room.visibleRows ? [y + room.plank + 0.5] : [])])
+    for (const y of heights) brass.add(turned([[POST.radius - 0.5, -1.7], [POST.radius + 1.3, -1.5], [POST.radius + 1.7, 0], [POST.radius + 1.3, 1.5], [POST.radius - 0.5, 1.7]], 40, 1), at(middle, y, POST.z))
+  })
+
+  // The base: a frame, the dark inside, and a board above it.
+  wood.block({ x: left - 4, y: low, z: -depth - 6, width: width + 8, height: 13, depth: depth + 9, bevel: 3.4, grain: 'x', seed: 11 })
+  wood.block({ x: left - 4, y: opening.bottom - 9, z: -depth - 6, width: width + 8, height: 9, depth: depth + 7.6, bevel: 3, grain: 'x', seed: 13 })
+  wood.block({ x: left + 4, y: low + 12, z: -depth, width: width - 8, height: opening.bottom - low - 20, depth: depth - 19, bevel: 0.6, grain: 'x', seed: 14, tint: DARK })
+  for (const [index, x] of sides.entries()) wood.block({ x, y: low + 12, z: -22, width: stile, height: opening.bottom - low - 20, depth: 22, bevel: 1.6, grain: 'y', seed: 31 + index })
+  const [front] = drawers
+  const last = bays.at(-1)
+  if (front && last && bays.length > 1) {
+    const [bottom, top] = [low + BASE.below - 3, opening.bottom - BASE.above + 3]
+    // The tambour: many thin slats on a cloth. They slide around the corner of the cabinet.
+    const count = Math.round((last.right - last.left) / 9.6)
+    const slat = (last.right - last.left) / count
+    for (let index = 0; index < count; index++) {
+      const lean = new Matrix4().makeRotationY(((index * 37) % 11) * 0.5)
+      wood.addTurned(new CylinderGeometry(slat * 0.5, slat * 0.5, top - bottom, 12), at(last.left + (index + 0.5) * slat, (bottom + top) / 2, -7.4).multiply(lean), 300 + (index % 9), 0.94 + (((index * 53) % 7) / 7) * 0.14)
+    }
+    brass.plate({ x: last.left + 12, y: (bottom + top) / 2 - 26, z: -3.4, width: 9, height: 52, depth: 5.4, bevel: 1.5, round: 4.4, crown: 0.3 })
+  }
+
+  // Turned legs with brass feet. The outer ones stand out a little.
+  for (const [x, lean] of [[left + 46, -0.13], [(left + right) / 2, 0], [right - 46, 0.13]] as const) {
+    for (const z of [-34, -depth + 34]) {
+      const foot = at(x + Math.sin(lean) * LEG_MM, bookcase.bottom, z).multiply(new Matrix4().makeRotationZ(lean))
+      wood.addTurned(turned([[5, 11], [6, 14], [9.6, 46], [10.4, LEG_MM + 1], [0, LEG_MM + 1]], 32, 2), foot, 41)
+      brass.add(turned([[0, 0.7], [4.6, 0.7], [5, 1.4], [5.9, 12], [5.4, 13.4], [4, 13.6]], 32, 1), foot)
+    }
+  }
+
+  // The cornice: a board, a dark gap with a line of brass, and a wide upper board.
+  const { top } = opening
+  const rise = (bookcase.top - top) / 30
+  wood.block({ x: left - 4, y: top - 0.2, z: -depth - 6, width: width + 8, height: 11 * rise, depth: depth + 8, bevel: 2.6, grain: 'x', seed: 25 })
+  wood.block({ x: left + 4, y: top + 10 * rise, z: -depth, width: width - 8, height: 7 * rise, depth: depth - 12, bevel: 0.4, grain: 'x', seed: 24, tint: DARK })
+  brass.block({ x: left - 6, y: top + 14.4 * rise, z: -depth - 6, width: width + 12, height: 2.4 * rise, depth: depth + 12, bevel: 0.8, grain: 'x', seed: 2, crown: 0.2 })
+  wood.block({ x: left - 9, y: top + 16.6 * rise, z: -depth - 6, width: width + 18, height: 13.4 * rise, depth: depth + 17, bevel: 4.4, grain: 'x', seed: 26, tint: 1.08 })
+  return { wood: wood.build(), brass: brass.build() }
+}
+
+/** The wall with its paper, the painted lower part with a skirting, and the pale rail between them. */
+function buildWalls(room: Room) {
+  const wall = new SolidBuilder()
+  const dado = new SolidBuilder()
+  const rail = new SolidBuilder()
+  const { floor } = room
+  const [left, right] = [-BESIDE, room.width + BESIDE]
+  const wide = { x: left, width: right - left, grain: 'x' } as const
+  wall.block({ ...wide, y: floor + DADO_MM - 10, z: WALL_Z - 10, height: ABOVE, depth: 10, bevel: 0.1, seed: 3 })
+  dado.block({ ...wide, y: floor, z: WALL_Z - 6, height: DADO_MM, depth: 6, bevel: 0.1, seed: 5 })
+  dado.molding([[0, 0], [12, 0], [12, 43], [10.6, 46], [8, 47.4], [0, 48]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + y] as const), left, right, 6)
+  rail.molding([[0, -7], [6, -6.6], [7, -5], [7, 0], [11, 1], [12.4, 3], [12.4, 10], [11, 12], [7, 13.4], [0, 13.6]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + DADO_MM + y] as const), left, right, 7)
+  return { wall: wall.build(), dado: dado.build(), rail: rail.build() }
+}
+
+const WHEEL = 16
+const CART_POST = 6.5
+
+/** The trolley: turned posts, bows of brass tube with an orange grip, and wheels with thin spokes. */
+function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
+  const wood = new SolidBuilder()
+  const brass = new SolidBuilder()
+  const rubber = new SolidBuilder()
+  const grip = new SolidBuilder()
+  const { cart, floor } = room
+  const depth = tokens['size.board-depth']
+  const [first, last] = [cart.left + CART_POST, cart.right - CART_POST]
+  const [front, back] = [-CART_POST, -depth + CART_POST]
+  const low = floor + 2 * WHEEL + 1
+  const top = plan.top + 8
+  const middle = (first + last) / 2
+  for (const z of [front, back]) {
+    for (const x of [first, last]) {
+      wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_POST - 0.4, low + 60], [CART_POST - 0.4, top - 8], [CART_POST - 1, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
+      for (const y of [low + 2, top - 4]) brass.add(turned([[CART_POST - 1.4, -3], [CART_POST - 0.1, -2.6], [CART_POST - 0.1, 2.6], [CART_POST - 1.4, 3]], 28, 1), at(x, y, z))
+      const hub = floor + WHEEL + 0.4
+      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 10, 48), at(x, hub, z))
+      brass.add(new TorusGeometry(WHEEL - 5, 0.9, 8, 44), at(x, hub, z))
+      for (let spoke = 0; spoke < 5; spoke++) brass.add(new CylinderGeometry(0.55, 0.55, 2 * WHEEL - 9, 6), at(x, hub, z).multiply(new Matrix4().makeRotationZ((spoke * Math.PI) / 5)))
+      brass.add(new CylinderGeometry(2.8, 2.8, 7, 20), facing(x, hub, z))
+      // A fork holds the axle and ends in the post.
+      for (const side of [-1, 1]) brass.plate({ x: x - 2.2, y: hub - 2.4, z: z + side * 4.4 - 0.7, width: 4.4, height: low + 1 - hub + 2.4, depth: 1.4, bevel: 0.5, round: 2, crown: 0.2, corners: 2 })
+    }
+    // The bow goes from post to post, above the sign.
+    const [end, high] = [top - 2, top + 44]
+    const bow = [[first, end], [first + 0.4, end + 20], [first + 6, high - 8], [first + 20, high], [middle, high], [last - 20, high], [last - 6, high - 8], [last - 0.4, end + 20], [last, end]].map(([x = 0, y = 0]) => new Vector3(x, y, z))
+    brass.add(new TubeGeometry(new CatmullRomCurve3(bow, false, 'centripetal'), 60, 2.7, 12), at(0, 0, 0))
+    if (z !== front) continue
+    grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 32, 3), lying(middle, high, z))
+    for (const side of [-1, 1]) brass.add(turned([[2.7, -1.8], [6.4, -1.4], [6.4, 1.4], [2.7, 1.8]], 32, 1), lying(middle + side * 43.6, high, z))
+  }
+  // The rail of the sign, and one behind the things of each board.
+  brass.add(new CylinderGeometry(1.9, 1.9, last - first, 20), lying(middle, plan.top + 5.2, front))
+  for (let board = 0; board < plan.rows; board++) brass.add(new CylinderGeometry(1.6, 1.6, last - first, 16), lying(middle, plan.bottom + board * room.row + room.plank + 60, back))
+  for (const x of [first, last]) for (let board = 0; board < plan.rows; board++) addScrew(brass, x, plan.bottom + board * room.row + room.plank / 2, CART_POST - 0.4 + front, 1.8, x)
+  return { wood: wood.build(), brass: brass.build(), rubber: rubber.build(), grip: grip.build() }
+}
+
+function buildTrolleyBoards({ cart, row, plank }: Room, boards: number, tokens: Tokens): BufferGeometry {
+  const wood = new SolidBuilder()
+  for (let board = 0; board < boards; board++) buildBoard(wood, cart.boardLeft, cart.boardLeft + cart.boardWidth, -(board + 1) * row + plank, plank, tokens['size.board-depth'], 451 + board)
+  return wood.build()
+}
+
+/** The dark place on the wall behind the phone. */
+const phoneShade = ({ bell }: Room) => new PlaneGeometry(150, 190).translate(bell.x - 3, bell.y - 2, WALL_Z + 0.5)
+
+export const furniture: FurnitureBuilders = {
+  walls: (room, materials) => {
+    const { wall, dado, rail } = buildWalls(room)
+    const { floor, plainFloor, ...others } = buildRoom(room)
+    for (const geometry of Object.values(others)) geometry.dispose()
+    // Most of the wall is behind the furniture. After it, the graphics card computes only the visible part.
+    const behind = { castsShadow: false, order: DRAW_ORDER.wall }
+    return [
+      { ...behind, geometry: wall, material: materials.wall, name: 'wall' },
+      { ...behind, geometry: dado, material: materials.wainscot },
+      { ...behind, geometry: floor, material: materials.floor, name: 'floor', onlyFor: 'reader' },
+      { ...behind, geometry: plainFloor, material: materials.floor, name: 'floor', onlyFor: 'guest' },
+      { ...behind, geometry: rail, material: paintOf(materials, 'rail') },
+    ]
+  },
+  cabinet: (room, materials, tokens) => {
+    const { wood, brass } = buildCabinet(room, tokens)
+    return [
+      { geometry: wood, material: materials.wood, name: 'bookcase', order: DRAW_ORDER.bookcase },
+      { geometry: brass, material: materials.brass, name: 'bookcase', order: DRAW_ORDER.bookcase },
+    ]
+  },
+  boards: buildBoards,
+  cart: (room, plan, materials, tokens) => {
+    const { wood, brass, rubber, grip } = buildTrolley(room, plan, tokens)
+    return [
+      { geometry: wood, material: materials.wood, name: 'cart' },
+      { geometry: brass, material: materials.brass, name: 'cart' },
+      { geometry: rubber, material: materials.rubber, name: 'cart' },
+      { geometry: grip, material: materials.hand, name: 'cart' },
+    ]
+  },
+  cartBoards: buildTrolleyBoards,
+  shades: (room, { shade, footShade }, tokens) => {
+    const { flat, round, own } = buildFootShades(room, tokens)
+    return [
+      { ...FLAT, geometry: flat, material: shade },
+      { ...FLAT, geometry: round, material: footShade },
+      { ...FLAT, geometry: own, material: footShade, onlyFor: 'reader' },
+      { ...FLAT, geometry: phoneShade(room), material: footShade, onlyFor: 'reader' },
+    ]
+  },
+}
+

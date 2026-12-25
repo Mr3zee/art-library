@@ -263,7 +263,7 @@ Three existing constraints change in the same migration:
 | `PutInCrate(item_id, expected_crate_ids)` | `POST /api/v1/library/crate/items` | `FAILED_PRECONDITION` when the crate has other books than the client knows. Then the capacity of the client is right. The gateway answers 409 with the new code `CRATE_CHANGED`. |
 | `MoveItem`, as today | `PUT /api/v1/library/items/{id}/place` | It accepts an item in the crate. A book with a status keeps it. A book without one gets "Unread" on a shelf. The rule for the cart stays. |
 | `EmptyCrate(item_ids)` | `POST /api/v1/library/crate/empty` | It deletes exactly these items. One of them isn't in the crate: `FAILED_PRECONDITION`, and nothing is deleted. One book alone is a list with one ID. |
-| `RemoveItem` | `DELETE /api/v1/library/items/{id}` | It accepts only an untouched book on the cart, for the bag of the friends: no read, opinion, private note, or crossed-out line. A format or "hidden from friends" doesn't count. Another book: `FAILED_PRECONDITION`, and `ITEM_NOT_NEW` at the gateway. |
+| `RemoveItem` | `DELETE /api/v1/library/items/{id}` | It accepts only an untouched item on the cart, for the bag of the friends: no read, opinion, private note, crossed-out line, or progress, also in the seasons of a series. A format, a copy, a crop, or "hidden from friends" doesn't count. The rule is the same in each wing. Another item: `FAILED_PRECONDITION`, and `ITEM_NOT_NEW` at the gateway. |
 
 - All other calls for a crated item fail with `FAILED_PRECONDITION`: status, format, opinion, note, hidden, and reads.
 - `DeleteShelf` with a target also changes `crated_from_shelf_id` to the target.

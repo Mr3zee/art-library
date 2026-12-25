@@ -1,6 +1,7 @@
 import { advance, createRenderer, settle } from './fakeBrowser.ts'
 import type { BookView } from 'art-library-client'
 import type { RoomState } from '../src/world/objects/RoomObject.ts'
+import type { RoomDescription } from '../src/world/rooms/RoomDescription.ts'
 import type { CrateControls } from '../src/world/useCrate.ts'
 
 // The fake browser must be there before the code of the room loads.
@@ -15,8 +16,8 @@ const { CARD_Z, placeCard } = await import('../src/world/papers/catalogRect.ts')
 const { standIn, UNIT } = await import('../src/world/papers/standIn.ts')
 const { SLIP_Z } = await import('../src/world/papers/slipRect.ts')
 const { PointerControl } = await import('../src/world/PointerControl.ts')
-const { firstRoom } = await import('../src/world/rooms/rooms.ts')
-const description = await firstRoom
+const { ROOMS } = await import('../src/world/rooms/rooms.ts')
+const { room: first } = await ROOMS[0].load()
 
 const FRAME = 1 / 60
 const [WIDTH, HEIGHT] = [1150, 650]
@@ -28,8 +29,12 @@ type Listener = (event: object) => void
  * The room of the app without a browser: the real view models, engine, and pointer, and the same connections as in
  * `World.tsx`. It draws nothing, and its time goes on only with `run`.
  */
-/** @param crated the number of books in the crate at the start */
-export async function createHeadlessRoom(books: number, crated = 0) {
+/**
+ * @param crated the number of books in the crate at the start
+ * @param change makes another room from the first one
+ */
+export async function createHeadlessRoom(books: number, crated = 0, change: (first: RoomDescription) => RoomDescription = (room) => room) {
+  const description = change(first)
   const gateway = createInMemoryGateway(120, true, books, 'OPEN', false, null, 'NONE', 0, crated)
   const model = createBookcaseViewModel(gateway)
   const crateModel = createCrateViewModel(gateway)

@@ -242,7 +242,7 @@ class CardCatalogViewModelTest {
         gate.complete(Unit)
         val item = library().items.last()
         assertEquals(item.id, library().shelves[0].itemIds[2])
-        assertEquals(StatusRef.BuiltIn(BuiltInStatus.UNREAD), item.status)
+        assertEquals(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED), item.status)
         assertEquals(NewItem(item.id, item.place, index = 2, number = 1), room.state.lastPlaced)
         assertNull(room.state.inHand)
         assertEquals("", room.state.text)

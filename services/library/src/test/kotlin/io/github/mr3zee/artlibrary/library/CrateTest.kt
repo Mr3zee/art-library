@@ -76,7 +76,7 @@ class CrateTest {
 
     /** An item without its place, for a comparison. */
     private fun Item.content() =
-        listOf(id, kind, recordId, if (presence.hasStatus) status else null, format, reads, addedAt, hidden, opinion, privateNotes, crossedOut)
+        listOf(id, kind, recordId, if (presence.hasStatus) status else null, format, experiences, addedAt, hidden, opinion, privateNotes, crossedOut)
 
     private suspend fun invalid(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.INVALID_ARGUMENT, call)
     private suspend fun notFound(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.NOT_FOUND, call)
@@ -89,7 +89,7 @@ class CrateTest {
         calls.setFormat(item, BookFormat.EBOOK).applied()
         calls.addRead(item, content("2020", 30, "Good")).change.applied()
         calls.addRead(item, content("2024-05", 20, "Worse")).change.applied()
-        calls.crossOutRead(calls.addRead(item, content("2023", 8, "Bad")).also { it.change.applied() }.readId).applied()
+        calls.crossOutRead(calls.addRead(item, content("2023", 8, "Bad")).also { it.change.applied() }.experienceId).applied()
         calls.setOpinion(item, opinion(16, "Slow")).applied()
         calls.setPrivateNotes(item, "Mine").applied()
         sharing.setHidden(item).applied()
@@ -147,7 +147,7 @@ class CrateTest {
         // On a shelf, it is a new book of the library.
         put(wishes[1])
         move(wishes[1], shelf(second))
-        assertEquals(builtIn(BuiltInStatus.UNREAD), client.items.getValue(wishes[1]).status)
+        assertEquals(builtIn(BuiltInStatus.NOT_STARTED), client.items.getValue(wishes[1]).status)
     }
 
     /** The list has other books or fewer books now. */
@@ -241,7 +241,7 @@ class CrateTest {
         fun rows(table: String) = server.select(
             "SELECT count(*) FROM $table WHERE item_id IN (${items.joinToString { "'$it'" }})",
         ) { it.getInt(1) }.single()
-        assertEquals(listOf(4, 1, 1), listOf("read", "private_notes", "crossed_out_line").map(::rows))
+        assertEquals(listOf(4, 1, 1), listOf("experience", "private_notes", "crossed_out_line").map(::rows))
 
         invalid { calls.emptyCrate(emptyList()) }
         val bobs = AccountCalls(server.library, newAccount()).let { bob -> bob.addItem(CART, 0).itemId.also { bob.putInCrate(it) } }
@@ -255,10 +255,10 @@ class CrateTest {
         val change = calls.emptyCrate(listOf(items[0], items[0])).applied()
         assertEquals(emptyList(), change.removedItemIds + change.items.map { it.id } + change.shelves.map { it.id })
         assertEquals(items.slice(1..2), crate())
-        assertEquals(listOf(3, 0, 0), listOf("read", "private_notes", "crossed_out_line").map(::rows))
+        assertEquals(listOf(3, 0, 0), listOf("experience", "private_notes", "crossed_out_line").map(::rows))
         conflict { calls.emptyCrate(items.take(3)) }
         calls.emptyCrate(items.slice(1..2)).applied()
-        assertEquals(1, rows("read"))
+        assertEquals(1, rows("experience"))
         notFound { calls.putInCrate(items[0], emptyList()) }
         notFound { calls.moveItem(items[0], shelf(first), 0) }
     }
@@ -266,13 +266,13 @@ class CrateTest {
     @Test
     fun noOtherCallTouchesABookInTheCrate() = test {
         val item = fullBook()
-        val read = client.items.getValue(item).reads.first().id
+        val read = client.items.getValue(item).experiences.first().id
         val line = client.items.getValue(item).crossedOut.first().id
         put(item)
         val before = client
         val others = listOf<suspend () -> Unit>(
             { calls.removeItem(item) },
-            { calls.setStatus(item, builtIn(BuiltInStatus.READ)) },
+            { calls.setStatus(item, builtIn(BuiltInStatus.FINISHED)) },
             { calls.setFormat(item, null) },
             { calls.setOpinion(item, null) },
             { calls.setPrivateNotes(item, null) },
@@ -301,7 +301,7 @@ class CrateTest {
         assertContains(inCrate.orEmpty(), "in the crate")
         calls.emptyCrate(listOf(item)).applied()
         calls.addItem(CART, 0, edition).change.applied()
-        assertEquals(0, client.items.values.single().reads.size)
+        assertEquals(0, client.items.values.single().experiences.size)
     }
 
     @Test
@@ -357,7 +357,7 @@ class CrateTest {
                 accountId = bob
             })
             assertEquals(emptyList(), used())
-            assertEquals(listOf(0, 0, 0, 0), listOf("item", "read", "private_notes", "crossed_out_line").map(server::count))
+            assertEquals(listOf(0, 0, 0, 0), listOf("item", "experience", "private_notes", "crossed_out_line").map(server::count))
         }
     }
 

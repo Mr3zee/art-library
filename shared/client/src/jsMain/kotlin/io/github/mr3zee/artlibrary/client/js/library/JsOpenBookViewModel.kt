@@ -140,7 +140,7 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
         model.setHidden(isHidden)
     }
 
-    /** @param status `UNREAD`, `READING`, `READ`, `POSTPONED`, or `DROPPED` */
+    /** @param status `NOT_STARTED`, `IN_PROGRESS`, `FINISHED`, `POSTPONED`, or `DROPPED` */
     fun setStatus(status: String) {
         model.setStatus(StatusRef.BuiltIn(BuiltInStatus.valueOf(status)))
     }
@@ -179,7 +179,7 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
     }
 
     /** @param replacement the name of the built-in status for the books that have the removed one */
-    fun removeStatus(statusId: String, replacement: String = BuiltInStatus.UNREAD.name) {
+    fun removeStatus(statusId: String, replacement: String = BuiltInStatus.NOT_STARTED.name) {
         model.removeStatus(statusId, BuiltInStatus.valueOf(replacement))
     }
 }

@@ -8,7 +8,7 @@
 const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'The engine paints the shutter and its motion with styles, and it applies the policy of the gateway.',
-    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter'],
+    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter', 'the curtain '],
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
@@ -16,12 +16,12 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
-    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a browser without a graphics card shows', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books'],
+    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a browser without a graphics card shows', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books', 'the shaders of a second kind'],
   },
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',
     tests: [
-      'the keyboard reaches, opens, and moves each book', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
+      'the keyboard reaches, opens, and moves each book', 'the keyboard reaches each thing of the film room', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
       'the focus goes with a line', 'a long card stands still', 'the buttons of a new line', 'only the second press', 'the keyboard crosses a line out', 'the private note is crossed out', 'the private note comes out', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label', 'the keyboard sets, changes, and hears', 'the mouse wheel, a drag, and a finger',
       'the keyboard finds the crate', 'the next key after Escape', 'a paper that opens right after Escape', 'only the keys: remove a book', 'Delete puts a book of a shelf',
     ],

@@ -51,7 +51,7 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   // The text of a leather spine is between the inner bands, which are at a fifth of the height.
   const bands = book.ornament === 'RAISED_BANDS' ? book.heightMm * 0.2 : 0
   const ornament = bands + (ORNAMENT_MM[book.ornament] ?? 6)
-  const hasRibbon = book.ribbon && book.ribbon.status !== 'UNREAD'
+  const hasRibbon = book.ribbon && book.ribbon.status !== 'NOT_STARTED'
   const top = Math.max(ornament, hasRibbon ? tokens['size.ribbon-drop'] + 5 : book.ribbon ? 13 : 11)
   const label = book.shelfRating ? STICKER_MM + 3 : 0
   const bottom = Math.max(ornament, label)

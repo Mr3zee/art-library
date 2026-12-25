@@ -24,6 +24,7 @@ Other parameters start the demo at the front desk:
 | `?signedOut=1` | The front desk without a session. The hint on the card has the demo account. |
 | `?firstRun=1` | A new library without accounts |
 | `?bar=slats` | The light between the slats of the shutter shows the progress of the load. Without it, a knob on the rail does. |
+| `?room=films` | The page starts in the room of the films. It is closed for the readers, and its shelves are empty. With `&books=2000`, it has many shelves. |
 | `?hold=3000` | The load takes at least 3 seconds: a third for the scripts, and the rest for the library. |
 | `?http=1` | No demo data: the page asks its own server, as a real build does. |
 | `?signedOut=1&registration=INVITE` | A library that needs an invite code. `CLOSED` accepts no new readers. |
@@ -37,6 +38,7 @@ Other parameters start the demo at the front desk:
 | `pnpm site:shoot` | Takes the pictures of the documentation website again, and says which ones changed: `site/images`. With names, it takes only these: `pnpm site:shoot rating cart`. |
 | `pnpm test:quick` | The most important tests of the room in one browser, Firefox by default. With names of specs, it runs all tests of these specs: `pnpm test:quick papers editing`. `--browser=webkit` selects another browser. |
 | `pnpm test:merge` | All tests of the room in Firefox, and in WebKit and Chromium the ones that depend on the browser engine, see `scale/engines.ts`. `tools/verify.sh` runs it after a merge. |
+| `pnpm test:names` | Checks that each title in `scale/engines.ts` and `scale/notInCi.ts` is the start of a test. It starts no browser. `tools/verify.sh --only web` runs it. |
 | `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
 | `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI doesn't run it. In a pull request, the CI runs only a part of `pnpm test:scale`: the tests without the tag `@nightly`, in Chromium. |
 | `pnpm test:repeat <spec> -g <title>` | The same tests 10 times, or `--times <n>`. It prints how often each test passed. Use it for a new test and for a test that failed one time. |
@@ -70,8 +72,9 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   to four times as fast as on a screen, and each one is 1/60 s for the page. So a test is faster, and a slow frame is no long step.
   An action of the test, for example a click, comes at a later time of the page than with the real clock. So a second action during a motion
   can meet another moment of it.
-  `SCALE_SPEED=1` gives the real clock. The CI and `tools/ci-like.sh` always have the real clock. A test with `slowFrames` needs it too:
-  `test.use({ clock: 'real' })`.
+  `SCALE_SPEED=1` gives the real clock. A test with `slowFrames` needs it too: `test.use({ clock: 'real' })`. The CI and
+  `tools/ci-like.sh` have the real clock for all tests except the ones with `test.use({ clock: 'counted' })`. These compare times or steps of a
+  motion, so each frame must have the same time for the page there too.
 - A test that measures a time says "not measured" when it misses its limit on a busy machine, see `scale/measure.ts`.
 - Each run serves the app on its own free port for both parts. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that runs already.
 - `scripts/builtApp.ts` keeps the built apps in the temporary directory of the machine. A run builds the app only when no worktree built the

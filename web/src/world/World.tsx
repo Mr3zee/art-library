@@ -2,7 +2,7 @@ import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewMod
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
-import { gateway } from '../gateway.ts'
+import { gateway, shelfGateway } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { chooseRegion } from '../texts/region.ts'
@@ -14,7 +14,8 @@ import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
 import type { PlacedInCrate } from './objects/crateForm.ts'
 import { createLateScript } from './lateScript.ts'
-import { firstRoom, ROOMS } from './rooms/rooms.ts'
+import { firstRoom } from './rooms/firstRoom.ts'
+import { ROOMS } from './rooms/rooms.ts'
 import { frameRoom } from './framing.ts'
 import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
@@ -82,11 +83,11 @@ const fonts = loadFonts()
 chooseRegion()
 
 /** The scripts that load after the shutter is gone. */
-const LATE = [bookScript, ...ROOMS.slice(1).map(({ load }) => createLateScript(load))]
+const LATE = [bookScript, ...ROOMS.slice(1).filter(({ isOpen }) => isOpen).map(({ load }) => createLateScript(load))]
 
-const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
-const createCrate = () => createCrateViewModel(gateway)
-const createShelves = () => createShelvesViewModel(gateway)
+const createBookcase = () => createBookcaseViewModel(shelfGateway, formats().compare)
+const createCrate = () => createCrateViewModel(shelfGateway)
+const createShelves = () => createShelvesViewModel(shelfGateway)
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
 
 /**
@@ -125,7 +126,9 @@ export default function World() {
   const visit = useVisit({ engine, hasScene, isOwnRoomFree: isRoomFree, isOut: isSignedOut })
   const { isFriendRoom, isActive: isVisiting, isBlocked } = visit
   /** The library in the room: the own one, or the one of a friend. */
-  const view = visit.view ?? ownView
+  const library = visit.view ?? ownView
+  /** The part of it that stands in this room. */
+  const view = useMemo(() => description.library(library), [description, library])
   const roomModel = isFriendRoom ? readOnly(visit) : model
   const { announcement, announce, explainReturn } = useAnnouncements(view, isFriendRoom)
   const world = useRef<HTMLElement>(null)
@@ -223,9 +226,9 @@ export default function World() {
   })
   useLayoutEffect(() => {
     if (!isReady) return
-    engine?.arrange(view, isFriendRoom ? NO_BOOKS : crated)
+    engine?.arrange(library, isFriendRoom ? NO_BOOKS : crated)
     if (!isFriendRoom) engine?.returnHome()
-  }, [engine, isReady, view, crated, isFriendRoom])
+  }, [engine, isReady, library, crated, isFriendRoom])
   useLayoutEffect(() => {
     if (isVisiting) return
     if (isOut && !isRoomBusy) engine?.setAway(true)
@@ -603,6 +606,7 @@ export default function World() {
         view={view}
         items={items.filter(({ name }) => name !== POINTER_ONLY)}
         owner={owner}
+        describe={description.items.describe}
         tabStops={focus.tabStops}
         // The rack gets the focus while the address book is still on its way back.
         isInert={visit.book !== null || addressBook.isOpen || (shown !== null && (isRoomInert || !hasScene))}

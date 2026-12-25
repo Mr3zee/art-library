@@ -87,11 +87,13 @@ internal object Messages {
 
     fun onShelf(name: String) = "This book is on the shelf $name."
 
+    /** For a book. The other kinds have their own words, see the table of the statuses in `docs/media-model.md`. */
     fun nameOf(status: BuiltInStatus): String = when (status) {
-        BuiltInStatus.UNREAD -> "Unread"
-        BuiltInStatus.READING -> "Reading"
-        BuiltInStatus.READ -> "Read"
+        BuiltInStatus.NOT_STARTED -> "Unread"
+        BuiltInStatus.IN_PROGRESS -> "Reading"
+        BuiltInStatus.FINISHED -> "Read"
         BuiltInStatus.POSTPONED -> "Postponed"
         BuiltInStatus.DROPPED -> "Dropped"
+        BuiltInStatus.WAITING, BuiltInStatus.ENDLESS -> error("No book has the status $status.")
     }
 }

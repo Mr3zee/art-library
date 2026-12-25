@@ -16,7 +16,7 @@ fun RecordDetails.toDomain(): DomainDetails = when (this) {
     is RecordDetails.Game -> DomainDetails.Game(
         developers,
         publishers,
-        editions.map { DomainGameEdition(it.platform, it.case, it.ownPlatform?.toDomain()) },
+        editions.map { it.toDomain() },
         parts.map { DomainGamePart(it.name, it.kind) },
     )
 }
@@ -27,10 +27,14 @@ fun DomainDetails.toApi(): RecordDetails = when (this) {
     is DomainDetails.Game -> RecordDetails.Game(
         developers,
         publishers,
-        editions.map { GameEdition(it.platform, it.case, it.ownPlatform?.toApi()) },
+        editions.map { it.toApi() },
         parts.map { GamePart(it.name, it.kind) },
     )
 }
+
+fun GameEdition.toDomain() = DomainGameEdition(platform, case, ownPlatform?.toDomain())
+
+fun DomainGameEdition.toApi() = GameEdition(platform, case, ownPlatform?.toApi())
 
 fun OwnPlatform.toDomain() = DomainOwnPlatform(name, code)
 

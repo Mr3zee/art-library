@@ -3,7 +3,13 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GamePlatform
+import io.github.mr3zee.artlibrary.domain.GameStore
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
+import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.account.AccountRole
@@ -15,6 +21,7 @@ import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.Expression
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -131,8 +138,50 @@ internal object ItemTable : WingTable("item") {
     val cratedFromPosition = integer("crated_from_position").nullable()
     val handPosition = integer("hand_position").nullable()
 
-    /** `null`: the item stands. */
+    /** `null`: the item stands, or it is face-out. */
     val stackId = uuid("stack_id").nullable()
+    val faceOut = bool("face_out").databaseGenerated()
+
+    /** Only for a game: the edition whose case is on the shelf. */
+    val edition = GameCopyColumns(this, platform = "edition_platform", case = "edition_case", prefix = "edition_")
+
+    /** The total that the user wrote. */
+    val totalMinutes = integer("total_minutes").nullable()
+
+    /** The left edge, the upper edge, and the height. */
+    val standingCrop = array<Short>("standing_crop").nullable()
+    val lyingCrop = array<Short>("lying_crop").nullable()
+
+    /** The constraints `item_edition` and `item_total_minutes` reject a value for a book. */
+    val notForBooks: List<Column<*>> = edition.all + totalMinutes
+}
+
+/** The columns of a copy of a game. Two tables have them. */
+internal class GameCopyColumns(table: Table, platform: String, case: String, prefix: String) {
+    val platform: Column<GamePlatform?> = with(table) { enumerationByName<GamePlatform>(platform, 30).nullable() }
+    val case: Column<GameCase?> = with(table) { enumerationByName<GameCase>(case, 30).nullable() }
+    val store: Column<GameStore?> = with(table) { enumerationByName<GameStore>("${prefix}store", 30).nullable() }
+    val ownName: Column<String?> = with(table) { text("${prefix}own_name").nullable() }
+    val ownCode: Column<String?> = with(table) { text("${prefix}own_code").nullable() }
+    val all: List<Column<*>> get() = listOf(platform, case, store, ownName, ownCode)
+}
+
+/** The copies that the user owns. An own table for the same reason as [OldShelfTable]. */
+internal object HoldingTable : Table("holding") {
+    val itemId = uuid("item_id")
+    val kind = enumerationByName<ItemKind>("kind", 10)
+    val position = integer("position")
+    val medium = enumerationByName<VideoMedium>("medium", 20).nullable()
+    val game = GameCopyColumns(this, platform = "platform", case = "case_family", prefix = "")
+}
+
+/** What the user saw of a season, and its rating and review without an end. The package `library.sharing` must not use it before friends can see it. */
+internal object SeasonProgressTable : Table("season_progress") {
+    val itemId = uuid("item_id")
+    val season = integer("season")
+    val episodes = integer("episodes")
+    val opinionRatingQuarters = short("opinion_rating_quarters").nullable()
+    val opinionReview = text("opinion_review").nullable()
 }
 
 /** The labels of the deleted shelves. An own table, so that no query for friends can select one by accident. The package `library.sharing` must not use it. */
@@ -164,6 +213,10 @@ internal object CutStatusItemTable : Table("cut_status_item") {
 /** An own table, so that no query for friends can select the notes by accident. The package `library.sharing` must not use it. */
 internal object PrivateNotesTable : Table("private_notes") {
     val itemId = uuid("item_id")
+    val kind = enumerationByName<ItemKind>("kind", 10)
+
+    /** `null`: the notes of the item. */
+    val season = integer("season").nullable()
     val text = text("text")
 }
 
@@ -174,27 +227,48 @@ internal object PrivateNotesTable : Table("private_notes") {
 internal object CrossedOutLineTable : Table("crossed_out_line") {
     val id = uuid("id")
     val itemId = uuid("item_id")
+    val itemKind = enumerationByName<ItemKind>("item_kind", 10)
     val kind = enumerationByName<CrossedOutKind>("kind", 10)
+
+    /** `null`: a line of the complete work. */
+    val season = integer("season").nullable()
     val date = text("date").nullable()
     val ratingQuarters = short("rating_quarters").nullable()
     val text = text("text").nullable()
-    val readSequence = long("read_sequence").nullable()
+    val venue = enumerationByName<Venue>("venue", 10).nullable()
+    val extent = enumerationByName<PlayExtent>("extent", 10).nullable()
+    val minutes = integer("minutes").nullable()
+    val experienceSequence = long("experience_sequence").nullable()
     val sequence = long("sequence").databaseGenerated()
 
-    /** The crossed-out reads in the order of the card, then the opinions and the notes. For equal places, the line that was crossed out last is first. */
+    /** The constraint `crossed_out_line_facts_of_kind` rejects a value for a book, and the kind is the one of the item. */
+    val notForBooks: List<Column<*>> = listOf(itemKind, season, venue, extent, minutes)
+
+    /** The crossed-out experiences in the order of the card, then the opinions and the notes. For equal places, the line that was crossed out last is first. */
     val inCardOrder: Array<Pair<Expression<*>, SortOrder>> =
-        arrayOf(date to SortOrder.DESC_NULLS_LAST, readSequence to SortOrder.DESC_NULLS_LAST, sequence to SortOrder.DESC)
+        arrayOf(date to SortOrder.DESC_NULLS_LAST, experienceSequence to SortOrder.DESC_NULLS_LAST, sequence to SortOrder.DESC)
 }
 
-internal object ReadTable : Table("read") {
+/** The reads, the watches, and the plays. */
+internal object ExperienceTable : Table("experience") {
     val id = uuid("id")
     val itemId = uuid("item_id")
+    val kind = enumerationByName<ItemKind>("kind", 10)
+
+    /** `null`: the complete work. */
+    val season = integer("season").nullable()
     val date = text("date").nullable()
     val ratingQuarters = short("rating_quarters").nullable()
     val review = text("review").nullable()
+    val venue = enumerationByName<Venue>("venue", 10).nullable()
+    val extent = enumerationByName<PlayExtent>("extent", 10).nullable()
+    val minutes = integer("minutes").nullable()
     val sequence = long("sequence").databaseGenerated()
 
-    /** The order of the reads of one item. All queries use it. Postgres has null first in a descending order without `NULLS LAST`. */
+    /** The constraint `experience_facts_of_kind` rejects a value for a book, and the kind is the one of the item. */
+    val notForBooks: List<Column<*>> = listOf(kind, season, venue, extent, minutes)
+
+    /** The order of the experiences of one item. All queries use it. Postgres has null first in a descending order without `NULLS LAST`. */
     val newestFirst: Array<Pair<Expression<*>, SortOrder>> =
         arrayOf(date to SortOrder.DESC_NULLS_LAST, sequence to SortOrder.DESC)
 }

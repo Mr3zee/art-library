@@ -6,7 +6,7 @@ import { report, type Spec, type Suite } from './report.ts'
 import { serveRoom } from './serveRoom.ts'
 import { ENGINES } from '../scale/engines.ts'
 import { NOT_IN_CI } from '../scale/notInCi.ts'
-import { findUnused } from '../scale/titles.ts'
+import { findListProblem } from '../scale/titles.ts'
 
 const HELP = `Runs the browser tests of the room. Each run uses its own free port. The app is built only when its code is new on this machine.
 
@@ -18,6 +18,9 @@ const HELP = `Runs the browser tests of the room. Each run uses its own free por
       scale/clock.ts, so a busy machine makes this run slower and not red. It leaves out the tests that measure frames.
   pnpm test:scale [options]
       All tests in Firefox, WebKit, and Chromium, with the real clock. It waits until no other heavy run uses the machine.
+  pnpm test:names
+      Checks that each title in scale/engines.ts and scale/notInCi.ts is the start of a test. It only lists the tests: it starts no browser
+      and takes no slot. test:merge does the same check before its tests.
   pnpm test:repeat <spec> [-g <title>] [--times <n>] [--browser <name>] [--workers <n>]
       Repeats tests, 10 times by default, and prints how often each test passed.
 
@@ -36,7 +39,7 @@ const isSoftware = Boolean(process.env['CI'])
 const defaultWorkers = isSoftware ? Math.max(1, Math.floor(availableParallelism() / 2)) : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
 
 const [mode, ...rest] = process.argv.slice(2)
-if (!mode || !['quick', 'merge', 'all', 'repeat'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
+if (!mode || !['quick', 'merge', 'all', 'repeat', 'names'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
   console.log(HELP)
   process.exit(mode && rest.length > 0 ? 0 : 2)
 }
@@ -108,6 +111,11 @@ const times = mode === 'repeat' ? takeCount('--times', 10) : 1
 const granted = Number(process.env['TEST_SLOTS_GRANTED'] ?? Infinity)
 const workers = Math.min(granted, takeCount('--workers', mode === 'repeat' ? 1 : Number(process.env['SCALE_WORKERS'] ?? defaultWorkers)))
 const browser = take('--browser')
+// An option can leave tests out of the list, and then an entry looks wrong.
+if (mode === 'names' && process.argv.length > 3) {
+  console.error('pnpm test:names takes no options.')
+  process.exit(2)
+}
 const hasProject = rest.some((each) => each.startsWith('--project'))
 // Playwright looks for a filter in the whole path. The name of a worktree can have the same word, so a name becomes a path.
 const options = rest.map((each) => (existsSync(`${web}scale/${each}.spec.ts`) ? `/web/scale/${each}\\.spec\\.ts` : each))
@@ -124,6 +132,29 @@ if (mode === 'repeat') {
   options.push(`--repeat-each=${String(times)}`)
 }
 
+/** The tests of a part. With `--shard`, each part has its own share. */
+async function listOf(part: string, needsTests: boolean) {
+  const list = await playwright([...options, '--list', '--reporter=json', ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }, 'pipe')
+  if (list.status === 0) return specsOf(JSON.parse(list.output) as Suite)
+  const { errors } = JSON.parse(list.output || '{"errors":[]}') as { errors: { message?: string }[] }
+  for (const { message } of errors) console.error(message)
+  process.exit(list.status)
+}
+/** Ends the run when a list of titles names a test that doesn't exist. `found` has all tests. */
+function checkLists(found: Spec[]) {
+  const problem = findListProblem([['engines.ts', ENGINES], ['notInCi.ts', NOT_IN_CI]], found.map(({ title }) => title))
+  if (!problem) return
+  console.error(problem)
+  process.exit(1)
+}
+
+// A list starts no test, so it needs no slots. The CI leaves out the tests of notInCi.ts, so the list is not the one of the CI.
+if (mode === 'names') {
+  process.env['CI'] = ''
+  checkLists(await listOf('', true))
+  process.exit(0)
+}
+
 if (mode === 'all' && !process.env['CI'] && !process.env['HEAVY_RUN'] && existsSync(heavyRun)) {
   await runInside(heavyRun, ['--no-docker', '--name', `browser tests ${rest.join(' ')}`.trim()])
 }
@@ -134,33 +165,17 @@ if (!process.env['TEST_SLOTS_GRANTED']) {
 
 if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
 /**
- * How many of 163 tests each part of the CI has, in the order of the tests. With these numbers, the parts take about the same time: a test needs from
- * 1 second to 4 minutes there. When one part takes much longer than the others, move some tests to its neighbor.
+ * How many of 163 tests each part of the CI has, in the order of the tests. When there are more tests, each part keeps its share. With these numbers,
+ * the parts take about the same time: a test needs from 1 second to 4 minutes there. When one part takes much longer than the others, move some tests to its neighbor.
  */
 const CI_PARTS = [21, 17, 21, 24, 18, 16, 17, 29]
 if (process.env['CI'] && options.some((each) => each.startsWith('--shard') && each.endsWith(`/${String(CI_PARTS.length)}`))) process.env['PWTEST_SHARD_WEIGHTS'] ??= CI_PARTS.join(':')
 // Without a graphics card, a frame needs more time than on the screen, so more frames would only make the tests slower.
 process.env['SCALE_SPEED'] ??= process.env['CI'] || mode === 'all' ? '1' : '4'
 
-/** The tests of a part. With `--shard`, each part has its own share. */
-async function listOf(part: string, needsTests: boolean) {
-  const list = await playwright([...options, '--list', '--reporter=json', ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }, 'pipe')
-  if (list.status === 0) return specsOf(JSON.parse(list.output) as Suite)
-  const { errors } = JSON.parse(list.output || '{"errors":[]}') as { errors: { message?: string }[] }
-  for (const { message } of errors) console.error(message)
-  process.exit(list.status)
-}
 // A list first: a wrong name of a spec fails here, and a part without tests doesn't start.
 const found = await listOf('', true)
-if (mode === 'merge' && !hasFilter && !hasProject && !browser) {
-  const titles = found.map(({ title }) => title)
-  for (const [file, starts] of [['engines.ts', ENGINES], ['notInCi.ts', NOT_IN_CI]] as const) {
-    const unused = findUnused(starts, titles)
-    if (unused.length === 0) continue
-    console.error(`scale/${file} names tests that don't exist: ${unused.join(', ')}. Give it the new titles.`)
-    process.exit(1)
-  }
-}
+if (mode === 'merge' && !hasFilter && !hasProject && !browser) checkLists(found)
 // The measured tests are the first ones, because the load of the machine is still high after the other ones.
 const parts = [
   { name: 'alone', count: mode === 'merge' ? 0 : (await listOf('alone', false)).length, workers: mode === 'repeat' ? workers : 1 },

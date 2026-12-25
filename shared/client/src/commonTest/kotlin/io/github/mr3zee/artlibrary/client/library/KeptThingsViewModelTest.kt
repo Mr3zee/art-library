@@ -53,7 +53,7 @@ class KeptThingsViewModelTest {
     private suspend fun cutStatus(name: String = "Gift"): String {
         val status = server.library.createCustomStatus(CustomStatusRequest(name, "#112233")).statusId
         server.library.setStatus(saved().shelves[0].itemIds[0], StatusRef.Custom(status))
-        server.library.deleteCustomStatus(status, BuiltInStatus.READ, saved().cutStatuses.map { it.id })
+        server.library.deleteCustomStatus(status, BuiltInStatus.FINISHED, saved().cutStatuses.map { it.id })
         store.refresh()
         return saved().cutStatuses.last().id
     }

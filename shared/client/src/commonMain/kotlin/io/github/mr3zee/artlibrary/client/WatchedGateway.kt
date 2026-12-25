@@ -14,7 +14,12 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -140,16 +145,24 @@ internal class WatchedGateway(
             api.loadLibrary(known)
         }
 
-        override suspend fun addItem(recordId: String, target: ItemTarget) = watchVerified { api.addItem(recordId, target) }
+        override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?) = watchVerified { api.addItem(recordId, target, edition) }
         override suspend fun moveItem(itemId: String, target: ItemTarget) = watch { api.moveItem(itemId, target) }
         override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>) = watch { api.putInCrate(itemId, expectedCrateIds) }
         override suspend fun emptyCrate(itemIds: List<String>) = watch { api.emptyCrate(itemIds) }
         override suspend fun removeItem(itemId: String) = watch { api.removeItem(itemId) }
         override suspend fun setStatus(itemId: String, status: StatusRef) = watch { api.setStatus(itemId, status) }
         override suspend fun setFormat(itemId: String, format: BookFormat?) = watch { api.setFormat(itemId, format) }
-        override suspend fun setOpinion(itemId: String, request: OpinionRequest) = watch { api.setOpinion(itemId, request) }
-        override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest) = watch { api.setPrivateNotes(itemId, request) }
-        override suspend fun addRead(itemId: String, request: ReadRequest) = watch { api.addRead(itemId, request) }
+        override suspend fun setOpinion(itemId: String, request: OpinionRequest, season: Int?) = watch { api.setOpinion(itemId, request, season) }
+        override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest, season: Int?) =
+            watch { api.setPrivateNotes(itemId, request, season) }
+
+        override suspend fun setEpisodesSeen(itemId: String, season: Int, request: SetEpisodesRequest) =
+            watch { api.setEpisodesSeen(itemId, season, request) }
+
+        override suspend fun setTotalMinutes(itemId: String, request: SetTotalMinutesRequest) = watch { api.setTotalMinutes(itemId, request) }
+        override suspend fun setCopies(itemId: String, request: SetCopiesRequest) = watch { api.setCopies(itemId, request) }
+        override suspend fun setCoverCrops(itemId: String, request: SetCoverCropsRequest) = watch { api.setCoverCrops(itemId, request) }
+        override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?) = watch { api.addRead(itemId, request, season) }
         override suspend fun updateRead(readId: String, request: UpdateReadRequest) = watch { api.updateRead(readId, request) }
         override suspend fun crossOutRead(readId: String) = watch { api.crossOutRead(readId) }
         override suspend fun restoreLine(lineId: String) = watch { api.restoreLine(lineId) }

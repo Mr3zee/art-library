@@ -59,8 +59,8 @@ private val opinions = mapOf("9780374533557" to Opinion(16, "I stopped halfway a
 private val privateNotes = mapOf("9780804139021" to "Lent in spring. Ask for it before the summer.")
 
 private val statuses: Map<String, StatusRef> = mapOf(
-    "9780441569595" to StatusRef.BuiltIn(BuiltInStatus.READING),
-    "9780140449334" to StatusRef.BuiltIn(BuiltInStatus.READING),
+    "9780441569595" to StatusRef.BuiltIn(BuiltInStatus.IN_PROGRESS),
+    "9780140449334" to StatusRef.BuiltIn(BuiltInStatus.IN_PROGRESS),
     "9780142437247" to StatusRef.BuiltIn(BuiltInStatus.POSTPONED),
     "9780465026562" to StatusRef.BuiltIn(BuiltInStatus.POSTPONED),
     "9780374533557" to StatusRef.BuiltIn(BuiltInStatus.DROPPED),
@@ -115,7 +115,7 @@ private fun MemoryState.seedItem(wing: MemoryWing, book: SeedBook, place: ItemPl
     val status = when {
         place == ItemPlace.Cart -> null
         else -> statuses[book.isbn13]
-            ?: StatusRef.BuiltIn(if (bookReads.isEmpty()) BuiltInStatus.UNREAD else BuiltInStatus.READ)
+            ?: StatusRef.BuiltIn(if (bookReads.isEmpty()) BuiltInStatus.NOT_STARTED else BuiltInStatus.FINISHED)
     }
     return LibraryItem(
         id = nextId("item"),

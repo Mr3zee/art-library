@@ -6,7 +6,7 @@ option java_package = "io.github.mr3zee.artlibrary.library.v1";
 
 import "google/protobuf/timestamp.proto";
 
-// Items, reads, shelves, the cart, and custom statuses of one account.
+// Items, experiences, shelves, the cart, and custom statuses of one account.
 //
 // Rules for all calls:
 // - Each request has the `account_id` of the account that makes the call. An unknown account is NOT_FOUND.
@@ -44,17 +44,17 @@ import "google/protobuf/timestamp.proto";
 // - An index larger than the size of the list means the end of the list.
 // - A negative index is INVALID_ARGUMENT.
 //
-// Rules for standing and lying:
-// - An item stands, or it lies in a stack. Items beside each other on a shelf with the same `stack_id` are one stack, and the first one is at the bottom.
-//   Two stacks can be beside each other.
+// Rules for standing, lying, and face-out:
+// - An item stands, it lies in a stack, or it is face-out: its front cover is to the reader. A face-out item is never in a stack.
+// - Items beside each other on a shelf with the same `stack_id` are one stack, and the first one is at the bottom. Two stacks can be beside each other.
 // - Only AddItem and MoveItem with a `Target.pose` change it. Each other step keeps it: the cart, the crate, a deleted shelf that comes back,
 //   ReorderShelf, and RestoreShelfOrder. When other items come between the items of a stack, each part is a stack.
 //
 // Rules for the crate:
 // - An item is on a shelf, on the cart, or in the crate. An item in the crate is out of the library: `items`, the shelves, the cart, and the
-//   calls of SharingService don't have it. Only `crate` has it, complete, with its status, reads, opinion, private notes, and crossed-out lines.
+//   calls of SharingService don't have it. Only `crate` has it, complete, with its status, experiences, opinion, private notes, and crossed-out lines.
 // - PutInCrate, MoveItem, and EmptyCrate are the only calls for an item in the crate. Each other call with the ID of such an item, of one of
-//   its reads, or of one of its crossed-out lines is FAILED_PRECONDITION.
+//   its experiences, or of one of its crossed-out lines is FAILED_PRECONDITION.
 // - The crate remembers the old place of each item. See `CratedItem.from`.
 //
 // Rules for old shelves:
@@ -70,7 +70,7 @@ import "google/protobuf/timestamp.proto";
 // Rules for cut statuses:
 // - DeleteCustomStatus keeps the status as a CutStatus: its name, its color, and its items. RestoreCustomStatus brings it back, and
 //   DeleteCutStatus deletes it for good. A wing has at most 20 cut statuses. They don't count for the limit of the custom statuses.
-// - An item gets the status back when nobody changed its status since then: SetStatus, also with the same value, AddRead with a new status, and
+// - An item gets the status back when nobody changed its status since then: SetStatus, also with the same value, AddExperience with a new status, and
 //   MoveItem to the cart end this. The crate doesn't end it.
 // - The three calls have the cut statuses that the client knows, with the same rule as for the old shelves.
 // - Only the account itself gets its cut statuses. No call of SharingService shows them.
@@ -80,12 +80,27 @@ import "google/protobuf/timestamp.proto";
 // - When an item joins the shelf, leaves it, or moves on it, the present order is the order by hand, and nothing can come back.
 //
 // Rules for crossed-out lines:
-// - A read, an opinion, or private notes that the user crosses out stay as a CrossedOutLine of the item. It isn't a read, an opinion, or a note any
+// - An experience, an opinion, or private notes that the user crosses out stay as a CrossedOutLine of the item. It isn't an experience, an opinion, or a note any
 //   more: no rule counts it, and no call of SharingService shows it. RestoreLine writes it again, and RubOutLine deletes it for good.
-// - UpdateRead, SetOpinion, and SetPrivateNotes have the values that the user saw (`shown`). When the stored values are other ones and also differ
+// - UpdateExperience, SetOpinion, and SetPrivateNotes have the values that the user saw (`shown`). When the stored values are other ones and also differ
 //   from the new ones, another device wrote them. Then they stay as a crossed-out line. A text that the user saw and changed goes away.
+// - A line of a season and a line of the complete series are different cards. Each card has its own order and its own maximum number.
 // - A crossed-out line never changes. Each crossing makes a line with a new ID. So a client that sends an ID names exactly the text that it showed.
-// - An item has a maximum number of crossed-out lines. A call that needs one more is RESOURCE_EXHAUSTED and changes nothing.
+// - A card has a maximum number of crossed-out lines. A call that needs one more is RESOURCE_EXHAUSTED and changes nothing.
+//
+// Rules for the facts of one kind:
+// - An experience is one complete time through a work: a read, a watch, or a play. It has the day on which it ended, or no date. Nothing has a start
+//   date, also not an item with the status IN_PROGRESS.
+// - Only a series has a `season`, on an experience, an opinion, or private notes. Absent: the complete series. `library` doesn't know which seasons
+//   exist, so the caller checks the number with the catalog.
+// - Only a film and a series have a `venue`. Only a game has an `extent`, `minutes`, a total, and an edition.
+// - A call that gives an item a fact of another kind is FAILED_PRECONDITION.
+// - `shown` works for the new facts too: SetEpisodesSeen, SetTotalMinutes, and SetHoldings are ABORTED when the stored value is not the one that the
+//   user saw and not the new one either. Another device changed it, so the client loads the library again.
+//
+// Rules for the wishlist:
+// - Everything that the user did keeps an item off the cart: an experience, an opinion, also of a season, episodes seen, and a total of minutes.
+//   Copies, private notes, crossed-out lines, and the format can go along.
 service LibraryService {
   // Returns the wings that the account opened, in the order of the rooms. A new account has none.
   //
@@ -116,7 +131,7 @@ service LibraryService {
   // - NOT_FOUND: no account has the ID, or the account didn't open the wing.
   rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
 
-  // Adds a record of the catalog to the cart or to a shelf. The kind gives the wing. On a shelf, the item gets the status UNREAD.
+  // Adds a record of the catalog to the cart or to a shelf. The kind gives the wing. On a shelf, the item gets the status NOT_STARTED.
   //
   // The service can't check that the record exists. The caller checks it with the catalog first.
   //
@@ -124,9 +139,9 @@ service LibraryService {
   //
   // Errors:
   // - INVALID_ARGUMENT: the kind is unspecified or unknown, the target has no place, the target is the crate, the index is negative, the pose is empty
-  //   or belongs to the cart, or `record_id` is not a UUID.
+  //   or belongs to the cart, the edition is not valid or not for a game, or `record_id` is not a UUID.
   // - NOT_FOUND: the account didn't open the wing of the kind, or no shelf of the account has the ID.
-  // - FAILED_PRECONDITION: the pose names an item that doesn't lie directly before or after the target.
+  // - ABORTED: the pose names an item that doesn't lie directly before or after the target.
   // - ALREADY_EXISTS: the account has an item with this record, in the library, on the cart, or in the crate. The description says when it is in the
   //   crate.
   rpc AddItem(AddItemRequest) returns (AddItemResponse);
@@ -134,10 +149,10 @@ service LibraryService {
   // Moves an item to a place in the same list or in another list.
   //
   // The status depends on the direction:
-  // - Cart to shelf: UNREAD.
+  // - Cart to shelf: NOT_STARTED.
   // - Shelf to cart: no status.
   // - Shelf to shelf, and inside one list: no change.
-  // - Crate to shelf: no change, or UNREAD for an item without a status.
+  // - Crate to shelf: no change, or NOT_STARTED for an item without a status.
   // - Crate to cart: no status.
   //
   // Changes: the item, and each list that lost or got the item, also the crate.
@@ -145,8 +160,8 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the target has no place, the target is the crate, the index is negative, or the pose is empty or belongs to the cart.
   // - NOT_FOUND: no item or no shelf of the account has the ID.
-  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion. Crossed-out lines can go to the cart. Or the pose
-  //   names an item that doesn't lie directly before or after the target.
+  // - FAILED_PRECONDITION: the target is the cart, and the item has something that keeps it off the cart. See the rules for the wishlist.
+  // - ABORTED: the pose names an item that doesn't lie directly before or after the target.
   rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
 
   // Sets the order of all items on a shelf. The tidy-up action uses it.
@@ -168,8 +183,8 @@ service LibraryService {
   // - FAILED_PRECONDITION: the shelf has the order by hand already. It changed after the client loaded it.
   rpc RestoreShelfOrder(RestoreShelfOrderRequest) returns (RestoreShelfOrderResponse);
 
-  // Deletes an item from the cart at once, for example a copy that the user takes back. It works only for an item without a read, an opinion,
-  // private notes, and a crossed-out line. Each other item goes through the crate: PutInCrate, and then EmptyCrate.
+  // Deletes an item from the cart at once, for example a copy that the user takes back. It works only for an item without an experience, an opinion,
+  // private notes, a crossed-out line, and progress, also in its seasons. Copies and crops go away with the item. Each other item goes through the crate: PutInCrate, and then EmptyCrate.
   //
   // Changes: the removed item, and the cart.
   //
@@ -191,7 +206,7 @@ service LibraryService {
   // - RESOURCE_EXHAUSTED: the crate has the maximum number of items.
   rpc PutInCrate(PutInCrateRequest) returns (PutInCrateResponse);
 
-  // Deletes exactly these items of the crate, with their reads, opinions, private notes, and crossed-out lines. Nothing brings them back. The other items of
+  // Deletes exactly these items of the crate, with their experiences, opinions, private notes, and crossed-out lines. Nothing brings them back. The other items of
   // the crate stay, so an item that the user didn't see is never deleted. The records stay in the catalog.
   //
   // Changes: the crate. The sharing counter stays, because no friend can see a difference.
@@ -201,14 +216,14 @@ service LibraryService {
   // - FAILED_PRECONDITION: one of the items isn't in the crate, also for an unknown ID. Nothing is deleted.
   rpc EmptyCrate(EmptyCrateRequest) returns (EmptyCrateResponse);
 
-  // Sets the status of a library item. Every change is allowed: the reads don't limit the status.
+  // Sets the status of a library item. Every change is allowed: the experiences don't limit the status.
   //
   // Changes: the item.
   //
   // Errors:
   // - INVALID_ARGUMENT: the status is missing or unspecified.
   // - NOT_FOUND: no item or no custom status of the account has the ID.
-  // - FAILED_PRECONDITION: the item is on the cart.
+  // - FAILED_PRECONDITION: the item is on the cart, or the kind of the item doesn't have the status.
   rpc SetStatus(SetStatusRequest) returns (SetStatusResponse);
 
   // Sets or deletes the format of a book. A book on the cart can have a format.
@@ -221,60 +236,108 @@ service LibraryService {
   // - FAILED_PRECONDITION: the item isn't a book.
   rpc SetFormat(SetFormatRequest) returns (SetFormatResponse);
 
-  // Sets the rating and the review of a library item without a read, or crosses them out. The reads and the status stay, and an item with
-  // reads can have an opinion too.
+  // Sets the rating and the review of a library item, or of one season, without an experience, or crosses them out. The experiences and the status
+  // stay, and an item with experiences can have an opinion too.
   //
   // Changes: the item.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the rating or the review is not valid.
+  // - INVALID_ARGUMENT: the season, the rating, or the review is not valid.
   // - NOT_FOUND: no item of the account has the ID.
-  // - FAILED_PRECONDITION: the item is on the cart, also when the request has no opinion.
+  // - FAILED_PRECONDITION: the item is on the cart, also when the request has no opinion, or it isn't a series and the request has a season.
   // - RESOURCE_EXHAUSTED: the old opinion needs a crossed-out line, and the item has the maximum number of them.
   rpc SetOpinion(SetOpinionRequest) returns (SetOpinionResponse);
 
-  // Sets the private notes of an item, or crosses them out. An item on the cart can have notes, and a move keeps them. No friend can see the
+  // Sets the private notes of an item or of one season, or crosses them out. An item on the cart can have notes, and a move keeps them. No friend can see the
   // notes or a sign of them.
   //
   // Changes: the item.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the text is not valid.
+  // - INVALID_ARGUMENT: the season or the text is not valid.
   // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item is in the crate, or it isn't a series and the request has a season.
   // - RESOURCE_EXHAUSTED: the old text needs a crossed-out line, and the item has the maximum number of them.
   rpc SetPrivateNotes(SetPrivateNotesRequest) returns (SetPrivateNotesResponse);
 
-  // Adds a read to a library item. When the status is UNREAD or READING, it becomes READ. Another status
-  // stays.
+  // Adds an experience to a library item. When the status is NOT_STARTED or IN_PROGRESS, it becomes FINISHED. Another status
+  // stays. An experience of a season doesn't change the status.
   //
   // Changes: the item.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the date, the rating, or the review is not valid.
+  // - INVALID_ARGUMENT: the season or a value of the content is not valid.
   // - NOT_FOUND: no item of the account has the ID.
-  // - FAILED_PRECONDITION: the item is on the cart.
-  rpc AddRead(AddReadRequest) returns (AddReadResponse);
+  // - FAILED_PRECONDITION: the item is on the cart, or its kind doesn't have the season or a value of the content.
+  rpc AddExperience(AddExperienceRequest) returns (AddExperienceResponse);
 
-  // Replaces the date, the rating, and the review of a read. The status of the item stays.
+  // Replaces the content of an experience. The season and the status of the item stay.
   //
   // Changes: the item.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the date, the rating, or the review is not valid.
-  // - NOT_FOUND: no read of the account has the ID.
+  // - INVALID_ARGUMENT: a value of the content is not valid.
+  // - NOT_FOUND: no experience of the account has the ID.
+  // - FAILED_PRECONDITION: the kind of the item doesn't have a value of the content.
   // - RESOURCE_EXHAUSTED: the old values need a crossed-out line, and the item has the maximum number of them.
-  rpc UpdateRead(UpdateReadRequest) returns (UpdateReadResponse);
+  rpc UpdateExperience(UpdateExperienceRequest) returns (UpdateExperienceResponse);
 
-  // Crosses out a read. The status of the item stays, also when the item has no more reads.
+  // Crosses out an experience. The status of the item stays, also when the item has no more experiences.
   //
   // Changes: the item.
   //
   // Errors:
-  // - NOT_FOUND: no read of the account has the ID.
+  // - NOT_FOUND: no experience of the account has the ID.
   // - RESOURCE_EXHAUSTED: the item has the maximum number of crossed-out lines.
-  rpc CrossOutRead(CrossOutReadRequest) returns (CrossOutReadResponse);
+  rpc CrossOutExperience(CrossOutExperienceRequest) returns (CrossOutExperienceResponse);
 
-  // Writes a crossed-out line again. The status of the item stays. A read gets a new ID and its old place on the card. An opinion or private notes
+  // Sets how many episodes of a season the user saw. The status stays, and no experience appears.
+  //
+  // To punch the next ring, the client sends one more. To take a punch back, it sends one less. To watch the season again, it sends 0.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the season or the number is not valid.
+  // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item isn't a series, or it is on the cart.
+  // - ABORTED: the stored number is not `shown_episodes` and not `episodes`.
+  rpc SetEpisodesSeen(SetEpisodesSeenRequest) returns (SetEpisodesSeenResponse);
+
+  // Sets or deletes the total time of a game that the user wrote.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the number is not valid.
+  // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item isn't a game, or it is on the cart.
+  // - ABORTED: the stored number is not `shown_total_minutes` and not `total_minutes`.
+  rpc SetTotalMinutes(SetTotalMinutesRequest) returns (SetTotalMinutesResponse);
+
+  // Replaces the copies that the user owns, and the edition of a game whose case is on the shelf. One call has both, so that another copy of a game can
+  // take the place on the shelf in one step. An item on the cart can have copies.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: a copy is not valid, it is there twice, or there are more than 50.
+  // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the kind of the item doesn't have such a copy, or the item is in the crate.
+  // - ABORTED: the stored copies are not `shown` and not `copies`.
+  rpc SetHoldings(SetHoldingsRequest) returns (SetHoldingsResponse);
+
+  // Sets or deletes the part of the cover that a standing and a lying item shows. An item on the cart can have one.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: a number is not valid.
+  // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item is in the crate.
+  rpc SetCoverCrops(SetCoverCropsRequest) returns (SetCoverCropsResponse);
+
+  // Writes a crossed-out line again. The status of the item stays. An experience gets a new ID and its old place on the card. An opinion or private notes
   // that the item has now take the place of the line among the crossed-out lines.
   //
   // Changes: the item. For private notes, the sharing counter stays.
@@ -375,6 +438,7 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the replacement is unspecified.
   // - NOT_FOUND: no custom status of the account has the ID.
+  // - FAILED_PRECONDITION: a kind of the wing doesn't have the replacement, for example WAITING for a film.
   // - ABORTED: the wing has other cut statuses than `expected_cut_status_ids`.
   // - RESOURCE_EXHAUSTED: the wing has 20 cut statuses.
   rpc DeleteCustomStatus(DeleteCustomStatusRequest) returns (DeleteCustomStatusResponse);
@@ -465,47 +529,123 @@ message Item {
   optional ItemStatus status = 4;
   // Absent: the user didn't set a format.
   optional BookFormat format = 5;
-  // Newest date first, and the reads without a date after all others. For equal dates and for reads without a
-  // date, the read that was added last is first. The latest read of the item is the first one. The dates have the order of `PartialDate` in `shared/domain`, which is the
+  // Newest date first, and the experiences without a date after all others. For equal dates and for experiences without a
+  // date, the experience that was added last is first. The latest experience of the item is the first one. The dates have the order of `PartialDate` in `shared/domain`, which is the
   // byte order of the texts: `2015` is before `2015-03`, and `2015-03` is before `2015-03-14`.
-  repeated Read reads = 6;
+  repeated Experience experiences = 6;
   // The time of AddItem. A move doesn't change it.
   google.protobuf.Timestamp added_at = 7;
   // True: no friend sees the item. SharingService has the call that changes it.
   bool hidden = 8;
-  // The rating and the review of a book that the user didn't finish. Absent for each item on the cart. Without reads, its rating is
-  // the one that the shelf shows. Otherwise only the latest read counts, also when it has no rating.
+  // The rating and the review of a book that the user didn't finish. Absent for each item on the cart. Without experiences, its rating is
+  // the one that the shelf shows. Otherwise only the latest experience counts, also when it has no rating.
   optional Opinion opinion = 9;
   // At most 10,000 characters. Absent: no notes. Only the owner gets them. Don't add them to a type in sharing.proto.
   optional string private_notes = 10;
-  // The reads in the order of the card, then the opinions and the private notes, the last crossed-out one first. Only the owner gets them. Don't add
+  // The experiences in the order of the card, then the opinions and the private notes, the last crossed-out one first. Only the owner gets them. Don't add
   // them to a type in sharing.proto.
   repeated CrossedOutLine crossed_out = 11;
   ItemKind kind = 12;
-  // UUID. Absent: the item stands. See the rules for standing and lying at LibraryService.
+  // UUID. Absent: the item stands, or it is face-out. See the rules for standing, lying, and face-out at LibraryService.
   optional string stack_id = 13;
+  bool face_out = 14;
+  // Only for a game: the edition whose case is on the shelf. The size, the color, and the code of the spine depend on it. Absent: the user didn't
+  // choose it yet.
+  optional GameCopy edition = 15;
+  // The copies of a film or of a series, and the ones of a game beside `edition`, in the order of the stamps. Only the owner gets them.
+  repeated Holding holdings = 16;
+  // Only for a series: the seasons with a value, in the order of their numbers. The experiences of a season are in `experiences`.
+  repeated SeasonProgress seasons = 17;
+  // Only for a game: the total time that the user wrote. Absent: the total is the sum of the minutes of the plays. `totalMinutes` in `shared/domain` is
+  // the rule. The two never mix: with an own number, the plays don't count.
+  optional int32 total_minutes = 18;
+  // Absent: the client chooses the part of the cover.
+  optional CoverCrop standing_crop = 19;
+  optional CoverCrop lying_crop = 20;
+}
+
+message SeasonProgress {
+  // 0 is the specials.
+  int32 season = 1;
+  // How many episodes the user saw. It doesn't say which ones.
+  int32 episodes = 2;
+  // "So far": the rating and the review of a season that isn't finished.
+  optional Opinion opinion = 3;
+  // As `Item.private_notes`, for this season. Only the owner gets them. Don't add them to a type in sharing.proto.
+  optional string private_notes = 4;
+}
+
+// A copy that the user owns. It has no shop and no day of purchase.
+message Holding {
+  oneof kind {
+    // Of a film or of a series.
+    VideoMedium video = 1;
+    GameCopy game = 2;
+  }
+}
+
+enum VideoMedium {
+  VIDEO_MEDIUM_UNSPECIFIED = 0;
+  VIDEO_MEDIUM_VHS = 1;
+  VIDEO_MEDIUM_DVD = 2;
+  VIDEO_MEDIUM_BLU_RAY = 3;
+  VIDEO_MEDIUM_UHD_BLU_RAY = 4;
+  VIDEO_MEDIUM_DIGITAL = 5;
+}
+
+message GameCopy {
+  // A name of `GamePlatform` in `shared/domain`, for example `PLAYSTATION_4`. The contract of `catalog` has the same names.
+  string platform = 1;
+  // A name of `GameCase` in `shared/domain`.
+  string case_family = 2;
+  // A name of `GameStore` in `shared/domain`. Only for the platform `PC`.
+  optional string store = 3;
+  // Only for the platform `OTHER`.
+  optional OwnPlatform own_platform = 4;
+}
+
+// A platform with a name and a code from the user.
+message OwnPlatform {
+  // 1 to 60 characters after the trim.
+  string name = 1;
+  // 2 or 3 letters or digits, and no code of a platform or of a store. The service makes the letters uppercase.
+  string code = 2;
+}
+
+// The part of the cover on an item. Each number is in units of 1/10,000 of the cover. The width follows from the shape of the item.
+message CoverCrop {
+  int32 left = 1;
+  int32 top = 2;
+  // At least 1, and `top` + `height` is at most 10,000.
+  int32 height = 3;
 }
 
 enum CrossedOutKind {
   CROSSED_OUT_KIND_UNSPECIFIED = 0;
-  CROSSED_OUT_KIND_READ = 1;
+  CROSSED_OUT_KIND_EXPERIENCE = 1;
   CROSSED_OUT_KIND_OPINION = 2;
   CROSSED_OUT_KIND_NOTES = 3;
 }
 
 // See the rules for crossed-out lines at LibraryService.
 message CrossedOutLine {
-  // UUID. It isn't the ID of the old read.
+  // UUID. It isn't the ID of the old experience.
   string id = 1;
   CrossedOutKind kind = 2;
-  // Only for a read with a date.
+  // Only for an experience with a date.
   optional string date = 3;
   // 4 to 40: the rating times 4. Absent for private notes.
   optional int32 rating_quarters = 4;
   // The review or the private notes.
   optional string text = 5;
-  // The number of reads of the item that are above this line on the card. 0 for an opinion and for private notes.
-  int32 reads_above = 6;
+  // The number of experiences of the same card that are above this line. 0 for an opinion and for private notes.
+  int32 experiences_above = 6;
+  // Absent: a line of the complete item.
+  optional int32 season = 7;
+  // These three only for an experience. See ExperienceContent.
+  optional Venue venue = 8;
+  optional PlayExtent extent = 9;
+  optional int32 minutes = 10;
 }
 
 // At least one of the two values is present.
@@ -545,8 +685,12 @@ message Pose {
     NewStack new_stack = 2;
     // The item joins the stack of this lying item, which is directly before or after it.
     string stack_of_item_id = 3;
+    FaceOut face_out = 4;
   }
 }
+
+// The front cover is to the reader. The item leaves its stack.
+message FaceOut {}
 
 message Standing {}
 
@@ -561,11 +705,15 @@ message ItemStatus {
 
 enum BuiltInStatus {
   BUILT_IN_STATUS_UNSPECIFIED = 0;
-  BUILT_IN_STATUS_UNREAD = 1;
-  BUILT_IN_STATUS_READING = 2;
-  BUILT_IN_STATUS_READ = 3;
+  BUILT_IN_STATUS_NOT_STARTED = 1;
+  BUILT_IN_STATUS_IN_PROGRESS = 2;
+  BUILT_IN_STATUS_FINISHED = 3;
   BUILT_IN_STATUS_POSTPONED = 4;
   BUILT_IN_STATUS_DROPPED = 5;
+  // Only for a series: the next season isn't out yet.
+  BUILT_IN_STATUS_WAITING = 6;
+  // Only for a game: nobody can finish it.
+  BUILT_IN_STATUS_ENDLESS = 7;
 }
 
 enum BookFormat {
@@ -575,13 +723,16 @@ enum BookFormat {
   BOOK_FORMAT_AUDIOBOOK = 3;
 }
 
-message Read {
+// One complete time through a work.
+message Experience {
   // UUID.
   string id = 1;
-  ReadContent content = 2;
+  ExperienceContent content = 2;
+  // Only for a series. 0 is the specials. Absent: the complete work. No call changes it.
+  optional int32 season = 3;
 }
 
-message ReadContent {
+message ExperienceContent {
   // `2015`, `2015-03`, or `2015-03-14`. A date in the future is valid, because the service doesn't have
   // the time zone of the user. Absent: the user doesn't know the date. An empty text is not valid.
   optional string date = 1;
@@ -589,6 +740,27 @@ message ReadContent {
   optional int32 rating_quarters = 2;
   // At most 10,000 characters. The service trims it. A review without text becomes no review.
   optional string review = 3;
+  // Only for a film and for a series.
+  optional Venue venue = 4;
+  // Only for a game.
+  optional PlayExtent extent = 5;
+  // The time of this play. Only for a game.
+  optional int32 minutes = 6;
+}
+
+// Where the user watched a film or a series.
+enum Venue {
+  VENUE_UNSPECIFIED = 0;
+  VENUE_CINEMA = 1;
+  VENUE_HOME = 2;
+  VENUE_ELSEWHERE = 3;
+}
+
+// How much of a game a play had.
+enum PlayExtent {
+  PLAY_EXTENT_UNSPECIFIED = 0;
+  PLAY_EXTENT_STORY = 1;
+  PLAY_EXTENT_EVERYTHING = 2;
 }
 
 message Shelf {
@@ -729,6 +901,8 @@ message AddItemRequest {
   string record_id = 2;
   Target target = 3;
   ItemKind kind = 4;
+  // Only for a game: the edition whose case is on the shelf.
+  optional GameCopy edition = 5;
 }
 
 message AddItemResponse {
@@ -824,6 +998,8 @@ message SetOpinionRequest {
   optional Opinion opinion = 3;
   // The opinion that the user saw before the change. Absent: the user saw none.
   optional Opinion shown = 4;
+  // Absent: the opinion of the item.
+  optional int32 season = 5;
 }
 
 message SetOpinionResponse {
@@ -837,42 +1013,106 @@ message SetPrivateNotesRequest {
   optional string private_notes = 3;
   // The notes that the user saw before the change. Absent: the user saw none.
   optional string shown = 4;
+  // Absent: the notes of the item.
+  optional int32 season = 5;
 }
 
 message SetPrivateNotesResponse {
   LibraryChange change = 1;
 }
 
-message AddReadRequest {
+message AddExperienceRequest {
   string account_id = 1;
   string item_id = 2;
-  ReadContent content = 3;
+  ExperienceContent content = 3;
+  // Only for a series. Absent: the complete work.
+  optional int32 season = 4;
 }
 
-message AddReadResponse {
-  string read_id = 1;
+message AddExperienceResponse {
+  string experience_id = 1;
   LibraryChange change = 2;
 }
 
-message UpdateReadRequest {
+message UpdateExperienceRequest {
   string account_id = 1;
-  string read_id = 2;
+  string experience_id = 2;
   // A field without a value deletes the old value.
-  ReadContent content = 3;
+  ExperienceContent content = 3;
   // The values that the user saw before the change.
-  ReadContent shown = 4;
+  ExperienceContent shown = 4;
 }
 
-message UpdateReadResponse {
+message UpdateExperienceResponse {
   LibraryChange change = 1;
 }
 
-message CrossOutReadRequest {
+message CrossOutExperienceRequest {
   string account_id = 1;
-  string read_id = 2;
+  string experience_id = 2;
 }
 
-message CrossOutReadResponse {
+message CrossOutExperienceResponse {
+  LibraryChange change = 1;
+}
+
+message SetEpisodesSeenRequest {
+  string account_id = 1;
+  string item_id = 2;
+  int32 season = 3;
+  // 0 to 10,000.
+  int32 episodes = 4;
+  // The number that the user saw before the change.
+  int32 shown_episodes = 5;
+}
+
+message SetEpisodesSeenResponse {
+  LibraryChange change = 1;
+}
+
+message SetTotalMinutesRequest {
+  string account_id = 1;
+  string item_id = 2;
+  // 0 to 6,000,000. Absent: the total is the sum of the plays again.
+  optional int32 total_minutes = 3;
+  // The own number that the user saw before the change. Absent: the user saw none, or the sum of the plays.
+  optional int32 shown_total_minutes = 4;
+}
+
+message SetTotalMinutesResponse {
+  LibraryChange change = 1;
+}
+
+message Copies {
+  // See `Item.edition`.
+  optional GameCopy edition = 1;
+  // See `Item.holdings`.
+  repeated Holding holdings = 2;
+}
+
+message SetHoldingsRequest {
+  string account_id = 1;
+  string item_id = 2;
+  // All copies after the call.
+  Copies copies = 3;
+  // The copies that the user saw before the change.
+  Copies shown = 4;
+}
+
+message SetHoldingsResponse {
+  LibraryChange change = 1;
+}
+
+message SetCoverCropsRequest {
+  string account_id = 1;
+  string item_id = 2;
+  // Absent: deletes the crop.
+  optional CoverCrop standing = 3;
+  // Absent: deletes the crop.
+  optional CoverCrop lying = 4;
+}
+
+message SetCoverCropsResponse {
   LibraryChange change = 1;
 }
 

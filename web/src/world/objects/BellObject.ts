@@ -4,7 +4,7 @@ import { playSound, setSoundOn } from '../../sound/player.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addScrew, at, WALL_Z } from './parts.ts'
-import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot, type Public } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -103,7 +103,7 @@ export class BellObject implements Body {
   }
 }
 
-export const bell = defineObject({
+export const bell = defineObject<Public<BellObject>>({
   create: (parts) => new BellObject(parts),
   update: (body, { settings }) => {
     body.setOn(settings.isSoundOn)

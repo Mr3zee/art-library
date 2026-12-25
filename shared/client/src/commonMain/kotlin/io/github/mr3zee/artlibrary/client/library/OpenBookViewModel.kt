@@ -641,7 +641,7 @@ class OpenBookViewModel(
      *
      * @param replacement the new status of the books that have the removed one
      */
-    fun removeStatus(statusId: String, replacement: BuiltInStatus = BuiltInStatus.UNREAD) {
+    fun removeStatus(statusId: String, replacement: BuiltInStatus = BuiltInStatus.NOT_STARTED) {
         rubbingId = null
         if (library()?.customStatuses?.any { it.id == statusId } != true) return refuse()
         val input = drafts.status

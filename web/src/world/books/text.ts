@@ -2,9 +2,9 @@ import type { BookView, RatingView, ReadView, RibbonView } from 'art-library-cli
 import { formats, writeDate } from '../../texts/texts.ts'
 
 const STATUS_NAMES: Record<string, string> = {
-  UNREAD: 'Unread',
-  READING: 'Reading',
-  READ: 'Read',
+  NOT_STARTED: 'Unread',
+  IN_PROGRESS: 'Reading',
+  FINISHED: 'Read',
   POSTPONED: 'Postponed',
   DROPPED: 'Dropped',
 }

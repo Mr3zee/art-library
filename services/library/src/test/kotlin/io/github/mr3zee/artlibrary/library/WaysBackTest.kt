@@ -69,7 +69,7 @@ class WaysBackTest {
     private suspend fun removeShelf(shelf: String, target: String) = calls.deleteShelf(shelf, target).applied()
     private suspend fun hangUp(old: OldShelf, index: Int? = null) = calls.restoreShelf(old.id, index).applied()
     private suspend fun addStatus(name: String = "Lent") = calls.createStatus(name, "#aabbcc").also { it.change.applied() }.statusId
-    private suspend fun cut(status: String) = calls.deleteStatus(status, BuiltInStatus.READ).applied()
+    private suspend fun cut(status: String) = calls.deleteStatus(status, BuiltInStatus.FINISHED).applied()
 
     private fun itemsOf(shelf: String) = client.shelves.single { it.id == shelf }.itemIds
     private fun order() = client.shelves.map { it.name }
@@ -279,11 +279,11 @@ class WaysBackTest {
         val cut = change.cutStatuses.statuses.single()
         assertEquals(Triple("Lent", "#aabbcc", books.toSet()), Triple(cut.name, cut.color, cut.itemIds.toSet()))
         assertNotEquals(lent, cut.id)
-        assertEquals(builtIn(BuiltInStatus.READ), statusOf(books[0]))
+        assertEquals(builtIn(BuiltInStatus.FINISHED), statusOf(books[0]))
 
         // These books have another status since then, also when it is the same one again.
-        calls.setStatus(books[1], builtIn(BuiltInStatus.READING)).applied()
-        calls.setStatus(books[2], builtIn(BuiltInStatus.READ)).applied()
+        calls.setStatus(books[1], builtIn(BuiltInStatus.IN_PROGRESS)).applied()
+        calls.setStatus(books[2], builtIn(BuiltInStatus.FINISHED)).applied()
         move(books[3], CART)
         // These steps don't change the status.
         calls.addRead(books[0], content("2020")).change.applied()
@@ -295,8 +295,8 @@ class WaysBackTest {
         assertEquals(listOf("Lent", "Gift"), client.statuses.map { it.name })
         assertEquals(listOf(cut.id, gift), client.statuses.map { it.id })
         for (book in listOf(books[0], books[4])) assertEquals(custom(cut.id), statusOf(book))
-        assertEquals(builtIn(BuiltInStatus.READING), statusOf(books[1]))
-        assertEquals(builtIn(BuiltInStatus.READ), statusOf(books[2]))
+        assertEquals(builtIn(BuiltInStatus.IN_PROGRESS), statusOf(books[1]))
+        assertEquals(builtIn(BuiltInStatus.FINISHED), statusOf(books[2]))
         assertEquals(ItemStatus {}, statusOf(books[3]))
         assertEquals(emptyList(), client.cutStatuses)
     }
@@ -306,12 +306,12 @@ class WaysBackTest {
         val status = addStatus()
         val book = add()
         calls.setStatus(book, custom(status)).applied()
-        calls.deleteStatus(status, BuiltInStatus.UNREAD).applied()
+        calls.deleteStatus(status, BuiltInStatus.NOT_STARTED).applied()
         assertEquals(listOf(book), client.cutStatuses.single().itemIds)
         assertTrue(calls.addRead(book, content("2020")).change.applied().presence.hasCutStatuses)
         assertEquals(emptyList(), client.cutStatuses.single().itemIds)
         calls.restoreStatus(client.cutStatuses.single().id).applied()
-        assertEquals(builtIn(BuiltInStatus.READ), statusOf(book))
+        assertEquals(builtIn(BuiltInStatus.FINISHED), statusOf(book))
     }
 
     @Test
@@ -321,7 +321,7 @@ class WaysBackTest {
         calls.setStatus(book, custom(status)).applied()
         val cut = cut(status).cutStatuses.statuses.single().id
         assertEquals(0, calls.deleteCutStatus(cut).applied().items.size)
-        assertEquals(builtIn(BuiltInStatus.READ), statusOf(book))
+        assertEquals(builtIn(BuiltInStatus.FINISHED), statusOf(book))
         changedElsewhere { calls.restoreStatus(cut) }
         assertEquals(emptyList(), client.cutStatuses)
     }
@@ -335,7 +335,7 @@ class WaysBackTest {
         assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { calls.restoreStatus(old) }
         for (status in full.take(19)) cut(status)
         assertEquals(20, client.cutStatuses.size)
-        val text = assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { calls.deleteStatus(full.last(), BuiltInStatus.READ) }
+        val text = assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { calls.deleteStatus(full.last(), BuiltInStatus.FINISHED) }
         assertContains(text.orEmpty(), "Throw one away first")
         calls.restoreStatus(old).applied()
         cut(full.last())
@@ -347,7 +347,7 @@ class WaysBackTest {
         val cut = cut(addStatus()).cutStatuses.statuses.single().id
         val unknown = Uuid.random().toString()
         for (seen in listOf(emptyList(), listOf(cut, unknown), listOf("x"))) {
-            changedElsewhere { calls.deleteStatus(status, BuiltInStatus.READ, seen) }
+            changedElsewhere { calls.deleteStatus(status, BuiltInStatus.FINISHED, seen) }
             changedElsewhere { calls.restoreStatus(cut, seen) }
             changedElsewhere { calls.deleteCutStatus(cut, seen) }
         }
@@ -509,7 +509,7 @@ class WaysBackTest {
             val status = calls.createStatus("Lent", "#aabbcc").statusId
             val item = calls.addItem(shelf(first), 0).itemId
             calls.setStatus(item, custom(status))
-            calls.deleteStatus(status, BuiltInStatus.READ)
+            calls.deleteStatus(status, BuiltInStatus.FINISHED)
             calls.deleteShelf(first, second)
             val tables = listOf("old_shelf", "old_shelf_item", "cut_status", "cut_status_item")
             assertEquals(listOf(1, 1, 1, 1), tables.map(server::count))

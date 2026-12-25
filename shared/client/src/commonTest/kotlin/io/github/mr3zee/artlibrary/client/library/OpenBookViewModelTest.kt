@@ -86,7 +86,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun addsARead() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.write("march 2015", 35, " Good. ")
         assertEquals("March 2015", room.entry?.understoodDate)
@@ -96,7 +96,7 @@ class OpenBookViewModelTest {
         // The card and the ribbon change before the server answers.
         assertTrue(room.entry!!.isSaving)
         assertEquals("2015-03", room.state.book?.latestRead?.date)
-        assertEquals(Ribbon.BuiltIn(BuiltInStatus.READ), room.state.book?.ribbon)
+        assertEquals(Ribbon.BuiltIn(BuiltInStatus.FINISHED), room.state.book?.ribbon)
         room.model.typeDate("2016")
         room.model.saveEntry()
         room.model.cancelEntry()
@@ -116,12 +116,12 @@ class OpenBookViewModelTest {
 
     @Test
     fun theFirstReadChangesOnlyUnreadAndReading() = runTest {
-        for (status in listOf(BuiltInStatus.READING, BuiltInStatus.POSTPONED)) {
+        for (status in listOf(BuiltInStatus.IN_PROGRESS, BuiltInStatus.POSTPONED)) {
             val room = open(itemWith(status))
             room.write("2015")
             api.stop("addRead").let { gate ->
                 room.model.saveEntry()
-                val expected = if (status == BuiltInStatus.READING) BuiltInStatus.READ else status
+                val expected = if (status == BuiltInStatus.IN_PROGRESS) BuiltInStatus.FINISHED else status
                 assertEquals(Ribbon.BuiltIn(expected), room.state.book?.ribbon)
                 gate.complete(Unit)
                 assertEquals(Ribbon.BuiltIn(expected), room.state.book?.ribbon)
@@ -200,7 +200,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aReadNeedsNoValue() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.model.writeEntry("22 December 2026")
         room.model.typeDate("")
@@ -208,13 +208,13 @@ class OpenBookViewModelTest {
         assertNull(room.entry)
         val read = saved(id).reads.single()
         assertEquals(Experience(read.id), read)
-        assertEquals(StatusRef.BuiltIn(BuiltInStatus.READ), saved(id).status)
+        assertEquals(StatusRef.BuiltIn(BuiltInStatus.FINISHED), saved(id).status)
     }
 
     @Test
     fun readsADateInTheOrderOfTheLocale() = runTest {
         for ((order, date) in mapOf(DateOrder.DAY_FIRST to "2015-04-03", DateOrder.MONTH_FIRST to "2015-03-04")) {
-            val id = itemWith(BuiltInStatus.UNREAD)
+            val id = itemWith(BuiltInStatus.NOT_STARTED)
             open(id)
             val room = Room(this, order = order)
             room.store.load()
@@ -228,7 +228,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun checksTheFields() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.model.writeEntry()
         room.model.finishDate()
@@ -271,7 +271,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun startsWithTheDateOfTheUi() = runTest {
-        val room = open(itemWith(BuiltInStatus.UNREAD))
+        val room = open(itemWith(BuiltInStatus.NOT_STARTED))
         room.model.writeEntry("2026-12-22")
         assertEquals("22 December 2026", room.entry?.understoodDate)
         room.model.typeReview("Text")
@@ -283,7 +283,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aNewLineWithOnlyItsFirstDateGoesAway() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val other = readItem()
         val room = open(id)
         val changes: List<Pair<String, OpenBookViewModel.() -> Unit>> = listOf(
@@ -317,7 +317,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aLineThatTheUserSavedStaysAfterAFailure() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.model.writeEntry("22 December 2026")
         val gate = api.stop("addRead")
@@ -354,7 +354,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun keepsTheLineAfterARejection() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.write("2015", 20, "Text")
         api.reject("addRead", apiError(400, ApiErrorCode.BAD_REQUEST))
@@ -363,7 +363,7 @@ class OpenBookViewModelTest {
         assertFalse(room.entry!!.isSaving)
         assertEquals(ProblemKind.REJECTED, room.state.problem?.kind)
         assertEquals(emptyList(), room.state.book?.reads)
-        assertEquals(Ribbon.BuiltIn(BuiltInStatus.UNREAD), room.state.book?.ribbon)
+        assertEquals(Ribbon.BuiltIn(BuiltInStatus.NOT_STARTED), room.state.book?.ribbon)
         room.model.saveEntry()
         assertNull(room.entry)
         assertNull(room.state.problem)
@@ -403,7 +403,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun keepsTheLineWhenTheReloadFailsToo() = runTest {
-        val room = open(itemWith(BuiltInStatus.UNREAD))
+        val room = open(itemWith(BuiltInStatus.NOT_STARTED))
         room.write("2015")
         api.lose("addRead")
         api.reject("getLibrary", noConnection)
@@ -434,7 +434,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun theNextLoadClosesALineThatWasSaved() = runTest {
-        val room = open(itemWith(BuiltInStatus.UNREAD))
+        val room = open(itemWith(BuiltInStatus.NOT_STARTED))
         room.loseEntry()
         room.store.refresh()
         assertNull(room.entry)
@@ -444,7 +444,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aNewTextAfterALostAnswerChangesTheSavedLine() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         for (loadsBeforeTheSave in listOf(false, true)) {
             val room = open(id)
             val size = saved(id).reads.size
@@ -465,7 +465,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aLineThatWasReallyLostIsSentAgain() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.write("2015")
         api.reject("addRead", noConnection)
@@ -479,7 +479,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aSaveEndsWithoutItsViewModel() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.write("2015")
         val gate = api.stop("addRead")
@@ -498,7 +498,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun savesTheLinesOfTwoBooks() = runTest {
-        val first = itemWith(BuiltInStatus.UNREAD)
+        val first = itemWith(BuiltInStatus.NOT_STARTED)
         val second = readItem()
         val room = open(first)
         val gate = api.stop("addRead")
@@ -538,7 +538,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun anIgnoredActionHasAReason() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         val actions = listOf<OpenBookViewModel.() -> Unit>(
             { typeDate("2015") }, { saveEntry() }, { cancelEntry() }, { typeReview("x") }, { stampRating(41) },
@@ -557,7 +557,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun loadsTheLibraryAgainAfterAGap() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         server.library.setFormat(id, BookFormat.EBOOK)
         room.write("2015")
@@ -569,7 +569,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun anUnfinishedLineStaysWithItsBook() = runTest {
-        val first = itemWith(BuiltInStatus.UNREAD)
+        val first = itemWith(BuiltInStatus.NOT_STARTED)
         val second = readItem()
         val room = open(first)
         room.write("2015", 28, "Half a")
@@ -595,7 +595,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aProblemOfAClosedBookIsStillShown() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.write("2015")
         val gate = api.stop("addRead")
@@ -699,7 +699,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun eachOtherActionStopsTheRubbing() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val other = readItem()
         val room = open(id)
         room.writeNotes("Old")
@@ -712,7 +712,7 @@ class OpenBookViewModelTest {
         val actions = listOf<OpenBookViewModel.() -> Unit>(
             { writeEntry() }, { typeDate("2020") }, { stampRating(20) }, { typeReview("Text") }, { cancelEntry() },
             { writeOpinion() }, { saveEntry() }, { openNotes() }, { typeNotes("Text") }, { cancelNotes() }, { openNotes() }, { saveNotes() },
-            { setStatus(StatusRef.BuiltIn(BuiltInStatus.READING)) }, { setFormat(BookFormat.EBOOK) }, { setHidden(true) }, { setHidden(false) },
+            { setStatus(StatusRef.BuiltIn(BuiltInStatus.IN_PROGRESS)) }, { setFormat(BookFormat.EBOOK) }, { setHidden(true) }, { setHidden(false) },
             { writeStatus() }, { typeStatusName("Lent") }, { cancelStatus() },
             { crossOutOpinion() }, { crossOut("unknown") }, { editEntry("unknown") }, { crossOutNotes() }, { rubOut("unknown") }, { writeAgain("unknown") },
             { putBack(); pullOut(id) }, { pullOut(other); pullOut(id) }, { leaveLine() },
@@ -797,7 +797,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aBookOnTheCartHasNoWayBackForALine() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeOpinion(16)
         room.model.saveEntry()
@@ -869,7 +869,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun theNotesAreExchangedWithACrossedOutNote() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeNotes("First")
         room.model.saveNotes()
@@ -902,7 +902,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun theOpinionIsExchangedWithItsLine() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         for (text in listOf("First", "Second")) {
             room.writeOpinion(16, text)
@@ -972,7 +972,7 @@ class OpenBookViewModelTest {
     /** An empty line isn't an opinion. A saved one is crossed out. */
     @Test
     fun savingAnEmptyOpinionCrossesItOut() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeOpinion(null, " ")
         room.model.saveEntry()
@@ -989,7 +989,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aNewOpinionWithoutAnyTextGoesAway() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.model.writeOpinion()
         room.model.putBack()
@@ -1013,7 +1013,7 @@ class OpenBookViewModelTest {
     /** P-086: the opinion stays, and the sticker shows the latest read. */
     @Test
     fun aReadAfterTheOpinionKeepsIt() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeOpinion(16, "Too slow")
         room.model.saveEntry()
@@ -1034,7 +1034,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun keepsTheOpinionAfterAFailure() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeOpinion(16, "Text")
         api.reject("setOpinion", apiError(400, ApiErrorCode.BAD_REQUEST))
@@ -1094,7 +1094,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun writesChangesAndCrossesOutThePrivateNotes() = runTest {
-        for (id in listOf(itemWith(BuiltInStatus.UNREAD), readItem(), server.library.getLibrary().cart[0])) {
+        for (id in listOf(itemWith(BuiltInStatus.NOT_STARTED), readItem(), server.library.getLibrary().cart[0])) {
             val room = open(id)
             val calls = api.count("setPrivateNotes")
             assertNull(room.state.privateNotes)
@@ -1138,7 +1138,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun savingBlankPrivateNotesCrossesThemOut() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeNotes(" \n")
         room.model.saveNotes()
@@ -1155,7 +1155,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun checksTheLengthOfThePrivateNotes() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeNotes("a".repeat(LibraryLimits.PRIVATE_NOTES_MAX_LENGTH - 500))
         assertEquals(500, room.state.notesDraft?.remaining)
@@ -1209,7 +1209,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun keepsThePrivateNotesAfterAFailure() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.writeNotes("Old")
         api.reject("setPrivateNotes", apiError(400, ApiErrorCode.BAD_REQUEST))
@@ -1288,7 +1288,7 @@ class OpenBookViewModelTest {
         assertEquals("First", saved(id).reads.first { it.id == read.id }.review)
 
         // The same for an empty text.
-        val other = itemWith(BuiltInStatus.UNREAD)
+        val other = itemWith(BuiltInStatus.NOT_STARTED)
         room.model.pullOut(other)
         room.writeNotes("Second")
         lose("setPrivateNotes")
@@ -1306,7 +1306,7 @@ class OpenBookViewModelTest {
         val room = open(id)
         assertEquals(Messages.PUT_ON_SHELF_FIRST, room.state.shelfOnlyReason)
         room.model.writeEntry()
-        room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.READ))
+        room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.FINISHED))
         assertNull(room.entry)
         assertEquals(listOf("getLibrary"), api.calls)
         room.model.setFormat(BookFormat.PAPER)
@@ -1315,7 +1315,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun setsTheStatusAndTheFormat() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         assertNull(room.state.shelfOnlyReason)
         assertEquals(listOf("Unread", "Reading", "Read", "Postponed", "Dropped", "Lent out"), room.state.statuses.options.map { it.name })
@@ -1347,7 +1347,7 @@ class OpenBookViewModelTest {
         val read = saved(id).reads[0].id
         val format = BookFormat.entries.first { it != saved(id).format }
         val actions = listOf<Triple<String, () -> Unit, suspend () -> Boolean>>(
-            Triple("setStatus", { room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.UNREAD)) }) { saved(id).status == StatusRef.BuiltIn(BuiltInStatus.UNREAD) },
+            Triple("setStatus", { room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)) }) { saved(id).status == StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED) },
             Triple("setFormat", { room.model.setFormat(format) }) { saved(id).format == format },
             Triple("crossOutRead", { room.model.crossOut(read) }) { saved(id).reads.none { it.id == read } },
             Triple("restoreLine", { room.model.writeAgain(room.lines.first().id) }) { saved(id).reads.size == 2 },
@@ -1404,11 +1404,11 @@ class OpenBookViewModelTest {
 
     @Test
     fun rollsBackTheStatusAndTheFormat() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         api.reject("setStatus", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))
-        room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.READ))
-        assertEquals(Ribbon.BuiltIn(BuiltInStatus.UNREAD), room.state.book?.ribbon)
+        room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.FINISHED))
+        assertEquals(Ribbon.BuiltIn(BuiltInStatus.NOT_STARTED), room.state.book?.ribbon)
         assertNotNull(room.state.problem)
         room.model.dismissProblem()
         assertNull(room.state.problem)
@@ -1424,7 +1424,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun createsAStatusForTheOpenBook() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.model.writeStatus()
         val color = room.state.statuses.draft!!.color
@@ -1455,7 +1455,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun keepsTheStatusDraftAfterAFailure() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.model.writeStatus()
         room.model.typeStatusName("Borrowed")
@@ -1472,7 +1472,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aRetryNeverCreatesASecondStatus() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         fun lose(name: String) {
             room.model.writeStatus()
@@ -1506,7 +1506,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun aStatusIsCreatedWithoutItsViewModel() = runTest {
-        val id = itemWith(BuiltInStatus.UNREAD)
+        val id = itemWith(BuiltInStatus.NOT_STARTED)
         val room = open(id)
         room.model.writeStatus()
         room.model.typeStatusName("Borrowed")
@@ -1523,7 +1523,7 @@ class OpenBookViewModelTest {
     @Test
     fun limitsTheNumberOfStatuses() = runTest {
         repeat(LibraryLimits.MAX_CUSTOM_STATUSES - 1) { server.library.createCustomStatus(CustomStatusRequest("S$it", "#112233")) }
-        val room = open(itemWith(BuiltInStatus.UNREAD))
+        val room = open(itemWith(BuiltInStatus.NOT_STARTED))
         assertEquals(Messages.STATUS_LIMIT, room.state.statuses.limitReason)
         room.model.writeStatus()
         assertNull(room.state.statuses.draft)
@@ -1555,7 +1555,7 @@ class OpenBookViewModelTest {
 
     @Test
     fun leavingTheDateFieldAfterASaveIsNoProblem() = runTest {
-        val room = open(itemWith(BuiltInStatus.UNREAD))
+        val room = open(itemWith(BuiltInStatus.NOT_STARTED))
         room.write("2015")
         val gate = api.stop("addRead")
         room.model.saveEntry()

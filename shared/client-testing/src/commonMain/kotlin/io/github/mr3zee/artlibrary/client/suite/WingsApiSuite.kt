@@ -4,10 +4,13 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
@@ -15,6 +18,7 @@ import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.wingOf
 import kotlin.test.Test
@@ -206,6 +210,20 @@ abstract class WingsApiSuite : GatewaySuite() {
             assertEquals(false, after.items.any { it.id == new })
             assertEquals(before, others.map { it.getLibrary() })
         }
+    }
+
+    /** The notes of a season are a text of the user too. The copies are no text, so they go away with the item. */
+    @Test
+    fun aSeriesWithNotesOfASeasonIsNotNew() = test {
+        wings.openWing(Wing.VIDEO)
+        val library = library(Wing.VIDEO)
+        val series = addToCart(ItemKind.SERIES)
+        library.setPrivateNotes(series, PrivateNotesRequest("Mine"), season = 2)
+        assertError(409, ApiErrorCode.ITEM_NOT_NEW) { library.removeItem(series) }
+        assertEquals("Mine", library.getLibrary().items.single().seasons.single().privateNotes)
+        val copies = Copies(holdings = listOf(Holding.Video(VideoMedium.DVD)))
+        val film = addToCart(ItemKind.FILM).also { library.setCopies(it, SetCopiesRequest(copies, shown = Copies())) }
+        assertEquals(listOf(film), library.removeItem(film).removedItemIds)
     }
 
     /** The routes with an ID have no wing, so the change says which library it belongs to. */

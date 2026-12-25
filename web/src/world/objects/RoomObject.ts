@@ -204,6 +204,9 @@ export interface RoomObject<B extends Body = Body> {
   readonly isMover?: boolean
 }
 
+/** The members that other code can use. A room can have another class with the same ones. */
+export type Public<T> = { [Key in keyof T]: T[Key] }
+
 /** Keeps the type of the 3D part. */
 export function defineObject<B extends Body>(object: RoomObject<B>): RoomObject<B> {
   return object

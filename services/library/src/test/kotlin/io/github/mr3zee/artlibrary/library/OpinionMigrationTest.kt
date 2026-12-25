@@ -43,9 +43,9 @@ class OpinionMigrationTest {
             assertEquals(setOf(onShelf, onCart), before.keys)
             for (item in before.values) assertNull(item.opinion)
             assertEquals(Place.Cart, before.getValue(onCart).place)
-            assertEquals(35 to "Good", before.getValue(onShelf).reads.single().let { it.ratingQuarters to it.review })
+            assertEquals(35 to "Good", before.getValue(onShelf).experiences.single().values.let { it.ratingQuarters to it.review })
 
-            libraries.setOpinion("$account", "$onShelf", OpinionValues(16, "Slow"), shown = null)
+            libraries.setOpinion("$account", "$onShelf", season = null, OpinionValues(16, "Slow"), shown = null)
             assertEquals(before + (onShelf to before.getValue(onShelf).copy(opinion = Opinion(16, "Slow"))), items())
         }
     }

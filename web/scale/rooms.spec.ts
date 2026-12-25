@@ -162,6 +162,43 @@ test('the things of the new room work, and the lamp stays as it was', { tag: NIG
   expect(await difference(page)).toBeLessThanOrEqual(MOST_AFTER_JUMP)
 })
 
+test('the room of the films comes in place of the books and leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(countGraphics)
+  // Some books are in the crate. They stay in the room of the books.
+  await open(page, BOOKS, 'full')
+  await restTexts(page)
+  const go = async (id: string) => {
+    await page.evaluate((id) => window.room.enterRoom(id), id)
+    await rest(page)
+    await restTexts(page)
+    await rest(page)
+    expect(await page.evaluate(() => window.room.engine.description.id)).toBe(id)
+    expect(await difference(page), `The picture on the screen is not the room "${id}".`).toBe(0)
+    const { stats, budgets } = await page.evaluate(() => ({ stats: window.room.stats, budgets: window.room.engine.description.budgets }))
+    for (const key of ['lights', 'textures', 'textBytes'] as const) expect(stats[key], `${id}: ${key}`).toBeLessThanOrEqual(budgets[key])
+  }
+  const crated = () => page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate').length)
+  const [wall, books, count, problems] = [await wallOf(page), await booksOf(page), await crated(), await findProblems(page)]
+  expect(count).toBeGreaterThan(0)
+  await go('films')
+  expect(await wallOf(page)).not.toBe(wall)
+  expect(await booksOf(page), 'The books stay in their own room.').toEqual([])
+  await press(page, 'lever')
+  await rest(page)
+  await go('books')
+  expect(await booksOf(page), 'The same books stand at the same places.').toEqual(books)
+  expect(await wallOf(page)).toBe(wall)
+  expect(await crated()).toBe(count)
+  expect(await findProblems(page)).toEqual(problems)
+  const back = await readHeld(page)
+  await go('films')
+  await go('books')
+  expect(await readHeld(page), 'Each change leaves something on the graphics card.').toEqual(back)
+  expect(errors).toEqual([])
+})
+
 test('the books stay in the crate when another room comes, and they can fall there', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, BOOKS, 'full')
   const crated = () => page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate').length)

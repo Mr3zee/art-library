@@ -1,8 +1,18 @@
+export interface ClockOptions {
+  /** How much faster than on a screen the frames come while the room moves. */
+  speed: number
+  /** The time of one frame for the page, in milliseconds. */
+  frame: number
+}
+
+/** A frame of a screen with 60 Hz. */
+export const SCREEN_FRAME = 1000 / 60
+
 /**
  * Replaces the time of the page: `performance.now`, `Date`, the timers, the animation frames, and the animations of the browser.
  *
- * While the room moves, the page gets its frames as fast as the computer draws them, but not faster than `speed` times. Each frame is 1/60 s for
- * the page, so a busy computer makes a test slower and never gives the room a longer frame. All rules about places, order, and contacts see
+ * While the room moves, the page gets its frames as fast as the computer draws them, but not faster than `speed` times. Each frame has the same time for
+ * the page, usually 1/60 s, so a busy computer makes a test slower and never gives the room a longer frame. All rules about places, order, and contacts see
  * the same frames as on a screen with 60 Hz. While nothing moves, the time is the real one: a sound or a sign with its own time stays for it, so a test on
  * a busy computer has the time to see it. `hurry` skips such a wait, see `pass` and `rest` in `room.ts`.
  *
@@ -10,8 +20,7 @@
  *
  * It runs in the page, so it uses nothing from this file.
  */
-export function fastClock(speed: number) {
-  const FRAME = 1000 / 60
+export function fastClock({ speed, frame: FRAME }: ClockOptions) {
   /** The room has budgets of a few milliseconds for the work in one frame, so the time doesn't stand still during a frame. */
   const WORK = 12
   const WAIT_SPEED = 20

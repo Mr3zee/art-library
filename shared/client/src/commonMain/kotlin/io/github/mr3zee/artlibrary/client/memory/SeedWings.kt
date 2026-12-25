@@ -43,10 +43,10 @@ private fun MemoryState.addDemoWing(wing: MemoryWing, demo: DemoWing) {
         val status = when {
             place == ItemPlace.Cart -> null
             number % 7 == 3 -> StatusRef.Custom(own.id)
-            number % 3 == 0 -> StatusRef.BuiltIn(BuiltInStatus.READ)
-            else -> StatusRef.BuiltIn(BuiltInStatus.UNREAD)
+            number % 3 == 0 -> StatusRef.BuiltIn(BuiltInStatus.FINISHED)
+            else -> StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)
         }
-        val reads = if (status != StatusRef.BuiltIn(BuiltInStatus.READ)) emptyList() else listOf(
+        val reads = if (status != StatusRef.BuiltIn(BuiltInStatus.FINISHED)) emptyList() else listOf(
             Experience(nextId("read"), "${2010 + number % 15}", ratingQuarters = 16 + number % 25, review = "A good evening.".takeIf { number % 2 == 0 }),
         )
         for (read in reads) wing.readNumbers[read.id] = nextNumber()

@@ -1,9 +1,12 @@
+import type { BookcaseView } from 'art-library-client'
 import type { BufferGeometry, Material } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { SoundName } from '../../sound/recipes.ts'
+import type { ShutterLook } from '../first/looks.ts'
 import type { ItemKind } from '../books/itemKind.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
+import type { PlacedInCrate } from '../objects/crateForm.ts'
 import type { CartPlan } from '../objects/plans.ts'
 import type { RoomObject } from '../objects/RoomObject.ts'
 import type { Role, RoomObjects } from '../objects/roles.ts'
@@ -21,14 +24,20 @@ export interface RoomDescription {
   readonly wing: Wing
   /** What stands on the boards. */
   readonly items: ItemKind
+  /** The part of the reader's library that stands in this room. */
+  readonly library: (view: BookcaseView) => BookcaseView
+  /** The part of the crate that stands in this room. The other rooms keep theirs. */
+  readonly crated: (books: readonly PlacedInCrate[]) => readonly PlacedInCrate[]
   /** The places and the measures of the furniture: the bays, the rows, the base, the cart, and the place of each object. */
   readonly layout: (shape: Shape, tokens: Tokens) => Room
   readonly look: RoomLook
+  /** What hides the room while it loads. The page knows it before this script, see `first/looks.ts`. */
+  readonly shutter: ShutterLook
   readonly furniture: FurnitureBuilders
   /** The objects that the user can use, in the order of the Tab key. The desk of the reader comes after them: it is the same in all rooms. */
   readonly objects: RoomObjects
   /** What holds each object. Nothing hangs in the air. */
-  readonly fixings: Readonly<Record<Role, Fixing>>
+  readonly fixings: Readonly<Partial<Record<Role, Fixing>>>
   readonly sounds: RoomSounds
   readonly visit: VisitDescription
   /** The wall beside the room, up to the column of the next room. It is `null` while nothing stands there. */
@@ -41,6 +50,28 @@ export interface WallColors {
   lowerWall: string
 }
 
+/** A paint or a metal of one color. */
+export interface PaintLook {
+  color: string
+  metalness: number
+  roughness: number
+  /** Fine lines of a brush, as on the brass. */
+  isBrushed?: boolean
+}
+
+/** The names of the shelves: printed paper in a frame, or embossed tape. */
+export interface LabelLook {
+  /** The holder with the middle of its back at the origin. It has the size of `labelSize`. */
+  holder: () => BufferGeometry
+  metal: 'brass' | PaintLook
+  /** The size of the letters in millimeters. A long name gets smaller ones. */
+  letters: number
+  /** `null` is paper with a dark print. */
+  tape: { ground: string; ink: string; roughness: number } | null
+  /** The colors of the label for a new shelf. `null` is the same as `tape`. */
+  spareTape: { ground: string; ink: string } | null
+}
+
 export interface RoomLook {
   /** The paper on the wall. */
   wall: { surface: SurfaceRecipe; color: string }
@@ -50,6 +81,13 @@ export interface RoomLook {
   /** The wood of the furniture. A room with the wood of the desk needs no picture of its own. */
   wood: WoodColors | 'as the desk'
   lampShade: string
+  label: LabelLook
+  /** The box of the things that the user gives away. `null` is wood without paint. */
+  cratePaint: string | null
+  /** The cover of the address book. */
+  bookCloth: string
+  /** The paints and the metals that only the things of this room have. The code of the room gives them their names. */
+  paints: Readonly<Record<string, PaintLook>>
   /** The mark of the things that the hand uses. */
   hand: { color: string; metalness: number; roughness: number }
   /** How strong the light around the furniture is with the lamp off. */

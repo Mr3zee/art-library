@@ -11,7 +11,9 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -20,10 +22,15 @@ import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.library.Wings
+import io.github.mr3zee.artlibrary.api.library.copies
 import io.github.mr3zee.artlibrary.api.library.toApi
 import io.github.mr3zee.artlibrary.api.library.toDomain
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
@@ -35,22 +42,26 @@ import io.github.mr3zee.artlibrary.client.library.partialDate
 import io.github.mr3zee.artlibrary.client.library.statusAt
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
-import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.ItemFact
 import io.github.mr3zee.artlibrary.domain.ItemKind
-import io.github.mr3zee.artlibrary.domain.Wing
-import io.github.mr3zee.artlibrary.domain.wingOf
+import io.github.mr3zee.artlibrary.domain.ItemStatus
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
-import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.domain.afterNewExperience
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.newestDateFirst
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
+import io.github.mr3zee.artlibrary.domain.validateEpisodesSeen
 import io.github.mr3zee.artlibrary.domain.validateIndex
+import io.github.mr3zee.artlibrary.domain.validatePlayMinutes
 import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.domain.validateShelfName
+import io.github.mr3zee.artlibrary.domain.wingOf
 
 /** The wings of the account of the session. */
 internal class MemoryWingsApi(private val state: MemoryState, private val call: MemoryCalls, private val openWings: Set<Wing>) : WingsApi {
@@ -107,15 +118,18 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         answer.takeIf { it.tag != known }
     }
 
-    override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse = call {
+    override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?): AddItemResponse = call {
         val account = state.session()
         checkIndex(target.index)
-        checkTarget(target.place)
-        val edition = state.editions[recordId]?.edition
+        checkTarget(target)
+        val copy = edition?.checked()
+        val book = state.editions[recordId]?.edition
         val record = state.records[recordId]
         if (wing == Wing.BOOKS) {
-            if (edition == null) fail(404, ApiErrorCode.EDITION_NOT_FOUND, "This edition doesn't exist.")
+            if (book == null) fail(404, ApiErrorCode.EDITION_NOT_FOUND, "This edition doesn't exist.")
+            if (copy != null) badRequest("Only a game has an edition.")
         } else if (record == null || wingOf(record.kind) != wing) notFound("This doesn't exist.")
+        else if (copy != null && !ItemFact.EDITION.isOf(record.kind)) badRequest("Only a game has an edition.")
         val session = account.wing(wing)
         val library = session.library
         library.checkPlace(target.place)
@@ -133,11 +147,12 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
             place = target.place,
             status = statusAt(target.place, before = null),
             addedAt = state.clock.now(),
+            edition = copy,
         )
         val list = library.idsAt(target.place).inserted(item.id, target.index)
-        val change = library.changeLists(mapOf(target.place to list), listOf(item))
+        val change = library.changeLists(mapOf(target.place to list), listOf(library.posed(item, target.pose, list)))
         val kept = session.kept.withoutHandOrders(listOf(target.place))
-        val new = if (wing == Wing.BOOKS) change.copy(editions = listOfNotNull(edition)) else change.copy(records = listOfNotNull(record?.toApi()))
+        val new = if (wing == Wing.BOOKS) change.copy(editions = listOfNotNull(book)) else change.copy(records = listOfNotNull(record?.toApi()))
         AddItemResponse(item.id, session.apply(new, kept))
     }
 
@@ -145,22 +160,36 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val session = wingOfItem(itemId)
         val library = session.library
         checkIndex(target.index)
-        checkTarget(target.place)
+        checkTarget(target)
         val item = library.item(itemId)
         library.checkPlace(target.place)
-        if (target.place == ItemPlace.Cart && (item.reads.isNotEmpty() || item.opinion != null)) {
-            conflict(ApiErrorCode.ITEM_HAS_READS, "This book has a read, a rating, or a review, so it can't move to the cart.")
-        }
+        if (target.place == ItemPlace.Cart) item.checkCanBeWish()
 
         val status = statusAt(target.place, item.status)
         val source = library.idsAt(item.place) - itemId
         val rest = if (item.place == target.place) source else library.idsAt(target.place)
+        val list = rest.inserted(itemId, target.index)
         // For a move inside one list, the second entry replaces the first one.
-        val lists = mapOf(item.place to source) + (target.place to rest.inserted(itemId, target.index))
+        val lists = mapOf(item.place to source) + (target.place to list)
         var kept = session.kept
         if (lists.getValue(target.place) != library.idsAt(target.place)) kept = kept.withoutOldShelvesOf(itemId).withoutHandOrders(lists.keys)
         if (status != item.status) kept = kept.withoutCutStatusOf(itemId)
-        session.apply(library.changeLists(lists, listOf(item.copy(place = target.place, status = status))), kept)
+        session.apply(library.changeLists(lists, listOf(library.posed(item.copy(place = target.place, status = status), target.pose, list))), kept)
+    }
+
+    /** @param list the list with the item at its new place */
+    private fun Library.posed(item: LibraryItem, pose: ItemPose?, list: List<String>): LibraryItem = when (pose) {
+        null -> item
+        ItemPose.Standing -> item.copy(stackId = null, faceOut = false)
+        ItemPose.FaceOut -> item.copy(stackId = null, faceOut = true)
+        ItemPose.NewStack -> item.copy(stackId = state.nextId("stack"), faceOut = false)
+        is ItemPose.StackOf -> {
+            val index = list.indexOf(item.id)
+            val neighbors = listOfNotNull(list.getOrNull(index - 1), list.getOrNull(index + 1))
+            val stack = pose.itemId.takeIf { it in neighbors }?.let { item(it).stackId }
+                ?: conflict(ApiErrorCode.SHELF_CHANGED, "The books on the shelf changed. Try again.")
+            item.copy(stackId = stack, faceOut = false)
+        }
     }
 
     override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange = call {
@@ -204,6 +233,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val item = library.item(itemId)
         if (status is StatusRef.Custom) library.customStatus(status.statusId)
         item.checkInLibrary()
+        item.checkHas(status)
         session.apply(MemoryChange(items = listOf(item.copy(status = status))), session.kept.withoutCutStatusOf(itemId))
     }
 
@@ -215,44 +245,96 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         session.apply(MemoryChange(items = listOf(item.copy(format = format))))
     }
 
-    override suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange = call {
+    override suspend fun setOpinion(itemId: String, request: OpinionRequest, season: Int?): LibraryChange = call {
         val session = wingOfItem(itemId)
+        checkSeason(season)
         val opinion = request.toOpinion()
         val item = session.library.item(itemId)
         item.checkInLibrary()
-        val kept = if (isKept(item.opinion, opinion, request.shown)) session.crossOut(item, item.opinion) else item
-        session.apply(MemoryChange(items = listOf(kept.copy(opinion = opinion))))
+        item.checkHasSeason(season)
+        val old = item.opinionOf(season)
+        val kept = if (isKept(old, opinion, request.shown)) session.crossOut(item, season, old) else item
+        session.apply(MemoryChange(items = listOf(kept.withOpinion(season, opinion))))
     }
 
-    override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange = call {
+    override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest, season: Int?): LibraryChange = call {
         val session = wingOfItem(itemId)
+        checkSeason(season)
         val notes = validatePrivateNotes(request.text).orBadRequest().ifEmpty { null }
         val item = session.library.item(itemId)
         item.checkNotInCrate()
-        val kept = if (isKept(item.privateNotes, notes, request.shown)) session.crossOut(item, item.privateNotes) else item
-        session.apply(MemoryChange(items = listOf(kept.copy(privateNotes = notes))))
+        item.checkHasSeason(season)
+        val old = item.privateNotesOf(season)
+        val kept = if (isKept(old, notes, request.shown)) session.crossOut(item, season, old) else item
+        session.apply(MemoryChange(items = listOf(kept.withPrivateNotes(season, notes))))
     }
 
-    override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse = call {
+    override suspend fun setEpisodesSeen(itemId: String, season: Int, request: SetEpisodesRequest): LibraryChange = call {
         val session = wingOfItem(itemId)
-        val read = request.toRead(state.nextId("read"))
+        checkSeason(season)
+        val episodes = validateEpisodesSeen(request.episodes).orBadRequest()
         val item = session.library.item(itemId)
         item.checkInLibrary()
+        item.checkHasSeason(season)
+        val progress = item.progressOf(season)
+        checkSeen(progress.episodes, episodes, request.shown)
+        session.apply(MemoryChange(items = listOf(item.with(progress.copy(episodes = episodes)))))
+    }
+
+    override suspend fun setTotalMinutes(itemId: String, request: SetTotalMinutesRequest): LibraryChange = call {
+        val session = wingOfItem(itemId)
+        val minutes = request.minutes?.let { validatePlayMinutes(it).orBadRequest() }
+        val item = session.library.item(itemId)
+        item.checkInLibrary()
+        item.checkHas(ItemFact.MINUTES, minutes)
+        checkSeen(item.ownTotalMinutes, minutes, request.shown)
+        session.apply(MemoryChange(items = listOf(item.copy(ownTotalMinutes = minutes))))
+    }
+
+    override suspend fun setCopies(itemId: String, request: SetCopiesRequest): LibraryChange = call {
+        val session = wingOfItem(itemId)
+        val copies = request.copies.checked()
+        val item = session.library.item(itemId)
+        item.checkNotInCrate()
+        item.checkHas(copies)
+        checkSeen(item.copies, copies, request.shown)
+        session.apply(MemoryChange(items = listOf(item.copy(edition = copies.edition, holdings = copies.holdings))))
+    }
+
+    override suspend fun setCoverCrops(itemId: String, request: SetCoverCropsRequest): LibraryChange = call {
+        val session = wingOfItem(itemId)
+        val (standing, lying) = request.standing?.checked() to request.lying?.checked()
+        val item = session.library.item(itemId)
+        item.checkNotInCrate()
+        session.apply(MemoryChange(items = listOf(item.copy(standingCrop = standing, lyingCrop = lying))))
+    }
+
+    override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?): AddReadResponse = call {
+        val session = wingOfItem(itemId)
+        checkSeason(season)
+        val read = request.toRead(state.nextId("read"), season)
+        val item = session.library.item(itemId)
+        item.checkInLibrary()
+        item.checkHasSeason(season)
+        item.checkHas(request)
 
         session.readNumbers[read.id] = state.nextNumber()
-        val changed = session.inCardOrder(item.copy(reads = item.reads + read)).copy(status = item.status?.toDomain()?.afterNewRead()?.toApi())
+        val status = if (season == null) item.status?.toDomain()?.afterNewExperience()?.toApi() else item.status
+        val changed = session.inCardOrder(item.copy(reads = item.reads + read, status = status))
         val kept = if (changed.status == item.status) session.kept else session.kept.withoutCutStatusOf(itemId)
         AddReadResponse(read.id, session.apply(MemoryChange(items = listOf(changed)), kept))
     }
 
     override suspend fun updateRead(readId: String, request: UpdateReadRequest): LibraryChange = call {
         val session = wingOfRead(readId)
-        val read = request.content.toRead(readId)
+        val content = request.content.toRead(readId, season = null)
         val item = session.library.itemWithRead(readId)
         item.checkNotInCrate()
+        item.checkHas(request.content)
         val old = item.reads.single { it.id == readId }
-        val shown = request.shown.run { Experience(readId, date, ratingQuarters, review) }
-        val kept = if (isKept(old, read, shown)) session.crossOut(item, old) else item
+        val read = content.copy(season = old.season)
+        val shown = request.shown.run { Experience(readId, date, ratingQuarters, review, old.season, venue, extent, minutes) }
+        val kept = if (isKept(old, read, shown)) session.crossOut(item, old.season, old) else item
         session.apply(MemoryChange(items = listOf(session.inCardOrder(kept.copy(reads = item.reads.map { if (it.id == readId) read else it })))))
     }
 
@@ -261,7 +343,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val item = session.library.itemWithRead(readId)
         item.checkNotInCrate()
         val old = item.reads.single { it.id == readId }
-        session.apply(MemoryChange(items = listOf(session.inCardOrder(session.crossOut(item, old).copy(reads = item.reads - old)))))
+        session.apply(MemoryChange(items = listOf(session.inCardOrder(session.crossOut(item, old.season, old).copy(reads = item.reads - old)))))
     }
 
     override suspend fun restoreLine(lineId: String): LibraryChange = call {
@@ -272,16 +354,20 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val rest = item.copy(crossedOut = item.crossedOut - line)
         val changed = when (line.kind) {
             CrossedOutKind.READ -> {
-                val read = Experience(state.nextId("read"), line.date, line.ratingQuarters, line.text)
+                val read = line.run { Experience(state.nextId("read"), date, ratingQuarters, text, season, venue, extent, minutes) }
                 // The card can still have this read, when the line is an older text of it.
                 val old = session.lineNumbers.getValue(lineId).read?.takeIf { number -> item.reads.none { session.readNumbers[it.id] == number } }
                 session.readNumbers[read.id] = old ?: state.nextNumber()
                 session.inCardOrder(rest.copy(reads = item.reads + read))
             }
-            CrossedOutKind.OPINION ->
-                (if (item.opinion == null) rest else session.crossOut(rest, item.opinion)).copy(opinion = Opinion(line.ratingQuarters, line.text))
-            CrossedOutKind.NOTES ->
-                (if (item.privateNotes == null) rest else session.crossOut(rest, item.privateNotes)).copy(privateNotes = line.text)
+            CrossedOutKind.OPINION -> {
+                val old = item.opinionOf(line.season)
+                (if (old == null) rest else session.crossOut(rest, line.season, old)).withOpinion(line.season, Opinion(line.ratingQuarters, line.text))
+            }
+            CrossedOutKind.NOTES -> {
+                val old = item.privateNotesOf(line.season)
+                (if (old == null) rest else session.crossOut(rest, line.season, old)).withPrivateNotes(line.season, line.text)
+            }
         }
         session.apply(MemoryChange(items = listOf(changed)))
     }
@@ -293,17 +379,22 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         session.apply(MemoryChange(items = listOf(item.copy(crossedOut = item.crossedOut.filter { it.id != lineId }))))
     }
 
-    /** @param old a read, an opinion, or private notes */
-    private fun MemoryWing.crossOut(item: LibraryItem, old: Any?): LibraryItem {
-        if (item.crossedOut.size >= LibraryLimits.MAX_CROSSED_OUT_LINES) {
+    /**
+     * @param season each season has its own card with its own limit
+     * @param old a read, an opinion, or private notes
+     */
+    private fun MemoryWing.crossOut(item: LibraryItem, season: Int?, old: Any?): LibraryItem {
+        if (item.crossedOut.count { it.season == season } >= LibraryLimits.MAX_CROSSED_OUT_LINES) {
             val text = "This card has ${LibraryLimits.MAX_CROSSED_OUT_LINES} crossed-out lines. Rub one of them out first."
             fail(429, ApiErrorCode.CROSSED_OUT_LIMIT, text)
         }
         val id = state.nextId("line")
         val line = when (old) {
-            is Experience -> CrossedOutLine(id, CrossedOutKind.READ, old.date, old.ratingQuarters, old.review)
-            is Opinion -> CrossedOutLine(id, CrossedOutKind.OPINION, date = null, old.ratingQuarters, old.review)
-            else -> CrossedOutLine(id, CrossedOutKind.NOTES, text = old as String)
+            is Experience -> old.run {
+                CrossedOutLine(id, CrossedOutKind.READ, date, ratingQuarters, review, season = season, venue = venue, extent = extent, minutes = minutes)
+            }
+            is Opinion -> CrossedOutLine(id, CrossedOutKind.OPINION, date = null, old.ratingQuarters, old.review, season = season)
+            else -> CrossedOutLine(id, CrossedOutKind.NOTES, text = old as String, season = season)
         }
         lineNumbers[id] = LineNumbers((old as? Experience)?.let { readNumbers.getValue(it.id) }, state.nextNumber())
         return inCardOrder(item.copy(crossedOut = item.crossedOut + line))
@@ -449,6 +540,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val session = wingOfStatus(statusId)
         val library = session.library
         val status = library.customStatus(statusId)
+        if (replacement !in builtInStatusesOf(library.wing)) conflict(ApiErrorCode.CONFLICT, "Not each item of this room can have the new status.")
         library.checkCutStatuses(expectedCutStatusIds)
         if (library.cutStatuses.size >= LibraryLimits.MAX_CUT_STATUSES) {
             fail(429, ApiErrorCode.CUT_STATUS_LIMIT, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.")
@@ -513,8 +605,9 @@ private fun Library.checkPlace(place: ItemPlace) {
     if (place is ItemPlace.OnShelf) shelf(place.shelfId)
 }
 
-private fun checkTarget(place: ItemPlace) {
-    if (place == ItemPlace.Crate) badRequest("The crate isn't a place for this request.")
+private fun checkTarget(target: ItemTarget) {
+    if (target.place == ItemPlace.Crate) badRequest("The crate isn't a place for this request.")
+    if (target.pose != null && target.place == ItemPlace.Cart) badRequest("Only an item on a shelf stands or lies.")
 }
 
 private fun crateChanged(): Nothing =
@@ -553,9 +646,9 @@ internal fun LibraryItem.checkNotInCrate() {
 }
 
 private fun LibraryItem.checkUntouched() {
-    val isWritten = reads.isNotEmpty() || opinion != null || privateNotes != null || crossedOut.isNotEmpty()
+    val isWritten = reads.isNotEmpty() || opinion != null || privateNotes != null || crossedOut.isNotEmpty() || seasons.isNotEmpty() || ownTotalMinutes != null
     if (place != ItemPlace.Cart || isWritten) {
-        conflict(ApiErrorCode.ITEM_NOT_NEW, "Only a new book on the cart can go away at once. Put this book into the crate.")
+        conflict(ApiErrorCode.ITEM_NOT_NEW, "Only a new item on the cart can go away at once. Put this one into the crate.")
     }
 }
 
@@ -593,7 +686,7 @@ private fun MemoryWing.sortedReads(reads: List<Experience>): List<Experience> =
             .thenByDescending { readNumbers.getValue(it.id) },
     )
 
-/** Sorts the reads and the crossed-out lines, and counts the reads above each line. A read is above an older text of itself. */
+/** Sorts the reads and the crossed-out lines, and counts the reads above each line on its card. A read is above an older text of itself. */
 private fun MemoryWing.inCardOrder(item: LibraryItem): LibraryItem {
     val reads = sortedReads(item.reads)
     val lines = item.crossedOut.sortedWith(
@@ -603,18 +696,22 @@ private fun MemoryWing.inCardOrder(item: LibraryItem): LibraryItem {
     )
     return item.copy(reads = reads, crossedOut = lines.map { line ->
         val number = lineNumbers.getValue(line.id).read ?: return@map line
-        line.copy(readsAbove = reads.count { read ->
+        line.copy(readsAbove = reads.filter { it.season == line.season }.count { read ->
             val order = newestDateFirst.compare(read.partialDate, line.partialDate)
             order < 0 || (order == 0 && readNumbers.getValue(read.id) >= number)
         })
     })
 }
 
-private fun ReadRequest.toRead(id: String) = Experience(
+private fun ReadRequest.toRead(id: String, season: Int?) = Experience(
     id = id,
     date = date?.let { PartialDate.parse(it).orBadRequest().toString() },
     ratingQuarters = checkedRating(ratingQuarters),
     review = checkedReview(review),
+    season = season,
+    venue = venue,
+    extent = extent,
+    minutes = minutes?.let { validatePlayMinutes(it).orBadRequest() },
 )
 
 private fun OpinionRequest.toOpinion(): Opinion? =

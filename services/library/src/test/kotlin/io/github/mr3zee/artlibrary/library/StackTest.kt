@@ -89,7 +89,7 @@ class StackTest {
         for ((item, index, other) in listOf(
             Triple(last, 3, stack[0]), Triple(last, 3, standing), Triple(last, 0, unknown), Triple(last, 0, last), Triple(last, 0, "x"),
         )) {
-            assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { calls.moveItem(item, shelf(first), index, onStackOf(other)) }
+            assertStatus(GrpcStatusCode.ABORTED) { calls.moveItem(item, shelf(first), index, onStackOf(other)) }
         }
         move(last, 2, onStackOf(stack[1]))
         assertEquals(listOf(3, 1), runs())
