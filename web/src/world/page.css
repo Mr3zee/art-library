@@ -1064,7 +1064,7 @@
   width: min(92%, calc(var(--mm) * 260));
   max-height: 90%;
   /* Safari shows its scrollbar over the sheet after each scroll, and no press reaches a control below it. */
-  padding-inline: 8px;
+  padding-inline: var(--size-sheet-edge);
   overflow: auto;
   background: var(--color-paper-light);
 }

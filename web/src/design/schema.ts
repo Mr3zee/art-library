@@ -240,6 +240,8 @@ export const tokenSchema = {
   'size.tag-inset': number('px', 0, 24),
   /** The distance of the papers from the edge of the window and from other objects. */
   'size.near-margin': number('px', 6, 28),
+  /** The free edge at the sides of a plain sheet. With the margin of the card in it, the scrollbar of Safari (16 pixels) covers no control. */
+  'size.sheet-edge': number('px', 8, 24),
   /** The index card of the card catalog in front of the reader, and one card of a search result. */
   'size.near-card': number('px', 320, 460),
   'size.near-card-height': number('px', 190, 260),
