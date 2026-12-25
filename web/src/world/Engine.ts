@@ -601,7 +601,7 @@ export class Engine {
 
   /** Nothing moves, and the picture has its last quality. */
   get isSettled(): boolean {
-    return !this.motor.isMoving && !this.hasWaitingChange && !this.field.isWithoutTexts && !this.watcher?.isPending()
+    return !this.isChanging && !this.motor.isMoving && !this.hasWaitingChange && !this.field.isWithoutTexts && !this.watcher?.isPending()
   }
 
   /** @param onPrepared gets the part of the shaders that are ready, from 0 to 1 */
@@ -871,8 +871,9 @@ export class Engine {
     if (this.guest.isFriend) return 'guest'
     if (this.deskView !== 'library') return 'desk'
     if (this.view?.heldItemId || !this.objects.duster.isHome) return 'hand'
-    if (this.papers.all.length > 0 || this.pulled.awayId !== null || this.wanted || !this.objects.addressBook.isHome) return 'paper'
-    return this.field.isCrateAtRest ? null : 'crate'
+    // The strip with the words of the crate is a paper too.
+    if (!this.field.isCrateAtRest) return 'crate'
+    return this.papers.all.length > 0 || this.pulled.awayId !== null || this.wanted || !this.objects.addressBook.isHome ? 'paper' : null
   }
 
   /** @param onAhead runs when the next room is ready, and when it isn't there anymore */

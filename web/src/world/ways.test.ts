@@ -50,7 +50,7 @@ void test('two cabinets are never in the view together, and the view never ends 
       const to = viewOf(next, window, side === 'left' ? 'right' : 'left')
       let last = from
       for (let part = 0; part <= 400; part++) {
-        const view = viewOnWay(part / 400, from, to, aspect)
+        const view = viewOnWay(part / 400, from, to, aspect, LENS)
         const name = `${window.join('x')}, ${here} to ${there}, ${String(part / 400)}`
         assert.ok(!(isInView(old, -step, view, aspect) && isInView(next, 0, view, aspect)), name)
         // The camera never jumps. The floor stays in the picture, and only an extremely wide window needs the height for the signs.
@@ -58,7 +58,7 @@ void test('two cabinets are never in the view together, and the view never ends 
         assert.ok(aspect > 3 || view.y - view.height / 2 < old.floor + 60, name)
         last = view
       }
-      assert.deepEqual(viewOnWay(0, from, to, aspect), from)
+      assert.deepEqual(viewOnWay(0, from, to, aspect, LENS), from)
       assert.ok(Math.abs(last.x - to.x) + Math.abs(last.y - to.y) + Math.abs(last.height - to.height) < 0.001)
     }
   }

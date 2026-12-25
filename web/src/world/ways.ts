@@ -44,8 +44,10 @@ export interface View {
   height: number
 }
 
-/** The widest view in the middle of a way. A cabinet is 190 mm deep, and its side comes into the view before its front, so this is less than the 1,434 mm between two cabinets. */
-export const WIDEST_MM = 1330
+/** There are 1,434 mm between two cabinets. A little is free for a cornice. */
+const BETWEEN_MM = 1410
+/** The back of a cabinet is this far behind its front. The camera sees the side of a cabinet before its front. */
+const CABINET_DEPTH_MM = 262
 /** The part of a way in which the camera comes nearer, and the same part at the end. */
 const NEARING = 0.38
 /** The signs on the column stay in the view of a low and wide window. */
@@ -61,12 +63,13 @@ const smooth = (value: number) => {
  *
  * @param time from 0 to 1. The camera starts and stops softly.
  * @param aspect the width of the window divided by its height
+ * @param lens the height of the view divided by twice the distance of the camera
  */
-export function viewOnWay(time: number, from: View, to: View, aspect: number): View {
+export function viewOnWay(time: number, from: View, to: View, aspect: number, lens: number): View {
   const share = time * time * time * (time * (6 * time - 15) + 10)
   const mix = (one: number, other: number) => one + (other - one) * share
   const [height, y] = [mix(from.height, to.height), mix(from.y, to.y)]
-  const nearest = Math.min(height, WIDEST_MM / aspect)
+  const nearest = Math.min(height, BETWEEN_MM / aspect - 2 * CABINET_DEPTH_MM * lens)
   const near = smooth(share / NEARING) * smooth((1 - share) / NEARING)
   const next = height + (nearest - height) * near
   // The floor stays at the lower edge while there is space for the signs.

@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.toLoadFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -118,7 +119,8 @@ class LibraryStore(private val api: LibraryApi, private val access: suspend () -
     private var placedNumber = 0
 
     /** A view model asked for this library, so the next account needs it too. */
-    private var isUsed = false
+    internal var isUsed = false
+        private set
 
     /** Loads the library, unless the store has the current one. */
     suspend fun load() {
@@ -137,11 +139,6 @@ class LibraryStore(private val api: LibraryApi, private val access: suspend () -
             reload()
             publish()
         }
-    }
-
-    /** @param isAgain also loads a library that the store has already */
-    internal suspend fun loadIfUsed(isAgain: Boolean) {
-        if (isUsed) if (isAgain) refresh() else load()
     }
 
     /**
@@ -290,7 +287,7 @@ class LibraryStore(private val api: LibraryApi, private val access: suspend () -
     private suspend fun fetch(): Boolean {
         val session = session
         val (access, early) = coroutineScope {
-            val early = async { runCatching { api.loadLibrary(tag) } }
+            val early = async(start = CoroutineStart.UNDISPATCHED) { runCatching { api.loadLibrary(tag) } }
             val access = access()
             if (access != WingAccess.OPEN) early.cancel()
             access to early

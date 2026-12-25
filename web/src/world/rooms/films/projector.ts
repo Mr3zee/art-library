@@ -42,7 +42,7 @@ function addTable({ wood, brass }: Parts, place: Matrix4, middle: number, floor:
     // The legs stand out a little.
     const lean = x * 0.00062
     wood.addTurned(new CylinderGeometry(9.5, 6, 222, 24), chain(place, at(x + lean * 110, 135, z), turnZ(lean)), 6 + Math.round(x))
-    brass.add(new CylinderGeometry(6.4, 5.4, 26, 24), chain(place, at(x + lean * 225, 13, z), turnZ(lean)))
+    brass.add(new CylinderGeometry(6.4, 5.4, 26, 24), chain(place, at(x + lean * 225, 13.4, z), turnZ(lean)))
     brass.add(new CylinderGeometry(10.4, 10.4, 5, 24), chain(place, at(x, height - 20, z)))
   }
   // Two cans of film on the lower board.
@@ -135,7 +135,7 @@ export const projector: Extension = {
     addReels(parts, place)
     // The cable goes over the edge of the table to the wall.
     const top = floor + TABLE.height
-    parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -176], [176, floor + 20, -182], [190, floor + 3, -188], [208, floor + 3, -216], [212, floor + 5, WALL_Z + 6]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 8, 8), new Matrix4())
+    parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -176], [176, floor + 20, -182], [190, floor + 4.4, -188], [208, floor + 4, -216], [212, floor + 5, WALL_Z + 6]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 8, 8), new Matrix4())
     const shade: Piece = { geometry: new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(middle, floor + 0.35, -136), material: materials.footShade, castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, dark, steel, ivory, orange, film } = parts
     return [

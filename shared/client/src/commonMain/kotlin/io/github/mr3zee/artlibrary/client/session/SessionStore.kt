@@ -216,7 +216,10 @@ class SessionStore(
             wings.clear()
             clearFriends()
         }
-        for (library in libraries.values) scope.launch { library.loadIfUsed(isAgain = mustReload) }
+        // A reader without books has another room. Before the first view model, nobody knows the room, and most readers have books.
+        for (library in libraries.values.filter { it.isUsed }.ifEmpty { listOf(library) }) {
+            scope.launch { if (mustReload) library.refresh() else library.load() }
+        }
         scope.launch { friends.loadIfUsed() }
         scope.launch { sharing.loadIfUsed() }
     }

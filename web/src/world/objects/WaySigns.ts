@@ -26,8 +26,13 @@ const FROM_RIGHT_MM = 14
 /** The middles of the two signs on the column. */
 const ON_COLUMN: Readonly<Record<Side, number>> = { left: 516, right: 466 }
 const TAPE = { ground: colors.enamel, ink: colors.ink }
-/** The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back. */
-const NEAR = { scale: 0.75, z: 78, inward: 34, turnFrom: 0.3 }
+/**
+ * The sign comes off the wall before it turns, so it doesn't turn through the wall. Then the reader can read its back. The right one goes behind the lamp
+ * to the free wall beside it.
+ */
+const NEAR = { scale: 0.75, z: 78, down: 12, inward: { left: 34, right: 232 }, turnFrom: 0.3 }
+/** The least space above the picture rail. */
+const ABOVE_RAIL_MM = 21
 const DEPTH = 3
 /** The light behind the arrow when the next room is ready. */
 const LIT = 1.5
@@ -99,7 +104,7 @@ export class WaySigns implements Body {
     const { room } = this
     const { width, height } = WALL_SIGN
     const x = side === 'left' ? room.bookcase.left + FROM_LEFT_MM + width / 2 : room.width - FROM_RIGHT_MM - width / 2
-    const rest = behind(room, x, (room.bookcase.top + room.height) / 2 + 12, WALL_Z)
+    const rest = behind(room, x, (room.bookcase.top + room.height) / 2 + ABOVE_RAIL_MM, WALL_Z)
     const board = this.build(side, WALL_SIGN)
     board.position.copy(rest)
     this.group.add(board)
@@ -228,7 +233,7 @@ export class WaySigns implements Body {
       isMoving = near.step(seconds) || isMoving
       const { value } = near
       const inward = side === 'left' ? 1 : -1
-      board.position.set(rest.x + inward * NEAR.inward * value, rest.y, rest.z + NEAR.z * value)
+      board.position.set(rest.x + inward * NEAR.inward[side] * value, rest.y - NEAR.down * value, rest.z + NEAR.z * value)
       board.scale.setScalar(1 + NEAR.scale * value)
       board.rotation.x = Math.PI * MathUtils.smoothstep(value, NEAR.turnFrom, 1)
       const light = MathUtils.clamp(sign.light + (sign.isOpen ? 1 : -1) * (seconds / LAMP_SECONDS), 0, 1)
@@ -262,6 +267,7 @@ export const waySign = defineObject({
   create: (parts) => new WaySigns(parts),
   isMover: true,
   update: (body, { way }) => {
+    body.onWanted = way.prepare
     for (const side of SIDES) body.setOpen(side, way.isReady(side))
   },
   describe: (body, { way }) =>

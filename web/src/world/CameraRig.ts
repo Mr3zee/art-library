@@ -61,7 +61,7 @@ export class CameraRig {
   private get pose(): View {
     const { way, x, y, size } = this
     if (!way) return { x: x.value, y: y.value, height: size.value }
-    return viewOnWay(way.time, way.from, { x: x.target, y: y.target, height: size.target }, this.camera.aspect)
+    return viewOnWay(way.time, way.from, { x: x.target, y: y.target, height: size.target }, this.camera.aspect, LENS)
   }
 
   /** The place of the camera after its current motion. */
