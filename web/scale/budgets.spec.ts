@@ -37,6 +37,21 @@ const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'crated book 
 /** Nothing with a shadow moves, so the pictures of the shadows stay. */
 const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
 
+/** Only the ink on a card of the page changes, so the room has nothing to draw. */
+const WITHOUT_FRAMES = new Set(['typing', 'the link is written'])
+
+/** @returns `true` for a motion of `WITHOUT_FRAMES`. The picture on the screen must be right without a frame. The late texts of the spines change it by 2 of 255. */
+async function expectNoFrames(page: Page, name: string, frames: readonly FrameRecord[]): Promise<boolean> {
+  if (!WITHOUT_FRAMES.has(name)) {
+    expect(frames.length, `The motion "${name}" drew no frames.`).toBeGreaterThan(0)
+    return false
+  }
+  expect.soft(frames.length, `The motion "${name}" draws frames again. ${RAISE}`).toBe(0)
+  const { count, most } = await page.evaluate(() => window.room.engine.comparePicture())
+  expect.soft(count === 0 ? 0 : most, `The picture after the motion "${name}" is old.`).toBeLessThanOrEqual(2)
+  return true
+}
+
 /** The commits of React in one motion. 12 turns of the wheel have 24. A motion never needs one for each frame. */
 const MAX_COMMITS = 30
 
@@ -59,7 +74,7 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
     await motion.prepare?.(page)
     const { frames, beforeAnswer } = await record(page, () => motion.start(page), rest)
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
-    expect(frames.length, `The motion "${motion.name}" drew no frames.`).toBeGreaterThan(0)
+    if (await expectNoFrames(page, motion.name, frames)) continue
     for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
     if (!WHOLE_PICTURE.has(motion.name)) expect.soft(frames.filter(({ share }) => share === 1).length, `The motion "${motion.name}" draws the whole picture again. ${RAISE}`).toBe(0)
     if (WITHOUT_SHADOWS.has(motion.name)) expect.soft(Math.max(...frames.map(({ shadows }) => shadows)), `The motion "${motion.name}" draws shadows again. ${RAISE}`).toBe(0)
@@ -75,7 +90,7 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
  */
 async function expectInBudgets(page: Page, name: string, start: () => Promise<void>): Promise<number> {
   const { frames } = await record(page, start, rest)
-  expect(frames.length, `The motion "${name}" drew no frames.`).toBeGreaterThan(0)
+  if (await expectNoFrames(page, name, frames)) return 0
   const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
   const { drawCalls, triangles, shadows, bufferBytes, textureBytes, programs } = Object.fromEntries(KEYS.map((key) => [key, Math.max(...frames.map((frame) => frame[key]))])) as Record<Budget, number>
   const [stats, budgets] = [await page.evaluate(() => window.room.stats), await budgetsOf(page)]
