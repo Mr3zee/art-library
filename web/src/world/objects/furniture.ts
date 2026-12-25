@@ -8,6 +8,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
+import { cutHoles, FLOOR_MM, SHAFT, trapHoles, type FloorPart } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_FREE_MM, DRAWER_GAP, drawersOf, type CartPlan, type DrawerPlace } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -144,11 +145,12 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   return { wood: wood.build(), brass: brass.build(), paper: paper.build(), label }
 }
 
-/** The wallpaper, the painted boards below it, their rails, and the floor. */
+/** The wallpaper, the painted boards below it, their rails, and the floor. The plain floor has no trapdoor: it is for a room without a crate. */
 export function buildRoom(room: Room) {
   const wall = new SolidBuilder()
   const wainscot = new SolidBuilder()
   const floor = new SolidBuilder()
+  const plainFloor = new SolidBuilder()
   const rail = new SolidBuilder()
   const left = -BESIDE
   const right = room.width + BESIDE
@@ -190,21 +192,45 @@ export function buildRoom(room: Room) {
   )
 
   const plank = 92
+  const holes = trapHoles(room)
   for (let index = 0; index < 22; index++) {
     // The boards have joints at different places.
     const start = left - ((index * 377) % 900)
     for (let part = 0; start + part * 1080 < right; part++) {
       const seed = 60 + index * 7 + part * 3
-      floor.block({ x: start + part * 1080, y: ground - 12, z: WALL_Z + index * plank, width: 1079.6, height: 12, depth: plank - 1.6, bevel: 1.5, grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
+      const board = { left: start + part * 1080, right: start + part * 1080 + 1079.6, back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
+      const lay = (to: SolidBuilder, { left: x, right: end, back: z, front }: FloorPart) => {
+        to.block({ x, y: ground - FLOOR_MM, z, width: end - x, height: FLOOR_MM, depth: front - z, bevel: Math.min(1.5, (front - z) / 3, (end - x) / 3), grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
+      }
+      for (const each of cutHoles(board, holes)) lay(floor, each)
+      lay(plainFloor, board)
     }
   }
-  return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), rail: rail.build() }
+  addShaft(floor, room)
+  return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), plainFloor: plainFloor.build(), rail: rail.build() }
 }
 
-/** The dark places where the furniture stands on the floor, and where metal lies on the wall. */
+/** The dark shaft under the trapdoor of the crate. Its left side has space for books that lean while they fall. */
+function addShaft(floor: SolidBuilder, room: Room) {
+  const [wide, deep] = trapHoles(room)
+  if (!wide || !deep) return
+  const { left, right } = wide
+  const { back, front } = deep
+  const side = (x: number, z: number, width: number, depth: number) => {
+    floor.block({ x, y: room.floor - SHAFT.depth, z, width, height: SHAFT.depth - FLOOR_MM, depth, bevel: 0.2, grain: 'y', seed: 90, tint: 0.07 })
+  }
+  const [from, to] = [left - SHAFT.lean, right + SHAFT.side]
+  side(from - 4, back - 4, 4, front - back + 8)
+  side(to, back - 4, 4, front - back + 8)
+  side(from, back - 4, to - from, 4)
+  side(from, front, to - from, 4)
+}
+
+/** The dark places where the furniture stands on the floor, and where metal lies on the wall. `own` belongs to the things that only the own room has. */
 export function buildFootShades(room: Room, tokens: Tokens) {
   const flat: BufferGeometry[] = []
   const round: BufferGeometry[] = []
+  const own: BufferGeometry[] = []
   const depth = tokens['size.board-depth']
   const lay = (geometry: BufferGeometry, x: number, z: number) => geometry.rotateX(-Math.PI / 2).translate(x, room.floor + 0.35, z)
   const width = room.bookcase.right - room.bookcase.left
@@ -215,10 +241,10 @@ export function buildFootShades(room: Room, tokens: Tokens) {
   const bell = behind(room, room.bell.x, room.bell.y, WALL_Z)
   round.push(new PlaneGeometry(52, 82).translate(bell.x - 2, bell.y + 9, WALL_Z + 0.5))
   const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
-  round.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
-  round.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
-  const merged = { flat: mergeGeometries(flat), round: mergeGeometries(round) }
-  for (const geometry of [...flat, ...round]) geometry.dispose()
+  own.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
+  own.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
+  const merged = { flat: mergeGeometries(flat), round: mergeGeometries(round), own: mergeGeometries(own) }
+  for (const geometry of [...flat, ...round, ...own]) geometry.dispose()
   return merged
 }
 

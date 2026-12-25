@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
 import { MOTIONS } from './motions.ts'
-import { labelOf, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, labelOf, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
@@ -75,7 +75,7 @@ test('each frame of a scroll is the same as a complete new picture', { tag: NIGH
 })
 
 test('the frames of all motions are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page)
+  await open(page, BOOKS, 'full')
   await compareFrames(page, 4)
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
@@ -85,6 +85,19 @@ test('the frames of all motions are the same as complete new pictures', { tag: N
     await rest(page)
     expect((await result(page)).differences.filter(tooLarge), motion.name).toEqual([])
   }
+})
+
+test('each frame of the fall through the floor is the same as a complete new picture', async ({ page }) => {
+  await open(page, 0, 6)
+  await compareFrames(page)
+  for (const pull of ['the first pull', 'the fall']) {
+    await press(page, 'crate-ring')
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect(checked, pull).toBeGreaterThan(10)
+    expect(differences.filter(tooLarge), pull).toEqual([])
+  }
+  expect(await page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate'))).toEqual([])
 })
 
 test('the rubber and its crumbs are complete in each frame', { tag: NIGHTLY }, async ({ page }) => {
@@ -196,6 +209,8 @@ test('no book shows above the bookcase while the shelves move', async ({ page })
       onMove()
       return engine.takePicture().read(x, y, width, tall)
     }
+    // The shadow of a shelf board can change a few pixels of the cornice. This test is about the books.
+    engine.field.group.parent?.parent?.traverse((each) => { each.castShadow = false })
     const wall = wallAt(0)
     const seen: number[] = []
     // An edge of a book shows only in a few positions, about 20 mm in a row.

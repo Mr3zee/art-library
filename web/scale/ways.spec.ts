@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
+import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -39,7 +39,7 @@ async function openRing(page: Page, papers = '[role="dialog"]') {
   await rest(page)
 }
 
-const shelvesOf = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+const shelvesOf = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
 
 test('a removed shelf leaves its label on the ring, and it comes back with its books at their places', async ({ page }) => {
   await open(page, 0)
@@ -297,15 +297,7 @@ test('with reduced motion, each step works, and all books are at their places af
 })
 
 test('without WebGL, the ring and the cut ribbons are lists with the same words', { tag: NIGHTLY }, async ({ page }) => {
-  await page.addInitScript(() => {
-    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
-    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
-      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
-    })
-  })
-  await page.goto('/')
-  // Behind the start screen, the room takes no focus, so a key would go to the page.
-  await expect(page.locator('main.world')).not.toHaveAttribute('inert')
+  await openWithoutScene(page)
   await removeShelf(page, 'Ideas', 'Other worlds')
   await removeShelf(page, 'Classics', 'Other worlds')
   await page.getByRole('button', { name: 'Ring with 2 old labels' }).click()

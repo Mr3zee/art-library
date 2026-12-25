@@ -8,7 +8,7 @@ import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
 import type { pagesOf, Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
 import type { CrossedLines } from './crossedLines.ts'
-import { CrossedLine } from './CrossedLine.tsx'
+import { CrossedLine, StillCrossedLine } from './CrossedLine.tsx'
 import { holdStill } from './holdStill.ts'
 import { GrowingText } from './EntryForm.tsx'
 import { firstLines, nextLines } from './lines.ts'
@@ -28,12 +28,23 @@ export interface NoteHandle {
   paint: () => void
 }
 
+/** The text on the open note. */
+export interface NoteDraft {
+  text: string
+  isSaving: boolean
+  problem?: string | null | undefined
+  remaining?: number | null | undefined
+}
+
 interface PrivateNoteProps {
   ref: Ref<NoteHandle>
   /** `null` without the 3D scene. */
   engine: Engine | null
-  view: OpenBookView
-  model: OpenBookViewModel
+  view: { notesDraft?: NoteDraft | null | undefined; privateNotes?: OpenBookView['privateNotes']; crossedOutNotes: OpenBookView['crossedOutNotes'] }
+  /** `null` for a note that the user can only read. `onOpen` and `onFold` take its place. */
+  model: OpenBookViewModel | null
+  onOpen?: () => void
+  onFold?: () => void
   pages: ReturnType<typeof pagesOf>
   at: (sheet: Sheet) => CSSProperties
   pixelRatio: number
@@ -44,7 +55,10 @@ interface PrivateNoteProps {
   isToolBusy: boolean
   /** The rubber can lie on the open note, so the note folds after it is gone. */
   isRubberAway: boolean
-  crossed: CrossedLines
+  /** `null` for a note that the user can only read. `openKey` and `onToggle` take its place. */
+  crossed: CrossedLines | null
+  openKey?: string | null
+  onToggle?: (key: string) => void
   /** Another paper is over the book. */
   isInert: boolean
   /** Something covers the pages, so the 3D scene must have the words of the corner. */
@@ -63,7 +77,7 @@ export type NoteState = 'in' | 'moving' | 'out'
  * pocket. The open note lies on the title page and is always ready for the pen. Friends never see it.
  * The notes that the user crossed out are below the text (P-125).
  */
-export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, isInert, isCovered, onState }: PrivateNoteProps) {
+export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, openKey, onToggle, isInert, isCovered, onState }: PrivateNoteProps) {
   const { notesDraft, privateNotes } = view
   const root = useRef<HTMLDivElement>(null)
   const corner = useRef<HTMLButtonElement>(null)
@@ -131,10 +145,10 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
     wasWanted.current = isWanted
     const { activeElement } = document
     if (isWanted) {
-      const field = root.current?.querySelector('textarea')
+      const field = root.current?.querySelector<HTMLElement>('textarea, .note-text, .crossed button')
       if (activeElement === document.body || wantsFocus.current) {
         field?.focus({ preventScroll: true })
-        field?.setSelectionRange(field.value.length, field.value.length)
+        if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length)
       }
       wantsFocus.current = false
     } else if (activeElement === document.body || activeElement?.closest('.note-sheet')) corner.current?.focus({ preventScroll: true })
@@ -142,6 +156,10 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
 
   const putBack = () => {
     if (!draft) return true
+    if (!model) {
+      onFold?.()
+      return true
+    }
     if (draft.problem) {
       // The browser takes the focus from the field after the press.
       requestAnimationFrame(() => root.current?.querySelector('textarea')?.focus({ preventScroll: true }))
@@ -163,17 +181,19 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
         type="button"
         className="note-corner"
         data-written={isWritten}
-        aria-label={isWritten ? 'Open the private note. Only you see it.' : undefined}
+        aria-label={isWritten ? t('note.open.spoken') : undefined}
         aria-expanded={isUp}
         aria-disabled={isSaving}
+        disabled={!model && !isWritten && view.crossedOutNotes.length === 0}
         style={at({ ...folded, height: NOTE_CORNER_MM })}
         onClick={() => {
           if (isSaving) return
           wantsFocus.current = true
-          model.openNotes()
+          if (model) model.openNotes()
+          else onOpen?.()
         }}
       >
-        Private note
+        {t('note.label')}
       </button>
       {kept && (isWanted || isUp) && (
         <NoteSheet
@@ -183,9 +203,11 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
           view={view}
           model={model}
           crossed={crossed}
+          openKey={crossed ? crossed.openKey : (openKey ?? null)}
+          onToggle={onToggle}
           onPutBack={putBack}
           onRemove={
-            isWritten
+            model && isWritten
               ? () => {
                   playSound('strike')
                   model.crossOutNotes()
@@ -201,18 +223,20 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
 }
 
 interface NoteSheetProps {
-  draft: NonNullable<OpenBookView['notesDraft']>
+  draft: NoteDraft
   isOpen: boolean
   style: CSSProperties
-  view: OpenBookView
-  model: OpenBookViewModel
-  crossed: CrossedLines
+  view: PrivateNoteProps['view']
+  model: OpenBookViewModel | null
+  crossed: CrossedLines | null
+  openKey: string | null
+  onToggle: ((key: string) => void) | undefined
   onPutBack: () => void
   /** `null` when the book has no saved note. */
   onRemove: (() => void) | null
 }
 
-function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRemove }: NoteSheetProps) {
+function NoteSheet({ draft, isOpen, style, view, model, crossed, openKey, onToggle, onPutBack, onRemove }: NoteSheetProps) {
   const rows = useRef<HTMLDivElement>(null)
   const { privateNotes, crossedOutNotes } = view
   const [shown, setShown] = useState({ privateNotes, crossedOutNotes })
@@ -235,13 +259,13 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
     const from = `translateY(${String(current.getBoundingClientRect().top - line.getBoundingClientRect().top)}px)`
     holdStill(line, line.animate([{ transform: from }, { transform: from, offset: 0.5 }, { transform: 'none' }], { duration: tokens['motion.strike'] * 1.6, easing: 'ease-in-out' }))
   }, [crossing])
-  useVisibleLine(rows, '.crossed[data-open="true"]', `${crossed.openKey ?? ''} ${String(crossedNotes.length)}`)
+  useVisibleLine(rows, '.crossed[data-open="true"]', `${openKey ?? ''} ${String(crossedNotes.length)}`)
   const { problem, remaining } = draft
   return (
     <div
       className="note-sheet"
       role="group"
-      aria-label="Private note"
+      aria-label={t('note.label')}
       inert={!isOpen}
       style={style}
       onKeyDown={(event) => {
@@ -250,21 +274,27 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
         onPutBack()
       }}
     >
-      <p className="note-head">Only you see this</p>
+      <p className="note-head">{t('note.head')}</p>
       <div className="note-place">
         <div ref={rows} className="note-rows" data-clip data-crossed={crossedNotes.length > 0}>
-          <GrowingText
-            name="Private note"
-            text={draft.text}
-            describedBy="note-remark"
-            isInvalid={!!problem}
-            onType={(text) => {
-              model.typeNotes(text)
-            }}
-          />
+          {model ? (
+            <GrowingText
+              name={t('note.label')}
+              text={draft.text}
+              describedBy="note-remark"
+              isInvalid={!!problem}
+              onType={(text) => {
+                model.typeNotes(text)
+              }}
+            />
+          ) : (
+            draft.text && <p className="note-text" tabIndex={0} dir="auto">{draft.text}</p>
+          )}
           {crossedNotes.length > 0 && (
             <ol className="crossed-notes" aria-label={t('book.crossed.notes.spoken')}>
-              {crossedNotes.map((line) => (
+              {crossedNotes.map((line) => !model || !crossed ? (
+                <StillCrossedLine key={line.key} read={line.read} isOpen={openKey === line.key} onToggle={() => { onToggle?.(line.key) }} />
+              ) : (
                 <CrossedLine
                   key={line.key}
                   {...crossed.props(line, model, crossedNotes, follow)}
@@ -281,7 +311,7 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
         </div>
       </div>
       <p id="note-remark" className="note-remark" data-problem={!!problem} aria-live="polite">
-        {problem ?? (remaining === null || remaining === undefined ? null : `Space for ${String(remaining)} more letters`)}
+        {problem ?? (remaining === null || remaining === undefined ? null : t('note.space-left', { count: remaining }))}
       </p>
       {(lines.isAbove || lines.isBelow) && !problem && (remaining === null || remaining === undefined) && (
         <button type="button" className="paper-word note-more" data-quiet onClick={lines.goOn}>
@@ -289,23 +319,25 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
         </button>
       )}
       <div className="note-actions">
-        <button type="button" className="paper-word" aria-label="Fold it back and save the private note" onClick={onPutBack}>
-          Fold it back
+        <button type="button" className="paper-word" aria-label={model ? t('note.fold.save.spoken') : t('note.fold.spoken')} onClick={onPutBack}>
+          {t('note.fold')}
         </button>
-        <button
-          type="button"
-          className="paper-word"
-          data-quiet
-          aria-label="Leave it and drop the changes of the private note"
-          onClick={() => {
-            model.cancelNotes()
-          }}
-        >
-          Leave it
-        </button>
+        {model && (
+          <button
+            type="button"
+            className="paper-word"
+            data-quiet
+            aria-label={t('note.leave.spoken')}
+            onClick={() => {
+              model.cancelNotes()
+            }}
+          >
+            {t('note.leave')}
+          </button>
+        )}
         {onRemove && (
-          <button type="button" className="paper-word" data-quiet aria-label="Cross out the private note" onClick={onRemove}>
-            Cross out
+          <button type="button" className="paper-word" data-quiet aria-label={t('note.remove.spoken')} onClick={onRemove}>
+            {t('note.remove')}
           </button>
         )}
       </div>

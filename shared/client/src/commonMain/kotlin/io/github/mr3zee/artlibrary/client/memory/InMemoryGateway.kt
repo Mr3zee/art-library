@@ -45,6 +45,8 @@ import kotlinx.coroutines.sync.withLock
  * @param generatedBooks more than 0 gives the account of [MemorySeed.DEMO] this number of generated books on
  * its shelves in place of the 40 books, and more books on the cart. The lookup then finds [GENERATED_SOURCE_BOOKS] more
  * books. For tests of the visuals.
+ * @param cratedBooks the number of books in the crate of the account of [MemorySeed.DEMO]. Not more books go in than fit, so a large number fills
+ * the crate.
  * @param demoFriends the friends of the account of [MemorySeed.DEMO]. They need a [domain].
  * @param friendCount the number of more friends with a small library, at most 500 with all others
  * @param openWings the wings that [records] answers for. The records of [MemorySeed.DEMO] exist also for the other ones.
@@ -60,6 +62,7 @@ class InMemoryGateway(
     generatedBooks: Int = 0,
     demoFriends: DemoFriends = DemoFriends.NONE,
     friendCount: Int = 0,
+    cratedBooks: Int = 0,
     openWings: Set<Wing> = OPEN_WINGS,
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
@@ -163,6 +166,7 @@ class InMemoryGateway(
         if (seed == MemorySeed.DEMO) {
             state.addDemoRecords()
             if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
+            state.fillCrate(cratedBooks)
             if (demoFriends != DemoFriends.NONE) addDemoFriends()
             if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()
             addManyFriends(friendCount)

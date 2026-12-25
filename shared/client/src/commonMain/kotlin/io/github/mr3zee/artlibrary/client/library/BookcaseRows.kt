@@ -13,8 +13,10 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
     var cart: BookRow = BookcaseState().cart
         private set
 
-    fun updateFaces(library: Library?) {
-        faces = faces.update(library)
+    /** @param cratedId a book of the crate that the user holds. It needs a face too, because it can land on a board. */
+    fun updateFaces(library: Library?, cratedId: String? = null) {
+        val crated = cratedId?.let { library?.cratedBook(it) }
+        faces = faces.update(if (crated == null) library else library?.copy(items = library.items + crated.item))
     }
 
     /** Returns `null` when the held book isn't in the library any more, for example because another device deleted it. */

@@ -34,11 +34,6 @@
       "count": 1
     }
   },
-  "src/world/objects/CrateObject.ts": {
-    "texts/catalog-only": {
-      "count": 5
-    }
-  },
   "src/world/objects/DusterObject.ts": {
     "texts/catalog-only": {
       "count": 7
@@ -121,12 +116,7 @@
   },
   "src/world/papers/ListSide.tsx": {
     "texts/catalog-only": {
-      "count": 39
-    }
-  },
-  "src/world/papers/PrivateNote.tsx": {
-    "texts/catalog-only": {
-      "count": 11
+      "count": 38
     }
   },
   "src/world/papers/RatingStamp.ts": {
@@ -146,7 +136,7 @@
   },
   "src/world/papers/UndoSlip.tsx": {
     "texts/catalog-only": {
-      "count": 10
+      "count": 8
     }
   },
   "src/world/papers/resultPages.ts": {
@@ -187,11 +177,6 @@
   "src/world/visit/DoorPapers.tsx": {
     "texts/catalog-only": {
       "count": 5
-    }
-  },
-  "src/world/visit/FriendPage.tsx": {
-    "texts/catalog-only": {
-      "count": 12
     }
   },
   "src/world/visit/friendRoom.ts": {

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { objectOf, press, rest, someBook } from './room.ts'
 
 /** An action of the reader that moves the room. The motions depend on each other, so run them in their order. */
@@ -10,6 +10,12 @@ export interface Motion {
 }
 
 const bookPage = (page: Page) => page.locator('.page')
+/**
+ * Waits until an element is in the page, or until none is there. An `expect` that isn't fulfilled yet writes a text of the
+ * complete page. With slow scripts, this work stops the frames for a second, and the measurement shows it as the room's.
+ */
+const waitFor = (page: Page, selector: string, isThere = true) =>
+  page.waitForFunction(({ selector, isThere }) => (document.querySelector(selector) !== null) === isThere, { selector, isThere })
 
 /** All motions of the room that a reader sees often, with a large library. */
 export const MOTIONS: readonly Motion[] = [
@@ -25,7 +31,7 @@ export const MOTIONS: readonly Motion[] = [
       await page.mouse.move(3, 3)
       await page.locator('[data-object="duster"]').focus()
       await page.keyboard.press('Enter')
-      await expect(page.getByRole('menuitem').first()).toBeFocused()
+      await waitFor(page, '[role="menuitem"]:focus')
       await page.keyboard.press('ArrowRight')
       await rest(page)
     },
@@ -36,7 +42,7 @@ export const MOTIONS: readonly Motion[] = [
     start: async (page) => {
       const { x, y } = await someBook(page)
       await page.mouse.click(x, y)
-      await expect(bookPage(page)).toHaveAttribute('data-ready', 'true')
+      await waitFor(page, '.page[data-ready="true"]')
     },
   },
   { name: 'note out', start: (page) => bookPage(page).getByRole('button', { name: /private note/i }).first().click() },
@@ -79,17 +85,55 @@ export const MOTIONS: readonly Motion[] = [
       await page.mouse.up()
     },
   },
+  {
+    name: 'crated book up',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: (page) => page.locator('[data-object^="crate-book"]').first().press('Enter'),
+  },
+  {
+    name: 'crated book out',
+    start: async (page) => {
+      await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+      await waitFor(page, '.page[data-ready="true"]')
+    },
+  },
+  { name: 'crated book back', start: async (page) => { await page.keyboard.press('Escape'); await waitFor(page, '.page', false) } },
+  {
+    name: 'out of the crate',
+    prepare: async (page) => { await page.locator('[data-object^="crate-book"]').first().press('Enter'); await rest(page) },
+    start: (page) => page.locator('.crate-strip').getByRole('button', { name: /^Put it back on/ }).click(),
+  },
+  {
+    name: 'into the crate',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: async (page) => {
+      const { x, y } = await objectOf(page, 'crate')
+      // The way is as long as the one of "drag a book".
+      const from = await page.evaluate((x) => {
+        const thin = window.room.books.filter((book) => book.mode === 'shelf' && book.area === 'bookcase' && book.top > 0 && book.bottom < innerHeight && book.thickness < 20 && book.right < x - 200).sort((a, b) => b.x - a.x)[0]
+        if (!thin) throw new Error('There is no book.')
+        return { x: (thin.left + thin.right) / 2, y: (thin.top + thin.bottom) / 2 }
+      }, x)
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(x, y - 60, { steps: 40 })
+      await page.mouse.up()
+    },
+  },
+  { name: 'floor opens', prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) }, start: (page) => press(page, 'crate-ring') },
+  { name: 'floor closes', start: (page) => page.keyboard.press('Escape') },
+  { name: 'books fall', prepare: async (page) => { await press(page, 'crate-ring'); await rest(page) }, start: (page) => press(page, 'crate-ring') },
   { name: 'lamp off', prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) }, start: (page) => press(page, 'lamp') },
   { name: 'lamp on', start: (page) => press(page, 'lamp') },
   {
     name: 'drawer',
     start: async (page) => {
       await press(page, 'drawer-2')
-      await expect(page.locator('.catalog-card:not([inert])')).toHaveAttribute('data-still', 'true')
+      await waitFor(page, '.catalog-card:not([inert])[data-still="true"]')
     },
   },
   { name: 'typing', start: (page) => page.keyboard.type('the river', { delay: 90 }) },
-  { name: 'drawer in', start: async (page) => { await press(page, 'drawer-2'); await expect(page.locator('.catalog-card')).toHaveCount(0) } },
+  { name: 'drawer in', start: async (page) => { await press(page, 'drawer-2'); await waitFor(page, '.catalog-card', false) } },
   { name: 'desk', start: (page) => press(page, 'desk-call') },
   { name: 'desk away', start: (page) => page.keyboard.press('Escape') },
   {
