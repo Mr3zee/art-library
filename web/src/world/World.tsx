@@ -120,8 +120,11 @@ export default function World() {
     next.onRoom = () => {
       // Each effect connects itself with the things of the new room.
       flushSync(() => { setEngine(null) })
-      setDescription(next.description)
-      setEngine(next)
+      // The engine gets the library of the room at once, so the boards can go back to the place where the reader left them.
+      flushSync(() => {
+        setDescription(next.description)
+        setEngine(next)
+      })
     }
   }, [])
   const [webGl] = useState(findWebGl)
