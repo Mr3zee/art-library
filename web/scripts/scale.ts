@@ -134,8 +134,8 @@ if (!process.env['TEST_SLOTS_GRANTED']) {
 
 if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
 /**
- * How many of 163 tests each part of the CI has, in the order of the tests. With these numbers, the parts take about the same time: a test needs from
- * 1 second to 4 minutes there. When one part takes much longer than the others, move some tests to its neighbor.
+ * How many of 163 tests each part of the CI has, in the order of the tests. When there are more tests, each part keeps its share. With these numbers,
+ * the parts take about the same time: a test needs from 1 second to 4 minutes there. When one part takes much longer than the others, move some tests to its neighbor.
  */
 const CI_PARTS = [21, 17, 21, 24, 18, 16, 17, 29]
 if (process.env['CI'] && options.some((each) => each.startsWith('--shard') && each.endsWith(`/${String(CI_PARTS.length)}`))) process.env['PWTEST_SHARD_WEIGHTS'] ??= CI_PARTS.join(':')
