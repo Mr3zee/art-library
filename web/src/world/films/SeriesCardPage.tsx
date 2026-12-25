@@ -36,14 +36,14 @@ interface SeriesCardPageProps extends TableCard {
 }
 
 /** The inspection card of a season, or of the complete series: its lines, the private note, and what only one of them has. */
-export function SeriesCardPage({ ref, engine, view, row, card: state, model, papers, hasScene, plan, pixelRatio, isReading, isClosing, onClose }: SeriesCardPageProps) {
+export function SeriesCardPage({ ref, engine, view, row, card: state, model, papers, hasScene, plan, pixelRatio, isReading, isClosing, asksForStatus, onClose }: SeriesCardPageProps) {
   const { card: place, unit } = plan
   const { item: series, shelfOnlyReason } = state
   const handle = useRef<PageHandle>(null)
   const {
     refs: { ink, root, card, ribbon, note }, isNight, paint, isWriting, isWritingNote, isChoosing, setIsChoosing, canChoose, closeCard, setIsCardThere, isRefused, setIsRefused,
     isStampBusy, rubber, isCovered, openLine, setOpenLine, closeLine, noteState, setNoteState, stamp, ratingStamp,
-  } = usePages({ ref: handle, engine, card: state, model: papers, spread: hasScene ? { x: place.left, y: place.top, scale: unit } : null, pixelRatio, isReading, isClosing })
+  } = usePages({ ref: handle, engine, card: state, model: papers, spread: hasScene ? { x: place.left, y: place.top, scale: unit } : null, pixelRatio, isReading, isClosing, startsChoosing: asksForStatus && !shelfOnlyReason })
   useImperativeHandle(ref, () => ({
     dismiss: (isKey) => handle.current?.dismiss(isKey) ?? false,
     paint: () => handle.current?.paint(),
@@ -151,7 +151,7 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
                   </div>
                 }
                 offer={
-                  isRefused && shelfOnlyReason ? (
+                  (isRefused || asksForStatus) && shelfOnlyReason ? (
                     <p className="page-note" role="status">{shelfOnlyReason}</p>
                   ) : view.card?.offersFinish ? (
                     <button type="button" className="page-foot-words film-today" onClick={() => { playSound('pen'); model.finishToday(localDay(new Date())) }}>

@@ -27,7 +27,7 @@ import { drawSeasonSticker, SeasonCans, type CanPrint } from './seasonCans.ts'
 import { CAN_IN_CASE, CANS_OF_CASE, cansInCase, caseOfCan, LID_FRONT_MM, planBetween, planSeries, SEASON_CAN, SERIES_CARD, shapeOf, slotOf, wholeWidth, type SeriesPlan } from './seriesPlan.ts'
 import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
-import { farthestRun, planStrip, rowPlace, runTo, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
+import { farthestRun, planStrip, rowPlace, runTo, STRAP_END, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
 import { panelSize, TRAY, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 
@@ -44,8 +44,6 @@ const BAR = { width: 7, height: 196, depth: 5 } as const
 const ROD_RADIUS = 1.5
 const QUARTER = Math.PI / 2
 const TIP = { width: 6, height: 11, air: 3.5 } as const
-/** The loose end of the strap comes out behind the lid. */
-const STRAP_END = { width: 26, height: 13, out: 15, top: 24 } as const
 const MOST_PIXELS = 7
 const PRINT_PIXELS = 3
 /** A card without space beside the strip lies in front of the lid of the can, which is on the case then. */
@@ -787,7 +785,7 @@ export class OpenCase implements OpenItem {
       tip.scale.setScalar(Math.max(0.001, size))
       tip.position.set(index === 0 ? ends.left - TIP.air + 2 : ends.right + TIP.air - 1, -STRIP_TOP_MM - strip.head - at, z + BAR.depth + 0.4)
     })
-    strapEnd.position.set(STRAP_END.width / 2 - STRAP_END.out * smooth(0.5, 1, out) + 1, -STRAP_END.top, 2)
+    strapEnd.position.set(Math.min(0, ends.left) + STRAP_END.width / 2 - STRAP_END.out * smooth(0.5, 1, out) + 1, -STRAP_END.top, 2)
     strapEnd.visible = out > 0.5
     this.placeLayer()
   }

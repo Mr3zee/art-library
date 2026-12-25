@@ -1,6 +1,6 @@
 /* The buttons over the strip of an open travel case. The strip is in the 3D scene, so they show only the focus of the keyboard. */
 .series-page {
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
 }
@@ -14,6 +14,7 @@
 .strip-rows li,
 .strip-rings,
 .strip-rings > *,
+.series-strap,
 .series-can {
   position: absolute;
 }
@@ -205,11 +206,20 @@
   align-content: flex-start;
 }
 
-/* Without the 3D scene, a picture of the strip is below the buttons. */
-.series-page[data-plain='true'] .strip-view {
-  overflow-y: auto;
-  touch-action: pan-y;
+/* Without the 3D scene, the page is a sheet over the lists. A picture of the strip is below its buttons, and the can is a word in a frame. */
+.page.series-page[data-plain='true'] {
+  inset: 0;
+  translate: none;
+  width: auto;
+  max-height: none;
+  overflow: clip;
+  background: var(--color-paper-light);
   pointer-events: auto;
+}
+
+.series-page[data-plain='true'] .strip-view {
+  overflow: hidden auto;
+  touch-action: pan-y;
 }
 
 .series-page[data-plain='true'] .strip-rows {
@@ -224,7 +234,28 @@
 
 .series-page[data-plain='true'] .series-can {
   border: 1px solid var(--color-ink-faded);
-  background: var(--color-paper-light);
   color: var(--color-ink-print);
   font-family: var(--font-typewriter);
+  font-size: 16px;
+}
+
+.page.series-page[data-plain='true'] .page-back {
+  inset: 12px auto auto 12px;
+  width: auto;
+  height: auto;
+  margin: 0;
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: 18px;
+  pointer-events: auto;
+}
+
+.series-card-page[data-plain='true'] {
+  width: min(96%, calc(var(--mm) * 137)) !important;
+  outline: 1px solid var(--color-ink-faded);
+}
+
+.series-card-page[data-plain='true'] .series-card {
+  position: relative !important;
+  inset: 0 !important;
 }

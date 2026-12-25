@@ -7,7 +7,7 @@ import { dateText } from '../books/text.ts'
 import { filmStatus } from './filmText.ts'
 import { StripPicture, type StripPrint } from './paintStrip.ts'
 import type { SeriesPlan } from './seriesPlan.ts'
-import { DIAL, partsOfRow, planStrip, ringsOf, rowPlace, STRIP_PLACE } from './stripPlan.ts'
+import { DIAL, partsOfRow, planStrip, ringsOf, rowPlace, STRAP_END, STRIP_PLACE } from './stripPlan.ts'
 
 interface SeriesStripProps {
   ref: Ref<HTMLDivElement>
@@ -26,13 +26,14 @@ interface SeriesStripProps {
   onRow: (index: number) => void
   onOpenCan: () => void
   onHead: () => void
+  onStrap: () => void
   /** The reader takes the offer after the last punch. The card of the season comes, and the reader writes there. */
   onFinish: (index: number) => void
   onClose: () => void
 }
 
 /** The buttons over the strip, the can, and the case. The strip of the 3D scene has the texts; without the scene, a picture of the strip is below them. */
-export function SeriesStrip({ ref, engine, series, print, rows, plan, current, isReady, isInert, isBesideCard, canTitle, model, onRow, onOpenCan, onHead, onFinish, onClose }: SeriesStripProps) {
+export function SeriesStrip({ ref, engine, series, print, rows, plan, current, isReady, isInert, isBesideCard, canTitle, model, onRow, onOpenCan, onHead, onStrap, onFinish, onClose }: SeriesStripProps) {
   const layer = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   const { scale, strip: place, can } = plan
@@ -54,7 +55,11 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
     return () => { element.removeEventListener('wheel', onWheel) }
   }, [table])
   const plain = usePlainPicture(!engine, print, strip.width, scale)
+  useEffect(() => {
+    if (!table) list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [table, current])
   const status = filmStatus(series)
+  const statusWords = status ? t('film.card.on-leader.spoken', { status }) : t('film.card.no-status.spoken')
   /** The arrow keys go through the rows, and the strip follows them. */
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
@@ -104,6 +109,15 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
           </ol>
         </div>
       </div>
+      <button
+        type="button"
+        className="series-strap"
+        aria-haspopup="dialog"
+        inert={isInert}
+        aria-label={statusWords}
+        style={{ left: Math.max(0, place.left - px(STRAP_END.out)), top: plan.hinge.top + px(STRAP_END.top - STRAP_END.height), width: px(STRAP_END.out + STRIP_PLACE.left + 6), height: px(2 * STRAP_END.height) }}
+        onClick={onStrap}
+      />
       <button type="button" className="series-can" inert={isInert} aria-label={t('series.can.open.spoken', { season: canTitle })} style={{ left: can.x - can.radius, top: can.y - can.radius, width: 2 * can.radius, height: 2 * can.radius }} onClick={onOpenCan}>
         {!engine && t('series.can.open.spoken', { season: canTitle })}
       </button>

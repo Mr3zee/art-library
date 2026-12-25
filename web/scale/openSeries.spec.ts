@@ -1,0 +1,460 @@
+import { expect, type Page } from '@playwright/test'
+import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
+import { expectFreeControls } from './controls.ts'
+import { installRecorder, record } from './recorder.ts'
+import { logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { expectSolid } from './watch.ts'
+import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
+
+/** The open travel case: its strip, the can of a season, and the cards. */
+async function openRoom(page: Page, options = '') {
+  await page.goto(`/?room=films&${options}`)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  await restTexts(page)
+}
+
+const table = (page: Page) => page.locator('.series-page')
+const cardOf = (page: Page) => page.locator('.series-card-page')
+const rows = (page: Page) => page.locator('.strip-rows li')
+const can = (page: Page) => page.locator('.series-can')
+const head = (page: Page) => page.locator('.strip-head')
+const statusCard = (page: Page) => page.getByRole('dialog', { name: 'Statuses' })
+const pulled = (page: Page) => page.evaluate(() => ({ away: window.room.engine.pulled.awayId, way: window.room.engine.pulled.progress, wall: window.room.engine.pulled.openAngle }))
+const place = (page: Page, itemId: string) => page.locator(`.mirror [data-item="${itemId}"]`)
+
+/** Finds a series, and brings its board into the view. */
+async function find(page: Page, seasons: number, area = 'bookcase') {
+  const itemId = await page.evaluate(({ seasons, area }) => {
+    const { field, room, travels } = window.room.engine
+    const found = field.places.find((each) => each.area === area && each.book.case?.seasons === seasons)
+    if (!found) throw new Error(`There is no series with ${String(seasons)} seasons.`)
+    const now = Math.round(travels.bookcase.position / room.row)
+    if (area === 'bookcase' && (found.board < now || found.board >= now + room.visibleRows)) travels.bookcase.stepBy(found.board - now)
+    return found.book.ownerId
+  }, { seasons, area })
+  await rest(page)
+  return itemId
+}
+
+async function openSeries(page: Page, seasons: number, area?: string) {
+  const itemId = await find(page, seasons, area)
+  await place(page, itemId).focus()
+  await page.keyboard.press('Enter')
+  await expect(table(page)).toHaveAttribute('data-ready', 'true', { timeout: START_LIMIT })
+  await rest(page)
+  return itemId
+}
+async function closeSeries(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect.poll(() => pulled(page), 'The case never goes back.').toEqual({ away: null, way: 0, wall: 0 })
+  await rest(page)
+}
+async function openCan(page: Page) {
+  await can(page).click()
+  await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+}
+async function closeCard(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect(cardOf(page)).toHaveCount(0)
+  await rest(page)
+}
+/** A row outside of the view takes no press of the mouse, so the keyboard does it. */
+async function takeOut(page: Page, index: number) {
+  await rows(page).nth(index).locator('.strip-row').focus()
+  await rest(page)
+  await page.keyboard.press('Enter')
+  await expect(rows(page).nth(index).locator('.strip-row')).toHaveAttribute('aria-current', 'true')
+  await rest(page)
+  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+}
+
+/** What the server has for a season: the room asks it again. */
+async function onServer(page: Page, index: number) {
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await rest(page)
+  const row = rows(page).nth(index)
+  return row.locator('.strip-ring[aria-pressed="true"]').count()
+}
+
+for (const [seasons, width] of [[1, 31], [5, 109], [20, 400], [40, 400]] as const) {
+  test(`a case of ${String(seasons)} seasons opens with its strip and closes again`, async ({ page }) => {
+    await openRoom(page)
+    const itemId = await openSeries(page, seasons)
+    expect((await pulled(page)).away).toBe(seasons === 40 ? expect.stringContaining(itemId) : itemId)
+    await expect(rows(page)).toHaveCount(seasons)
+    const box = await page.evaluate(() => {
+      const part = window.room.engine.pulled.solids.parts.find(({ high }) => high[1] === 200 && high[2] < 0)
+      return part && part.high[0] - part.low[0]
+    })
+    expect(box).toBe(width)
+    // The row of the can that is out is in the view, with all of its height.
+    const { row, view } = await page.evaluate(() => {
+      const own = document.querySelector('.strip-row[aria-current="true"]')?.getBoundingClientRect()
+      const all = document.querySelector('.strip-view')?.getBoundingClientRect()
+      return { row: { top: own?.top ?? 0, bottom: own?.bottom ?? 0 }, view: { top: all?.top ?? 0, bottom: all?.bottom ?? 0, count: (all?.height ?? 0) / (own?.height ?? 1) } }
+    })
+    expect(view.count).toBeLessThanOrEqual(8.01)
+    expect(row.top).toBeGreaterThanOrEqual(view.top - 0.5)
+    expect(row.bottom).toBeLessThanOrEqual(view.bottom + 0.5)
+    await closeSeries(page)
+    await expect(table(page)).toHaveCount(0)
+    await expect(place(page, itemId)).toBeFocused()
+  })
+}
+
+test('the strip runs with the wheel and the arrow keys, and its buttons stay over the rows', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 20)
+  const run = () => page.evaluate(() => parseFloat(document.querySelector<HTMLElement>('.strip')?.style.getPropertyValue('--run') ?? '0'))
+  const start = await run()
+  expect(start).toBeGreaterThan(0)
+  const view = await page.locator('.strip-view').boundingBox()
+  await page.mouse.move((view?.x ?? 0) + 200, (view?.y ?? 0) + 60)
+  await page.mouse.wheel(0, -5000)
+  await rest(page)
+  expect(await run()).toBe(0)
+  await rows(page).nth(0).locator('.strip-row').focus()
+  for (let step = 0; step < 11; step++) await page.keyboard.press('ArrowDown')
+  await rest(page)
+  expect(await run()).toBeGreaterThan(0)
+  await expect(rows(page).nth(11).locator('.strip-row')).toBeFocused()
+  const [row, all] = [await rows(page).nth(11).boundingBox(), await page.locator('.strip-view').boundingBox()]
+  expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual((all?.y ?? 0) + (all?.height ?? 0) + 1)
+})
+
+test('a press on a ring punches it, a later one punches all up to it, and the last hole closes again', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 1)
+  const rings = rows(page).nth(0).locator('.strip-ring')
+  const count = await rings.count()
+  await rings.nth(0).click()
+  await expect(rings.nth(0)).toHaveAttribute('aria-pressed', 'true')
+  expect(await onServer(page, 0)).toBe(1)
+  await rings.nth(4).click()
+  await expect.poll(() => onServer(page, 0)).toBe(5)
+  // An earlier hole does nothing.
+  await rings.nth(1).click({ force: true })
+  await rest(page)
+  expect(await onServer(page, 0)).toBe(5)
+  await rings.nth(4).click()
+  await expect.poll(() => onServer(page, 0)).toBe(4)
+  // The last punch writes nothing. It only offers a line.
+  await expect(page.locator('.strip-offer')).toHaveCount(0)
+  await rings.nth(count - 1).click()
+  await expect(page.locator('.strip-offer')).toHaveCount(1)
+  expect(await onServer(page, 0)).toBe(count)
+  const lines = () => page.evaluate(() => window.room.engine.field.bookOf(window.room.engine.pulled.awayId ?? '')?.case?.seen)
+  expect(await lines()).toBe(0)
+  await page.locator('.strip-offer').click()
+  await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await expect(cardOf(page).locator('.page-line')).toHaveCount(0)
+  await cardOf(page).getByRole('button', { name: 'Finished today' }).click()
+  await expect(cardOf(page).locator('.page-line')).toHaveCount(1)
+  await expect.poll(lines).toBe(1)
+  // The rings start again, and the line stays.
+  await cardOf(page).getByRole('button', { name: 'Watch again' }).click()
+  await expect.poll(() => onServer(page, 0)).toBe(0)
+  await expect(cardOf(page).locator('.page-line')).toHaveCount(1)
+})
+
+test('a hole on the open card and on the strip is the same hole', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 1)
+  await openCan(page)
+  await cardOf(page).locator('.strip-ring').nth(0).click()
+  await expect(rows(page).nth(0).locator('.strip-ring[aria-pressed="true"]')).toHaveCount(1)
+  await expect(cardOf(page).locator('.series-ring[data-state="seen"]')).toHaveCount(1)
+})
+
+test('the can of a season has its own card: a showing, a private note, and the line “Not finished”', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 1)
+  await openCan(page)
+  await expect(cardOf(page)).toHaveAccessibleName(/^Card of Season 1 of /)
+  await cardOf(page).getByRole('button', { name: 'Not finished? Write why' }).click()
+  await cardOf(page).getByRole('textbox', { name: 'Review' }).fill('The boat never arrives.')
+  await cardOf(page).getByRole('button', { name: /^Write it down/ }).click()
+  await expect(cardOf(page).getByText('The boat never arrives.')).toBeVisible()
+  await rest(page)
+  await cardOf(page).getByRole('button', { name: 'Write a line' }).click()
+  await cardOf(page).getByRole('textbox', { name: 'Date of show' }).fill('2024')
+  await cardOf(page).getByRole('button', { name: '8 of 10', exact: true }).click()
+  await cardOf(page).getByRole('button', { name: 'Cinema', exact: true }).click()
+  await cardOf(page).getByRole('button', { name: /^Write it down/ }).click()
+  await expect(cardOf(page).getByRole('button', { name: 'Change the line of 2024' })).toBeEnabled()
+  await rest(page)
+  await cardOf(page).locator('.note-corner').click()
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+  await page.locator('.note-sheet textarea').fill('Ask for the second season.')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'in')
+  await closeCard(page)
+  await expect(can(page)).toBeFocused()
+  await expect(rows(page).nth(0).locator('.strip-row')).toHaveAccessibleName(/2024/)
+  // The card of the series has none of it.
+  await head(page).click()
+  await expect(cardOf(page)).toHaveAccessibleName(/^Card of the complete series /)
+  await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+  await expect(cardOf(page).locator('.page-line')).toHaveCount(0)
+})
+
+test('Escape goes back one step at a time, and only the keyboard is enough', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, 5)
+  await takeOut(page, 1)
+  await can(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await page.locator('.note-corner').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'in')
+  await expect(cardOf(page)).toHaveCount(1)
+  await rest(page)
+  await closeCard(page)
+  expect((await pulled(page)).away).toBe(itemId)
+  await closeSeries(page)
+})
+
+test('the status of the series changes on its card, and the strap gets its color', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, 1)
+  await head(page).click()
+  await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await cardOf(page).locator('.series-status').click()
+  await expect(statusCard(page)).toBeVisible()
+  await rest(page)
+  await statusCard(page).getByRole('button', { name: 'Waiting for the next season', exact: true }).click()
+  await expect(statusCard(page)).toHaveCount(0)
+  await expect(cardOf(page).locator('.series-status')).toHaveText('Waiting for the next season')
+  await rest(page)
+  await closeCard(page)
+  // The end of the strap opens the same card.
+  await page.locator('.series-strap').click()
+  await expect(statusCard(page)).toBeVisible()
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await expect(statusCard(page)).toHaveCount(0)
+  await rest(page)
+  await closeCard(page)
+  await closeSeries(page)
+  await expect(place(page, itemId)).toHaveText(/Waiting for the next season/)
+})
+
+test('a series in the crate opens, and its reader can change nothing', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await find(page, 5)
+  await place(page, itemId).focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Delete')
+  await page.locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+  await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await expect(rows(page)).toHaveCount(5)
+  await expect(page.locator('.strip-ring, .strip-dial, .strip-offer')).toHaveCount(0)
+  await openCan(page)
+  await expect(cardOf(page).getByRole('textbox')).toHaveCount(0)
+  await expect(cardOf(page).locator('.strip-ring')).toHaveCount(0)
+  await expect(cardOf(page).getByRole('button', { name: /Write a line|Watch again|Finished today/ })).toHaveCount(0)
+  await closeCard(page)
+  await closeSeries(page)
+})
+
+test('another device puts the open series into the crate: the case closes, and the slip says why', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, 5)
+  await openCan(page)
+  await page.evaluate((itemId) => window.room.changeElsewhere('PUT', itemId), itemId)
+  await expect(slip(page)).toContainText('Another device put the series in the crate.')
+  await expect.poll(() => pulled(page)).toEqual({ away: null, way: 0, wall: 0 })
+})
+
+test('a punch that isn\'t saved comes on the slip, and "Try again" makes it', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 1)
+  await page.evaluate(() => { window.room.failNextChange() })
+  await rows(page).nth(0).locator('.strip-ring').nth(0).click()
+  await expect(slip(page)).toBeVisible()
+  await slip(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(slip(page)).toHaveCount(0)
+  await expect.poll(() => onServer(page, 0)).toBe(1)
+})
+
+/** All ways of the open case, in an order that works. Each one ends at rest. */
+const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
+  { name: 'a case opens', run: async (page) => { await openSeries(page, 5) } },
+  { name: 'another can comes out', run: (page) => takeOut(page, 1) },
+  { name: 'the can opens', run: openCan },
+  { name: 'the note comes out', run: async (page) => { await page.locator('.note-corner').click(); await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out') } },
+  { name: 'the note goes back', run: async (page) => { await page.keyboard.press('Escape'); await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'in') } },
+  { name: 'the ink pad comes', run: async (page) => { await cardOf(page).getByRole('button', { name: 'Write a line' }).click() } },
+  { name: 'the ink pad goes', run: async (page) => { await page.keyboard.press('Escape') } },
+  { name: 'the can closes', run: closeCard },
+  { name: 'the card of the series comes', run: async (page) => { await head(page).click(); await expect(cardOf(page)).toHaveAttribute('data-ready', 'true') } },
+  { name: 'the card of the series goes back', run: closeCard },
+  { name: 'the case closes', run: closeSeries },
+  { name: 'a case of one season opens', run: async (page) => { await openSeries(page, 1) } },
+  { name: 'it closes', run: closeSeries },
+  { name: 'a case of 20 seasons opens', run: async (page) => { await openSeries(page, 20) } },
+  { name: 'its can opens over the case', run: openCan },
+  { name: 'its can closes', run: closeCard },
+  { name: 'it closes from its card', run: closeSeries },
+  { name: 'both cases of a long series come', run: async (page) => { await openSeries(page, 40) } },
+  { name: 'they change their places', run: (page) => takeOut(page, 30) },
+  { name: 'they go back', run: closeSeries },
+  { name: 'a folded case of the trolley opens', run: async (page) => { await openSeries(page, 13, 'cart') } },
+  { name: 'it folds and goes back', run: closeSeries },
+]
+
+test('nothing goes through another thing while a case opens, and its papers come out', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  for (const { name, run } of MOTIONS) await expectSolid(page, name, () => run(page))
+})
+
+test('each frame of an open case is a part of the complete picture', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  await page.evaluate(() => {
+    const { engine } = window.room
+    const log: { count: number; most: number }[] = []
+    Object.assign(window, { pictures: log })
+    const draw = engine.draw.bind(engine)
+    engine.draw = () => {
+      draw()
+      const { count, most } = engine.comparePicture()
+      log.push({ count, most })
+    }
+  })
+  for (const { name, run } of MOTIONS) {
+    await run(page)
+    await rest(page)
+    const log = await page.evaluate(() => (Reflect.get(window, 'pictures') as { count: number; most: number }[]).splice(0))
+    logDifference({ count: Math.max(0, ...log.map(({ count }) => count)), most: Math.max(0, ...log.map(({ most }) => most)) })
+    expect.soft(log.filter(({ count, most }) => most > MOST_DIFFERENT || count > MOST_VALUES), name).toEqual([])
+  }
+})
+
+test('the open case keeps the budgets of its room in each motion, and no shader compiles', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  await installRecorder(page)
+  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  for (const { name, run } of MOTIONS) {
+    const { frames } = await record(page, () => run(page), rest)
+    const most = (key: 'drawCalls' | 'triangles' | 'programs') => Math.max(0, ...frames.map((frame) => frame[key]))
+    const { textures } = await page.evaluate(() => window.room.stats)
+    if (process.env['BUDGET_LOG']) console.log(name, most('drawCalls'), most('triangles'), most('programs'), textures)
+    expect.soft(most('programs'), `${name}: a shader compiles.`).toBe(0)
+    for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    expect.soft(textures, `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
+  }
+})
+
+test('an open case with its card draws no frames at rest', async ({ page }) => {
+  await openRoom(page)
+  const expectNoFrames = async () => {
+    await page.mouse.move(3, 3)
+    await rest(page)
+    const frames = await page.evaluate(() => window.room.frames)
+    await page.waitForTimeout(1500)
+    expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+  }
+  await openSeries(page, 40)
+  await expectNoFrames()
+  await openCan(page)
+  await expectNoFrames()
+})
+
+test('ten openings of a case leave nothing behind', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  const held = () => page.evaluate(() => {
+    const { memory, programs } = window.room.engine.renderer.info
+    return { geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 }
+  })
+  const round = async (seasons: number) => {
+    await openSeries(page, seasons)
+    await openCan(page)
+    await closeCard(page)
+    await closeSeries(page)
+  }
+  for (const seasons of [1, 5, 20, 40]) await round(seasons)
+  const first = await held()
+  for (let index = 0; index < 10; index++) await round([1, 5, 20, 40][index % 4] ?? 1)
+  expect(await held()).toEqual(first)
+})
+
+for (const language of ['en', 'test']) {
+  test(`all words of the open case are readable by day and at night, language ${language}`, { tag: NIGHTLY }, async ({ page }) => {
+    await openRoom(page, language === 'test' ? 'language=test' : '')
+    const check = async (name: string) => {
+      await rest(page)
+      const sizes = await readSizes(page)
+      if (process.env['BUDGET_LOG']) console.log(language, name, 'smallest', sizes.sort((a, b) => a.size - b.size)[0])
+      expect.soft(sizes.filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
+      expect.soft(await findInkOnOtherPapers(page), name).toEqual([])
+      expect.soft(await findPaleWords(page, name)).toEqual([])
+    }
+    for (const time of ['day', 'night'] as const) {
+      if (time === 'night') await turnLampOff(page)
+      await openSeries(page, 5)
+      for (const selector of ['.strip-head', '.strip-rows li:nth-child(2)']) {
+        const box = await page.locator(selector).first().boundingBox()
+        const { contrast } = await readSheet(page, { x: (box?.x ?? 0) + 8, y: (box?.y ?? 0) + 3, width: (box?.width ?? 0) - 40, height: (box?.height ?? 0) - 6 })
+        if (process.env['BUDGET_LOG']) console.log(language, time, selector, contrast.toFixed(2))
+        expect.soft(contrast, `${time}: ${selector}`).toBeGreaterThan(4.5)
+      }
+      await openCan(page)
+      await check(`${time}, season`)
+      await cardOf(page).getByRole('button').and(page.locator('.page-free')).first().click()
+      await check(`${time}, form`)
+      await page.keyboard.press('Escape')
+      await rest(page)
+      await closeCard(page)
+      await head(page).click()
+      await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+      await check(`${time}, series`)
+      await closeCard(page)
+      await closeSeries(page)
+    }
+  })
+}
+
+for (const [width, height] of [[1150, 650], [390, 844]] as const) {
+  test.describe(`at ${String(width)}x${String(height)}`, () => {
+    test.use({ viewport: { width, height } })
+
+    test(`no control of the open series lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openRoom(page)
+      await openSeries(page, 5)
+      await expectFreeControls(page, 'the strip', /^Season 5/, /^Open the can/)
+      await openCan(page)
+      await expect(cardOf(page).getByRole('button', { name: 'Write a line' })).toBeVisible()
+      await cardOf(page).getByRole('button', { name: 'Write a line' }).click()
+      await rest(page)
+      await expect(cardOf(page).getByRole('textbox', { name: 'Review' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await rest(page)
+      await closeCard(page)
+      await closeSeries(page)
+    })
+
+    test(`without WebGL, the series is a page with its strip and its cards, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openWithoutScene(page, '/?room=films')
+      await page.locator('.mirror [data-item]', { hasText: ', 5 seasons,' }).first().click()
+      await expect(rows(page)).toHaveCount(5)
+      await expectFreeControls(page, 'the strip', /^Season 5/, /^Open the can/, /^Put back$/)
+      await can(page).click()
+      await expect(cardOf(page).getByRole('button', { name: 'Write a line' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(cardOf(page)).toHaveCount(0)
+      await table(page).getByRole('button', { name: 'Put back' }).click()
+      await expect(table(page)).toHaveCount(0)
+    })
+  })
+}

@@ -127,3 +127,6 @@ export const DIAL = { radius: 7, middle: 9 } as const
 
 /** The left upper corner of the strip, from the left side of its group and from the hinge of the lid. */
 export const STRIP_PLACE = { left: 2, top: 8, sides: 3 } as const
+
+/** The loose end of the strap comes out behind the left edge of the strip, in millimeters. The reader pulls it for the status. */
+export const STRAP_END = { width: 26, height: 13, out: 15, top: 24 } as const

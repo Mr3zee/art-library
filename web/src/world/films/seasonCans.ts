@@ -156,7 +156,7 @@ function paintRim(context: CanvasRenderingContext2D, { label, state, rating }: C
   if (label) {
     disc(RIM.sticker, STICKER_RADIUS, tokens['color.paper.light'])
     context.fillStyle = tokens['color.ink.print']
-    writeFit(context, label, familyOf('font.spine.geometric'), { x: middle, y: RIM.sticker + 0.4, size: 10.5, least: 7.4, width: 2 * STICKER_RADIUS - 2.4, weight: 700 })
+    writeFit(context, label, familyOf('font.spine.geometric'), { x: middle, y: RIM.sticker + 0.4, size: 10.5, least: 8.1, width: 2 * STICKER_RADIUS - 2.4, weight: 700 })
   }
   const radius = 4
   context.strokeStyle = ink

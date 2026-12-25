@@ -86,7 +86,7 @@ export function planSeries(windowWidth: number, windowHeight: number, shape: Ser
   const stripLeft = Math.max(EDGE, left)
   const strip = { left: stripLeft, top: hinge.top + 2 * scale, width: right - stripLeft, height: HEIGHT_MM * scale }
   const beside = (HEIGHT_MM * scale) / SERIES_CARD.height
-  const unit = isCardBeside ? beside : Math.max(beside, Math.min(LARGEST_UNIT, across / SERIES_CARD.width))
+  const unit = isCardBeside ? beside : Math.min(across / SERIES_CARD.width, Math.max(beside, LARGEST_UNIT))
   const size = { width: SERIES_CARD.width * unit, height: SERIES_CARD.height * unit }
   const card = isCardBeside
     ? { left: right + GAP_MM * scale, top: strip.top, ...size }

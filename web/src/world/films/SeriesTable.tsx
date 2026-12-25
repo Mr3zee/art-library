@@ -25,6 +25,8 @@ export interface TableCard {
   plan: SeriesPlan
   isReading: boolean
   isClosing: boolean
+  /** The reader pulled the end of the strap, so the status card comes with the card of the series. */
+  asksForStatus: boolean
   onClose: () => boolean
 }
 
@@ -60,6 +62,7 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
   const [wanted, setWanted] = useState<SeriesCard>(null)
   /** The card that is on the table, or on its way back. */
   const [shown, setShown] = useState<SeriesCard>(null)
+  const [asksForStatus, setAsksForStatus] = useState(false)
   const [still, setStill] = useState(NOT_STILL)
   const cardPage = useRef<SeriesCardHandle>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -92,6 +95,7 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
       onCard(season.number)
     } else onCard(null)
     playSound('open', { weight: 0.3 })
+    setAsksForStatus(false)
     setWanted(kind)
   }
   /** @returns `false` while a text on the card isn't valid */
@@ -147,11 +151,17 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
         onHead={() => {
           if (wanted === null || closeCard()) { if (wanted !== 'series') openCard('series') }
         }}
+        onStrap={() => {
+          engine?.pulled.pullRibbon()
+          openCard('series')
+          setAsksForStatus(true)
+        }}
         onFinish={(index) => {
           if (index !== current) setOut(index)
           const row = seasons[index]
           if (!row) return
           onCard(row.number)
+          setAsksForStatus(false)
           setWanted('season')
         }}
         onClose={onClose}
@@ -162,6 +172,7 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
         plan,
         isReading: hasScene ? still.card === shown : true,
         isClosing: !isCardWanted,
+        asksForStatus,
         onClose: closeCard,
       })}
     </>
