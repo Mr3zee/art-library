@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BookLook
 import kotlinx.coroutines.test.runTest

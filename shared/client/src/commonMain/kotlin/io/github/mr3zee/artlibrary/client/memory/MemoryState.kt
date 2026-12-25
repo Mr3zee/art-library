@@ -7,19 +7,71 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
+import io.github.mr3zee.artlibrary.api.library.CratedBook
+import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
+import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
+import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.domain.firstShelfName
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-internal class MemoryAccount(var account: Account, var password: String, library: Library, createdAt: Instant) {
-    /** Has no current editions, because an edition can change without a change of the library. */
+internal class MemoryAccount(var account: Account, var password: String, createdAt: Instant) {
+    /** In the order of the rooms. A new account has none. */
+    var wings: List<MemoryWing> = emptyList()
+        private set
+
+    /** An administrator turned the account off. */
+    var isOff = false
+
+    /** The code of the open password link and its end. */
+    var passwordLink: Pair<String, Instant>? = null
+
+    val createdAt: Instant = createdAt.withoutNanos()
+
+    /** The next change of a library fails as if the server had a problem. */
+    var failsNextChange = false
+
+    /** The answer is the same for a wing that the instance doesn't have. */
+    fun wing(wing: Wing): MemoryWing = wings.find { it.wing == wing } ?: notFound("This doesn't exist.")
+
+    fun open(wing: Wing, shelfId: String) {
+        val library = Library(
+            wing = wing,
+            shelves = listOf(Shelf(shelfId, firstShelfName(wing), itemIds = emptyList())),
+            cart = emptyList(),
+            items = emptyList(),
+            customStatuses = emptyList(),
+            editions = emptyList(),
+            revision = 0,
+            accountId = account.id,
+        )
+        // Friends see the books without a question when they are the first room. Each other room waits for the answer of the owner.
+        wings = wings + MemoryWing(this, library, isShared = wings.isEmpty() && wing == Wing.BOOKS)
+    }
+
+    /** @param order each opened wing exactly once */
+    fun reorder(order: List<Wing>) {
+        wings = order.map(::wing)
+    }
+}
+
+/** @property isShared friends see the wing */
+internal class MemoryWing(private val account: MemoryAccount, library: Library, val isShared: Boolean) {
+    val wing: Wing = library.wing
+
+    /** Has no current editions and records, because they can change without a change of the library. */
     var library: Library = library
         private set
+
+    /** The last answer to a load, with its tag. */
+    var tagged: TaggedLibrary? = null
 
     /** The number of each read ID. A larger number means that the read was added later. */
     val readNumbers = mutableMapOf<String, Int>()
@@ -33,42 +85,53 @@ internal class MemoryAccount(var account: Account, var password: String, library
     /** The place of each crossed-out line, by its ID. */
     val lineNumbers = mutableMapOf<String, LineNumbers>()
 
-    /** An administrator turned the account off. */
-    var isOff = false
-
-    /** The code of the open password link and its end. */
-    var passwordLink: Pair<String, Instant>? = null
-
-    val createdAt: Instant = createdAt.withoutNanos()
-
-    /** The next change fails as if the server had a problem. */
-    var failsNextChange = false
-
     /**
      * Stores [change] and returns it with its revision.
      *
      * @param kept the things that can come back after the change. The change gets what is new in them.
      */
-    fun apply(change: LibraryChange, kept: KeptThings = this.kept): LibraryChange {
-        if (failsNextChange) {
-            failsNextChange = false
+    fun apply(change: MemoryChange, kept: KeptThings = this.kept): LibraryChange {
+        if (account.failsNextChange) {
+            account.failsNextChange = false
             throw GatewayException("The server has a problem.", status = 503)
         }
         for (status in change.customStatuses.orEmpty()) {
             if (status.id !in statusNumbers) statusNumbers[status.id] = statusNumbers.size
         }
         val crated = (change.crate ?: library.crate).mapTo(mutableSetOf()) { it.item.id }
-        val next = change.copy(
+        val next = LibraryChange(
+            wing = wing,
             revision = library.revision + 1,
+            items = change.items,
+            removedItemIds = change.removedItemIds,
             shelves = change.shelves.map { it.copy(handOrder = kept.handOrders[it.id].orEmpty()) },
+            shelfOrder = change.shelfOrder,
+            cart = change.cart,
+            customStatuses = change.customStatuses,
+            editions = change.editions,
+            crate = change.crate,
             oldShelves = if (kept.oldShelves == this.kept.oldShelves) null else kept.oldShelves.map { it.toApi(crated) },
             cutStatuses = if (kept.cutStatuses == this.kept.cutStatuses) null else kept.cutStatuses.map { it.toApi() },
+            records = change.records,
         )
         library = (library.with(next) as ApplyResult.Applied).library
         this.kept = kept
         return next
     }
 }
+
+/** The parts of a [LibraryChange] that a call decides. [MemoryWing.apply] adds the other ones. */
+internal data class MemoryChange(
+    val items: List<LibraryItem> = emptyList(),
+    val removedItemIds: List<String> = emptyList(),
+    val shelves: List<Shelf> = emptyList(),
+    val shelfOrder: List<String>? = null,
+    val cart: List<String>? = null,
+    val customStatuses: List<CustomStatus>? = null,
+    val editions: List<BookEdition> = emptyList(),
+    val crate: List<CratedBook>? = null,
+    val records: List<MediaRecord> = emptyList(),
+)
 
 /**
  * @property read the number of the old read, or `null` for an opinion and for private notes
@@ -123,6 +186,10 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
 
     fun nextNumber(): Int = ++lastNumber
 
+    private var lastTag = 0
+
+    fun nextTag(): Int = ++lastTag
+
     fun nextId(kind: String): String = "$kind-${nextNumber()}"
 
     fun session(): MemoryAccount = signedIn ?: fail(401, ApiErrorCode.UNAUTHENTICATED, "Sign in first.")
@@ -134,17 +201,12 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
             displayName = displayName,
             role = if (accounts.isEmpty()) AccountRole.ADMINISTRATOR else AccountRole.MEMBER,
         )
-        val shelf = Shelf(nextId("shelf"), FIRST_SHELF_NAME, itemIds = emptyList())
-        val library = Library(
-            shelves = listOf(shelf),
-            cart = emptyList(),
-            items = emptyList(),
-            customStatuses = emptyList(),
-            editions = emptyList(),
-            revision = 0,
-            accountId = account.id,
-        )
-        return MemoryAccount(account, password, library, clock.now()).also { accounts[userName] = it }
+        return MemoryAccount(account, password, clock.now()).also { accounts[userName] = it }
+    }
+
+    fun openWing(account: MemoryAccount, wing: Wing): MemoryWing {
+        if (account.wings.none { it.wing == wing }) account.open(wing, nextId("shelf"))
+        return account.wing(wing)
     }
 
     fun store(edition: BookEdition): BookEdition =

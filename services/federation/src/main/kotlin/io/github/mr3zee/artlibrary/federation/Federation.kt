@@ -26,6 +26,7 @@ import io.github.mr3zee.artlibrary.federation.grpc.AccountDeletions
 import io.github.mr3zee.artlibrary.federation.grpc.FirstAccount
 import io.github.mr3zee.artlibrary.federation.grpc.FriendsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceSettingsServiceImpl
+import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryAccounts
 import io.github.mr3zee.artlibrary.federation.grpc.MAX_COVERS_PER_ACCOUNT
 import io.github.mr3zee.artlibrary.federation.grpc.MAX_VISITS_PER_ACCOUNT
@@ -160,6 +161,7 @@ internal fun startFederation(
         val library = grpcClient(config.libraryAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val catalog = grpcClient(config.catalogAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val firstAccount = FirstAccount(library.withService<AccountService>()).also { resources += it }
+        val wings = InstanceWings(library.withService<AccountService>()).also { resources += it }
         val administration = library.withService<AccountAdministrationService>()
         lateinit var friends: Friends
         lateinit var metrics: StoredMetrics
@@ -169,7 +171,7 @@ internal fun startFederation(
             val accounts = LibraryAccounts(library.withService<AccountService>(), administration, firstAccount::found)
             val peers = KnownPeers(database, instance, clock)
             // One object for all calls, because it limits the reads of all visits together.
-            val libraries = OwnLibraries(library.withService<SharingService>(), catalog.withService<CatalogService>())
+            val libraries = OwnLibraries(library.withService<SharingService>(), catalog.withService<CatalogService>(), wings)
             contact = config.domain?.let { 
                 InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, libraries, clock, network, options, telemetry)
             }
@@ -193,6 +195,7 @@ internal fun startFederation(
             metrics = StoredMetrics(telemetry, database, instance, clock)
         }.also { resources += it }
         resources += metrics
+        wings.start()
         contact?.let {
             firstAccount.start()
             resources += it.start(config, telemetry, isOpen = firstAccount::exists)
@@ -255,7 +258,7 @@ internal class InstanceContact private constructor(
     val messages = ReceivedMessages(
         database, accounts, instance, peers, clock, EqualTime(options.equalTime), options.inboxPlacesOfOwner, onReceived::send, onNewMessage::send,
     )
-    val capabilities = InstanceServiceImpl(database, clock)
+    val capabilities = InstanceServiceImpl(database, libraries.wings, clock)
     val sharedLibraries = SharedLibraryServiceImpl(
         messages, libraries,
         VisitMemory(sentMemoryMib, shareMib = (sentMemoryMib / 2).coerceAtLeast(1), config.visitMaxWait) { throw FederationException(FederationError.RATE_LIMITED) },
@@ -278,7 +281,7 @@ internal class InstanceContact private constructor(
         database, accounts, instance, peers, calls, clock,
         options.random, load = if (options.hasLoadLimit) loads::loadForUser else network.createLoader()::load,
     )
-    val visits = RemoteVisits(database, accounts, instance, calls, clock, delivery::loadAfterVisit)
+    val visits = RemoteVisits(database, accounts, instance, libraries.wings, calls, clock, delivery::loadAfterVisit)
     private var server: GrpcServer? = null
     val port: Int? get() = server?.port
 

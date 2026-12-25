@@ -26,7 +26,7 @@ private const val MARKER = "Canaryfilm"
 /** The rooms of a library: opening, order, the kinds of each room, its own counters, and what friends see. */
 class WingsTest {
     companion object {
-        private val server = TestServer(releasedWings = Wings.entries.toSet())
+        private val server = TestServer(instanceWings = Wings.entries.toSet())
         private val accounts = AtomicInteger()
 
         @AfterAll
@@ -57,9 +57,25 @@ class WingsTest {
     // Opening and order.
 
     @Test
-    fun aNewAccountHasTheBooksOnly() = test {
-        assertEquals(listOf(Wing.BOOKS to WingSharing.SHARED), books.wings().map { it.wing to it.sharing })
-        assertEquals(listOf("My books"), books.get().shelves.map { it.name })
+    fun aNewAccountHasNoWing() = test {
+        val calls = AccountCalls(server.library, server.registerWithoutWing("wings${accounts.incrementAndGet()}").account.id)
+        assertEquals(emptyList(), calls.wings())
+        assertEquals(listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES), calls.openableWings())
+        assertStatus(GrpcStatusCode.NOT_FOUND) { calls.get() }
+        assertEquals(emptyList(), calls.reorderWings(emptyList()))
+    }
+
+    /** The reader chooses the first room. Only the books are open to friends at once, until M6 changes this rule. */
+    @Test
+    fun anyWingCanBeTheFirstOne() = runBlocking {
+        for (wing in listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)) {
+            val calls = AccountCalls(server.library, server.registerWithoutWing("wings${accounts.incrementAndGet()}").account.id, wing)
+            val sharing = if (wing == Wing.BOOKS) WingSharing.SHARED else WingSharing.NOT_ASKED
+            assertEquals(listOf(wing to sharing), calls.openWing().map { it.wing to it.sharing })
+            assertEquals(1, calls.get().shelves.size)
+            assertEquals(listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES) - wing, calls.openableWings())
+            if (wing != Wing.BOOKS) assertEquals(WingSharing.NOT_ASKED, calls.openWing(Wing.BOOKS).last().sharing)
+        }
     }
 
     @Test
@@ -96,8 +112,8 @@ class WingsTest {
     fun aWingThatIsNotOpenedIsRefused() = test {
         val messages = listOf<suspend () -> Unit>(
             { films.get() }, { films.addItem(CART, 0) }, { films.createShelf("S", 0) }, { films.createStatus("Lent", "#aabbcc") },
-        ).map { conflict(it) }
-        assertEquals(setOf<String?>("You haven't opened this room yet."), messages.toSet())
+        ).map { assertStatus(GrpcStatusCode.NOT_FOUND, it) }
+        assertEquals(setOf<String?>("This doesn't exist."), messages.toSet())
         val unknown = AccountCalls(server.library, Uuid.random().toString(), Wing.VIDEO)
         for (call in listOf<suspend () -> Unit>({ unknown.get() }, { unknown.wings() }, { unknown.openWing() })) {
             assertStatus(GrpcStatusCode.NOT_FOUND, call)
@@ -116,16 +132,17 @@ class WingsTest {
     }
 
     @Test
-    fun aWingThatTheReleaseDoesNotHaveStaysClosed() = runBlocking {
-        TestServer().use { release ->
-            val id = release.register("ann").account.id
-            val calls = AccountCalls(release.library, id, Wing.VIDEO)
-            assertEquals("This library doesn't have this room yet.", conflict { calls.openWing() })
-            // A wing from another release keeps its data, and nobody gets it.
-            release.execute("INSERT INTO wing_state (account_id, wing, position, is_shared) VALUES ('$id', 'VIDEO', 1, true)")
-            conflict { calls.get() }
+    fun aWingThatTheInstanceDoesNotHaveStaysClosed() = runBlocking {
+        TestServer().use { small ->
+            val id = small.register("ann").account.id
+            val calls = AccountCalls(small.library, id, Wing.VIDEO)
+            assertEquals("This doesn't exist.", assertStatus(GrpcStatusCode.NOT_FOUND) { calls.openWing() })
+            assertEquals(emptyList(), calls.openableWings())
+            // The administrator closed a wing: it keeps its data, and nobody gets it.
+            small.execute("INSERT INTO wing_state (account_id, wing, position, is_shared) VALUES ('$id', 'VIDEO', 1, true)")
+            assertStatus(GrpcStatusCode.NOT_FOUND) { calls.get() }
             assertEquals(listOf(Wing.BOOKS), calls.wings().order())
-            assertEquals(0, SharingCalls(release.sharing, id, Wing.VIDEO).outline().outline.shelves.size)
+            assertEquals(0, SharingCalls(small.sharing, id, Wing.VIDEO).outline().outline.shelves.size)
             assertEquals(listOf(Wing.BOOKS), calls.reorderWings(listOf(Wing.BOOKS)).order())
         }
     }
@@ -157,7 +174,7 @@ class WingsTest {
         for ((calls, own) in kinds) for (kind in kinds.values.flatten()) {
             val shelf = calls.firstShelf()
             if (kind in own) assertEquals(kind, calls.addItem(shelf, 0, itemKind = kind).change.items.single().kind)
-            else assertEquals("This shelf is in another room.", conflict { calls.addItem(shelf, 0, itemKind = kind) })
+            else assertStatus(GrpcStatusCode.NOT_FOUND) { calls.addItem(shelf, 0, itemKind = kind) }
         }
         assertEquals(listOf(1, 2, 1), listOf(books, films, games).map { it.get().items.size })
     }
@@ -170,10 +187,10 @@ class WingsTest {
         val status = books.createStatus("Lent", "#aabbcc").statusId
         val second = films.createShelf("Second", 1).shelfId
         val before = listOf(books.get(), films.get())
-        conflict { films.moveItem(film, books.firstShelf(), 0) }
-        conflict { books.moveItem(book, films.firstShelf(), 0) }
-        assertEquals("This status is in another room.", conflict { films.setStatus(film, custom(status)) })
-        conflict { films.deleteShelf(second, books.get().shelves.single().id) }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { films.moveItem(film, books.firstShelf(), 0) }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { books.moveItem(book, films.firstShelf(), 0) }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { films.setStatus(film, custom(status)) }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { films.deleteShelf(second, books.get().shelves.single().id) }
         assertEquals(before, listOf(books.get(), films.get()))
     }
 

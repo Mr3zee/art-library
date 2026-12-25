@@ -4,7 +4,6 @@ import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
@@ -14,7 +13,8 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
  * @property maxCrateItems the maximum number of books in the crate of one account. It only stops a wrong client: the app knows the size of the
  *   books and refuses a book much earlier.
  * @property maxCrossedOutLines the maximum number of crossed-out lines on the library card and the private note of one book
- * @property releasedWings the wings that an account can open. Only a test has other ones than the release, so it has no environment variable.
+ * @property instanceWings the wings that an account can open. The other services ask this service, so no other one has a setting for it. For everybody
+ *   outside, another wing doesn't exist. The books are always one of them, because the app has no other room yet.
  * @property attemptLimits the limits for sign-in and for changes of a password. Each of the two has its own count. The
  *   limits have no environment variable.
  */
@@ -27,7 +27,7 @@ data class LibraryConfig(
     val passwordLinkLimits: AttemptLimits = AttemptLimits.PASSWORD_LINK,
     val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
-    val releasedWings: Set<Wing> = OPEN_WINGS,
+    val instanceWings: Set<Wing> = setOf(Wing.BOOKS),
 ) {
     companion object {
         /** The crate in the room has space for at most 24 books, with the thinnest ones. So a smaller limit refuses books that fit. */
@@ -43,7 +43,14 @@ data class LibraryConfig(
                 maxCrateItems = environment.optional("CRATE_MAX_BOOKS")?.let { parseNumber("CRATE_MAX_BOOKS", it, MAX_CRATE_ITEMS) } ?: default.maxCrateItems,
                 maxCrossedOutLines = environment.optional("CARD_MAX_CROSSED_OUT_LINES")
                     ?.let { parseNumber("CARD_MAX_CROSSED_OUT_LINES", it, MAX_CROSSED_OUT_LINES) } ?: default.maxCrossedOutLines,
+                instanceWings = environment.optional("LIBRARY_OPEN_WINGS")?.let(::parseWings) ?: default.instanceWings,
             )
+        }
+
+        private fun parseWings(text: String): Set<Wing> {
+            fun wrong(): Nothing = throw StartupException("LIBRARY_OPEN_WINGS must be a list of books, video, and games with books in it, but it is \"$text\".")
+            val wings = text.split(',').map { name -> Wing.entries.find { it.name.equals(name.trim(), ignoreCase = true) } ?: wrong() }
+            return if (Wing.BOOKS in wings) wings.toSet() else wrong()
         }
 
         private fun parseNumber(name: String, text: String, range: IntRange): Int = text.toIntOrNull()?.takeIf { it in range }

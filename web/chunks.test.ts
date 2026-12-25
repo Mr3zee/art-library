@@ -18,7 +18,7 @@ const FIRST: Limits = {
   parts: [97.6, 36.1],
   /** The room that the reader sees first. */
   bookRoom: [208.8, 69.5],
-  client: [1415, 395],
+  client: [1443, 405],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],

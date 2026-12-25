@@ -27,10 +27,6 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     ],
   },
   {
-    reason: 'The engine runs the line of ink on a slip, and a slip has 8 seconds of its time.',
-    tests: ['the user has 8 seconds for the slip of a line of the library card'],
-  },
-  {
     reason: 'The engine reads files, stores the settings, writes dates in a language, plays the audio, and sends the requests.',
     tests: ['a book by hand has its own cover', 'a reload and another window', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'each browser engine has the same dates', 'the library card and the invite have the dates', 'an ISBN brings its book without Enter', 'a page gets nothing from another host', 'a page of a script gets nothing'],
   },

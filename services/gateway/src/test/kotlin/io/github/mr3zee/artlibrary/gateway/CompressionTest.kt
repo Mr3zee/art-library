@@ -24,12 +24,14 @@ import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -74,6 +76,7 @@ class CompressionTest {
             items = List(books) {
                 Item {
                     id = "i$it"
+                    kind = ItemKind.BOOK
                     recordId = "e$it"
                     place = Place { kind = Place.Kind.Cart(OnCart {}) }
                 }
@@ -84,7 +87,12 @@ class CompressionTest {
 
         override suspend fun reorderShelf(message: ReorderShelfRequest): ReorderShelfResponse {
             orders += message.itemIds
-            return ReorderShelfResponse { change = LibraryChange { revision = 5 } }
+            return ReorderShelfResponse {
+                change = LibraryChange {
+                    wing = Wing.BOOKS
+                    revision = 5
+                }
+            }
         }
     }
 
@@ -102,7 +110,7 @@ class CompressionTest {
     }
 
     private suspend fun HttpClient.library(accept: String? = "gzip, deflate, br, zstd", vararg headers: Pair<String, String>) =
-        get("/api/v1/library") {
+        get("/api/v1/library?wing=BOOKS") {
             signedIn()
             accept?.let { header(HttpHeaders.AcceptEncoding, it) }
             for ((name, value) in headers) header(name, value)
@@ -141,7 +149,7 @@ class CompressionTest {
         fun head(version: String): List<String> = Socket(LOOPBACK, gateway.port).use { socket ->
             // Only for a test that hangs.
             socket.soTimeout = 60_000
-            val request = "GET /api/v1/library HTTP/$version\r\nHost: localhost\r\nConnection: close\r\nAccept-Encoding: gzip\r\n" +
+            val request = "GET /api/v1/library?wing=BOOKS HTTP/$version\r\nHost: localhost\r\nConnection: close\r\nAccept-Encoding: gzip\r\n" +
                 "Cookie: art_library_session=${TOKEN.encodeURLParameter()}\r\n\r\n"
             socket.getOutputStream().write(request.encodeToByteArray())
             socket.getInputStream().readBytes().decodeToString().substringBefore("\r\n\r\n").lowercase().lines()
@@ -186,7 +194,7 @@ class CompressionTest {
 
     @Test
     fun givesNoTagWithoutASession() = testGateway(catalog, library) {
-        val response = client.get("/api/v1/library") { header(HttpHeaders.IfNoneMatch, "*") }
+        val response = client.get("/api/v1/library?wing=BOOKS") { header(HttpHeaders.IfNoneMatch, "*") }
         response.assertError(HttpStatusCode.Unauthorized, ApiErrorCode.UNAUTHENTICATED)
         assertNull(response.headers[HttpHeaders.ETag])
     }

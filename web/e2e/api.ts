@@ -70,12 +70,14 @@ export class Api {
     return this.send('POST', 'auth/login', { userName, password })
   }
 
-  register(reader: Reader, inviteCode?: string) {
-    return this.send('POST', 'auth/register', { ...reader, inviteCode })
+  /** Registers and opens the room of the books, as the app does for a new reader. */
+  async register(reader: Reader, inviteCode?: string) {
+    await this.send('POST', 'auth/register', { ...reader, inviteCode })
+    await this.send('PUT', 'library/wings/BOOKS')
   }
 
   library() {
-    return this.send<Library>('GET', 'library')
+    return this.send<Library>('GET', 'library?wing=BOOKS')
   }
 
   /** The titles on each shelf and on the cart. */
@@ -105,12 +107,12 @@ export class Api {
     const shelfId = shelves.find(({ name }) => name === shelf)?.id
     if (shelf !== null && !shelfId) throw new Error(`The server has no shelf "${shelf}".`)
     const place = shelfId ? { type: 'SHELF', shelfId } : { type: 'CART' }
-    const { itemId } = await this.send<{ itemId: string }>('POST', 'library/items', { recordId: edition.id, target: { place, index: 10_000 } })
+    const { itemId } = await this.send<{ itemId: string }>('POST', 'library/items?wing=BOOKS', { recordId: edition.id, target: { place, index: 10_000 } })
     return itemId
   }
 
   addShelf(name: string) {
-    return this.send('POST', 'library/shelves', { name, index: 1000 })
+    return this.send('POST', 'library/shelves?wing=BOOKS', { name, index: 1000 })
   }
 }
 

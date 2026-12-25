@@ -30,7 +30,7 @@ test('a tab shows the changes of another one when the reader comes back to it', 
   // A test browser shows all tabs all the time, so the page gets only the event.
   /** Returns the size of the library in the answer. The status isn't enough: Playwright reports the 304 of WebKit as 200. */
   const comeBack = async () => {
-    const answer = page.waitForResponse((response) => response.url().endsWith('/api/v1/library'))
+    const answer = page.waitForResponse((response) => response.url().endsWith('/api/v1/library?wing=BOOKS'))
     await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
     return (await (await answer).request().sizes()).responseBodySize
   }

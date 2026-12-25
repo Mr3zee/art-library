@@ -52,8 +52,8 @@ class WingsMigrationTest {
         }
 
         ServiceDatabase.open("library", config).use { database ->
-            val libraries = Libraries(database, Clock.System)
-            assertEquals(listOf(WingState(Wing.BOOKS, revision = 7, sharingCounter = 5, isShared = true)), libraries.wings("$account"))
+            val libraries = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY)
+            assertEquals(listOf(WingState(Wing.BOOKS, revision = 7, sharingCounter = 5, isShared = true)), libraries.wings("$account").opened)
             assertEquals(1, libraries.get("$other", Wing.BOOKS).items.size)
             val library = libraries.get("$account", Wing.BOOKS)
             assertEquals(Wing.BOOKS to 7L, library.wing to library.revision)
@@ -70,7 +70,7 @@ class WingsMigrationTest {
             assertEquals(listOf(cut to listOf(items[0])), library.cutStatuses.map { it.id to it.itemIds })
 
             // Friends still see the books, and the ways back still work.
-            val snapshot = Sharing(database).sharedOutline("$account", Wing.BOOKS)
+            val snapshot = Sharing(database, BOOKS_ONLY).sharedOutline("$account", Wing.BOOKS)
             assertEquals(5L to listOf(2, 0), snapshot.sharingCounter to snapshot.content.shelves.map { it.itemCount })
             libraries.restoreShelf("$account", "$old", index = null, expectedOldShelfIds = listOf("$old"))
             libraries.restoreCustomStatus("$account", "$cut", listOf("$cut"))

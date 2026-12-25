@@ -20,6 +20,8 @@ import io.github.mr3zee.artlibrary.client.friends.VisitStore
 import io.github.mr3zee.artlibrary.client.isSessionEnd
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.UndoStore
+import io.github.mr3zee.artlibrary.client.library.WingsStore
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +31,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
+
+/**
+ * The app opens this wing for a new account. The reader gets the choice (P-163) with step F10, which deletes this constant.
+ */
+internal val FIRST_WING_UNTIL_THE_READER_CHOOSES = Wing.BOOKS
 
 /** @property instance `null` until the gateway answers */
 data class SessionState(val phase: SessionPhase = SessionPhase.Unknown, val instance: InstanceInfo? = null)
@@ -69,13 +76,28 @@ class SessionStore(
     private var hasFailedCheck = false
 
     val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire, verify = ::verify)
-    val library = LibraryStore(api.library)
+
+    /** The rooms of the account. */
+    val wings = WingsStore(api.wings)
+    private val libraries = Wing.entries.associateWith { wing ->
+        LibraryStore(api.library(wing), beforeLoad = { if (wing == FIRST_WING_UNTIL_THE_READER_CHOOSES) openFirstWing() })
+    }
+
+    /** The books. The app has no other room yet. */
+    val library = library(Wing.BOOKS)
     val undo = UndoStore(library, dispatcher)
     val drafts = Drafts(dispatcher)
     val friends = FriendsStore(api.friends)
     val sharing = SharingStore(api.sharing)
     val visit = VisitStore(api.visits, friends, dispatcher, clock)
     val copies = CopyStore(api, visit, library, undo, dispatcher)
+
+    fun library(wing: Wing): LibraryStore = libraries.getValue(wing)
+
+    /** A new account has no wing. This code opens the first one before the first load, so the room never shows an error for a new account. */
+    private suspend fun openFirstWing() {
+        if (wings.loaded()?.opened?.isEmpty() == true) wings.open(FIRST_WING_UNTIL_THE_READER_CHOOSES)?.let { throw it }
+    }
 
     /** Finds the phase. Throws a [GatewayException] when the gateway doesn't answer. */
     internal suspend fun check() {
@@ -101,7 +123,7 @@ class SessionStore(
         mutableState.value = state.value.copy(instance = instance)
         if (account == null && state.value.phase !is SessionPhase.SignedIn) {
             // Without a session, the first load of the library failed.
-            library.clear()
+            clearLibraries()
             clearFriends()
             val signedOut = state.value.phase as? SessionPhase.SignedOut ?: SessionPhase.SignedOut()
             setPhase(if (instance.hasAccounts) signedOut else SessionPhase.FirstRun)
@@ -134,7 +156,7 @@ class SessionStore(
 
     /** Waits for the changes that are on their way, then signs out. */
     internal suspend fun signOut() {
-        library.finishChanges()
+        for (library in libraries.values) library.finishChanges()
         api.auth.logout()
         leave(SessionPhase.SignedOut())
         drafts.clear()
@@ -175,7 +197,7 @@ class SessionStore(
             if (draftOwner == null) current != SessionPhase.Unknown else draftOwner != account.id
         draftOwner = account.id
         if (isOtherReader) {
-            library.clear()
+            clearLibraries()
             clearFriends()
             drafts.clear()
             undo.forget()
@@ -184,7 +206,10 @@ class SessionStore(
         mutableState.value = SessionState(SessionPhase.SignedIn(account), instance)
         val mustReload = hasFailedCheck
         hasFailedCheck = false
-        if (mustReload) clearFriends()
+        if (mustReload) {
+            wings.clear()
+            clearFriends()
+        }
         scope.launch { if (mustReload) library.refresh() else library.load() }
         scope.launch { friends.loadIfUsed() }
         scope.launch { sharing.loadIfUsed() }
@@ -218,8 +243,13 @@ class SessionStore(
     private fun leave(phase: SessionPhase) {
         number++
         setPhase(phase)
-        library.clear()
+        clearLibraries()
         clearFriends()
+    }
+
+    private fun clearLibraries() {
+        wings.clear()
+        for (library in libraries.values) library.clear()
     }
 
     /** Nothing of the friends stays after the end of a session, also not for the same account. */

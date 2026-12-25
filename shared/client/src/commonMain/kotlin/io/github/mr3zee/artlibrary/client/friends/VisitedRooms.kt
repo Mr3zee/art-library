@@ -11,6 +11,8 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Instant
 
 /**
@@ -39,6 +41,7 @@ internal class VisitedRooms {
             })
         }
         return Library(
+            wing = Wing.BOOKS,
             shelves = room.shelves,
             cart = room.cart.orEmpty(),
             items = known.values.map { it.item },
@@ -51,6 +54,8 @@ internal class VisitedRooms {
 
 private fun VisitedItem.toItem(place: ItemPlace) = LibraryItem(
     id = id,
+    // A visit shows only the books.
+    kind = ItemKind.BOOK,
     recordId = id,
     place = place,
     status = status,

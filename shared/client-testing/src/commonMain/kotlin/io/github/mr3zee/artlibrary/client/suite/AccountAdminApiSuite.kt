@@ -13,7 +13,9 @@ import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.domain.PasswordLink
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,11 +33,12 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
     /** Creates the accounts `ann`, `bob`, and `cat`, and signs in `ann`. */
     private fun test(block: suspend GatewayApi.() -> Unit) = run {
         val gateway = newGateway()
-        gateway.auth.register(RegisterRequest("ann", PASSWORD, "Ann"))
+        gateway.registerReader("ann", password = PASSWORD)
         for (name in listOf("bob", "cat")) {
             // The order of the list is the order of the creation times.
             clock.advance(1.seconds)
             gateway.auth.register(RegisterRequest(name, PASSWORD, name))
+            gateway.wings.openWing(Wing.BOOKS)
         }
         gateway.signIn("ann")
         gateway.block()

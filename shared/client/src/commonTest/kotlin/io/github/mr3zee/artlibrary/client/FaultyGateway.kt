@@ -25,8 +25,10 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.WingsApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -113,8 +115,16 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun cancelBatch(batchId: String) = call("cancelBatch") { api.cancelBatch(batchId) }
     }
 
-    override val library = object : LibraryApi {
-        private val api = this@FaultyGateway.api.library
+    override val wings = object : WingsApi {
+        private val api = this@FaultyGateway.api.wings
+        override suspend fun getWings() = call("getWings") { api.getWings() }
+        override suspend fun openWing(wing: Wing) = call("openWing") { api.openWing(wing) }
+        override suspend fun reorderWings(wings: List<Wing>) = call("reorderWings") { api.reorderWings(wings) }
+    }
+
+    override fun library(wing: Wing): LibraryApi = Library(api.library(wing))
+
+    private inner class Library(private val api: LibraryApi) : LibraryApi {
         override suspend fun getLibrary() = call("getLibrary") { api.getLibrary() }
         override suspend fun loadLibrary(known: String?) = call("getLibrary") { api.loadLibrary(known) }
         override suspend fun addItem(recordId: String, target: ItemTarget) = call("addItem") { api.addItem(recordId, target) }

@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.AccountAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
@@ -23,6 +24,7 @@ import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.InviteLink
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -427,7 +429,7 @@ class SimulatedInstancesTest {
         val room = assertNotNull(gateway.visits.visit(state.friends.first().id).library)
         assertEquals(7, room.items.size)
         // A missing edition is absent everywhere, also from the shelf.
-        val mila = gateway.state.accounts.getValue("mila").library
+        val mila = gateway.state.accounts.getValue("mila").wing(Wing.BOOKS).library
         val missing = mila.items.first().recordId
         val visible = mila.visible("Mila", SharingSwitches.DEFAULT) { id -> gateway.state.editions[id]?.edition?.takeIf { id != missing } }
         assertEquals(6, visible.items.size)

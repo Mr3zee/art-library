@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -79,6 +80,25 @@ class FirstAccountTest {
             instance.service.library.hasAccounts = false
             delay(3.seconds)
             assertEquals(listOf("friend-invites"), calls.getCapabilities(to).features)
+        }
+    }
+
+    /** The setting is in `library` only. */
+    @Test
+    fun anInstanceAnnouncesTheWingsOfItsLibrary() {
+        for ((wings, features) in mapOf<List<Wing>, List<String>>(
+            listOf(Wing.BOOKS) to emptyList(),
+            listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES) to listOf("wing-video", "wing-games"),
+        )) {
+            instances.Instance("a.example", library = FakeLibrary().apply { wingsOfInstance = wings }).use { instance ->
+                runBlocking {
+                    val key = InstanceKey.generate()
+                    instance.service.contact.peers.strangers.update(documentOf("b.example", key), Clock.System.now())
+                    val to = Destination(domain("a.example"), listOf(instance.endpoint), instance.service.key)
+                    val answer = instances.calls(RequestSigner(domain("b.example")) { key }).getCapabilities(to)
+                    assertEquals(features, answer.features.filter { it.startsWith("wing-") })
+                }
+            }
         }
     }
 
