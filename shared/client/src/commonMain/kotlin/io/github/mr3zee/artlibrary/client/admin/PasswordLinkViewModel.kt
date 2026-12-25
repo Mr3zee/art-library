@@ -20,7 +20,7 @@ data class LinkStep(val readerId: String, val action: LinkAction)
  * The sheet with a new link. The [link] is a secret: its holder can read everything of the reader.
  *
  * @property isCopied the user copied the link at least one time
- * @property isCloseRefused the user wanted to close the sheet without a copy. The next [PasswordLinkViewModel.close] closes it.
+ * @property isCloseRefused the user wanted to close the sheet without a copy. The next [PasswordLinkViewModel.closeSheet] closes it.
  */
 data class WrittenLink(
     val readerId: String,
