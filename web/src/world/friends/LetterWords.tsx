@@ -3,7 +3,8 @@ import { t } from '../../texts/texts.ts'
 import { inDomain } from './friendDomain.ts'
 import { LockWords } from './FriendCard.tsx'
 import { dayOf, nameIn, nameOnCard, writtenState } from './friendTexts.ts'
-import { SharingBoxes } from './SharingCard.tsx'
+import { seenRooms } from './roomWords.ts'
+import { SharingBoxes, SharingProblem } from './SharingCard.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 
 /** The first pull asks one of these. The second one is the answer with the same name. */
@@ -122,8 +123,9 @@ function Body({ letter, book, onSharing }: LetterWordsProps) {
           {letter.isFriendAlready && <p className="letter-care">{t('friends.letter.request.again', { name })}</p>}
           {letter.hasUnconfirmedInvite && <p className="letter-care">{t('friends.letter.request.invite')}</p>}
           {newLock && <LockWords name={name} lock={newLock} />}
-          <p>{t('friends.letter.request.text', { name })}</p>
+          <p>{t('friends.letter.request.text', { name, rooms: seenRooms(sharing) })}</p>
           {sharing.isLoaded && <div className="letter-boxes"><SharingBoxes sharing={sharing} model={sharingModel} /></div>}
+          <SharingProblem sharing={sharing} model={sharingModel} />
           <p><button type="button" className="paper-word" onClick={onSharing}>{t('friends.letter.sharing')}</button></p>
         </div>
       )

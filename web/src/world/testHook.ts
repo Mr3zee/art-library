@@ -1,4 +1,4 @@
-import { changeCrateElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { changeCrateElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -451,6 +451,13 @@ function createProbe(engine: Engine) {
       const seen = seeAsFriend(gateway)
       return seen && { titles: [...seen.titles], hasRatings: seen.hasRatings, hasDates: seen.hasDates, hasReviews: seen.hasReviews, hasWishlist: seen.hasWishlist }
     },
+    /** The card "What friends see", from the server of the demo. */
+    async readSharing() {
+      const { isConfirmed, hasProgress, openRooms } = await sharingOnServer(gateway)
+      return { isConfirmed, hasProgress, openRooms: [...openRooms] }
+    },
+    /** The reader opens or closes a room for friends on another device. */
+    shareRoomElsewhere: (wing: string, isShared: boolean) => shareWingElsewhere(gateway, wing, isShared),
     /** The calls for the friends fail, or they work again. */
     failFriends(isFailing: boolean) {
       failFriends(gateway, isFailing)

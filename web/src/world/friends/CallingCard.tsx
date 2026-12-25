@@ -7,7 +7,8 @@ import type { Rect } from '../papers/rect.ts'
 import { CardInHand } from './CardInHand.tsx'
 import { placeCard } from './cardPlace.ts'
 import { dayOf } from './friendTexts.ts'
-import { SharingBoxes } from './SharingCard.tsx'
+import { progressOf, seenRooms } from './roomWords.ts'
+import { SharingBoxes, SharingProblem } from './SharingCard.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 
 interface CallingCardProps {
@@ -29,13 +30,14 @@ interface CallingCardProps {
 }
 
 const SIZE = { width: 330, height: 236 }
-/** The four boxes need more space, and only the first card has them. */
-const BOXES = 128
+/** The four boxes and their sentence need more space, and only the first card has them. A reader with films or games has a fifth box. */
+const BOXES = 164
+const FIFTH = 28
 
 /** A calling card has an invite link for one person. The complete link is there only until the card goes away: no call returns it again. */
 export function CallingCard({ engine, book, invite, slot, isOpen, asks, isTorn, onAsk, onTear, onPutBack, onGone, announce }: CallingCardProps) {
   // The card keeps its size while it is out.
-  const [height] = useState(SIZE.height + (invite === null && book.sharing.mustReview ? BOXES : 0))
+  const [height] = useState(SIZE.height + (invite === null && book.sharing.mustReview ? BOXES + (progressOf(book.sharing.wings) === null ? 0 : FIFTH) : 0))
   const { newLink } = book.invites
   return (
     <CardInHand
@@ -74,7 +76,7 @@ function Blank({ book, onPutBack, announce }: Pick<CallingCardProps, 'book' | 'o
       <div className="friend-says">
         {says !== null && <p className="friend-note" data-problem>{says}</p>}
         <p>{t(friends.otherInstancesAllowed ? 'friends.calling.blank' : 'friends.calling.blank.alone')}</p>
-        {mustReview && <><p>{t('friends.calling.see')}</p><SharingBoxes sharing={sharing} model={sharingModel} /></>}
+        {mustReview && <><p>{t('friends.calling.see', { rooms: seenRooms(sharing) })}</p><SharingBoxes sharing={sharing} model={sharingModel} /><SharingProblem sharing={sharing} model={sharingModel} /></>}
         {isCreating && <p className="friend-note">{t('friends.calling.writing')}</p>}
       </div>
       <div className="friend-ways">

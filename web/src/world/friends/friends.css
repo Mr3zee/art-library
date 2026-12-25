@@ -20,6 +20,11 @@
   pointer-events: auto;
 }
 
+/* The room never shows this card. `BookPages` reads if the page has space for it. */
+.book-measure {
+  visibility: hidden;
+}
+
 /* Without the 3D scene, the pages are plain sheets, one after the other. */
 .address-book[data-plain='true'] .book-side {
   position: relative;
@@ -268,15 +273,57 @@
 }
 
 .ink-box path {
+  visibility: hidden;
   stroke: var(--color-ink-pen);
-  stroke-width: 2.4;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
   stroke-linecap: round;
+  stroke-width: 2.4;
+  transition: stroke-dashoffset var(--motion-write) ease-in-out, visibility var(--motion-write);
+}
+
+.ink-box[aria-checked='true'] path {
+  visibility: visible;
+  stroke-dashoffset: 0;
 }
 
 .sharing-facts {
   padding-top: 0.5em;
   color: var(--color-ink-faded);
   font-size: 0.9em;
+}
+
+.book-page .sharing-rooms {
+  margin-top: 0.7em;
+}
+
+.sharing-question,
+.sharing-problem {
+  padding-top: 0.4em;
+}
+
+/* The ink of an answered question goes in the direction of the writing. */
+.sharing-question[data-dry='true'] {
+  animation: dry-up var(--motion-write) ease-in-out both;
+}
+
+.sharing-problem {
+  color: var(--color-ink-stamp);
+  font-family: var(--font-handwriting);
+  font-size: 1.21em;
+  line-height: 1.05;
+  animation: letter-signs var(--motion-write) ease-in-out;
+}
+
+[data-motion='reduced'] {
+  .ink-box path {
+    transition: none;
+  }
+
+  .sharing-question[data-dry='true'],
+  .sharing-problem {
+    animation-duration: 1ms;
+  }
 }
 
 .friend-card-text {

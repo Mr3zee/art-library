@@ -16,7 +16,7 @@ import { FriendCard, type Farewell } from './FriendCard.tsx'
 import { focusOfInvite, nameOnCard, sortNameOf, speakCard, stateOf, writtenState } from './friendTexts.ts'
 import { PocketPage } from './PocketPage.tsx'
 import { transformTo } from './quad.ts'
-import { SharingCard } from './SharingCard.tsx'
+import { SharingCard, type SharingPart } from './SharingCard.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 import '../papers/papers.css'
 import './friends.css'
@@ -95,7 +95,7 @@ const measureWith = (font: string) => {
   }
 }
 
-function layOut({ cards, hidden, tabs }: Contents, blocks: AddressBookState['friends']['blocks'], plan: BookPlan): AddressPages {
+function layOut({ cards, hidden, tabs }: Contents, blocks: AddressBookState['friends']['blocks'], plan: BookPlan, isSplit: boolean): AddressPages {
   const inner = CARD_WIDTH * plan.unit - 2 * WORDS.side - 1
   const [name, address, state] = [
     measureWith(`${String(WORDS.name)}px "${tokens['font.typewriter']}"`),
@@ -108,25 +108,87 @@ function layOut({ cards, hidden, tabs }: Contents, blocks: AddressBookState['fri
     return { id: card.id, sortName: sortNameOf(card), height: 2 * WORDS.pad + (shownName === null ? 0 : WORDS.nameRow * countLines(shownName, inner * 0.8, name)) + WORDS.line * lines }
   })
   const empty = 2 * WORDS.pad + 2 * WORDS.nameRow
-  const laid = layOutPages({ cards: texts, hidden, blocks, empty }, plan.height, formats().compare)
+  const laid = layOutPages({ cards: texts, hidden, blocks, empty, isSplit }, plan.height, formats().compare)
   return tabs ? { ...laid, tabs: followCards(tabs, laid.letters, formats().compare) } : laid
 }
 
-/** The open address book: the words on its pages, and the card that the reader took out. The paper is in `objects/AddressBook.ts`. */
-export function BookPages({ ref, engine, book, screen, announce, onSlot }: BookPagesProps) {
-  const { friends, friendsModel, invites, invitesModel, sharing, sharingModel, isOpen, arriving } = book
+/** The sizes that the styles of the pages count with. */
+const stylesOf = (plan: BookPlan) => ({
+  '--mm': `${String(plan.unit)}px`,
+  '--card-left': String(CARD_X.fold),
+  '--card-edge': String(CARD_X.edge),
+  '--pocket': String(POCKET.height),
+  '--pocket-foot': String(POCKET.bottom),
+  '--name': `${String(WORDS.name)}px`,
+  '--name-row': `${String(WORDS.nameRow)}px`,
+  '--line': `${String(LINE.hidden - 2)}px`,
+  '--address': `${String(WORDS.address)}px`,
+  '--state': `${String(WORDS.state)}px`,
+  '--row': `${String(WORDS.line)}px`,
+  '--pad': `${String(WORDS.pad)}px ${String(WORDS.side)}px`,
+}) as CSSProperties
+
+type SharingPageProps = Pick<BookPagesProps, 'book' | 'announce'> & { plan: BookPlan; part: SharingPart; hasProblem?: boolean }
+
+/** The page with the card "What friends see", or with a part of it. */
+function SharingPage({ book: { friends, sharing, sharingModel }, plan, part, hasProblem = true, announce }: SharingPageProps) {
+  return (
+    <>
+      {/* One page in a narrow window doesn't show the cover. */}
+      {part !== 'rooms' && !plan.hasTwoPages && !friends.otherInstancesAllowed && <p className="book-pencil">{t('friends.book.alone')}</p>}
+      {part !== 'rooms' && friends.failure && <p className="book-pencil">{t('friends.book.old')}</p>}
+      <SharingCard sharing={sharing} model={sharingModel} part={part} hasFriends={friends.cards.some(({ condition }) => condition !== 'SENT')} hasProblem={hasProblem} announce={announce} />
+    </>
+  )
+}
+
+/** The open address book. The card "What friends see" is measured first: on a small page, it needs two leaves. Its parts keep their pages while the book is open. */
+export function BookPages(props: BookPagesProps) {
+  const { book, screen, announce } = props
+  const { isLoaded } = book.sharing
   const plan = useMemo(() => planBook(screen.width, screen.height), [screen.width, screen.height])
+  const [known, setKnown] = useState<{ plan: BookPlan; isLoaded: boolean; isSplit: boolean } | null>(null)
+  const { width, height } = plan
+  const measure = (page: HTMLDivElement | null) => {
+    if (page) setKnown({ plan, isLoaded, isSplit: page.scrollHeight > page.clientHeight })
+  }
+  return (
+    <>
+      {(known?.plan !== plan || known.isLoaded !== isLoaded) && (
+        <div className="address-book book-measure" aria-hidden inert style={stylesOf(plan)}>
+          <div className="book-side" style={{ position: 'absolute', width, height }}>
+            <div ref={measure} className="book-page" data-kind="sharing">
+              <SharingPage book={book} plan={plan} part="all" announce={announce} />
+            </div>
+          </div>
+        </div>
+      )}
+      {known && <Pages {...props} plan={plan} isSplit={known.isSplit} />}
+    </>
+  )
+}
+
+/** The words on the pages, and the card that the reader took out. The paper is in `objects/AddressBook.ts`. */
+function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPagesProps & { plan: BookPlan; isSplit: boolean }) {
+  const { friends, friendsModel, invites, invitesModel, sharing, sharingModel, isOpen, arriving } = book
   const { hasTwoPages } = plan
   // The places on the pages stay while the book is open: a torn card leaves its slits empty. Only a card that the reader sent gives new places, and a leaf
   // turns to them.
   const [start, setStart] = useState<Contents>(() => ({ cards: friends.cards.filter(({ id }) => id !== arriving), hidden: sharing.hiddenBooks }))
   const isEmpty = start.cards.length === 0
-  const laid = useMemo(() => layOut(start, friends.blocks, plan), [start, friends.blocks, plan])
+  const laid = useMemo(() => layOut(start, friends.blocks, plan, isSplit), [start, friends.blocks, plan, isSplit])
   const { pages } = laid
   const [page, setPage] = useState(() => {
     const first = pages.findIndex(({ kind }) => kind === 'cards')
     return book.isAtSharing ? pages.findIndex(({ kind }) => kind === 'sharing') : sharing.mustReview && !isEmpty && arriving === null ? 1 : first
   })
+  const sharingPage = pages.findIndex(({ kind }) => kind === 'sharing')
+  // Another window has another number of pages, and the reader stays at the same one.
+  const [wasSplit, setWasSplit] = useState(isSplit)
+  if (wasSplit !== isSplit) {
+    setWasSplit(isSplit)
+    if (page > sharingPage) setPage(page + (isSplit ? 1 : -1))
+  }
   const last = lastSpread(pages.length, hasTwoPages)
   const spread = Math.min(last, spreadOfPage(page, hasTwoPages))
   /** The leaf that turns now comes from this pair of pages. */
@@ -273,7 +335,7 @@ export function BookPages({ ref, engine, book, screen, announce, onSlot }: BookP
     const sent = friends.cards.find((card) => card.address === address)
     if (!sent) return
     const next: Contents = { cards: friends.cards, hidden: start.hidden, tabs: laid.tabs }
-    const at = layOut(next, friends.blocks, plan).pages.findIndex((leaf) => leaf.kind === 'cards' && leaf.cards.some(({ id }) => id === sent.id))
+    const at = layOut(next, friends.blocks, plan, isSplit).pages.findIndex((leaf) => leaf.kind === 'cards' && leaf.cards.some(({ id }) => id === sent.id))
     setStart(next)
     setPage(at)
     setRubbed(new Set())
@@ -286,7 +348,7 @@ export function BookPages({ ref, engine, book, screen, announce, onSlot }: BookP
   const needsPlace = arriving !== null && !hasPlace && hasOpened && isOpen && turn === null
   const makePlace = () => {
     const next: Contents = { cards: friends.cards, hidden: start.hidden, tabs: laid.tabs }
-    const at = layOut(next, friends.blocks, plan).pages.findIndex((leaf) => leaf.kind === 'cards' && leaf.cards.some(({ id }) => id === arriving))
+    const at = layOut(next, friends.blocks, plan, isSplit).pages.findIndex((leaf) => leaf.kind === 'cards' && leaf.cards.some(({ id }) => id === arriving))
     setHasPlace(true)
     if (at < 0) return
     setStart(next)
@@ -424,14 +486,9 @@ export function BookPages({ ref, engine, book, screen, announce, onSlot }: BookP
           />
         )
       case 'sharing':
-        return (
-          <>
-            {/* One page in a narrow window doesn't show the cover. */}
-            {!hasTwoPages && !friends.otherInstancesAllowed && <p className="book-pencil">{t('friends.book.alone')}</p>}
-            {friends.failure && <p className="book-pencil">{t('friends.book.old')}</p>}
-            <SharingCard sharing={sharing} model={sharingModel} />
-          </>
-        )
+        return <SharingPage book={book} plan={plan} part={isSplit ? 'facts' : 'all'} announce={announce} />
+      case 'rooms':
+        return <SharingPage book={book} plan={plan} part="rooms" hasProblem={!shownPages.includes(sharingPage)} announce={announce} />
       case 'hidden':
         return (
           <div className="book-list">
@@ -571,22 +628,8 @@ export function BookPages({ ref, engine, book, screen, announce, onSlot }: BookP
     return leaf?.kind === 'cards' && leaf.cards.some((card) => card.id === id)
   }))
   const problem = friends.problem ?? invites.problem
-  const style = {
-    '--mm': `${String(plan.unit)}px`,
-    '--card-left': String(CARD_X.fold),
-    '--card-edge': String(CARD_X.edge),
-    '--pocket': String(POCKET.height),
-    '--pocket-foot': String(POCKET.bottom),
-    '--name': `${String(WORDS.name)}px`,
-    '--name-row': `${String(WORDS.nameRow)}px`,
-    '--line': `${String(LINE.hidden - 2)}px`,
-    '--address': `${String(WORDS.address)}px`,
-    '--state': `${String(WORDS.state)}px`,
-    '--row': `${String(WORDS.line)}px`,
-    '--pad': `${String(WORDS.pad)}px ${String(WORDS.side)}px`,
-  } as CSSProperties
   return (
-    <div ref={root} className="address-book" role="group" aria-label={t('friends.book.open.spoken')} data-plain={!engine} data-open={hasOpened && isOpen} style={style}>
+    <div ref={root} className="address-book" role="group" aria-label={t('friends.book.open.spoken')} data-plain={!engine} data-open={hasOpened && isOpen} style={stylesOf(plan)}>
       {SIDES.map(sideOf)}
       {isOpen && elsewhere.length > 0 && (
         <ul className="visually-hidden" aria-label={t('friends.book.list.spoken')}>
