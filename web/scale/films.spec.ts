@@ -368,7 +368,11 @@ test('the change between the books and the films leaves nothing behind', { tag: 
       return { stats: window.room.stats, budgets: window.room.engine.description.budgets }
     })
     for (const key of ['lights', 'textures', 'textBytes', 'drawCalls', 'triangles'] as const) expect.soft(stats[key], `${id}: ${key}`).toBeLessThanOrEqual(budgets[key])
-    if (id === 'books') return
+    // The view models have the library of the films, and a film must not stand there as a book.
+    if (id === 'books') {
+      expect(await page.evaluate(() => window.room.books.length)).toBe(0)
+      return
+    }
     // The can in front of the reader has its own forms and pictures.
     await takeOut(page, await canOf(page, 4))
     await putBack(page)

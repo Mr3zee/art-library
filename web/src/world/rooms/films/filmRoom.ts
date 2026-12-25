@@ -1,5 +1,6 @@
 import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
+import { onlyItems } from '../../books/emptyShelves.ts'
 import { films } from '../../films/films.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
@@ -23,8 +24,7 @@ export const room: RoomDescription = {
   id: 'films',
   wing: 'VIDEO',
   items: films,
-  library: (view) => view,
-  crated: (books) => books,
+  ...onlyItems(true),
   layout: layOutFilmRoom,
   look: {
     wall: { surface: arches, color: colors.wall },

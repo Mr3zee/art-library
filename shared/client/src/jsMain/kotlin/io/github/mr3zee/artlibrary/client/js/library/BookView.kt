@@ -25,6 +25,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
  * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
  * @property variation from 0 to 9999, for the small differences between two books
+ * @property isInCan it is a film can or a series, and not a book
  * @property ribbon the status, or `null` for a book on the cart
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
  * @property reads newest first
@@ -58,6 +59,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val typeface: String = face.look.typeface.name
     val authorFirst: Boolean = face.look.authorFirst
     val variation: Int = face.look.variation
+    val isInCan: Boolean = face.isCan
     val ribbon: RibbonView? = face.ribbon?.let(::RibbonView)
     val format: String? = face.format?.name
     val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()

@@ -1338,7 +1338,8 @@ A room is a value:
 - All rooms have the same shaders with other values. So a new room compiles only the shaders that draw the
   pictures of its wall.
 - `items` in the description names the kind of the items, see below.
-- `library` gives the part of the reader's library that stands in the room. Both rooms show all of it.
+- `library` gives the part of the reader's library that stands in the room. The view models have one library for the page, so a room that comes in place of the first one shows empty shelves
+  (`onlyItems`) until F5 gives each room its own.
 - An entry of `rooms.ts` with `isOpen: false` is a closed room. No script loads it for a reader. Only the tests (`window.room.enterRoom`) and the demo (`?room=films`) go there.
 - The front desk isn't in a description, because the reader takes it from room to room.
 - A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
