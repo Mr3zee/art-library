@@ -169,7 +169,7 @@ are DOM text on 3D paper.
 | Part | Content |
 |---|---|
 | Pocket in the front cover | Blank calling cards, and the stubs of the own invite links |
-| First leaf | The own address, and the card "What friends see" |
+| First leaf | The own address, and the card "What friends see". On a small page, this card has two pages. |
 | Pages A to Z | One card for each friend, sorted by the display name. Each card has the name and the complete address (T-101). |
 | Pencil cards | Sent requests, in the same pages, sorted by the address |
 | Last leaf | "Not welcome": the blocked addresses and domains |
@@ -226,7 +226,7 @@ The rack, the book, all pages, the removal, the blocks, and the card "What frien
 
 1. The client reads the text with `InviteLink.parse` and `FriendAddress.parse` of `shared/domain`. A text with a mistake gets a pencil note on the
    card. The app never opens the link.
-2. The card turns over. The back shows the complete address, "This person will see your library", and the switches of the card "What friends see".
+2. The card turns over. The back shows the complete address, which rooms this person will see, and the switches of the card "What friends see".
    When the origin of a link without a domain differs from the own one, the back shows both.
 3. The user pushes the card into the book. The call is `sendRequest`, with the `InviteTicket` for a link.
 4. The card gets the print "Sent" and lies on its page in pencil. This print is the same in each case (P-046).
@@ -277,17 +277,44 @@ The empty card, the pencil cards with the rubber, and the calling cards are buil
 
 ### Card "What friends see"
 
-A printed form with four boxes: ratings, dates, reviews, and the wishlist. The user ticks a box with ink.
+A printed form. The reader ticks a box with ink. From the top:
 
-- `getSharing` gives the values. Each tick sends all four values with `setSwitches`.
-- When `reviewed` is false, this card comes first: before the first request, the first acceptance, and the first invite link. It has the number of
-  reviews from `reviewCount`. A push with the ticks as they are also calls `setSwitches`. Until then, the server shows no room to a friend.
-- The printed text under the boxes has these facts:
-  - The switches are the same for all friends.
-  - Friends always see the names of the shelves, also of a shelf with only hidden books.
-  - Friends never see private notes.
-  - A friend can copy the text and the cover of a book that you show (P-091). This closes D-F17-4.
-  - What a friend saw already can't be taken back.
+| Part | Content |
+|---|---|
+| Boxes for the facts | Ratings, dates, reviews, and the wishlist. A reader with films and series, or with games, has a fifth box: "Your progress", with the episodes seen or the hours played (P-162). A book has no progress, so a reader with only books doesn't have this box. |
+| Small print | It names what friends always see, and what they never see. See below. |
+| "Your rooms" | One box for each room of the reader, in the order of the rooms: "Books: friends see this room" (P-163). A reader with one room has one line, because this reader can close the only room. |
+| Question in pencil | Only until the reader confirmed the card one time (P-170) |
+
+- `getSharing` gives the values. A tick for a fact sends all five values with `setSwitches`. A tick for a room calls `setWingShared`.
+- **Before the confirmation**, the book opens at this card. The question says what friends see until then: a reader with friends reads "Your friends see empty rooms",
+  and a reader without friends reads "Friends see nothing of your library". It has the number of reviews from `reviewCount`.
+- **What confirms the card:** "It is right", and each tick for a fact, because both call `setSwitches`. The question says both. "Send the card", "Write a link", and
+  "Accept" confirm it too, because these papers have the same boxes. A tick for a room doesn't confirm it.
+- The question is the last part of the card. Its ink dries up after the confirmation, and no other word moves.
+- **A refused tick** goes back with the same motion. The slip about a problem says why (`useProblem`), with "Try again". It lies in front of the address book and of a
+  letter, and their words have a hole there.
+- **A small page** doesn't have space for the complete card. `BookPages` measures the card when the book opens. When it is too high, the small print and the rooms are on
+  the next page, and the boxes for the facts and the question stay together.
+
+The small print has these facts:
+
+- The switches are the same for all friends, and with several rooms in all rooms.
+- Friends always see the names of the shelves, also of a shelf with only hidden books. With films or games, they also see the kind of each copy, and the store of a game.
+- Friends never see private notes.
+- A friend can copy the text and the cover of a book that you show (P-091). This closes D-F17-4.
+- What a friend saw already can't be taken back.
+- Below the rooms: friends see nothing of a closed room, and nobody tells them that it is closed.
+
+**The other papers with the boxes.** The back of the empty card, a blank calling card before the confirmation, and a friend request get their boxes from the same component,
+`SharingBoxes`. Their sentence has the same end: "… sees your books, and what has a tick here for all your friends". `seenRooms` chooses its words:
+
+| Rooms of the reader | Words |
+|---|---|
+| Only one, and it is open | "your books", "your films and series", or "your games" |
+| Several, all open | "your rooms" |
+| Several, a part of them closed | "your open rooms" |
+| No open room | "nothing while all your rooms are closed" |
 
 **Hidden book.** A small bookplate on the title page of the open book, above the line for the format. One side has the print "Friends see this book", and the
 other side "Only for me". A press turns it over like a card. The call is `setHidden`. A book on the cart has it too.

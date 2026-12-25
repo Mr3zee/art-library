@@ -22,6 +22,8 @@ export type Leaf =
   | { kind: 'cover' }
   /** The card "What friends see". */
   | { kind: 'sharing' }
+  /** The part of this card about the rooms, when the page is too small for the complete card. */
+  | { kind: 'rooms' }
   | { kind: 'hidden'; books: readonly HiddenBookView[]; isLast: boolean }
   /** @property isNobody the page of a book without friends: only the empty card, below some words */
   | { kind: 'cards'; cards: readonly PlacedCard[]; isNobody?: boolean }
@@ -71,6 +73,8 @@ interface Contents {
   blocks: readonly BlockView[]
   /** The height of the empty card. */
   empty: number
+  /** The card "What friends see" needs two pages. */
+  isSplit: boolean
 }
 
 /**
@@ -79,10 +83,10 @@ interface Contents {
  * @param height the height of a page in CSS pixels
  * @param compare the alphabet of the language. Two letters that are equal in it have one tab.
  */
-export function layOutPages({ cards, hidden, blocks, empty }: Contents, height: number, compare: (one: string, other: string) => number): AddressPages {
+export function layOutPages({ cards, hidden, blocks, empty, isSplit }: Contents, height: number, compare: (one: string, other: string) => number): AddressPages {
   const isNobody = cards.length === 0
   // Without friends, the empty card is beside the pocket with the calling cards.
-  const pages: Leaf[] = [{ kind: 'cover' }, ...(isNobody ? [{ kind: 'cards', cards: [{ id: EMPTY_CARD, top: NOBODY_HEAD, height: empty }], isNobody } as const] : []), { kind: 'sharing' }]
+  const pages: Leaf[] = [{ kind: 'cover' }, ...(isNobody ? [{ kind: 'cards', cards: [{ id: EMPTY_CARD, top: NOBODY_HEAD, height: empty }], isNobody } as const] : []), { kind: 'sharing' }, ...(isSplit ? [{ kind: 'rooms' } as const] : [])]
   const linesOf = (line: number) => Math.max(1, Math.floor((height - LIST_HEAD - PAGE_FOOT) / line))
   const lists = chunks(hidden, linesOf(LINE.hidden))
   lists.forEach((books, index) => pages.push({ kind: 'hidden', books, isLast: index === lists.length - 1 }))

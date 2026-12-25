@@ -7,13 +7,19 @@ const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 const EMPTY = 50
 const compare = (one: string, other: string) => collator.compare(one, other)
 const cardsOf = (names: readonly string[], height = 56) => names.map((sortName, index) => ({ id: String(index), sortName, height }))
-const lay = (names: readonly string[], height = 547) => layOutPages({ cards: cardsOf(names), hidden: [], blocks: [], empty: EMPTY }, height, compare)
+const lay = (names: readonly string[], height = 547) => layOutPages({ cards: cardsOf(names), hidden: [], blocks: [], empty: EMPTY, isSplit: false }, height, compare)
 const many = Array.from({ length: 200 }, (_, index) => `${String.fromCharCode(65 + Math.floor((index * 26) / 200))}name ${String(index)}`)
 
 void test('a book without friends has the empty card beside the pocket, then "What friends see", and the last page', () => {
   const { pages, tabs } = lay([])
   assert.deepEqual(pages.map(({ kind }) => kind), ['cover', 'cards', 'sharing', 'blocked'])
   assert.deepEqual(tabs, [])
+})
+
+void test('a card "What friends see" that needs two pages has them one after the other, also without friends', () => {
+  const kindsOf = (names: readonly string[]) => layOutPages({ cards: cardsOf(names), hidden: [], blocks: [], empty: EMPTY, isSplit: true }, 451, compare).pages.map(({ kind }) => kind)
+  assert.deepEqual(kindsOf([]), ['cover', 'cards', 'sharing', 'rooms', 'blocked'])
+  assert.deepEqual(kindsOf(['Kim']), ['cover', 'sharing', 'rooms', 'cards', 'blocked'])
 })
 
 void test('the tabs of an open book stay, and each one leads to its first card after a new card came', () => {
@@ -40,7 +46,7 @@ void test('200 friends have 8 cards on a page, in their order, and each letter h
 
 void test('no card leaves its page, also with a long address', () => {
   for (const height of [300, 413, 547]) {
-    const { pages } = layOutPages({ cards: many.map((sortName, index) => ({ id: String(index), sortName, height: index % 7 === 0 ? 170 : 56 })), hidden: [], blocks: [], empty: EMPTY }, height, compare)
+    const { pages } = layOutPages({ cards: many.map((sortName, index) => ({ id: String(index), sortName, height: index % 7 === 0 ? 170 : 56 })), hidden: [], blocks: [], empty: EMPTY, isSplit: false }, height, compare)
     for (const page of pages) {
       if (page.kind !== 'cards') continue
       let bottom = PAGE_HEAD - 1

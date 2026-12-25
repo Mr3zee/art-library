@@ -101,6 +101,7 @@ export class AddressBook implements Body {
   private listener: BookListener | null = null
   /** The card in front of the pages. */
   private covered: readonly (readonly Point[])[] = []
+  private slip: readonly (readonly Point[])[] = []
   onMove: () => void = () => undefined
   /** The engine sets these three. */
   view: () => BookView3D = () => ({ x: 0, y: 0, width: 1, height: 1, distance: 1 })
@@ -274,6 +275,12 @@ export class AddressBook implements Body {
     this.motor.start(this.step)
   }
 
+  /** The slip about a problem lies in front of the pages, and of the card or the letter on them. */
+  setSlip(outlines: readonly (readonly Point[])[]) {
+    this.slip = outlines
+    this.tell()
+  }
+
   /** The outline of the card that lies on the pages. Its words are in front of the ones of the pages. */
   setCovered(outlines: readonly (readonly Point[])[]) {
     this.covered = outlines
@@ -315,7 +322,9 @@ export class AddressBook implements Body {
       this.hasOpened = true
       this.listener?.onOpen()
     }
-    const isAtRest = !isMoving && this.onTurned === null && this.way.isAtRest && this.opened.isAtRest
+    // With reduced motion, each part of the way needs only one step. The next part is still to come: the book opens, or it goes into its rack.
+    const hasNext = this.isWanted ? this.hasPages && this.opened.target === 0 : this.way.target === 1
+    const isAtRest = !isMoving && !hasNext && this.onTurned === null && this.way.isAtRest && this.opened.isAtRest
     if (isAtRest && !this.isWanted && this.way.value === 0) this.listener?.onHome()
     if (isAtRest && this.isWanted && !this.hasPages) this.listener?.onWait?.()
     if (isAtRest) this.tell()
@@ -414,7 +423,7 @@ export class AddressBook implements Body {
     const leaf = isTurning ? [outlineOf(quads.front)] : []
     // The cover is over the right page until it stands up.
     const lid = this.opened.value < 1 ? [outlineOf(this.quadOf(this.cover, false, BOOK.over))] : []
-    const { covered } = this
+    const covered = [...this.covered, ...this.slip]
     listener.onPlace(
       {
         left: { quad: quads.left, isVisible: isOpening && isFront(quads.left), holes: [...leaf, ...covered] },
