@@ -133,12 +133,12 @@
 
 .series-card-head > [data-original='true'] h2 {
   font-size: max(calc(var(--mm) * 6), var(--least));
-  line-height: calc(var(--mm) * 7.4);
+  line-height: calc(var(--mm) * 7);
 }
 
 .series-card-head [data-original='true'] small {
-  /* It lies on the empty space below the letters of the title. */
-  margin-top: calc(var(--mm) * -1.4);
+  /* It is close to the title, because both share the height of the head. */
+  margin-top: calc(var(--mm) * -0.6);
   line-height: calc(var(--mm) * 4.4);
 }
 
