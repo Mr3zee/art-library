@@ -559,6 +559,7 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 11 | `catalog` loads covers only from a fixed list of hosts. | C `source/SourceHttp.kt` | New hosts in the list | `SourceHttpTest` |
 | 12 | The keys of the sources are only in `catalog`. The tokens of users are only in `sync`. | Their configuration | New keys | `TelemetryPrivacyTest` |
 | 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
+| 14 | Until the owner confirmed "What friends see", each wing has the answer of a closed wing. | L `sharing/VisibleItems.kt`, `wingsForFriends` | Built in M6 | `friendsSeeNoWingBeforeTheOwnerConfirmsTheCard` in `WingsTest`, `answerBeforeTheFirstReviewEqualsAnswerOfClosedWings` in `SharedLibraryPropertyTest`, `VisitApiSuite`, `TwoInstancesTest` |
 
 The table with each fact and its switch is in "What a friend gets" of [Friends and federation](federation.md#what-a-friend-gets), and beside the code in
 `VisibleFacts.kt`.
@@ -568,7 +569,10 @@ The table with each fact and its switch is in "What a friend gets" of [Friends a
 Two functions decide everything about wings and items. Both are in `sharing/VisibleItems.kt`:
 
 ```kotlin
-internal fun wingsForFriends(wings: AccountWings): List<WingState> = wings.all().filter { it.isShared }
+internal fun wingsForFriends(wings: AccountWings, isReviewed: Boolean): List<WingState> {
+    if (!isReviewed) return emptyList()
+    return wings.all().filter { it.isShared }
+}
 
 internal fun itemsForFriends(accountId: Uuid, wing: Wing, kindsOfReader: Set<ItemKind>): Op<Boolean> =
     (ItemTable.accountId eq accountId) and
@@ -579,7 +583,7 @@ internal fun itemsForFriends(accountId: Uuid, wing: Wing, kindsOfReader: Set<Ite
 ```
 
 `GetSharedOutline` and the item pages both use this condition, so the counts and the items come from the same rule.
-The query starts only when `wing_state.is_shared` is true. This check is `wingsForFriends`, beside the filter, and each call for a friend goes through it in `Sharing.shownWings`.
+The query starts only when `account.sharing_reviewed` and `wing_state.is_shared` are true. This check is `wingsForFriends`, beside the filter, and each call for a friend goes through it in `Sharing.shownWings`.
 The call for a cover has no wing. It looks for the item in each shared wing, with the same condition and the same check.
 For all other wings, the answer has only the name of the owner and the list of the shared wings, and the sharing counter is always 0. The counter of a
 shared wing is never 0.
@@ -701,53 +705,60 @@ M6 decides what a friend gets of films, series, and games. Read in this order. A
 
 **1. L `sharing/VisibleItems.kt`: `wingsForFriends` and `itemsForFriends`.** They decide which wings and which items a friend sees.
 
-- Which wings does a friend see? Only opened wings that the owner didn't close, in the order of the rooms.
+- Which wings does a friend see? Only opened wings that the owner didn't close, in the order of the rooms. Step 2 has the one more condition.
 - Which four things make an item absent? Another wing, a kind that the friend's app doesn't know, the mark "hidden", and the crate.
 - Does each query of the file start with this condition, or with the IDs of items that a query with it returned?
 
-**2. L `sharing/VisibleFacts.kt`, complete (about 95 lines).** It decides which facts of a visible item a friend sees.
+**2. The parameter `isReviewed` of `wingsForFriends`, and L `sharing/Sharing.kt`: `shownWings`, `updateSettings`, `reviewCount`.** They decide when friends
+see the first wing.
+
+- What does a friend see before the owner confirmed the card "What friends see"? Each wing has the answer of a closed wing, with the counter 0.
+- Which call is the confirmation? Only `updateSettings`. In the same transaction, it raises the counters of all wings. To close or open a wing isn't one.
+- Who gets an answer that ignores the missing confirmation? Only the owner: `reviewCount` is on the card before the confirmation.
+
+**3. L `sharing/VisibleFacts.kt`, complete (about 95 lines).** It decides which facts of a visible item a friend sees.
 
 - Which switch does each fact have? The table and the function `shows` must say the same.
 - What happens with a new column that nobody thought about? `shows` fails, and `eachColumnHasARule` fails before it.
 - What does a friend see of a season when only the progress is on? Its number and the episodes, without the rating and the review.
 
-**3. L `sharing/VisiblePoses.kt`, complete (about 50 lines).** It decides what a friend learns about a stack.
+**4. L `sharing/VisiblePoses.kt`, complete (about 50 lines).** It decides what a friend learns about a stack.
 
 - Why does no answer have the ID of a stack? The comment of the class has the case.
 - On what does a pose depend? Only on the item and on the visible item before it.
 - What does a friend see when the item at the bottom is hidden? The next visible item is at the bottom.
 
-**4. L `sharing/ItemHashes.kt`, complete (about 120 lines).** It decides when a friend's app sees a change.
+**5. L `sharing/ItemHashes.kt`, complete (about 120 lines).** It decides when a friend's app sees a change.
 
 - Does the hash cover each fact of `VisibleFacts`? It goes over the same lists.
 - What does the hash have for a fact that is off? The same value as for an absent one.
 - Which visible thing isn't in the hash of an item, and where is it? The pose is in `SharedOutline.poses`, because it depends on another item.
 
-**5. L `sharing/Sharing.kt`: `sharedOutline`, `sharedItems`, `sharedRecord`, `counter`, `shownWing`, `closedWing`.** It is the only way for a friend's call.
+**6. L `sharing/Sharing.kt`: `sharedOutline`, `sharedItems`, `sharedRecord`, `counter`, `shownWing`, `closedWing`.** It is the only way for a friend's call.
 
 - Can a call reach `VisibleItems` without `shownWings`? No function has another way.
 - Do all wings that a friend doesn't see give one answer, with the counter 0?
 - Does the owner's number of reviews count the same items that friends see?
 
-**6. L `collection/AccountWings.kt`: `open`, `setShared`, `raiseSharingCounters`, and `db/library/V17__sharing_of_wings.sql`.** They decide when a wing is open for friends.
+**7. L `collection/AccountWings.kt`: `open`, `setShared`, `raiseSharingCounters`, and `db/library/V17__sharing_of_wings.sql`.** They decide when a wing is open for friends.
 
 - Who sees a new wing? All friends, at once (P-163).
 - Can the owner close a wing that isn't open, or that the instance doesn't have? No. Both have the same error.
 - Which visits end when the owner closes a wing? A visit to this wing, and also a visit to another one, because its list of wings changed.
 
-**7. F `remote/SharedWings.kt` and F `grpc/OwnLibraries.kt`: `readOutline`, `withoutContent`, `itemsAfter`.** They decide what another instance gets.
+**8. F `remote/SharedWings.kt` and F `grpc/OwnLibraries.kt`: `readOutline`, `withoutContent`, `itemsAfter`.** They decide what another instance gets.
 
 - Which kinds and wings go into the request to `library`? Only the ones that the features of the friend's instance name.
 - What does a false list of features open? Nothing that the same friend can't see with a newer app.
 - What stops the content of a closed wing when `library` has a mistake? `withoutContent` removes it a second time.
 
-**8. F `grpc/Room.kt` and F `grpc/VisibleStacks.kt`.** They translate the answer of `library` for the friend's instance.
+**9. F `grpc/Room.kt` and F `grpc/VisibleStacks.kt`.** They translate the answer of `library` for the friend's instance.
 
 - Does each fact go to one field, and does no field have a value that `library` didn't send?
 - What happens with an item that the catalog doesn't have? It is absent, and its stack closes the gap.
 - Does the version change with each visible fact? It is a hash of the hashes of `library`, the poses, the editions, and the first page.
 
-**9. F `remote/RemoteRoom.kt`: `cleaned` and `isOnShownItem`.** They decide what this instance believes of another one.
+**10. F `remote/RemoteRoom.kt`: `cleaned` and `isOnShownItem`.** They decide what this instance believes of another one.
 
 - What happens with an unknown kind, medium, or platform, and with a value outside the limits? It is absent, and the page stays. The comments in
   `shared_library.proto` have the list.
@@ -755,13 +766,13 @@ M6 decides what a friend gets of films, series, and games. Read in this order. A
 - Can a small hostile page fill the memory with empty seasons or copies? No. `LibraryAnswerMemory.kt` in `services/common` counts each new message before
   the parser runs, and `LibraryAnswerMemoryTest` measures them.
 
-**10. G `friends/SharingRoutes.kt`: `PUT /library/sharing/wings/{wing}`.** It is the owner's call.
+**11. G `friends/SharingRoutes.kt`: `PUT /library/sharing/wings/{wing}`.** It is the owner's call.
 
 - Whose account does the route change? Only the one of the session.
 - Does an unknown name of a wing look different from a wing that isn't open? No.
-- Does closing a room count as the review of the switches before the first friend? No.
+- Does closing a room count as the confirmation of "What friends see"? No.
 
-**11. The tests.** `VisibleFactsTest` has one case for each fact. `SharedLibraryPropertyTest` has random owners with one to three wings. `WingsTest` has the closed
+**12. The tests.** `VisibleFactsTest` has one case for each fact. `SharedLibraryPropertyTest` has random owners with one to three wings. `WingsTest` has the closed
 wings. `SharedWingsTest`, `RemoteRoomTest`, and `VisibleStacksTest` have the part between instances.
 
 - Which test fails when a fact gets the wrong switch? `VisibleFactsTest`, and `answerWithASwitchOffEqualsAnswerWithoutItsFacts`.
@@ -769,8 +780,14 @@ wings. `SharedWingsTest`, `RemoteRoomTest`, and `VisibleStacksTest` have the par
 - Which test compares complete answers and not only fields? Both: they compare the bytes of each answer of `library`, also for each page and each counter.
 
 **"What friends see" before the first friend.** The owner must confirm the card once before the first request, the first acceptance, and the first link.
-`library` stores the answer (`account.sharing_reviewed`), and only the client checks it (`mustReview`). No server rejects a request without it,
-so a client with a mistake can skip the card. Until then, all switches and rooms are open (P-043, P-163).
+The client shows the card at these moments (`mustReview`). The server doesn't trust it: until `account.sharing_reviewed` is true, `wingsForFriends` gives no
+wing. All switches and rooms are open as soon as the owner confirms (P-043, P-163).
+
+- **No server rejects a request, an acceptance, or a link without the confirmation.** The rule protects the library in each case. A refusal is a second
+  rule in another service, and `federation` must ask `library` for it.
+- **An older account keeps its value.** The older client didn't force the card: it sent the confirmation without waiting for the answer, and it skipped the card while
+  the settings weren't loaded. The migration can't see the friendships, because they are in another database. So friends of an owner without the confirmation
+  see no room until the owner confirms. The address book opens at the card then.
 
 ### Limits and time
 

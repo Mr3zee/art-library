@@ -226,7 +226,7 @@ internal class MemorySharingApi(
 
     private fun settings(account: MemoryAccount) = SharingSettings(
         switches = friends.switches[account.account.id] ?: SharingSwitches.DEFAULT,
-        reviewed = account.account.id in friends.switches,
+        reviewed = friends.isReviewed(account.account.id),
         wings = account.wings.map { WingSharing(it.wing, it.isShared) },
         reviewCount = account.wings.filter { it.isShared }.flatMap { it.library.items }.filter { !it.hidden }.sumOf { item ->
             item.reads.count { it.review != null } + (item.seasons.map { it.opinion } + item.opinion).count { it?.review != null }
@@ -238,8 +238,9 @@ internal class MemorySharingApi(
 /** Returns the library of [owner] as each friend sees it. "Hidden data" in `docs/federation.md` has the rules. */
 internal fun MemoryState.visibleLibrary(owner: MemoryAccount, friends: MemoryFriends): VisitedLibrary {
     val switches = friends.switches[owner.account.id] ?: SharingSwitches.DEFAULT
-    // A visit shows only the books.
-    val books = owner.wings.find { it.wing == Wing.BOOKS && it.isShared } ?: return VisitedLibrary(owner.account.displayName, emptyList(), null, emptyList(), emptyList())
+    // Until the owner confirmed "What friends see", friends see no room. After it, they see each shared one. A visit shows only the books.
+    val shownWings = if (friends.isReviewed(owner.account.id)) owner.wings.filter { it.isShared } else emptyList()
+    val books = shownWings.find { it.wing == Wing.BOOKS } ?: return VisitedLibrary(owner.account.displayName, emptyList(), null, emptyList(), emptyList())
     return books.library.visible(owner.account.displayName, switches) { editions[it]?.edition }
 }
 

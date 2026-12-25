@@ -49,9 +49,10 @@ import kotlin.time.Clock
 
 /** What a friend sees, with a friendship on one instance: the visit, hidden books, the switches, and the copy. */
 abstract class VisitApiSuite : FriendsSuite() {
-    /** Ann owns the library, and Bob visits it. Cat isn't a friend. */
-    private fun test(block: suspend () -> Unit) = run {
+    /** Ann owns the library, and Bob visits it. Cat isn't a friend. [isReviewed]: Ann confirmed "What friends see". */
+    private fun test(isReviewed: Boolean = true, block: suspend () -> Unit) = run {
         register("ann", "bob", "cat")
+        if (isReviewed) switches(SharingSwitches.DEFAULT)
         befriend("ann", "bob")
         block()
     }
@@ -430,7 +431,7 @@ abstract class VisitApiSuite : FriendsSuite() {
     // The switches.
 
     @Test
-    fun switchesStartOnAndUnreviewed() = test {
+    fun switchesStartOnAndUnreviewed() = test(isReviewed = false) {
         add("A", review = "Good")
         hide(add("B", review = "Hidden"))
         val start = person("ann") { sharing.getSharing() }
@@ -614,7 +615,10 @@ abstract class VisitApiSuite : FriendsSuite() {
         person("ann") { wings.openWing(Wing.GAMES) }
         val open = visit()
         person("cat") { auth.register(RegisterRequest("dan", "correct horse", "ANN")) }
-        person("dan") { wings.openWing(Wing.GAMES) }
+        person("dan") {
+            sharing.setSwitches(SharingSwitches.DEFAULT)
+            wings.openWing(Wing.GAMES)
+        }
         befriend("dan", "bob")
         val dan = friend("bob", "dan").id
 
@@ -638,6 +642,32 @@ abstract class VisitApiSuite : FriendsSuite() {
         val opened = person("ann") { sharing.setWingShared(Wing.BOOKS, true) }
         assertEquals(2, opened.reviewCount)
         assertEquals(listOf("A", "B", "Wish"), room().items.map { it.edition.title })
+    }
+
+    /** The server has this rule, and not only the app: until Ann confirms "What friends see", Bob gets the answer of a closed room (P-163). */
+    @Test
+    fun showsNoRoomBeforeTheOwnerConfirmsTheCard() = test(isReviewed = false) {
+        val book = add("A", review = "Good")
+        add("Wish", isOnCart = true)
+        val ann = friend("bob", "ann").id
+        val unreviewed = visit()
+        assertEquals(0, assertNotNull(unreviewed.library).run { items.size + shelves.size })
+        assertNull(unreviewed.library?.cart)
+        val noCover = assertFailsWith<GatewayException> { person("bob") { visits.copyCover(ann, book) } }
+        val unknown = assertFailsWith<GatewayException> { person("bob") { visits.copyCover(ann, "unknown") } }
+        assertEquals(unknown.status to unknown.error, noCover.status to noCover.error)
+        // The answer of a call about one room isn't a confirmation.
+        for (isShared in listOf(false, true)) {
+            assertFalse(person("ann") { sharing.setWingShared(Wing.BOOKS, isShared) }.reviewed)
+            assertEquals(unreviewed, visit())
+        }
+
+        switches(SharingSwitches.DEFAULT.copy(showReviews = false))
+        val opened = assertNotNull(visit(unreviewed.version).library)
+        assertEquals(listOf("A", "Wish"), opened.items.map { it.edition.title })
+        assertNull(opened.items.first().reads.single().review)
+        person("ann") { sharing.setWingShared(Wing.BOOKS, false) }
+        assertEquals(unreviewed, visit())
     }
 
     // The positions.

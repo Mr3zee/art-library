@@ -22,7 +22,7 @@ data class SharingSwitches(
     }
 }
 
-/** @property isShared friends see the room. A new room is open to them at once (P-163). */
+/** @property isShared friends see the room. A new room is open to them at once (P-163), after [SharingSettings.reviewed]. */
 @Serializable
 data class WingSharing(val wing: Wing, val isShared: Boolean)
 
@@ -36,12 +36,15 @@ data class SharingSettings(
     val switches: SharingSwitches,
     /**
      * The user saved the switches at least one time. When it is false, show the switches before the first friend request,
-     * the first acceptance, and the first invite link. Only the client has this rule: the server shows the shared rooms to each friend.
+     * the first acceptance, and the first invite link. While it is false, the server shows no room to a friend.
      */
     val reviewed: Boolean,
     /** The opened rooms in their order, also the ones that friends don't see. */
     val wings: List<WingSharing>,
-    /** The number of reviews of the items that aren't hidden, in all shared rooms. An item that the user didn't finish counts too, and so does a season. */
+    /**
+     * The number of reviews of the items that aren't hidden, in all shared rooms. An item that the user didn't finish counts too, and so does a season.
+     * It doesn't depend on [reviewed], because the user reads it before the first confirmation.
+     */
     val reviewCount: Int,
     /**
      * The account is older than the friends of this app. Show one letter: friends exist now, what they see, and where the switches are. Call

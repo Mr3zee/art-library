@@ -49,6 +49,7 @@ class SharingServiceTest {
         account = newAccount()
         calls = AccountCalls(server.library, account)
         sharing = SharingCalls(server.sharing, account)
+        sharing.confirm()
         shelf = calls.get().shelves.single().id
         block()
         checkFilter()
@@ -552,6 +553,10 @@ class SharingServiceTest {
 
     @Test
     fun switchesStartOnAndUnreviewed() = test {
+        account = newAccount()
+        calls = AccountCalls(server.library, account)
+        sharing = SharingCalls(server.sharing, account)
+        shelf = calls.get().shelves.single().id
         val item = add(review = "Good")
         calls.addRead(item, content("2025", review = "Better"))
         add()
@@ -617,10 +622,11 @@ class SharingServiceTest {
             )
             assertEquals(1, calls.map { notFound(it) }.distinct().size)
         }
-        for (id in listOf(account, "x")) assertStatus(GrpcStatusCode.INVALID_ARGUMENT) {
+        val unreviewed = newAccount()
+        for (id in listOf(unreviewed, "x")) assertStatus(GrpcStatusCode.INVALID_ARGUMENT) {
             server.sharing.updateSharingSettings(UpdateSharingSettingsRequest { accountId = id })
         }
-        assertFalse(sharing.settings().reviewedByOwner)
+        assertFalse(SharingCalls(server.sharing, unreviewed).settings().reviewedByOwner)
     }
 
     @Test
@@ -717,7 +723,8 @@ class SharingServiceTest {
     @Test
     fun databaseRejectsBrokenInvariants() = test {
         val statements = listOf(
-            "UPDATE account SET show_dates = false WHERE id = '$account'",
+            // The owner who never saved the switches has all of them on.
+            "UPDATE account SET show_dates = false WHERE id = '${newAccount()}'",
             "UPDATE wing_state SET sharing_counter = -1 WHERE account_id = '$account'",
             "UPDATE item SET hidden = NULL WHERE account_id = '$account'",
         )

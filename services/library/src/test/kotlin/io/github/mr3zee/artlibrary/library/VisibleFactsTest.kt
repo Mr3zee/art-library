@@ -48,7 +48,7 @@ class VisibleFactsTest {
         val calls = AccountCalls(server.library, account, wing).also { it.openWing() }
         val shelf = calls.get().shelves.single().id
         val items = List(3) { index -> calls.addItem(shelf(shelf), index, itemKind = kind).itemId }
-        return Room(calls, SharingCalls(server.sharing, account, wing), items[1], items[2], shelf)
+        return Room(calls, SharingCalls(server.sharing, account, wing).also { it.confirm() }, items[1], items[2], shelf)
     }
 
     /**

@@ -55,6 +55,7 @@ class CrossedOutLinesPrivacyTest {
     @Test
     fun onlyTheOwnerGetsTheCrossedOutLines() = stackTest {
         val owner = client().also { it.register("olga") }
+        owner.confirmWhatFriendsSee()
         val bob = client().also { it.register("bob") }
         client().register("dan")
         bob.friends.sendRequest("olga")

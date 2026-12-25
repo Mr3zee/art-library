@@ -77,15 +77,17 @@ class TwoInstancesTest {
     private suspend fun GatewayClient.waitFor(isDone: (Friends) -> Boolean) =
         withTimeout(40.seconds) { while (!isDone(friends.getFriends())) delay(100.milliseconds) }
 
-    /** Kim is on another instance than Ann, and they are friends. */
+    /** Kim is on another instance than Ann, and they are friends. [isReviewed]: Kim confirmed "What friends see". */
     private fun test(
         telemetry: OpenTelemetry = OpenTelemetry.noop(),
+        isReviewed: Boolean = true,
         block: suspend (own: RealStack, other: RealStack, ann: GatewayClient, kim: GatewayClient) -> Unit,
     ) = Instance("a.example", telemetry).use { a ->
         Instance("b.example", telemetry).use { b ->
             runBlocking {
                 val ann = a.stack.client().also { it.register("ann") }
                 val kim = b.stack.client().also { it.register("kim") }
+                if (isReviewed) kim.confirmWhatFriendsSee()
                 val link = assertNotNull(InviteLink.parse(kim.friends.createInvite().link, ownDomain = "a.example").valueOrNull())
                 ann.friends.sendRequest(link.address.toString(), InviteTicket(link.code, link.keyId))
                 for (client in listOf(ann, kim)) client.waitFor { it.friends.singleOrNull()?.condition == FriendCondition.OPEN }
@@ -196,6 +198,23 @@ class TwoInstancesTest {
         kim.library.deleteShelf(kim.library.getLibrary().shelves.first().id)
         kim.sharing.setWingShared(Wing.BOOKS, true)
         assertEquals(open, ann.visits.visit(friend))
+    }
+
+    /** A friendship can start before Kim confirms "What friends see", but Ann then gets the answer of a closed room (P-163). */
+    @Test
+    fun aFriendSeesNoRoomBeforeTheOwnerConfirmsTheCard() = test(isReviewed = false) { _, _, ann, kim ->
+        val shelf = ItemPlace.OnShelf(kim.library.getLibrary().shelves.first().id)
+        val book = kim.library.addItem(kim.books.createManual(ManualBookRequest("Secret")).id, ItemTarget(shelf, 0)).itemId
+        val friend = ann.friends.getFriends().friends.single().id
+        val unreviewed = ann.visits.visit(friend)
+        assertEquals(0, assertNotNull(unreviewed.library).run { items.size + shelves.size })
+        assertError(404, ApiErrorCode.NOT_FOUND) { ann.visits.copyCover(friend, book) }
+
+        kim.confirmWhatFriendsSee()
+        // Ann has the version of the closed room. The confirmation makes it old.
+        assertEquals(listOf("Secret"), ann.visits.visit(friend, unreviewed.version).library?.items?.map { it.edition.title })
+        kim.sharing.setWingShared(Wing.BOOKS, false)
+        assertEquals(unreviewed, ann.visits.visit(friend))
     }
 
     private suspend fun visit(own: RealStack, ann: GatewayClient, kim: GatewayClient) {

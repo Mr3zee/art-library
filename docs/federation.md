@@ -517,8 +517,8 @@ A friend never gets a crossed-out line, and no switch shows it (P-125):
   [Hidden data](#hidden-data).
 - The app shows the switches and the number of reviews before the first friend request, the first acceptance, and
   the first invite link of a user. The defaults stay on (P-043). Users wrote their reviews in a private app before
-  friends existed, so they must see this choice first. `library` stores that the user confirmed it, and only the client asks for it. No server rejects a
-  request, an acceptance, or a link without it.
+  friends existed, so they must see this choice first. `library` stores the confirmation and makes the rule true: until the user confirmed, a friend gets
+  the answer of a closed room for each room. No server rejects a request, an acceptance, or a link without it.
 - The switches are the same for all friends. Rules for single friends need groups, and groups are a step to a
   social network.
 - When the owner hides the dates, the reads keep their order. A read without a date (P-069) then looks the same as each other
@@ -1301,11 +1301,11 @@ A library of any size comes in pages, so its size never stops a visit. A friend 
 ### Wings and kinds
 
 A library has wings: the books, films with series, and games. By default, an instance has only the books. `wingsForFriends` in `library` is the only rule for
-which wings a friend sees: each opened wing that the owner didn't close (P-163). `AskedWing` in `remote/SharedWings.kt` only leaves out the ones that the
+which wings a friend sees: none until the owner confirmed "What friends see", and then each opened wing that the owner didn't close (P-163). `AskedWing` in `remote/SharedWings.kt` only leaves out the ones that the
 friend's instance doesn't know.
 
-- **A closed wing** is an empty library with the name of the owner. The answer is the same for a wing that the owner closed, a wing that the
-  owner never opened, a wing that this instance doesn't have, a wing that no release has, and a request without a wing (P-046).
+- **A closed wing** is an empty library with the name of the owner. The answer is the same for a wing that the owner closed, each wing before the
+  owner confirmed "What friends see", a wing that the owner never opened, a wing that this instance doesn't have, a wing that no release has, and a request without a wing (P-046).
 - **`wings` in the first page** has the wings that the friend can ask for, in the order of the rooms. An absent wing has no reason. The answer for a closed wing
   has the same list, so its owner can still show the others.
 - **The features** of the reader in the request limit the wings and the kinds. Nobody trusts them: a false list shows only what the same friend can see
@@ -1363,6 +1363,7 @@ owner has isn't in the answer.
 | Error for a library that is too large | The limit counts only the visible data. It applies to a friend on the same instance too. |
 | Stack with a hidden item | A pose for each item, without the ID of the stack. Without the hidden item, the stack has no gap. |
 | Closed room | The same answer as for a room that the owner never opened. Its sharing counter is always 0, and the one of an open room never is. |
+| Owner who didn't confirm "What friends see" | The same answer as for an owner who closed all rooms. The confirmation raises the counters of all rooms, so a friend gets the open rooms at the next visit. |
 | Item with an edition that the catalog doesn't have | Absent everywhere, as a hidden item. A visit logs nothing about it (P-049). The gateway logs an error when the owner loads the own library. |
 | Order of the items in the batches | The order of the visible lists, not the order in the database |
 | Time when an item was added | Not in the answer |

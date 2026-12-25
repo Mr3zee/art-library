@@ -119,7 +119,8 @@ class Sharing(private val database: ServiceDatabase, private val instanceWings: 
 
     private fun wingsOf(account: ResultRow) = AccountWings(account[AccountTable.id], instanceWings)
 
-    private fun shownWings(account: ResultRow): List<WingState> = wingsForFriends(wingsOf(account))
+    private fun shownWings(account: ResultRow): List<WingState> =
+        wingsForFriends(wingsOf(account), isReviewed = account[AccountTable.sharingReviewed])
 
     /** Returns `null` for each wing that friends don't see, for whatever reason. All functions for friends then give one answer (P-046). */
     private fun shownWing(account: ResultRow, wing: Wing?): WingState? = shownWings(account).find { it.wing == wing }
@@ -131,8 +132,12 @@ class Sharing(private val database: ServiceDatabase, private val instanceWings: 
     private fun visitedAccount(accountId: String): ResultRow? =
         findAccount(accountId)?.also { if (it[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This library isn't open at the moment.") }
 
-    /** For the owner: the number of reviews that friends can read when all switches are on. */
-    private fun reviewCount(account: ResultRow): Int = shownWings(account).sumOf { reviewCount(account[AccountTable.id], it.wing) }.toInt()
+    /**
+     * For the owner: the number of reviews that friends can read when all switches are on and the owner confirmed "What friends see". The card shows the
+     * number before the confirmation, so the number must not wait for it.
+     */
+    private fun reviewCount(account: ResultRow): Int =
+        wingsForFriends(wingsOf(account), isReviewed = true).sumOf { reviewCount(account[AccountTable.id], it.wing) }.toInt()
 
     private fun reviewCount(accountId: Uuid, wing: Wing): Long {
         val isShown = itemsForFriends(accountId, wing, ALL_KINDS)

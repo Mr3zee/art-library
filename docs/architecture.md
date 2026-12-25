@@ -1160,7 +1160,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
   [What a friend can read](federation.md#what-a-friend-can-read).
 - Only the calls of the owner read `crossed_out_line`. The package `library.sharing` must not name this table, and `SharingServiceTest` checks it.
 - An account has at most one item for each kind and record. The record of a book is its edition.
-- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter of a wing increases with each change of
+- The sharing switches are on until the owner saves them (P-042, P-043). Friends see no wing before that. The sharing counter of a wing increases with each change of
   the wing, of the switches, of the display name, and of the order of the rooms, but not with a change of the private notes or when the user rubs a crossed-out line out, empties the crate, throws an old label away, or throws a cut
   status away. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,

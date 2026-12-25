@@ -48,16 +48,19 @@ class SharingMigrationTest {
             val switches = SharingSwitches(showRatings = true, showDates = true, showReviews = true, showWishlist = true, showProgress = true)
             val wings = listOf(WingState(Wing.BOOKS, revision = 7, sharingCounter = 1, isShared = true))
             assertEquals(SharingSettings(switches, isReviewed = false, wings, reviewCount = 0, hasFriendsLetter = true), sharing.settings("$account"))
+            // The migration can't know whether the owner saw the card, so friends see nothing until the owner confirms it.
+            val closed = sharing.sharedOutline("$account", Wing.BOOKS, kinds)
+            assertEquals(Triple(0L, emptyList(), null), Triple(closed.sharingCounter, closed.content.sharedWings, closed.content.cartItemCount))
+            assertTrue(sharing.updateSettings("$account", switches).hasFriendsLetter)
             val snapshot = sharing.sharedOutline("$account", Wing.BOOKS, kinds)
-            assertEquals(1, snapshot.sharingCounter)
+            assertEquals(2, snapshot.sharingCounter)
             assertEquals(1, snapshot.content.cartItemCount)
             assertEquals(listOf(item), sharing.sharedItems("$account", Wing.BOOKS, kinds, null, null).content?.items?.map { it.id })
             val library = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY).get("$account", Wing.BOOKS)
             assertEquals(7, library.revision)
             assertEquals(listOf(false), library.items.map { it.hidden })
 
-            // The user saves the switches first, and puts the letter away later. Friends see no change.
-            assertTrue(sharing.updateSettings("$account", switches).hasFriendsLetter)
+            // The user puts the letter away after the switches. Friends see no change.
             val counter = sharing.counter("$account", Wing.BOOKS)
             repeat(2) {
                 assertFalse(sharing.removeFriendsLetter("$account").hasFriendsLetter)
@@ -97,6 +100,9 @@ class SharingMigrationTest {
             // The new switch starts on, also for an owner who saved the others.
             assertEquals(SharingSwitches(showRatings = true, showDates = false, showReviews = true, showWishlist = true, showProgress = true), settings.switches)
             assertEquals(listOf(WingState(Wing.VIDEO, 0, 1, isShared = true)), sharing.settings("$bob").wings)
+            // The migration doesn't confirm the card for anyone. Bob never did, so friends see no wing of Bob.
+            assertEquals(listOf(true, false), listOf(ann, bob).map { sharing.settings("$it").isReviewed })
+            assertEquals(listOf(1L, 0L), listOf(ann to Wing.GAMES, bob to Wing.VIDEO).map { (owner, wing) -> sharing.counter("$owner", wing) })
         }
         // All switches are on until the owner saves them, also the new one.
         assertFailsWith<SQLException> { execute(config, "UPDATE account SET show_progress = false WHERE id = '$bob'") }

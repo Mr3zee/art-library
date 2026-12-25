@@ -120,7 +120,7 @@ class LargeLibraryTest {
     fun sharesLargestLibrary() = TestServer().use { server ->
         runBlocking {
             val account = server.register("ann").account.id
-            val sharing = SharingCalls(server.sharing, account)
+            val sharing = SharingCalls(server.sharing, account).also { it.confirm() }
             val calls = AccountCalls(server.library, account)
             // Together 100 MB of reviews.
             server.execute(insertItems(account, SharedLibraryLimits.MAX_ITEMS, "repeat('ж', 250)"))
@@ -167,7 +167,7 @@ class LargeLibraryTest {
     fun limitsOnlyVisibleData() = TestServer().use { server ->
         runBlocking {
             val account = server.register("ann").account.id
-            val sharing = SharingCalls(server.sharing, account)
+            val sharing = SharingCalls(server.sharing, account).also { it.confirm() }
             val calls = AccountCalls(server.library, account)
 
             val item = calls.addItem(shelf(calls.get().shelves.single().id), 0).itemId
@@ -202,7 +202,7 @@ class LargeLibraryTest {
         runBlocking {
             val account = server.register("ann").account.id
             val calls = AccountCalls(server.library, account, ProtoWing.VIDEO).also { it.openWing() }
-            val sharing = SharingCalls(server.sharing, account, ProtoWing.VIDEO)
+            val sharing = SharingCalls(server.sharing, account, ProtoWing.VIDEO).also { it.confirm() }
             suspend fun add() = calls.addItem(shelf(calls.get().shelves.single().id), 0, itemKind = ProtoItemKind.SERIES).itemId
             suspend fun checkVisit() = assertEquals(calls.get().visible("Name", sharing.settings().switches, listOf(ProtoWing.BOOKS, ProtoWing.VIDEO)), sharing.visit().library)
             fun addSeasons(item: String, from: Int, to: Int, review: String) = server.execute(
@@ -238,7 +238,7 @@ class LargeLibraryTest {
     fun longReviewsNeedMoreParts() = TestServer().use { server ->
         runBlocking {
             val account = server.register("ann").account.id
-            val sharing = SharingCalls(server.sharing, account)
+            val sharing = SharingCalls(server.sharing, account).also { it.confirm() }
             server.execute(insertItems(account, count = 3_353, "repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})"))
             val visit = sharing.visit()
             assertEquals(3_353, visit.library.items.size)
@@ -254,7 +254,7 @@ class LargeLibraryTest {
     fun longOpinionsNeedMoreParts() = TestServer().use { server ->
         runBlocking {
             val account = server.register("ann").account.id
-            val sharing = SharingCalls(server.sharing, account)
+            val sharing = SharingCalls(server.sharing, account).also { it.confirm() }
             server.execute(insertItems(account, count = 40, "NULL"))
             server.execute("UPDATE item SET opinion_rating_quarters = 8, opinion_review = repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})")
             val visit = sharing.visit()
@@ -281,7 +281,7 @@ class LargeLibraryTest {
     fun oneItemWithManyReviewsNeedsMoreParts() = TestServer().use { server ->
         runBlocking {
             val account = server.register("ann").account.id
-            val sharing = SharingCalls(server.sharing, account)
+            val sharing = SharingCalls(server.sharing, account).also { it.confirm() }
             val calls = AccountCalls(server.library, account)
             val shelf = calls.get().shelves.single().id
             val items = List(3) { calls.addItem(shelf(shelf), it).itemId }

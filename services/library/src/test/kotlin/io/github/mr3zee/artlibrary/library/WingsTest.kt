@@ -41,6 +41,7 @@ class WingsTest {
         account = server.register("wings${accounts.incrementAndGet()}").account.id
         books = AccountCalls(server.library, account)
         films = AccountCalls(server.library, account, Wing.VIDEO)
+        sharing(Wing.BOOKS).confirm()
         block()
     }
 
@@ -140,6 +141,7 @@ class WingsTest {
             small.execute("INSERT INTO wing_state (account_id, wing, position, is_shared) VALUES ('$id', 'VIDEO', 1, true)")
             assertStatus(GrpcStatusCode.NOT_FOUND) { calls.get() }
             assertEquals(listOf(Wing.BOOKS), calls.wings().order())
+            SharingCalls(small.sharing, id).confirm()
             assertEquals(0, SharingCalls(small.sharing, id, Wing.VIDEO).outline().outline.shelves.size)
             assertEquals(listOf(Wing.BOOKS), calls.reorderWings(listOf(Wing.BOOKS)).order())
         }
@@ -373,6 +375,7 @@ class WingsTest {
     fun aWingThatTheInstanceDoesNotHaveGivesTheAnswerOfAWingThatIsNotOpened() = runBlocking {
         TestServer().use { small ->
             val id = small.register("ann").account.id
+            SharingCalls(small.sharing, id).confirm()
             suspend fun answers(wing: Wing) = with(SharingCalls(small.sharing, id, wing)) { listOf(outline(), items(), items("x"), counter()) }
             val notOpened = answers(Wing.VIDEO)
             small.execute("INSERT INTO wing_state (account_id, wing, position, is_shared) VALUES ('$id', 'VIDEO', 1, true)")
@@ -421,9 +424,56 @@ class WingsTest {
             assertEquals(before.map { it + 1 }, counters())
         }
         assertEquals(revisions, revisions())
-        // It isn't the first look at the switches.
         assertEquals(start, sharing(Wing.BOOKS).settings())
-        assertFalse(start.reviewedByOwner)
+    }
+
+    /**
+     * An owner who never confirmed "What friends see" gives, for each wing, the bytes of an owner who confirmed it and closed all wings. So nobody sees a
+     * library before its owner knows what friends see (P-163), and nothing tells a friend about the missing confirmation (P-046).
+     */
+    @Test
+    fun friendsSeeNoWingBeforeTheOwnerConfirmsTheCard() = runBlocking {
+        val allWings = listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)
+        val (unreviewed, closed) = List(2) { server.registerWithoutWing("wings${accounts.incrementAndGet()}").account.id }
+        fun sharing(account: String, wing: Wing) = SharingCalls(server.sharing, account, wing)
+        fun countersOf(account: String) = server.select("SELECT sharing_counter FROM wing_state WHERE account_id = '$account'") { it.getLong(1) }
+        val items = allWings.associateWith { wing ->
+            for (account in listOf(unreviewed, closed)) AccountCalls(server.library, account, wing).openWing()
+            AccountCalls(server.library, unreviewed, wing).addMarkedItem()
+        }
+        sharing(closed, Wing.BOOKS).confirm()
+        for (wing in allWings) sharing(closed, wing).setShared(false)
+
+        suspend fun answers(account: String, wing: Wing) = with(sharing(account, wing)) {
+            val item = items.getValue(wing)
+            assertEquals(0L, counter())
+            listOf(outline(), items(), items(item), items("x"), assertStatus(GrpcStatusCode.NOT_FOUND) { record(item) }) + answersForFriends()
+        }
+        suspend fun checkClosed() {
+            for (wing in allWings) assertEquals(answers(closed, wing), answers(unreviewed, wing), "$wing")
+        }
+        checkClosed()
+        // The card shows the number of reviews before the confirmation. To close or open a wing isn't a confirmation.
+        assertEquals(3, sharing(unreviewed, Wing.BOOKS).settings().reviewCount)
+        for (isShared in listOf(false, true)) {
+            assertFalse(sharing(unreviewed, Wing.VIDEO).setShared(isShared).reviewedByOwner)
+            checkClosed()
+        }
+        sharing(unreviewed, Wing.GAMES).setShared(false)
+
+        val before = countersOf(unreviewed)
+        assertTrue(sharing(unreviewed, Wing.BOOKS).confirm().reviewedByOwner)
+        assertEquals(before.map { it + 1 }, countersOf(unreviewed))
+        for (wing in listOf(Wing.BOOKS, Wing.VIDEO)) with(sharing(unreviewed, wing)) {
+            assertTrue(counter() > 0)
+            val library = visit().library
+            assertEquals(listOf(Wing.BOOKS, Wing.VIDEO), library.sharedWings)
+            assertTrue(MARKER in library.toString())
+            record(items.getValue(wing))
+        }
+        // The confirmation opens only what the owner left open.
+        assertEquals(0L, sharing(unreviewed, Wing.GAMES).counter())
+        assertEquals(0, sharing(unreviewed, Wing.GAMES).visit().library.items.size)
     }
 
     @Test

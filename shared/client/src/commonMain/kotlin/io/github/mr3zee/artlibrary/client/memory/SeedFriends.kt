@@ -104,6 +104,7 @@ fun InMemoryGateway.addDemoFriends() {
     otherInstances.addUser("ben@b.example", "Ben")
     // The other ones never opened the app.
     state.addSmallLibrary(mila)
+    memoryFriends.switches[mila.account.id] = SharingSwitches.DEFAULT
 
     fun send(address: String, invite: InviteTicket? = null) {
         // The demo has more requests than a user can send in one day.

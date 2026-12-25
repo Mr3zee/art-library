@@ -70,6 +70,9 @@ class SharingCalls(
             switches = value
         }).settings
 
+    /** The owner confirms "What friends see" and changes no switch. Before it, friends see no wing, so a test about a visit needs it. */
+    suspend fun confirm(): SharingSettings = setSwitches(settings().switches)
+
     /** Opens the wing for friends, or closes it. */
     suspend fun setShared(value: Boolean, wingOfCall: Wing = ownWing): SharingSettings =
         service.setWingShared(SetWingSharedRequest {

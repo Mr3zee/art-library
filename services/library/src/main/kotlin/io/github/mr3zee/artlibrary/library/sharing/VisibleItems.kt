@@ -59,8 +59,13 @@ internal object SharedItemsLimits {
 /**
  * The wings that friends see, in the order of the rooms: each opened wing that the owner didn't close for friends (P-163). A closed wing, one that the
  * owner never opened, and one that the instance doesn't have are all absent, so nothing tells a friend which of them it is, or how many there are.
+ *
+ * @param isReviewed the owner confirmed the card "What friends see". Until then, friends see no wing.
  */
-internal fun wingsForFriends(wings: AccountWings): List<WingState> = wings.all().filter { it.isShared }
+internal fun wingsForFriends(wings: AccountWings, isReviewed: Boolean): List<WingState> {
+    if (!isReviewed) return emptyList()
+    return wings.all().filter { it.isShared }
+}
 
 /**
  * The items that a friend can see in one of the [wingsForFriends]. The switches of the owner can only make this smaller. Each query for friends must

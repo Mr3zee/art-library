@@ -117,11 +117,10 @@ message SharingSwitches {
 message SharingSettings {
   SharingSwitches switches = 1;
   // The owner saved the switches at least one time. False: the app shows them before the first friend request, the first
-  // acceptance, and the first invite link. Only the app has this rule. No service enforces it: an active friend of an account with the value
-  // false sees the shared wings.
+  // acceptance, and the first invite link. While it is false, a friend sees no wing: each wing has the answer of a closed wing.
   bool reviewed_by_owner = 2;
-  // The number of reviews of the items that aren't hidden and not in the crate, in reads and in opinions, also of seasons, in all wings that friends see.
-  // The switches don't change it.
+  // The number of reviews of the items that aren't hidden and not in the crate, in reads and in opinions, also of seasons, in all wings that aren't closed
+  // for friends. The switches don't change it, and `reviewed_by_owner` doesn't: the app shows the number before the owner confirms.
   int32 review_count = 3;
   // The account is older than the friends of this app, and the owner didn't put the letter about them away.
   bool friends_letter = 4;

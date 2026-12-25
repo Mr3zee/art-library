@@ -60,6 +60,7 @@ class FriendsFlowTest {
     private suspend fun befriend(ann: GatewayClient, bob: GatewayClient): String {
         bob.friends.sendRequest("ann")
         ann.friends.acceptLetter(ann.friends.getFriends().letters.single().id)
+        ann.confirmWhatFriendsSee()
         return bob.friends.getFriends().friends.single().id
     }
 

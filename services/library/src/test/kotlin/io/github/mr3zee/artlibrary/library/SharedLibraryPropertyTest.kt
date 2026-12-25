@@ -50,7 +50,9 @@ class SharedLibraryPropertyTest {
             // A friend who visits the other wing gets nothing of the books, and no name of their room.
             SharingCalls(server.sharing, account).setShared(false)
         }
-        return Owner(calls, SharingCalls(server.sharing, account, wing), Random(seed))
+        // Without it, friends see nothing, and each comparison of two answers here compares two closed wings.
+        sharing(account, wing).confirm()
+        return Owner(calls, sharing(account, wing), Random(seed))
     }
 
     private val allWings = listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)
@@ -288,6 +290,7 @@ class SharedLibraryPropertyTest {
             for (wing in opened) AccountCalls(server.library, account, wing).openWing()
             val closed = opened.filter { random.nextBoolean() }
             for (wing in closed) sharing(account, wing).setShared(false)
+            sharing(account, Wing.BOOKS).confirm()
             for (wing in opened) RandomOwner(random, AccountCalls(server.library, account, wing), sharing(account, wing)).let { owner -> repeat(40) { owner.act() } }
 
             val before = allWings.associateWith { sharing(account, it).answersForFriends() }
@@ -308,6 +311,47 @@ class SharedLibraryPropertyTest {
             seen += opened.size to closed.size
         }
         assertTrue(seen.size >= 7, "$seen")
+    }
+
+    /**
+     * After each random change: as long as the owner never saved the switches, each wing has the answer of an owner who closed all wings. From the first
+     * save on, friends see the opened wings. The random owner saves the switches at a random time.
+     */
+    @Test
+    fun answerBeforeTheFirstReviewEqualsAnswerOfClosedWings() = runBlocking {
+        suspend fun answers(account: String) = allWings.associateWith { wing -> with(sharing(account, wing)) { answersForFriends() to counter() } }
+        val closedOwner = server.registerWithoutWing("allclosed").account.id
+        for (wing in allWings) {
+            AccountCalls(server.library, closedOwner, wing).openWing()
+            sharing(closedOwner, wing).setShared(false)
+        }
+        sharing(closedOwner, Wing.BOOKS).confirm()
+        val closed = answers(closedOwner)
+
+        var unreviewed = 0
+        var reviewed = 0
+        for (seed in 1..24) {
+            val random = Random(seed)
+            val account = server.registerWithoutWing("unreviewed$seed").account.id
+            val opened = allWings.shuffled(random).take(seed % 3 + 1)
+            for (wing in opened) AccountCalls(server.library, account, wing).openWing()
+            val owners = opened.map { RandomOwner(random, AccountCalls(server.library, account, it), sharing(account, it)) }
+            repeat(30) { step ->
+                owners.random(random).act()
+                val message = "seed $seed, step $step"
+                val settings = sharing(account, Wing.BOOKS).settings()
+                if (settings.reviewedByOwner) {
+                    val wing = opened.random(random)
+                    val expected = AccountCalls(server.library, account, wing).get().visible("Name", settings.switches, sharedWings = opened)
+                    assertEquals(expected, sharing(account, wing).visit().library, message)
+                    reviewed++
+                } else {
+                    assertEquals(closed, answers(account), message)
+                    unreviewed++
+                }
+            }
+        }
+        assertTrue(unreviewed > 100 && reviewed > 100, "$unreviewed, $reviewed")
     }
 
     @Test
