@@ -25,7 +25,7 @@ const ARCH = 8
 /** Film is stiff, so each turn needs some way before and after it: this part of the radius of the can, or of the width of a wide film. */
 const STIFF = { least: 0.13, wide: 0.52 }
 /** The way goes on past the place of the free end, for a pull. In parts of the radius of the can. */
-const PAST = 0.12
+const PAST = 0.16
 const STATIONS = 1200
 
 /** Gives a point of the room for a place on the window. @param depth in millimeters of the can, see `DEPTH` */

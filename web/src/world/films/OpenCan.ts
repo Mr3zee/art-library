@@ -243,7 +243,7 @@ export class OpenCan implements OpenItem {
 
   /** The reader pulls the leader, and it comes a little further. */
   pullRibbon() {
-    this.run.push(1.2)
+    this.run.push(0.5)
     playSound('ribbon')
     this.parts.motor.start(this.step)
   }

@@ -1408,7 +1408,8 @@ The film can (`films/`):
 - The color of the tape is one number in `traits`, because the shader has no free attribute.
 - `OpenCan` is the can in front of the reader. Its body and its lid have a finer mesh and the program of the cans on the boards. The reel, the leader, and the clip have the one of all solid things.
 - `canPlan.ts` gives the places of the lid, the can, the leader, and the card in CSS pixels. `OpenCan` and the HTML use the same plan, so the words lie on their papers in each window.
-- The leader is one strip along a way (`leaderPath.ts`). Its geometry changes in each frame of its motion, and its memory stays the same.
+- The leader is one ribbon with real holes along a way (`leaderPath.ts`). The way stays, and the film goes along it. Its geometry changes in each frame of its motion, and its memory
+  stays the same. It lets a little light through with a constant of the graphics card, so it needs no shader of its own. It comes after all other things (`DRAW_ORDER.film`).
 - `opensAs` in the kind says which papers the DOM shows for the item in front of the reader: the ones of a book, or the ones of a film. `canOpen` says which items the reader can take.
 
 The papers of the kinds:
