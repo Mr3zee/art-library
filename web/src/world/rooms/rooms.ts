@@ -13,3 +13,6 @@ export const ROOMS: readonly [RoomEntry, ...RoomEntry[]] = [
   { id: 'books', wing: 'BOOKS', load: () => import('./books/bookRoom.ts') },
   { id: 'films', wing: 'VIDEO', load: () => import('./films/filmRoom.ts') },
 ]
+
+/** `null` when the app has no room for this wing yet. */
+export const idOfWing = (wing: string): string | null => ROOMS.find((room) => room.wing === wing)?.id ?? null

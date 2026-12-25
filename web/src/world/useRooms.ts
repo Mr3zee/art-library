@@ -11,7 +11,7 @@ import type { WayControls } from './objects/RoomObject.ts'
 import { roomName, stayText, type StayReason } from './objects/WaySigns.ts'
 import { modelsOf } from './roomModels.ts'
 import type { RoomDescription } from './rooms/RoomDescription.ts'
-import { ROOMS } from './rooms/rooms.ts'
+import { idOfWing, ROOMS } from './rooms/rooms.ts'
 import { oppositeOf, SIDES, waysOf, type Side } from './ways.ts'
 
 interface Rooms {
@@ -68,7 +68,7 @@ async function loadRoom(id: string): Promise<RoomDescription | null> {
 export function useRooms({ engine, description, hasScene, setDescription, isSignedOut, stayReason, announce, giveBack, remember }: Rooms) {
   const [wings] = useViewModel(createWings)
   const { opened } = wings
-  const answer = useMemo(() => opened?.flatMap((wing) => ROOMS.find((room) => room.wing === wing)?.id ?? []) ?? null, [opened])
+  const answer = useMemo(() => opened?.flatMap((wing) => idOfWing(wing) ?? []) ?? null, [opened])
   // During a sign-out, the room stays as it was.
   const [row, setRow] = useState(answer)
   if (answer && answer !== row) setRow(answer)

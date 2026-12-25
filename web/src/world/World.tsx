@@ -108,7 +108,7 @@ export default function World() {
   const screen = useScreen()
   const { wing } = description
   const { bookcase: model, crate: crateModel, shelves: shelvesModel, oldShelves: oldShelvesModel } = modelsOf(wing)
-  const { view: ownView, crateView } = useSameLibrary(wing, useView(model), useView(crateModel))
+  const { view: ownView, crateView } = useSameLibrary(description.id, useView(model), useView(crateModel))
   const shelves = useView(shelvesModel)
   const [undo, undoModel] = useViewModel(createUndo)
   const [catalogView, catalogModel] = useViewModel(createCatalog)

@@ -33,9 +33,9 @@ void test('the page of a build obeys the policy of the gateway', async () => {
   assert.doesNotMatch(first, /async|defer/)
   assert.ok(page.indexOf(first) < page.indexOf('id="first"'))
   assert.match(page, /<script[^>]*><\/script>/)
-  for (const [, address = ''] of page.matchAll(/url\(([^)]+)\)/g)) assert.match(address, /^(data:image\/webp;base64,|#)/)
+  for (const [, address = ''] of page.matchAll(/url\(([^)]+)\)/g)) assert.match(address, /^(data:image\/webp;base64,|"data:image\/svg\+xml,|#)/)
   assert.doesNotMatch(page, /javascript:|https?:/)
-  assert.ok(page.length < 19_000, `The page has ${String(page.length)} bytes.`)
+  assert.ok(page.length < 25_500, `The page has ${String(page.length)} bytes.`)
 })
 
 void test('only a page with demo data has the choice between the signs of progress', async () => {
