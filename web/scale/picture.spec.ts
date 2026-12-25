@@ -1,17 +1,12 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
 import { MOTIONS } from './motions.ts'
-import { BOOKS, labelOf, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, open, openBook, paintHidden, press, rest, restTexts, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
- * new picture of the same moment.
- *
- * The books of the cart can get another order, and then thin lines of their shadows change a little: by 18 of 255 at most, in 20 scrolls. Everything
- * else is equal.
+ * new picture of the same moment. A larger difference than `MOST_DIFFERENT` is a part of the room that shows something old.
  */
-const MOST = 24
-const MOST_VALUES = 4000
 
 interface Difference {
   frame: number
@@ -20,36 +15,41 @@ interface Difference {
   place: { left: number; bottom: number; right: number; top: number }
 }
 
-/** Compares each frame that the room draws, or only some of them. */
-const compareFrames = (page: Page, every = 1) =>
-  page.evaluate((every) => {
+/**
+ * Compares each frame that the room draws, or only some of them.
+ *
+ * @param hasLateShadows the shadows come only in each third frame, as on a computer without a graphics card. It compares only these frames
+ */
+const compareFrames = (page: Page, every = 1, hasLateShadows = false) =>
+  page.evaluate(({ every, hasLateShadows }) => {
     const { engine } = window.room
     const log = { frames: 0, checked: 0, differences: [] as Difference[] }
     Object.assign(window, { comparison: log })
+    if (hasLateShadows) Object.assign(engine, { shadowEvery: 3 })
     const draw = engine.draw.bind(engine)
     engine.draw = () => {
       draw()
-      if (++log.frames % every !== 0) return
+      if (++log.frames % every !== 0 || (hasLateShadows && engine.picture.keepsShadows)) return
       log.checked++
       const { count, most, place } = engine.comparePicture()
       if (count > 0) log.differences.push({ frame: log.frames, count, most, place })
     }
-  }, every)
+  }, { every, hasLateShadows })
 
-const result = (page: Page) =>
-  page.evaluate(() => {
+const result = async (page: Page) => {
+  const found = await page.evaluate(() => {
     const log = Reflect.get(window, 'comparison') as { frames: number; checked: number; differences: Difference[] }
     const { checked, differences } = log
     Object.assign(log, { frames: 0, checked: 0, differences: [] })
     return { checked, differences }
   })
+  logDifference({ count: Math.max(0, ...found.differences.map(({ count }) => count)), most: Math.max(0, ...found.differences.map(({ most }) => most)) })
+  return found
+}
 
-const tooLarge = ({ count, most }: Difference) => most > MOST || count > MOST_VALUES
+const tooLarge = ({ count, most }: Difference) => most > MOST_DIFFERENT || count > MOST_VALUES
 
-/**
- * The difference of the picture on the screen now from a new one. Call `restTexts` before the change that you test: the texts of the hidden boards
- * come at rest, without a frame, and they change the visible spines by at most 2 of 255. The small versions of the texture mix the texts at their edges.
- */
+/** The difference of the picture on the screen now from a new one. */
 const differenceNow = (page: Page) =>
   page.evaluate(() => {
     const { count, most, place } = window.room.engine.comparePicture()
@@ -98,6 +98,18 @@ test('each frame of the fall through the floor is the same as a complete new pic
     expect(differences.filter(tooLarge), pull).toEqual([])
   }
   expect(await page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate'))).toEqual([])
+})
+
+test('late shadows are complete when they come', async ({ page }) => {
+  await open(page, 0, 6)
+  await compareFrames(page, 1, true)
+  for (const pull of ['the first pull', 'the fall']) {
+    await press(page, 'crate-ring')
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect(checked, pull).toBeGreaterThan(3)
+    expect(differences.filter(tooLarge), pull).toEqual([])
+  }
 })
 
 test('the rubber and its crumbs are complete in each frame', { tag: NIGHTLY }, async ({ page }) => {
@@ -180,6 +192,15 @@ test('the feathers look as if each pixel had its own light', async ({ page }) =>
     expect(most, `the largest difference with the lamp ${lamp}`).toBeLessThanOrEqual(MOST_FEATHER)
     expect(count, `the values that are off with the lamp ${lamp}`).toBeLessThanOrEqual(MOST_FEATHER_VALUES)
   }
+})
+
+test('a new text or a new cover of a hidden book changes nothing in the room', async ({ page }) => {
+  await open(page)
+  await restTexts(page)
+  const { texts, covers } = await paintHidden(page)
+  expect(texts).toBeGreaterThan(10)
+  expect(covers).toBeGreaterThan(10)
+  expect(await differenceNow(page)).toBe('none')
 })
 
 test('the light of the lamp and the size of the window draw a new picture', async ({ page }) => {

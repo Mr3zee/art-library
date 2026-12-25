@@ -1381,6 +1381,13 @@ How a kind adds its shaders:
 
 The number of programs is in the budgets of the room.
 
+Each atlas with the pictures of many items must keep two items apart (`books/smallVersions.ts`):
+
+- `SpineAtlas` and `CoverShelf` do it for each kind. The sides of a front picture must be multiples of 4 pixels.
+- A kind that makes its own atlas must call `shared.keepItemsApart(atlas)` in `createMaterials`. The atlas then has no small version in which two
+  pictures are mixed. Its pictures need `MIXED_PX` between them, or cells with `WHOLE_PX` and `INSET_PX`.
+- Without it, a new picture of a hidden item changes the edge of a visible one, and the room draws no frame for it.
+
 `Engine.enterRoom` puts another room in place of the current one:
 
 1. It builds the new room outside of the scene, compiles its shaders, and draws its textures.
@@ -1441,7 +1448,9 @@ Frames:
   - The shadow pictures are drawn again only when a light or a thing with a shadow changed.
   - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
     computes no light for most of the hidden points.
-  - The result is the same as a complete new picture, except for a few points at thin edges. `scale/picture.spec.ts` compares them.
+  - The result is the same as a complete new picture, except for a few values at the round sides of a spine: by 2 of 255, or by 4 after a
+    jump of the shelves over many rows.
+    `scale/picture.spec.ts` compares them.
   - A rectangle still sends all books to the graphics card, because they are one mesh. So a small rectangle on the shelves costs about a quarter of a
     complete drawing (D-PERF4-1).
 - Two ways to save the room behind an open book were measured, and they are not in the code:

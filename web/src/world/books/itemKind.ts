@@ -100,7 +100,7 @@ export interface EdgeFace {
 
 /** The picture on the front. The pictures of all items near the view are in one texture. */
 export interface FrontFace {
-  /** The size of one picture in pixels. */
+  /** The size of one picture in pixels. Both are multiples of `WHOLE_PX`, see `smallVersions.ts`. */
   width: number
   height: number
   /** Draws a front without a picture. */
@@ -137,6 +137,7 @@ export interface ItemKind {
   readonly describe: (item: BookView) => string
   /** The name of a shelf with its items for a screen reader. @param name `null` for the cart */
   readonly describeRow: (name: string | null, count: number) => string
+  /** A kind with its own atlas gives it to `shared.keepItemsApart`, see `smallVersions.ts`. */
   createMaterials(shared: SharedMaterials, tokens: Tokens): { materials: ItemMaterials; dispose: () => void }
   /** Most kinds only call `createItems` here. */
   create(parts: ItemParts): ItemsOnBoards

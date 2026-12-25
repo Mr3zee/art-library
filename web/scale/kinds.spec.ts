@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { createCanRoom } from './cans/canRoom.ts'
 import { countPrograms, installRecorder, record } from './recorder.ts'
-import { findProblems, NIGHTLY, open, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { findProblems, logDifference, MOST_DIFFERENT, NIGHTLY, open, paintHidden, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** The cans of the tests are in the page, see `cans/canRoom.ts`. */
@@ -132,6 +132,30 @@ for (const kind of KINDS) test(`a second kind of items stands, lies, and shows i
   })
   await expectSolid(page, 'all cans stand again', () => put(page, Object.fromEntries(ids.map((id) => [id, { position: 'standing' as const }]))))
   expect(errors).toEqual([])
+})
+
+for (const kind of KINDS) test(`the pictures of two items stay apart, also for a second kind: ${kind}`, { tag: NIGHTLY }, async ({ page }) => {
+  const ids = await openCans(page, kind)
+  await put(page, mixed(ids))
+  await settle(page)
+  const difference = async () => logDifference(await page.evaluate(() => window.room.engine.comparePicture()))
+  expect((await difference()).most, 'The picture on the screen is not the room.').toBeLessThanOrEqual(MOST_DIFFERENT)
+  expect((await paintHidden(page)).texts).toBeGreaterThan(10)
+  expect((await difference()).most, 'A picture of a hidden can changes a visible one.').toBeLessThanOrEqual(MOST_DIFFERENT)
+  // A kind can have an own atlas.
+  const levels = await page.evaluate(() => {
+    const { atlas, materials, renderer } = window.room.engine
+    const source = Reflect.get(atlas, 'source') as { constructor: new (canvas: HTMLCanvasElement) => Parameters<typeof materials.keepItemsApart>[0] & { dispose: () => void } }
+    const own = new source.constructor(document.createElement('canvas'))
+    materials.keepItemsApart(own)
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    renderer.state.bindTexture(gl.TEXTURE_2D, (renderer.properties.get(own) as { __webglTexture: WebGLTexture }).__webglTexture)
+    const last = gl.getTexParameter(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL) as number
+    renderer.state.unbindTexture()
+    own.dispose()
+    return last
+  })
+  expect(levels).toBe(2)
 })
 
 for (const kind of KINDS) test(`the shaders of a second kind are ready before its first motion, and it stays in the budgets: ${kind}`, { tag: NIGHTLY }, async ({ page }) => {
