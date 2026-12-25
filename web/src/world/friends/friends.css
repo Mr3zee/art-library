@@ -544,6 +544,16 @@
   padding-top: 0.4em;
 }
 
+.letter-boxes > p {
+  padding-top: 0.6em;
+}
+
+/* With five boxes, the word stands beside the last one. */
+.letter-boxes > :nth-child(6) {
+  align-self: center;
+  padding-top: 0;
+}
+
 /* The name of the reader on the line under the letter. */
 .letter-sign {
   min-width: 11em;

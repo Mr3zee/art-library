@@ -124,8 +124,10 @@ function Body({ letter, book, onSharing }: LetterWordsProps) {
           {letter.hasUnconfirmedInvite && <p className="letter-care">{t('friends.letter.request.invite')}</p>}
           {newLock && <LockWords name={name} lock={newLock} />}
           <p>{t('friends.letter.request.text', { name, rooms: seenRooms(sharing) })}</p>
-          {sharing.isLoaded && <div className="letter-boxes"><SharingBoxes sharing={sharing} model={sharingModel} /></div>}
+          <div className="letter-boxes">
+            {sharing.isLoaded && <SharingBoxes sharing={sharing} model={sharingModel} />}
             <p><button type="button" className="paper-word" onClick={onSharing}>{t('friends.letter.sharing')}</button></p>
+          </div>
         </div>
       )
     case 'NEW_LOCK': return <div className="friend-says">{newLock && <LockWords name={name} lock={newLock} />}</div>
