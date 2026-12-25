@@ -14,7 +14,9 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Drafts
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -45,6 +47,8 @@ import kotlinx.coroutines.launch
  * @property shelfOnlyReason the reason why this book can't have a status or a read, or `null`
  * @property problem the reason why the last action failed, until the next action. It can be about a book that is closed.
  * @property canTryAgain [OpenBookViewModel.tryAgain] can do the failed action again
+ * @property whyClosed the reason why the open book closed without an action of this user, until the next book or [OpenBookViewModel.dismissProblem]. It says
+ *   more than a [problem] of the same moment.
  */
 data class OpenBookState(
     val book: BookFace? = null,
@@ -58,6 +62,7 @@ data class OpenBookState(
     val shelfOnlyReason: String? = null,
     val problem: Problem? = null,
     val canTryAgain: Boolean = false,
+    val whyClosed: Message? = null,
 )
 
 /**
@@ -88,11 +93,14 @@ class OpenBookViewModel(
     private val own = drafts.ofRoom(store)
     private var itemId: String? = null
 
+    /** The reader who pulled the book out, see [Drafts.owner]. */
+    private var owner = drafts.owner
+
     /** See [OpenBookState.rubbingId]. Each action except the second [rubOut] ends it. */
     private var rubbingId: String? = null
 
     override fun onFirstSubscribe() {
-        // The book closes when another device deletes it.
+        // The book closes when another device puts it into the crate or gives it away, see [whyGone].
         scope.launch { store.state.collect { show() } }
         scope.launch { drafts.changes.collect { show() } }
     }
@@ -101,7 +109,9 @@ class OpenBookViewModel(
         forgetUntouchedLine(itemId)
         if (itemId !in drafts.savingNotes && drafts.notes[itemId]?.isUntouched == true) drafts.notes -= itemId
         this.itemId = itemId
+        owner = drafts.owner
         rubbingId = null
+        own.whyClosed = null
         show(problem = null)
     }
 
@@ -113,6 +123,10 @@ class OpenBookViewModel(
     }
 
     fun dismissProblem() {
+        // Below the reason can be an older failure that the user can still try again.
+        val isAboutClosing = own.whyClosed != null
+        own.whyClosed = null
+        if (isAboutClosing && own.bookRetry != null) return show()
         show(problem = null)
     }
 
@@ -763,7 +777,10 @@ class OpenBookViewModel(
         store.state.value.current?.let(::settle)
         val library = library()
         val item = openItem()
-        if (item == null) itemId = null
+        if (item == null) {
+            if (library != null) whyGone(library)?.let { own.whyClosed = it }
+            itemId = null
+        }
         if (item?.crossedOut?.any { it.id == rubbingId } != true) rubbingId = null
         if (item != null) keepRemovedEntry(item)
         val key = item?.let { drafts.openReads[it.id] }
@@ -779,7 +796,19 @@ class OpenBookViewModel(
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
             problem = own.bookProblem,
             canTryAgain = own.bookRetry != null,
+            whyClosed = own.whyClosed,
         )
+    }
+
+    /** The reason why the open book isn't in the new [library], or `null` without an open book and for the library of another reader. */
+    private fun whyGone(library: Library): Message? {
+        val gone = itemId?.takeIf { owner == drafts.owner } ?: return null
+        val hasText = drafts.openReads[gone]?.let { drafts.reads[it] }?.isUntouched == false || drafts.notes[gone]?.isUntouched == false
+        return when {
+            library.cratedBook(gone) == null -> ClientMessages.bookGivenAwayElsewhere()
+            hasText -> ClientMessages.bookCratedWithText()
+            else -> ClientMessages.bookCratedElsewhere()
+        }
     }
 
     /** Ends the drafts with an unknown result when the loaded library has them. */

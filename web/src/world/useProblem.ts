@@ -1,5 +1,6 @@
 import type { BookcaseView, createBookcaseViewModel, KeptThingsView, KeptThingsViewModel, OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect } from 'react'
+import { say } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { noticeText } from './papers/noticeText.ts'
 
@@ -26,7 +27,9 @@ export function useProblem({ bookcase, bookcaseModel, book, bookModel, shelves, 
   const ringNotice = oldLabels.isInFront ? null : oldLabels.view.notice
   const ringText = noticeText(ringNotice, 'ring')
   let problem: SlipProblem | null = null
-  if (book.problem) problem = { text: book.problem.text, canTryAgain: book.canTryAgain }
+  // The book is gone, so nothing can work again.
+  if (book.whyClosed) problem = { text: say(book.whyClosed), canTryAgain: false }
+  else if (book.problem) problem = { text: book.problem.text, canTryAgain: book.canTryAgain }
   else if (shelfProblem) problem = { text: shelfProblem.text, canTryAgain: shelves.canTryAgain }
   else if (bookcase.problem) problem = { text: bookcase.problem.text, canTryAgain: bookcase.canTryAgain }
   else if (ringText !== null) problem = { text: ringText, canTryAgain: ringNotice?.canTryAgain === true }
@@ -40,7 +43,7 @@ export function useProblem({ bookcase, bookcaseModel, book, bookModel, shelves, 
       else oldLabels.model.tryAgain()
     },
     leave: () => {
-      if (book.problem) bookModel.dismissProblem()
+      if (book.whyClosed || book.problem) bookModel.dismissProblem()
       else if (shelfProblem) shelvesModel.dismissProblem()
       else if (bookcase.problem) bookcaseModel.dismissProblem()
       else oldLabels.model.dismissNotice()

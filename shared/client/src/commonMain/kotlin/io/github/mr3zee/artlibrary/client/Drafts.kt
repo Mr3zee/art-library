@@ -152,12 +152,16 @@ internal class RoomDrafts {
     /** Does the action of [turnProblem] again. Without it, a second try makes no sense. */
     var turnRetry: (() -> Unit)? = null
 
+    /** The reason why the open book went away without an action of this reader. */
+    var whyClosed: Message? = null
+
     fun clear() {
         label = null
         labelAttempt = null
         shelvesProblem = null
         bookProblem = null
         turnProblem = null
+        whyClosed = null
     }
 }
 

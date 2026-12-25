@@ -5,6 +5,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.BookFace
@@ -203,6 +204,7 @@ class OpenBookView internal constructor(state: OpenBookState, val book: BookView
     val shelfOnlyReason: String? = state.shelfOnlyReason
     val problem: ProblemView? = state.problem?.let(::ProblemView)
     val canTryAgain: Boolean = state.canTryAgain
+    val whyClosed: MessageView? = state.whyClosed?.let(::MessageView)
 }
 
 /** Returns the same object for an equal book, so React doesn't open the book again after each change of the state. */
