@@ -93,9 +93,9 @@ export const tokenSchema = {
   'color.headband.light': color,
   'color.headband.dark': color,
   // The ribbon of each built-in status.
-  'color.ribbon.unread': color,
-  'color.ribbon.reading': color,
-  'color.ribbon.read': color,
+  'color.ribbon.not_started': color,
+  'color.ribbon.in_progress': color,
+  'color.ribbon.finished': color,
   'color.ribbon.postponed': color,
   'color.ribbon.dropped': color,
   // Light.

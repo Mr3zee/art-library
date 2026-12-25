@@ -33,7 +33,7 @@ internal fun sampleRoom(displayName: String): VisitedLibrary {
             status = when {
                 isOnCart -> null
                 index == UNFINISHED -> StatusRef.BuiltIn(BuiltInStatus.DROPPED)
-                else -> StatusRef.BuiltIn(if (index % 3 == 0) BuiltInStatus.UNREAD else BuiltInStatus.READ)
+                else -> StatusRef.BuiltIn(if (index % 3 == 0) BuiltInStatus.NOT_STARTED else BuiltInStatus.FINISHED)
             },
             reads = if (isOnCart || index % 3 == 0) emptyList() else listOf(VisitedRead("20${10 + index}", ratingQuarters = 20 + index * 3 % 21)),
             opinion = if (index == UNFINISHED) VisitedOpinion(ratingQuarters = 18, review = "Not for me.") else null,
@@ -240,7 +240,7 @@ private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
             kind = ItemKind.BOOK,
             recordId = store(book.toEdition()).id,
             place = if (isOnCart) ItemPlace.Cart else ItemPlace.OnShelf(shelf.id),
-            status = if (isOnCart) null else StatusRef.BuiltIn(BuiltInStatus.READ),
+            status = if (isOnCart) null else StatusRef.BuiltIn(BuiltInStatus.FINISHED),
             reads = if (isOnCart) emptyList() else listOf(read),
             addedAt = clock.now(),
             hidden = index == 2,

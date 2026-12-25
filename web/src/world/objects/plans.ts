@@ -11,8 +11,8 @@ export interface DrawerPlace {
 }
 
 /** The drawers of the card catalog in the base of the bookcase. */
-export function drawersOf(room: Room, tokens: Tokens): DrawerPlace[] {
-  const y = room.bookcase.bottom + 15
+export function drawersOf(room: Pick<Room, 'bays' | 'bayWidth' | 'floor'>, tokens: Tokens): DrawerPlace[] {
+  const y = room.floor + 15
   const height = tokens['size.base'] - 15 - 10
   const count = Math.max(2, Math.round(room.bayWidth / 110))
   const width = (room.bayWidth - DRAWER_GAP * (count - 1)) / count
@@ -40,3 +40,6 @@ export function planCart(boards: number, room: Room, tokens: Tokens): CartPlan {
 
 /** The wheel and its fork, in parts of the diameter of the wheel. */
 export const CASTER_HEIGHT = 1.42
+
+/** An envelope in the rack, in millimeters. The letter in the hand of the reader is the same one, only nearer. */
+export const ENVELOPE = { width: 73, height: 52, thickness: 1.1, flap: 0.56 }

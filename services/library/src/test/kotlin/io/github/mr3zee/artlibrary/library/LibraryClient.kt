@@ -1,17 +1,19 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
-import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
-import io.github.mr3zee.artlibrary.library.v1.AddReadResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.Copies
+import io.github.mr3zee.artlibrary.library.v1.CoverCrop
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
-import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
+import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CutStatus
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
@@ -19,8 +21,12 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
+import io.github.mr3zee.artlibrary.library.v1.FaceOut
+import io.github.mr3zee.artlibrary.library.v1.GameCopy
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.Holding
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
@@ -35,28 +41,35 @@ import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.OpenWingRequest
 import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Opinion
+import io.github.mr3zee.artlibrary.library.v1.OwnPlatform
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.PlayExtent
 import io.github.mr3zee.artlibrary.library.v1.Pose
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
-import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderWingsRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
-import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
+import io.github.mr3zee.artlibrary.library.v1.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.library.v1.SetEpisodesSeenRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
+import io.github.mr3zee.artlibrary.library.v1.SetHoldingsRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.Standing
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
-import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.Venue
+import io.github.mr3zee.artlibrary.library.v1.VideoMedium
 import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -72,10 +85,50 @@ fun builtIn(status: BuiltInStatus) = ItemStatus { kind = ItemStatus.Kind.BuiltIn
 
 fun custom(id: String) = ItemStatus { kind = ItemStatus.Kind.CustomStatusId(id) }
 
-fun content(date: String?, ratingQuarters: Int? = null, review: String? = null) = ReadContent {
+fun content(
+    date: String?,
+    ratingQuarters: Int? = null,
+    review: String? = null,
+    venue: Venue? = null,
+    extent: PlayExtent? = null,
+    minutes: Int? = null,
+) = ExperienceContent {
     date?.let { this.date = it }
     ratingQuarters?.let { this.ratingQuarters = it }
     review?.let { this.review = it }
+    venue?.let { this.venue = it }
+    extent?.let { this.extent = it }
+    minutes?.let { this.minutes = it }
+}
+
+fun gameCopy(platform: String, case: String, store: String? = null, own: Pair<String, String>? = null) = GameCopy {
+    this.platform = platform
+    caseFamily = case
+    store?.let { this.store = it }
+    own?.let { (name, code) ->
+        ownPlatform = OwnPlatform {
+            this.name = name
+            this.code = code
+        }
+    }
+}
+
+fun videos(vararg media: VideoMedium) = Copies { holdings = media.map { Holding { kind = Holding.Kind.Video(it) } } }
+
+fun games(edition: GameCopy?, vararg others: GameCopy) = Copies {
+    edition?.let { this.edition = it }
+    holdings = others.map { Holding { kind = Holding.Kind.Game(it) } }
+}
+
+fun Item.copies() = Copies {
+    if (this@copies.presence.hasEdition) edition = this@copies.edition
+    holdings = this@copies.holdings
+}
+
+fun crop(left: Int, top: Int, height: Int) = CoverCrop {
+    this.left = left
+    this.top = top
+    this.height = height
 }
 
 fun opinion(ratingQuarters: Int? = null, review: String? = null) = Opinion {
@@ -93,6 +146,8 @@ val STANDING = Pose { kind = Pose.Kind.Standing(Standing {}) }
 
 val NEW_STACK = Pose { kind = Pose.Kind.NewStack(NewStack {}) }
 
+val FACE_OUT = Pose { kind = Pose.Kind.FaceOut(FaceOut {}) }
+
 fun onStackOf(item: String) = Pose { kind = Pose.Kind.StackOfItemId(item) }
 
 /** The first kind of the wing. */
@@ -102,6 +157,15 @@ fun kindOf(wing: Wing): ItemKind = when (wing) {
     Wing.GAMES -> ItemKind.GAME
     else -> error("$wing")
 }
+
+/** @param season `null` for the complete work */
+fun Item.opinionOf(season: Int?): Opinion? =
+    if (season == null) opinion.takeIf { presence.hasOpinion } else seasons.find { it.season == season }?.run { if (presence.hasOpinion) opinion else null }
+
+/** @param season `null` for the complete work */
+fun Item.privateNotesOf(season: Int?): String? =
+    if (season == null) privateNotes.takeIf { presence.hasPrivateNotes }
+    else seasons.find { it.season == season }?.run { if (presence.hasPrivateNotes) privateNotes else null }
 
 /** The calls of one account in one wing. */
 class AccountCalls(private val service: LibraryService, private val account: String, private val ownWing: Wing = Wing.BOOKS) {
@@ -130,12 +194,14 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         record: String = Uuid.random().toString(),
         itemKind: ItemKind = kindOf(ownWing),
         pose: Pose? = null,
+        shownEdition: GameCopy? = null,
     ): AddItemResponse =
         service.addItem(AddItemRequest {
             accountId = account
             kind = itemKind
             recordId = record
             target = target(place, index, pose)
+            shownEdition?.let { edition = it }
         })
 
     suspend fun moveItem(item: String, place: Place, index: Int, pose: Pose? = null): LibraryChange =
@@ -178,49 +244,87 @@ class AccountCalls(private val service: LibraryService, private val account: Str
     }).change
 
     /** The three saves of a text tell the server what the client showed before. Without a value for it, the call first reads the text of now. */
-    suspend fun setOpinion(item: String, value: Opinion?): LibraryChange =
-        setOpinion(item, value, seen = findItem { it.id == item }?.run { if (presence.hasOpinion) opinion else null })
+    suspend fun setOpinion(item: String, value: Opinion?, ofSeason: Int? = null): LibraryChange =
+        setOpinion(item, value, seen = findItem { it.id == item }?.opinionOf(ofSeason), ofSeason)
 
-    suspend fun setOpinion(item: String, value: Opinion?, seen: Opinion?): LibraryChange = service.setOpinion(SetOpinionRequest {
+    suspend fun setOpinion(item: String, value: Opinion?, seen: Opinion?, ofSeason: Int? = null): LibraryChange = service.setOpinion(SetOpinionRequest {
         accountId = account
         itemId = item
+        ofSeason?.let { season = it }
         value?.let { opinion = it }
         seen?.let { shown = it }
     }).change
 
-    suspend fun setPrivateNotes(item: String, value: String?): LibraryChange =
-        setPrivateNotes(item, value, seen = findItem { it.id == item }?.run { if (presence.hasPrivateNotes) privateNotes else null })
+    suspend fun setPrivateNotes(item: String, value: String?, ofSeason: Int? = null): LibraryChange =
+        setPrivateNotes(item, value, seen = findItem { it.id == item }?.privateNotesOf(ofSeason), ofSeason)
 
-    suspend fun setPrivateNotes(item: String, value: String?, seen: String?): LibraryChange = service.setPrivateNotes(SetPrivateNotesRequest {
+    suspend fun setPrivateNotes(
+        item: String,
+        value: String?,
+        seen: String?,
+        ofSeason: Int? = null,
+    ): LibraryChange = service.setPrivateNotes(SetPrivateNotesRequest {
         accountId = account
         itemId = item
+        ofSeason?.let { season = it }
         value?.let { privateNotes = it }
         seen?.let { shown = it }
     }).change
 
     private suspend fun findItem(isWanted: (Item) -> Boolean): Item? = get().run { items + crate.items.map { it.item } }.find(isWanted)
 
-    suspend fun addRead(item: String, read: ReadContent): AddReadResponse = service.addRead(AddReadRequest {
+    suspend fun addRead(item: String, read: ExperienceContent, ofSeason: Int? = null): AddExperienceResponse =
+        service.addExperience(AddExperienceRequest {
+            accountId = account
+            itemId = item
+            content = read
+            ofSeason?.let { season = it }
+        })
+
+    suspend fun setEpisodes(item: String, ofSeason: Int, number: Int, seen: Int): LibraryChange = service.setEpisodesSeen(SetEpisodesSeenRequest {
         accountId = account
         itemId = item
-        content = read
-    })
+        season = ofSeason
+        episodes = number
+        shownEpisodes = seen
+    }).change
 
-    suspend fun updateRead(read: String, value: ReadContent): LibraryChange {
-        val old = findItem { item -> item.reads.any { it.id == read } }?.reads?.single { it.id == read }
-        return updateRead(read, value, seen = old?.content ?: ReadContent {})
+    suspend fun setTotalMinutes(item: String, minutes: Int?, seen: Int?): LibraryChange = service.setTotalMinutes(SetTotalMinutesRequest {
+        accountId = account
+        itemId = item
+        minutes?.let { totalMinutes = it }
+        seen?.let { shownTotalMinutes = it }
+    }).change
+
+    suspend fun setCopies(item: String, value: Copies, seen: Copies): LibraryChange = service.setHoldings(SetHoldingsRequest {
+        accountId = account
+        itemId = item
+        copies = value
+        shown = seen
+    }).change
+
+    suspend fun setCrops(item: String, standingCrop: CoverCrop?, lyingCrop: CoverCrop?): LibraryChange = service.setCoverCrops(SetCoverCropsRequest {
+        accountId = account
+        itemId = item
+        standingCrop?.let { standing = it }
+        lyingCrop?.let { lying = it }
+    }).change
+
+    suspend fun updateRead(read: String, value: ExperienceContent): LibraryChange {
+        val old = findItem { item -> item.experiences.any { it.id == read } }?.experiences?.single { it.id == read }
+        return updateRead(read, value, seen = old?.content ?: ExperienceContent {})
     }
 
-    suspend fun updateRead(read: String, value: ReadContent, seen: ReadContent): LibraryChange = service.updateRead(UpdateReadRequest {
+    suspend fun updateRead(read: String, value: ExperienceContent, seen: ExperienceContent): LibraryChange = service.updateExperience(UpdateExperienceRequest {
         accountId = account
-        readId = read
+        experienceId = read
         content = value
         shown = seen
     }).change
 
-    suspend fun crossOutRead(read: String): LibraryChange = service.crossOutRead(CrossOutReadRequest {
+    suspend fun crossOutRead(read: String): LibraryChange = service.crossOutExperience(CrossOutExperienceRequest {
         accountId = account
-        readId = read
+        experienceId = read
     }).change
 
     suspend fun restoreLine(line: String): LibraryChange = service.restoreLine(RestoreLineRequest {

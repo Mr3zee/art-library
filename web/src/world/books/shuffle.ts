@@ -17,6 +17,8 @@ export interface Mover {
   thickness: number
   height: number
   width: number
+  /** The way up out of a groove before the book comes out. */
+  lift?: number
 }
 
 /** The way of one book in the time of the shuffle, in seconds. */
@@ -30,6 +32,7 @@ export interface Track {
   front: number
   /** From this time on, the book can go in when its gap is open. */
   inAt: number
+  lift: number
 }
 
 export interface Shuffle {
@@ -45,6 +48,8 @@ export interface Shuffle {
 /** The time to come out, to go across, and to go in, for one round and for more of them. */
 const SECONDS = [[0.27, 0.46], [0.22, 0.34], [0.16, 0.25]] as const
 export const IN_SECONDS = 0.36
+/** An item in a groove goes up in this part of its way out. */
+const UP_SHARE = 0.35
 /** The books don't go in all at the same moment. */
 const RIPPLE = 0.16
 
@@ -61,7 +66,8 @@ const RIPPLE = 0.16
 export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) => number | null = () => 0, nearest = FRONT_MM): Shuffle {
   const lanes = colorLanes(movers)
   const count = Math.max(0, ...lanes) + 1
-  const depth = Math.max(0, ...movers.map(({ width }) => width)) + BETWEEN_MM
+  // An item that turns its front to the reader is in front of its lane by its thickness.
+  const depth = Math.max(0, ...movers.map(({ width, thickness, from, to }) => width + thickness * Math.max(0, -Math.sin(from.yaw), -Math.sin(to.yaw)))) + BETWEEN_MM
   const size = count <= MAX_LANES ? count : MAX_LANES - 1
   const rounds = Math.ceil(count / size)
   const [out, across] = SECONDS[Math.min(rounds, SECONDS.length) - 1] ?? SECONDS[0]
@@ -82,6 +88,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
       frontAt: round < rounds - 1 ? begin + out + across : Infinity,
       front: zOf(size, mover),
       inAt: end + (RIPPLE * (mover.to.x - low)) / Math.max(1, high - low),
+      lift: mover.lift ?? 0,
     }
   })
   return { tracks, gateAt: delays.includes(null) ? start : start > 0 ? start + out : 0, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
@@ -89,12 +96,14 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
 
 /** Writes where a book is before it goes in. @returns `true` when it waits in front of its gap */
 export function moveOnTrack(pose: Pose, from: Pose, to: Pose, track: Track, { out, across }: Pick<Shuffle, 'out' | 'across'>, time: number): boolean {
-  const outShare = smooth(track.outAt, track.outAt + out, time)
+  const upAt = track.lift > 0 ? track.outAt + out * UP_SHARE : track.outAt
+  const outShare = smooth(upAt, track.outAt + out, time)
+  const up = track.lift > 0 ? track.lift * smooth(track.outAt, upAt, time) : 0
   const share = smooth(track.acrossAt, track.acrossAt + across, time)
   const front = track.frontAt === Infinity ? 0 : smooth(track.frontAt, track.frontAt + out, time)
   const mix = (a: number, b: number, part: number) => a + (b - a) * part
   pose.x = mix(from.x, to.x, share)
-  pose.y = mix(from.y, to.y, share)
+  pose.y = mix(from.y + up, to.y, share)
   pose.z = mix(mix(from.z, track.lane, outShare), track.front, front)
   // A book under the pointer is tipped. It stands up before other ones pass in front of it.
   pose.tip = mix(from.tip, 0, Math.max(outShare, smooth(0, out / 2, time)))

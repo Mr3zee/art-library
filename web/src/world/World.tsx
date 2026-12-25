@@ -2,7 +2,7 @@ import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewMod
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
-import { gateway } from '../gateway.ts'
+import { gateway, shelfGateway } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { chooseRegion } from '../texts/region.ts'
@@ -14,7 +14,8 @@ import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
 import type { PlacedInCrate } from './objects/crateForm.ts'
 import { createLateScript } from './lateScript.ts'
-import { firstRoom, ROOMS } from './rooms/rooms.ts'
+import { firstRoom } from './rooms/firstRoom.ts'
+import { ROOMS } from './rooms/rooms.ts'
 import { frameRoom } from './framing.ts'
 import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
@@ -60,10 +61,13 @@ import { useSecondFrame } from './useSecondFrame.ts'
 import { useSession } from './useSession.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
 import type { BookHandle } from './friends/BookPages.tsx'
+import type { LetterHandle } from './friends/LetterPaper.tsx'
 import { bookScript } from './friends/bookScript.ts'
 import { ClaspSlip } from './friends/ClaspSlip.tsx'
 import { OpenBook } from './friends/OpenBook.tsx'
 import { useAddressBook } from './friends/useAddressBook.ts'
+import { OpenLetter } from './friends/OpenLetter.tsx'
+import { useLetters } from './friends/useLetters.ts'
 import { useEntrance } from './visit/entrance.ts'
 import { DoorPapers } from './visit/DoorPapers.tsx'
 import { loadedText, nameOf, readOnly } from './visit/friendRoom.ts'
@@ -82,11 +86,11 @@ const fonts = loadFonts()
 chooseRegion()
 
 /** The scripts that load after the shutter is gone. */
-const LATE = [bookScript, ...ROOMS.slice(1).map(({ load }) => createLateScript(load))]
+const LATE = [bookScript, ...ROOMS.slice(1).filter(({ isOpen }) => isOpen).map(({ load }) => createLateScript(load))]
 
-const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
-const createCrate = () => createCrateViewModel(gateway)
-const createShelves = () => createShelvesViewModel(gateway)
+const createBookcase = () => createBookcaseViewModel(shelfGateway, formats().compare)
+const createCrate = () => createCrateViewModel(shelfGateway)
+const createShelves = () => createShelvesViewModel(shelfGateway)
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
 const createUndo = () => createUndoViewModel(gateway)
 
@@ -127,7 +131,9 @@ export default function World() {
   const visit = useVisit({ engine, hasScene, isOwnRoomFree: isRoomFree, isOut: isSignedOut })
   const { isFriendRoom, isActive: isVisiting, isBlocked } = visit
   /** The library in the room: the own one, or the one of a friend. */
-  const view = visit.view ?? ownView
+  const library = visit.view ?? ownView
+  /** The part of it that stands in this room. */
+  const view = useMemo(() => description.library(library), [description, library])
   const roomModel = isFriendRoom ? readOnly(visit) : model
   const { announcement, announce, explainReturn } = useAnnouncements(view, isFriendRoom)
   const world = useRef<HTMLElement>(null)
@@ -160,10 +166,24 @@ export default function World() {
     visit: visit.start,
   })
   const bookPages = useRef<BookHandle>(null)
-  const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || addressBook.isThere
+  const letterPaper = useRef<LetterHandle>(null)
+  const letters = useLetters({
+    engine: hasScene ? engine : null,
+    hasRack: description.objects.letters !== undefined,
+    book: addressBook,
+    isAway: isSignedOut || visit.isActive,
+    clearRoom: () => {
+      catalog.close()
+      oldLabels.close()
+      if (shelves.draft) shelvesModel.cancelLabel()
+    },
+    giveBack: focus.giveBack,
+    announce,
+  })
+  const isRoomBusy = shown !== null || labelCount > 0 || oldLabels.isInFront || catalog.isCardThere || addressBook.isThere || letters.isThere
   const { card, cardModel, desk } = useDesk({
     isRoomBusy: isRoomBusy || isVisiting,
-    isBookLeaving: addressBook.isThere,
+    isBookLeaving: addressBook.isThere || letters.isThere,
     onPush: () => {
       engine?.objects.desk.pushCard()
     },
@@ -225,9 +245,9 @@ export default function World() {
   })
   useLayoutEffect(() => {
     if (!isReady) return
-    engine?.arrange(view, isFriendRoom ? NO_BOOKS : crated)
+    engine?.arrange(library, isFriendRoom ? NO_BOOKS : crated)
     if (!isFriendRoom) engine?.returnHome()
-  }, [engine, isReady, view, crated, isFriendRoom])
+  }, [engine, isReady, library, crated, isFriendRoom])
   useLayoutEffect(() => {
     if (isVisiting) return
     if (isOut && !isRoomBusy) engine?.setAway(true)
@@ -297,7 +317,7 @@ export default function World() {
   }, [engine])
   // One paper at a time is in front of the reader.
   const openOnly = (itemId: string) => {
-    if (addressBook.isThere) return
+    if (addressBook.isThere || letters.isThere) return
     if (isFriendRoom) {
       visit.openBook(itemId)
       return
@@ -352,6 +372,7 @@ export default function World() {
       },
     },
     addressBook: { isOpen: addressBook.isOpen, isClasped: addressBook.isClasped, open: addressBook.open },
+    letters: { waiting: letters.waiting, isOpen: letters.isOpen, open: letters.open },
     undo, undoModel, crate, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
   const framing = frameRoom(screen.width, screen.height, room, tokens)
@@ -417,6 +438,10 @@ export default function World() {
   const leaveAddressBook = () => {
     if (!bookPages.current?.dismiss()) addressBook.close()
   }
+  /** Steps back from a question first. A card on its way into the address book has no way back. */
+  const leaveLetter = () => {
+    if (!letterPaper.current?.dismiss()) letters.leave()
+  }
   const { onDuster } = useLatest({
     // The duster goes over the front of the shelves, where the card stands.
     onDuster: () => {
@@ -432,7 +457,7 @@ export default function World() {
     if ((isOut || isVisiting) && isDusterInHand) hangDuster({ model, focusItem: () => undefined })
   }, [isOut, isVisiting, isDusterInHand, model])
   const isHeld = !!view.heldItemId
-  const isReadingBook = shown !== null || visit.book !== null || addressBook.isThere
+  const isReadingBook = shown !== null || visit.book !== null || addressBook.isThere || letters.isThere
   const isBusy = isReadingBook || isDusterInHand || isHeld || isBlocked
   const pointer = usePointer(engine, world, { isReading: isReadingBook, isDusterInHand, isHeld: isHeld && !isBlocked, hasTarget: view.hasTarget, isAtDesk: isAtDesk || isBlocked }, {
     leaveDesk: () => {
@@ -447,6 +472,7 @@ export default function World() {
     },
     closeBook: () => {
       if (isFriendRoom) visit.closeBook()
+      else if (letters.isThere) leaveLetter()
       else if (addressBook.isThere) leaveAddressBook()
       else closeBook()
     },
@@ -479,6 +505,7 @@ export default function World() {
     openBook.close()
     oldLabels.close()
     addressBook.close()
+    letters.leave()
     if (shelves.draft) shelvesModel.cancelLabel()
     if (isAtDesk && !isOut) desk.leave()
     cratedBook.close()
@@ -506,7 +533,9 @@ export default function World() {
     else if (isAtDesk) {
       if (!desk.isDrawerOpen && card.form && !isOut) cardModel.closeForm()
       else desk.leave()
-    } else if (addressBook.isThere || addressBook.hasSlip) leaveAddressBook()
+    } else if (letters.isThere) leaveLetter()
+    else if (letters.hasSlip) letters.leaveSlip()
+    else if (addressBook.isThere || addressBook.hasSlip) leaveAddressBook()
     else if (shelves.draft && !shown) shelvesModel.cancelLabel()
     else if (shown) closeBook(true)
     else if (isHeld) {
@@ -545,6 +574,7 @@ export default function World() {
     if (key === 'Escape') return escape()
     // Some browsers go to the last page with this key. A visit has no text field, so the key does nothing, also in front of the shut door.
     if (key === 'Backspace' && isVisiting) return true
+    if (letters.isThere) return false
     if (addressBook.isThere) return bookPages.current?.press(key) ?? false
     if (isReadingBook || isAtDesk || isBlocked) return false
     // The pointer carries its book itself. The page keys then move the boards under it.
@@ -606,9 +636,10 @@ export default function World() {
         view={view}
         items={items.filter(({ name }) => name !== POINTER_ONLY)}
         owner={owner}
+        describe={description.items.describe}
         tabStops={focus.tabStops}
         // The rack gets the focus while the address book is still on its way back.
-        isInert={visit.book !== null || addressBook.isOpen || (shown !== null && (isRoomInert || !hasScene))}
+        isInert={visit.book !== null || addressBook.isOpen || letters.isOpen || (shown !== null && (isRoomInert || !hasScene))}
         isVisible={!hasScene}
         isAtDesk={isAtDesk || isBlocked}
         isClosed={(isOut || isSwitching) && !isFriendRoom}
@@ -685,13 +716,14 @@ export default function World() {
           onClose={visit.closeBook}
         />
       )}
-      {addressBook.isThere && <OpenBook ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} announce={announce} />}
+      {addressBook.isThere && <OpenBook ref={bookPages} engine={hasScene ? engine : null} book={addressBook} screen={screen} announce={announce} onSlot={letters.setSlot} />}
+      <OpenLetter ref={letterPaper} engine={hasScene ? engine : null} letters={letters} book={addressBook} screen={screen} signature={card.account?.displayName ?? ''} announce={announce} />
       <ClaspSlip
         engine={hasScene ? engine : null}
-        isOpen={addressBook.hasSlip}
+        isOpen={addressBook.hasSlip || letters.hasSlip}
         screen={screen}
-        onAgain={addressBook.tryAgain}
-        onLeave={addressBook.close}
+        onAgain={letters.hasSlip ? letters.open : addressBook.tryAgain}
+        onLeave={letters.hasSlip ? letters.leaveSlip : addressBook.close}
       />
       <DoorPapers engine={hasScene ? engine : null} door={door} visit={visit} framing={framing} />
       <LabelEditor
@@ -741,7 +773,7 @@ export default function World() {
       <UndoSlip
         engine={hasScene ? engine : null}
         // At the desk, the slip waits below the window. Its time goes on.
-        note={isAtDesk || isOut || isVisiting ? null : slip.note}
+        note={isAtDesk || isOut || isVisiting || letters.isThere ? null : slip.note}
         rect={slipRect(screen.width, screen.height, slipPlace)}
         onUndo={slip.undo}
         onStill={slip.setIsStill}

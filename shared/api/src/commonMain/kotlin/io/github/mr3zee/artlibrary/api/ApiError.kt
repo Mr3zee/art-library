@@ -48,10 +48,12 @@ enum class ApiErrorCode {
     WINGS_CHANGED,
     /** The account has an item with this record, in the library, on the cart, or in the crate. */
     ALREADY_IN_LIBRARY,
-    /** An item with reads or an opinion can't move to the cart. */
+    /** An item with reads, an opinion, episodes that the user saw, or an own total of the hours can't move to the cart. */
     ITEM_HAS_READS,
-    /** An item on the cart can't have a status, a read, or an opinion. An item in the crate can't change at all. */
+    /** An item on the cart can't have a status, a read, or an opinion. An item in the crate can't change at all. Also for a value that another kind of item has. */
     ITEM_NOT_IN_LIBRARY,
+    /** Another device changed the episodes, the hours, or the copies. Nothing changed. Load the library again. */
+    ITEM_CHANGED,
     /** The new order doesn't have the current items of the shelf. Load the library again. */
     SHELF_CHANGED,
     /** The shelf is the only shelf, or it has items and the request has no other shelf for them. */

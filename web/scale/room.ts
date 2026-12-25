@@ -114,6 +114,43 @@ export const slowFrames = (page: Page, milliseconds: number) =>
  */
 export const restTexts = (page: Page) => page.waitForFunction(() => !window.room.engine.atlas.hasWork, undefined, { polling: 100 })
 
+/**
+ * The largest difference between the kept picture of the room and a complete new one, from 0 to 255. Almost all values are equal. At the round
+ * sides of a spine, the filter of the graphics card reads a little of the text beside it in the texture, so a new text there changes a few values.
+ */
+export const MOST_DIFFERENT = 2
+
+/**
+ * Gives each item that the reader doesn't see a red text and a red front. The room draws no frame, as after a pause of the reader.
+ *
+ * @returns the number of the texts, and of the fronts that stay
+ */
+export const paintHidden = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  interface Slot { book: Parameters<typeof engine.atlas.find>[0]; isUrgent: boolean }
+  const atlas = engine.atlas as unknown as { slots: Map<unknown, Slot>; queue: Set<Slot>; context: CanvasRenderingContext2D; paint: (seconds: number) => void }
+  const shelf = Reflect.get(engine.field, 'covers') as {
+    face: { width: number; height: number }
+    free: number[]
+    entries: Map<string, { index: number }>
+    coverOf: (book: Slot['book']) => string | null
+    paintEntry: (entry: object, hasMipmaps: boolean) => void
+  }
+  const slots = [...atlas.slots.values()]
+  const hidden = slots.filter(({ isUrgent }) => !isUrgent)
+  atlas.context.fillText = () => { atlas.context.fillStyle = 'red'; atlas.context.fillRect(-1000, -1000, 5000, 5000) }
+  for (const slot of hidden) atlas.queue.add(slot)
+  atlas.paint(Infinity)
+  const seen = new Set(slots.filter(({ isUrgent }) => isUrgent).flatMap(({ book }) => shelf.entries.get(shelf.coverOf(book) ?? '')?.index ?? []))
+  const { width, height } = shelf.face
+  const image = Object.assign(document.createElement('canvas'), { width, height, naturalWidth: width, naturalHeight: height })
+  const context = image.getContext('2d')
+  if (context) Object.assign(context, { fillStyle: 'red' }).fillRect(0, 0, width, height)
+  const others = [...shelf.free, ...[...shelf.entries.values()].map(({ index }) => index)].filter((index) => !seen.has(index))
+  for (const index of others) shelf.paintEntry({ index, image, title: null }, index === others.at(-1))
+  return { texts: hidden.length, covers: seen.size }
+})
+
 /** The books that overlap, that leave their board, or that have no text. */
 export async function findProblems(page: Page) {
   await restTexts(page)

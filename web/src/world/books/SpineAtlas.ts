@@ -1,7 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 import { countDrawing } from '../picture/reach.ts'
-import { clearSpine, paintSpine, planSpine } from './paintSpine.ts'
+import type { EdgeFace } from './itemKind.ts'
 import { limitVersions, MIXED_PX } from './smallVersions.ts'
 
 export interface Cell {
@@ -37,10 +37,9 @@ const CRAWL_SECONDS = 0.1
 const PAINT_SHARE = 0.3
 /**
  * Some texts are side by side in a picture, and they go to the graphics card together. The picture has at least this width, and space for the
- * thickest book. A wide one costs the same time for few texts as for many: 4 ms with 1024 pixels on a slow computer, and 0.5 ms with 256.
+ * thickest item. A wide one costs the same time for few texts as for many: 4 ms with 1024 pixels on a slow computer, and 0.5 ms with 256.
  */
 const DESK_PX = 256
-const THICKEST_MM = 80
 /** A frame of a motion sends at most this width of texts, also on a fast computer. */
 const FRAME_PX = 1024
 
@@ -50,6 +49,7 @@ const FRAME_PX = 1024
  */
 export class SpineAtlas {
   private readonly renderer: WebGLRenderer
+  private readonly face: EdgeFace
   private readonly slots = new Map<BookView, Slot>()
   private readonly queue = new Set<Slot>()
   private strips: Slot[][] = []
@@ -75,8 +75,9 @@ export class SpineAtlas {
   /** The number of texts that this atlas drew. */
   painted = 0
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, face: EdgeFace) {
     this.renderer = renderer
+    this.face = face
   }
 
   get texture(): Texture | null {
@@ -120,11 +121,10 @@ export class SpineAtlas {
     this.target.texture.anisotropy = 4
     // The filter mixes a letter with its transparent surroundings, so the colors must have the opacity in them.
     this.target.texture.premultiplyAlpha = true
-    this.renderer.initRenderTarget(this.target)
-    limitVersions(this.renderer, this.target.texture)
+    limitVersions(this.renderer, this.target)
     this.clear(this.target)
     this.strips = Array.from({ length: Math.floor(height / stripHeight) }, () => [])
-    this.canvas.width = Math.max(DESK_PX, Math.ceil(THICKEST_MM * fit) + GUTTER)
+    this.canvas.width = Math.max(DESK_PX, Math.ceil(this.face.widest * fit) + GUTTER)
     this.canvas.height = stripHeight
     this.desk?.dispose()
     this.desk = new WebGLRenderTarget(this.canvas.width, stripHeight, { depthBuffer: false })
@@ -167,16 +167,17 @@ export class SpineAtlas {
       return known
     }
     if (!this.target) return null
-    const width = Math.ceil(book.thicknessMm * this.density) + GUTTER
+    const size = this.face.sizeOf(book)
     for (;;) {
-      const slot = this.insert(book, width)
+      const slot = this.insert(book, size)
       if (slot) return slot
       if (!this.removeOldest()) return null
     }
   }
 
-  private insert(book: BookView, width: number): Slot | null {
+  private insert(book: BookView, size: { width: number; height: number }): Slot | null {
     const { target } = this
+    const width = Math.ceil(size.width * this.density) + GUTTER
     if (!target) return null
     for (const [strip, slots] of this.strips.entries()) {
       let x = 0
@@ -198,8 +199,8 @@ export class SpineAtlas {
         rect: [
           (x + GUTTER / 2) / target.width,
           (strip * this.stripHeight + GUTTER / 2) / target.height,
-          (book.thicknessMm * this.density) / target.width,
-          (book.heightMm * this.density) / target.height,
+          (size.width * this.density) / target.width,
+          (size.height * this.density) / target.height,
         ],
       }
       slots.splice(index, 0, slot)
@@ -312,7 +313,7 @@ export class SpineAtlas {
     for (const slot of queue) {
       used += slot.width
       if (used > this.canvas.width || slot.isUrgent !== isUrgent) break
-      if (!planSpine(context, slot.book)) continue
+      if (!this.face.plan(context, slot.book)) continue
       hasFound = true
       if (performance.now() >= end) break
     }
@@ -328,7 +329,7 @@ export class SpineAtlas {
     const group: { slot: Slot; x: number }[] = []
     let used = 0
     const start = performance.now()
-    clearSpine(context)
+    this.face.clear(context)
     // The books at the front of the queue come first.
     for (const slot of this.queue) {
       if (used + slot.width > this.canvas.width || (group.length > 0 && (performance.now() + this.textMs >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
@@ -339,7 +340,7 @@ export class SpineAtlas {
       context.clip()
       context.translate(used + GUTTER / 2, GUTTER / 2)
       context.scale(this.density, this.density)
-      paintSpine(context, slot.book)
+      this.face.paint(context, slot.book)
       context.restore()
       group.push({ slot, x: used })
       used += slot.width

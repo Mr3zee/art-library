@@ -196,7 +196,8 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): Sh
             recordId = item.recordId
             if (item.presence.hasStatus) status = item.status
             if (item.presence.hasFormat) format = item.format
-            reads = item.reads.map { read ->
+            // A line of a season looks like a line of the complete series, so friends don't get it before step M6.
+            reads = item.experiences.filter { !it.presence.hasSeason }.map { read ->
                 val content = read.content
                 SharedRead {
                     if (switches.showDates && content.presence.hasDate) date = content.date

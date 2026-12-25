@@ -35,3 +35,12 @@ void test('only a page with demo data has the choice between the signs of progre
   assert.doesNotMatch(await buildPage('http'), /slats'|first-bar/)
   assert.match(await buildPage('demo'), /first-bar\.js/)
 })
+
+void test('only a page with demo data has the shutter of a closed room', async () => {
+  assert.doesNotMatch(await buildPage('http'), /data-room|first-curtain|first-fold/)
+  const page = await buildPage('demo')
+  assert.match(page, /html\[data-room='films'\]/)
+  assert.equal(page.match(/class="first-lamp"/g)?.length, 12)
+  // The policy of the gateway allows no `style` attribute, so each fold gets its number from the style sheet.
+  assert.doesNotMatch(page, /<i[^>]*\sstyle=/)
+})

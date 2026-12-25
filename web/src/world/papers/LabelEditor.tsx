@@ -6,9 +6,10 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { buildHolder, labelPaper, labelSize } from '../objects/labelForm.ts'
+import { labelPaper, labelSize } from '../objects/labelForm.ts'
 import { at } from '../objects/parts.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import type { LabelLook } from '../rooms/RoomDescription.ts'
 import { fitLabel } from './fitLabel.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
@@ -140,7 +141,11 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
     return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: place.z }
   }
   const [flight] = useState(() => new Flight())
-  const [build] = useState(() => (materials: Materials) => buildParts(materials, unit, height / unit, tag / unit, flight))
+  const look = engine?.description.look.label ?? null
+  const [build] = useState(() => (materials: Materials) => {
+    if (!look) throw new Error('There is no 3D scene.')
+    return buildParts(materials, look, unit, height / unit, tag / unit, flight)
+  })
   useLayoutEffect(() => {
     flight.goTo(isToRing)
     return isToRing ? engine?.objects.oldLabels.expect() : undefined
@@ -202,7 +207,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
     model.cancelLabel()
     model.removeShelf(label.shelfId, target)
   }
-  const size = fitLabel(draft.text, paper.width, tokens['size.label-text'] * 1.12)
+  const size = fitLabel(draft.text, paper.width, look?.letters ?? paper.height / 2)
   const others = shelves.labels.filter((each) => each.shelfId !== shelfId)
   const reason = label?.keepReason ?? (label?.needsRingSpace ? t('ring.full') : null)
   const note = draft.problem ?? (showsReason ? reason : null)
@@ -231,7 +236,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
           readOnly={draft.isSaving}
           value={draft.text}
           data-wet={draft.isSaving}
-          style={{ left: ((holder.width - paper.width) / 2) * unit, top: ((holder.height - paper.height) / 2) * unit, width: paper.width * unit, height: paper.height * unit, fontSize: size * unit }}
+          style={{ left: ((holder.width - paper.width) / 2) * unit, top: ((holder.height - paper.height) / 2) * unit, width: paper.width * unit, height: paper.height * unit, fontSize: size * unit, ...(look?.tape ? { color: look.tape.ink, caretColor: look.tape.ink } : {}) }}
           onChange={(event) => {
             model.typeLabel(event.target.value)
           }}
@@ -298,14 +303,14 @@ class Flight {
   }
 }
 
-function buildParts(materials: Materials, unit: number, height: number, tag: number, flight: Flight): PaperParts {
+function buildParts(materials: Materials, look: LabelLook, unit: number, height: number, tag: number, flight: Flight): PaperParts {
   const { width, height: holderHeight } = labelSize()
   const own = labelPaper()
   const middle = height / 2 - holderHeight / 2
-  const brass = new Mesh(buildHolder(), materials.brass)
+  const brass = new Mesh(look.holder(), materials.holder)
   brass.position.y = middle
   brass.castShadow = brass.receiveShadow = true
-  const paper = createPaperSheet(materials, own.width, own.height, materials.lowCard)
+  const paper = createPaperSheet(materials, own.width, own.height, materials.blankTape ?? materials.lowCard)
   const paperGroup = new Group()
   paperGroup.add(paper.parts[1] ?? new Group())
   paperGroup.position.set(0, middle, 0.8)

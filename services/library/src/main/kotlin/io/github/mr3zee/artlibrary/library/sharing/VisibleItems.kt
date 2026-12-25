@@ -4,7 +4,7 @@ import io.github.mr3zee.artlibrary.domain.ItemStatus
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
 import io.github.mr3zee.artlibrary.library.ItemTable
-import io.github.mr3zee.artlibrary.library.ReadTable
+import io.github.mr3zee.artlibrary.library.ExperienceTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.collection.AccountWings
 import io.github.mr3zee.artlibrary.library.collection.CustomStatus
@@ -75,6 +75,18 @@ internal fun wingsForFriends(wings: AccountWings): List<WingState> = wings.all()
  */
 internal fun itemsForFriends(accountId: Uuid, wing: Wing): Op<Boolean> =
     (ItemTable.accountId eq accountId) and (ItemTable.wing eq wing) and (ItemTable.hidden eq false) and (ItemTable.crated eq false)
+
+/**
+ * The experiences of the [itemsForFriends] that a friend can see: a read, and a watch or a play of the complete work. Each query for experiences must have
+ * this condition too, also a count.
+ *
+ * Until step M6 of `docs/media-model.md`, friends get nothing else that is new with films, series, and games:
+ * - A line of a season is absent. Without the season beside it, it looks like a line of the complete series.
+ * - The venue, the extent, the minutes, and the total of a game are columns that no query of this package selects.
+ * - The episodes, the ratings and the reviews of the seasons, the copies, and the notes are in tables that this package never uses.
+ * - The edition of a game, the position face-out, and the parts of the cover are columns that no query of this package selects.
+ */
+internal val experiencesForFriends: Op<Boolean> = ExperienceTable.season.isNull()
 
 /**
  * The filter for the friends of an account who visit one of its [wingsForFriends], inside a transaction. It selects only the rows and the columns that a friend can
@@ -157,7 +169,7 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
 
     /** The database makes the hash of each review, so the reviews of a large library never leave it here. */
     private fun hashesOfReads(items: List<Uuid>): Map<Uuid, ByteArray> {
-        val review = hashOf(ReadTable.review).takeIf { switches.showReviews }
+        val review = hashOf(ExperienceTable.review).takeIf { switches.showReviews }
         val hashes = HashMap<Uuid, ByteArray>()
         var item: Uuid? = null
         var count = 0
@@ -167,18 +179,18 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
             hash = Hash()
             count = 0
         }
-        ReadTable.select(listOf(ReadTable.itemId) + visibleColumns(ReadTable.date, ReadTable.ratingQuarters) + listOfNotNull(review))
-            .where { ReadTable.itemId inList items }
-            .orderBy(ReadTable.itemId to SortOrder.ASC, *ReadTable.newestFirst)
+        ExperienceTable.select(listOf(ExperienceTable.itemId) + visibleColumns(ExperienceTable.date, ExperienceTable.ratingQuarters) + listOfNotNull(review))
+            .where { experiencesForFriends and (ExperienceTable.itemId inList items) }
+            .orderBy(ExperienceTable.itemId to SortOrder.ASC, *ExperienceTable.newestFirst)
             .fetchSize(FETCHED_ITEMS)
             .forEach { row ->
-                if (row[ReadTable.itemId] != item) {
+                if (row[ExperienceTable.itemId] != item) {
                     finish()
-                    item = row[ReadTable.itemId]
+                    item = row[ExperienceTable.itemId]
                 }
                 if (++count > SharedLibraryLimits.MAX_READS_OF_ITEM) tooLarge()
-                hash.add(row.getOrNull(ReadTable.date))
-                hash.add(row.getOrNull(ReadTable.ratingQuarters)?.toString())
+                hash.add(row.getOrNull(ExperienceTable.date))
+                hash.add(row.getOrNull(ExperienceTable.ratingQuarters)?.toString())
                 hash.add(review?.let { row.getOrNull(it) })
             }
         finish()
@@ -193,9 +205,9 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
     /** The columns that no switch hides. */
     private fun visibleColumns(vararg columns: Column<*>): List<Column<*>> = columns.filter {
         when (it) {
-            ReadTable.date -> switches.showDates
-            ReadTable.ratingQuarters, ItemTable.opinionRatingQuarters -> switches.showRatings
-            ReadTable.review, ItemTable.opinionReview -> switches.showReviews
+            ExperienceTable.date -> switches.showDates
+            ExperienceTable.ratingQuarters, ItemTable.opinionRatingQuarters -> switches.showRatings
+            ExperienceTable.review, ItemTable.opinionReview -> switches.showReviews
             else -> true
         }
     }
@@ -304,13 +316,13 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
         .orderBy(ItemTable.position)
 
     private fun sizesOfReads(items: List<Uuid>): Map<Uuid, Size> {
-        val count = ReadTable.id.count()
-        val bytes = CustomLongFunction("octet_length", ReadTable.review).sum().takeIf { switches.showReviews }
-        return ReadTable.select(listOfNotNull(ReadTable.itemId, count, bytes))
-            .where { ReadTable.itemId inList items }
-            .groupBy(ReadTable.itemId)
+        val count = ExperienceTable.id.count()
+        val bytes = CustomLongFunction("octet_length", ExperienceTable.review).sum().takeIf { switches.showReviews }
+        return ExperienceTable.select(listOfNotNull(ExperienceTable.itemId, count, bytes))
+            .where { experiencesForFriends and (ExperienceTable.itemId inList items) }
+            .groupBy(ExperienceTable.itemId)
             .associate { row ->
-                row[ReadTable.itemId] to Size(row[count].toInt(), row[count] * BYTES_OF_READ + (bytes?.let { row[it] } ?: 0))
+                row[ExperienceTable.itemId] to Size(row[count].toInt(), row[count] * BYTES_OF_READ + (bytes?.let { row[it] } ?: 0))
             }
     }
 
@@ -331,12 +343,12 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
     }
 
     /** The reads of small items. The date gives the order also when a friend doesn't see it. */
-    private fun readsOf(items: List<Uuid>): Map<Uuid, List<SharedRead>> = reads().where { ReadTable.itemId inList items }
-        .groupBy({ it[ReadTable.itemId] }) { it.toRead() }
+    private fun readsOf(items: List<Uuid>): Map<Uuid, List<SharedRead>> = reads().where { experiencesForFriends and (ExperienceTable.itemId inList items) }
+        .groupBy({ it[ExperienceTable.itemId] }) { it.toRead() }
 
     /** The next reads of one item, until the [budget] is full. The first one always has a place. */
     private fun readsOf(item: Uuid, skip: Int, budget: Budget): List<SharedRead> = buildList {
-        val rows = reads().where { ReadTable.itemId eq item }.offset(skip.toLong()).fetchSize(FETCHED_REVIEWS)
+        val rows = reads().where { experiencesForFriends and (ExperienceTable.itemId eq item) }.offset(skip.toLong()).fetchSize(FETCHED_REVIEWS)
         for (row in rows) {
             val read = row.toRead()
             if (!budget.take(1, BYTES_OF_READ + (read.review?.encodeToByteArray()?.size ?: 0).toLong())) break
@@ -344,14 +356,14 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
         }
     }
 
-    private fun reads(): Query = ReadTable
-        .select(visibleColumns(ReadTable.itemId, ReadTable.date, ReadTable.ratingQuarters, ReadTable.review))
-        .orderBy(*ReadTable.newestFirst)
+    private fun reads(): Query = ExperienceTable
+        .select(visibleColumns(ExperienceTable.itemId, ExperienceTable.date, ExperienceTable.ratingQuarters, ExperienceTable.review))
+        .orderBy(*ExperienceTable.newestFirst)
 
     private fun ResultRow.toRead() = SharedRead(
-        date = getOrNull(ReadTable.date),
-        ratingQuarters = getOrNull(ReadTable.ratingQuarters)?.toInt(),
-        review = getOrNull(ReadTable.review),
+        date = getOrNull(ExperienceTable.date),
+        ratingQuarters = getOrNull(ExperienceTable.ratingQuarters)?.toInt(),
+        review = getOrNull(ExperienceTable.review),
     )
 
     private fun ResultRow.toItem(reads: List<SharedRead>, opinions: Map<Uuid, SharedOpinion>) = SharedItem(
@@ -402,4 +414,4 @@ private class Hash {
     }
 }
 
-internal fun readsWithItems(): Join = ReadTable.join(ItemTable, JoinType.INNER, ReadTable.itemId, ItemTable.id)
+internal fun experiencesWithItems(): Join = ExperienceTable.join(ItemTable, JoinType.INNER, ExperienceTable.itemId, ItemTable.id)

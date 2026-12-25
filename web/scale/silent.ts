@@ -1,7 +1,7 @@
 import { chromium, firefox, test as base, webkit, type Browser, type BrowserContext, type BrowserContextOptions } from '@playwright/test'
 import { launchOptions, type Engine } from '../scripts/browserArgs.ts'
 import { ROOM_WITHOUT_CARD } from '../src/world/findWebGl.ts'
-import { fastClock } from './clock.ts'
+import { fastClock, SCREEN_FRAME } from './clock.ts'
 
 /**
  * No test makes a sound on the computer. Everything that a page plays goes through a volume of 0 before it reaches the
@@ -58,13 +58,22 @@ export const launchProfile = async (engine: Engine, directory: string, { softwar
 /** How much faster than on a screen the frames of a motion come, see `clock.ts`. `scripts/scale.ts` sets it. */
 const SPEED = Number(process.env['SCALE_SPEED'] ?? 1)
 
-/** Use this `test` in all files, so no page can forget it. */
-export const test = base.extend<{ clock: 'fast' | 'real' }>({
+/** Longer than on a screen, because a frame without a graphics card needs up to 1 second, and shorter than the longest step of a motion. */
+const COUNTED_FRAME = process.env['CI'] ? 50 : SCREEN_FRAME
+
+/**
+ * Use this `test` in all files, so no page can forget it.
+ *
+ * `clock`: the CI and `pnpm test:scale` have the real clock in place of the `fast` one. A test that compares times or steps of a motion takes the
+ * `counted` one: there too, each frame has the same time for the page, so a slow computer changes nothing.
+ */
+export const test = base.extend<{ clock: 'fast' | 'counted' | 'real' }>({
   clock: ['fast', { option: true }],
   context: async ({ context, clock }, provide, { tags }) => {
     await prepare(context)
     // A test with the tag `ALONE` of `room.ts` measures.
-    if (clock === 'fast' && !tags.includes('@alone') && SPEED > 1) await context.addInitScript(fastClock, SPEED)
+    const isFast = clock === 'fast' && !tags.includes('@alone') && SPEED > 1
+    if (isFast || clock === 'counted') await context.addInitScript(fastClock, { speed: SPEED, frame: clock === 'counted' ? COUNTED_FRAME : SCREEN_FRAME })
     await provide(context)
   },
 })

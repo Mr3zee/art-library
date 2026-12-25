@@ -7,12 +7,13 @@ import { createRenderer } from './fakeBrowser.ts'
 const { Box3, Mesh } = await import('three')
 const { Engine } = await import('../src/world/Engine.ts')
 const { tokens } = await import('../src/design/design.ts')
+const { SHUTTERS } = await import('../src/world/first/looks.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
 
 const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoardMm: 186 }
 /** A thing touches its support when the gap is at most this. The pin of a note holds it in front of the picture rail. */
 const GAP_MM: Record<Fixing, number> = { wall: 13, cabinet: 2, cart: 2, boards: 2, floor: 2, ceiling: 2 }
-const rooms = await Promise.all(ROOMS.map(async ({ wing, load }) => ({ wing, description: (await load()).room })))
+const rooms = await Promise.all(ROOMS.map(async ({ id, wing, load }) => ({ id, wing, description: (await load()).room })))
 
 /** The things that don't reach what holds them, and the number of all things. */
 function looseThings(description: RoomDescription): { count: number; loose: string[] } {
@@ -43,7 +44,9 @@ function looseThings(description: RoomDescription): { count: number; loose: stri
   const loose: string[] = []
   let count = 0
   for (const [role, fixing] of Object.entries(description.fixings)) {
-    const box = new Box3().setFromObject(objects[role as keyof typeof description.fixings].group)
+    const body = objects[role as keyof typeof description.fixings]
+    if (!body) continue
+    const box = new Box3().setFromObject(body.group)
     if (box.isEmpty()) continue
     count++
     const gap = measure[fixing](box)
@@ -53,7 +56,7 @@ function looseThings(description: RoomDescription): { count: number; loose: stri
   return { count, loose }
 }
 
-for (const { wing, description } of rooms) {
+for (const { id, wing, description } of rooms) {
   void test(`everything in the room "${description.id}" is fixed to something`, () => {
     const { count, loose } = looseThings(description)
     assert.ok(count > 8, 'The test sees the things.')
@@ -62,7 +65,13 @@ for (const { wing, description } of rooms) {
 
   void test(`the description of the room "${description.id}" fits the others`, () => {
     assert.equal(description.wing, wing, 'The list of rooms names the same wing.')
+    assert.equal(description.id, id, 'The list of rooms names the same room.')
+    assert.equal(SHUTTERS[id], description.shutter, 'The page shows another shutter than the room has.')
     assert.equal(rooms.filter(({ description: { id } }) => id === description.id).length, 1)
     for (const extension of Object.values(description.extensions)) assert.ok(!extension || extension.widthMm <= description.layout(SHAPE, tokens).width / 3, 'An extension is at most a third of its room (P-139).')
   })
 }
+
+void test('only the room of the books is open', () => {
+  assert.deepEqual(ROOMS.filter(({ isOpen }) => isOpen).map(({ id }) => id), ['books'])
+})

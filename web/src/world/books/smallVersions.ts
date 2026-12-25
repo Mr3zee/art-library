@@ -1,26 +1,36 @@
-import type { Texture, WebGLRenderer } from 'three'
+import { WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
-/** The smallest version of a shared texture has a quarter of its width and of its height. */
+/** The smallest version of an atlas has a quarter of its width and of its height. */
 const LAST = 2
 
 /**
- * The pixels of the texture to each side that a pixel of the smallest version has in it, also between two of its places. Two pictures in one
- * texture need this space between them, or their edges must be at whole pixels of the smallest version.
+ * An atlas has the pictures of many items. A pixel of its smallest version has this many pixels of the atlas in it, in each direction. When the
+ * size of each cell is a multiple of it, no pixel has parts of two cells.
  */
-export const MIXED_PX = 1.5 * 2 ** LAST
+export const WHOLE_PX = 2 ** LAST
 
-/** A place this far inside of a picture reads nothing of the picture beside it, when the edges are at whole pixels of the smallest version. */
-export const INSET_PX = 2 ** LAST / 2
+/** The space between two pictures that aren't in such cells. The filter mixes two pixels of the smallest version, so it reads this far. */
+export const MIXED_PX = 1.5 * WHOLE_PX
+
+/** The distance of the picture from the edge of its cell. Nearer to the edge, the filter also reads the next cell. */
+export const INSET_PX = WHOLE_PX / 2
 
 /**
- * Many books have their pictures in one texture. In its very small versions, all pictures are mixed. The graphics card takes such a version for a
- * side that the reader sees from its edge, so the top of a book would have the colors of other books, and another color after each new picture.
- * three.js has no setting for the smallest version.
+ * Keeps the pictures of two items apart: the graphics card gets no version of the atlas in which they are mixed. Otherwise, it takes a very small
+ * version for a side that the reader sees from its edge. The top of an item then has the colors of other items, and it changes with each new
+ * picture of an item that nobody sees. The room draws no frame for such a picture.
+ *
+ * Each atlas of items needs this, and `MIXED_PX` between its pictures or cells with `WHOLE_PX` and `INSET_PX`. An `ItemKind` with its own atlas
+ * calls `keepItemsApart` of the shared materials. three.js has no setting for the smallest version.
  */
-export function limitVersions(renderer: WebGLRenderer, texture: Texture) {
+export function limitVersions(renderer: WebGLRenderer, atlas: WebGLRenderTarget | Texture) {
+  const isTarget = atlas instanceof WebGLRenderTarget
+  if (isTarget) renderer.initRenderTarget(atlas)
+  else renderer.initTexture(atlas)
   const { properties, state } = renderer
+  const { __webglTexture: own } = properties.get(isTarget ? atlas.texture : atlas) as { __webglTexture?: WebGLTexture }
+  if (!own) throw new Error('The atlas has no picture yet, so the graphics card has no texture for it.')
   const gl = renderer.getContext() as WebGL2RenderingContext
-  const { __webglTexture: own } = properties.get(texture) as { __webglTexture: WebGLTexture }
   state.bindTexture(gl.TEXTURE_2D, own)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, LAST)
   state.unbindTexture()

@@ -6,9 +6,11 @@ import { drawers } from '../../objects/CatalogDrawers.ts'
 import { crate } from '../../objects/CrateObject.ts'
 import { deskBell } from '../../objects/DeskBell.ts'
 import { duster } from '../../objects/DusterObject.ts'
-import { friendsRack } from '../../objects/FriendsRack.ts'
+import { letterRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
+import { buildHolder } from '../../objects/labelForm.ts'
 import { lamp } from '../../objects/LampObject.ts'
+import { letters } from '../../objects/Letters.ts'
 import { cartLever, lever } from '../../objects/LeverObject.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
@@ -23,6 +25,8 @@ export const room: RoomDescription = {
   id: 'books',
   wing: 'BOOKS',
   items: books,
+  library: (view) => view,
+  crated: (books) => books,
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },
@@ -30,11 +34,16 @@ export const room: RoomDescription = {
     floor: tokens['color.floor.base'],
     wood: 'as the desk',
     lampShade: tokens['color.shade.base'],
+    label: { holder: buildHolder, metal: 'brass', letters: tokens['size.label-text'] * 1.12, tape: null, spareTape: null },
+    cratePaint: null,
+    bookCloth: tokens['color.ribbon.dropped'],
+    paints: {},
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
     nightLight: tokens['light.night'],
   },
+  shutter: 'slats',
   furniture,
-  objects: { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack, addressBook },
+  objects: { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters },
   fixings: {
     lever: 'cabinet',
     cartLever: 'cart',
@@ -52,11 +61,12 @@ export const room: RoomDescription = {
     deskBell: 'cabinet',
     friendsRack: 'cabinet',
     addressBook: 'cabinet',
+    letters: 'cabinet',
   },
   sounds: { row: 'ratchet', stop: 'stop' },
   visit: {
     colors: { wall: tokens['color.wall.friend'], lowerWall: tokens['color.wall.friend-dark'] },
-    hidden: ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'],
+    hidden: ['deskBell', 'friendsRack', 'addressBook', 'letters', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'],
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },
   extensions: { left: null, right: null },

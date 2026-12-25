@@ -1,16 +1,12 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
 import { MOTIONS } from './motions.ts'
-import { BOOKS, labelOf, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, labelOf, MOST_DIFFERENT, NIGHTLY, open, openBook, paintHidden, press, rest, restTexts, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
- * new picture of the same moment. A larger difference than `MOST` is a part of the room that shows something old.
- *
- * At the round sides of a spine, the filter of the graphics card reads a little of the text beside it in the texture. A new text there changes
- * a few values by 2 of 255.
+ * new picture of the same moment. A larger difference than `MOST_DIFFERENT` is a part of the room that shows something old.
  */
-const MOST = 2
 const MOST_VALUES = 100
 
 interface Difference {
@@ -44,7 +40,7 @@ const result = (page: Page) =>
     return { checked, differences }
   })
 
-const tooLarge = ({ count, most }: Difference) => most > MOST || count > MOST_VALUES
+const tooLarge = ({ count, most }: Difference) => most > MOST_DIFFERENT || count > MOST_VALUES
 
 /** The difference of the picture on the screen now from a new one. */
 const differenceNow = (page: Page) =>
@@ -182,25 +178,7 @@ test('the feathers look as if each pixel had its own light', async ({ page }) =>
 test('a new text or a new cover of a hidden book changes nothing in the room', async ({ page }) => {
   await open(page)
   await restTexts(page)
-  const { texts, covers } = await page.evaluate(() => {
-    const { engine } = window.room
-    interface Slot { book: Parameters<typeof engine.atlas.find>[0]; isUrgent: boolean }
-    const atlas = engine.atlas as unknown as { slots: Map<unknown, Slot>; queue: Set<Slot>; context: CanvasRenderingContext2D; paint: (seconds: number) => void }
-    const shelf = Reflect.get(engine.field, 'covers') as { entries: Map<string, { index: number }>; coverOf: (book: Slot['book']) => string | null; paintEntry: (entry: object, hasMipmaps: boolean) => void }
-    const slots = [...atlas.slots.values()]
-    const hidden = slots.filter(({ isUrgent }) => !isUrgent)
-    // Each text of a hidden book becomes one red area. The room gets no frame, as after a pause of the reader.
-    atlas.context.fillText = () => { atlas.context.fillStyle = 'red'; atlas.context.fillRect(-1000, -1000, 5000, 5000) }
-    for (const slot of hidden) atlas.queue.add(slot)
-    atlas.paint(Infinity)
-    const used = new Set(slots.filter(({ isUrgent }) => isUrgent).map(({ book }) => shelf.entries.get(shelf.coverOf(book) ?? '')?.index))
-    const image = Object.assign(document.createElement('canvas'), { width: 112, height: 168, naturalWidth: 112, naturalHeight: 168 })
-    const context = image.getContext('2d')
-    if (context) Object.assign(context, { fillStyle: 'red' }).fillRect(0, 0, 112, 168)
-    const free = Array.from({ length: 200 }, (_, index) => index).filter((index) => !used.has(index))
-    for (const index of free) shelf.paintEntry({ index, image, title: null }, index === free.at(-1))
-    return { texts: hidden.length, covers: used.size }
-  })
+  const { texts, covers } = await paintHidden(page)
   expect(texts).toBeGreaterThan(10)
   expect(covers).toBeGreaterThan(10)
   expect(await differenceNow(page)).toBe('none')
@@ -268,6 +246,33 @@ test('the frames of the address book are the same as complete new pictures', { t
     ['the first pull', () => word('Tear it up')],
     ['the second pull', () => word('Tear the card')],
     ['the book goes', () => page.keyboard.press('Escape')],
+  ] as const
+  for (const [name, start] of steps) {
+    await start()
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect(checked, name).toBeGreaterThan(5)
+    expect(differences.filter(tooLarge), name).toEqual([])
+  }
+})
+
+test('the frames of the letters are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
+  await page.goto('/?friends=40&each=0&letters=3&books=2000')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await rest(page)
+  await compareFrames(page)
+  const word = (name: string) => page.locator('.letter-text:not([inert])').getByRole('button', { name, exact: true }).click()
+  const isGone = () => page.locator('.letter').waitFor({ state: 'detached' })
+  const steps = [
+    // The request for the friends draws a frame of its own before the fifth letter comes.
+    ['a letter arrives', async () => { await page.evaluate(() => { window.room.requestFromMany(4); window.room.askForLetters() }); await page.waitForFunction(() => window.room.letters.standing.length === 5) }],
+    ['a letter comes', () => press(page, 'letters')],
+    ['the letter goes back', async () => { await page.keyboard.press('Escape'); await isGone() }],
+    ['the next letter comes', () => press(page, 'letters')],
+    ['the letter tears', async () => { await word('Decline'); await word('Tear the letter'); await isGone() }],
+    ['one more letter comes', () => press(page, 'letters')],
+    ['the letter becomes a card', async () => { await word('Accept'); await isGone() }],
+    ['the address book goes', () => page.keyboard.press('Escape')],
   ] as const
   for (const [name, start] of steps) {
     await start()

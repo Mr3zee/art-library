@@ -1,0 +1,318 @@
+import { Box3, Group, Mesh, Shape, ShapeGeometry, Vector3, type BufferGeometry } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { tokens } from '../../design/design.ts'
+import { t } from '../../texts/texts.ts'
+import { SOLID } from '../solids.ts'
+import { Spring, type Motor } from '../springs.ts'
+import { planRack } from './FriendsRack.ts'
+import { at } from './parts.ts'
+import { ENVELOPE } from './plans.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
+import { SolidBuilder, type SolidPart } from './SolidBuilder.ts'
+
+/** The letters stand one behind the other. Each one is a little further to the right, so its edge is visible. */
+const STEP = { x: 1.45, z: 1.75 }
+const FIRST_X = 3.6
+/** The rack holds so many letters. One more waits on the lip of the chute, and the others are above the window. */
+export const IN_RACK = 8
+/** A letter that nobody read stands on one corner. */
+const ASKEW = 0.055
+/** Above this height, a letter is free of the others in the rack. */
+const FREE_MM = ENVELOPE.height + 8
+const FALL = { duration: tokens['motion.arrival'] / 1000, bounce: 0 }
+const LANDING_MM = 90
+const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
+const SHIFT = { duration: tokens['motion.shelf'].duration / 2, bounce: 0 }
+/** The next letter falls when the one before it is so far down. */
+const NEXT_FALL_MM = 260
+
+export interface WaitingLetter {
+  id: string
+  /** The reader didn't open it yet. */
+  isNew: boolean
+}
+
+interface Entry {
+  id: string
+  isNew: boolean
+  mesh: Mesh
+  /** The place in the row, 0 at the front. */
+  slot: Spring
+  /** The height above the tray. */
+  lift: Spring
+  askew: Spring
+  /** `rising`: on its way to the hand. `taken`: a paper in front of the reader shows it. `leaving`: it goes up the chute. */
+  state: 'in' | 'rising' | 'taken' | 'leaving'
+}
+
+/** The envelopes in the rack beside the address book. All of them are one mesh while they stand still. */
+export class Letters implements Body {
+  readonly group = new Group()
+  readonly hotspot: Hotspot
+  private readonly motor: Motor
+  private readonly material
+  private readonly plan
+  /** Two papers. With them, the edges of the letters behind the front one are easier to see. */
+  private readonly papers = [buildEnvelope(1), buildEnvelope(0.88)] as const
+  private count = 0
+  private readonly pile: Mesh
+  /** The letters in the rack and the one in the hand, the front one first. */
+  private entries: Entry[] = []
+  private leaving: Entry[] = []
+  private wanted: readonly WaitingLetter[] = []
+  private onOut: (() => void) | null = null
+  /** The way of the open letter to the reader, from 0 to 1. The room gets darker with it. */
+  nearness = 0
+  onMove: () => void = () => undefined
+  /** The engine sets these. */
+  canLeave: () => boolean = () => true
+  /** Nothing moves, and no paper is open. So letters can come and go. */
+  isCalm: () => boolean = () => true
+
+  constructor({ materials, room, motor }: BodyParts) {
+    this.motor = motor
+    this.material = materials.bellPaper
+    this.plan = planRack(room)
+    this.pile = this.add(this.papers[0].clone())
+    const { letters, floor } = this.plan
+    this.hotspot = { order: 1, box: new Box3(new Vector3(letters.left - 1, floor - 3, letters.back - 2), new Vector3(letters.right + 1, floor + ENVELOPE.height + 5, letters.front + 2)) }
+  }
+
+  private add(geometry: BufferGeometry): Mesh {
+    const mesh = new Mesh(geometry, this.material)
+    mesh.receiveShadow = true
+    // Its shadow falls behind the rack, and it would cost a draw call in each picture of the shadows.
+    mesh.userData[SOLID] = true
+    mesh.visible = false
+    this.group.add(mesh)
+    return mesh
+  }
+
+  /** For the tests. */
+  get standing(): { id: string; slot: number; lift: number; isNew: boolean; state: Entry['state'] }[] {
+    return [...this.entries, ...this.leaving].map(({ id, slot, lift, isNew, state }) => ({ id, slot: slot.value, lift: lift.value, isNew, state }))
+  }
+
+  /** @param letters all letters, the front one first */
+  setLetters(letters: readonly WaitingLetter[]) {
+    if (letters.length === this.wanted.length && letters.every(({ id, isNew }, index) => id === this.wanted[index]?.id && isNew === this.wanted[index].isNew)) return
+    this.wanted = letters
+    this.settle()
+  }
+
+  /** Brings the rack to the last list. The engine calls it each time that the room comes to rest. */
+  settle() {
+    const { wanted, entries } = this
+    const shown = wanted.slice(0, IN_RACK + 1)
+    if (shown.length === entries.length && shown.every(({ id, isNew }, index) => entries[index]?.id === id && entries[index].isNew === isNew)) return
+    if (!this.isCalm()) return
+    const known = new Map(entries.map((entry) => [entry.id, entry]))
+    const next = shown.map(({ id, isNew }, index) => {
+      const entry = known.get(id) ?? this.create(id, index)
+      known.delete(id)
+      entry.isNew = isNew
+      return entry
+    })
+    for (const entry of known.values()) {
+      if (entry.state === 'taken') {
+        entry.mesh.removeFromParent()
+        continue
+      }
+      entry.state = 'leaving'
+      this.leaving.push(entry)
+    }
+    this.entries = next
+    this.start()
+  }
+
+  private create(id: string, index: number): Entry {
+    return { id, isNew: true, mesh: this.add(this.papers[this.count++ % 2 === 0 ? 0 : 1]), slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), state: 'in' }
+  }
+
+  private start() {
+    this.pile.visible = false
+    this.motor.start(this.step)
+  }
+
+  /** The front letter comes up out of the rack. @param onOut a paper takes its place now, see `placeOf` */
+  take(id: string, onOut: () => void) {
+    const entry = this.entries.find((each) => each.id === id)
+    if (!entry) {
+      onOut()
+      return
+    }
+    entry.state = 'rising'
+    entry.lift.configure(RISE)
+    this.onOut = onOut
+    this.start()
+  }
+
+  /** @param nearness the way of the open letter to the reader, from 0 to 1 */
+  bringNear(nearness: number) {
+    this.nearness = nearness
+  }
+
+  /** The letter in the hand goes behind the others, and they come forward. @returns `false` when it isn't there */
+  makeSpace(id: string): boolean {
+    const entry = this.entries.find((each) => each.id === id)
+    if (!entry) return false
+    this.entries = [...this.entries.filter((each) => each !== entry), entry]
+    const slot = this.entries.length - 1
+    entry.slot.jump(slot)
+    entry.lift.jump(Math.max(FREE_MM, this.plan.chute.lip))
+    entry.lift.configure(FALL)
+    entry.askew.jump(0)
+    entry.isNew = false
+    this.start()
+    return true
+  }
+
+  /** The paper is at the place of `placeOf`, and the envelope of the rack takes over. */
+  land(id: string) {
+    const entry = this.entries.find((each) => each.id === id)
+    if (!entry) return
+    entry.state = 'in'
+    this.start()
+  }
+
+  /** The middle of the envelope between the hand and the rack. */
+  placeOf(id: string): Vector3 {
+    const { letters, floor, rise } = this.plan
+    const entry = this.entries.find((each) => each.id === id)
+    const [slot, lift] = entry ? [entry.slot.value, entry.lift.value] : [0, rise]
+    return new Vector3(letters.left + FIRST_X + slot * STEP.x + ENVELOPE.width / 2, floor + lift + ENVELOPE.height / 2, this.depthOf(slot) + ENVELOPE.thickness)
+  }
+
+  private depthOf(slot: number) {
+    return this.plan.letters.front - STEP.z * (slot + 1)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const { entries, leaving, plan } = this
+    let isMoving = false
+    // A letter goes up between the others, so they wait until it is out.
+    const isRowStill = leaving.some(({ lift }) => lift.value < FREE_MM)
+    /** The height of the letter before this one. */
+    let before = 0
+    entries.forEach((entry, index) => {
+      const { slot, lift, askew, isNew, state } = entry
+      if (state === 'taken') return
+      if (!isRowStill) slot.aim(index)
+      isMoving = slot.step(seconds) || isMoving
+      const rest = index < IN_RACK ? 0 : plan.chute.lip
+      if (state === 'rising') {
+        askew.aim(0)
+        if (this.canLeave()) lift.aim(plan.rise)
+        isMoving = lift.step(seconds) || isMoving || lift.target !== plan.rise
+      } else {
+        const canFall = Math.abs(slot.value - index) < 0.1 && before < NEXT_FALL_MM && leaving.length === 0
+        // It aims below its place, so it lands with its speed and doesn't float down.
+        if (canFall && lift.value > rest) lift.aim(rest - LANDING_MM)
+        lift.step(seconds)
+        if (lift.value <= rest) lift.jump(rest)
+        isMoving ||= lift.target !== rest
+        // It stands on its corner only on the tray.
+        askew.aim(isNew && rest === 0 && lift.target === 0 && lift.value < 1 ? 1 : 0)
+      }
+      isMoving = askew.step(seconds) || isMoving
+      before = lift.value
+      this.place(entry)
+    })
+    for (const entry of leaving) {
+      entry.askew.aim(0)
+      entry.askew.step(seconds)
+      entry.lift.configure(FALL)
+      entry.lift.aim(plan.chute.top)
+      entry.lift.step(seconds)
+      this.place(entry)
+    }
+    this.leaving = leaving.filter(({ lift, mesh }) => {
+      if (!lift.isAtRest) return true
+      mesh.removeFromParent()
+      return false
+    })
+    isMoving ||= this.leaving.length > 0
+    const out = entries.find(({ state, lift }) => state === 'rising' && lift.isAtRest && lift.value === plan.rise)
+    if (out && this.onOut) {
+      const { onOut } = this
+      this.onOut = null
+      out.state = 'taken'
+      onOut()
+    }
+    this.show(isMoving)
+    this.onMove()
+    return isMoving
+  }
+
+  private place({ mesh, slot, lift, askew }: Entry) {
+    const { letters, floor } = this.plan
+    mesh.position.set(letters.left + FIRST_X + slot.value * STEP.x, floor + lift.value, this.depthOf(slot.value))
+    mesh.rotation.z = askew.value * ASKEW
+  }
+
+  /** While nothing moves, one mesh has all envelopes. */
+  private show(isMoving: boolean) {
+    const inRack = this.entries.filter(({ state }) => state !== 'taken')
+    const isPile = !isMoving && inRack.length > 1
+    for (const { mesh, state } of [...this.entries, ...this.leaving]) mesh.visible = !isPile && state !== 'taken'
+    this.pile.visible = isPile
+    if (!isPile) return
+    this.pile.geometry.dispose()
+    this.pile.geometry = mergeEnvelopes(inRack.map(({ mesh }) => mesh))
+  }
+
+  dispose() {
+    this.motor.stop(this.step)
+    for (const paper of this.papers) paper.dispose()
+    this.pile.geometry.dispose()
+  }
+}
+
+/** The back of an envelope with its flap. Its lower left back corner is the origin. */
+function buildEnvelope(shade: number): BufferGeometry {
+  const { width, height, thickness, flap } = ENVELOPE
+  const paper = new SolidBuilder()
+  paper.block({ x: 0, y: 0, z: 0, width, height, depth: thickness, bevel: 0.25, grain: 'x', seed: 21, tint: 0.92 * shade })
+  // The dark line below the edge of the flap, and the flap.
+  for (const [out, z, tint] of [[0.9, 0.06, 0.52], [0, 0.14, 0.98]] as const) {
+    paper.add(new ShapeGeometry(new Shape().moveTo(0.4, height - 0.3).lineTo(width / 2, height * (1 - flap) - out).lineTo(width - 0.4, height - 0.3).closePath()), at(0, 0, thickness + z), tint * shade, 22)
+  }
+  return paper.build()
+}
+
+function mergeEnvelopes(meshes: readonly Mesh[]): BufferGeometry {
+  const copies = meshes.map((mesh) => {
+    mesh.updateMatrix()
+    return mesh.geometry.clone().applyMatrix4(mesh.matrix)
+  })
+  const merged = mergeGeometries(copies)
+  let first = 0
+  merged.userData['parts'] = copies.flatMap((copy) => {
+    const parts = (copy.userData['parts'] as SolidPart[]).map(({ start, end }) => ({ start: start + first, end: end + first }))
+    first += copy.getAttribute('position').count
+    return parts
+  })
+  for (const copy of copies) copy.dispose()
+  return merged
+}
+
+export const letters = defineObject({
+  isMover: true,
+  create: (parts) => new Letters(parts),
+  update: (body, { letters }) => {
+    body.setLetters(letters.waiting)
+  },
+  describe: (body, { letters }) =>
+    letters.waiting.length === 0
+      ? []
+      : [
+          {
+            role: 'button',
+            name: 'letters',
+            label: t('friends.letters.spoken'),
+            isExpanded: letters.isOpen,
+            hotspot: () => body?.hotspot ?? null,
+            use: letters.open,
+          },
+        ],
+})

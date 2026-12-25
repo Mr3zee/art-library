@@ -148,9 +148,9 @@ class TwoInstancesTest {
         other.changeLibrary(
             """
             INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at)
-            SELECT ${id(2)}, account_id, wing, kind, ${id(1)}, shelf_id, n, 'READ', now() FROM item, generate_series(1, 49999) n WHERE id = '$first';
-            INSERT INTO read (id, item_id, date, rating_quarters, review)
-            SELECT ${id(3)}, ${id(2)}, '2020-03', 32, 'Review '||n FROM generate_series(1, 49999) n
+            SELECT ${id(2)}, account_id, wing, kind, ${id(1)}, shelf_id, n, 'FINISHED', now() FROM item, generate_series(1, 49999) n WHERE id = '$first';
+            INSERT INTO experience (id, item_id, kind, date, rating_quarters, review)
+            SELECT ${id(3)}, ${id(2)}, 'BOOK', '2020-03', 32, 'Review '||n FROM generate_series(1, 49999) n
             """,
         )
         val friend = ann.friends.getFriends().friends.single().id

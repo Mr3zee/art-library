@@ -1,7 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { countDrawing } from '../picture/reach.ts'
-import { drawTitle } from './drawTitle.ts'
-import { INSET_PX, limitVersions } from './smallVersions.ts'
+import type { FrontFace } from './itemKind.ts'
+import { INSET_PX, limitVersions, WHOLE_PX } from './smallVersions.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
 export interface CoverCell {
@@ -23,10 +23,6 @@ interface Entry extends CoverCell {
 }
 
 const SIDE = 2048
-/** Both sides are whole pixels in the smallest version of the texture, see `smallVersions.ts`. */
-const CELL = { width: 112, height: 168 }
-const COLUMNS = Math.floor(SIDE / CELL.width)
-const CELLS = COLUMNS * Math.floor(SIDE / CELL.height)
 const MAX_REQUESTS = 6
 /** Open Library sends an image of one pixel for a missing cover. */
 const MIN_IMAGE_PX = 20
@@ -41,13 +37,16 @@ export class CoverShelf {
   private readonly entries = new Map<string, Entry>()
   private readonly queue = new Set<Entry>()
   private readonly painted: Entry[] = []
-  private readonly free = Array.from({ length: CELLS }, (_, index) => CELLS - 1 - index)
+  private readonly face: FrontFace
+  /** The number of the pictures beside each other in the texture. */
+  private readonly columns: number
+  private readonly free: number[]
   private readonly target: WebGLRenderTarget
   private readonly canvas = document.createElement('canvas')
   private readonly source = new CanvasTexture(this.canvas)
   private readonly context: CanvasRenderingContext2D | null
   private readonly renderer: WebGLRenderer
-  private readonly region = new Box2(new Vector2(0, 0), new Vector2(CELL.width, CELL.height))
+  private readonly region: Box2
   private readonly place = new Vector2()
   /** The medium image of the book in the hand. */
   private inHand: { url: string; image: HTMLImageElement | null } | null = null
@@ -58,10 +57,16 @@ export class CoverShelf {
   /** Called when an image arrives: a small one for the texture, or the medium one for the hand. */
   onReady: () => void = () => undefined
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, face: FrontFace) {
+    if (face.width % WHOLE_PX > 0 || face.height % WHOLE_PX > 0) throw new Error(`The sides of a front picture must be multiples of ${String(WHOLE_PX)} pixels.`)
     this.renderer = renderer
-    this.canvas.width = CELL.width
-    this.canvas.height = CELL.height
+    this.face = face
+    this.columns = Math.floor(SIDE / face.width)
+    const count = this.columns * Math.floor(SIDE / face.height)
+    this.free = Array.from({ length: count }, (_, index) => count - 1 - index)
+    this.region = new Box2(new Vector2(0, 0), new Vector2(face.width, face.height))
+    this.canvas.width = this.face.width
+    this.canvas.height = this.face.height
     this.context = this.canvas.getContext('2d', { willReadFrequently: true })
     // A drawn title lets the cloth through.
     this.source.premultiplyAlpha = true
@@ -72,8 +77,7 @@ export class CoverShelf {
       generateMipmaps: true,
     })
     this.target.texture.anisotropy = 4
-    renderer.initRenderTarget(this.target)
-    limitVersions(renderer, this.target.texture)
+    limitVersions(renderer, this.target)
   }
 
   get texture(): Texture {
@@ -159,10 +163,10 @@ export class CoverShelf {
       state: 'waiting',
       image: null,
       rect: [
-        ((index % COLUMNS) * CELL.width + INSET_PX) / SIDE,
-        (Math.floor(index / COLUMNS) * CELL.height + INSET_PX) / SIDE,
-        (CELL.width - 2 * INSET_PX) / SIDE,
-        (CELL.height - 2 * INSET_PX) / SIDE,
+        ((index % this.columns) * this.face.width + INSET_PX) / SIDE,
+        (Math.floor(index / this.columns) * this.face.height + INSET_PX) / SIDE,
+        (this.face.width - 2 * INSET_PX) / SIDE,
+        (this.face.height - 2 * INSET_PX) / SIDE,
       ],
     }
     this.entries.set(url, entry)
@@ -218,7 +222,7 @@ export class CoverShelf {
     const before = renderer.getRenderTarget()
     target.scissorTest = true
     for (const { index } of entries) {
-      target.scissor.set((index % COLUMNS) * CELL.width, Math.floor(index / COLUMNS) * CELL.height, CELL.width, CELL.height)
+      target.scissor.set((index % this.columns) * this.face.width, Math.floor(index / this.columns) * this.face.height, this.face.width, this.face.height)
       renderer.setRenderTarget(target)
       renderer.clear()
     }
@@ -289,10 +293,10 @@ export class CoverShelf {
   private paintEntry(entry: Entry, hasMipmaps: boolean) {
     const { context } = this
     if (!context) return
-    context.clearRect(0, 0, CELL.width, CELL.height)
-    if (entry.image) drawCover(context, entry.image, CELL.width, CELL.height)
-    else if (entry.title) drawTitle(context, entry.title, CELL.width, CELL.height)
-    this.place.set((entry.index % COLUMNS) * CELL.width, Math.floor(entry.index / COLUMNS) * CELL.height)
+    context.clearRect(0, 0, this.face.width, this.face.height)
+    if (entry.image) drawCover(context, entry.image, this.face.width, this.face.height)
+    else if (entry.title) this.face.drawTitle(context, entry.title, this.face.width, this.face.height)
+    this.place.set((entry.index % this.columns) * this.face.width, Math.floor(entry.index / this.columns) * this.face.height)
     this.target.texture.generateMipmaps = hasMipmaps
     this.renderer.copyTextureToTexture(this.source, this.target.texture, this.region, this.place)
     this.target.texture.generateMipmaps = true

@@ -5,9 +5,9 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
-import type { Paper, ScreenPose } from '../papers/Papers.ts'
+import type { Paper } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
-import { CARD_Z, middleOf } from './cardPlace.ts'
+import { CARD_Z, homeOf, middleOf } from './cardPlace.ts'
 import { halfOf, tearLine } from './tearLine.ts'
 import { TornCard3D, type HalfPlace } from './TornCard3D.ts'
 
@@ -73,10 +73,7 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
   const latestGone = useRef(onGone)
   useLayoutEffect(() => {
     latestRect.current = rect
-    latestGone.current = () => {
-      engine?.objects.addressBook.setCovered([])
-      onGone()
-    }
+    latestGone.current = onGone
   })
   useImperativeHandle(ref, () => ({
     turnOver: (onSide) => {
@@ -87,7 +84,8 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
       tool.outline = outline
       const { current } = text
       if (current) current.style.clipPath = cutOut(latestRect.current, { ...middleOf(latestRect.current), angle: 0, scaleX: 1, scaleY: 1 }, outline ? [outline] : [])
-      engine?.objects.addressBook.setCovered([cornersOf(latestRect.current), ...(outline ? [outline] : [])])
+      const [now] = paper.current?.covered ?? []
+      if (now) engine?.objects.addressBook.setCovered([cornersOf(now), ...(outline ? [outline] : [])])
     },
   }))
   useEffect(() => {
@@ -137,8 +135,6 @@ const sheets = new WeakMap<HTMLElement, TornCard3D>()
 
 const toPolygon = (points: readonly Point[]) => `polygon(${points.map(({ x, y }) => `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`).join(', ')})`
 
-const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: 262, flat: Math.min(1, slot.height / ((slot.width / width) * height)) })
-
 const cornersOf = ({ left, top, width, height }: Rect) => outlineOf([{ x: left, y: top }, { x: left + width, y: top }, { x: left, y: top + height }, { x: left + width, y: top + height }])
 
 /** The words of the pages have a hole where the card is, because all words are over the whole 3D scene. */
@@ -150,6 +146,8 @@ const builder = (engine: Engine | null, width: number, height: number, seed: num
     parts: sheet.parts,
     dispose: () => {
       sheet.dispose()
+      // Only here: until the card is gone, the rubber can still move and make a new hole.
+      engine.objects.addressBook.setCovered([])
     },
     onPlace: () => {
       const paper = own()

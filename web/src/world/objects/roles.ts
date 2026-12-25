@@ -8,14 +8,12 @@ import type { DusterObject } from './DusterObject.ts'
 import type { FriendsRack } from './FriendsRack.ts'
 import type { LabelRing } from './LabelRing.ts'
 import type { LampObject } from './LampObject.ts'
+import type { Letters } from './Letters.ts'
 import type { LeverObject } from './LeverObject.ts'
 import type { CartSign, PinnedNote } from './PaperSigns.ts'
-import type { RoomObject } from './RoomObject.ts'
+import type { Body, Public, RoomObject } from './RoomObject.ts'
 import type { CabinetDoors, ShelfLabels } from './ShelfFittings.ts'
 import type { SpareLabel } from './SpareLabel.ts'
-
-/** The members that other code can use. A room can have another class with the same ones. */
-type Public<T> = { [Key in keyof T]: T[Key] }
 
 /** What each object of a room can do, whatever it looks like: the lever can be a handle or a loop of film, and the bell can be a phone. */
 interface RoleBodies {
@@ -41,10 +39,14 @@ interface RoleBodies {
   deskBell: Public<DeskBell>
   friendsRack: Public<FriendsRack>
   addressBook: Public<AddressBook>
+  /** The letters that wait for the reader. A room without this role has no letters, and they wait in the room that has it. */
+  letters?: Public<Letters>
+  /** The way to the next room. */
+  waySign?: Body
 }
 
 export type Role = keyof RoleBodies
-export type RoomObjects = { readonly [Name in Role]: RoomObject<RoleBodies[Name]> }
+export type RoomObjects = { readonly [Name in keyof RoleBodies]: RoomObject<NonNullable<RoleBodies[Name]>> }
 
 /** The 3D parts of a room, and the desk of the reader. */
 export type Bodies = RoleBodies & { desk: DeskObject }
