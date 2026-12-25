@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.gateway.conformance
 import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode as ApiRegistrationMode
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
@@ -65,6 +66,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.common.RefusalReason
+import io.github.mr3zee.artlibrary.common.asRefusal
 import io.github.mr3zee.artlibrary.domain.ItemKind as DomainItemKind
 import io.github.mr3zee.artlibrary.domain.Wing as DomainWing
 import io.github.mr3zee.artlibrary.domain.wingOf
@@ -193,6 +196,8 @@ import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesResponse
+import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeRequest
+import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.Shelf
@@ -372,6 +377,12 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 code = link.link.substringAfter("#code=")
                 expiresAt = link.expiresAt.toTimestamp()
             }
+        }
+
+        override suspend fun setRegistrationMode(message: SetRegistrationModeRequest) = call {
+            checkAccount(message.administratorId)
+            val _ = api.setRegistrationMode(ApiRegistrationMode.valueOf(message.registrationMode.toString()))
+            SetRegistrationModeResponse {}
         }
 
         override suspend fun cancelPasswordLink(message: CancelPasswordLinkRequest) = call {
@@ -705,7 +716,8 @@ internal suspend fun <T> call(block: suspend () -> T): T = try {
         429 -> GrpcStatusCode.RESOURCE_EXHAUSTED
         else -> throw e
     }
-    throw code.asException(e.message)
+    val reason = e.error?.reason ?: throw code.asException(e.message)
+    throw code.asRefusal(e.message, RefusalReason.valueOf(reason.name))
 }
 
 private fun DomainWing.toProto(): Wing = Wing.entries.single { it.toString() == name }

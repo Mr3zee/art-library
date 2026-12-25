@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -48,6 +49,9 @@ import kotlinx.coroutines.sync.withLock
  * the crate. The crate of the films gets the same number.
  * @param demoFriends the friends of the account of [MemorySeed.DEMO]. They need a [domain].
  * @param friendCount the number of more friends with a small library, at most 500 with all others
+ * @param readerCount the number of accounts of the instance, for a long ledger of the administrator. Some are off, some have an open password link, and some
+ * have no contact with other instances. Without [MemorySeed.DEMO], it has no effect.
+ * @param selfTestOutcome the outcome of each check of the self-test, or `null` for a usual instance: one warning, and one check that isn't possible
  * @param openWings the wings that the instance has. The account of [MemorySeed.DEMO] opened them all. The records exist also for the other ones.
  */
 class InMemoryGateway(
@@ -63,6 +67,8 @@ class InMemoryGateway(
     friendCount: Int = 0,
     cratedBooks: Int = 0,
     val openWings: Set<Wing> = setOf(Wing.BOOKS),
+    readerCount: Int = 0,
+    selfTestOutcome: SelfTestOutcome? = null,
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
     internal val memoryFriends = MemoryFriends(state, domain)
@@ -75,7 +81,7 @@ class InMemoryGateway(
     override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls) { isFriendsFailing }
     override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls, openWings)
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
-    override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls)
+    override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls, selfTestOutcome)
     override val accounts: AccountAdminApi = MemoryAccountAdminApi(state, memoryFriends, calls)
 
     override fun library(wing: Wing): LibraryApi = MemoryLibraryApi(state, calls, wing)
@@ -190,6 +196,7 @@ class InMemoryGateway(
             if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()
             if (demoFriends == DemoFriends.EACH_ROOM) addFriendsWithRooms()
             addManyFriends(friendCount)
+            addManyReaders(readerCount)
         }
     }
 

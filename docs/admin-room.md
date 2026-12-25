@@ -1,6 +1,7 @@
 # The administration in the room
 
-Status: proposal. Nothing in this document is built. It follows P-108: the administration is a set of objects in the room, not a plain page. It
+Status: [step 1](#7-build-steps) and the server part of step 7 are built: the view models and the rules of the server. No object of the room is
+built. The design follows P-108: the administration is a set of objects in the room, not a plain page. It
 replaces section 4 of [Friends in the room](friends-room.md#4-the-administrator).
 
 - Sections 1 and 2 are for the stakeholder.
@@ -50,29 +51,30 @@ beside the object, goes back. This is the rule of the crate and of a friend's ca
 | 2 | Is it a part of the front desk, reached with a key that lies on the desk? | **Yes** | A cabinet in the library view is nearer, but it takes space from the books each day for a few uses in a year. |
 | 3 | Can only an account that is off be deleted? | **Yes, and the server enforces it.** A deletion then has a stop before it: off is reversible, and deleted isn't. | Without it, two motions in one minute remove all books of another person for good. |
 | 4 | Does the administrator write the own password again before a deletion, a password link, and a new key? | **Not now. Yes before the first instance is on the internet** (P-120). It is one line on the paper and one check on the server. | Without it, a person at your open browser can take over each account with a password link. With it now, each action takes longer at home. |
-| 5 | Can the sign "New readers" change who can register? Today it is a setting on the server, and a change needs a restart. | **Yes, as its own last step.** Until then, the sign is screwed on, and it only shows the mode. | Without it, you need the server to stop unwanted registrations. |
+| 5 | Can the sign "New readers" change who can register? Before, it was a setting on the server, and a change needed a restart. | **Yes.** The server and the view model have it. | Without it, you need the server to stop unwanted registrations. |
 | 6 | Can an administrator give the keys to a second reader? Today only the first account is an administrator, and nothing can change it. | **Yes, in a later package.** It also solves the forgotten password of the only administrator (D-A1-4). | Without it, a person who forgets this password needs a new command on the server. |
 | 7 | Does a password link open the front desk with a card "New password", in place of a plain page? | **Yes.** It is the same card as for a registration. Without WebGL, the same card is on a plain ground. | A plain page is a second look to build and to keep. |
 
 ## 3. What exists
 
-All HTTP routes for this design exist, except the ones in [What is missing](#8-what-is-missing). No view model and no web part exists for them, except the letter about the key
+All HTTP routes and view models for this design exist, except the ones in [What is missing](#8-what-is-missing). No web part exists for them, except the letter about the key
 and the invite code.
 
 | Function | Route | Client API | In-memory gateway | View model |
 |---|---|---|---|---|
-| List of accounts: names, role, state, day of registration, end of the open password link | `GET /admin/accounts` | `AccountAdminApi.getAccounts` | Yes | **Missing** |
-| Turn an account off or on | `PUT /admin/accounts/{id}/state` | `setState` | Yes | **Missing** |
-| Delete an account | `DELETE /admin/accounts/{id}` | `delete` | Yes | **Missing** |
-| Make or cancel a password link | `POST`, `DELETE /admin/accounts/{id}/password-link` | `createPasswordLink`, `cancelPasswordLink` | Yes | **Missing** |
+| List of accounts: names, role, state, day of registration, end of the open password link | `GET /admin/accounts` | `AccountAdminApi.getAccounts` | Yes | `ReadersViewModel` |
+| Turn an account off or on | `PUT /admin/accounts/{id}/state` | `setState` | Yes | `ReadersViewModel` |
+| Delete an account | `DELETE /admin/accounts/{id}` | `delete` | Yes | `ReadersViewModel` |
+| Make or cancel a password link | `POST`, `DELETE /admin/accounts/{id}/password-link` | `createPasswordLink`, `cancelPasswordLink` | Yes | `PasswordLinkViewModel` |
 | Use a password link | `POST /auth/password-link` | `AuthApi.usePasswordLink` | Yes | **Missing**, and the web app has no path `/password` |
-| Mode, key, rules, known instances, state of the proxy | `GET /admin/federation` | `FederationAdminApi.getSettings` | Yes | Only `LettersViewModel` reads it, for the letter about the key |
-| Change the mode | `PUT /admin/federation/mode` | `setMode` | Yes | **Missing** |
-| Block list and allowlist | `POST /admin/federation/rules`, `DELETE …/rules/{id}` | `addRule`, `removeRule` | Yes | **Missing** |
-| Contact with other instances for one account | `GET`, `PUT /admin/federation/accounts` | `getAccounts`, `setAccountEnabled` | Yes | **Missing** |
-| New key, finish a rotation, confirm the backup | `POST …/key/rotation`, `POST …/key/rotation/finish`, `PUT …/key/backup` | `rotateKey`, `finishKeyRotation`, `confirmKeyBackup` | Yes | **Missing** |
-| Self-test | `POST /admin/federation/self-test` | `runSelfTest` | Yes | **Missing** |
-| Name of the library and registration mode | `GET /instance` | `AuthApi` | Yes | `ReaderCardViewModel` |
+| Mode, key, rules, known instances, state of the proxy | `GET /admin/federation` | `FederationAdminApi.getSettings` | Yes | `AdministrationStore.settings`, for `BrassKeyViewModel`, `SignalBoxViewModel`, `KeyCabinetViewModel`, `NewReadersViewModel`, and `LettersViewModel` |
+| Change the mode | `PUT /admin/federation/mode` | `setMode` | Yes | `SignalBoxViewModel` |
+| Block list and allowlist | `POST /admin/federation/rules`, `DELETE …/rules/{id}` | `addRule`, `removeRule` | Yes | `SignalBoxViewModel` |
+| Contact with other instances for one account | `GET`, `PUT /admin/federation/accounts` | `getAccounts`, `setAccountEnabled` | Yes | `ReadersViewModel` |
+| New key, finish a rotation, confirm the backup | `POST …/key/rotation`, `POST …/key/rotation/finish`, `PUT …/key/backup` | `rotateKey`, `finishKeyRotation`, `confirmKeyBackup` | Yes | `KeyCabinetViewModel` |
+| Self-test | `POST /admin/federation/self-test` | `runSelfTest` | Yes | `SignalBoxViewModel` |
+| Name of the library and registration mode | `GET /instance` | `AuthApi` | Yes | `ReaderCardViewModel`, `NewReadersViewModel` |
+| Change who can register | `PUT /admin/registration` | `AccountAdminApi.setRegistrationMode` | Yes | `NewReadersViewModel` |
 | Invite code for one new reader | `POST /auth/invites` | `AuthApi` | Yes | `ReaderCardViewModel`. It is on the reader's card. |
 | Letter about a used password link, for the user | `DELETE /auth/password-letter` | `AuthApi` | Yes | `LettersViewModel` |
 | Letter about the key, for the administrator: no backup, or a key that other instances reject | `GET /admin/federation` | – | Yes | `LettersViewModel` (`MailLetter.InstanceKey`) |
@@ -88,7 +90,8 @@ and the invite code.
 | A deleted user name is reserved, and `library` has only its hash | The ledger can't list deleted names, so it has no stamp "deleted". The strip is gone. |
 | `unfinishedDeletions` is only a number | A torn corner on the last page: "1 deletion is still being finished." |
 | The server shows a password link one time | After the envelope closes, nobody can read the link again. |
-| A password link works for 1 hour (T-147) | `main` still has 24 hours. The branch with the change isn't merged. The seal takes its time from `expiresAt`, so it is correct with both. |
+| A password link works for 1 hour (T-147) | The seal takes its time from `expiresAt`. |
+| Only an account that is off can be deleted | The word "Delete" is only on a gray strip. |
 | Only the user learns that a link was used, and nobody can clear the time | When the envelope is gone, the ledger doesn't say if the link was used, canceled, or too old. |
 | No answer has the books or friends of an account, or a number of them (P-052, P-079) | No object has a place for such a number. |
 | `NOT_CHECKED` and `PRIVATE_ADDRESS` are never a success | These lamps stay dark and have a paper flap. |
@@ -336,7 +339,8 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 | Finish a rotation that waits | A press on the hook "Next" | "The app can't load your document. Look at it from another network first. When it doesn't have the new key, all contact with other libraries stops." | "The document has the new key" | `finishKeyRotation(nextKeyId)` |
 
 - A key that isn't the current one gives `CONFLICT`. The cabinet loads again and shows the key that is there now. So two tabs make no second key.
-- `rotateKey` can fail for five reasons with the same code. See [What is missing](#8-what-is-missing).
+- `rotateKey` can fail for several causes with the code `CONFLICT`. `ApiError.reason` tells them apart. See the
+  [reasons](architecture.md#reasons-of-a-refusal).
 - `ownKeyRejected`: the key in use has a red tag: "All known libraries refuse this key. Maybe it is from an old backup. The guide is Repair the key."
 - No motion destroys the key by itself. The rotation deletes the old key on the server, so it has two motions.
 
@@ -350,9 +354,9 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 | `INVITE` | "New readers: with an invite" |
 | `CLOSED` | "New readers: nobody now" |
 
-- **First version:** the sign has two brass screws. A press shows the small print: "The server sets this, with REGISTRATION_MODE."
-- **After step 7** (question 5): the sign hangs on a chain. The first motion turns it halfway and shows the words of the next face, and the second motion turns it completely. "Everybody" also
-  says: "Each person who reaches this page can make an account. One source can make 20 accounts each day." (P-065)
+- The sign hangs on a chain. The first motion turns it halfway and shows the words of the next face, and the second motion turns it completely. "Everybody" also
+  says: "Each person who reaches this page can make an account. One source can make 20 accounts each day." (P-065) The number is in `NewReadersState.accountsEachDay`.
+- The change has its effect at once. The accounts and the open invites stay. An invite works again when the mode is `INVITE` again and it didn't expire.
 - The invite code stays on the reader's card. An invite works one time, for 7 days.
 
 **The card of the library** leans behind the sign. It is a print without actions, except "Copy" for the address:
@@ -390,7 +394,7 @@ contrast of at least 4.5. The engraved words on the brass use the ink of the pla
 | Crank | Enter | Button "Test the connection", and a status: "9 good, 1 to look at" |
 | Lamps | Not in the tab order | A list: "Certificate: good" |
 | Key cabinet | Enter on each hook | Buttons with the state and the key ID |
-| Sign | Enter | Text, and a button after step 7 |
+| Sign | Enter | Text and a button |
 
 - A held key counts one time. Delete does nothing on a strip: no key starts a deletion by accident.
 - Without WebGL, the papers and lists of the mirror are the page, as at the front desk today.
@@ -404,11 +408,17 @@ empty objects and the answer 403.
 ```
 shared/client/.../client/admin/          the only package with administration code
   AdministrationStore.kt                 the last answers of the two APIs; empty without the role
+  AdministrationViewModel.kt             the base of the view models; forgets its state with the store
+  AdministrationProblem.kt               the code and the reason of an error; an unknown result
+  TwoSteps.kt                            the two motions of each action that needs them
+  BrassKeyViewModel.kt                   the tag of the brass key
   ReadersViewModel.kt                    the ledger
   PasswordLinkViewModel.kt               the envelope; the only file that holds a link
   SignalBoxViewModel.kt                  the mode, the lists, the self-test
+  SelfTestLamps.kt                       the light of each lamp
   KeyCabinetViewModel.kt                 the key
-shared/client/.../js/admin/              the exports of these four, without logic
+  NewReadersViewModel.kt                 the sign "New readers" and the card of the library
+shared/client/.../js/admin/              the exports of the view models, without logic
 web/src/world/keeper/                    the only folder with objects of the administration
   index.ts                               the only import from outside; loads the rest for an administrator
   KeeperSide.ts, Ledger.ts, Envelope.ts, SignalBox.ts, KeyCabinet.ts, NewReadersSign.ts
@@ -433,7 +443,9 @@ web/src/world/keeper/                    the only folder with objects of the adm
 | A request of another site | The gateway | `BrowserProtectionTest` |
 | Not the own account | `Administration.change` | `AdministrationTest` |
 | No link for an account that is off | `createPasswordLink` | `AdministrationTest` |
-| Only an account that is off can be deleted (question 3) | **New**: `Administration.delete` | New |
+| Only an account that is off can be deleted (question 3) | `Administration.delete`, in the transaction of the deletion | `AdministrationTest`, `AccountAdminApiSuite` |
+| Who can change the registration mode | `withAdministrator` in the gateway, and `requireAdministrator` in `library` in the transaction of the change | `RegistrationAdminRoutesTest`, `AdministrationTest`, `AccountAdminApiSuite` |
+| Who can register | `Accounts`, with the mode from the database in the transaction of the registration | `AdministrationTest`, `AccountServiceTest` |
 | Current key for each action on the key | `federation` | `InstanceKeyTest` |
 | Limits of the self-test, and its fixed target | `federation` | `SelfTestTest` |
 
@@ -448,7 +460,23 @@ web/src/world/keeper/                    the only folder with objects of the adm
 | An element, a label, or an announcement of the keeper's side in the page of another reader | **No.** A browser test checks it. |
 | Data of the keeper's side after a sign-out on the same computer | **No.** The store is empty before the card for the next reader comes. |
 
-**Order for the review.** After step 3 (accounts) and step 4 (links), and again after step 6 (keys). For each part, the review reads one view model, one object, and the rows above.
+**Review of step 1.** Read the files in this order. Each one has its invariant in its doc comment.
+
+| # | File | Invariant | Test |
+|---|---|---|---|
+| 1 | `library/account/Administration.kt` | `administer` checks the role in the transaction of each change. `delete` refuses an account that is on. | `AdministrationTest` |
+| 2 | `library/account/Registration.kt`, then `createAccount` in `Accounts.kt` | The database has the only value of the mode. The variable sets only the first one. A registration and a change of the mode never run at the same time. | `AdministrationTest` |
+| 3 | `gateway/admin/RegistrationAdminRoutes.kt` | The route is inside `withAdministrator`, and another account gets the same 403 as for each other route. | `RegistrationAdminRoutesTest` |
+| 4 | `common/RefusalReason.kt` | A reason is one of a fixed list, so no text of a service or of another instance goes to the browser through it. | `InstanceKeyTest`, `FederationAdminRoutesTest` |
+| 5 | `client/admin/AdministrationStore.kt`, and `setState` in `client/session/SessionStore.kt` | No call without the role. Empty before the next reader is on the screen. A late answer goes to nobody. | `AdministrationStoreTest` |
+| 6 | `client/admin/AdministrationViewModel.kt`, `TwoSteps.kt` | A view model forgets its state with the store. A second motion without a first one does nothing, and a double one counts one time. | `TwoStepsTest`, `AdministrationStoreTest` |
+| 7 | `client/admin/PasswordLinkViewModel.kt` | It is the only file that holds a link. The link goes away with the sheet, the session, and the reader. | `PasswordLinkViewModelTest` |
+| 8 | `client/admin/ReadersViewModel.kt` | The own account has no action. Only an account that is off has "Delete". | `ReadersViewModelTest` |
+| 9 | `client/admin/SelfTestLamps.kt`, `SignalBoxViewModel.kt` | A check that didn't run is never good. After a change of the mode, all lamps are dark. | `SignalBoxViewModelTest` |
+| 10 | `KeyCabinetViewModel.kt`, `NewReadersViewModel.kt`, `BrassKeyViewModel.kt` | Each action names the key or the mode that the administrator saw. | The test of each one |
+| 11 | `client/js/admin/` | Only names and numbers. No rule. | – |
+
+**Order for the next reviews.** After step 3 (accounts) and step 4 (links), and again after step 6 (keys). For each part, the review reads one view model, one object, and the rows above.
 
 ## 7. Build steps
 
@@ -456,15 +484,15 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 
 | Step | Content | API and server | Tests | After | Size |
 |---|---|---|---|---|---|
-| 1. View models | `AdministrationStore` and the four view models with their exports. The options of the demo address: a domain, 1, 12, and 200 readers, each outcome of the self-test. The rule of question 3. | `DELETE /admin/accounts/{id}` refuses an active account. The rotation gets reason codes. | `commonTest` for each action, each error, an unknown result, a change of the role, a sign-out with an open link. The conformance suites of the two gateways. | – | M |
-| 2. The way in | The brass key, the walk along the desk, the stops in narrow windows, the sign, and the card of the library, `TwoSteps`, the lint rule | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
+| 1. View models. **Done**, see [Review of step 1](#6-the-structure-of-the-code-for-the-security-review). | `AdministrationStore` and the view models with their exports. The options of the demo address: a domain, 1, 12, and 200 readers, each outcome of the self-test. The rule of question 3. | `DELETE /admin/accounts/{id}` refuses an active account. The rotation gets reason codes. | `commonTest` for each action, each error, an unknown result, a change of the role, a sign-out with an open link. The conformance suites of the two gateways. | – | M |
+| 2. The way in | The brass key, the walk along the desk, the stops in narrow windows, the lint rule. The facts for the tag are in `BrassKeyViewModel`. | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
 | 3. The ledger | The strips, off and on, other libraries, delete | `getAccounts`, `setState`, `setAccountEnabled`, `delete` | 1, 20, and 200 readers. A double click deletes nothing. The own strip has no action. Two tabs. | 1, 2 | L |
 | 4. The envelope and the card "New password" | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |
 | 6. The key cabinet | The hooks, the document, the letter that leads here | `confirmKeyBackup`, `rotateKey`, `finishKeyRotation` | `CONFLICT` in two tabs. A rotation that waits. The letter goes away with its cause. | 1, 2. Parallel with 3 to 5. The letter needs step 3 of [Friends in the room](friends-room.md#6-build-steps). | M |
-| 7. The sign turns | The registration mode is a setting of the database, with a route for the administrator | A migration, `PUT /admin/registration`, a call in `library`. `REGISTRATION_MODE` sets only the first value, as `FEDERATION_MODE` does. | Each mode, a restart, an old instance with the variable | 2, question 5 | M |
+| 7. The sign and the card of the library. The server and the view model are **done**. | The sign on its chain with its two motions, and the card behind it. It is built one time, in this form. | `PUT /admin/registration`, with `NewReadersViewModel`. The mode is in the database of `library`, and `REGISTRATION_MODE` sets only the first value. | Each mode. The words of "Everybody". Two tabs. `federation` isn't available: the card has only the name. | 2 | M |
 
-- Steps 1 and 2 start at the same time. After them, 3, 5, and 6 are independent, because each one has its own files.
+- Steps 1 and 2 start at the same time. After them, 3, 5, 6, and 7 are independent, because each one has its own files.
 - After step 4, an instance at home has all that it needs (P-120): it has no domain, so steps 5 and 6 show only their locked state.
 - Until step 5, the signal box and the cabinet aren't on the board. An object without a function is worse than an empty place.
 - The guides `run-an-instance.md` and `backup.md` have `curl` commands for the mode, the self-test, and the backup. Steps 5 and 6 replace them in the same commit.
@@ -474,11 +502,7 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 
 | Missing | Needed for | Detail |
 |---|---|---|
-| All view models of the administration | Steps 1 to 6 | See [What exists](#3-what-exists) |
 | The path `/password` in the web app | Step 4 | The gateway answers it with the web app, and the app ignores the path. Today a password link shows the normal front desk, so nobody can use it in a browser. |
-| Delete only an account that is off | Question 3 | A check in `Administration.delete`, and the code `CONFLICT` |
-| Reasons of a refused rotation | Step 6 | Five causes have the code `CONFLICT`, and only an English sentence tells them apart. The cabinet needs a code. This is also a need of [other languages](i18n.md#a-service-never-sends-a-sentence). |
-| A route for the registration mode | Step 7 | The mode is only in the environment of `library`. |
 | A list of the open invites for new readers, and a way to cancel one | Not in this design | An invite can't be canceled today. It ends after 7 days, or when its administrator is off. |
 | A second administrator | Question 6 | Only the first registration gives the role. The text "Another administrator can change it" describes a case that can't happen. |
 | The own password again before a dangerous call | Question 4 | A field in three requests, with the limit of attempts of the change of a password |

@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 
 /**
  * @property instanceName the name on the sign-in screen
+ * @property firstRegistrationMode only for the first start. After that, the database has the mode, and an administrator changes it.
  * @property maxCrateItems the maximum number of books in the crate of one account. It only stops a wrong client: the app knows the size of the
  *   books and refuses a book much earlier.
  * @property maxCrossedOutLines the maximum number of crossed-out lines on the library card and the private note of one book
@@ -21,7 +22,7 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 data class LibraryConfig(
     val grpc: GrpcServiceConfig,
     val instanceName: String = "Art Library",
-    val registrationMode: RegistrationMode = RegistrationMode.INVITE,
+    val firstRegistrationMode: RegistrationMode = RegistrationMode.INVITE,
     val attemptLimits: AttemptLimits = AttemptLimits(),
     val registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION,
     val passwordLinkLimits: AttemptLimits = AttemptLimits.PASSWORD_LINK,
@@ -38,8 +39,8 @@ data class LibraryConfig(
             val default = LibraryConfig(GrpcServiceConfig.fromEnvironment("library", defaultPort = 8482, environment))
             return default.copy(
                 instanceName = environment.string("INSTANCE_NAME", default.instanceName),
-                registrationMode = environment.optional("REGISTRATION_MODE")?.let(::parseMode)
-                    ?: default.registrationMode,
+                firstRegistrationMode = environment.optional("REGISTRATION_MODE")?.let(::parseMode)
+                    ?: default.firstRegistrationMode,
                 maxCrateItems = environment.optional("CRATE_MAX_BOOKS")?.let { parseNumber("CRATE_MAX_BOOKS", it, MAX_CRATE_ITEMS) } ?: default.maxCrateItems,
                 maxCrossedOutLines = environment.optional("CARD_MAX_CROSSED_OUT_LINES")
                     ?.let { parseNumber("CARD_MAX_CROSSED_OUT_LINES", it, MAX_CROSSED_OUT_LINES) } ?: default.maxCrossedOutLines,

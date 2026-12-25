@@ -24,6 +24,8 @@ import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
+import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeRequest
+import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
 import io.github.mr3zee.artlibrary.library.v1.ManagedAccount as ProtoManagedAccount
@@ -58,6 +60,11 @@ internal class AccountAdministrationServiceImpl(private val administration: Admi
     override suspend fun cancelPasswordLink(message: CancelPasswordLinkRequest): CancelPasswordLinkResponse = answer {
         administration.cancelPasswordLink(message.administratorId, message.accountId)
         CancelPasswordLinkResponse {}
+    }
+
+    override suspend fun setRegistrationMode(message: SetRegistrationModeRequest): SetRegistrationModeResponse = answer {
+        administration.setRegistrationMode(message.administratorId, message.registrationMode.toCore())
+        SetRegistrationModeResponse {}
     }
 
     override suspend fun listInactiveAccounts(message: ListInactiveAccountsRequest): ListInactiveAccountsResponse = answer {

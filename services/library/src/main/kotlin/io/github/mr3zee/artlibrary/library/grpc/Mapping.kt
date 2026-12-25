@@ -252,6 +252,13 @@ internal fun Account.toProto(isForOwner: Boolean = false) = ProtoAccount {
     }
 }
 
+internal fun ProtoRegistrationMode.toCore(): RegistrationMode = when (this) {
+    ProtoRegistrationMode.OPEN -> RegistrationMode.OPEN
+    ProtoRegistrationMode.INVITE -> RegistrationMode.INVITE
+    ProtoRegistrationMode.CLOSED -> RegistrationMode.CLOSED
+    ProtoRegistrationMode.UNSPECIFIED, is ProtoRegistrationMode.UNRECOGNIZED -> invalid("The registration mode is unknown.")
+}
+
 internal fun RegistrationMode.toProto(): ProtoRegistrationMode = when (this) {
     RegistrationMode.OPEN -> ProtoRegistrationMode.OPEN
     RegistrationMode.INVITE -> ProtoRegistrationMode.INVITE

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.api.admin
 
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 
@@ -38,6 +39,10 @@ enum class AccountState {
 /** The body of `PUT /api/v1/admin/accounts/{accountId}/state`. */
 @Serializable
 data class SetAccountStateRequest(val state: AccountState = AccountState.UNKNOWN)
+
+/** The body of `PUT /api/v1/admin/registration`. The response is the new `InstanceInfo`, as from `GET /api/v1/instance`. */
+@Serializable
+data class SetRegistrationModeRequest(val registrationMode: RegistrationMode)
 
 /** The response of `POST /api/v1/admin/accounts/{accountId}/password-link`. The server can't show the [link] a second time. */
 @Serializable

@@ -53,7 +53,7 @@ It never calls the project.
 ## Good habits
 
 1. Update the system and Docker of the computer.
-2. Keep `REGISTRATION_MODE` on `invite`, or on `closed` when everybody has an account.
+2. [Let new readers in](accounts.md#who-can-register) only with an invite, or let nobody in when everybody has an account.
 3. Use a VPN in place of a public sign-in page.
 4. Try your backup one time on another computer.
 

@@ -7,7 +7,7 @@ option java_package = "io.github.mr3zee.artlibrary.library.v1";
 import "google/protobuf/timestamp.proto";
 import "artlibrary/library/v1/account.proto";
 
-// What an administrator does with the accounts, and the work that a deletion leaves for the other services.
+// What an administrator does with the accounts and with the registration, and the work that a deletion leaves for the other services.
 //
 // Rules for all calls:
 // - No answer has data of a library, and no answer has a number of books or friends. Don't add one (P-079).
@@ -43,13 +43,13 @@ service AccountAdministrationService {
   // - NOT_FOUND
   rpc SetAccountOff(SetAccountOffRequest) returns (SetAccountOffResponse);
 
-  // Deletes the account with all its data in this service, and stores a deletion for the other services, in one transaction.
+  // Deletes an account that is off, with all its data in this service, and stores a deletion for the other services, in one transaction.
   // `federation` works the deletion off, see ListAccountDeletions. No other account can ever have the user name (the friends on
   // other instances trust the old one).
   //
   // Errors:
   // - PERMISSION_DENIED
-  // - FAILED_PRECONDITION: the own account.
+  // - FAILED_PRECONDITION: the own account, or the account isn't off (P-159). The check of the state is in the transaction of the change.
   // - NOT_FOUND: also for an account that is deleted already.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 
@@ -68,6 +68,16 @@ service AccountAdministrationService {
   // - FAILED_PRECONDITION: the own account.
   // - NOT_FOUND
   rpc CancelPasswordLink(CancelPasswordLinkRequest) returns (CancelPasswordLinkResponse);
+
+  // Sets who can register. GetInstanceInfo returns the mode. REGISTRATION_MODE only sets the mode at the first start of the instance.
+  //
+  // From the commit on, each registration obeys the new mode, also one that runs already. The open invites stay, and they work again
+  // when the mode is INVITE again and they didn't expire.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the mode is UNSPECIFIED or unknown.
+  // - PERMISSION_DENIED
+  rpc SetRegistrationMode(SetRegistrationModeRequest) returns (SetRegistrationModeResponse);
 
   // The calls below are only for `federation`, which works the deletions off. It is the only service that calls the two other ones.
 
@@ -142,6 +152,13 @@ message CancelPasswordLinkRequest {
 }
 
 message CancelPasswordLinkResponse {}
+
+message SetRegistrationModeRequest {
+  string administrator_id = 1;
+  RegistrationMode registration_mode = 2;
+}
+
+message SetRegistrationModeResponse {}
 
 message ListInactiveAccountsRequest {}
 

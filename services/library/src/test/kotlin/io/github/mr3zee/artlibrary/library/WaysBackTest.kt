@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.OldShelf
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.sql.SQLException
@@ -514,6 +515,11 @@ class WaysBackTest {
             calls.deleteShelf(first, second)
             val tables = listOf("old_shelf", "old_shelf_item", "cut_status", "cut_status_item")
             assertEquals(listOf(1, 1, 1, 1), tables.map(server::count))
+            server.administration.setAccountOff(SetAccountOffRequest {
+                administratorId = administrator
+                accountId = bob
+                off = true
+            })
             server.administration.deleteAccount(DeleteAccountRequest {
                 administratorId = administrator
                 accountId = bob

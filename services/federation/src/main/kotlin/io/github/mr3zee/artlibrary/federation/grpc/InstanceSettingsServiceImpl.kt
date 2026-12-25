@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation.grpc
 
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.InstanceContact
 import io.github.mr3zee.artlibrary.federation.fail
@@ -98,7 +99,11 @@ internal class InstanceSettingsServiceImpl(
     override suspend fun startKeyRotation(message: StartKeyRotationRequest): StartKeyRotationResponse = settings {
         val contact = requireContact()
         if (instance.state().mode == FederationMode.OFF) {
-            fail(ErrorKind.WRONG_STATE, "The rotation didn't start. In the mode \"off\", this instance has no public document. Change the mode first.")
+            fail(
+                ErrorKind.WRONG_STATE,
+                "The rotation didn't start. In the mode \"off\", this instance has no public document. Change the mode first.",
+                RefusalReason.MODE_OFF,
+            )
         }
         contact.startRotation(message.keyId)
         instance.state()

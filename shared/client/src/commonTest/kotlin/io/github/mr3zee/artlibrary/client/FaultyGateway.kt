@@ -2,12 +2,16 @@ package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
@@ -25,6 +29,7 @@ import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
+import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
@@ -248,7 +253,29 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun setHidden(itemId: String, hidden: Boolean) = call("setHidden") { api.setHidden(itemId, hidden) }
     }
 
-    override val federation = object : FederationAdminApi by api.federation {
-        override suspend fun getSettings() = call("getSettings") { api.federation.getSettings() }
+    override val federation = object : FederationAdminApi {
+        private val api = this@FaultyGateway.api.federation
+        override suspend fun getSettings() = call("getSettings") { api.getSettings() }
+        override suspend fun setMode(mode: FederationMode) = call("setMode") { api.setMode(mode) }
+        override suspend fun addRule(list: RuleList, pattern: String) = call("addRule") { api.addRule(list, pattern) }
+        override suspend fun removeRule(ruleId: String) = call("removeRule") { api.removeRule(ruleId) }
+        override suspend fun getAccounts() = call("getContacts") { api.getAccounts() }
+        override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) =
+            call("setAccountEnabled") { api.setAccountEnabled(accountId, enabled) }
+
+        override suspend fun rotateKey(keyId: String) = call("rotateKey") { api.rotateKey(keyId) }
+        override suspend fun finishKeyRotation(keyId: String) = call("finishKeyRotation") { api.finishKeyRotation(keyId) }
+        override suspend fun confirmKeyBackup(keyId: String) = call("confirmKeyBackup") { api.confirmKeyBackup(keyId) }
+        override suspend fun runSelfTest() = call("runSelfTest") { api.runSelfTest() }
+    }
+
+    override val accounts = object : AccountAdminApi {
+        private val api = this@FaultyGateway.api.accounts
+        override suspend fun getAccounts() = call("getAccounts") { api.getAccounts() }
+        override suspend fun setState(accountId: String, state: AccountState) = call("setState") { api.setState(accountId, state) }
+        override suspend fun delete(accountId: String) = call("delete") { api.delete(accountId) }
+        override suspend fun createPasswordLink(accountId: String) = call("createPasswordLink") { api.createPasswordLink(accountId) }
+        override suspend fun cancelPasswordLink(accountId: String) = call("cancelPasswordLink") { api.cancelPasswordLink(accountId) }
+        override suspend fun setRegistrationMode(mode: RegistrationMode) = call("setRegistrationMode") { api.setRegistrationMode(mode) }
     }
 }
