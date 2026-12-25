@@ -128,7 +128,7 @@ private class DemoCard(private val state: MemoryState, private val wing: MemoryW
     fun series(details: RecordDetails.Series) {
         when (item.recordId) {
             "series-2" -> for (number in 1..2) finished(details, number, "${2016 + number}", 28 + number * 4)
-            // A finished season, one in progress with "So far", one that isn't started, and the specials.
+            // A finished season, one in progress with "Not finished", one that isn't started, and the specials.
             "series-3" -> {
                 status(BuiltInStatus.IN_PROGRESS)
                 finished(details, 1, "2024-11", 36, "The night bus is the best episode.")

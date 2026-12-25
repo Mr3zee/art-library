@@ -85,7 +85,7 @@ Kind and wing are different because films and series are two kinds in one wing. 
 | Own copy | One format tag (P-019) | 0 to 50 holdings: VHS, DVD, Blu-ray, UHD Blu-ray, digital | As a film | 0 to 50 holdings beside the main edition: platform, case, and for a PC game the store |
 | Experience | A read | A watch of the film | A watch of the show, or of one season | A play to the end |
 | Facts of an experience | Date, rating, review | The same, and the place: cinema, home, elsewhere | The same as a film, and the season | The same as a book, the extent (story or everything), and the minutes |
-| Rating and review without an end | Opinion: "Not finished" | Opinion | Opinion: "So far" | Opinion: also for an endless game |
+| Rating and review without an end | Opinion: "Not finished" | The same | The same, also for one season | The same, also for an endless game |
 | Progress | None | None | Episodes seen in each season | None. The total of the hours is on the card. |
 | Repeat | One more read | One more watch | One more watch | One more play |
 | Private note, hidden, crate | Yes | Yes | Yes, and a note for each season | Yes |
@@ -93,7 +93,7 @@ Kind and wing are different because films and series are two kinds in one wing. 
 ### What doesn't match
 
 - **A film has no edition.** A book item points to an edition, because the edition gives the spine its size and its cover. A film item points to the film.
-- **A season isn't an item.** It has lines, an opinion ("So far"), a private note, and the episodes seen, but no status and no place.
+- **A season isn't an item.** It has lines, an opinion ("Not finished"), a private note, and the episodes seen, but no status and no place.
 - **No kind has a start date (P-162).** An experience has the day on which it ended, or no date. A season in progress shows "now" without a date.
 - **A game can have no end.** An endless game gets no experience. Its rating is the opinion.
 - **An outside service counts other things.** It can have episodes with dates, or hours without an end. Those details stay in `sync` (section 8).
@@ -121,9 +121,9 @@ The code gets neutral names. The numbers in the messages stay.
 |---|---|---|---|---|---|
 | `NOT_STARTED` | `UNREAD` | Unread | Not watched | Not started | Not played |
 | `IN_PROGRESS` | `READING` | Reading | Watching | Watching | Playing |
-| `FINISHED` | `READ` | Read | Watched | Watched | Completed |
+| `FINISHED` | `READ` | Read | Watched | Watched | Finished |
 | `POSTPONED` | `POSTPONED` | Postponed | Postponed | Postponed | Postponed |
-| `DROPPED` | `DROPPED` | Dropped | Dropped | Dropped | Abandoned |
+| `DROPPED` | `DROPPED` | Dropped | Dropped | Dropped | Dropped |
 | `WAITING` | New | – | – | Waiting for the next season | – |
 | `ENDLESS` | New | – | – | – | No end |
 
@@ -133,7 +133,9 @@ The code gets neutral names. The numbers in the messages stay.
 - An own status belongs to a wing. When the user cuts it, only a status of all kinds of the wing can replace it: `builtInStatusesOf(wing)`. So `WAITING` can't
   replace an own status of the video wing, because a film can have the own status too.
 - `WAITING` and `ENDLESS` stay after a new experience.
-- The words are in the catalog of the texts, for example `client.game.status.dropped`. Only the words of a book are still in `Messages.kt`.
+- The words are in the catalog of the texts. "Postponed", "Dropped", and "Not finished" are one message for films, series, and games, for example
+  `client.item.status.dropped`, because these words are the same in every room (P-177). The words of a book are still in `Messages.kt`, and `ItemWordsTest`
+  compares them.
 
 ### The shape of the tables
 

@@ -5,6 +5,8 @@ Status: proposal. Nothing in this document is built. Sections 1 to 4 are for the
 
 The pictures are sketches in [media-sketches/round-3](media-sketches/round-3). All titles, names, and covers are invented.
 
+Some pictures show words that are not valid anymore (P-177): "Completed" is now "Finished", "Abandoned" is "Dropped", and "So far" is "Not finished".
+
 ## Games shelves: concepts
 
 You chose shelves A, the floating boxes on a lift. You also decided on the console with its card case, and on the items with the front cover to the reader. This section has the second pass: real sizes, a white wall, shadows that show
@@ -314,9 +316,9 @@ You chose A, the cloth: "Ok, just make sure the cloth is well fitted into the ap
   side wall. So the mark on the shelf and the end for the hand are the same thing.
 - **With the cover to the reader,** the end for the hand shows at the right edge of the cover. The older pictures show a ribbon that hangs from the upper edge, and this is not valid anymore.
 - **The pull:** the card comes out, and the end at the spine goes in. Draw a ring around a word. The card goes back, and the whole ribbon goes into the case for a moment. Both ends come out with the new color, so you never see a color change.
-- **The words** are those of the model. The six statuses of a game are Not played, Playing, Completed, Postponed, Abandoned, and No end. The violet of "No end" and of "Waiting" is a proposal.
+- **The words** are those of the model. The six statuses of a game are Not played, Playing, Finished, Postponed, Dropped, and No end. The violet of "No end" and of "Waiting" is a proposal.
 - **Your own statuses** are on the same card, below the printed ones, with "New status".
-- **"Finished everything"** is a small stamp "Story" or "Everything" on the line of a finished play. The status is "Completed".
+- **"Finished everything"** is a small stamp "Story" or "Everything" on the line of a finished play. The status is "Finished".
 - **One game on two platforms is one case.** Its card has a stamp for each copy, for example "PS2 disc" and "PS5 digital".
 - **No card has a purchase line,** so there is no "Bought" and no name of a shop.
 - **A face-out item keeps its status cloth and its rating sticker** at the edge of the cover. The picture of the games shows it. The pictures of the books and the films don't show it yet.
@@ -527,7 +529,7 @@ You asked: "where do I do reviews in new concepts?" The answer has two cards. Bo
 | Where it is | In the can of the season | Behind the head of the strip, where the title is |
 | How to open it | Press the can that is out | Press the head |
 | What is on it | The episodes, one entry for each showing, and the private note | One entry for each time through the series, and the private note |
-| One entry | The day you finished, the rating, and the review. The newest entry is at the top. | The same. While you still watch, a "So far" entry in pencil has a rating and a review, but no date. |
+| One entry | The day you finished, the rating, and the review. The newest entry is at the top. | The same. While you still watch, a "Not finished" entry in pencil has a rating and a review, but no date. |
 | Smallest text at 1150 × 650 | 13.9 px | 13.9 px |
 | Picture | [season 3 of 5](media-sketches/round-3/series-season-review-c.jpg) | [the whole series](media-sketches/round-3/series-review-c.jpg) |
 

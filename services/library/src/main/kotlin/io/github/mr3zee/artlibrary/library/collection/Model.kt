@@ -75,7 +75,7 @@ data class Item(
 /**
  * @property season 0 is the specials
  * @property episodes how many the user saw
- * @property opinion "So far": the rating and the review of a season that isn't finished
+ * @property opinion "Not finished": the rating and the review of a season that isn't finished
  * @property privateNotes only the owner gets them
  */
 data class SeasonProgress(val season: Int, val episodes: Int = 0, val opinion: Opinion? = null, val privateNotes: String? = null)

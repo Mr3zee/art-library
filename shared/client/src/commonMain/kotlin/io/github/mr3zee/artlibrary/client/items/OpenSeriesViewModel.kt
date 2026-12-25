@@ -44,8 +44,8 @@ data class SeriesParts(val seasons: List<SeasonRow>, val media: List<VideoMedium
  * @property title the number in words. [name] is the name of the season, or `null`.
  * @property counter the episodes in words, for example "4 of 10", or `null` before the first one
  * @property latest the newest line on the card of the season, or `null`
- * @property rating the rating of the newest line, or of the line "So far"
- * @property hasReview a line of the card or the line "So far" has a review
+ * @property rating the rating of the newest line, or of the line "Not finished"
+ * @property hasReview a line of the card or the line "Not finished" has a review
  * @property isOpen the card of this season is open
  * @property offersFinish the user punched the last episode and can write the line now, see [OpenItemViewModel.finishToday]
  * @property offersWatchAgain the season is seen and has a line, so [OpenSeriesViewModel.watchAgain] makes sense
