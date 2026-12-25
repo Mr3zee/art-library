@@ -312,7 +312,7 @@ test.describe('the curtain', () => {
           wave = Math.max(wave, Math.max(...sides.flatMap(({ left, right }) => [left, right])) - lowest)
           hems.push(Math.max(...sides.flatMap(({ left, right }) => [left, right])))
           // The two edges of the window, and both sides of each seam.
-          const columns = [0.5, innerWidth - 0.5, ...Array.from({ length: 11 }, (_, index) => (index + 1) * width).flatMap((x) => [x - 1, x, x + 1])]
+          const columns = [0, innerWidth - 1, ...Array.from({ length: 11 }, (_, index) => (index + 1) * width).flatMap((x) => [x - 1, x, x + 1])]
           for (const x of columns) {
             for (let y = 1; y < Math.min(innerHeight, lowest - 2); y += 24) if (!document.elementFromPoint(x, y)?.closest('.first-curtain')) holes.push(`${String(Math.round(x))}, ${String(y)} at ${String(moment)}`)
           }
