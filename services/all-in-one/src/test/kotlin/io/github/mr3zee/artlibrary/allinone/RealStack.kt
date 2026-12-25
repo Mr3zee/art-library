@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.federation.Federation
 import io.github.mr3zee.artlibrary.federation.FederationConfig
 import io.github.mr3zee.artlibrary.federation.startFederation
+import io.github.mr3zee.artlibrary.gateway.Gateway
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
@@ -97,6 +98,7 @@ class RealStack(
             { config, _ -> runCatalog(config) },
             { config, _ -> runLibrary(config) },
             { config, _ -> runFederation(config) },
+            { config, _ -> Gateway.start(config, telemetry, ClockTime(clock)) },
         )
     }
 

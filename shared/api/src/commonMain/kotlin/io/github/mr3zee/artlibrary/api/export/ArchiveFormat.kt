@@ -77,9 +77,9 @@ data class ArchiveRoom(
     val oldShelves: List<ArchiveOldShelf>,
     /** The deleted own statuses. The oldest one is first. */
     val cutStatuses: List<ArchiveCutStatus>,
-    /** Also the ones in the crate. */
+    /** Shelf by shelf, then the wishlist, and then the crate. */
     val items: List<ArchiveItem>,
-    /** What the items are about. */
+    /** What the items are about, in the order of the items. */
     val records: List<ArchiveRecord>,
 )
 

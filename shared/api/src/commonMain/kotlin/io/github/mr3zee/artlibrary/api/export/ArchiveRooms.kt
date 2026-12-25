@@ -21,12 +21,17 @@ internal fun Library.toArchive(records: List<ArchiveRecord>) = ArchiveRoom(
     ownStatuses = customStatuses.map { ArchiveStatus(it.id, it.name, it.color) },
     oldShelves = oldShelves.map { ArchiveOldShelf(it.id, it.name, it.itemIds, it.index) },
     cutStatuses = cutStatuses.map { ArchiveCutStatus(it.id, it.name, it.color, it.itemIds) },
-    items = allItems.map { it.toArchive() },
-    records = records,
+    items = itemsByPlace.map { it.toArchive() },
+    records = records.associateBy { it.id }.let { byId -> itemsByPlace.map { it.recordId }.distinct().mapNotNull(byId::get) },
 )
 
-/** Also the ones in the crate. */
-internal val Library.allItems: List<LibraryItem> get() = items + crate.map { it.item }
+/** The shelves from left to right, the wishlist, and the crate: the API has no order, and a person can read the file in this one. */
+private val Library.itemsByPlace: List<LibraryItem>
+    get() {
+        val byId = items.associateBy { it.id }
+        // An item without a place would be an error of the server. The export has it too.
+        return ((shelves.flatMap { it.itemIds } + cart).mapNotNull(byId::get) + items).distinctBy { it.id } + crate.map { it.item }
+    }
 
 private fun CratedBook.toArchive(): ArchiveCrated {
     val old = from

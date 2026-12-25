@@ -37,6 +37,7 @@ import org.slf4j.LoggerFactory
 import java.net.BindException
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 class Gateway private constructor(
     private val server: EmbeddedServer<*, *>,
@@ -51,10 +52,14 @@ class Gateway private constructor(
     companion object {
         private val log = LoggerFactory.getLogger(Gateway::class.java)
 
-        /** @throws StartupException when the port is in use */
-        fun start(config: GatewayConfig, telemetry: OpenTelemetry): Gateway = start(config, telemetry, TimeLimits())
+        /**
+         * @param time for the pause between two exports. A test replaces it.
+         * @throws StartupException when the port is in use
+         */
+        fun start(config: GatewayConfig, telemetry: OpenTelemetry, time: TimeSource = TimeSource.Monotonic): Gateway =
+            start(config, telemetry, TimeLimits(), ExportLimits(time = time))
 
-        internal fun start(config: GatewayConfig, telemetry: OpenTelemetry, limits: TimeLimits): Gateway {
+        internal fun start(config: GatewayConfig, telemetry: OpenTelemetry, limits: TimeLimits, exports: ExportLimits = ExportLimits()): Gateway {
             val connections = BackendConnections(config, telemetry)
             try {
                 val server = embeddedServer(
@@ -70,7 +75,7 @@ class Gateway private constructor(
                         }
                     },
                 ) {
-                    gatewayModule(connections.backends, config, telemetry, limits)
+                    gatewayModule(connections.backends, config, telemetry, limits, exports = exports)
                 }
                 server.start(wait = false)
                 return Gateway(server, connections).also {
