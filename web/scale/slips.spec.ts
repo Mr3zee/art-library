@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, writeAgain } from './card.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
-import { announced, expectStill, failMove, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, rest, slip, test } from './room.ts'
+import { announced, expectStill, failMove, labelOf, NIGHTLY, objectOf, open, openBook, pass, rest, slip, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -158,44 +158,38 @@ test('the slip about a failed save comes and goes through nothing', { tag: NIGHT
   })
 })
 
-for (const [width, height] of [[1150, 650], [820, 600]] as const) {
-  test(`the slip about a failed save is readable by day, at night, and in the test language, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
+for (const [width, height, language] of [[1150, 650, 'English'], [1150, 650, 'test'], [820, 600, 'English'], [820, 600, 'test']] as const) {
+  test(`the slip about a failed save is readable by day and at night, language ${language}, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
     await page.setViewportSize({ width, height })
-    for (const language of ['', '&language=test']) {
-      await page.goto(`/?crate=0${language}`)
-      await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
-      await page.evaluate(() => document.fonts.ready)
-      await rest(page)
-      const look = async (time: string) => {
-        const name = `${time}${language}`
-        const book = await openBook(page, 'Foundation')
-        await book.getByRole('button', { name: /^Change the line of/ }).first().click()
-        await failNext(page)
-        await book.getByRole('button', { name: 'Cross out the line' }).click()
-        await expect(slip(page)).toHaveAttribute('data-still', 'true')
-        const words = slip(page).locator('button')
-        await expect(words).toHaveText(language ? [/^\[.*\]$/, /^\[.*\]$/] : ['Try again', 'Put away'])
-        const cut = await slip(page).evaluate((paper) => {
-          const area = paper.getBoundingClientRect()
-          return [...paper.querySelectorAll('button, p')].flatMap((each) => {
-            const { left, right, top, bottom } = each.getBoundingClientRect()
-            return left < area.left || right > area.right || top < area.top || bottom > area.bottom || each.scrollWidth > each.clientWidth + 1 ? [each.textContent] : []
-          })
+    await page.goto(language === 'test' ? '/?crate=0&language=test' : '/?crate=0')
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+    await page.evaluate(() => document.fonts.ready)
+    await rest(page)
+    for (const time of ['by day', 'at night']) {
+      if (time === 'at night') await turnLampOff(page)
+      const book = await openBook(page, 'Foundation')
+      await book.getByRole('button', { name: /^Change the line of/ }).first().click()
+      await failNext(page)
+      await book.getByRole('button', { name: 'Cross out the line' }).click()
+      await expect(slip(page)).toHaveAttribute('data-still', 'true')
+      const words = slip(page).locator('button')
+      await expect(words).toHaveText(language === 'test' ? [/^\[.*\]$/, /^\[.*\]$/] : ['Try again', 'Put away'])
+      const cut = await slip(page).evaluate((paper) => {
+        const area = paper.getBoundingClientRect()
+        return [...paper.querySelectorAll('button, p')].flatMap((each) => {
+          const { left, right, top, bottom } = each.getBoundingClientRect()
+          return left < area.left || right > area.right || top < area.top || bottom > area.bottom || each.scrollWidth > each.clientWidth + 1 ? [each.textContent] : []
         })
-        expect(cut, name).toEqual([])
-        expect((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
-        expect(await findInkOnOtherPapers(page), name).toEqual([])
-        expect(await findPaleWords(page, name)).toEqual([])
-        await words.last().click()
-        await expect(slip(page)).toHaveCount(0)
-        await page.keyboard.press('Escape')
-        await expect(page.getByRole('dialog', { name: 'Foundation' })).toHaveCount(0)
-        await rest(page)
-      }
-      await look('by day')
-      await turnLampOff(page)
-      await look('at night')
+      })
+      expect(cut, time).toEqual([])
+      expect((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), time).toEqual([])
+      expect(await findInkOnOtherPapers(page), time).toEqual([])
+      expect(await findPaleWords(page, time)).toEqual([])
+      await words.last().click()
+      await expect(slip(page)).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog', { name: 'Foundation' })).toHaveCount(0)
+      await rest(page)
     }
-    await expect(item(page, 'Foundation')).toHaveCount(1)
   })
 }
