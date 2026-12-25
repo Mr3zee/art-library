@@ -128,7 +128,9 @@ test('the slip about a failed save goes away when the same action works without 
   await expect(slip(page)).toHaveCount(0)
 })
 
-test('the slip about a failed save works with the keyboard alone', { tag: NIGHTLY }, async ({ page }) => {
+test('the slip about a failed save works with the keyboard alone', { tag: NIGHTLY }, async ({ page, browserName }) => {
+  // Safari's Tab key goes to the fields only, and with Alt to each button.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
   await open(page, 0)
   const label = page.locator(`[data-object="${await labelOf(page, 'Classics')}"]`)
   await label.press('Enter')
@@ -138,12 +140,12 @@ test('the slip about a failed save works with the keyboard alone', { tag: NIGHTL
   await expect(slip(page)).toHaveAttribute('data-still', 'true')
   await expect(slip(page).getByRole('group', { name: 'Slip about a problem' })).toHaveCount(1)
   await expect(async () => {
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(word(page, 'Try again')).toBeFocused({ timeout: 50 })
   }).toPass()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(word(page, 'Put away')).toBeFocused()
-  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press(`Shift+${tab}`)
   await page.keyboard.press('Enter')
   await expect(slip(page)).toHaveCount(0)
   expect((await shelves(page))[0]).toBe('Classics')
