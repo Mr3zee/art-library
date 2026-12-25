@@ -274,6 +274,7 @@
 }
 
 .page.series-page[data-plain='true'] .page-back {
+  position: absolute;
   inset: 0.75rem auto auto 0.75rem;
   width: auto;
   height: auto;
