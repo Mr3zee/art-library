@@ -116,7 +116,7 @@ test('the keyboard reaches each thing of the film room in the order of the roles
     // Safari goes to a button only with the Option key.
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   }
-  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'desk-call', 'address-book', 'crate-ring'])
+  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'crate-ring', 'desk-call', 'address-book'])
   // The drawers and the sign have no use yet, so they don't promise one.
   await expect(page.locator('[data-object^="drawer"], [data-object="way-sign"]')).toHaveCount(0)
   await page.locator('[data-object="lamp"]').focus()
