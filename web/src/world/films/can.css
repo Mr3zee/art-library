@@ -10,17 +10,18 @@
 }
 
 .can-tag .page-back:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
+  outline: 0.2em solid var(--color-focus);
+  outline-offset: 0.15em;
 }
 
 /* Without the 3D scene, the tag is a plain sheet. */
 .can-tag[data-plain='true'] {
   inset: 30% auto auto 50%;
-  padding: 24px 32px;
+  padding: 1.5em 2em;
   background: var(--color-paper-light);
   color: var(--color-ink-print);
-  font: 600 20px var(--font-print);
+  font-family: var(--font-print);
+  font-size: var(--size-page-text);
   text-align: center;
   translate: -50% 0;
 }
