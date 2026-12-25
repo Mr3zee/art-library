@@ -261,7 +261,7 @@ export class PointerControl {
       state: 'pressed',
       area: this.areaAt(this.x),
       grip: null,
-      startedAt: performance.now(),
+      startedAt: event.timeStamp,
       gripX: 0,
       gripY: 0,
       half: 0,
@@ -451,7 +451,8 @@ export class PointerControl {
     const isStill = Math.hypot(event.clientX - press.startX, event.clientY - press.startY) <= DRAG_PX
     if (given !== null) this.actions.give(given)
     else if (press.state === 'dragging') this.actions.drop()
-    else if (press.state === 'holding') press.grip?.end(this.pointAt(0), isStill && performance.now() - press.startedAt < CLICK_MS)
+    // The times of the events, not of these calls: a long frame between them must not make a click longer.
+    else if (press.state === 'holding') press.grip?.end(this.pointAt(0), isStill && event.timeStamp - press.startedAt < CLICK_MS)
     else if (press.state === 'pressed' && isStill) {
       if (!press.target) this.actions.leave()
       else if (press.target.kind === 'book') this.actions.open(press.target.place.book.itemId)

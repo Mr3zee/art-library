@@ -418,3 +418,18 @@ test('in the test language, the strip and the tag of the crate have space for th
   await look('floor')
   await page.keyboard.press('Escape')
 })
+
+test.describe('on a slow computer', () => {
+  test.use({ clock: 'real' })
+  test('a click on the ring counts when a long frame comes between the press and the release', async ({ page }) => {
+    await openCrate(page, 4)
+    await page.evaluate(() => {
+      window.addEventListener('pointerdown', () => {
+        const start = performance.now()
+        while (performance.now() - start < 600);
+      }, { once: true })
+    })
+    await press(page, 'crate-ring')
+    await expect(strip(page)).toContainText('4 books will fall.')
+  })
+})
