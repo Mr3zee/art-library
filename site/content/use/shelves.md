@@ -56,7 +56,7 @@ To throw a label away, choose "Throw it away", and then "Tear it up". The books 
 
 ## Turn a book or a film {objects: Item on its shelf}
 
-A book can stand, lie, or show its front cover. In the film room, a can does the same.
+A book can stand, lie, or show its front cover. In the film room, a can does the same. The case of a series can stand or show its front.
 
 | With | Turn the item |
 |---|---|

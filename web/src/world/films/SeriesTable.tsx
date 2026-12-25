@@ -66,10 +66,10 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
   const [still, setStill] = useState(NOT_STILL)
   const cardPage = useRef<SeriesCardHandle>(null)
   const strip = useRef<HTMLDivElement>(null)
-  const current = Math.min(out, seasons.length - 1)
+  const current = Math.max(0, Math.min(out, seasons.length - 1))
   const season = seasons[current]
   const series = hasScene ? engine?.pulled.series : undefined
-  const all = seasons.length
+  const all = Math.max(1, seasons.length)
   const shape = useMemo(() => shapeOf(all, current), [all, current])
   /** The card on the table is the one that the reader wants. Another one goes back first. */
   const isCardWanted = wanted !== null && !isClosing && (shown === null || shown === wanted)
@@ -143,7 +143,8 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
         canTitle={title}
         model={model}
         onRow={takeOut}
-        onOpenCan={() => { openCard('season') }}
+        // The can without a season has no card of its own.
+        onOpenCan={() => { openCard(season ? 'season' : 'series') }}
         onHead={() => {
           if (wanted === null || closeCard()) { if (wanted !== 'series') openCard('series') }
         }}

@@ -69,6 +69,7 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
     const next = step === 1 ? row.nextElementSibling : row.previousElementSibling
     next?.querySelector<HTMLElement>('.strip-row')?.focus({ preventScroll: true })
   }
+  const canWords = canTitle ? t('series.can.open.spoken', { season: canTitle }) : t('series.card.open.spoken', { title: series.title })
   const px = (value: number) => value * scale
   const style = {
     left: place.left + px(STRIP_PLACE.left), top: plan.hinge.top + px(STRIP_PLACE.top), width: px(strip.width), height: px(strip.height),
@@ -118,8 +119,8 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
         style={{ left: Math.max(0, place.left - px(STRAP_END.out)), top: plan.hinge.top + px(STRAP_END.top - STRAP_END.height), width: px(STRAP_END.out + STRIP_PLACE.left + 6), height: px(2 * STRAP_END.height) }}
         onClick={onStrap}
       />
-      <button type="button" className="series-can" inert={isInert} aria-label={t('series.can.open.spoken', { season: canTitle })} style={{ left: can.x - can.radius, top: can.y - can.radius, width: 2 * can.radius, height: 2 * can.radius }} onClick={onOpenCan}>
-        {!engine && t('series.can.open.spoken', { season: canTitle })}
+      <button type="button" className="series-can" inert={isInert} aria-label={canWords} style={{ left: can.x - can.radius, top: can.y - can.radius, width: 2 * can.radius, height: 2 * can.radius }} onClick={onOpenCan}>
+        {!engine && canWords}
       </button>
       <button type="button" className="page-back" inert={isInert} onClick={onClose}>{t('page.put-back')}</button>
     </div>

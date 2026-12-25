@@ -56,8 +56,9 @@ export function printStrip(series: BookView, seasons: readonly SeasonRowView[], 
   }
 }
 
+/** A series without a season has one can without a number. */
 export const printCans = (seasons: readonly SeasonRowView[]): CanPrint[] =>
-  seasons.map(({ number, state, rating }) => ({ label: canLabel(number), state, rating: rating ?? null }))
+  seasons.length === 0 ? [{ label: '', state: 'NOT_STARTED', rating: null }] : seasons.map(({ number, state, rating }) => ({ label: canLabel(number), state, rating: rating ?? null }))
 
 /** The season whose can comes out first: the one of now, or the next one. */
 export function firstOut(seasons: readonly { number?: number | null | undefined; state: string }[]): number {

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import type { BookcaseView } from 'art-library-client'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
 import { installRecorder, record } from './recorder.ts'
@@ -195,6 +196,24 @@ test('a season with many episodes has a dial, and the reader can type the number
   await expect(rings).toHaveCount(1)
   await rings.first().click()
   await expect(rings).toHaveCount(2)
+})
+
+test('a series without a season has one can, and the can brings the card of the series', async ({ page }) => {
+  await openRoom(page, 'books=2000')
+  const itemId = await page.evaluate(() => {
+    const { shelves } = Reflect.get(window.room.engine, 'whole') as BookcaseView
+    return shelves.flatMap(({ books }) => books).find(({ book }) => book.case?.seasons === 0)?.book.itemId ?? ''
+  })
+  await place(page, itemId).focus()
+  await rest(page)
+  await page.keyboard.press('Enter')
+  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await expect(rows(page)).toHaveCount(0)
+  await openCan(page)
+  await expect(cardOf(page)).toHaveAccessibleName(/^Card of the complete series /)
+  await closeCard(page)
+  await closeSeries(page)
 })
 
 test('the reader can\'t leave the film room while a case is open, and the sign says why', async ({ page }) => {
