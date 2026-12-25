@@ -25,6 +25,7 @@ export const room: RoomDescription = {
   wing: 'BOOKS',
   items: books,
   library: (view) => view,
+  crated: (books) => books,
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },

@@ -132,9 +132,9 @@ class SessionStore(
             null
         }
 
-    /** Sends the removals that the user can still undo, then signs out. */
+    /** Waits for the changes that are on their way, then signs out. */
     internal suspend fun signOut() {
-        library.sendAll()
+        library.finishChanges()
         api.auth.logout()
         leave(SessionPhase.SignedOut())
         drafts.clear()

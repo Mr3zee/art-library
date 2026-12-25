@@ -240,7 +240,8 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
       rect={rect}
       unit={unit}
       z={CARD_Z}
-      home={(): ScreenPose => ({ x: rect.left + rect.width * 0.6, y: window.innerHeight + rect.height * 0.62, scale: 1, angle: 0.13, z: CARD_Z })}
+      // From the right side. From below, the card would go through the floor in a high window.
+      home={(): ScreenPose => ({ x: window.innerWidth + rect.width * 0.62, y: rect.top + rect.height * 0.56, scale: 1, angle: 0.13, z: CARD_Z })}
       build={build}
       onGone={onGone}
       style={{ '--mm': `${String(unit)}px` } as CSSProperties}

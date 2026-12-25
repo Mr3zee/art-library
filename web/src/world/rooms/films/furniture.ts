@@ -180,14 +180,15 @@ const phoneShade = ({ bell }: Room) => new PlaneGeometry(150, 190).translate(bel
 export const furniture: FurnitureBuilders = {
   walls: (room, materials) => {
     const { wall, dado, rail } = buildWalls(room)
-    const { floor, ...others } = buildRoom(room)
+    const { floor, plainFloor, ...others } = buildRoom(room)
     for (const geometry of Object.values(others)) geometry.dispose()
     // Most of the wall is behind the furniture. After it, the graphics card computes only the visible part.
     const behind = { castsShadow: false, order: DRAW_ORDER.wall }
     return [
       { ...behind, geometry: wall, material: materials.wall, name: 'wall' },
       { ...behind, geometry: dado, material: materials.wainscot },
-      { ...behind, geometry: floor, material: materials.floor, name: 'floor' },
+      { ...behind, geometry: floor, material: materials.floor, name: 'floor', onlyFor: 'reader' },
+      { ...behind, geometry: plainFloor, material: materials.floor, name: 'floor', onlyFor: 'guest' },
       { ...behind, geometry: rail, material: paintOf(materials, 'rail') },
     ]
   },
@@ -210,11 +211,12 @@ export const furniture: FurnitureBuilders = {
   },
   cartBoards: buildTrolleyBoards,
   shades: (room, { shade, footShade }, tokens) => {
-    const { flat, round } = buildFootShades(room, tokens)
+    const { flat, round, own } = buildFootShades(room, tokens)
     return [
       { ...FLAT, geometry: flat, material: shade },
       { ...FLAT, geometry: round, material: footShade },
-      { ...FLAT, geometry: phoneShade(room), material: footShade },
+      { ...FLAT, geometry: own, material: footShade, onlyFor: 'reader' },
+      { ...FLAT, geometry: phoneShade(room), material: footShade, onlyFor: 'reader' },
     ]
   },
 }

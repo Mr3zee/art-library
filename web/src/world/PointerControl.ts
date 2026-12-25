@@ -22,6 +22,8 @@ export interface PointerActions {
   isReading: () => boolean
   isDusterInHand: () => boolean
   isHeld: () => boolean
+  /** The held book has a place to land. A book from the crate whose shelf is gone has none until the reader chooses it. */
+  hasTarget: () => boolean
   /** The reader looks at the front desk. The room behind it doesn't react. */
   isAtDesk: () => boolean
   leaveDesk: () => void
@@ -33,6 +35,8 @@ export interface PointerActions {
   carryOver: (rowId: string, board: number, offsetMm: number) => void
   carryAway: () => void
   drop: () => void
+  /** The crate has space for this book, or the book is from there. */
+  fits: (itemId: string) => boolean
   /** The held book goes into the crate. */
   give: (itemId: string) => void
   putBack: () => void
@@ -238,8 +242,11 @@ export class PointerControl {
       else this.actions.putDuster(this.pointAt(0))
       return
     }
-    // The keyboard has the book in the hand. A click puts it down.
+    // The keyboard has the book in the hand. A click puts it down, and it chooses the place of a book without one.
     if (this.actions.isHeld()) {
+      const point = this.pointAt(0)
+      const hit = this.actions.hasTarget() ? null : this.engine.locate(point.x, point.y)
+      if (hit) this.actions.carryOver(hit.rowId, hit.board, hit.offsetMm)
       this.actions.drop()
       return
     }
@@ -359,6 +366,7 @@ export class PointerControl {
     const held = press.target?.kind === 'book' ? press.target.place.book : null
     this.isOverCrate = held !== null && this.engine.isOverCrate(x, y)
     crate.setReady(this.isOverCrate)
+    crate.refuse(held !== null && this.isOverCrate && !this.actions.fits(held.itemId))
     if (held && this.isOverCrate) {
       const place = crate.above(held)
       this.engine.field.carry(place.x, place.y)
@@ -469,6 +477,7 @@ export class PointerControl {
     this.press = null
     this.isOverCrate = false
     this.engine.objects.crate.setReady(false)
+    this.engine.objects.crate.refuse(false)
     cancelAnimationFrame(this.frame)
     this.frame = 0
     this.setCursor('')
@@ -494,8 +503,8 @@ export class PointerControl {
     // A pinch has the key Control. The browser zooms the page then.
     if (event.ctrlKey) return
     event.preventDefault()
-    // A book in the hand of the keyboard stays in the view, so the boards wait until it has a place.
-    if (this.actions.isReading() || this.actions.isAtDesk() || (this.actions.isHeld() && !this.isDragging)) return
+    // A book in the hand of the keyboard stays in front of its place in the view, so the boards wait until it is there.
+    if (this.actions.isReading() || this.actions.isAtDesk() || (this.actions.isHeld() && this.actions.hasTarget() && !this.isDragging)) return
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? this.height * 0.8 : 1
     const [x, y] = event.shiftKey && event.deltaX === 0 ? [event.deltaY, 0] : [event.deltaX, event.deltaY]
     if (this.engine.rig.canPan && Math.abs(x) > Math.abs(y)) this.engine.rig.panBy((x * unit) / this.scale)

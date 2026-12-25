@@ -44,6 +44,10 @@ const isPlaced = ({ x, y }: Label) => x.isAtRest && y.isAtRest
 const NEW_Z = 60
 /** A label in the hand is in front of the books and of the crate. */
 const HAND_Z = 82
+/** The hand holds a label almost at `HAND_Z` before it goes in front of the crate. */
+const CLEAR_MM = 1
+/** How fast a late label comes to the pointer, for each second. */
+const CATCH_UP = 28
 /** A label from the ring goes to the side when it is this far in front of the furniture. */
 const FROM_RING_Z = 60
 /** The space between a label that waits in front of the doors and the edge of a door that turns. */
@@ -63,6 +67,9 @@ export class ShelfLabels implements Body {
   private labels = new Map<string, Label>()
   private hidden: readonly string[] = []
   private dragged: string | null = null
+  private handX = 0
+  /** The label in the hand waited beside the crate, and it isn't at the pointer yet. */
+  private isLate = false
   /** The places on the ring of the labels that come with the next plan. */
   private readonly origins = new Map<string, Vector3>()
   private sheet: TextSheet | null = null
@@ -206,6 +213,7 @@ export class ShelfLabels implements Body {
   /** Lifts the label from its board, moves it to the new place, and puts it there. */
   private move(label: Label, seconds: number): boolean {
     const isHeld = label.shelfId === this.dragged
+    if (isHeld) this.followHand(label, seconds)
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
     if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? HAND_Z : over)
     // A label that waited in front of the doors comes back to the depth of the hand first.
@@ -218,9 +226,25 @@ export class ShelfLabels implements Body {
       label.holder.aim(1)
       label.isFromHand = false
     }
-    const isMoving = [...(isLifted ? [label.x, label.y] : []), label.z, label.in, label.holder].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
+    const isMoving = [...(isLifted ? [label.x, label.y] : []), label.z, label.in, label.holder].reduce((isMoving, spring) => spring.step(seconds) || isMoving, isHeld && this.isLate)
     // With reduced motion, each spring is at its target at once, and the next one goes in the next frame.
     return isMoving || (!isHeld && (!isPlaced(label) || label.z.value !== 0 || label.holder.value !== 1))
+  }
+
+  /** A label that isn't in front of the crate and its books yet waits beside them. */
+  private reachOf(label: Label, x: number): number {
+    const limit = this.room.crate.x - tokens['size.crate-width'] / 2 - 2 - labelSize().width / 2
+    if (x <= limit || label.x.value > limit || label.z.value > HAND_Z - CLEAR_MM) return x
+    this.isLate = true
+    return limit
+  }
+
+  private followHand(label: Label, seconds: number) {
+    if (!this.isLate) return
+    const goal = this.reachOf(label, this.handX)
+    const x = goal + (label.x.value - goal) * Math.exp(-seconds * CATCH_UP)
+    this.isLate = Math.abs(this.handX - x) > 0.5
+    label.x.jump(this.isLate ? x : this.handX)
   }
 
   /** The hand let the label go beside the shelves, where the crate is. */
@@ -289,7 +313,8 @@ export class ShelfLabels implements Body {
     this.dragged = shelfId
     for (const label of this.labels.values()) {
       if (label.shelfId !== shelfId) continue
-      label.x.jump(x)
+      this.handX = x
+      if (!this.isLate) label.x.jump(this.reachOf(label, x))
       label.y.jump(y)
       label.z.aim(HAND_Z)
     }
@@ -301,6 +326,7 @@ export class ShelfLabels implements Body {
     const { dragged } = this
     if (dragged === null) return
     this.dragged = null
+    this.isLate = false
     const height = this.room.row
     const { bays, plank, visibleRows } = this.room
     for (const { row, bay, start } of this.sections) {

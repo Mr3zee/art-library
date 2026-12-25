@@ -1,5 +1,6 @@
 import { loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
+import { copiesFor, measureCard } from './graphicsCard.ts'
 import { MOTIONS } from './motions.ts'
 import { countCommits, installRecorder, percentile, record, slowGraphics } from './recorder.ts'
 import { rest } from './room.ts'
@@ -15,8 +16,8 @@ Usage: pnpm frames [options]
   --browser NAME   chromium, firefox, or webkit. The default is chromium.
   --software       Chromium without a graphics card.
   --slow N         Chromium runs the scripts N times slower. The stand-in for a laptop from 2015 has 6.
-  --graphics N     The graphics card draws each thing N times in one call. See "Performance budgets" in
-                   docs/architecture.md for the N of a laptop from 2015.
+  --graphics N     A graphics card that is N times slower than an Apple M4 Max at its full speed. The stand-in for a laptop from 2015 has
+                   30, and the one for Iris Xe has 7. The script measures the card first, so the number of drawings fits its speed now.
   --size WxH       The size of the window. The default is 1440x900.
   --density N      The pixels for one CSS pixel. The default is 2.
   --books N        The default is 2000.
@@ -46,7 +47,12 @@ async function main() {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(values.density) })
     await prepare(context)
     await context.addInitScript(countCommits)
-    if (Number(values.graphics) > 1) await slowGraphics(context, Number(values.graphics))
+    const before = Number(values.graphics) > 1 ? await measureCard(browser) : null
+    if (before) {
+      const copies = copiesFor(Number(values.graphics), before)
+      await slowGraphics(context, copies)
+      console.log(`card at ${(before.share * 100).toFixed(0)}% of its full speed${before.isBusy ? ': other programs use it, so repeat the measurement' : ''} | each thing is drawn ${String(copies)} times`)
+    }
     const page = await context.newPage()
     page.setDefaultTimeout(isSoftware ? 180_000 : 60_000)
     if (slow > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
@@ -81,7 +87,8 @@ async function main() {
     if (values.json) console.log(JSON.stringify(all))
     const widths = rows[0]?.map((_, column) => Math.max(...rows.map((row) => row[column]?.length ?? 0))) ?? []
     for (const row of rows) console.log(row.map((cell, column) => (column === 0 ? cell.padEnd(widths[column] ?? 0) : cell.padStart(widths[column] ?? 0))).join('  '))
-    console.log(`load ${loadavg()[0]?.toFixed(1) ?? ''}`)
+    const after = before && (await measureCard(browser))
+    console.log(`load ${loadavg()[0]?.toFixed(1) ?? ''}${after ? ` | card at ${(after.share * 100).toFixed(0)}% of its full speed` : ''}`)
   } finally {
     await browser.close()
     server.stop()

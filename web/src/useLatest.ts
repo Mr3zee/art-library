@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-type Handlers = Record<string, (...args: never[]) => void>
+type Handlers = Record<string, (...args: never[]) => unknown>
 
 /** Returns functions that never change and call the last version of the handlers. So `memo` works. */
 export function useLatest<T extends Handlers>(handlers: T): T {
@@ -16,9 +16,7 @@ function createStore<T extends Handlers>(handlers: T) {
   const stable = Object.fromEntries(
     Object.keys(handlers).map((name) => [
       name,
-      (...args: never[]) => {
-        latest[name]?.(...args)
-      },
+      (...args: never[]) => latest[name]?.(...args),
     ]),
   ) as T
   return {

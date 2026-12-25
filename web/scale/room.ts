@@ -36,8 +36,9 @@ const ALL_WINDOWS = [
 ] as const
 export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
 
-export async function open(page: Page, books = BOOKS) {
-  await page.goto(books > 0 ? `/?books=${String(books)}` : '/')
+/** @param crated the books in the crate at the start, or `full` */
+export async function open(page: Page, books = BOOKS, crated: number | 'full' = 0) {
+  await page.goto(`/?crate=${String(crated)}${books > 0 ? `&books=${String(books)}` : ''}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
@@ -78,6 +79,18 @@ export async function rest(page: Page) {
     }
     window.setHurry?.(-1)
   }, START_LIMIT)
+}
+
+/** Opens the library in a browser without WebGL. Behind the shutter, the lists are there but inert, and `press` of Playwright sends a key to nothing then. */
+export async function openWithoutScene(page: Page) {
+  await page.addInitScript(() => {
+    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
+    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
+      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
+    })
+  })
+  await page.goto('/')
+  await expect(page.locator('.world:not([inert])')).toBeVisible({ timeout: START_LIMIT })
 }
 
 /** Turns the wheel. Chromium divides the way by the density of a test, so the page would get four times as much in the CI. */
@@ -139,6 +152,15 @@ export async function findProblems(page: Page) {
 
 export const places = (page: Page) =>
   page.evaluate(() => window.room.books.map(({ itemId, area, board, x }) => [itemId, area, board, Math.round(x * 100)].join()).sort())
+
+/** Drags the label of a shelf to the place of another one. The slip with "Take it back" comes. */
+export async function moveShelf(page: Page, name: string, to: string) {
+  const [start, end] = [await objectOf(page, await labelOf(page, name)), await objectOf(page, await labelOf(page, to))]
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 6 })
+  await page.mouse.up()
+}
 
 export const item = (page: Page, title: string) => page.locator('.mirror [data-item]', { hasText: title }).first()
 

@@ -3,11 +3,7 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
-import io.github.mr3zee.artlibrary.client.ProblemKind
-import io.github.mr3zee.artlibrary.client.toProblem
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,130 +12,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
+
+/** @property problem the reason why the last try to take books back failed. The books are there again, unless the library didn't load. */
+data class UndoState(val problem: Problem? = null)
 
 /**
- * @property slip the last removal while the user can undo it, or `null`
- * @property problem the reason why the last removal or the last undo failed. A removed object is back, unless the library didn't load.
- */
-data class UndoState(val slip: UndoSlip? = null, val problem: Problem? = null)
-
-/**
- * @property removed what the undo brings back
- * @property number is different for each slip
- * @property startedAt the time of the change
- * @property restedAt the time when the slip came to rest in front of the user, or `null` while it is on its way
- * @property window the time from [restedAt] to the end of the slip
- */
-data class UndoSlip(
-    val removed: RemovedKind,
-    val text: String,
-    val startedAt: Instant,
-    val window: Duration,
-    val number: Int,
-    val restedAt: Instant? = null,
-)
-
-enum class RemovedKind { BOOK }
-
-/**
- * Removes objects of the library in a way that the user can undo.
+ * Takes new books back that the user added a moment ago. All other changes have their own way back in the library: the crate ([CrateViewModel]),
+ * the crossed-out lines ([OpenBookViewModel]), and the old labels and cut ribbons (`KeptThingsViewModel`).
  *
- * The object disappears at once, but the server gets the removal only at the end of the [window]. The window starts when
- * the slip lies still and the user can press it, see [slipRested]: on a slow computer, its way takes some seconds. A slip
- * that never comes to rest, for example under the note about a problem, has [restLimit] for its way. The server has no call
- * that restores an object: a new item would lose its ID, its date, and the order of its reads. The window also ends when
- * the user removes another object or changes the library, because the positions in a later change don't count the removed
- * object. When the page closes in the window, the object stays in the library.
- *
- * A line of the library card and a private note don't need it: they stay on their paper, crossed out ([OpenBookViewModel]).
- *
- * It lives as long as the [LibraryStore], so a removal doesn't depend on the view model that started it.
+ * It lives as long as the [LibraryStore], so a try to take books back doesn't depend on the view model that started it.
  */
 class UndoStore(
     private val library: LibraryStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-    private val window: Duration = 8.seconds,
-    private val clock: Clock = Clock.System,
-    private val restLimit: Duration = 20.seconds,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(UndoState())
     val state: StateFlow<UndoState> = mutableState.asStateFlow()
 
-    /** @property isFinal true: the time to undo is over. False: the user undid the change. */
-    private class Undoable(val isFinal: CompletableDeferred<Boolean>, val undo: () -> Unit) {
-        /** The slip lies still, see [slipRested]. */
-        val isResting = CompletableDeferred<Unit>()
-    }
-
-    private var last: Undoable? = null
     private var reader = 0
-    private var number = 0
-
-    fun removeBook(itemId: String) {
-        if (library.state.value.library?.item(itemId) == null) {
-            mutableState.value = state.value.copy(problem = Problem(ProblemKind.NOT_FOUND, Messages.CHANGED_ELSEWHERE))
-            return
-        }
-        remove(RemovedKind.BOOK, Messages.REMOVED_BOOK, { it.withoutItem(itemId) }, { it.item(itemId) == null }) {
-            removeItem(itemId)
-        }
-    }
-
-    /**
-     * @param isRemoved looks for the object after a failure. Another device can have removed it.
-     */
-    internal fun remove(
-        kind: RemovedKind,
-        text: String,
-        preview: (Library) -> Library,
-        isRemoved: (Library) -> Boolean,
-        send: suspend LibraryApi.(Library) -> LibraryChange,
-    ) {
-        finish()
-        val change = library.hold(preview, send)
-        val undoable = Undoable(change.isFinal) { library.undo(change) }
-        show(undoable, kind, text)
-        val reader = reader
-        scope.launch {
-            if (!isFinal(undoable)) return@launch
-            val problem = library.sendHeld(change).toProblem() ?: return@launch
-            val current = library.state.value.current
-            if (reader != this@UndoStore.reader || current != null && isRemoved(current)) return@launch
-            val shown = if (problem.kind == ProblemKind.SIGNED_OUT) Problem(ProblemKind.REJECTED, Messages.REMOVAL_LOST) else problem
-            mutableState.value = state.value.copy(problem = shown)
-        }
-    }
-
-    private fun show(undoable: Undoable, kind: RemovedKind, text: String) {
-        last = undoable
-        mutableState.value = UndoState(UndoSlip(kind, text, clock.now(), window, ++number))
-    }
-
-    /** Waits for the end of the window or for the decision of the user, and takes the slip away. */
-    private suspend fun isFinal(undoable: Undoable): Boolean {
-        withTimeoutOrNull(restLimit) {
-            select {
-                undoable.isResting.onAwait {}
-                undoable.isFinal.onAwait {}
-            }
-        }
-        withTimeoutOrNull(window) { undoable.isFinal.await() }
-        // At the end of the window, the user can be faster than this code.
-        undoable.isFinal.complete(true)
-        val isFinal = undoable.isFinal.await()
-        if (last === undoable) {
-            last = null
-            mutableState.value = state.value.copy(slip = null)
-        }
-        return isFinal
-    }
 
     /**
      * Takes books back that the user added a moment ago. All of them disappear together, and the server gets their removals
@@ -178,32 +69,9 @@ class UndoStore(
         return last ?: throw checkNotNull(missing)
     }
 
-    /**
-     * The slip lies still, and the user can press it. Its [window] starts now.
-     *
-     * @param number the number of the slip. A report for an older one does nothing.
-     */
-    fun slipRested(number: Int) {
-        val slip = state.value.slip
-        if (slip?.number != number || slip.restedAt != null) return
-        mutableState.value = state.value.copy(slip = slip.copy(restedAt = clock.now()))
-        last?.isResting?.complete(Unit)
-    }
-
-    /** Brings the last removed object back. */
-    fun undo() {
-        last?.undo?.invoke()
-    }
-
-    /** Ends the time to undo. A removal goes to the server now. */
-    fun finish() {
-        last?.isFinal?.complete(true)
-    }
-
-    /** The next reader must not see the removals of the last one. */
+    /** The next reader must not see the problem of the last one. */
     internal fun forget() {
         reader++
-        last = null
         mutableState.value = UndoState()
     }
 

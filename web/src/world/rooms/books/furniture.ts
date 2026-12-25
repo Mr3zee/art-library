@@ -12,7 +12,9 @@ export const furniture: FurnitureBuilders = {
     return [
       { ...behind, geometry: place.wall, material: wall, name: 'wall' },
       { ...behind, geometry: place.wainscot, material: wainscot },
-      { ...behind, geometry: place.floor, material: floor, name: 'floor' },
+      { ...behind, geometry: place.floor, material: floor, name: 'floor', onlyFor: 'reader' },
+      // A friend's room has no crate, so its floor has no trapdoor.
+      { ...behind, geometry: place.plainFloor, material: floor, name: 'floor', onlyFor: 'guest' },
       { ...behind, geometry: place.rail, material: wood },
     ]
   },
@@ -29,10 +31,11 @@ export const furniture: FurnitureBuilders = {
   },
   cartBoards: (room, rows, tokens) => buildCartBoards(room, rows, tokens).wood,
   shades: (room, { shade, footShade }, tokens) => {
-    const { flat, round } = buildFootShades(room, tokens)
+    const { flat, round, own } = buildFootShades(room, tokens)
     return [
       { ...FLAT, geometry: flat, material: shade },
       { ...FLAT, geometry: round, material: footShade },
+      { ...FLAT, geometry: own, material: footShade, onlyFor: 'reader' },
     ]
   },
 }

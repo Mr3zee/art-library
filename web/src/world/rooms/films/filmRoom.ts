@@ -25,6 +25,7 @@ export const room: RoomDescription = {
   // The cans and the cases of the films come with their own kind of item. Until then, the shelves are empty.
   items: books,
   library: withoutItems,
+  crated: () => [],
   layout: layOutFilmRoom,
   look: {
     wall: { surface: arches, color: '#c9ab78' },

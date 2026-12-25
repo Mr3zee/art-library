@@ -6,6 +6,7 @@ import type { ShutterLook } from '../first/looks.ts'
 import type { ItemKind } from '../books/itemKind.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
+import type { PlacedInCrate } from '../objects/crateForm.ts'
 import type { CartPlan } from '../objects/plans.ts'
 import type { RoomObject } from '../objects/RoomObject.ts'
 import type { Role, RoomObjects } from '../objects/roles.ts'
@@ -25,6 +26,8 @@ export interface RoomDescription {
   readonly items: ItemKind
   /** The part of the reader's library that stands in this room. */
   readonly library: (view: BookcaseView) => BookcaseView
+  /** The part of the crate that stands in this room. The other rooms keep theirs. */
+  readonly crated: (books: readonly PlacedInCrate[]) => readonly PlacedInCrate[]
   /** The places and the measures of the furniture: the bays, the rows, the base, the cart, and the place of each object. */
   readonly layout: (shape: Shape, tokens: Tokens) => Room
   readonly look: RoomLook
@@ -99,6 +102,8 @@ export interface Piece {
   name?: string
   /** See `DRAW_ORDER`. */
   order?: number
+  /** The piece is there only in the own room of the reader, or only in the room of a friend. */
+  onlyFor?: 'reader' | 'guest'
   castsShadow?: boolean
   receivesShadow?: boolean
 }

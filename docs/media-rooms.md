@@ -852,14 +852,14 @@ shelves are empty until F3. The shelves keep the names from the library of the r
 |---|---|---|
 | Wall, rail, lower wall, floor | Yes | None |
 | Cabinet: groove, round posts, dark back, sliding door, legs, cornice | Yes | The door doesn't open yet. |
-| Aisle | 212 mm, in the book room 146 mm | The phone and its label stand between the lever and the trolley. With the smaller aisle, the trolley covers the label. |
+| Aisle | 212 mm, in the book room 200 mm | The phone and its label stand between the lever and the trolley. With the smaller aisle, the trolley covers the label. |
 | Lever: crank, film, scale, counter, bracket | Yes | The film goes through two slots into the side of the cabinet. |
 | Drawers | Seven pale ones and an orange one, "+ New film" | Closed. A press does nothing, and the keyboard doesn't stop at them, because the cards of the films don't exist yet. |
 | Lamp, duster | Yes | The forms are parameters of the objects of the book room. |
 | Phone | Yes | It calls the front desk, as the bell of the book room. |
 | Switch for the sounds | Not in the design | A small loudspeaker on the cabinet. Its knob turns, and a slide closes its openings. |
 | Trolley | Yes | The wheels have a radius of 16 mm and not 25 mm, because the lower board is too near to the floor. A rail is only behind the things. |
-| Crate | Steel corners, orange stripes | It is only an object until the films come. |
+| Crate | Steel corners, orange stripes | It is the crate of the book room with its ring and the trapdoor in the floor, but it stays empty, and the ring has no use until the films come. The books in the crate stay in their own room. |
 | Spare label | Orange tape in the holder of the shelf labels | The design has an ivory plate. With the same holder, the label looks like the one that the reader gets. |
 | Sign to the books | Yes | It has no use before F8, so a press does nothing. |
 | Address book, rack | The ones of the book room, with orange cloth | None |

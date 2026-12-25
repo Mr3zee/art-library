@@ -1,10 +1,11 @@
 import type { KeptThingsView, BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
 import type { Box3, Group } from 'three'
-import type { Area, Place } from '../books/Actor.ts'
+import type { Area } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
+import type { CrateControls } from '../useCrate.ts'
 import type { Travel } from '../Travel.ts'
 import type { DeskControls } from '../useDesk.ts'
 import type { RoomLook } from '../rooms/RoomDescription.ts'
@@ -70,12 +71,6 @@ export interface OldLabelsControls {
   hangUp: (id: string, index: number | null) => void
 }
 
-export interface GivenBook {
-  title: string
-  /** Its last place on the boards. It is `null` without the 3D scene. */
-  place: Place | null
-}
-
 /** What an object knows about the app, for each render of React. */
 export interface RoomState {
   /** `null` in a browser without WebGL, and while the graphics card starts again. */
@@ -92,8 +87,7 @@ export interface RoomState {
   catalog: CatalogDrawer
   undo: UndoView
   undoModel: UndoViewModel
-  /** The book in the crate, while the user can take it back. */
-  given: GivenBook | null
+  crate: CrateControls
   desk: DeskControls
   /** The address book "Friends" in its rack. */
   addressBook: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
@@ -150,6 +144,10 @@ interface PressItem extends ItemBase {
 export interface ButtonItem extends PressItem {
   role: 'button'
   isExpanded?: boolean
+  /** The item is this book in the crate. The hand takes it as a book from a shelf. */
+  bookId?: string
+  /** Space takes the item into the hand. */
+  lift?: () => void
   /** The pointer can use the item while it holds the duster. */
   isForDuster?: boolean
 }
@@ -180,8 +178,16 @@ export interface MenuItem {
   onLeave: () => void
 }
 
+/** Items in one object that is always there. It is one stop of the Tab key, and the arrow keys go from one item to the next. */
+export interface GroupItem {
+  role: 'group'
+  name: string
+  label: string
+  items: ButtonItem[]
+}
+
 export type Item = ButtonItem | SwitchItem | SliderItem
-export type RoomItem = Item | MenuItem
+export type RoomItem = Item | MenuItem | GroupItem
 
 /**
  * An object of the room. This is the only place that connects its 3D part, the state of the app, and its actions. The

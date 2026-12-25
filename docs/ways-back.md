@@ -1,6 +1,6 @@
 # Ways back without a time limit
 
-Status: steps 1, 4, 5, and 6 of [section 6](#6-build-steps) are built: the crate on the server, which the room doesn't use yet, the crossed-out lines, the old labels with the cut ribbons, and "As it was". The document follows P-116 and P-117: the room has no undo with a time limit, and each
+Status: steps 1 to 6 of [section 6](#6-build-steps) are built: a removed book lies in the crate until the user empties it, a crossed-out line stays on its card, and the old labels, the cut ribbons, and "As it was" bring back the rest. The document follows P-116 and P-117: the room has no undo with a time limit, and each
 action has its own way back in the world.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -83,6 +83,24 @@ The stakeholder answered these questions. Where the text below differs, the deci
 
 ## 3. The crate
 
+Steps 2 and 3 differ from the design in these points. The tables below still have the numbers and the words of the design.
+
+| Design | Built | Reason |
+|---|---|---|
+| "Discarded" on the tag | "Give away" | P-124 |
+| The back of the crate at z = -240 | It stays at -122 | The room draws no book deeper than a board of the bookcase, so also a book of 300 mm width fits between the posts |
+| The ring below the tag, at the lowest slat | Beside the tag, on a wire of brass | The way of 20 mm has no space below the tag |
+| The boards swing for the gap | They go down level by 25 mm, and they swing only for the fall | A board with a hinge at its rear would lower a wide book only at its front |
+| Only the tag says what falls | A strip on the crate says it too, with "Let them fall" and "Close the floor" | The words on the tag are small, and a finger needs a larger target |
+| The holder of the spare label stays | It hangs 173 mm higher, above the rail of the wall | The books in the crate would cover it |
+| The ring says "Let 4 books fall for good" | "Pull again to let 4 books fall. They are gone for good." | The name says what the hand does |
+| Fades for reduced motion | The books and the boards go to their places at once | All other motions of the room do the same |
+| The strip has "Put it back" and "Let it fall" | It has "Open it" too | P-124: the user can read a book before they let it go |
+| Nothing says how a crated book looks when it is open | A slip with "Give away" stands in the pocket of the card. The book has no fields, no stamp, and no word that changes it. | The slip has the words of the crate, and it is a paper in the book |
+| "Its shelf is gone. Carry it to a shelf." | A word on the strip: "Carry it to a shelf". The book then waits over the crate, and a press on a shelf or the arrow keys give it its place. | The user needs something to press, also without a mouse |
+| A problem paper has the reason of a failure | The note on the wall | It has the other messages of the shelves too |
+| Nothing says how the user learns of a change on another device | The floor closes, and the strip on the crate says it, with "Put away" | The strip is at the place where the user looks |
+
 ### Size and capacity
 
 The numbers come from `room.ts`, `CrateObject.ts`, and `warm-study.design.json`. The capacity is a simulation with `TYPICAL_THICKNESS_MM` (14 to
@@ -105,8 +123,9 @@ The numbers come from `room.ts`, `CrateObject.ts`, and `warm-study.design.json`.
   of -122. The wall is at -262. Then 300 mm fit, and the front stays at its place.
 - The size is a part of the world and not of the design. A new `CrateShape` in `shared/client`, next to `BookcaseShape`, has the inner width. `CrateLayout`
   computes the places, so each device has the same answer to "does it fit?". The two tokens leave the design schema, or they change only the look.
-- **Built in step 1:** `CrateShape` has 153 mm. Two books have 0.3 mm between them. A book from 243 mm needs 40 mm at its left side. The layout doesn't know the
-  posts of the crate, so step 2 must give a book of 300 mm width the complete 153 mm.
+- **Built in step 3:** `CrateShape` has the measures of the object: 170 mm between the walls, the lean of the books, the posts, and the place that a tall
+  book needs beside the lever. A book that is wider than 168 mm doesn't fit between the posts, so it stands beside them. `headless/crateLayout.test.ts`
+  compares `CrateShape` with the object.
 
 ### How it fills
 
@@ -369,7 +388,7 @@ comes with the first label (P-038).
 ### New books, moved shelves, and copies
 
 - **New book:** the shelves travel to its place (P-118), and the room announces "On the shelf Poetry: Emma". There is no paper.
-- **List:** the card of the list keeps its lines with the place of each book until the user puts it away. `waitsForUndo` and its text go away: nothing blocks the next book.
+- **List:** the card of the list keeps its lines with the place of each book until the user puts it away. Nothing blocks the next book.
 - **Moved shelf:** the announcement names the old neighbors: "Poetry is now after Travel. It was after History."
 - **Moved book:** the announcement names the old place: "Emma is on Poetry. It was on Travel, place 4." This replaces a mark for a keyboard user.
 - **Copy from a friend:** a press on a copy in the bag takes it out and calls `RemoveItem`. The server refuses this for a book with a read, an opinion, a note, a crossed-out line, or a place on a shelf.
@@ -383,8 +402,8 @@ hold a problem don't change, except `UndoViewModel`: the crate gets its own `Cra
 
 | Area | Removed |
 |---|---|
-| `shared/client` | `UndoStore`, `UndoState`, `UndoSlip`, `RemovedKind`, `UndoViewModel`, `JsUndoViewModel`; in `LibraryStore`: `hold`, `undo`, `sendHeld`, `sendAll`, `untilNextChange`; in `OpenBookViewModel`: the `offer…` functions, `reopen`, `closeUntouchedLine`; `CardCatalogState.waitsForUndo`; the messages `REMOVED_…`, `REPLACED_…`, and `REMOVAL_LOST` |
-| `web/src/world` | `slipTime.ts`; `InkLine` and the undo part of `UndoSlip.tsx`; the undo part of `useSlip.ts`; `lastMove` in `useLabels.ts`; `added` and `takeBack` in `useCatalog.ts`; in `BookField.ts`: `GIVEN_MS`, `givenTimers`, `sinkGiven`; `leaving` in `CrateObject.placeFor` |
+| `shared/client` | `UndoStore` with `takeBack`, `UndoState`, `UndoViewModel`, `JsUndoViewModel`. The held removals are gone already. |
+| `web/src/world` | `slipTime.ts`; `InkLine` and the undo part of `UndoSlip.tsx`; the undo part of `useSlip.ts`; `lastMove` in `useLabels.ts`; `added` and `takeBack` in `useCatalog.ts` |
 | Tests | `UndoViewModelTest`; `slips.spec.ts` with the 8 seconds; the parts "taken back" and "gone after the time" of `editing.spec.ts` and `note.spec.ts`; the undo cases of the other view model tests |
 | Decisions and debt | T-134 is out of date, the 8 seconds of P-063 and P-064 too, and the part of T-122 about the own 8 seconds. `D-B3-4` is done. The coordinator changes these rows. |
 | Other designs | `friends-room.md`: the slip beside the bag. `library-model-2.md`: "the undo slip brings it back". `import-sync.md`: "Undo" after a bulk action stays, on the packing list and without a time limit. |
@@ -405,8 +424,8 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | Step | Content | API and database | Tests | After | Size |
 |---|---|---|---|---|---|
 | 1. Crate on the server. **Done.** | The third place, the calls, the filter for friends, `CrateShape` and `CrateLayout`, the in-memory gateway. The app doesn't change. | Migration for `crated`, `PutInCrate`, `EmptyCrate`, `MoveItem` from the crate, `CRATE_CHANGED` | Migration with data. Each call on a crated item. `RandomOwner` puts books into the crate, so the property tests prove that friends see no difference to a deleted book. The conformance test of the two gateways. | – | M |
-| 2. Crate object | The wide aisle, the deep crate, the ring, the boards, the hole in the floor, the tag with its sides, the strip, the sounds. Shown only through the test hook. | None | Collisions for a full crate, the fall, a book of 262 mm height, and a book of 300 mm width. Both lamp states. Zero frames at rest. | – (parallel with 1) | L |
-| 3. Crate in use | A removed book goes into the crate for good. Refusal, take back, both pulls, one book alone, keyboard, mirror, the card catalog and the copy with a crated book. The slip for books ends here. | None | View models: full, changed on another device, an unknown result of the second pull. Browser: remove, reload, take back, empty. | 1, 2 | L |
+| 2. Crate object. **Done.** | The wide aisle, the deep crate, the ring, the boards, the hole in the floor, the tag with its sides, the strip, the sounds. Shown only through the test hook. | None | Collisions for a full crate, the fall, a book of 262 mm height, and a book of 300 mm width. Both lamp states. Zero frames at rest. | – (parallel with 1) | L |
+| 3. Crate in use. **Done.** | A removed book goes into the crate for good. Refusal, take back, both pulls, one book alone, keyboard, mirror, the card catalog and the copy with a crated book. The slip for books ends here. | None | View models: full, changed on another device, an unknown result of the second pull. Browser: remove, reload, take back, empty. | 1, 2 | L |
 | 4. Crossed-out lines. **Done.** | Card and note, the rubber, the text from another device. The slip for lines and notes ends here. | Migration for `crossed_out_line`, cross out, restore, delete, the field with the expected values | A friend never gets a crossed-out line. Two devices write one line. The order after a restore. | 1 | L |
 | 5. Old labels and cut ribbons. **Done.** | The ring, the foot of the ribbon card. The slip for shelves and statuses ends here. | Migration for `old_shelf`, the cut status, their calls | A book that the user moved stays. The full ring. The limit of the statuses. | 1. Parallel with 4 when the migrations have fixed numbers. | M |
 | 6. "As it was". **Done.** | The sixth tag of the duster | Migration for `hand_position`, `RestoreShelfOrder` | Two tidy-ups in a row. A move between them. | 1. Parallel with 4 and 5. | S |
@@ -414,7 +433,6 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 
 Step 8, the clean-up of the catalog after a fall, went away with P-128.
 
-- Merge steps 2 and 3 into `main` together. Between them, the room would have a ring without an effect.
 - Steps 4 to 6 change `Libraries.kt`, `library.proto`, and `LibraryApi`. Give each one its migration number before the start, and merge them one after the other.
 - Until step 7, `UndoStore` works for the actions that didn't move yet. So each action always has the slip or its new way back.
 - Without questions 5, 6, or 7, the step or a part of it falls away. Then the action has no way back, and the slip still goes.

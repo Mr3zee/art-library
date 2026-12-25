@@ -3,7 +3,7 @@ import { tokens } from '../../../design/design.ts'
 import { t } from '../../../texts/texts.ts'
 import { CatalogDrawers, type DrawerForm } from '../../objects/CatalogDrawers.ts'
 import { CrateObject } from '../../objects/CrateObject.ts'
-import { CRATE_FORM } from '../../objects/crateForm.ts'
+import { CRATE } from '../../objects/crateForm.ts'
 import { lettersOf } from '../../objects/drawerLetters.ts'
 import { duster as featherDuster, DusterObject } from '../../objects/DusterObject.ts'
 import { lamp as pendantLamp, LampObject, type ShadeForm } from '../../objects/LampObject.ts'
@@ -53,7 +53,7 @@ class FilmCrate extends CrateObject {
   constructor(parts: BodyParts) {
     super(parts)
     const { materials } = parts
-    const [width, height, front] = [tokens['size.crate-width'], tokens['size.crate-height'], CRATE_FORM.depth]
+    const [width, height, front] = [tokens['size.crate-width'], tokens['size.crate-height'], CRATE.depth]
     const steel = new SolidBuilder()
     for (const side of [-1, 1]) {
       for (const y of [1, height - CORNER - 1]) {
