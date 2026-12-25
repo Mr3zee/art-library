@@ -16,6 +16,9 @@ export const SCREEN_FRAME = 1000 / 60
  * the same frames as on a screen with 60 Hz. While nothing moves, the time is the real one: a sound or a sign with its own time stays for it, so a test on
  * a busy computer has the time to see it. `hurry` skips such a wait, see `pass` and `rest` in `room.ts`.
  *
+ * `holdClock` stops the time of the page, and `stepClock` then gives it one frame. So a script can take a picture of each step of a motion, and two runs
+ * see the same steps.
+ *
  * It says nothing about the speed of the room. A test that measures it needs the real clock: the tag `ALONE` of `room.ts`, or `test.use({ clock: 'real' })`.
  *
  * It runs in the page, so it uses nothing from this file.
@@ -24,6 +27,7 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
   /** The room has budgets of a few milliseconds for the work in one frame, so the time doesn't stand still during a frame. */
   const WORK = 12
   const WAIT_SPEED = 20
+  const HELD_STEP = 0.0005
   const real = {
     now: performance.now.bind(performance),
     setTimeout: window.setTimeout.bind(window),
@@ -37,7 +41,10 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
   let since = base
   let last = base
   let isFrameLoop = false
+  let isHeld = false
   const now = () => {
+    // A loop that waits for a time must still end.
+    if (isHeld) return (last += HELD_STEP)
     const passed = real.now() - since
     // A long frame must not become a long step of the motion. It still ends each loop that waits for a time.
     const work = Math.min(passed, WORK) + Math.max(0, passed - WORK) / 100
@@ -64,8 +71,9 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
   const moveAnimations = (milliseconds: number) => {
     for (const each of document.getAnimations()) {
       const end = Number(each.effect?.getComputedTiming().endTime ?? 0)
-      if (!Number.isFinite(end) || each.playState !== 'running') continue
+      if (!Number.isFinite(end) || (each.playState !== 'running' && !(isHeld && each.playState === 'paused'))) continue
       // The browser moves it too, so this adds only the missing part.
+      if (isHeld) each.pause()
       const time = Number(each.currentTime ?? 0) + milliseconds
       if (time >= end) each.finish()
       else each.currentTime = time
@@ -92,7 +100,7 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
 
   let frameAt = real.now()
   const plan = () => {
-    if (isPosted) return
+    if (isPosted || isHeld) return
     if (frames.size > 0) {
       if (!isFrameLoop) {
         now()
@@ -124,6 +132,7 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
 
   channel.port1.onmessage = () => {
     isPosted = false
+    if (isHeld) return
     const passed = real.now() - frameAt
     if (passed < FRAME / frameSpeed()) {
       // The messages let the input of the test through.
@@ -131,8 +140,13 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
       return
     }
     frameAt = real.now()
+    runFrame(Math.max(0, FRAME - passed))
+    plan()
+  }
+
+  const runFrame = (missing: number) => {
     moveTo(base + FRAME)
-    moveAnimations(Math.max(0, FRAME - passed))
+    moveAnimations(missing)
     runTimers()
     const waiting = [...frames]
     const time = now()
@@ -144,7 +158,23 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
         reportError(error)
       }
     }
+  }
+
+  const holdClock = (isHolding: boolean) => {
+    if (isHeld === isHolding) return
+    now()
+    isHeld = isHolding
+    moveTo(last)
+    if (sleep !== undefined) real.clearTimeout(sleep)
+    sleep = undefined
+    // The browser moves the animations of the styles in its own time.
+    for (const each of document.getAnimations()) if (isHolding ? each.playState === 'running' : each.playState === 'paused') if (isHolding) each.pause(); else each.play()
     plan()
+  }
+  /** One frame of the held clock. The answers of the page that need no time, such as a render of React, come before the next one. */
+  const stepClock = async () => {
+    runFrame(FRAME)
+    for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => real.setTimeout(resolve, 0))
   }
 
   const addTimer = (every: boolean) => (action: unknown, milliseconds = 0, ...values: unknown[]) => {
@@ -165,6 +195,8 @@ export function fastClock({ speed, frame: FRAME }: ClockOptions) {
   }
   Object.assign(window, {
     setHurry,
+    holdClock,
+    stepClock,
     setTimeout: addTimer(false),
     setInterval: addTimer(true),
     clearTimeout: clearTimer,
