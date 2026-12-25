@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
@@ -74,6 +75,8 @@ class OpenBookViewModelTest {
 
     private suspend fun itemWith(status: BuiltInStatus) =
         items().first { it.status == StatusRef.BuiltIn(status) && it.reads.isEmpty() }.id
+
+    private suspend fun crateIds() = server.library.getLibrary().crate.map { it.item.id }
 
     private suspend fun readItem() = items().first { it.reads.size == 2 }.id
 
@@ -1383,6 +1386,61 @@ class OpenBookViewModelTest {
         books.model.tryAgain()
         assertNull(books.state.problem)
         assertEquals(format, saved(id).format)
+    }
+
+    /** The text waits on the card, and it is there again after the book left the crate. */
+    @Test
+    fun aBookThatAnotherDeviceCratedClosesAndSaysWhy() = runTest {
+        // The room hears of it from a failed save, or when the reader comes back to the page.
+        for (isSaving in listOf(true, false)) {
+            val id = readItem()
+            val from = saved(id).place
+            val room = open(id)
+            room.write("2015", review = "Too late")
+            server.library.putInCrate(id, crateIds())
+            if (isSaving) room.model.saveEntry() else room.store.refresh()
+            assertNull(room.state.book)
+            assertEquals(Messages.CRATED_WITH_TEXT, room.state.problem?.text)
+            assertFalse(room.state.canTryAgain)
+            room.model.dismissProblem()
+            assertNull(room.state.problem)
+
+            server.library.moveItem(id, ItemTarget(from, 0))
+            room.store.refresh()
+            room.model.pullOut(id)
+            assertNull(room.state.problem)
+            assertEquals("Too late", room.entry?.review)
+            room.model.cancelEntry()
+        }
+    }
+
+    @Test
+    fun aBookThatAnotherDeviceGaveAwayClosesAndSaysWhy() = runTest {
+        for (isSaving in listOf(true, false)) {
+            val id = readItem()
+            val room = open(id)
+            room.write("2015", review = "Too late")
+            server.library.deleteItem(id)
+            if (isSaving) room.model.saveEntry() else room.store.refresh()
+            assertNull(room.state.book)
+            assertEquals(Messages.GIVEN_AWAY_ELSEWHERE, room.state.problem?.text)
+            room.model.dismissProblem()
+        }
+        val room = open(items().first().id)
+        server.library.putInCrate(items().first().id, crateIds())
+        room.store.refresh()
+        assertEquals(Messages.CRATED_ELSEWHERE, room.state.problem?.text)
+    }
+
+    /** The library of the next reader doesn't have the open book either, and that is no news about the book. */
+    @Test
+    fun theBookOfAnotherReaderClosesWithoutAReason() = runTest {
+        val room = open(readItem())
+        drafts.clear()
+        server.library.deleteItem(readItem())
+        room.store.refresh()
+        assertNull(room.state.book)
+        assertNull(room.state.problem)
     }
 
     @Test

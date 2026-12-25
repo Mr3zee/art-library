@@ -88,11 +88,14 @@ class OpenBookViewModel(
     private val own = drafts.ofRoom(store)
     private var itemId: String? = null
 
+    /** The reader who pulled the book out, see [Drafts.owner]. */
+    private var owner = drafts.owner
+
     /** See [OpenBookState.rubbingId]. Each action except the second [rubOut] ends it. */
     private var rubbingId: String? = null
 
     override fun onFirstSubscribe() {
-        // The book closes when another device deletes it.
+        // The book closes when another device puts it into the crate or gives it away, see [whyGone].
         scope.launch { store.state.collect { show() } }
         scope.launch { drafts.changes.collect { show() } }
     }
@@ -101,6 +104,7 @@ class OpenBookViewModel(
         forgetUntouchedLine(itemId)
         if (itemId !in drafts.savingNotes && drafts.notes[itemId]?.isUntouched == true) drafts.notes -= itemId
         this.itemId = itemId
+        owner = drafts.owner
         rubbingId = null
         show(problem = null)
     }
@@ -751,7 +755,9 @@ class OpenBookViewModel(
 
     /** Ends work that can be older than the view model that shows its result. @param retry does the work again when it can work later */
     private fun finish(problem: Problem?, retry: () -> Unit) {
-        own.bookProblem = problem
+        // The new library came before this answer and closed the book, and its reason says more.
+        val isExplained = problem?.kind == ProblemKind.NOT_FOUND && own.bookProblem?.text in GONE
+        if (!isExplained) own.bookProblem = problem
         if (problem?.canPass == true) own.bookRetry = retry
         show()
         drafts.touch()
@@ -763,7 +769,10 @@ class OpenBookViewModel(
         store.state.value.current?.let(::settle)
         val library = library()
         val item = openItem()
-        if (item == null) itemId = null
+        if (item == null) {
+            if (library != null) whyGone(library)?.let { own.bookProblem = it }
+            itemId = null
+        }
         if (item?.crossedOut?.any { it.id == rubbingId } != true) rubbingId = null
         if (item != null) keepRemovedEntry(item)
         val key = item?.let { drafts.openReads[it.id] }
@@ -780,6 +789,18 @@ class OpenBookViewModel(
             problem = own.bookProblem,
             canTryAgain = own.bookRetry != null,
         )
+    }
+
+    /** The reason why the open book isn't in the new [library], or `null` without an open book and for the library of another reader. */
+    private fun whyGone(library: Library): Problem? {
+        val gone = itemId?.takeIf { owner == drafts.owner } ?: return null
+        val hasText = drafts.openReads[gone]?.let { drafts.reads[it] }?.isUntouched == false || drafts.notes[gone]?.isUntouched == false
+        val text = when {
+            library.cratedBook(gone) == null -> Messages.GIVEN_AWAY_ELSEWHERE
+            hasText -> Messages.CRATED_WITH_TEXT
+            else -> Messages.CRATED_ELSEWHERE
+        }
+        return Problem(ProblemKind.NOT_FOUND, text)
     }
 
     /** Ends the drafts with an unknown result when the loaded library has them. */
@@ -829,6 +850,8 @@ class OpenBookViewModel(
         own.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
     }
 }
+
+private val GONE = setOf(Messages.CRATED_ELSEWHERE, Messages.CRATED_WITH_TEXT, Messages.GIVEN_AWAY_ELSEWHERE)
 
 /** The values that the library has for the line of [key], or `null`. */
 private fun LibraryItem.savedLine(key: ReadKey): ReadRequest? =

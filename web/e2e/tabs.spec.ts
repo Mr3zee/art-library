@@ -1,6 +1,6 @@
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { Api, invite, newReader } from './api.ts'
-import { announced, card, endSession, ENGINE, enter, expectAtDesk, FAILED_REQUESTS, item, openBook, press, ringBell, test } from './story.ts'
+import { announced, card, endSession, ENGINE, enter, expectAtDesk, FAILED_REQUESTS, item, openBook, press, ringBell, slip, test } from './story.ts'
 
 test('two tabs of one reader: a change in one doesn\'t overwrite the other one', { tag: ENGINE }, async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
@@ -41,17 +41,50 @@ test('a tab shows the changes of another one when the reader comes back to it', 
   await expect(item(page, 'From the phone')).toBeAttached()
 })
 
-test('a book that another device gave away closes, and the room says why', async ({ page, api, troubles }) => {
-  troubles.allowed = FAILED_REQUESTS
+/** The reader writes a line in the open book, and another device takes the book out of the library before they save it. */
+async function writeTooLate(page: Page, api: Api, takeAway: () => Promise<void>) {
   await api.addBook('Gone soon', (await api.library()).shelves[0]?.name ?? '')
   await enter(page)
   const book = await openBook(page, 'Gone soon')
   await book.getByRole('button', { name: 'Write a line' }).click()
   await book.getByRole('textbox', { name: 'Review' }).fill('Too late')
-  await api.send('DELETE', `library/items/${(await api.itemOf('Gone soon')).id}`)
+  await takeAway()
   await book.getByRole('button', { name: 'Write it down' }).click()
   await expect(book).toHaveCount(0)
-  await expect(announced(page)).toHaveText(/changed|removed|other device/i)
+  await expect(slip(page)).toBeVisible()
+  // The same action can't work later.
+  await expect(slip(page).getByRole('button')).toHaveText(['Put away'])
+}
+
+test('a book that another device put into the crate closes, the room says why, and the text is still on its card', async ({ page, api, troubles }) => {
+  troubles.allowed = FAILED_REQUESTS
+  await writeTooLate(page, api, () => api.giveAway('Gone soon'))
+  const reason = 'Another device put this book into the crate. Your text is still on its card. Take the book back to go on.'
+  await expect(announced(page)).toHaveText(reason)
+  await expect(slip(page).locator('p')).toHaveText(reason)
+  await slip(page).getByRole('button', { name: 'Put away' }).click()
+  await expect(slip(page)).toHaveCount(0)
+
+  await press(page.locator('[data-object^="crate-book"]', { hasText: 'Gone soon' }))
+  await press(page.locator('.crate-strip').getByRole('button', { name: /^Put it back on / }))
+  await expect.poll(() => api.crate()).toEqual([])
+  const book = await openBook(page, 'Gone soon')
+  await expect(book.getByRole('textbox', { name: 'Review' })).toHaveValue('Too late')
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect.poll(async () => (await api.itemOf('Gone soon')).reads.map(({ review }) => review)).toEqual(['Too late'])
+})
+
+test('a book that another device gave away for good closes, and the room says why', async ({ page, api, troubles }) => {
+  troubles.allowed = FAILED_REQUESTS
+  await writeTooLate(page, api, async () => {
+    await api.giveAway('Gone soon')
+    await api.emptyCrate()
+  })
+  const reason = 'This book isn\'t in your library any more. Another device gave it away.'
+  await expect(announced(page)).toHaveText(reason)
+  await expect(slip(page).locator('p')).toHaveText(reason)
+  await expect(item(page, 'Gone soon')).toHaveCount(0)
+  await expect(page.locator('[data-object^="crate-book"]')).toHaveCount(0)
 })
 
 test('a sign-out in one tab closes the library in the other one', { tag: ENGINE }, async ({ page, api, troubles }) => {
