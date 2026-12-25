@@ -149,7 +149,7 @@ class Administration(
     /** The registrations obey the new mode from the commit on. The accounts and the open invites stay as they are. */
     suspend fun setRegistrationMode(administratorId: String, mode: RegistrationMode) {
         administer(administratorId) { _ -> storeRegistrationMode(mode) }
-        log.info("An administrator set the registration mode of this instance to {}.", mode)
+        log.info("An administrator changed the registration mode.")
     }
 
     /** Runs [action] with the locked account, which is never the own one. */

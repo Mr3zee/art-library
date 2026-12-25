@@ -137,7 +137,8 @@ class AccountAdministrationTest {
                     val code = link.substringAfter("#code=").substringBefore('"')
                     val answers = listOf(
                         list, link, browser.delete("$path/$id/password-link").text, browser.put("$path/$id/state", """{"state":"OFF"}""").text,
-                        browser.put("$path/$id/state", """{"state":"ACTIVE"}""").text, browser.delete("$path/$id").text,
+                        browser.put("$path/$id/state", """{"state":"ACTIVE"}""").text, browser.put("$path/$id/state", """{"state":"OFF"}""").text,
+                        browser.delete("$path/$id").text,
                         browser.get("/api/v1/admin/federation/accounts").text, browser.get("/api/v1/admin/federation").text,
                     )
                     for (answer in answers) for (canary in canaries + "cover") assertFalse(canary in answer, "$canary: $answer")
@@ -146,8 +147,12 @@ class AccountAdministrationTest {
                     val secrets = (canaries + listOf("canarybob", id, code)).associateWith { it }
                     assertEquals("", recorder.leaks(secrets).joinToString("\n"))
                     val console = recorder.console.joinToString("\n")
-                    for (action in listOf("turned an account off", "turned an account on", "deleted an account", "made a password link", "canceled a password link")) {
-                        assertEquals(1, Regex("An administrator $action\\.").findAll(console).count(), action)
+                    val actions = mapOf(
+                        "turned an account off" to 2, "turned an account on" to 1, "deleted an account" to 1, "made a password link" to 1,
+                        "canceled a password link" to 1,
+                    )
+                    for ((action, count) in actions) {
+                        assertEquals(count, Regex("An administrator $action\\.").findAll(console).count(), action)
                     }
                 }
             }

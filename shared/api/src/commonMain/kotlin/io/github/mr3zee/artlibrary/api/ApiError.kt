@@ -1,16 +1,22 @@
 package io.github.mr3zee.artlibrary.api
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
  * The body of every response with a 4xx or 5xx status.
  *
  * @property message an English text for `curl`. With a [reason], the app shows its own text.
- * @property reason more exact than [code], for the errors that need different actions of the user. Also `null` for a reason that a newer
- * server added.
+ * @property reason more exact than [code], for the errors that need different actions of the user. The JSON has it only then. Also `null` for a
+ * reason that a newer server added.
  */
 @Serializable
-data class ApiError(val code: ApiErrorCode = ApiErrorCode.UNKNOWN, val message: String, val reason: ApiErrorReason? = null)
+data class ApiError(
+    val code: ApiErrorCode = ApiErrorCode.UNKNOWN,
+    val message: String,
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val reason: ApiErrorReason? = null,
+)
 
 /** Why the server refused a change of the instance key, with [ApiErrorCode.CONFLICT]. Nothing changed. */
 @Serializable
