@@ -26,6 +26,6 @@ export const PAINTS = {
 export const paintOf = (materials: Pick<Materials, 'paints'>, name: keyof typeof PAINTS): Material => paintNamed(materials, name)
 
 /** A nearly white lamp in a white room: the walls give back much of its light, so the shadows are soft and the doors are even. */
-export const LIGHT: LampLight = { color: colors.lamp, power: 1.7, distance: 1.1, around: 0.36, fromWalls: 0.34 }
+export const LIGHT: LampLight = { color: colors.lamp, power: 1.7, distance: 1.1, around: 0.36, fromWalls: 0.944 }
 /** The white room is brighter at night than the wooden ones. */
 export const NIGHT_LIGHT = tokens['light.night'] * 1.3

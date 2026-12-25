@@ -82,7 +82,7 @@ export interface LampLight {
   distance: number
   /** The light around the furniture: a dark room with a lamp and a window. Metal shows it. */
   around: number
-  /** The even light that white walls and a white ceiling give back from all sides, in parts of the light of the lamp. */
+  /** The even light that white walls and a white ceiling give back from all sides, in parts of `around`. */
   fromWalls: number
 }
 

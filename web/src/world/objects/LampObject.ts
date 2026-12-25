@@ -71,8 +71,6 @@ const INSIDE_AT_NIGHT = 0.3
 const NIGHT_INKS = 0.25
 
 const ENAMEL = new Color(tokens['color.paper.light'])
-/** The picture of the lit room has the color of the light already, so only its change counts. */
-const WHITE_OF_LIGHT = (({ r, g, b }) => new Color(1 / r, 1 / g, 1 / b))(new Color(tokens['color.light']))
 
 /**
  * The pendant lamp and the light of the room. The room has two lights. The pale light of the night comes from the left and
@@ -104,7 +102,6 @@ export class LampObject implements Body {
   private hasNightInks = true
   private readonly warm = new Color()
   private readonly around = new Color()
-  private readonly even = new Color()
   private readonly materials: Materials
   private readonly motor: Motor
   private readonly drop: number
@@ -332,10 +329,7 @@ export class LampObject implements Body {
     const strength = halo.uniforms['uStrength']
     if (strength) strength.value = glow * tokens['light.halo']
     // The last frame of a change always has the right light.
-    if (this.lightFrames % this.lightEvery === 0) {
-      const { around, fromWalls } = this.look
-      materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * around), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye), this.even.copy(warm).multiplyScalar(light * fromWalls))
-    }
+    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiplyScalar(light * this.look.around), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye), this.look.fromWalls)
 
     const hasNightInks = light < NIGHT_INKS
     if (this.hasNightInks === hasNightInks) return

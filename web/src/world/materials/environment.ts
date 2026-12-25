@@ -26,8 +26,8 @@ export interface Environment {
   readonly day: Texture | null
   /** The light around the furniture now. */
   now: Texture
-  /** Adds the light of the lamp to the light of the night. @param even the light that comes from all sides */
-  mix: (lamp: Color, night: number, even: Color) => void
+  /** Adds the light of the lamp to the light of the night. @param even the part of the lamp's light that comes from all sides, from white walls */
+  mix: (lamp: Color, night: number, even: number) => void
   /** Draws all pictures of the light. The shaders must be ready. */
   finish: () => void
   dispose: () => void
@@ -70,7 +70,9 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens, compi
     uNight: { value: null as Texture | null },
     uLamp: { value: new Color(-1, -1, -1) },
     uMoon: { value: 0 },
-    uEven: { value: new Color(0, 0, 0) },
+    uEven: { value: 0 },
+    /** The picture of the lit room has the color of the light already, so only the change of the lamp counts. */
+    uWhite: { value: (({ r, g, b }) => new Color(1 / r, 1 / g, 1 / b))(new Color(tokens['color.light'])) },
     uFace: { value: 0 },
     uLevel: { value: 0 },
   }
@@ -86,12 +88,13 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens, compi
       uniform samplerCube uNight;
       uniform vec3 uLamp;
       uniform float uMoon;
-      uniform vec3 uEven;
+      uniform float uEven;
+      uniform vec3 uWhite;
       uniform int uFace;
       uniform float uLevel;
       void main() {
         vec3 to = ${FACES.map((direction, face) => (face < 5 ? `uFace == ${String(face)} ? vec3(${direction}) : ` : `vec3(${direction})`)).join('')};
-        gl_FragColor = vec4(textureLod(uDay, to, uLevel).rgb * uLamp + textureLod(uNight, to, uLevel).rgb * uMoon + uEven, 1.0);
+        gl_FragColor = vec4((textureLod(uDay, to, uLevel).rgb * uWhite + uEven) * uLamp + textureLod(uNight, to, uLevel).rgb * uMoon, 1.0);
       }`,
   })
   const quad = new Mesh(new PlaneGeometry(2, 2), sum)
@@ -130,8 +133,8 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens, compi
     },
     now: now.texture,
     mix: (lamp, moon, even) => {
-      if (uniforms.uLamp.value.equals(lamp) && uniforms.uMoon.value === moon && uniforms.uEven.value.equals(even)) return
-      uniforms.uEven.value.copy(even)
+      if (uniforms.uLamp.value.equals(lamp) && uniforms.uMoon.value === moon && uniforms.uEven.value === even) return
+      uniforms.uEven.value = even
       uniforms.uLamp.value.copy(lamp)
       uniforms.uMoon.value = moon
       draw()
