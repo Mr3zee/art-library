@@ -125,12 +125,12 @@ The words for the cards:
 | Fact | Book | Film | Series as a whole | One season | Game |
 |---|---|---|---|---|---|
 | Hidden from friends | Bookplate on the title page (P-110): designed, not built. The list "Only for you" can only show a book again. **GAP** MF7 | **GAP** MF7 | **GAP** MF7 | Not applicable: only a complete item can be hidden | **GAP** MF7. The black card in the case is only the list. |
-| Ratings, dates, reviews | Four boxes on "What friends see" in the address book | The same boxes. In the list finder: **NOT DRAWN** MF23 | The same | The same (Model 9) | The same four, in the lid of the console (`games-friends-console`) |
+| Ratings, dates, reviews | Boxes on "What friends see" in the address book | The same boxes, from the same component (MF23) | The same | The same (Model 9) | The same boxes, from the same component (MF23). The lid of the console isn't built. |
 | Wishlist | The same card | The same box for all rooms (Model 2, question 5) | The same | Not applicable | The same box |
-| Hours, episodes, stores | Not applicable | Not applicable | Episodes: the box for dates (default of Q-055). The card doesn't say it: **UNCLEAR** MF23 | The same | Hours: the box for dates. Store: always visible. The card doesn't say it: **UNCLEAR** MF23 |
-| Place of the showing, story or everything | Not applicable | Always visible (Model 9). No object says it: **GAP** MF23 | The same | The same | The same |
-| The complete room | Friends see it at once (P-163). No object closes it yet: **GAP** MF16 | The same | The same | Not applicable | The same |
-| What a friend sees in a visit | The same room in blue, read-only (Objects) | **NOT DRAWN** MF23 | **NOT DRAWN** MF23 | **NOT DRAWN** MF23 | **NOT DRAWN** MF23 |
+| Hours, episodes, stores | Not applicable | Not applicable | Episodes: the fifth box "Your progress" (P-162) | The same | Hours: the fifth box. Store: always visible, and the small print says it. |
+| Place of the showing, story or everything | Not applicable | The place: the box for the dates, and its label says it | The same | The same | Story or everything: the box for the progress |
+| The complete room | Friends see it at once (P-163). Its box on "What friends see" closes it. | The same | The same | Not applicable | The same |
+| What a friend sees in a visit | The same room in blue, read-only (Objects) | **NOT DRAWN**, M7 | **NOT DRAWN**, M7 | **NOT DRAWN**, M7 | **NOT DRAWN**, M7 |
 
 ### Actions
 
@@ -176,14 +176,14 @@ The words for the cards:
 | MF13 | **GAP** | **Punching.** The strip punches the next episode. Nothing says how you take a wrong punch back, what the last punch does, and what happens when you watch a season again. The table has one number for each season, not single episodes. | A press on the next ring punches it. A press on the last punched ring closes it again with a round piece of paper. A press on a later ring punches all rings up to it. The last punch writes nothing: the open line of the card offers "Finished today". "Watch again" on the card gives the season a new row of rings. The old line stays. | No |
 | MF14 | **GAP** | **The index cards of the new rooms.** No sketch has one ("Not in the sketches", Rooms 9). The film room has only "+ New film", so a series has no way in. | The card has the two tabs "Film" and "Series". On its other side, a series has one row for each season: number, episodes, name, year. "10 seasons with 22 episodes" fills the rows at once. The card of a game has the platforms with their cases, and the expansions. Draw all three cards before F4 and G2. | No |
 | MF15 | **GAP** | **Seasons that don't fit the strip.** The catalog allows number 0 (specials), numbers up to 9,999 (years), an unknown number of episodes, up to 10,000 episodes, up to 150 seasons, and a series without a season. The strip has space for about 24 rings and numbers of two digits. | Specials: a can with "S" at the end. Numbers as years: the sticker shows two digits, '98, and the row all four. Unknown episodes: a row with a dashed edge, and each punch adds one ring. More than 24 episodes: a counter "112 of 300" with a dial in place of rings. No season: a case with one can without a number. | No |
-| MF16 | **GAP** | **"Can your friends see this room?"** P-146 has the question, and the model has the value (`is_shared`). No object asks it, and none changes the answer later. | P-163 decided it: no question, and friends see each room at once. M6 built the calls, the state `wings`, and `shareWing` of `SharingViewModel`. The card "What friends see" still needs one line for each room, above the boxes: "Friends see this room", with its box. | No |
+| MF16 | **DONE** | **"Can your friends see this room?"** The card "What friends see" has one box for each room of the reader: "Films: friends see this room". | Built, see [Friends in the room](friends-room.md#card-what-friends-see). No question comes for a new room (P-163). | No |
 | MF17 | **GAP** | **Expansions of a game.** `game_part` has their names. No card shows them. | A list in the booklet: press the booklet, and it opens at the page "Also in this box". The user reads it there, and changes it on the index card (MF1). The model doesn't store which ones you own or played. That is enough for the first build. | No |
 | MF18 | **GAP** | **Printed facts without a place:** the original title and its language, the creators of a series, the name and the year of a season, and the publisher of a game beside its developer. | The head of each card is the place. Film, series, game: the original title in small type below the title, only when it differs. Series: the creators on the card behind the head. Season: name and year in the head of its card. Game: "Developer, for Publisher". | No |
 | MF19 | **UNCLEAR** | **Face-out hides the status and the rating.** `face-out-films`, `face-out-games`, and `face-out-books` show no tape, no tab, no ribbon, and no sticker on a face-out item. The model has only `stack_id`, which can't say "face-out". | The cloth of the status stays visible at the upper edge, and the sticker sits at the lower right corner of the front. `item` gets the position as a value of its own beside `stack_id`. | Question 7 |
 | MF20 | **UNCLEAR** | **The spine of a series.** P-133 wants the year, and P-146 the rating sticker. `shelf-standing-and-lying-films` has both. The newest pictures (`series-sizes-b`, `film-room-b`) have neither. | Bring both back below the dots. On the narrow case of one season, they stand below the number. | No: P-133 and P-146 are decisions |
 | MF21 | **GAP** | **Colors and words of the two new statuses:** "Waiting for the next season" and "No end". No note about the look has them. | Two new ribbon colors, for all rooms the same. Draw the ribbon card of each room with its words. | No |
 | MF22 | **UNCLEAR** | **A series with more than 20 seasons is one item with two cases.** `series-sizes-b` has them on two shelves with the names "Long evenings" and "Long evenings, 2". The model has one place for an item. No note says if a case can lie, or how a case of 400 mm goes into the crate. | Both cases move together and stand beside each other. When a board is full, the second one starts the next board of the same shelf. A case doesn't lie: it stands or is face-out. This is an exception to P-140. In the crate, a wide case stands upright on its short side: it needs 200 × 200 mm of the floor and is up to 400 mm high. The build must check this space. | No |
-| MF23 | **UNCLEAR** | **What friends see, in three objects.** The address book, the list finder, and the console have the same four boxes for all rooms, but they don't say so. The lid of the console doesn't have the printed facts of the book room. Nothing says that the box for dates covers hours and episodes, or that the store, the place, and "story or everything" are always visible. No visit to a film or games room is drawn. | One card with one text in all three objects: "The same in all rooms." Next to "Dates": "also hours and episodes". Below: what friends always see. Draw one visit for each new room. | No: Q-055 asks the rest |
+| MF23 | **DONE** | **What friends see, in three objects.** One text for all: the boxes come from `SharingBoxes` and the small print from the card, and both follow the rooms of the reader. A list finder or a console that a later step builds shows the same card. Today, the card, the back of the empty card, the calling card, and a friend request have the same boxes and the same sentence. The small print names what friends always see. | Built, see [Friends in the room](friends-room.md#card-what-friends-see). A visit to a film or games room is the work of M7. | No |
 | MF24 | **UNCLEAR** | **The wishlist.** The cart refuses a book with a line. No note says what happens to a film, a series, or a game with episodes seen, hours, or copies. The card of an item on the trolley isn't drawn. | One rule: everything that you did keeps the item off the trolley: lines, an open line, punched rings, hours. Copies and the private note can go along, as the format of a book does. The card on the trolley has the head, the note, and "Friends see this", and no lines. | No |
 | MF25 | **GAP** | **Export.** The format is designed (`docs/media-services.md`), and P-147 has the option for private notes. No object in any room starts it. | A flat parcel in the desk drawer: "A copy of your library". Its label has one tick: "with my private notes". The desk is common for all rooms, so one object is enough. | Question 8 |
 
@@ -222,7 +222,7 @@ The words for the cards:
 | Digital copy | Line on the card, and voucher | The stamp on the card. The voucher shows it. |
 | Date and rating of a season | Strip and card | The card. The strip leads to it. |
 | Episodes seen | Strip and card of the season | Both punch the same rings. This is the one exception, because it is the action of each evening. |
-| "What friends see" | Three objects in three rooms | One card with the same text. A change is visible in all three. |
+| "What friends see" | Three objects in three rooms | One card with the same text (MF23). A change is visible in all three. |
 | Hidden item | Plate at the item, and the list "Only for you" | Both stay: the list only shows an item again |
 | Standing or lying | Key R on the shelf, and the switch of the light table | The shelf (MF27) |
 | Title on a tape and on the card | The tape of a film has handwriting (`film-open`) | The tape only shows the title |
@@ -269,9 +269,9 @@ Nothing in the model is a list of the own items by letter. Proposal: a drawer wi
 | M4, the tables of `library` | MF2, MF4, MF8, MF9, MF10, MF19, and the crossed-out lines with the new facts of a line (start, season, place, story or everything, hours) |
 | F6, the open can | MF6, MF7, MF8, MF10, MF12, MF18 |
 | F7, the travel case | MF3, MF5, MF13, MF15, MF20, MF22 |
-| F4 and G2, the objects of the rooms | MF14, MF23, MF29 |
+| F4 and G2, the objects of the rooms | MF14, MF29 |
 | G1, the open game | MF2, MF6, MF9, MF17 |
-| M6, sharing | MF7, MF16, MF23 |
+| M6, sharing | MF7. MF16 and MF23 are done. |
 
 ## 8. What this audit didn't check
 

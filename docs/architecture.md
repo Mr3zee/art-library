@@ -1013,7 +1013,7 @@ Rules for the modules:
 | `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
 | `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
 | `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
-| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. The card shows four boxes until its web step. |
+| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. `tryAgain` does a failed change again. |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
 | `ReadOnlyBookViewModel` | Open book of a friend, or of the own crate | The book |

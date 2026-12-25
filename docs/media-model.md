@@ -822,7 +822,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M5a | Catalog tables, split of `BookSource`, entry by hand for films, series, and games. **Done.** | M1 | M |
 | M5b | Adapter for films and series. It waits (P-144). | M5a, choice of the source | M |
 | M5c | Adapter for games. It waits (P-144). | M5a, choice of the source | M |
-| M6 | Sharing for each wing: filter, `SharedWings.kt`, the switch for the progress, closing a wing for friends. **Done.** The card "What friends see" (MF16) is web work and comes later. | M0, M4 | M |
+| M6 | Sharing for each wing: filter, `SharedWings.kt`, the switch for the progress, closing a wing for friends. **Done.** The card "What friends see" has one box for each room (MF16). | M0, M4 | M |
 | M7 | Visit for each wing in `gateway` and the client, `record` for each kind, the facts of M6 in `VisitedItem`, tests with mixed versions | M5a, M6 | L |
 | M8 | View models of an open film, series, and game, the card catalog for them, faces, demo data. **Done.** The objects of the rooms come with F6, F7, and G1. | M3, M4 | L |
 | M9 | Copy of a friend's film or game | M5b, M5c, M7, M8 | S |

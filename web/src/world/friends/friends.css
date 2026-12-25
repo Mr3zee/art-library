@@ -303,7 +303,17 @@
 
 /* The ink of an answered question goes in the direction of the writing. */
 .sharing-question[data-dry='true'] {
-  animation: dry-up var(--motion-write) ease-in-out both;
+  animation: question-dries var(--motion-write) ease-in-out both;
+}
+
+@keyframes question-dries {
+  from {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+
+  to {
+    clip-path: inset(-20% 0 -20% 100%);
+  }
 }
 
 [data-motion='reduced'] {

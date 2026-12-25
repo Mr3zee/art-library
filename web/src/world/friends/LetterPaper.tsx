@@ -24,6 +24,8 @@ const UNIT = tokens['size.slip-grain']
 const Z = 790
 const EDGE = 12
 const WIDTH = 460
+/** A letter with many words gets a wider sheet when the usual one is higher than the window. */
+const WIDE = 600
 /** An envelope isn't flatter than the ones in the rack. */
 const LEAST = ENVELOPE.height / ENVELOPE.width
 
@@ -52,24 +54,34 @@ export function LetterPaper(props: LetterPaperProps) {
   if (current && current !== last) setLast(current)
   const letter = current ?? last
   const [height, setHeight] = useState<number | null>(null)
-  const width = Math.min(WIDTH, props.screen.width - 2 * EDGE)
-  const [measured, setMeasured] = useState(width)
-  if (measured !== width) {
-    setMeasured(width)
+  const { screen } = props
+  const usual = Math.min(WIDTH, screen.width - 2 * EDGE)
+  const wide = Math.min(WIDE, screen.width - 2 * EDGE)
+  const [width, setWidth] = useState(usual)
+  const [measured, setMeasured] = useState(screen)
+  if (measured.width !== screen.width || measured.height !== screen.height) {
+    setMeasured(screen)
+    setWidth(usual)
     setHeight(null)
+  }
+  const measure = (words: HTMLDivElement | null) => {
+    if (!words) return
+    const needed = Math.ceil(words.getBoundingClientRect().height) + 2
+    if (needed > screen.height - 2 * EDGE && width < wide) setWidth(wide)
+    else setHeight(needed)
   }
   if (!held || !letter) return null
   if (height === null) {
     return (
-      <div className="letter-measure" aria-hidden inert style={{ width }} ref={(element) => { if (element) setHeight(Math.ceil(element.getBoundingClientRect().height) + 2) }}>
+      <div className="letter-measure" aria-hidden inert style={{ width }} ref={measure}>
         <div className="letter-text">
           <LetterWords letter={letter} book={props.book} question={null} answer={null} isGone={false} problem={null} signature="" {...NOTHING} />
         </div>
       </div>
     )
   }
-  const high = Math.min(props.screen.height - 2 * EDGE, Math.max(Math.ceil(width * LEAST), height))
-  const rect = { width, height: high, left: Math.round((props.screen.width - width) / 2), top: Math.round((props.screen.height - high) / 2) }
+  const high = Math.min(screen.height - 2 * EDGE, Math.max(Math.ceil(width * LEAST), height))
+  const rect = { width, height: high, left: Math.round((screen.width - width) / 2), top: Math.round((screen.height - high) / 2) }
   return <Sheet key={`${String(width)} ${String(high)}`} {...props} held={held} letter={letter} isListed={current !== undefined} rect={rect} />
 }
 
