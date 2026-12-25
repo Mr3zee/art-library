@@ -4,10 +4,12 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.export.Archive
 import io.github.mr3zee.artlibrary.api.export.ArchiveFile
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
+import io.github.mr3zee.artlibrary.api.export.HISTORY_FILE
 import io.github.mr3zee.artlibrary.api.export.archiveName
+import io.github.mr3zee.artlibrary.api.export.historyStart
 import io.github.mr3zee.artlibrary.client.export.ExportApi
-import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
+import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.minutes
@@ -29,19 +31,18 @@ internal class MemoryExportApi(
         val covers = state.uploads[owner.id].orEmpty().sorted().map { state.covers.getValue(it) }
         val archive = Archive(request, uploads = covers.associate { it.key to "covers/${it.key}.${typeOf(it.coverUrl)}" }, SOFTWARE, now)
         val zip = StoredZip()
-        fun write(files: List<ArchiveFile>) = files.forEach { receive(zip.entry(it.name, it.text.encodeToByteArray())) }
+        fun write(files: List<ArchiveFile>) = files.forEach { receive(zip.entry(it.name, it.text().encodeToByteArray())) }
 
         val settings = sharing.getSharing()
         write(listOf(archive.account(owner, settings)))
-        val used = mutableSetOf<String>()
-        for (wing in settings.wings) {
-            val room = library(wing.wing).loadLibrary(known = null)!!.library
-            used += (room.items + room.crate.map { it.item }).map { it.recordId }
-            write(archive.room(room, keys = emptyMap()))
-        }
+        val rooms = settings.wings.map { library(it.wing).loadLibrary(known = null)!!.library }
+        for (room in rooms) write(archive.room(room, keys = emptyMap()))
         for (cover in covers) {
             receive(zip.entry("covers/${cover.key}.${typeOf(cover.coverUrl)}", Base64.decode(cover.coverUrl.substringAfter(','))))
         }
+        val history = rooms.flatMap(archive::history).joinToString("", prefix = historyStart())
+        receive(zip.entry(HISTORY_FILE, history.encodeToByteArray()))
+        val used = rooms.flatMap { room -> room.items + room.crate.map { it.item } }.mapTo(mutableSetOf()) { it.recordId }
         write(
             archive.end(
                 books = state.editions.values.filter { it.createdBy == owner.id && it.edition.id !in used }.map { it.edition },

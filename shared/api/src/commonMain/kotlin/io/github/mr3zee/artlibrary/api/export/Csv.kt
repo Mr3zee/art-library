@@ -6,22 +6,12 @@ private const val BYTE_ORDER_MARK = "\uFEFF"
 /** A spreadsheet runs a cell that starts with one of these as a formula. The last four are the wide forms, which some spreadsheets accept too. */
 private const val FORMULA_STARTS = "=+-@\t\r\n＝＋－＠"
 
-/** The file starts with the names of the columns. */
-internal class CsvFile(private val columns: List<String>) {
-    private val text = StringBuilder(BYTE_ORDER_MARK).also { it.row(columns) }
+/** The first line of a file: the names of the columns. */
+internal fun csvStart(columns: List<String>): String = BYTE_ORDER_MARK + csvRow(columns)
 
-    /** @param cells one for each column. `null` is an empty cell. */
-    fun add(cells: List<Any?>) {
-        check(cells.size == columns.size) { "The row has ${cells.size} cells, and the file has ${columns.size} columns." }
-        text.row(cells.map { it?.toString().orEmpty() })
-    }
-
-    override fun toString(): String = text.toString()
-
-    private fun StringBuilder.row(cells: List<String>) {
-        cells.joinTo(this, separator = ",", postfix = "\r\n", transform = ::csvCell)
-    }
-}
+/** @param cells `null` is an empty cell */
+internal fun csvRow(cells: List<Any?>): String =
+    cells.joinToString(separator = ",", postfix = "\r\n") { csvCell(it?.toString().orEmpty()) }
 
 /**
  * One cell by RFC 4180. A cell that a spreadsheet could run as a formula gets a `'` as its first character. A spreadsheet then shows it as text. The

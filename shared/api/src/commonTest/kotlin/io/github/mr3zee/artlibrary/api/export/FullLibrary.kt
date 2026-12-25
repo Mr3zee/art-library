@@ -229,7 +229,9 @@ internal object FullLibrary {
     fun export(privateNotes: Boolean, libraries: List<Library> = all): Map<String, String> {
         val archive = Archive(ExportRequest(privateNotes), uploads, software = "1.2.3", now = day)
         val keys = mapOf("record-4" to listOf(ArchiveKey("tmdb", "4242")))
-        val files = libraries.flatMap { archive.room(it, keys) } + archive.end(emptyList(), emptyList())
-        return files.associate { it.name to it.text }.also { check(it.size == files.size) }
+        val files = libraries.flatMap { archive.room(it, keys) }.map { it.name to it.text() } +
+            (HISTORY_FILE to historyStart() + libraries.flatMap(archive::history).joinToString("")) +
+            archive.end(emptyList(), emptyList()).map { it.name to it.text() }
+        return files.toMap().also { check(it.size == files.size) }
     }
 }

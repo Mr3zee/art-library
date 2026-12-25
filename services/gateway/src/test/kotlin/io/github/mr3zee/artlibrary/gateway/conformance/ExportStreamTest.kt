@@ -85,6 +85,41 @@ class ExportStreamTest {
         repeat(2) { assertFailsWith<IOException> { send().body().readAllBytes() } }
     }
 
+    /** The browser reads nothing, so no call to a service is late. */
+    @Test
+    fun aBrowserThatDoesNotReadLosesTheConnection() {
+        val stopped = CompletableDeferred<Unit>()
+        withExport({
+            try {
+                while (true) emit(coverChunk(Random.nextBytes(65_536)))
+            } finally {
+                stopped.complete(Unit)
+            }
+        }, limit = 2.seconds) { send ->
+            send().body().use { runBlocking { withTimeout(60.seconds) { stopped.await() } } }
+        }
+    }
+
+    /** The gateway waits for the catalog then, so no write tells it that the browser left. */
+    @Test
+    fun aBrowserThatLeavesStopsTheWork() {
+        val waits = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        withExport({
+            try {
+                waits.complete(Unit)
+                awaitCancellation()
+            } finally {
+                stopped.complete(Unit)
+            }
+        }, limit = 10.minutes) { send ->
+            val body = send().body()
+            runBlocking { withTimeout(60.seconds) { waits.await() } }
+            body.close()
+            runBlocking { withTimeout(60.seconds) { stopped.await() } }
+        }
+    }
+
     /** The picture would never end. The browser reads slowly, so the gateway asks the catalog for no more of it. */
     @Test
     fun theMemoryHasOnlyWhatTheBrowserCanTake() {

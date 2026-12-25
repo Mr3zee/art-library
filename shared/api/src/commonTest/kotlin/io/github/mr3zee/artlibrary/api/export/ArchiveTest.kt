@@ -75,7 +75,7 @@ class ArchiveTest {
     fun accountHasNoDataOfTheInstance() {
         val expected = """{"userName":"ann","displayName":"Ann","friendsSee":{"ratings":true,"dates":false,"reviews":true,"wishlist":false,""" +
             """"progress":true},"rooms":[{"wing":"GAMES","friendsSeeIt":false},{"wing":"BOOKS","friendsSeeIt":true}]}"""
-        assertEquals(expected, account().text)
+        assertEquals(expected, account().text())
     }
 
     /** The types here are strict: a property that they don't know is an error. The schema is for other programs. */
@@ -83,7 +83,7 @@ class ArchiveTest {
     fun eachFileFollowsTheSchema() {
         val schema = Json.parseToJsonElement(files.getValue("schema.json")).jsonObject
         val types = schema.getValue("files").jsonObject
-        val checked = (files + ("account.json" to account().text)).filterKeys { it.endsWith(".json") && it != "schema.json" }
+        val checked = (files + ("account.json" to account().text())).filterKeys { it.endsWith(".json") && it != "schema.json" }
         assertEquals(6, checked.size)
         for ((name, text) in checked) {
             val type = types.getValue(if (name.startsWith("rooms/")) "rooms/*.json" else name)

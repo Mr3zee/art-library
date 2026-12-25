@@ -124,7 +124,7 @@ internal fun Application.gatewayModule(
                 recordsRoutes(backends.records, backends.accounts, recordRequests)
                 coverRoutes(backends.catalog)
                 sharingRoutes(backends.sharing)
-                exportRoutes(backends, exports)
+                exportRoutes(backends, exports, libraryAnswers)
                 friendsRoutes(backends.friends, config.publicUrl)
                 visitRoutes(backends.visits, backends.catalog, visitAnswers)
                 federationAdminRoutes(backends.instanceSettings, backends.accounts)

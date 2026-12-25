@@ -112,41 +112,35 @@ internal fun ArchiveRoom.itemFiles(): List<ArchiveFile> = rows().groupBy { it.it
         ItemKind.SERIES -> "series" to seriesColumns
         ItemKind.GAME -> "games" to gameColumns
     }
-    val file = CsvFile(columns.map { it.name })
-    for (row in rows) file.add(columns.map { it.value(row) })
-    ArchiveFile("csv/$name.csv", file.toString())
+    TextFile("csv/$name.csv", sequenceOf(csvStart(columns.map { it.name })) + rows.asSequence().map { row -> csvRow(columns.map { it.value(row) }) })
 }
 
-/** One row for each read, showing, and play of all rooms. */
-internal class HistoryFile {
-    private val file = CsvFile(listOf("Kind", "Title", "By", "Season", "Date", "Rating", "Review", "Place", "Story or everything", "Minutes"))
+internal val historyColumns = listOf("Kind", "Title", "By", "Season", "Date", "Rating", "Review", "Place", "Story or everything", "Minutes")
 
-    fun add(room: ArchiveRoom) {
-        for (row in room.rows()) for (line in row.item.history) {
-            file.add(
-                listOf(
-                    kindWord(row.item.kind), row.title, row.people, line.season, line.date, rating(line.ratingQuarters), line.review,
-                    line.venue?.let(::venueWord), line.extent?.let(::extentWord), line.minutes,
-                ),
-            )
-        }
+/** One row for each read, showing, and play. */
+internal fun ArchiveRoom.historyRows(): Sequence<String> = rows().asSequence().flatMap { row ->
+    row.item.history.asSequence().map { line ->
+        csvRow(
+            listOf(
+                kindWord(row.item.kind), row.title, row.people, line.season, line.date, rating(line.ratingQuarters), line.review,
+                line.venue?.let(::venueWord), line.extent?.let(::extentWord), line.minutes,
+            ),
+        )
     }
-
-    fun toFile() = ArchiveFile("csv/history.csv", file.toString())
 }
+
+private val seasonColumns = listOf("Series", "Season", "Episodes seen", "Not finished: rating", "Not finished: review", "Private notes")
 
 /** One row for each season of a series that has a value of its own. */
 internal fun ArchiveRoom.seasonFile(): ArchiveFile? {
     val rows = rows().filter { it.item.seasons.isNotEmpty() }.ifEmpty { return null }
-    val file = CsvFile(listOf("Series", "Season", "Episodes seen", "Not finished: rating", "Not finished: review", "Private notes"))
-    for (row in rows) for (season in row.item.seasons) {
-        file.add(
-            listOf(
-                row.title, season.season, season.episodes, rating(season.notFinished?.ratingQuarters), season.notFinished?.review, season.privateNotes,
-            ),
-        )
+    val lines = rows.asSequence().flatMap { row ->
+        row.item.seasons.asSequence().map { season ->
+            val opinion = season.notFinished
+            csvRow(listOf(row.title, season.season, season.episodes, rating(opinion?.ratingQuarters), opinion?.review, season.privateNotes))
+        }
     }
-    return ArchiveFile("csv/seasons.csv", file.toString())
+    return TextFile("csv/seasons.csv", sequenceOf(csvStart(seasonColumns)) + lines)
 }
 
 private fun kindWord(kind: ItemKind): String = when (kind) {

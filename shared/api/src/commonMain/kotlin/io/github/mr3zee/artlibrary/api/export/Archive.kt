@@ -7,11 +7,25 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import kotlin.time.Instant
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
 
-/** @property name the path in the ZIP file. It has no text of a user. */
-class ArchiveFile(val name: String, val text: String)
+/** A file of the archive. Its content is made only when somebody writes it, because the text of a room can have 60 MB. */
+sealed interface ArchiveFile {
+    /** The path in the ZIP file. It has no text of a user. */
+    val name: String
+
+    fun text(): String
+}
+
+class JsonFile<T> internal constructor(override val name: String, val serializer: KSerializer<T>, val value: T) : ArchiveFile {
+    override fun text(): String = archiveJson.encodeToString(serializer, value)
+}
+
+class TextFile internal constructor(override val name: String, val parts: Sequence<String>) : ArchiveFile {
+    override fun text(): String = parts.joinToString("")
+}
 
 /** The JSON of the archive: a list is always present, and a value that nobody set is absent. */
 val archiveJson = Json {
@@ -21,7 +35,7 @@ val archiveJson = Json {
 
 /**
  * Makes the files of one export, for the server and for the demo. Call [account], then [room] for each room in its order, then [end]. The caller
- * writes the pictures.
+ * writes the pictures, and the file [HISTORY_FILE] from [historyStart] and [history].
  *
  * It decides what is in an export. It gets only answers that the owner of the session gets, and the pictures that the owner uploaded.
  *
@@ -34,7 +48,6 @@ class Archive(
     private val software: String,
     private val now: Instant,
 ) {
-    private val history = HistoryFile()
     private val rooms = mutableListOf<ArchiveRoomFile>()
 
     fun account(account: Account, sharing: SharingSettings): ArchiveFile {
@@ -58,20 +71,25 @@ class Archive(
 
     /** @param keys the keys of the films, the series, and the games at outside sources, by the ID of the record */
     fun room(library: Library, keys: Map<String, List<ArchiveKey>>): List<ArchiveFile> {
-        val shown = if (request.privateNotes) library else library.withoutPrivateNotes()
-        val room = shown.toArchive(records(library.editions, library.records, keys))
+        val room = archiveRoom(library, keys)
         val file = json("rooms/${room.wing.name.lowercase()}.json", room)
         rooms += ArchiveRoomFile(room.wing, file.name, room.items.size)
-        history.add(room)
         return listOf(file) + room.itemFiles() + listOfNotNull(room.seasonFile())
+    }
+
+    /** The part of a room in [HISTORY_FILE], after [historyStart]. The file has all rooms, so a room must not stay in the memory for it. */
+    fun history(library: Library): Sequence<String> = archiveRoom(library, keys = emptyMap()).historyRows()
+
+    private fun archiveRoom(library: Library, keys: Map<String, List<ArchiveKey>>): ArchiveRoom {
+        val shown = if (request.privateNotes) library else library.withoutPrivateNotes()
+        return shown.toArchive(records(library.editions, library.records, keys))
     }
 
     /** @param books the ones that the owner typed by hand, and that are in no room. [media] are the films, the series, and the games. */
     fun end(books: List<BookEdition>, media: List<MediaRecord>): List<ArchiveFile> = listOf(
-        history.toFile(),
         json("records-without-item.json", ArchiveLooseRecords(records(books, media, keys = emptyMap()))),
-        ArchiveFile("schema.json", archiveSchema()),
-        ArchiveFile("README.txt", ARCHIVE_README),
+        TextFile("schema.json", sequenceOf(archiveSchema())),
+        TextFile("README.txt", sequenceOf(ARCHIVE_README)),
         // The last one, see its comment.
         json(
             "manifest.json",
@@ -87,8 +105,12 @@ class Archive(
         return cover?.let { ArchiveCover(file, it.width, it.height, it.dominantColors) }
     }
 
-    private inline fun <reified T> json(name: String, value: T) = ArchiveFile(name, archiveJson.encodeToString(value))
+    private inline fun <reified T> json(name: String, value: T) = JsonFile(name, serializer<T>(), value)
 }
+
+const val HISTORY_FILE = "csv/history.csv"
+
+fun historyStart(): String = csvStart(historyColumns)
 
 /** The name of the ZIP file. It has no name of the user, because people send such files to others. */
 fun archiveName(now: Instant): String = "art-library-${now.toString().substringBefore('T')}.zip"

@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadedCover
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.Backends
 import io.github.mr3zee.artlibrary.gateway.friends.toApi
 import io.github.mr3zee.artlibrary.gateway.grpcCall
@@ -29,7 +30,7 @@ import io.github.mr3zee.artlibrary.library.v1.invoke
  *
  * @param accountId the account of the session
  */
-internal class OwnerData(private val backends: Backends, private val accountId: String) {
+internal class OwnerData(private val backends: Backends, private val accountId: String, private val libraryAnswers: AnswerLimits) {
     suspend fun sharing(): SharingSettings {
         val account = accountId
         return grpcCall { backends.sharing.getSharingSettings(GetSharingSettingsRequest { accountId = account }) }.settings.toApi()
@@ -41,7 +42,10 @@ internal class OwnerData(private val backends: Backends, private val accountId: 
         return grpcCall { backends.catalog.listUploadedCovers(ListUploadedCoversRequest { accountId = account }) }.covers
     }
 
-    suspend fun library(wing: Wing): OwnLibrary = readOwnLibrary(backends.library, backends.catalog, backends.records, accountId, wing)
+    /** The memory of the library is free after [use], so [use] must not wait for the browser. */
+    suspend fun useLibrary(wing: Wing, use: (OwnLibrary) -> Unit) = libraryAnswers.withAnswerOf(accountId) {
+        use(readOwnLibrary(backends.library, backends.catalog, backends.records, accountId, wing))
+    }
 
     /** The records that the owner typed by hand, without the ones in [used]. */
     suspend fun typedRecords(used: Set<String>): Pair<List<BookEdition>, List<MediaRecord>> {
