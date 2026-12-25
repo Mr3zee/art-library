@@ -1,5 +1,9 @@
 package io.github.mr3zee.artlibrary.client
 
+import io.github.mr3zee.artlibrary.client.items.nameOf
+import io.github.mr3zee.artlibrary.client.items.wordsOf
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,6 +38,17 @@ class ItemWordsTest {
         assertEquals(emptyMap(), messages.filterValues { it.has("books?", "reads?", "reading", "unread", "authors?", "pages?", "ISBN") })
     }
 
+    /** P-177: these words are the same in every room. */
+    @Test
+    fun aStatusAndAnUnfinishedLineHaveTheWordsOfTheBookRoom() {
+        for (kind in ItemKind.entries - ItemKind.BOOK) {
+            for (status in listOf(BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) assertEquals(Messages.nameOf(status), texts[nameOf(kind, status).id])
+            assertEquals("Not finished", texts[wordsOf(kind).notFinished.id])
+        }
+        assertEquals("Finished", texts[nameOf(ItemKind.GAME, BuiltInStatus.FINISHED).id])
+        assertEquals(emptyMap(), texts.filterValues { it.has("so far", "completed", "abandoned") })
+    }
+
     @Test
     fun eachKindHasOnlyItsWords() {
         val foreign = mapOf(
@@ -43,7 +58,7 @@ class ItemWordsTest {
         )
         for ((kind, words) in foreign) {
             val own = messages.filterKeys { it.startsWith("client.$kind.") || it.startsWith("client.catalog.") && it.endsWith(".$kind") }
-            assertTrue(own.size > 10, kind)
+            assertTrue(own.size > 5, kind)
             assertEquals(emptyMap(), own.filterValues { it.has(*words) }, kind)
         }
         // These messages are on the cards of all kinds.

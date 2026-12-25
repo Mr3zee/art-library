@@ -19,8 +19,8 @@ internal fun nameOf(kind: ItemKind, status: BuiltInStatus): Message = when (kind
         BuiltInStatus.NOT_STARTED -> ClientMessages.filmStatusNotStarted()
         BuiltInStatus.IN_PROGRESS -> ClientMessages.filmStatusInProgress()
         BuiltInStatus.FINISHED -> ClientMessages.filmStatusFinished()
-        BuiltInStatus.POSTPONED -> ClientMessages.filmStatusPostponed()
-        BuiltInStatus.DROPPED -> ClientMessages.filmStatusDropped()
+        BuiltInStatus.POSTPONED -> ClientMessages.itemStatusPostponed()
+        BuiltInStatus.DROPPED -> ClientMessages.itemStatusDropped()
         BuiltInStatus.WAITING, BuiltInStatus.ENDLESS -> error("No film has the status $status.")
     }
 
@@ -28,8 +28,8 @@ internal fun nameOf(kind: ItemKind, status: BuiltInStatus): Message = when (kind
         BuiltInStatus.NOT_STARTED -> ClientMessages.seriesStatusNotStarted()
         BuiltInStatus.IN_PROGRESS -> ClientMessages.seriesStatusInProgress()
         BuiltInStatus.FINISHED -> ClientMessages.seriesStatusFinished()
-        BuiltInStatus.POSTPONED -> ClientMessages.seriesStatusPostponed()
-        BuiltInStatus.DROPPED -> ClientMessages.seriesStatusDropped()
+        BuiltInStatus.POSTPONED -> ClientMessages.itemStatusPostponed()
+        BuiltInStatus.DROPPED -> ClientMessages.itemStatusDropped()
         BuiltInStatus.WAITING -> ClientMessages.seriesStatusWaiting()
         BuiltInStatus.ENDLESS -> error("No series has the status $status.")
     }
@@ -38,8 +38,8 @@ internal fun nameOf(kind: ItemKind, status: BuiltInStatus): Message = when (kind
         BuiltInStatus.NOT_STARTED -> ClientMessages.gameStatusNotStarted()
         BuiltInStatus.IN_PROGRESS -> ClientMessages.gameStatusInProgress()
         BuiltInStatus.FINISHED -> ClientMessages.gameStatusFinished()
-        BuiltInStatus.POSTPONED -> ClientMessages.gameStatusPostponed()
-        BuiltInStatus.DROPPED -> ClientMessages.gameStatusDropped()
+        BuiltInStatus.POSTPONED -> ClientMessages.itemStatusPostponed()
+        BuiltInStatus.DROPPED -> ClientMessages.itemStatusDropped()
         BuiltInStatus.ENDLESS -> ClientMessages.gameStatusEndless()
         BuiltInStatus.WAITING -> error("No game has the status $status.")
     }
@@ -66,9 +66,9 @@ internal fun shelfFirst(kind: ItemKind): Message = when (kind) {
 }
 
 internal fun wordsOf(kind: ItemKind): CardWords = when (kind) {
-    ItemKind.FILM -> CardWords(ClientMessages.filmNotFinished(), ClientMessages.filmFinishedToday())
-    ItemKind.SERIES -> CardWords(ClientMessages.seriesNotFinished(), ClientMessages.seriesFinishedToday())
-    ItemKind.GAME -> CardWords(ClientMessages.gameNotFinished(), ClientMessages.gameFinishedToday())
+    ItemKind.FILM -> CardWords(ClientMessages.itemNotFinished(), ClientMessages.filmFinishedToday())
+    ItemKind.SERIES -> CardWords(ClientMessages.itemNotFinished(), ClientMessages.seriesFinishedToday())
+    ItemKind.GAME -> CardWords(ClientMessages.itemNotFinished(), ClientMessages.gameFinishedToday())
     ItemKind.BOOK -> noWords()
 }
 
