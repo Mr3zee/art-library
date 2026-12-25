@@ -1,11 +1,11 @@
 import { Color } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
-import { BUCKLE, CORNER_MM, FRONT_WALL_MM, PANEL, PICTURE, SIDE_POSTER, STRAP } from './travelCaseForm.ts'
+import { BUCKLE, BUCKLE_SHARE, CORNER_MM, FRONT_WALL_MM, PANEL, PICTURE, SIDE_POSTER, STRAP } from './travelCaseForm.ts'
 
 /** The number of the travel case among the parts of an item, see `bookMaterial.ts`. */
 export const CASE_KIND = 4
 
-/** The number of a corner has the parts of its place after the point: 1/8 for the right side, and 2/8 for the upper one. */
+/** The number of a corner has the parts of its place after the point: 1/8 for the right side, and 2/8 for the upper one. The left buckle has 1/8, and the right one 2/8. */
 export const CASE_PART = { panel: 0, leather: 1, corner: 2, strap: 3, buckle: 4, poster: 5, lining: 6 } as const
 
 const glsl = (value: number) => value.toFixed(4)
@@ -13,6 +13,7 @@ const LINING = `vec3(${new Color(colors.case.lining).toArray().map(glsl).join()}
 
 /** `vCan` has the color of the strap and the height on a plate, and `vAcross` is the way across it. Both go from 0 to 1. */
 export const caseVertex = /* glsl */ `
+    if (part.x > 4.05 && part.x < 4.5) inBook.x += (part.x > 4.2 ? 1.0 : -1.0) * ${glsl(BUCKLE_SHARE)} * traits.y * bookSize.x;
     vCan = vec4(floor(traits.z / 65536.0), mod(floor(traits.z / 256.0), 256.0), mod(traits.z, 256.0), 0.0) / 255.0;
     vCan.rgb *= vCan.rgb;
     vCan.w = part.z;

@@ -7,8 +7,7 @@ import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseG
 const SIZES = [[31, 200, 186], [109, 200, 186], [400, 200, 186]] as const
 
 for (const size of SIZES) {
-  const isWide = size[0] > 160
-  for (const [name, geometry, triangles] of [['a case', createTravelCase(isWide), isWide ? 136 : 126], ['an open case', createOpenCase(), 120], ['a front wall', createFrontWall(isWide), isWide ? 116 : 106]] as const) {
+  for (const [name, geometry, triangles] of [['a case', createTravelCase(), 136], ['an open case', createOpenCase(), 120], ['a front wall', createFrontWall(), 116]] as const) {
     const [anchor, position, normal] = (['anchor', 'position', 'normal'] as const).map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute]
     const index = geometry.getIndex()
     assert.ok(index)

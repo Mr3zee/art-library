@@ -24,8 +24,10 @@ export const CASE_WALL_MM = 6
 export const TRAY = { wall: 1.6, depth: 6 } as const
 
 /** A case for fewer cans has one buckle, and the other ones have two, also while they are folded. So the buckles stay when a case folds. */
-export const TWO_BUCKLES_FROM = 8
-export const bucklesOf = (isWide: boolean): readonly number[] => (isWide ? [0.2, 0.8] : [0.5])
+const TWO_BUCKLES_FROM = 8
+/** The place of the two buckles, as a share of the width. The number is the second one of `traits`. With 0, both lie in the middle and look like one. */
+export const BUCKLE_SHARE = 0.3
+export const bucklesOf = (cans: number): 0 | 1 => (cans >= TWO_BUCKLES_FROM ? 1 : 0)
 
 export const panelSize = (thickness: number) => ({ width: thickness - 2 * PANEL.side, height: PANEL.to - PANEL.from })
 

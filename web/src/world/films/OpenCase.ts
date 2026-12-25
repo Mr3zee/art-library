@@ -28,7 +28,7 @@ import { CAN_IN_CASE, CANS_OF_CASE, cansInCase, caseOfCan, LID_FRONT_MM, planBet
 import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
 import { farthestRun, planStrip, rowPlace, runTo, STRAP_END, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
-import { panelSize, TRAY, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
+import { bucklesOf, panelSize, TRAY } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 
 /** The depth of the strip and of the cards. */
@@ -126,10 +126,10 @@ export class OpenCase implements OpenItem {
   private readonly wall = new Group()
   private readonly table = new Group()
   private readonly body: Single
-  private readonly walls: readonly [narrow: Single, wide: Single]
+  private readonly front: Single
   /** The other case of a long series. It is closed and shows its short side. */
   private readonly beside = new Group()
-  private readonly closed: readonly [narrow: Single, wide: Single]
+  private readonly closed: Single
   private readonly tags: CaseTags
   private cases: readonly CaseInHand[] = []
   /** The index of the open case, and of the one beside it. */
@@ -180,10 +180,10 @@ export class OpenCase implements OpenItem {
     this.field = field
     this.hand = hand
     this.body = createSingle(createOpenCase(), own.caseHand, parts)
-    this.walls = [createSingle(createFrontWall(false), own.caseHand, parts), createSingle(createFrontWall(true), own.caseHand, parts)]
-    this.closed = [createSingle(createTravelCase(false), own.case, parts), createSingle(createTravelCase(true), own.case, parts)]
+    this.front = createSingle(createFrontWall(), own.caseHand, parts)
+    this.closed = createSingle(createTravelCase(), own.case, parts)
     this.tags = new CaseTags(own.tag)
-    this.beside.add(this.closed[0].mesh, this.closed[1].mesh, this.tags.meshes[1])
+    this.beside.add(this.closed.mesh, this.tags.meshes[1])
     this.beside.visible = false
     this.cans = new SeasonCans(own.season, own.seasonPrint, parts)
     this.face = solidPiece(this.paper, own.strip)
@@ -199,11 +199,11 @@ export class OpenCase implements OpenItem {
     this.table.add(this.face, this.back, ...this.bars, ...this.rods, ...this.tips, this.strapEnd)
     // The inner side of the front wall is its back, so the strip has its upper edge at the hinge.
     this.table.rotation.x = Math.PI
-    this.wall.add(this.walls[0].mesh, this.walls[1].mesh, this.table)
+    this.wall.add(this.front.mesh, this.table)
     this.box.add(this.body.mesh, this.cans.mesh, this.tags.meshes[0])
     this.group.add(this.box, this.wall, this.beside)
     this.group.visible = false
-    this.later = [this.body.mesh, this.walls[0].mesh, this.closed[1].mesh, this.tags.meshes[0], this.cans.mesh, this.face, this.back, this.strapEnd]
+    this.later = [this.body.mesh, this.front.mesh, this.closed.mesh, this.tags.meshes[0], this.cans.mesh, this.face, this.back, this.strapEnd]
     const open = tokens['motion.open'] / 1000
     const spring = (seconds: number) => new Spring(0, 0.0004, { duration: seconds, bounce: 0 })
     this.springs = {
@@ -891,22 +891,17 @@ export class OpenCase implements OpenItem {
     const { closed, cases, active, other, size: { height, depth }, tags } = this
     const { view = item, home, cans = 1 } = cases[other] ?? {}
     const text = home ? this.atlas.find(view) : undefined
-    const isWide = cans >= TWO_BUCKLES_FROM
-    closed[0].mesh.visible = !isWide
-    closed[1].mesh.visible = isWide
-    for (const part of closed) part.write([this.widthOf(other), height, depth], [item.variation / 10_000, 0, tapeOf(item), FREE], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null, this.dress(part, view.itemId))
+    closed.write([this.widthOf(other), height, depth], [item.variation / 10_000, bucklesOf(cans), tapeOf(item), FREE], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null, this.dress(closed, view.itemId))
     tags.paint(cases[active]?.label ?? '', cases[other]?.label ?? '')
   }
 
   private writeCase(item: BookView) {
-    const { size: { thickness, height, depth }, body, walls, materials } = this
+    const { size: { thickness, height, depth }, body, front, materials } = this
     const text = this.printOf(item)
     const paper = new Color(bandColors(item).paper)
-    const isWide = (this.cases[this.active]?.cans ?? 0) >= TWO_BUCKLES_FROM
-    walls[0].mesh.visible = !isWide
-    walls[1].mesh.visible = isWide
+    const buckles = bucklesOf(this.cases[this.active]?.cans ?? 0)
     const tape = tapeOf(item)
-    for (const part of [body, ...walls]) part.write([thickness, height, depth], [item.variation / 10_000, 0, tape, FREE], paper, text, this.dress(part, this.home(item).itemId))
+    for (const part of [body, front]) part.write([thickness, height, depth], [item.variation / 10_000, buckles, tape, FREE], paper, text, this.dress(part, this.home(item).itemId))
     const [red, green, blue] = [Math.floor(tape / 65536), Math.floor(tape / 256) % 256, tape % 256].map((value) => (value / 255) ** 2) as [number, number, number]
     materials.strap.color.setRGB(red, green, blue)
   }
@@ -967,7 +962,7 @@ export class OpenCase implements OpenItem {
     this.tags.dispose()
     this.paper.dispose()
     for (const each of [...this.bars, ...this.rods, ...this.tips, this.strapEnd]) each.geometry.dispose()
-    for (const { mesh } of [this.body, ...this.walls, ...this.closed]) {
+    for (const { mesh } of [this.body, this.front, this.closed]) {
       mesh.geometry.dispose()
       mesh.dispose()
     }

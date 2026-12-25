@@ -20,7 +20,7 @@ import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } f
 import { filmStatus } from './filmText.ts'
 import { OpenFilmItem } from './OpenFilmItem.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
-import { caseBoxes, isCaseSize, PANEL, panelSize, strapBox, strapOnSide, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
+import { bucklesOf, caseBoxes, isCaseSize, PANEL, panelSize, strapBox, strapOnSide } from './travelCaseForm.ts'
 import { createTravelCase } from './travelCaseGeometry.ts'
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
@@ -56,16 +56,16 @@ const anyFrontMarks: FrontMarks = {
 /** Each item is a can or a travel case, and never both. */
 const onlyCans = (part: PartOfKind): PartOfKind => ({ ...part, of: (item, size) => (item.case ? null : part.of(item, size)) })
 
-const travelCase = (isWide: boolean): PartOfKind => ({
-  name: isWide ? 'wide travel case' : 'travel case',
-  createGeometry: () => createTravelCase(isWide),
-  triangles: isWide ? 136 : 126,
+const travelCase: PartOfKind = {
+  name: 'travel case',
+  createGeometry: createTravelCase,
+  triangles: 136,
   materialOf: (materials) => cansOf(materials).case,
   hasPictures: true,
-  of: (series, size) => (series.case && series.case.cans.length >= TWO_BUCKLES_FROM === isWide
-    ? { size: [size.thickness, size.height, size.depth], offset: [0, 0, 0], color: new Color(bandColors(series).paper), traits: [series.variation / 10_000, 0, tapeOf(series)] }
+  of: (series, size) => (series.case
+    ? { size: [size.thickness, size.height, size.depth], offset: [0, 0, 0], color: new Color(bandColors(series).paper), traits: [series.variation / 10_000, bucklesOf(series.case.cans.length), tapeOf(series)] }
     : null),
-})
+}
 
 const canParts: readonly PartOfKind[] = [
   {
@@ -91,7 +91,7 @@ const canParts: readonly PartOfKind[] = [
 ]
 const [cloth, sticker] = frontParts(anyFrontMarks)
 
-const parts: readonly PartOfKind[] = [...[...canParts, ...(cloth ? [cloth] : [])].map(onlyCans), ...(sticker ? [sticker] : []), travelCase(false), travelCase(true)]
+const parts: readonly PartOfKind[] = [...[...canParts, ...(cloth ? [cloth] : [])].map(onlyCans), ...(sticker ? [sticker] : []), travelCase]
 
 const canPositions: PositionsOfKind = {
   // The rim is 3 mm down in the groove, so the can goes up before it comes out.

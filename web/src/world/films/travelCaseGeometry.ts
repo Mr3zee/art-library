@@ -1,7 +1,7 @@
 import type { BufferGeometry } from 'three'
 import { ShapeBuilder } from './canGeometry.ts'
 import { CASE_PART } from './travelCaseShader.ts'
-import { BUCKLE, bucklesOf, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, LEATHER, PANEL, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
+import { BUCKLE, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, LEATHER, PANEL, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
 
 type Triple = readonly [number, number, number]
 /** A point as a share of the size of the case and a distance in millimeters, for each axis. The third axis goes to the back. */
@@ -128,13 +128,14 @@ function addStrap(builder: CaseBuilder, from: readonly [number, number], to: rea
   )
 }
 
-function addFront(builder: CaseBuilder, isWide: boolean) {
-  for (const share of bucklesOf(isWide)) {
+/** Both buckles are in the middle, and the shader moves them apart, see `caseVertex`. So all cases on the shelves are one draw call. */
+function addFront(builder: CaseBuilder) {
+  for (const side of BOTH) {
     addBlock(
       builder,
-      { share: [share, 0, 0], offset: [-BUCKLE.width / 2, STRAP_MIDDLE - BUCKLE.height / 2, BUCKLE.front] },
-      { share: [share, 0, 0], offset: [BUCKLE.width / 2, STRAP_MIDDLE + BUCKLE.height / 2, LEATHER.front] },
-      CASE_PART.buckle, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0]],
+      { share: [0.5, 0, 0], offset: [-BUCKLE.width / 2, STRAP_MIDDLE - BUCKLE.height / 2, BUCKLE.front] },
+      { share: [0.5, 0, 0], offset: [BUCKLE.width / 2, STRAP_MIDDLE + BUCKLE.height / 2, LEATHER.front] },
+      CASE_PART.buckle + (1 + side) / 8, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0]],
     )
   }
   addBlock(builder, { share: [0, 0, 0], offset: [PANEL.side, PANEL.from, PANEL.front] }, { share: [1, 0, 0], offset: [-PANEL.side, PANEL.to, LEATHER.front] }, CASE_PART.panel, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0]])
@@ -177,12 +178,12 @@ function addLining(builder: CaseBuilder, wall: number, open: readonly [number, n
 }
 
 /** One item on the board: the leather, eight corners of metal, the strap with its buckles, the panel, and the poster on the side. */
-export function createTravelCase(isWide: boolean): BufferGeometry {
+export function createTravelCase(): BufferGeometry {
   const builder = new CaseBuilder()
   addLeather(builder)
   for (const side of BOTH) addCorners(builder, side)
   addStrap(builder, [0, STRAP.front], [1, -STRAP.front], BOTH)
-  addFront(builder, isWide)
+  addFront(builder)
   addSidePoster(builder)
   return builder.shape.build()
 }
@@ -200,7 +201,7 @@ export function createOpenCase(): BufferGeometry {
 }
 
 /** The front wall. Its back is a flat tray with the lining, where the strip lies. */
-export function createFrontWall(isWide: boolean): BufferGeometry {
+export function createFrontWall(): BufferGeometry {
   const builder = new CaseBuilder()
   addLeather(builder, { front: WHOLE.front, back: [0, FRONT_WALL_MM], open: 'back' })
   addLining(builder, TRAY.wall, [0, FRONT_WALL_MM], [0, FRONT_WALL_MM - TRAY.depth], 1)
@@ -210,6 +211,6 @@ export function createFrontWall(isWide: boolean): BufferGeometry {
     addBlock(builder, low, high, CASE_PART.corner + (x + 2 * y) / 8, [[0, x], [1, y], [2, 0]])
   }
   addStrap(builder, [0, STRAP.front], [0, FRONT_WALL_MM], [0])
-  addFront(builder, isWide)
+  addFront(builder)
   return builder.shape.build()
 }
