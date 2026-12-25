@@ -298,7 +298,7 @@
 }
 
 .sharing-question {
-  padding-top: 0.4em;
+  padding-top: 0.2em;
 }
 
 /* The ink of an answered question goes in the direction of the writing. */
@@ -322,7 +322,7 @@
   }
 
   .sharing-question[data-dry='true'] {
-    animation-duration: 1ms;
+    animation-duration: calc(var(--motion-write) * 0);
   }
 }
 

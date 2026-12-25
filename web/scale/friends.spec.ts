@@ -1385,8 +1385,8 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => window.room.addressBook.isStill)
       await rest(page)
-      // The question is on the page where the book opens.
-      await expect(question(page)).toBeInViewport({ ratio: 1 })
+      // The question is on the page where the book opens. WebKit rounds the edge of the page by a tenth of a pixel.
+      await expect(question(page)).toBeInViewport({ ratio: 0.999 })
       const boxes = new Set<string>()
       for (let count = 0; count < 2; count++) {
         const found = await page.evaluate(() => [...document.querySelectorAll('.book-side:not([inert]) .book-page')].filter((each) => each.querySelector('.sharing')).map((each) => ({ rest: each.scrollHeight - each.clientHeight, wide: each.scrollWidth - each.clientWidth, boxes: [...each.querySelectorAll('[data-box]')].map((one) => one.getAttribute('data-box') ?? '') })))
@@ -1453,4 +1453,15 @@ test('a tick and the end of the question draw no frame of the room, and the kept
   await expect(slip(page)).toHaveCount(0)
   await expectStill(page)
   expect(await difference()).toBeLessThanOrEqual(MOST_DIFFERENT)
+})
+
+test.describe('with reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } })
+  test('the answered question goes away at once', async ({ page }) => {
+    await openHome(page)
+    await openBook(page)
+    await confirm(page)
+    await expect(box(page, 'Your ratings')).toBeVisible()
+    expect((await stored(page)).isConfirmed).toBe(true)
+  })
 })
