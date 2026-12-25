@@ -80,3 +80,22 @@ test('"Not finished", the ribbon, the format, and the private note reach the ser
   await book.getByRole('button', { name: 'Leave it' }).click()
   await closeBook(page)
 })
+
+test('the bookplate hides a book from friends and shows it again, and the server follows', { tag: ENGINE }, async ({ page, api }) => {
+  const [shelf] = (await api.library()).shelves
+  await api.addBook('The Lighthouse', shelf?.name ?? '')
+  await enter(page)
+  let book = await openBook(page, 'The Lighthouse')
+  const isHidden = async () => (await api.itemOf('The Lighthouse')).hidden ?? false
+  expect(await isHidden()).toBe(false)
+  await book.getByRole('button', { name: /^Bookplate: “Friends see this book”/ }).click()
+  await expect(book.getByRole('button', { name: /^Bookplate: “Only for me”/ })).toBeVisible()
+  await expect.poll(isHidden).toBe(true)
+  // The plate has the same side after a reload.
+  await closeBook(page)
+  await enter(page)
+  book = await openBook(page, 'The Lighthouse')
+  await book.getByRole('button', { name: /^Bookplate: “Only for me”/ }).press('Enter')
+  await expect(book.getByRole('button', { name: /^Bookplate: “Friends see this book”/ })).toBeVisible()
+  await expect.poll(isHidden).toBe(false)
+})

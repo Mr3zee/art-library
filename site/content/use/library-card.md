@@ -15,7 +15,7 @@ Press a book on a shelf. It comes to you, turns its cover, and opens. The left p
 | Mouse or finger | Press the book. |
 | Keyboard | Go to the book and press Enter. |
 
-Below the title, "Stamp the format" marks the book as paper, e-book, or audiobook.
+Below the title, "Stamp the format" marks the book as paper, e-book, or audiobook. The small plate on this page says if your friends see the book. See [Hide one book](friends.md#hide-one-book).
 
 ## Put the book back {objects: The room around the open book}
 

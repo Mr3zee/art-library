@@ -5,8 +5,8 @@ import { newsOf } from './useBookNews.ts'
 
 const read = (id: string, review: string) => ({ id, date: '2020', rating: null, review, isSaving: false })
 const line = (id: string, text: string, kind = 'READ') => ({ id, kind, date: kind === 'READ' ? '2020' : null, rating: null, text, readsAbove: 0, isSaving: false })
-const view = (reads: object[], crossedOut: object[], more: object = {}) =>
-  ({ book: { itemId: 'a', reads, opinion: null, crossedOut, ribbon: null, format: null, isHidden: false }, entry: null, notesDraft: null, privateNotes: null, crossedOutNotes: [], rubbingId: null, problem: null, ...more }) as unknown as OpenBookView
+const view = (reads: object[], crossedOut: object[], more: object = {}, isHidden = false) =>
+  ({ book: { itemId: 'a', reads, opinion: null, crossedOut, ribbon: null, format: null, isHidden }, entry: null, notesDraft: null, privateNotes: null, crossedOutNotes: [], rubbingId: null, problem: null, ...more }) as unknown as OpenBookView
 
 void test('a reader hears what happens to a crossed-out line', () => {
   const written = view([read('1', 'Calm.')], [])
@@ -26,9 +26,8 @@ void test('a reader hears that a text of another device stays', () => {
 })
 
 void test('a reader hears the side of the bookplate', () => {
-  const shown = view([], [])
-  const hidden = { ...shown, book: { ...shown.book, isHidden: true } } as OpenBookView
+  const [shown, hidden] = [view([], []), view([], [], {}, true)]
   assert.equal(newsOf(shown, hidden), 'The bookplate says “Only for me” now.')
   assert.equal(newsOf(hidden, shown), 'The bookplate says “Friends see this book” now.')
-  assert.equal(newsOf(hidden, { ...shown, problem: { text: 'No.' } } as OpenBookView), null)
+  assert.equal(newsOf(hidden, view([], [], { problem: { text: 'No.' } })), null)
 })
