@@ -119,6 +119,16 @@ With the keyboard, go to the plate with Tab, and press Enter or Space.
 - The spine of a hidden book looks like each other spine. Only the open book shows it.
 - In the crate, the plate can't turn. Friends never see a book in the crate.
 
+### Hide one film {objects: Label on the print inspection card of the open can}
+
+The card of each open film has a small paper label in its upper right corner. It says "Friends see this film".
+
+1. Open the can.
+2. Press the label. It turns over and says "Only for me". Your friends don't see this film any more.
+3. To show the film again, press the label one more time.
+
+The same rules count as for a book. The tape on the can has no sign, and in the crate the label can't turn. The list of hidden books in the address book has no films, so open the can to show a film again.
+
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 
 When somebody asks to be your friend, a letter slides down the brass chute into the rack beside the address book. It makes no sound, and it has no number. A letter that you didn't open yet stands on one corner.

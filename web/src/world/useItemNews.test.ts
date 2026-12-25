@@ -41,6 +41,8 @@ void test('a reader of a film hears words of a film', () => {
   const says = (before: CardState, now: CardState) => newsOf(before, now, FILM_WORDS)
   assert.equal(says(film({}), film({ media: ['DVD', 'DIGITAL'] })), 'Your copies: DVD and Digital.')
   assert.equal(says(film({ media: ['DVD'] }), film({})), 'You own no copy.')
+  assert.equal(says(film({}), film({ isHidden: true })), 'The label says “Only for me” now.')
+  assert.equal(says(film({ isHidden: true }), film({})), 'The label says “Friends see this film” now.')
   const entry = { isSaving: true, isOpinion: false, lineId: null, understoodDate: null }
   assert.equal(says(film({}, { entry }), film({ reads: [read('1', '')] })), 'The line of 2020 is on the card.')
   assert.equal(says(film({}, { entry }), film({}, { hasProblem: true })), null)
