@@ -831,7 +831,7 @@ computes the place of each book. The server has only a limit against a wrong cli
 **Emptying the crate** deletes the items with their reads, opinions, private notes, and crossed-out lines. The editions, also the ones by hand with their covers, stay in
 `catalog` (P-128).
 
-`DELETE /library/items/{itemId}` still deletes a book at once. The room uses it until it has the new crate, see [Ways back](ways-back.md#6-build-steps).
+`DELETE /library/items/{itemId}` deletes a book at once. The room uses it only to take new books of the card catalog back.
 
 ### Crossed-out lines
 
@@ -982,8 +982,8 @@ Rules for the modules:
 | `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
-| `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. The room doesn't use it yet. |
-| `UndoViewModel` | Slip of paper after a removal | The last removal of a book |
+| `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. |
+| `UndoViewModel` | Slip of paper after a new book | It takes new books of the catalog back, and it has the problem of the last try. |
 | `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
@@ -1006,9 +1006,7 @@ Rules for the modules:
   server still has.
 - `KeptThingsViewModel` throws a thing away only after two calls of the room: `loosen`, then `tearOff`. When the kept things change between them, nothing is
   thrown away.
-- `UndoStore` works only for the removal of a book. It shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
-  rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
-  because the positions in that change don't count the removed object. It has no part in the lines of the card and in the private note.
+- `UndoStore` only takes new books of the catalog back. All its changes go to the server at once.
 - `OpenBookViewModel` crosses a line out, writes it again, and rubs it out. The first `rubOut` only sets `rubbingId`, and the second one for the same line
   deletes it. Each other action between the two clears `rubbingId`.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
@@ -1319,6 +1317,8 @@ A room is a value:
   pictures of its wall.
 - `items` in the description names the kind of the items (`books/itemKind.ts`). Today, all kinds have the type of the books.
 - The front desk isn't in a description, because the reader takes it from room to room.
+- A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
+  with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
 - `headless/rooms.test.ts` checks that each object reaches the thing that holds it.
 
 `Engine.enterRoom` puts another room in place of the current one:
@@ -1328,7 +1328,8 @@ A room is a value:
 3. It releases the old room. `scale/rooms.spec.ts` counts what stays on the graphics card.
 4. React connects all its effects again (`onRoom`).
 
-Something must cover the room during the change. A room where a book, a paper, or a friend is in the view refuses it (`canLeaveRoom`).
+Something must cover the room during the change. A room where a book, a paper, or a friend is in the view, or where
+something moves in the crate or its floor is open, refuses it (`canLeaveRoom`).
 Only the tests call `enterRoom` today.
 
 Scripts:
@@ -1370,7 +1371,8 @@ Frames:
   again. The pictures go into their texture while the room is at rest, without a new frame. While something moves, no new picture
   starts to load.
 - When a book opens, React builds its page in parts between the frames, and `InkPicture` paints the text for the 3D pages while the cover
-  is still shut. The canvas of this picture stays in the memory of the graphics card where the browser can do that.
+  is still shut. The title page comes one frame after the card, and a condition for the page must be inside of `useDeferredValue`: otherwise, React builds
+  all of it in one frame. The canvas of this picture stays in the memory of the graphics card where the browser can do that.
 - Each graphics card draws the full picture, in a motion too (P-123): up to two pixels for one CSS pixel, smooth edges, and all shadows in
   each frame. A slow card never gets a worse picture. The room saves work that nobody sees instead:
   - `picture/Picture.ts` keeps the last picture with its depth. `SceneWatch` compares the scene with the last frame, and only the rectangles
@@ -1379,6 +1381,14 @@ Frames:
   - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
     computes no light for most of the hidden points.
   - The result is the same as a complete new picture, except for a few points at thin edges. `scale/picture.spec.ts` compares them.
+  - A rectangle still sends all books to the graphics card, because they are one mesh. So a small rectangle on the shelves costs about a quarter of a
+    complete drawing (D-PERF4-1).
+- Two ways to save the room behind an open book were measured, and they are not in the code:
+  - The room as a kept picture, with only its shadows drawn again. The picture was right, but the same frame cost 116 % (1366x768) and 133 % (1440x900,
+    density 2) of a complete drawing while a book comes out. The number of complete drawings went down, and the time didn't.
+  - Two kept pictures, with and without the light of the lamp, and the shadow of the book computed from the depths. This draws no room, but a pixel at the
+    edge of a thing holds two things with different shadows. There, up to 67 of 255 steps were wrong, and the limit is 24.
+  - The lamp can't use kept pictures while it switches: it swings, so all its shadows move.
 - A change that `SceneWatch` can't see stays invisible. It sees matrices, attributes, uniforms, materials, and the versions of textures. When the
   graphics card draws into a texture that a thing already shows, call `countDrawing` in `picture/reach.ts`.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
@@ -1422,6 +1432,10 @@ Ways of the books (P-089):
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
   No lane is in front of `LAST_LANE`, because the papers of the reader are there. Without a free lane, the action waits.
+- A book that goes from its row into the crate passes behind the hand (`BookField.laneBehindHand`). The hand can stay in front of the
+  row, so the book would wait forever without this. An example is a book that the server didn't let out of the crate.
+- A book that is still on its way into the crate when the user empties it comes into the crate first. Then it falls
+  (`Actor.mustPlunge`).
 - No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
   on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
   waits only for motions that started before it.
@@ -1445,10 +1459,20 @@ Ways of the books (P-089):
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
   them.
 - The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
-- The books in the crate stand side by side. The newest one stays as long as its slip, and an older one stays for 8 seconds
-  after it came. Then it goes down behind the front
-  of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
-  crate. The slip takes only the last book back.
+- The books in the crate stay until the user takes them out or empties it. Its bottom is a trapdoor. `?crate=5` or `?crate=full` puts books of the demo
+  library into it.
+  - `CrateLayout` in `shared/client` is the only code that knows what fits, and it gives each place. `CrateShape` has the measures of the object, and
+    `headless/crateLayout.test.ts` compares them. A book that gets thicker by a lookup presses the others, and the crate is full then.
+  - `BookcaseView` and `CrateView` have the number of their library. The room shows only two views with the same number (`useSameLibrary.ts`), so a book is
+    never in both or in none.
+  - The floor has a real hole and a dark shaft (`trapHoles`). `Trapdoor` moves the boards in the same step as the books: a book
+    pushes the boards under it down, and they open when it falls.
+  - The first pull at the ring opens a gap, and only the second one calls `empty`. The books fall when the view model has
+    `lastFall`, so after the answer of the server.
+  - The other books in the crate slide only while no book goes in or out and the bottom is shut (`BookField.shiftCrate`).
+  - A friend's room has no crate. Its floor is another mesh without the trapdoor, and the shades of the crate and of the duster are away too.
+  - An open book from the crate or of a friend (`ReadOnlyPage.tsx`) has no view model that can change it. A crossed-out line opens there (`StillCrossedLine`), but it has no words to write it again or to rub it out. `PulledBook` brings it up between the other books first. The
+    crate gets no other books until it is back.
 
 DOM mirror (T-075):
 
@@ -1491,15 +1515,15 @@ Papers in front of the reader:
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
 - `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
-- `UndoSlip` shows each removal with an undo, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
+- `UndoSlip` shows each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
   right after a new start of the graphics card too.
 - The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
   computer, the way of the slip takes some seconds. `Paper` reports the rest, and `useSlip.ts` passes it to the owner of the
-  time: `UndoStore` for a removal, and `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
+  time: `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
   lies there already has its own 8 seconds. When the user goes to the desk, the time starts too, because the slip waits
   below the window then.
-- A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
+- A removed book is in the mode `crate` of its `Actor`. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
 - `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to
@@ -1616,39 +1640,47 @@ Nobody measured the room on such computers. Two stand-ins run in Chromium on a f
 | Stand-in | Graphics | Scripts | For |
 |---|---|---|---|
 | Laptop that is 4 to 6 years old | 7 times slower | 4 times slower | Intel Iris Xe |
-| Average laptop from 2015 | 25 times slower | 6 times slower | Intel HD 520 and UHD 620 |
+| Average laptop from 2015 | 30 times slower | 6 times slower | Intel HD 520 and UHD 620 |
 
 - The factors of the graphics come from public OpenCL results of Geekbench: an M4 Max has about 115,000 points, an Iris Xe 13,000 to 19,000, a UHD 620
   4,300 to 5,500, and an HD 520 about 3,500. So an HD 520 can be 32 times slower.
 - One core of a laptop from 2015 is 3.5 to 4 times slower than one of an M4 Max. The factor 6 leaves space for other programs and for a processor
   that is hot.
 - `--slow N` lets Chromium run the scripts N times slower.
-- `--graphics N` draws each thing N times in one call, and the card can't leave out hidden pixels. N isn't the factor: a frame has a fixed cost that
-  the copies don't repeat. Find the N for which one full frame needs 25 times its normal time.
-- This N isn't one fixed number yet (D-PERF3-5). The normal time of the same full frame was 1.0 to 1.2 ms in some runs and 1.7 to 1.8 ms in another, so N was
-  26 to 46 on the same M4 Max. The probable reason is that the graphics card saves power. So compare two builds only with the same N, and take the distance
-  to the target as an estimate.
+- `--graphics N` is a card that is N times slower than an M4 Max at its full speed. It draws each thing many times in one call, and the card can't leave out
+  hidden pixels. One copy needs about as long as one drawing of the room on a warm card (1.0 to 1.2 times), so N copies are N times slower.
+- A card saves power when it has little to do, so the time of one frame is no measure: the same frame needed 1.0 ms and 1.8 ms on one day. `scale/graphicsCard.ts`
+  measures a fixed drawing on a warm card right before the room, and it takes fewer copies when the card is slower at that moment.
+- **The target is one number: the card from 2015 needs 0.6 ms for one layer of this drawing** (one million pixels, five textures, four lights). That is 30 times the
+  0.0195 ms of an M4 Max. The factor is uncertain: Geekbench gives 21 to 33, and the numbers of the makers give up to 46.
 - `--graphics` doesn't slow the copy of the picture to the screen, the uploads, the compiler, and the memory, and it has no heat. So a real laptop can
   be slower.
 - Use one of the two switches at a time, so a long frame shows its cause.
+- Don't wait with `expect` while a motion is measured. Until it is fulfilled, it writes a text of the complete page, and with slow scripts this stops the
+  frames for a second.
 
-The lever and the scroll on the stand-ins, with scripts at full speed:
+The frames of 20 motions with 2,000 books, with scripts at full speed. The screen has 60 pictures in a second, so a frame is in time when it comes with the
+second picture at the latest (33 ms). The next longer frame has 50 ms.
 
-| Stand-in | Window | N | Median | Longest | Frames over 33 ms |
-|---|---|---|---|---|---|
-| 4 to 6 years old | 1920x1080, density 1 | 11 | 17 ms | 17 ms | 0 |
-| 4 to 6 years old | 1440x900, density 2 | 8 | 17 ms | 17 ms | 0 |
-| From 2015 | 1920x1080, density 1 | 46 | 33 ms | 50 to 67 ms | 19 to 37 % |
-| From 2015 | 1440x900, density 2 | 33 | 33 to 50 ms | 67 to 83 ms | 51 to 61 % |
+| Window | Laptop | 21 times slower | 30 times slower | 46 times slower |
+|---|---|---|---|---|
+| 1366x768, density 1 | The average one from 2015 | All frames of 20 motions | All frames of 20 motions | All frames of 15, 95 % in the other 5 |
+| 1920x1080, density 1 | A better one from 2015 | All frames of 18 motions, 95 % in the other 2 | All frames of 15, 95 % in the other 5 | All frames of 8, 95 % in 2, 10 motions miss |
+| 1440x900, density 2 | One from 2015 with a high-resolution screen | All frames of 10, 95 % in 1, 9 motions miss | All frames of 8, 95 % in 2, 10 motions miss | All frames of 4, 95 % in 3, 13 motions miss |
 
-So the stand-in for a laptop from 2015 doesn't reach the target yet (D-PERF3-4).
+- We calculate with 30. The columns 21 and 46 are the two ends of the uncertainty.
+- With 7 times slower graphics (Iris Xe), all frames of all motions come in time at 1920x1080 and at 1440x900 with density 2, and 95 % come with the
+  first picture (60 in a second). Nobody measured the slow scripts of that laptop in the same way.
+- With 6 times slower scripts at 1366x768, 95 % of the frames of each motion come in time, also together with 30 times slower graphics. Single frames
+  need 50 to 100 ms: a book that comes out or goes back, and a label that is dragged.
+- The motions that miss are in D-PERF4-2 to D-PERF4-5 and D-PERF4-9.
 
 To measure all motions, run this on a quiet computer:
 
 ```sh
 cd web
 pnpm frames --slow 6
-pnpm frames --graphics 36 --size 1920x1080 --density 1
+pnpm frames --graphics 30 --size 1920x1080 --density 1
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them. The ones with a star
@@ -1687,6 +1719,8 @@ The nightly tests measure the times on the stand-in. On a busy computer, they en
 | The first frame after an input, with `--slow 4` | 110 ms |
 | Frames with `--slow 4`: 95 %, 99 % | 20 ms, 60 ms |
 | Frames with `--graphics 10`: 95 % | 20 ms |
+| Frames with the graphics of the laptop from 2015 at 1366x768: 95 % | 33 ms |
+| The longest frame while the first book comes out, with `--slow 6` | 100 ms |
 
 `web/scale/load.ts` measures a first visit in each browser, with the time of each step. A cold visit has a new profile and
 shaders that no cache of the system knows:

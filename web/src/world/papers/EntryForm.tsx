@@ -1,5 +1,5 @@
 import type { EntryView, OpenBookViewModel, RatingView } from 'art-library-client'
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -49,8 +49,13 @@ function centerOnInk(ring: SVGSVGElement) {
 /** The print of the stamp round a number: the same ring as on the sticker of the spine (P-083). */
 function Ring({ rating, change }: RingProps) {
   const ref = useRef<SVGSVGElement>(null)
+  // While the book moves, nobody sees its page. The measuring forces a layout, so it stays out of the frame that brings the page.
+  const isSeen = () => !ref.current?.closest('.page[data-ready="false"]')
   useLayoutEffect(() => {
-    if (ref.current) centerOnInk(ref.current)
+    if (ref.current && isSeen()) centerOnInk(ref.current)
+  })
+  useEffect(() => {
+    if (ref.current && !isSeen()) centerOnInk(ref.current)
   })
   const fill = ringFill(quartersOf({ quarters: rating }), RING.radius)
   return (

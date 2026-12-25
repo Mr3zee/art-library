@@ -75,7 +75,6 @@ data class OpenBookState(
  */
 class OpenBookViewModel(
     private val store: LibraryStore,
-    private val undo: UndoStore,
     private val drafts: Drafts,
     private val dateOrder: DateOrder,
     private val sharing: SharingApi,

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubOut, writeLine } from './card.ts'
-import { item, labelOf, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
+import { item, labelOf, moveShelf, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -113,7 +113,19 @@ async function tour(page: Page, look: (name: string) => Promise<void>) {
   await item(page, 'Neuromancer').focus()
   await page.keyboard.press('Space')
   await page.keyboard.press('Delete')
-  await expect(slip(page)).toBeVisible()
+  await rest(page)
+  await page.locator('[data-object^="crate-book "]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.crate-strip')).toHaveAttribute('data-still', 'true')
+  await at('the strip of the crate')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.crate-strip')).toHaveCount(0)
+  await rest(page)
+  // A narrow window shows only a part of the bookcase.
+  await page.evaluate(() => { window.room.engine.rig.goTo(0) })
+  await rest(page)
+  await moveShelf(page, 'Other worlds', 'Ideas')
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
   await at('the slip')
 }
 

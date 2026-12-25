@@ -33,8 +33,6 @@ internal object Messages {
     const val LAST_SHELF = "The bookcase needs at least one shelf."
     const val CHOOSE_SHELF_FOR_BOOKS = "Choose another shelf for the books first."
 
-    const val REMOVED_BOOK = "The book is removed."
-    const val REMOVAL_LOST = "Your card ran out before your last removal was written down. What you removed is back."
 
     const val NO_BOOK_WITH_ISBN = "No book with this ISBN was found. You can write the card by hand."
     const val NO_BOOK_WITH_TEXT = "No book was found. You can write the card by hand."
@@ -45,10 +43,6 @@ internal object Messages {
     const val NO_BOOK_IN_HAND = "Take a book out of the drawer first."
     const val ON_CART = "This book is on the cart."
     const val IN_CRATE = "This book is in the crate."
-    const val CRATE_FULL = "The crate is full. Empty it, or take a book out."
-    const val CRATE_NO_SPACE = "The crate has no space for this book. Empty it, or take a book out."
-    const val CRATE_CHANGED = "The books in the crate changed on another device. Look at them before you try again."
-    const val CRATED_SHELF_IS_GONE = "Its shelf is gone. Carry it to a shelf."
     const val SHELF_IS_GONE = "This shelf isn't there any more. Choose another place."
     const val TWICE_ON_LIST = "This ISBN is on the list twice."
     const val FINISH_CARD_FIRST = "This card isn't finished. Write it down first, or tear it up."

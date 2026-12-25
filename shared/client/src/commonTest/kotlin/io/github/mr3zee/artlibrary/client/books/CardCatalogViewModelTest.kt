@@ -61,7 +61,7 @@ class CardCatalogViewModelTest {
 
         val store = LibraryStore(api.library)
         val undo = UndoStore(store, dispatcher)
-        val model = CardCatalogViewModel(api.books, store, undo, drafts, DateOrder.DAY_FIRST, dispatcher, pause = 300.milliseconds)
+        val model = CardCatalogViewModel(api.books, store, drafts, DateOrder.DAY_FIRST, dispatcher, pause = 300.milliseconds)
         val state get() = model.state.value
         val titles get() = state.cards.map { it.candidate.title }
 
@@ -720,24 +720,6 @@ class CardCatalogViewModelTest {
         assertEquals("A title", next.state.inHand?.edition?.title)
         assertNotNull(next.state.inHand?.edition?.cover)
         assertEquals(1, api.count("createManual"))
-    }
-
-    @Test
-    fun theListWaitsForTheUndoSlip() = runTest {
-        val room = room()
-        val removed = library().cart[0]
-        room.undo.removeBook(removed)
-        room.model.addList("$MATILDA, $ULYSSES;", ItemPlace.Cart)
-        pass(2_000)
-        assertTrue(room.state.list!!.waitsForUndo)
-        assertEquals(2, room.state.list?.lines?.size)
-        assertEquals(0, api.count("addItem"))
-        room.undo.undo()
-        assertFalse(room.state.list!!.waitsForUndo)
-        pass(2_000)
-        assertTrue(room.state.list!!.lines.all { it.state == LineState.ADDED })
-        assertTrue(removed in library().cart)
-        assertEquals(0, api.count("removeItem"))
     }
 
     @Test

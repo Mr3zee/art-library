@@ -63,7 +63,7 @@ function RunningList({ model, letters, list }: SideProps & { list: IsbnListView 
         <p className="card-line" dir="auto">{latest?.note}</p>
         <p className="card-note" data-lines="1">{failed === 0 ? '' : failed === 1 ? '1 line waits for you.' : `${String(failed)} lines wait for you.`}</p>
       </div>
-      <p className="card-note" data-lines="1">{list.waitsForUndo ? 'The books wait until the slip is gone.' : 'Looking in the catalogs…'}</p>
+      <p className="card-note" data-lines="1">Looking in the catalogs…</p>
       <div className="card-row">
         <button type="button" className="paper-word" aria-label="Stop here: no more books come" onClick={() => { model.stopList() }}>
           Stop here

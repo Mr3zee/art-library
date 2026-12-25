@@ -22,7 +22,8 @@ const DENSITIES = [
 ] as const
 for (const { density, books } of DENSITIES) {
   test.describe(`with ${String(density)} pixels for one CSS pixel`, () => {
-    test.use({ deviceScaleFactor: density })
+    // A letter of a few pixels loses or gains a part with each change of the scale, so the limits below are for this scale.
+    test.use({ deviceScaleFactor: density, viewport: { width: 1165, height: 660 } })
 
     test(`the light and the material cut no letter of a spine, density ${String(density)}`, async ({ page }) => {
       await open(page, 0)

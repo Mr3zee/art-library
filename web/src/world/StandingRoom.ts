@@ -55,6 +55,8 @@ export class StandingRoom {
   /** The number of the geometries that the room made, for the tests. */
   builds = 0
   private readonly cartParts: Mesh[] = []
+  /** The pieces that only one of the two kinds of readers sees. */
+  private readonly guarded: { mesh: Mesh; onlyFor: 'reader' | 'guest' }[] = []
   private readonly geometries = new Set<BufferGeometry>()
   private readonly sets: { finish?: () => void; dispose: () => void }[]
   private boards: { mesh: Mesh; rows: number } | null = null
@@ -97,7 +99,7 @@ export class StandingRoom {
     return Object.keys(this.description.objects) as Role[]
   }
 
-  private add({ geometry, material, name = '', order = 0, castsShadow = true, receivesShadow = true }: Piece, parent: Object3D = this.group): Mesh {
+  private add({ geometry, material, name = '', order = 0, onlyFor, castsShadow = true, receivesShadow = true }: Piece, parent: Object3D = this.group): Mesh {
     this.geometries.add(geometry)
     this.builds++
     const mesh = new Mesh(geometry, material)
@@ -105,6 +107,10 @@ export class StandingRoom {
     mesh.renderOrder = order
     mesh.castShadow = castsShadow
     mesh.receiveShadow = receivesShadow
+    if (onlyFor) {
+      mesh.visible = onlyFor === 'reader'
+      this.guarded.push({ mesh, onlyFor })
+    }
     parent.add(mesh)
     return mesh
   }
@@ -167,6 +173,7 @@ export class StandingRoom {
     const { description: { look, visit }, objects, materials } = this
     materials.paintWalls(isFriend ? visit.colors : { wall: look.wall.color, lowerWall: look.lowerWall.color })
     objects.drawers.setBlank(isFriend)
+    for (const { mesh, onlyFor } of this.guarded) mesh.visible = (onlyFor === 'guest') === isFriend
     for (const { group } of visit.hidden.map((name) => objects[name])) {
       if (isFriend) group.removeFromParent()
       else this.group.add(group)

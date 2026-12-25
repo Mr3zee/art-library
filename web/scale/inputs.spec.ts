@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { MOTIONS } from './motions.ts'
-import { expectReady, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, places, pointOf, press, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
+import { BOOKS, expectReady, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, places, pointOf, press, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -330,7 +330,7 @@ test('a finger between two stops shows the texts of each visible board, also whe
 
 test('after each motion, the room draws no frames', { tag: NIGHTLY }, async ({ page }) => {
   test.slow()
-  await open(page)
+  await open(page, BOOKS, 'full')
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
     await motion.start(page)
