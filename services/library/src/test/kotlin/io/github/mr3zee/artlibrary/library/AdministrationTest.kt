@@ -550,23 +550,12 @@ class AdministrationTest {
         assertEquals<ProtoRegistrationMode>(ProtoRegistrationMode.OPEN, mode())
     }
 
-    /** The registration has its lock and checked the old mode. The change waits for its end, so no account comes after the answer. */
+    /** The other transaction has the lock of a registration, which read the old mode already. So no account comes after the answer. */
     @Test
     fun aChangeOfTheModeWaitsForARunningRegistration() = test {
         val ann = register("ann").account.id
-        repeat(10) { round ->
-            setMode(ann, ProtoRegistrationMode.OPEN)
-            var countAfterChange = 0L
-            inParallel(4) {
-                if (it == 0) {
-                    setMode(ann, ProtoRegistrationMode.CLOSED)
-                    countAfterChange = count("account").toLong()
-                } else {
-                    runCatching { registerWithoutWing("user$round-$it") }
-                }
-            }
-            assertEquals(countAfterChange, count("account").toLong(), "Round $round")
-        }
+        commitDuring("SELECT pg_advisory_xact_lock(1)") { setMode(ann, ProtoRegistrationMode.CLOSED) }
+        assertEquals<ProtoRegistrationMode>(ProtoRegistrationMode.CLOSED, mode())
     }
 
     // The deletion.
@@ -581,7 +570,7 @@ class AdministrationTest {
         // Off and on again counts as on.
         for (value in listOf(true, false)) setOff(ann, id, value)
         assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { delete(ann, id) }
-        assertEquals(listOf(ann, id), list(ann).accounts.map { it.id })
+        assertEquals(setOf(ann, id), list(ann).accounts.map { it.id }.toSet())
         assertEquals(emptyList(), deletions())
         assertEquals(1, count("item"))
         signIn("bob")

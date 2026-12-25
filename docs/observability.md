@@ -615,7 +615,7 @@ Sizes: S changes one part, M changes one service with its contract or all servic
 | O1 | Done. Redaction in the services: route templates, no query, database errors, and the test with marked values | M | |
 | O2 | Metrics: version, JVM, pools, own metrics, the view for labels, the check of port 8484, the test of the labels | M | O1. The federation metrics need F8 and F10. |
 | O3 | Done. Logs: `LOG_FORMAT=json`, limits for the log, and size and memory limits in the Compose file | S | |
-| O4 | Administrator status: `GET /admin/status`, registration mode in the database, list and revoke of invites, view models | L | F11 |
+| O4 | Administrator status: `GET /admin/status`, list and revoke of invites. Done: the registration mode in the database, and its view model. | L | F11 |
 | O5 | Dashboards and runbooks as files | M | O2 |
 | O6 | Compose profile `monitoring`, measured memory, guide | S | O2, O5 |
 

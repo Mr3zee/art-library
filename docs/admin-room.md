@@ -1,6 +1,7 @@
 # The administration in the room
 
-Status: [step 1](#7-build-steps) and the server part of step 7 are built: the view models and the rules of the server. No object of the room is built. The design follows P-108: the administration is a set of objects in the room, not a plain page. It
+Status: [step 1](#7-build-steps) and the server part of step 7 are built: the view models and the rules of the server. No object of the room is
+built. The design follows P-108: the administration is a set of objects in the room, not a plain page. It
 replaces section 4 of [Friends in the room](friends-room.md#4-the-administrator).
 
 - Sections 1 and 2 are for the stakeholder.
@@ -339,7 +340,7 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 
 - A key that isn't the current one gives `CONFLICT`. The cabinet loads again and shows the key that is there now. So two tabs make no second key.
 - `rotateKey` can fail for several causes with the code `CONFLICT`. `ApiError.reason` tells them apart. See the
-  [reasons](architecture.md#federation-settings).
+  [reasons](architecture.md#reasons-of-a-refusal).
 - `ownKeyRejected`: the key in use has a red tag: "All known libraries refuse this key. Maybe it is from an old backup. The guide is Repair the key."
 - No motion destroys the key by itself. The rotation deletes the old key on the server, so it has two motions.
 
