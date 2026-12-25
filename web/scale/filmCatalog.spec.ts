@@ -200,6 +200,7 @@ test('a film by hand with all its lines comes out of the orange drawer and stand
   expect(await onServer(page, 'Midnight Tram')).toEqual({ area: 'cart', kind: 'FILM', people: ['Ana Bell', 'Ivo Marsh'], year: 1987, minutes: 104, isManual: true })
   // An item with the focus of the keyboard stands a little higher, and Safari shows this focus after typing.
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+  await rest(page)
   expect(await findProblems(page)).toEqual([])
 })
 
