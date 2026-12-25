@@ -81,7 +81,8 @@ export interface SeriesOnTable {
   run: (pixels: number) => void
   /** Runs the rows until the one of this season is in view. */
   reveal: (index: number) => void
-  onStill: (still: SeriesStill) => void
+  /** The papers hear when a part is at rest. @returns stops it */
+  listen: (onStill: (still: SeriesStill) => void) => () => void
 }
 
 /** One case of a series. A folded one has the cans of all of them, and they become separate in front of the reader. */
@@ -114,6 +115,7 @@ export class OpenCase implements OpenItem {
   onChange: OpenItem['onChange'] = () => undefined
   readonly readingPlace = null
   readonly series: SeriesOnTable
+  private onStill: (still: SeriesStill) => void = () => undefined
   private readonly parts: ItemParts
   private readonly materials: CanMaterials
   private readonly atlas: SpineAtlas
@@ -228,7 +230,10 @@ export class OpenCase implements OpenItem {
         this.run.aim(runTo(this.picture.plan, index, this.run.target))
         this.parts.motor.start(this.step)
       },
-      onStill: () => undefined,
+      listen: (onStill) => {
+        this.onStill = onStill
+        return () => { this.onStill = () => undefined }
+      },
     }
   }
 
@@ -428,7 +433,7 @@ export class OpenCase implements OpenItem {
     const isInOther = isOpen && caseOfCan(wanted) !== this.active
     if (isInOther) {
       if (!isAt(cover, 0) || !isAt(whole, 0)) {
-        if (this.note.isAway === false) {
+        if (!this.note.isAway) {
           cover.aim(0)
           whole.aim(0)
         }
@@ -457,7 +462,7 @@ export class OpenCase implements OpenItem {
       }
     }
     // A card goes back before another one comes.
-    const isCardAway = this.note.isAway === false
+    const isCardAway = !this.note.isAway
     if (card !== 'season' || isOther) { if (isCardAway) cover.aim(0) } else if (isAt(out, 1) && isAt(room, 1) && isAt(whole, 0)) cover.aim(1)
     if (card !== 'series') { if (isCardAway) whole.aim(0) } else if (isAt(strip, 1) && isAt(room, 1) && isAt(cover, 0)) whole.aim(1)
     const isTableFree = isAt(cover, 0) && isAt(whole, 0)
@@ -563,7 +568,7 @@ export class OpenCase implements OpenItem {
     const { still: before } = this
     if (before.strip === still.strip && before.card === still.card && before.isTableFree === still.isTableFree) return
     this.still = still
-    this.series.onStill(still)
+    this.onStill(still)
   }
 
   private planNow(share: number): SeriesPlan {

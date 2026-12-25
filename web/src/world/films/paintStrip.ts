@@ -2,6 +2,7 @@ import type { RatingView } from 'art-library-client'
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens } from '../../design/design.ts'
+import { graphemes } from '../../texts/Formats.ts'
 import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { familyOf } from './paintBand.ts'
@@ -179,7 +180,7 @@ export function writeFit(context: CanvasRenderingContext2D, text: string, family
   const fit = Math.max(least, Math.min(size, width / Math.max(wide, 0.01)))
   let shown = text
   if (wide * fit > width + 0.05) {
-    const letters = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), ({ segment }) => segment)
+    const letters = graphemes(text)
     while (letters.length > 1 && (measure(`${letters.join('')}…`, 100) / 100) * fit > width) letters.pop()
     shown = `${letters.join('').trimEnd()}…`
   }

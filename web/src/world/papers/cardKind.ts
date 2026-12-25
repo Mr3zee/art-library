@@ -1,9 +1,10 @@
-import type { BookView, CrossedOutLineView, OpenBookView, OpenBookViewModel, OpenItemView, OpenItemViewModel, RatingView } from 'art-library-client'
+import type { BookView, OpenBookView, OpenBookViewModel, OpenItemView, OpenItemViewModel, RatingView } from 'art-library-client'
 import { createContext, use } from 'react'
 import { formatName, statusName } from '../books/text.ts'
 import { copyNames } from '../films/copies.ts'
 import { filmStatus } from '../films/filmText.ts'
 import { formats, say, t } from '../../texts/texts.ts'
+import type { CrossedLine } from './writing.ts'
 
 /** The line that the user writes. */
 export interface CardEntry {
@@ -63,7 +64,7 @@ export interface CardState {
   entry: CardEntry | null
   offersOpinion: boolean
   privateNotes: string | null
-  crossedOutNotes: readonly CrossedOutLineView[]
+  crossedOutNotes: readonly CrossedLine[]
   /** The crossed-out line after the first press on "Rub it out". */
   rubbingId: string | null
   notesDraft: NoteDraft | null
@@ -171,8 +172,8 @@ export function cardOfItem(view: OpenItemView): CardState | null {
 
 type ItemCard = NonNullable<OpenItemView['card']>
 
-export const crossedLine = ({ id, kind, date, rating, text, venue, linesAbove, isSaving }: ItemCard['crossedOut'][number]) =>
-  ({ id, kind, date, rating, text, venue, readsAbove: linesAbove, isSaving }) as CrossedOutLineView
+export const crossedLine = ({ id, kind, date, rating, text, venue, linesAbove, isSaving }: ItemCard['crossedOut'][number]): CrossedLine =>
+  ({ id, kind, date, rating, text, venue, readsAbove: linesAbove, isSaving })
 
 /** The face of a series has only the lines of the complete series. The papers of a season read the lines of its own card from the same place. */
 export function withLinesOf(book: BookView, card: ItemCard): BookView {

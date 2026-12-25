@@ -1863,7 +1863,7 @@ export class ItemField {
   isInView(itemId: string): boolean {
     if (this.crated(itemId)) return true
     const place = this.boards.of(itemId)
-    return place !== undefined && place !== null && this.boards.isInView(place)
+    return !!place && this.boards.isInView(place)
   }
 
   /** The picture of an item for another mesh: its place in the texture of the covers, and what it is, see `shares` in `bookMaterial.ts`. */

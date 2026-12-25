@@ -1,5 +1,5 @@
 import type { BookView, OpenSeriesViewModel, SeasonRowView } from 'art-library-client'
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { say } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
@@ -19,7 +19,7 @@ export interface SeriesCardHandle extends PageHandle {
 
 /** What the card on the table gets. */
 export interface TableCard {
-  ref: RefObject<SeriesCardHandle | null>
+  ref: Ref<SeriesCardHandle>
   /** The season of the card, or `null` for the card of the complete series. */
   row: SeasonRowView | null
   plan: SeriesPlan
@@ -82,11 +82,7 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
   useLayoutEffect(() => {
     series?.show({ print, cans, out: current, card: isCardWanted ? wanted : null })
   }, [series, print, cans, current, wanted, isCardWanted])
-  useLayoutEffect(() => {
-    if (!series) return
-    series.onStill = setStill
-    return () => { series.onStill = () => undefined }
-  }, [series])
+  useLayoutEffect(() => series?.listen(setStill), [series])
 
   /** The view model has one open card. The can of its season is the one that is out. */
   const openCard = (kind: 'season' | 'series') => {
@@ -166,15 +162,24 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
         }}
         onClose={onClose}
       />
-      {shown !== null && isCardOfView && children({
-        ref: cardPage,
-        row: shown === 'season' ? season ?? null : null,
-        plan,
-        isReading: hasScene ? still.card === shown : true,
-        isClosing: !isCardWanted,
-        asksForStatus,
-        onClose: closeCard,
-      })}
+      {shown !== null && isCardOfView && (
+        <CardSlot
+          ref={cardPage}
+          row={shown === 'season' ? season ?? null : null}
+          plan={plan}
+          isReading={hasScene ? still.card === shown : true}
+          isClosing={!isCardWanted}
+          asksForStatus={asksForStatus}
+          onClose={closeCard}
+        >
+          {children}
+        </CardSlot>
+      )}
     </>
   )
+}
+
+/** The card is of the caller, and its place on the table is of this file. */
+function CardSlot({ children, ...card }: TableCard & Pick<SeriesTableProps, 'children'>) {
+  return children(card)
 }

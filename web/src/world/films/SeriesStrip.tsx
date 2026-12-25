@@ -54,7 +54,7 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => { element.removeEventListener('wheel', onWheel) }
   }, [table])
-  const plain = usePlainPicture(!engine, print, strip.width, scale)
+  const { head: plainHead, body: plainBody } = usePlainPicture(!engine, print, strip.width, scale)
   useEffect(() => {
     if (!table) list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [table, current])
@@ -84,11 +84,11 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
       inert={isInert && !isBesideCard}
     >
       <div ref={layer} className="strip" style={style}>
-        {!engine && <canvas ref={plain.head} className="strip-picture" aria-hidden />}
+        {!engine && <canvas ref={plainHead} className="strip-picture" aria-hidden />}
         <button type="button" className="strip-head" tabIndex={isInert ? -1 : 0} aria-label={t('series.card.open.spoken', { title: series.title })} style={{ height: px(strip.head) }} onClick={onHead} />
         <div className="strip-view" style={{ top: px(strip.head), height: px(strip.viewHeight) }}>
           <ol ref={list} className="strip-rows" aria-label={t('series.strip.spoken')} style={{ height: px(strip.rowsHeight) }} onKeyDown={onKeyDown}>
-            {!engine && <canvas ref={plain.body} className="strip-picture" aria-hidden />}
+            {!engine && <canvas ref={plainBody} className="strip-picture" aria-hidden />}
             {rows.map((row, index) => {
               const at = rowPlace(strip, index)
               const parts = partsOfRow(at, strip.isSingle)

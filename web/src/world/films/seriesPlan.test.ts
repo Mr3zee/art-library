@@ -62,8 +62,8 @@ void test('the strip folds into its lid, and comes out without a hole to its com
     const name = `${String(seasons)} seasons in ${String(windowWidth)} × ${String(windowHeight)}`
     for (const { from, to } of foldsAt(folds, 0)) for (const { x } of [from, to]) assert.ok(x >= 0 && x <= shape.width, `${name}: ${String(x)}`)
     for (const out of [0, 0.3, 0.7, 1]) foldsAt(folds, out).forEach((each, index, all) => {
-      const before = all[index - 1]
-      if (before) assert.ok(Math.abs(each.from.x - before.to.x) < 0.001, name)
+      const before = all.at(index - 1)
+      if (index > 0 && before) assert.ok(Math.abs(each.from.x - before.to.x) < 0.001, name)
     })
     const open = foldsAt(folds, 1)
     assert.ok((open.at(-1)?.to.x ?? 0) - (open[0]?.from.x ?? 0) > width * 0.995, name)
