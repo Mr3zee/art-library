@@ -5,8 +5,8 @@ import type { CardKind } from '../useCatalog.ts'
 import type { Rect } from './rect.ts'
 import { placeOnWindow } from './slipRect.ts'
 
-/** The index card is right in front of the doors, and the books from the drawer pass in front of it. */
-export const CARD_Z = 28
+/** The index card is right in front of the doors, and the books from the drawer pass in front of it. The guide behind it stands clear of the knobs, which end at 21.3 mm. */
+export const CARD_Z = 32
 /** The cards change their places in the drawer without touching each other. */
 export const DEPTH: Record<CardKind, number> = { find: CARD_Z, hand: CARD_Z + 1.4, list: CARD_Z + 2.8 }
 /** While books come out, the edge of the card stands on the drawer. */

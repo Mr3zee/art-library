@@ -572,13 +572,17 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'the new can flies to the trolley', run: async (page) => { await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Can') } },
   { name: 'a new case folds and goes to the trolley', run: async (page) => { await writeSeries(page, 'Moving Case', 12); await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Case') } },
   { name: 'a new case goes to a shelf', run: async (page) => { await writeSeries(page, 'Standing Case', 5); await word(page, SHELF).click(); await card(page).locator('.card-shelves button').first().click(); await expect(announced(page)).toContainText('Standing Case') } },
+]
+/** The demo has an own series. */
+const DEMO_MOTIONS: typeof MOTIONS = [
+  ...MOTIONS,
   { name: 'an own case goes back, and its index card comes', run: async (page) => { await openSeriesCard(page); await filmPage(page).getByRole('button', { name: 'Correct the record' }).click(); await expect(line(page, 'Title')).toHaveValue(OWN_SERIES) } },
   { name: 'the case gets two cans more', run: async (page) => { await word(page, /seasons?…/i).click(); await word(page, '+ Season').click(); await word(page, '+ Season').click(); await word(page, 'Write it down').click(); await expect(cards(page)).toHaveCount(0) } },
 ]
 
 test('nothing goes through another thing while the drawers of the films move and a new can comes out', { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page)
-  for (const { name, run } of MOTIONS) await expectSolid(page, name, () => run(page))
+  for (const { name, run } of DEMO_MOTIONS) await expectSolid(page, name, () => run(page))
 })
 
 test('each frame of the drawers of the films and of a new can is a part of the complete picture', { tag: NIGHTLY }, async ({ page }) => {
@@ -594,7 +598,7 @@ test('each frame of the drawers of the films and of a new can is a part of the c
       log.push({ count, most })
     }
   })
-  for (const { name, run } of MOTIONS) {
+  for (const { name, run } of DEMO_MOTIONS) {
     await run(page)
     await rest(page)
     const log = await page.evaluate(() => (Reflect.get(window, 'pictures') as { count: number; most: number }[]).splice(0))
