@@ -323,6 +323,7 @@ const readHead = (root: Locator) => root.evaluate((root) => {
   return {
     words,
     label: boxOf(root.querySelector('.bookplate')?.getBoundingClientRect() ?? new DOMRect()),
+    boxes: boxOf(root.querySelector('.film-print')?.getBoundingClientRect() ?? new DOMRect()),
     card: boxOf(root.querySelector('.film-card')?.getBoundingClientRect() ?? new DOMRect()),
     inner: side('.plate-frame .plate-fine'), print: side('.plate-print'), picture: side('.plate-picture'),
   }
@@ -367,10 +368,10 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
       await openWithoutScene(page, '/?room=films')
       await can(page, FILM).click()
       await expect(label(page)).toHaveAccessibleName(SHOWN)
-      const { label: { top }, card: paper, words } = await readHead(card(page))
+      const { label: { top }, card: paper, boxes } = await readHead(card(page))
       expect(top).toBeGreaterThanOrEqual(paper.bottom)
-      // The head has its complete width.
-      expect(Math.max(...words.map(({ right }) => right))).toBeGreaterThan(paper.left + (paper.right - paper.left) * 0.85)
+      // The printed boxes have the complete width of the card.
+      expect((boxes.right - boxes.left) / (paper.right - paper.left)).toBeGreaterThan(0.85)
       await label(page).click()
       await expect(label(page)).toHaveAccessibleName(HIDDEN)
       await expect(print(page)).toHaveText('Only for me')
