@@ -350,7 +350,8 @@ internal class InstanceContact private constructor(
                     "it, no friend can check the new key. Make sure that this server reaches its own public address.",
             )
         }
-        if (document.currentKey != keys.current.publicKey) {
+        // Another rotation can end during the load. Then this call fails here, and not because of the document.
+        if (document.currentKey != keys.requireCurrent(keyId)) {
             fail(ErrorKind.WRONG_STATE, "The rotation didn't start, because $documentAddress has another key. Publish the current document first.")
         }
         withContext(NonCancellable) {

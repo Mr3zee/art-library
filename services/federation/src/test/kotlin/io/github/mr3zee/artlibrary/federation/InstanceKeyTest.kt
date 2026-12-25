@@ -39,6 +39,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -192,6 +193,21 @@ class InstanceKeyTest {
         assertEquals(listOf(old), document().provenOlderKeys.map { it.id })
         assertStatus(GrpcStatusCode.ABORTED) { start(old) }
         assertEquals(1, document().provenOlderKeys.size)
+    }
+
+    /** A call can load the document before another rotation ends, and compare it with the current key after that. */
+    @Test
+    fun callsAtTheSameTimeMakeOneKeyInEachRound() = run {
+        repeat(40) { round ->
+            val old = key.id
+            val results = coroutineScope {
+                List(4) { async(Dispatchers.Default) { runCatching { settings.startKeyRotation(StartKeyRotationRequest { keyId = old }) } } }.awaitAll()
+            }
+            assertTrue(results.any { it.isSuccess }, "Round $round: no call started a rotation")
+            for (failure in results.mapNotNull { it.exceptionOrNull() }) assertStatus(GrpcStatusCode.ABORTED) { throw failure }
+            assertEquals(setOf(key.id), results.mapNotNull { it.getOrNull()?.settings?.key?.id }.toSet(), "Round $round")
+            assertEquals(old, document().provenOlderKeys.last().id, "Round $round: more than one new key")
+        }
     }
 
     /** Nothing can replace the key file. The only copy of the current key is in the other file, and no call deletes it. */
