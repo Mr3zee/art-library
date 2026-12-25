@@ -61,6 +61,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Quarters of a rating | Brass wheel on the rating stamp | A click, the mouse wheel, a drag, or the arrows turn it to .00, .25, .50, or .75. A whole rating stays one press (P-082). |
 | Why a book isn't finished, and the next lines of a long card | Foot of the library card | It offers to write why a book isn't finished. On a long card it shows the next lines. |
 | Private note | Folded note in the pocket of the library card | A press takes it out and unfolds it on the title page. "Fold it back", a press beside it, or Escape saves it and puts it back. Only the owner sees it (P-084). |
+| Hide a book from friends | Bookplate on the title page | One side says "Friends see this book", and the other side "Only for me". Press the plate to turn it over, and press it again to turn it back. It is there also before the first friend, and for a book on the cart. The spine has no sign of it (P-110). |
 | Latest rating | Sticker at the foot of the spine | The whole number in a ring. The filled part of the ring shows the quarters. It is the rating of the latest read, or of the line "Not finished" (P-027, P-083). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
 | Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. An unwanted book goes into the crate. |
@@ -119,7 +120,7 @@ The objects for friends (P-048):
 | A request on its way | Pencil card of a sent request | The day it was sent, and the day it goes away. The rubber takes the request back with two presses. It looks the same for each result (P-046). |
 | Invite links | Calling cards in the pocket of the address book | Write a link for one person and copy it. The list above the pocket has the cards that you gave away. Two pulls tear a card, and its link stops (P-057). |
 | What friends see | Card "What friends see" in the address book | Boxes for all friends: ratings, dates, reviews, and the wishlist, and the progress for a reader with films or games (P-162). One box for each room opens or closes it for friends (P-163). Friends see nothing before the reader confirmed the card one time (P-170). |
-| Hidden books | Page "Only for you" in the address book | Show a book to friends again. |
+| Hidden books | Page "Only for you" in the address book | Show a book to friends again. The bookplate of the open book hides it. |
 | Add a friend | Empty card in the address book | Write an address on the card, or paste an invite link. An invite link works one time, for 7 days (P-045). |
 | Visit | The door | Go through the door to the room of a friend, and back. |
 | New lock | Letter about a new lock | When the lock of the library of a friend changes, the letter shows both keys and asks the user to confirm the new one (P-053). |

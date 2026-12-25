@@ -1,7 +1,7 @@
 # Friends in the room
 
-This note is the design of the objects of friends, visits, and the administration. Steps 1 to 5 of the [build steps](#6-build-steps) are built: the address
-book, adding a friend, the letters, the room of a friend, and the sliding door. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
+This note is the design of the objects of friends, visits, and the administration. Steps 1 to 5 and step 8 of the [build steps](#6-build-steps) are built: the address
+book, adding a friend, the letters, the room of a friend, the sliding door, and the bookplate. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
 parentheses point to the [decision log](DECISIONS.md).
 
 ## 1. The idea in one page
@@ -320,6 +320,34 @@ The small print has these facts:
 other side "Only for me". A press turns it over like a card. The call is `setHidden`. A book on the cart has it too.
 The bookplate is there also before the user has a friend, so the user can prepare the library first.
 
+### Built in step 8
+
+The plate is a small printed card of cream paper with an engraved frame. Its picture and its words are printed in the ink of the title page.
+
+| Side | Picture | Print |
+|---|---|---|
+| Friends see the book | An open book with rays of light | "Friends see this book" |
+| Hidden | A shut book with a clasp, in the dark | "Only for me" |
+
+| Part | How it is built |
+|---|---|
+| Place | In the middle between the title and the line for the format. It is measured one time when the book opens, so the plate doesn't move when the stamps or a reason need more space below it. |
+| Press, Enter, or Space | The plate rises, turns over around its vertical middle line, and lies down. It turns on its way when the reader presses again. |
+| Refused change | It turns back with the same motion. The slip says why, with "Try again". |
+| Private note, ribbon card, and a book that goes back | They wait until the plate lies on its page. A book that goes back makes the plate turn faster. |
+| Address book | The page "Only for you" follows without a reload, because both have the same library in the memory. |
+| Reader with a screen reader | The name of the button has the print and what a press does. After the turn, the room says the new print. |
+
+| Design | Built | Why |
+|---|---|---|
+| Above the line for the format | On a small page with a long title, for example "The Hitchhiker's Guide to the Galaxy", the plate is at the head of the page, above the authors. It is flatter there, with its picture beside the words. | There is no space between the title and the format. |
+| Nothing about the crate | A book in the crate "Give away" shows the side of its plate, and the plate can't turn. For a screen reader, it says that friends don't see a book in the crate. | The open book is read-only there (P-124), and the server refuses the change. |
+
+- The paper is `Bookplate3D.ts`, the print is `Bookplate.tsx`, and the place and the motion are in `plateShape.ts`.
+- The two sides have an own picture each, because the motion shows both.
+- A hidden book has no sign on its spine and none on its front cover (P-110).
+- A friend's book has no plate: `ReadOnlyPage` shows it only with `hasPlate`, and only the crate sets that.
+
 ### Sliding door and visit
 
 The door is one leaf of oak with two rows of panels and a flat rail between them. It has a brass bolt at its left edge and a holder for a card on the rail.
@@ -551,7 +579,7 @@ The services enforce these rules. The room must not break them. Each line is a c
 | 5. Sliding door. **Done** | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
 | 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the way out of the bag | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
 | 7. Early entry and large libraries | Entry through the gap, the limit of the lever, the number on its plate, cost with two libraries of 2,000 books | `VisitApi.firstPage`, `nextPage` | A library of 20,000 books with slow pages. The rows don't move when a page arrives. Memory after 20 visits. | 5 |
-| 8. Bookplate | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |
+| 8. Bookplate. **Done**, see [Built in step 8](#built-in-step-8). | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |
 | 9. Pages outside the room | `/admin`, `/password`, `/invite`, and the key in the desk drawer | `FederationAdminApi`, `AccountAdminApi`, `AuthApi.usePasswordLink` | Each outcome of the self-test, another role, no WebGL, no session, the code isn't in the address bar | Question 9 |
 
 What can run in parallel:

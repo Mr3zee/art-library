@@ -104,6 +104,21 @@ On a small screen, the card can go on on the next page.
 
 When you hide books, the next page has a list of them. There you can show a book to your friends again.
 
+### Hide one book {objects: Bookplate on the title page}
+
+Each open book has a small printed plate on its title page. It says "Friends see this book".
+
+1. Open the book.
+2. Press the plate. It turns over and says "Only for me". Your friends don't see this book any more.
+3. To show the book again, press the plate one more time.
+
+With the keyboard, go to the plate with Tab, and press Enter or Space.
+
+- You can hide books before you have a friend, and also books on the wishlist cart.
+- Friends don't see that a book is missing: there is no gap and no number. What a friend saw or copied before stays with them.
+- The spine of a hidden book looks like each other spine. Only the open book shows it.
+- In the crate, the plate can't turn. Friends never see a book in the crate.
+
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 
 When somebody asks to be your friend, a letter slides down the brass chute into the rack beside the address book. It makes no sound, and it has no number. A letter that you didn't open yet stands on one corner.

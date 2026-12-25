@@ -19,7 +19,7 @@ const FIRST: Limits = {
   /** The objects that more than one room has. */
   things: [202.9, 67.8],
   /** The room that the reader sees first. */
-  bookRoom: [29.8, 11.7],
+  bookRoom: [34, 12.9],
   client: [1682, 470],
   three: [980, 255],
   react: [230, 71],

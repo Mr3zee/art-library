@@ -36,6 +36,7 @@ export function newsOf(before: OpenBookView, view: OpenBookView): string | null 
   const [status, format] = [book.ribbon && statusName(book.ribbon), book.format]
   if (status !== (old.ribbon && statusName(old.ribbon))) return status ? `The ribbon is ${status} now.` : 'The book has no ribbon now.'
   if (format !== old.format) return format ? `The stamp says ${formatName(format)}.` : 'The stamp of the format is gone.'
+  if (book.isHidden !== old.isHidden) return t(book.isHidden ? 'bookplate.news.hidden.spoken' : 'bookplate.news.shown.spoken')
   return null
 }
 
