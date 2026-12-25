@@ -24,7 +24,9 @@ private val ITEM = run {
     val value = VALUE
     val edition = Shape(700, 1 to value, 13 to value)
     val work = Shape(420, 4 to value)
-    val series = Shape(330, 1 to work, 2 to value)
+    // Four optional values, so its empty message is larger than `value`.
+    val seasonOfSeries = Shape(360)
+    val series = Shape(330, 1 to work, 2 to seasonOfSeries)
     val filmOrGame = Shape(330, 1 to work)
     val gameCopy = Shape(330, 4 to value)
     val copy = Shape(330, 2 to gameCopy)
