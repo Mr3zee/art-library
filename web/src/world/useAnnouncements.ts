@@ -11,7 +11,8 @@ export interface Announcement {
 
 /** The text for a screen reader: where the held book is, and the result of each action. */
 export function useAnnouncements(view: BookcaseView, library: string) {
-  const [last, setLast] = useState<Announcement>({ text: '', number: 0 })
+  // The library can fail before the first render.
+  const [last, setLast] = useState<Announcement>({ text: view.failure ? describeFailure(view.failure) : '', number: 0 })
   const [lastView, setLastView] = useState(view)
   const [lastLibrary, setLastLibrary] = useState(library)
   /** The place where the user took the held book. */
@@ -50,8 +51,10 @@ export function useAnnouncements(view: BookcaseView, library: string) {
   return { announcement, announce, explainReturn: setReason }
 }
 
+const describeFailure = (failure: string) => `${failure} Pull the lamp cord to try again.`
+
 function describeChange(before: BookcaseView, view: BookcaseView, origin: string | null): string | null {
-  if (view.failure && view.failure !== before.failure) return `${view.failure} Pull the lamp cord to try again.`
+  if (view.failure && view.failure !== before.failure) return describeFailure(view.failure)
   if (view.notice && view.notice.text !== before.notice?.text) {
     if (view.notice.isFromCart) return `${view.notice.text} ${resultOf(view, before.heldItemId, origin)}`
     // A rejected move brings the book back.

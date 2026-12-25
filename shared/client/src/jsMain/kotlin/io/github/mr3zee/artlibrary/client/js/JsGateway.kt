@@ -43,6 +43,15 @@ class JsGateway internal constructor(
 @JsExport
 fun getRoomGateway(gateway: JsGateway, wing: String): JsGateway = JsGateway(gateway.api, gateway.session, Wing.valueOf(wing))
 
+/**
+ * This device showed the room of [wing] last, so its library loads at once, before the app knows the rooms of the reader. Call it before the first
+ * view model.
+ */
+@JsExport
+fun expectRoom(gateway: JsGateway, wing: String) {
+    gateway.session.expect(Wing.valueOf(wing))
+}
+
 /** Returns the gateway on the origin of the page. Each call returns the same client. */
 @JsExport
 fun getHttpGateway(): JsGateway = httpGateway

@@ -83,7 +83,7 @@ data class SharedItem(
     val lyingCrop: CoverCrop?,
 )
 
-/** What the owner saw of a season, and "So far". It has at least one visible value. */
+/** What the owner saw of a season, and "Not finished". It has at least one visible value. */
 data class SharedSeason(val season: Int, val episodes: Int, val opinion: SharedOpinion?)
 
 /** A value is `null` when it doesn't exist or when its switch is off. With no value left, the item has no opinion. */

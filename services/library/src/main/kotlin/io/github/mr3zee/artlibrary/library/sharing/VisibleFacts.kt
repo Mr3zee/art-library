@@ -26,8 +26,8 @@ import org.jetbrains.exposed.v1.core.isNotNull
  * | The review of a line and of an opinion | With the reviews |
  * | "Story" or "everything" of a play, its minutes, and the own total of a game | With the progress (P-162) |
  * | The episodes seen of a season | With the progress |
- * | "So far" of a season: its rating | With the progress and the ratings |
- * | "So far" of a season: its review | With the progress and the reviews |
+ * | "Not finished" of a season: its rating | With the progress and the ratings |
+ * | "Not finished" of a season: its review | With the progress and the reviews |
  * | Private notes, crossed-out lines, old shelves, cut statuses, the order by hand | Never. This package doesn't use their tables. |
  * | The mark "hidden", the crate, the ID of a stack, a stored position, the time of AddItem | Never. They are in no answer. |
  *

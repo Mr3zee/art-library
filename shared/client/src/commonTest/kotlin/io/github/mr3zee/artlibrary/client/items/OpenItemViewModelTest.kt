@@ -180,7 +180,7 @@ class OpenItemViewModelTest {
     @Test
     fun finishedTodayTurnsTheOpinionIntoALineWithoutACrossedOutLine() = runTest {
         eachCard {
-            room.other.setOpinion(room.itemId, OpinionRequest(30, "So far"), season)
+            room.other.setOpinion(room.itemId, OpinionRequest(30, "Not finished"), season)
             room.store.refresh()
             // A change that isn't saved goes into the line too.
             model.writeOpinion()
@@ -203,12 +203,12 @@ class OpenItemViewModelTest {
     @Test
     fun finishedTodayCanFailAndGoOn() = runTest {
         eachCard {
-            room.other.setOpinion(room.itemId, OpinionRequest(30, "So far"), season)
+            room.other.setOpinion(room.itemId, OpinionRequest(30, "Not finished"), season)
             room.store.refresh()
             room.api.reject("finishOpinion", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
             model.finishToday("2026")
-            assertEquals("So far", entry?.review)
-            assertEquals(Opinion(30, "So far"), card.opinion)
+            assertEquals("Not finished", entry?.review)
+            assertEquals(Opinion(30, "Not finished"), card.opinion)
             model.finishToday("2026")
             assertEquals(1, reads().size)
             assertNull(opinion())

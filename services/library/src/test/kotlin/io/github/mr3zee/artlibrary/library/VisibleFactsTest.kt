@@ -192,7 +192,7 @@ class VisibleFactsTest {
         room(ItemKind.SERIES).check(progress) { calls.setEpisodes(item, 1, listOf(0, 1, 5)[it], get().episodesSeen(1)) }
     }
 
-    /** "So far" tells where the owner is, so it needs the progress and the switch of its value. No episode is seen here, so the season alone shows nothing. */
+    /** "Not finished" tells where the owner is, so it needs the progress and the switch of its value. No episode is seen here, so the season alone shows nothing. */
     @Test
     fun theOpinionOfASeasonNeedsTwoSwitches() = runBlocking {
         room(ItemKind.SERIES).check(progress, ratings) { index -> calls.setOpinion(item, quarters[index]?.let { opinion(it) }, ofSeason = 1) }

@@ -565,7 +565,7 @@ message SeasonProgress {
   int32 season = 1;
   // How many episodes the user saw. It doesn't say which ones.
   int32 episodes = 2;
-  // "So far": the rating and the review of a season that isn't finished.
+  // "Not finished": the rating and the review of a season that isn't finished.
   optional Opinion opinion = 3;
   // As `Item.private_notes`, for this season. Only the owner gets them. Don't add them to a type in sharing.proto.
   optional string private_notes = 4;
