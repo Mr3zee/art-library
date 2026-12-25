@@ -290,7 +290,7 @@ The gateway protects the user against requests from other sites (CSRF):
 - `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
 - The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
   library again. So two tabs or two devices don't overwrite the changes of each other.
-- The server sends no news. When the page becomes visible again, the room asks for the session and for the library in the background. When the
+- The server sends no news. When the page becomes visible again, the room asks for the session and for the libraries of the opened rooms in the background. When the
   library is still the same, the gateway answers without it, see [Caching and compression](#caching-and-compression). A room that stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
 - When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
   back.

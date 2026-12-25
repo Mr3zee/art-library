@@ -144,7 +144,7 @@ class ReaderCardViewModel(
                 // The next call of the app shows the problem.
             }
             follow()
-            session.library.catchUp()
+            session.catchUp()
         }
     }
 
