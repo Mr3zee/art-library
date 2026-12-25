@@ -31,9 +31,14 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
   const [sharing, sharingModel] = useViewModel(createSharing)
   const [isWanted, setIsWanted] = useState(false)
   const [phase, setPhase] = useState<Phase>('none')
+  /** The new friend whose card comes from a letter. Its place in the book stays empty until then. */
+  const [arriving, setArriving] = useState<string | null>(null)
+  /** The book opens at the card "What friends see". */
+  const [isAtSharing, setIsAtSharing] = useState(false)
   /** The friend whose door comes when the book is in its rack again. */
   const next = useRef<string | null>(null)
   if (isAway && isWanted) setIsWanted(false)
+  if (isAway && arriving !== null) setArriving(null)
   const isClasped = !friends.isLoaded && !!friends.failure
   const isScriptLost = useLateScript(bookScript).phase === 'failed'
   // The first load can still be on its way. The book opens when its cards are there.
@@ -56,6 +61,17 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
   useEffect(() => {
     if (isLeavingAtOnce) latest.onHome()
   }, [isLeavingAtOnce, latest])
+  const open = () => {
+    clearRoom()
+    next.current = null
+    setIsWanted(true)
+    bookScript.load()
+    // The card was sent after the reader closed the book.
+    if (friends.draft.phase === 'SENT') friendsModel.clearDraft()
+    invitesModel.dismissProblem()
+    friendsModel.refresh()
+    sharingModel.refresh()
+  }
   return {
     friends,
     friendsModel,
@@ -75,15 +91,23 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
       friendsModel.refresh()
     },
     open: () => {
-      clearRoom()
-      next.current = null
-      setIsWanted(true)
-      bookScript.load()
-      // The card was sent after the reader closed the book.
-      if (friends.draft.phase === 'SENT') friendsModel.clearDraft()
-      invitesModel.dismissProblem()
-      friendsModel.refresh()
-      sharingModel.refresh()
+      setIsAtSharing(false)
+      open()
+    },
+    isAtSharing,
+    openSharing: () => {
+      setIsAtSharing(true)
+      open()
+    },
+    arriving,
+    /** The book comes for the card of a new friend. */
+    openForCard: (friendId: string) => {
+      setIsAtSharing(false)
+      setArriving(friendId)
+      open()
+    },
+    cardArrived: () => {
+      setArriving(null)
     },
     close: () => {
       if (!isWanted) return

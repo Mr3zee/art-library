@@ -40,3 +40,6 @@ export function planCart(boards: number, room: Room, tokens: Tokens): CartPlan {
 
 /** The wheel and its fork, in parts of the diameter of the wheel. */
 export const CASTER_HEIGHT = 1.42
+
+/** An envelope in the rack, in millimeters. The letter in the hand of the reader is the same one, only nearer. */
+export const ENVELOPE = { width: 73, height: 52, thickness: 1.1, flap: 0.56 }

@@ -77,6 +77,9 @@ function cutAlong(points: readonly Point[], a: Point, b: Point, isInside: boolea
   })
 }
 
+/** The part of an outline inside of a convex one. */
+export const within = (points: readonly Point[], other: readonly Point[]): Point[] => edgesOf(other).reduce<Point[]>((rest, [a, b]) => cutAlong(rest, a, b, true), [...points])
+
 const areaOf = (points: readonly Point[]) => edgesOf(points).reduce((sum, [a, b]) => sum + (a.x * b.y - b.x * a.y) / 2, 0)
 
 /** The parts of an outline that aren't in a convex one. */

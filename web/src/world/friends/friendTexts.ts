@@ -1,4 +1,4 @@
-import type { AddressCardView } from 'art-library-client'
+import type { AddressCardView, LetterView } from 'art-library-client'
 import { t, writeDay } from '../../texts/texts.ts'
 
 const STATES = {
@@ -44,3 +44,6 @@ export function speakCard(card: AddressCardView): string {
 
 /** The focus goes back to the line of a calling card with this name. */
 export const focusOfInvite = (id: string): string => `invite-${id}`
+
+/** The name of the other person in a letter. The sender selects it, so the complete address is always beside it. */
+export const nameIn = ({ displayName, address }: LetterView): string => displayName || (address ?? '').replace(/@.*$/s, '')
