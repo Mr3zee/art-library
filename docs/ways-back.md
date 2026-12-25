@@ -449,6 +449,7 @@ Step 8, the clean-up of the catalog after a fall, went away with P-128.
 | **The second pull hits a book that the user didn't see** | `EmptyCrate` has the list of the first pull. A book from another tab stays. |
 | **Two devices:** one takes a book back, and the other one empties the crate | The call fails completely, the library loads again, and the tag shows the new number |
 | **Two devices fill the crate at the same time** | `expected_crate_ids` stops the second one. Its book goes back to its place. |
+| **An open book goes into the crate, or falls, on another device** | The room sees it at the next load or at the next save. The book closes, and the slip says why. A text that the reader didn't save is on the card again when the book comes back from the crate. |
 | **The books in the crate change on another device** | The room sees it at the next load (`catchUp`). Books that fell sink, and books that returned fly to their places. |
 | **An unknown result of the second pull** | The library loads again. The app never sends the call a second time by itself. |
 | **The size of a book grows in the crate**, for example after a new lookup | The books can need more space than the crate has. The crate is then "Full", and the last book lies across the heads of the others until one leaves. |
