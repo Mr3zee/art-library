@@ -1,5 +1,6 @@
 import type { Rect } from '../papers/rect.ts'
 import { CARD, CARD_FOOT, type CanPlan } from './canPlan.ts'
+import { SERIES_CARD } from './seriesPlan.ts'
 
 /** The panel of the private note. The open sheet has two columns and three rows of them. */
 const PANEL = { width: 46, height: 37 }
@@ -22,3 +23,18 @@ export function filmNote({ can, card, unit }: CanPlan): { folded: Rect; open: Re
 
 /** The place of the ink pad and of the rubber, right of the folded note. */
 export const FILM_FOOT: Rect = { left: 0, top: CARD.height - CARD_FOOT, width: CARD.width, height: CARD_FOOT }
+
+/** The folded note at the lower right corner of the wide card of a season and of a series. */
+const LOW_PANEL = { width: 48, height: 26 }
+const EDGE = 5
+
+/** The open note lies on the card, so the strip stays free. */
+export const SERIES_NOTE: { folded: Rect; open: Rect } = {
+  folded: { left: SERIES_CARD.width - LOW_PANEL.width - EDGE, top: SERIES_CARD.height - LOW_PANEL.height - 2, ...LOW_PANEL },
+  open: { left: (SERIES_CARD.width - 2 * LOW_PANEL.width) / 2, top: (SERIES_CARD.height - 3 * LOW_PANEL.height) / 2, width: 2 * LOW_PANEL.width, height: 3 * LOW_PANEL.height },
+}
+
+/** The lines of the wide card end here. The folded note and the offers are below them. */
+export const SERIES_FOOT: Rect = { left: 0, top: SERIES_CARD.height - LOW_PANEL.height - 2, width: SERIES_CARD.width, height: LOW_PANEL.height + 2 }
+/** The rings of a season on its card. */
+export const CARD_EPISODES = { left: 24, top: 15.5, width: SERIES_CARD.width - 24 - 6, height: 12 } as const

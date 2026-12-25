@@ -1,5 +1,5 @@
 import { getCanStandMm, getStackRules, type BookView } from 'art-library-client'
-import { Color, DoubleSide, type IUniform, type Texture } from 'three'
+import { BackSide, Color, DoubleSide, FrontSide, type IUniform, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens as design } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
@@ -18,7 +18,7 @@ import { planCan } from './canPlan.ts'
 import { restOf, tapeOf, weightOf } from './canStyle.ts'
 import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
 import { filmStatus } from './filmText.ts'
-import { OpenCan } from './OpenCan.ts'
+import { OpenFilmItem } from './OpenFilmItem.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
 import { caseBoxes, isCaseSize, PANEL, panelSize, strapBox, strapOnSide, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
 import { createTravelCase } from './travelCaseGeometry.ts'
@@ -115,7 +115,7 @@ export const films: ItemKind = {
   name: 'film can',
   opensAs: 'film',
   // The case of a series opens with its own step.
-  canOpen: ({ kind }) => kind === 'FILM',
+  canOpen: ({ kind }) => kind === 'FILM' || kind === 'SERIES',
   // The slip lies on the can, so the reader still sees the card with the line that failed.
   slipArea: (width, height) => {
     const { can, card } = planCan(width, height)
@@ -165,26 +165,36 @@ export const films: ItemKind = {
   createMaterials: (shared, tokens) => {
     const { materials, dispose } = createItemMaterials(shared, tokens)
     const poster: IUniform<Texture | null> = { value: null }
-    const create = (picture: IUniform<Texture | null>) => createCanMaterial(shared.surfaces.brass, materials.book, colors.tin, picture)
+    const create = (picture: IUniform<Texture | null>, uniforms = materials.book) => createCanMaterial(shared.surfaces.brass, uniforms, colors.tin, picture)
+    const seasonPrint: IUniform<Texture | null> = { value: null }
+    const ofSeasons = { ...materials.book, uAtlas: seasonPrint }
+    const { paper, leather, cloth } = shared.surfaces
     // The things in the can share the shader of all solid things, so an opening compiles nothing.
     const own = {
       shelf: create(materials.covers),
       hand: create(poster),
       case: createTravelCaseMaterial(shared.surfaces.leather, materials.book, colors.case, materials.covers),
+      season: create(poster, ofSeasons),
+      seasonHand: create(poster, ofSeasons),
+      strip: createSolidMaterial({ roughness: design['material.paper.roughness'], normalMap: paper.normal, side: FrontSide }, { detail: paper.detail, tile: paper.tile, isTinted: false, night: shared.night }),
+      stripBack: createSolidMaterial({ color: colors.strip.fold, roughness: 0.95, side: BackSide }, { isTinted: false }),
+      leather: createPlainMaterial({ color: colors.case.leather, roughness: 0.7, normalMap: leather.normal }),
+      strap: createPlainMaterial({ roughness: 0.95, normalMap: cloth.normal }),
+      tip: createSolidMaterial({ color: colors.strip.next, roughness: 0.6 }, { isTinted: false, night: shared.night }),
       reel: createPlainMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.42 }),
       film: createSolidMaterial({ color: colors.black, roughness: 0.38, metalness: 0.2 }),
       leader: createSolidMaterial({ roughness: 0.45, side: DoubleSide }, { isTinted: false }),
       clip: createPlainMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'] }),
     }
     return {
-      materials: { ...materials, can: { ...own, poster } },
+      materials: { ...materials, can: { ...own, poster, seasonPrint } },
       dispose: () => {
         dispose()
         disposeMaterials(own)
       },
     }
   },
-  create: (all) => createItems(films, all, ({ atlas, covers, field }) => new OpenCan(all, cansOf(all.materials), atlas, covers, field)),
+  create: (all) => createItems(films, all, ({ atlas, covers, field }) => new OpenFilmItem(all, cansOf(all.materials), atlas, covers, field)),
 }
 
 /** The words for a screen reader: all that is on the band and on the lid, and what the marks mean. */

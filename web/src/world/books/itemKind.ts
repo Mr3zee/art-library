@@ -12,6 +12,7 @@ import type { ItemBox, ItemSize } from './itemBox.ts'
 import type { ItemField } from './ItemField.ts'
 import type { PulledBook } from './PulledBook.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
+import type { SeriesOnTable } from '../films/OpenCase.ts'
 
 export type { ItemBox, ItemSize }
 
@@ -104,6 +105,8 @@ export interface FrontFace {
   height: number
   /** Draws a front without a picture. */
   drawTitle: (context: CanvasRenderingContext2D, item: BookView, width: number, height: number) => void
+  /** Draws a mark over the picture or the title, for example the number of a season. */
+  drawOver?: (context: CanvasRenderingContext2D, width: number, height: number) => void
 }
 
 /**
@@ -158,6 +161,8 @@ export interface ItemParts {
 export type OpenItem = { [Name in Exclude<keyof PulledBook, 'plate'>]: PulledBook[Name] } & {
   /** The bookplate. Only a book has one. */
   readonly plate?: PulledBook['plate']
+  /** The strip and the cards of a series. Only the kind with series has it. */
+  readonly series?: SeriesOnTable
   readonly group: Group
   /**
    * Things with the materials that nothing in the room shows before the first item is open. The engine compiles their shaders before the first

@@ -1,0 +1,231 @@
+import type { BookView } from 'art-library-client'
+import { Group, Matrix4, Mesh, PlaneGeometry, TorusGeometry, Vector3, type BufferGeometry, type Color, type Material } from 'three'
+import type { CoverShelf } from '../books/CoverShelf.ts'
+import { CoverPicture } from '../books/coverPicture.ts'
+import { FoldedNote, NOTE_LIFT_MM } from '../books/FoldedNote.ts'
+import type { FrontFace, ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
+import { PageText } from '../books/PageText.ts'
+import { smooth } from '../books/pose.ts'
+import { createSheet } from '../books/sheetGeometry.ts'
+import { DRAW_ORDER } from '../drawOrder.ts'
+import type { CanMaterials } from '../materials/itemMaterials.ts'
+import type { Rect } from '../papers/rect.ts'
+import { canBoxes, SEAM_MM, WALL_MM } from './canForm.ts'
+import { createLid, createOpenCan } from './canGeometry.ts'
+import type { OpenCanPose } from './openCanPose.ts'
+import { createFlange, createWoundFilm } from './reelGeometry.ts'
+import { createSingle, FREE, type Single } from './singleItem.ts'
+
+const QUARTER = Math.PI / 2
+/** How far the lid goes up from the can on its way to the side, in millimeters of the can. */
+const LIFT_MM = 16
+/** The front of the reel is this far below the edge of the open can, and the card lies on it. */
+const REEL_MM = 4.4
+/** The thin can of a season has less space for its reel. */
+const LOW_REEL_MM = 3.2
+const CARD_MM = 3
+/** The card passes above the lip of the can, in millimeters of the can. */
+export const CARD_LIFT_MM = 10
+/** The folded note comes out from under its clip to the right. The open one is above the lip of the can and above the leader. */
+const NOTE = { out: 14, folded: 0.6, open: 5 }
+/** The usual radius of a can. */
+const CAN_RADIUS = 92
+
+export interface CardSize { width: number; height: number }
+
+/** What a kind of can puts into its parts. */
+export interface HandCanLook {
+  size: ItemSize
+  card: CardSize
+  poster: FrontFace
+  /** Pixels for one millimeter of the poster. */
+  pixels: number
+  /** The material of the tin, with the print of the rim. */
+  material: Material
+}
+
+/**
+ * The parts of a can in front of the reader: the can with its reel, the lid with the poster, and the card with the private note. A film can and the
+ * can of a season have the same ones, and only one of them is out at a time. Who holds the can also moves it.
+ */
+export class HandCan {
+  /** Everything that moves with the can. The card has its own place in the room. */
+  readonly can = new Group()
+  readonly lidHolder = new Group()
+  readonly card = new Group()
+  readonly reel = new Group()
+  readonly note: FoldedNote
+  readonly text: PageText
+  readonly later: readonly Mesh[]
+  private readonly materials: CanMaterials
+  private readonly covers: CoverShelf
+  private readonly parts: ItemParts
+  private readonly base: Single
+  private readonly lid: Single
+  private readonly sheet: Mesh
+  private readonly shade: Mesh
+  /** It holds the private note on the card. */
+  private readonly clip: Mesh
+  /** The places of the note for this size of the window. */
+  private notePlaces = ''
+  private picture: CoverPicture | null = null
+  private item: BookView | null = null
+  private cardSize: CardSize = { width: 1, height: 1 }
+  size: ItemSize = { thickness: 0, height: 0, depth: 0 }
+
+  constructor(parts: ItemParts, own: CanMaterials, covers: CoverShelf) {
+    this.parts = parts
+    this.materials = own
+    this.covers = covers
+    const { materials, motor, rig } = parts
+    this.note = new FoldedNote(materials, motor)
+    this.text = new PageText(materials, rig, motor, this.note)
+    this.base = createSingle(createOpenCan(), own.hand, parts)
+    this.lid = createSingle(createLid(), own.hand, parts)
+    this.lidHolder.add(this.lid.mesh)
+    const [film, flange] = [solidPiece(createWoundFilm(CAN_RADIUS), own.film, false), solidPiece(createFlange(CAN_RADIUS), own.reel)]
+    film.position.z = -2.2
+    this.reel.add(film, flange)
+    this.reel.rotation.y = QUARTER
+    this.sheet = solidPiece(createSheet({ left: 0, top: 0, width: 1, height: 1 }, 'none'), materials.card)
+    this.shade = solidPiece(new PlaneGeometry(1, 1), materials.shade, false)
+    this.clip = solidPiece(new TorusGeometry(2.6, 0.5, 6, 20).scale(1, 2.2, 1).translate(0, 0, 1.4), own.clip)
+    this.card.add(this.shade, this.sheet, this.clip, this.note.group)
+    this.can.add(this.base.mesh, this.lidHolder, this.reel)
+    this.can.rotation.order = 'YZX'
+    this.later = [this.base.mesh, this.lid.mesh, film, flange, this.sheet, this.shade, this.clip]
+  }
+
+  /** The image on the lid, or `null` while it is only a label. */
+  get image(): HTMLImageElement | null {
+    return this.picture?.image ?? null
+  }
+
+  build(item: BookView, { size, card, poster, pixels, material }: HandCanLook) {
+    this.item = item
+    this.size = size
+    const { thickness, height, depth } = size
+    this.base.mesh.material = this.lid.mesh.material = material
+    this.picture = new CoverPicture(item, pixels, this.covers.imageOf(item), poster)
+    this.materials.poster.value = this.picture.texture
+    this.text.setSize(card)
+    this.reel.scale.set(height / 2 / CAN_RADIUS, height / 2 / CAN_RADIUS, 1)
+    this.reel.position.set(thickness - SEAM_MM - (thickness < 25 ? LOW_REEL_MM : REEL_MM), height / 2, -depth / 2)
+    this.setCard(card)
+  }
+
+  /** @param traits the look and the tape, see `traits` in `bookMaterial.ts` @param text the place of the print of the rim in its texture */
+  write(traits: readonly [number, number, number], paper: Color, text: readonly number[] | null) {
+    const { size: { thickness, height, depth }, image } = this
+    for (const part of [this.base, this.lid]) part.write([thickness, height, depth], [...traits, FREE], paper, text, image ? 2 : 1)
+  }
+
+  private setCard(card: CardSize) {
+    if (card.width === this.cardSize.width && card.height === this.cardSize.height) return
+    this.cardSize = card
+    this.sheet.geometry.dispose()
+    this.sheet.geometry = createSheet({ left: 0, top: 0, ...card }, 'none')
+    this.sheet.position.set(-card.width / 2, -card.height / 2, 0)
+    this.shade.geometry.dispose()
+    this.shade.geometry = new PlaneGeometry(card.width + 8, card.height + 8).translate(1, -1.6, -0.5)
+  }
+
+  /** @param aside the way of the lid to its place beside the can, in millimeters of the can. A positive number is the left side of the reader. */
+  placeLid({ lift, aside: way, down }: OpenCanPose, aside: number) {
+    this.lidHolder.position.set(lift * LIFT_MM - down * (LIFT_MM + this.size.thickness - SEAM_MM - WALL_MM), 0, way * aside)
+  }
+
+  /** The point of the reel where the card lies, in the room. */
+  cardStart(target: Vector3): Vector3 {
+    const { thickness, height, depth } = this.size
+    return this.can.localToWorld(target.set(thickness - CARD_MM, height / 2, -depth / 2))
+  }
+
+  /** Between the reel and its place, the card is above the lip of the can. */
+  setCardShade(isUp: boolean) {
+    this.shade.visible = isUp
+  }
+
+  /** The open note lies over the can or on the card. It gets its other place at once when the window changes. */
+  placeNote({ folded, open }: { folded: Rect; open: Rect }) {
+    const places = JSON.stringify([folded, open])
+    if (places === this.notePlaces) return
+    this.notePlaces = places
+    const { width, height } = this.cardSize
+    // The origin of the card is its middle.
+    const matrix = (left: number, bottom: number, z: number) => new Matrix4().makeTranslation(left - width / 2, height / 2 - bottom, z)
+    this.note.build({
+      folded,
+      open,
+      start: matrix(folded.left, folded.top + folded.height, NOTE.folded),
+      end: matrix(open.left, open.top + 2 * folded.height, NOTE.open),
+      out: new Vector3(NOTE.out, 0, 0),
+      lift: new Vector3(0, 0, NOTE_LIFT_MM),
+    })
+    this.clip.position.set(folded.left + 9 - width / 2, height / 2 - folded.top - 1, 0)
+  }
+
+  /** The solid parts for the check of the collisions. */
+  solids(isOpen: boolean, isCardOut: boolean): OpenItem['solids']['parts'] {
+    const { can, lidHolder, card, size, cardSize: { width, height } } = this
+    type Corner = [number, number, number]
+    const part = (object: Group, low: readonly number[], high: readonly number[]) => ({ object, low: [...low] as Corner, high: [...high] as Corner })
+    const boxes = canBoxes(size)
+    const seam = size.thickness - SEAM_MM
+    return [
+      ...(isOpen
+        ? boxes.flatMap(([low, high]) => [part(can, low, [seam, high[1], high[2]]), part(lidHolder, [seam, low[1], low[2]], high)])
+        : boxes.map(([low, high]) => part(can, low, high))),
+      // On the reel, the card is inside of the can.
+      ...(isCardOut ? [part(card, [-width / 2, -height / 2, -0.4], [width / 2, height / 2, 0])] : []),
+    ]
+  }
+
+  /** How far the can goes back from its origin, with its rotation of now. The can is a cylinder around its own X. */
+  reach(thick: number, wide: number, axis = new Vector3(), middle = new Vector3()): number {
+    const { can: { rotation }, size } = this
+    const radius = (size.depth / 2) * wide
+    const along = axis.set(1, 0, 0).applyEuler(rotation).z
+    const center = middle.set(0, radius, -radius).applyEuler(rotation).z
+    return radius * Math.sqrt(Math.max(0, 1 - along ** 2)) - center - Math.min(0, along * size.thickness * thick)
+  }
+
+  /** A sharper image replaces the picture at once. An item without a picture keeps its label until the reader takes it again (P-119). */
+  coversChanged(): boolean {
+    const { item, picture, parts: { motor } } = this
+    if (!item || !picture || (!picture.image && !motor.isHurried)) return false
+    const image = this.covers.imageOf(item)
+    if (!image || image === picture.image) return false
+    picture.paint(image)
+    motor.redraw()
+    return true
+  }
+
+  clear() {
+    this.item = null
+    this.note.clear()
+    this.notePlaces = ''
+    this.materials.poster.value = null
+    this.picture?.dispose()
+    this.picture = null
+  }
+
+  dispose() {
+    this.clear()
+    this.text.forget()
+    for (const mesh of this.later) mesh.geometry.dispose()
+    for (const { mesh } of [this.base, this.lid]) mesh.dispose()
+  }
+}
+
+/** A solid thing in front of the reader. */
+export function solidPiece(geometry: BufferGeometry, material: Material, castsShadow = true): Mesh {
+  const mesh = new Mesh(geometry, material)
+  mesh.castShadow = castsShadow
+  mesh.receiveShadow = true
+  mesh.renderOrder = DRAW_ORDER.openBook
+  return mesh
+}
+
+/** The card is above the lip of the can until it is beside it. */
+export const cardLift = (rise: number, across: number) => rise * CARD_LIFT_MM * (1 - smooth(0.7, 1, across))

@@ -347,7 +347,7 @@ test('the mirror says the words of each can, and only the keys take one out, mov
   const can = await canOf(page, 4)
   const button = mirrored(page, can.itemId)
   await expect(button).toHaveText(/^The Cartographer's Left Glove, 1951, by .+, 101 minutes, Not watched$/)
-  expect(await rowOf(page, can.itemId)).toMatch(/^Late shows, \d+ films$/)
+  expect(await rowOf(page, can.itemId)).toMatch(/^Late shows, \d+ titles$/)
   await button.focus()
   await page.keyboard.press('Enter')
   await expect(openFilm(page)).toHaveAccessibleName("The Cartographer's Left Glove")

@@ -1,0 +1,742 @@
+import type { BookView } from 'art-library-client'
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
+import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { playSound } from '../../sound/player.ts'
+import type { CoverShelf } from '../books/CoverShelf.ts'
+import type { ItemField } from '../books/ItemField.ts'
+import type { ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
+import { smooth } from '../books/pose.ts'
+import { BEFORE_CRATE_MM, FRONT_MM } from '../books/shuffle.ts'
+import type { SpineAtlas } from '../books/SpineAtlas.ts'
+import type { CanMaterials } from '../materials/itemMaterials.ts'
+import { blank } from '../materials/solidMaterial.ts'
+import { Spring } from '../springs.ts'
+import { POSTER } from './canForm.ts'
+import { tapeOf, weightOf } from './canStyle.ts'
+import { SERIES_NOTE } from './filmSheets.ts'
+import { cardLift, solidPiece, type HandCan } from './HandCan.ts'
+import { openCanPose } from './openCanPose.ts'
+import { bandColors, drawLabel } from './paintBand.ts'
+import { StripPicture, type StripPrint } from './paintStrip.ts'
+import { drawSeasonSticker, SeasonCans, type CanPrint } from './seasonCans.ts'
+import { CAN_IN_CASE, LID_FRONT_MM, planBetween, planSeries, SEASON_CAN, SERIES_CARD, slotOf, wholeWidth, type SeriesPlan, type SeriesShape } from './seriesPlan.ts'
+import { createSingle, FREE, type Single } from './singleItem.ts'
+import { foldStrip, StripGeometry } from './stripGeometry.ts'
+import { farthestRun, planStrip, rowPlace, runTo, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
+import { TRAY, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
+import { createFrontWall, createOpenCase } from './travelCaseGeometry.ts'
+
+/** The depth of the strip and of the cards. */
+const READING_Z = 250
+/** The back of the case is in front of the veil, which makes the room dark. */
+const TABLE_Z = 104
+/** The first part of the way is straight out of the row. A case of the crate goes up to its rim first. */
+const OUT_WAY = 0.45
+const UP_WAY_OF_CRATE = 0.24
+const { top: STRIP_TOP_MM, left: STRIP_SIDE_MM, sides: STRIP_SIDES_MM } = STRIP_PLACE
+/** The leather bar at the free end of the strip. */
+const BAR = { width: 7, height: 196, depth: 5 } as const
+const ROD_RADIUS = 1.5
+const QUARTER = Math.PI / 2
+const TIP = { width: 6, height: 11, air: 3.5 } as const
+/** The loose end of the strap comes out behind the lid. */
+const STRAP_END = { width: 26, height: 13, out: 15, top: 24 } as const
+const MOST_PIXELS = 7
+/** On the reel, the card is smaller, so its corners stay in the can. */
+const ON_REEL = 0.8
+
+const mix = (from: number, to: number, share: number) => from + (to - from) * share
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+/** Which card is in front of the reader. */
+export type SeriesCard = 'season' | 'series' | null
+
+/** What the papers of the open series want to see. */
+export interface SeriesShown {
+  print: StripPrint
+  cans: readonly CanPrint[]
+  /** The index of the season whose can is out. */
+  out: number
+  card: SeriesCard
+}
+
+/** What is at rest in front of the reader. */
+export interface SeriesStill {
+  strip: boolean
+  card: SeriesCard
+  /** No card is on the table or on its way. */
+  isTableFree: boolean
+}
+
+/** The part of an open series that only its papers use. */
+export interface SeriesOnTable {
+  show: (shown: SeriesShown) => void
+  /** The layer with the buttons over the rows. It gets the run of the rows as `--run`, in CSS pixels. */
+  attach: (layer: HTMLElement | null) => void
+  /** Moves the rows by a number of CSS pixels. */
+  run: (pixels: number) => void
+  /** Runs the rows until the one of this season is in view. */
+  reveal: (index: number) => void
+  onStill: (still: SeriesStill) => void
+}
+
+type SpringName = 'way' | 'wall' | 'out' | 'strip' | 'cover' | 'whole' | 'room'
+
+/**
+ * The travel case that the reader took. It slides out of its row and comes to the reader. Its front wall falls down and is the lid, the can of a
+ * season comes out to the right, and the strip goes out sideways over the lid. Everything goes back in the other order.
+ */
+export class OpenCase implements OpenItem {
+  readonly group = new Group()
+  readonly later: readonly Mesh[]
+  onRead: OpenItem['onRead'] = () => undefined
+  onReturned: OpenItem['onReturned'] = () => undefined
+  onChange: OpenItem['onChange'] = () => undefined
+  readonly readingPlace = null
+  readonly series: SeriesOnTable
+  private readonly parts: ItemParts
+  private readonly materials: CanMaterials
+  private readonly atlas: SpineAtlas
+  private readonly covers: CoverShelf
+  private readonly field: ItemField
+  private readonly hand: HandCan
+  private readonly box = new Group()
+  private readonly wall = new Group()
+  private readonly table = new Group()
+  private readonly body: Single
+  private readonly walls: readonly [narrow: Single, wide: Single]
+  private readonly cans: SeasonCans
+  private readonly paper = new StripGeometry()
+  private readonly face: Mesh
+  private readonly back: Mesh
+  private readonly bars: readonly [left: Mesh, right: Mesh]
+  private readonly rods: readonly [top: Mesh, bottom: Mesh]
+  private readonly tips: readonly [left: Mesh, right: Mesh]
+  private readonly strapEnd: Mesh
+  private readonly springs: Record<SpringName, Spring>
+  /** The upper edge of the rows, and the place of the orange tips, in millimeters. */
+  private readonly run: Spring
+  private readonly tip: Spring
+  private picture: StripPicture | null = null
+  private pictureKey = ''
+  private item: BookView | null = null
+  private size: ItemSize = { thickness: 0, height: 0, depth: 0 }
+  /** The width on the board, where a wide case can be folded, and the width in front of the reader. */
+  private folded = 0
+  private whole = 0
+  private shown: SeriesShown | null = null
+  private layer: HTMLElement | null = null
+  /** The index of the can in the hand. */
+  private current = 0
+  private card: SeriesCard = null
+  private isCrated = false
+  private isOpen = false
+  private isWaitingForNote = false
+  private isEntering = false
+  private isLanding = false
+  private isReading = false
+  private still: SeriesStill = { strip: false, card: null, isTableFree: true }
+  private readonly axis = new Vector3()
+  private readonly middle = new Vector3()
+
+  constructor(parts: ItemParts, own: CanMaterials, atlas: SpineAtlas, covers: CoverShelf, field: ItemField, hand: HandCan) {
+    this.parts = parts
+    this.materials = own
+    this.atlas = atlas
+    this.covers = covers
+    this.field = field
+    this.hand = hand
+    this.body = createSingle(createOpenCase(), own.case, parts)
+    this.walls = [createSingle(createFrontWall(false), own.case, parts), createSingle(createFrontWall(true), own.case, parts)]
+    this.cans = new SeasonCans(own.season, own.seasonPrint, parts)
+    this.face = solidPiece(this.paper, own.strip)
+    this.back = solidPiece(this.paper, own.stripBack, false)
+    this.face.frustumCulled = this.back.frustumCulled = false
+    const bar = () => solidPiece(new BoxGeometry(BAR.width, BAR.height, BAR.depth), own.leather)
+    const rod = () => solidPiece(new CylinderGeometry(ROD_RADIUS, ROD_RADIUS, 1, 10).rotateZ(QUARTER), own.clip)
+    const tip = (side: 1 | -1) => solidPiece(createTip(side), own.tip, false)
+    this.bars = [bar(), bar()]
+    this.rods = [rod(), rod()]
+    this.tips = [tip(1), tip(-1)]
+    this.strapEnd = solidPiece(new BoxGeometry(STRAP_END.width, STRAP_END.height, 0.9), own.strap)
+    this.table.add(this.face, this.back, ...this.bars, ...this.rods, ...this.tips, this.strapEnd)
+    // The inner side of the front wall is its back, so the strip has its upper edge at the hinge.
+    this.table.rotation.x = Math.PI
+    this.wall.add(this.walls[0].mesh, this.walls[1].mesh, this.table)
+    this.box.add(this.body.mesh, this.cans.mesh)
+    this.group.add(this.box, this.wall)
+    this.group.visible = false
+    this.later = [this.body.mesh, this.walls[0].mesh, this.cans.mesh, this.face, this.back, this.strapEnd]
+    const open = tokens['motion.open'] / 1000
+    const spring = (seconds: number) => new Spring(0, 0.0004, { duration: seconds, bounce: 0 })
+    this.springs = {
+      way: spring((tokens['motion.turn'] / 1000) * 1.3),
+      wall: spring(open),
+      out: spring(open * 1.1),
+      strip: spring(open * 1.3),
+      cover: spring(open * 1.7),
+      whole: spring(open),
+      room: spring(open * 0.8),
+    }
+    this.run = new Spring(0, 0.02, tokens['motion.shelf'])
+    this.tip = new Spring(0, 0.02, tokens['motion.shelf'])
+    this.series = {
+      show: (shown) => { this.show(shown) },
+      attach: (layer) => {
+        this.layer = layer
+        this.placeLayer()
+      },
+      run: (pixels) => { this.runBy(pixels) },
+      reveal: (index) => {
+        if (!this.picture) return
+        this.run.aim(runTo(this.picture.plan, index, this.run.target))
+        this.parts.motor.start(this.step)
+      },
+      onStill: () => undefined,
+    }
+  }
+
+  get note() {
+    return this.hand.note
+  }
+
+  get progress(): number {
+    return this.springs.way.value
+  }
+
+  get awayId(): string | null {
+    return this.item?.itemId ?? null
+  }
+
+  get openAngle(): number {
+    return this.springs.wall.value
+  }
+
+  get isShut(): boolean {
+    return !this.isReading && this.springs.wall.value === 0 && !this.parts.motor.isHurried && !prefersReducedMotion()
+  }
+
+  get hasInk(): boolean {
+    return this.hand.text.hasInk
+  }
+
+  get hasText(): boolean {
+    return this.hand.text.hasText
+  }
+
+  /** The note is under its clip again. */
+  onNoteBack() {
+    if (this.isWaitingForNote) this.close()
+    else if (this.item) this.parts.motor.start(this.step)
+  }
+
+  get solids(): OpenItem['solids'] {
+    const { item: book, box, wall, table, hand, size: { thickness, height, depth }, springs } = this
+    if (!book) return { book, parts: [] }
+    type Corner = [number, number, number]
+    const part = (object: Group, low: Corner, high: Corner) => ({ object, low, high })
+    if (springs.wall.value < 0.0005) return { book, parts: [part(box, [0, 0, -depth], [thickness, height, 0])] }
+    const { left, right } = this.ends
+    return {
+      book,
+      parts: [
+        part(box, [0, 0, -depth], [thickness, height, -CAN_IN_CASE.front]),
+        part(wall, [0, 0, -4], [thickness, height, 0]),
+        ...(springs.strip.value > 0.1 ? [part(table, [left, -STRIP_TOP_MM - STRIP_HEIGHT, LID_FRONT_MM], [right, -STRIP_TOP_MM, LID_FRONT_MM + 0.2])] : []),
+        ...(springs.out.value > 0.5 ? hand.solids(springs.cover.value >= 0.0005, this.isCardOnTable) : []),
+      ],
+    }
+  }
+
+  private ends = { left: 0, right: 0 }
+
+  private get isCardOnTable(): boolean {
+    return this.springs.whole.value === 1 || openCanPose(this.springs.cover.value).across === 1
+  }
+
+  private get shape(): SeriesShape {
+    return { width: this.whole, hasOther: false }
+  }
+
+  open(item: BookView) {
+    this.isWaitingForNote = false
+    if (this.item?.itemId !== item.itemId) {
+      if (this.item) this.clear()
+      this.item = item
+      this.size = this.field.sizeOf(item)
+      this.folded = this.size.thickness
+      this.whole = Math.max(this.folded, wholeWidth(item.case?.cans.length ?? 1))
+      this.isCrated = this.field.crated(item.itemId) !== undefined
+      this.build(item)
+      this.field.setAway(item.itemId)
+      for (const each of Object.values(this.springs)) each.jump(0)
+      this.run.jump(0)
+      this.place()
+      playSound('slide-out', { weight: weightOf(item) })
+    } else {
+      this.item = item
+      this.writeCase(item)
+    }
+    this.isOpen = true
+    this.isLanding = this.isEntering = false
+    this.parts.motor.start(this.step)
+  }
+
+  /** The reader pulls the loose end of the strap. */
+  pullRibbon() {
+    this.springs.strip.push(-0.4)
+    playSound('ribbon')
+    this.parts.motor.start(this.step)
+  }
+
+  close() {
+    if (!this.item || !this.isOpen) return
+    this.isWaitingForNote = this.note.isAway
+    if (this.isWaitingForNote) {
+      this.note.putBack(true)
+      return
+    }
+    this.isOpen = false
+    this.isEntering = this.springs.way.value < OUT_WAY
+    this.setReading(false)
+    this.parts.motor.start(this.step)
+  }
+
+  private show(shown: SeriesShown) {
+    const { item } = this
+    const isFirst = this.shown === null
+    const before = this.shown
+    this.shown = shown
+    if (!item) return
+    if (isFirst) {
+      this.current = shown.out
+      this.buildCans(item, shown)
+      const plan = this.stripPlan()
+      this.run.jump(runTo(plan, shown.out, 0))
+      this.tip.jump(rowPlace(plan, shown.out).top)
+    } else {
+      this.cans.paint(item, shown.cans)
+      if (before && shown.print.current !== before.print.current) {
+        const plan = this.stripPlan()
+        this.run.aim(runTo(plan, shown.print.current, this.run.target))
+        this.tip.aim(rowPlace(plan, shown.print.current).top)
+      }
+    }
+    this.paintStrip()
+    this.parts.motor.start(this.step)
+    this.parts.motor.redraw()
+  }
+
+  private runBy(pixels: number) {
+    const { picture } = this
+    if (!picture) return
+    const { scale } = this.planNow(1)
+    const target = Math.max(0, Math.min(farthestRun(picture.plan), this.run.target + pixels / scale))
+    if (target === this.run.target) return
+    this.run.aim(target)
+    this.parts.motor.start(this.step)
+  }
+
+  private setReading(isReading: boolean) {
+    if (this.isReading === isReading) return
+    this.isReading = isReading
+    this.onRead(isReading)
+  }
+
+  /** Each motion waits for the one before it, in the order of the table in `docs/media-rooms.md`. */
+  private aimAll(item: BookView) {
+    const { springs: { way, wall, out, strip, cover, whole, room }, field, shown, isOpen } = this
+    const isAt = (spring: Spring, goal: 0 | 1) => Math.abs(spring.value - goal) < 0.02
+    const card = isOpen ? shown?.card ?? null : null
+    const wanted = shown?.out ?? this.current
+    const isOther = wanted !== this.current
+    if (isOpen) {
+      if (way.value > 0 || field.isPulledFree(item.itemId, false)) way.aim(1)
+      // The papers say which can comes out, so the case waits for them.
+      if (isAt(way, 1) && shown && wall.target !== 1) {
+        wall.aim(1)
+        playSound('open', { weight: weightOf(item) })
+      }
+    }
+    // A card goes back before another one comes.
+    const isCardAway = this.note.isAway === false
+    if (card !== 'season' || isOther) { if (isCardAway) cover.aim(0) } else if (isAt(out, 1) && isAt(room, 1) && isAt(whole, 0)) cover.aim(1)
+    if (card !== 'series') { if (isCardAway) whole.aim(0) } else if (isAt(strip, 1) && isAt(room, 1) && isAt(cover, 0)) whole.aim(1)
+    const isTableFree = isAt(cover, 0) && isAt(whole, 0)
+    room.aim(card || !isTableFree ? 1 : 0)
+    if (cover.target === 1) this.card = 'season'
+    else if (whole.target === 1) this.card = 'series'
+    if (isOpen) {
+      if (isOther) {
+        if (isAt(cover, 0)) out.aim(0)
+        if (isAt(out, 0) && isAt(cover, 0)) {
+          this.current = wanted
+          this.buildHand(item)
+        }
+      } else if (isAt(wall, 1)) {
+        if (out.target !== 1) playSound('slide-out', { weight: 0.3 })
+        out.aim(1)
+      }
+      if (!isOther && isAt(out, 1) && strip.target !== 1) {
+        strip.aim(1)
+        playSound('paper')
+      }
+      return
+    }
+    if (isTableFree && isAt(room, 0)) {
+      if (strip.target !== 0) playSound('paper')
+      strip.aim(0)
+    }
+    if (isTableFree && isAt(strip, 0)) out.aim(0)
+    if (isAt(out, 0) && isAt(strip, 0)) wall.aim(0)
+    if (this.isEntering) way.aim(0)
+    else if (isAt(wall, 0)) {
+      way.aim(0)
+      // It waits in front of its gap until the items beside it made room.
+      if (way.value < OUT_WAY + 0.02) {
+        this.isEntering = field.isPulledFree(item.itemId, true)
+        if (!this.isEntering) way.hold(Math.max(way.value, OUT_WAY), 0)
+      }
+    }
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const { item, springs, run, tip, field } = this
+    if (!item) return false
+    this.aimAll(item)
+    for (const each of Object.values(springs)) each.step(seconds)
+    run.step(seconds)
+    tip.step(seconds)
+    // With reduced motion, each part is at its place at once, and the next one still has to start.
+    this.aimAll(item)
+    const { way, wall, strip, cover, whole, room } = springs
+    if (!this.isOpen && way.target === 0) {
+      if (way.value < 0.12 && !this.isLanding) {
+        this.isLanding = true
+        playSound('put-back', { weight: weightOf(item) })
+      }
+      if (way.value < 0.004 && wall.value < 0.004) {
+        this.clear()
+        this.hand.text.forget()
+        way.jump(0)
+        field.setAway(null)
+        this.onChange()
+        this.onReturned(item.itemId)
+        return false
+      }
+    }
+    const isStripOut = this.isOpen && strip.value > 0.992 && strip.target === 1
+    this.hand.text.isReading = isStripOut && room.value > 0.995 && (cover.value > 0.992 || whole.value > 0.992)
+    this.tellStill({ strip: isStripOut, card: this.hand.text.isReading ? this.card : null, isTableFree: cover.value === 0 && whole.value === 0 })
+    if (isStripOut) this.setReading(true)
+    this.place()
+    this.onChange()
+    const isAtRest = [...Object.values(springs), run, tip].every((each) => each.isAtRest)
+    return !this.isOpen || !this.shown || !isAtRest || way.target !== 1
+  }
+
+  private tellStill(still: SeriesStill) {
+    const { still: before } = this
+    if (before.strip === still.strip && before.card === still.card && before.isTableFree === still.isTableFree) return
+    this.still = still
+    this.series.onStill(still)
+  }
+
+  private planNow(share: number): SeriesPlan {
+    const plan = (isCardOut: boolean) => planSeries(window.innerWidth, window.innerHeight, this.shape, isCardOut)
+    return planBetween(plan(false), plan(true), share)
+  }
+
+  /** Moves all parts to their places between the board and the reader. A new size of the window calls it too. */
+  readonly place = () => {
+    const { item, box, wall, size, field, springs, hand } = this
+    if (!item) return
+    const start = field.poseOf(item.itemId)
+    if (!start) return
+    this.paintStrip()
+    const plan = this.planNow(springs.room.value)
+    const way = springs.way.value
+    const place = field.placeOf(item.itemId)
+    const width = mix(this.folded, this.whole, smooth(OUT_WAY, 1, way))
+    if (width !== size.thickness) {
+      this.size = { ...size, thickness: width }
+      this.writeCase(item)
+    }
+    const { thickness, height, depth } = this.size
+    const upWay = this.isCrated ? UP_WAY_OF_CRATE : 0
+    const up = this.isCrated ? smooth(0, upWay, way) * (Math.max(0, field.crateTop - start.y) + thickness * Math.sin(Math.abs(start.lean))) : 0
+    const near = this.isCrated || place?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
+    const out = smooth(upWay, OUT_WAY, way)
+    const turn = smooth(OUT_WAY, 1, way)
+    const scale = plan.scale * this.unitAt(READING_Z)
+    const wide = mix(1, scale, turn)
+    // The hinge is behind the strip, which has its place at the reading depth.
+    const front = READING_Z - LID_FRONT_MM * scale
+    const deep = mix(1, Math.min(scale, (front - TABLE_Z) / depth), turn)
+    const target = this.toRoom(plan.hinge.left, plan.hinge.top, READING_Z, this.middle)
+    const before = mix(start.z, Math.max(start.z, near + depth), out)
+    // A case that shows its front on the board turns its edge to the reader.
+    const yaw = start.yaw * (1 - turn)
+    box.rotation.set(start.tip * (1 - turn), yaw, start.lean * (1 - turn), 'YZX')
+    box.position.set(
+      mix(start.x - up * Math.tan(start.lean), target.x, turn),
+      mix(start.y + up, target.y, turn),
+      Math.max(mix(before, front, turn), turn > 0 && turn < 1 ? mix(before, near + depth * deep, Math.min(1, turn * 8)) : -Infinity),
+    )
+    box.scale.set(wide, wide, deep)
+    box.updateMatrixWorld()
+    const fall = springs.wall.value
+    wall.position.copy(box.position)
+    wall.rotation.set(box.rotation.x + clamp(fall) * Math.PI, box.rotation.y, box.rotation.z, 'YZX')
+    wall.scale.set(wide, wide, mix(deep, wide, Math.min(1, fall * 4)))
+    if (this.shown) this.placeStrip(plan)
+    wall.updateMatrixWorld()
+    this.placeHand(plan, scale, front, deep)
+    this.placeCard(plan)
+    hand.can.updateMatrixWorld()
+    const { left, right, bottom, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
+    const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && box.position.z - depth < 0) || !this.isOpen)
+    field.setPulled({
+      inRow: isInRow ? { x: left, wantedX: left, lean: 0, wantedLean: 0, thickness: right - left, height: Math.min(top - bottom, height), isFixed: true } : null,
+      y: start.y,
+      isMoving: !springs.way.isAtRest || !springs.wall.isAtRest,
+    })
+  }
+
+  /** The can comes straight out of its place in the case, and then it turns its lid to the reader and goes to the right. */
+  private placeHand(plan: SeriesPlan, scale: number, front: number, deep: number) {
+    const { hand, box, springs } = this
+    const { can } = hand
+    const way = clamp(springs.out.value)
+    can.visible = this.shown !== null && springs.out.value > 0
+    this.cans.hide(can.visible ? this.current : null)
+    if (!can.visible) return
+    const { thickness, height, depth } = SEASON_CAN
+    const forward = smooth(0, 0.42, way)
+    const turn = smooth(0.36, 0.9, way)
+    const back = smooth(0.8, 1, way)
+    const away = this.toRoom(plan.can.x, plan.can.y, READING_Z, this.axis)
+    const long = mix(deep, scale, turn)
+    can.rotation.set(0, -QUARTER * turn, 0)
+    can.scale.set(scale, scale, long)
+    const inCase = { x: box.position.x + slotOf(this.current) * scale, y: box.position.y + CAN_IN_CASE.foot * scale, z: box.position.z - CAN_IN_CASE.front * deep }
+    const goal = { x: away.x - (depth * scale) / 2, y: away.y - (height * scale) / 2, z: front - thickness * scale }
+    // While it passes the cans beside it, its back stays in front of the case.
+    const free = front + 3 + Math.cos(-QUARTER * turn) * depth * long
+    can.position.set(mix(inCase.x, goal.x, turn), mix(inCase.y, goal.y, turn), mix(mix(inCase.z, free, forward), goal.z, back))
+    can.updateMatrixWorld()
+    const pose = openCanPose(clamp(springs.cover.value))
+    hand.reel.visible = springs.cover.value > 0
+    // A positive way is the left side of the reader.
+    const beside = (plan.can.x - plan.lid.x) * (height / (2 * plan.can.radius))
+    hand.placeLid(plan.isLidOnCase ? { ...pose, down: 0 } : pose, beside)
+  }
+
+  private placeCard(plan: SeriesPlan) {
+    const { hand, springs: { cover, whole } } = this
+    const { card } = hand
+    const { rise, across } = openCanPose(clamp(cover.value))
+    card.visible = cover.value > 0 || whole.value > 0
+    if (!card.visible) return
+    const { left, top, width, height } = plan.card
+    const scale = plan.unit * this.unitAt(READING_Z)
+    const mm = plan.scale * this.unitAt(READING_Z)
+    // Between the strip and the lid, so the card passes behind the leather bar.
+    const level = plan.isCardBeside ? READING_Z - 0.3 * mm : READING_Z + 4
+    const end = this.toRoom(left + width / 2, top + height / 2, READING_Z, this.middle)
+    if (cover.value > 0) {
+      const start = hand.cardStart(this.axis)
+      const small = Math.min(1, (plan.can.radius * ON_REEL) / (Math.hypot(SERIES_CARD.width, SERIES_CARD.height) / 2) / plan.unit)
+      card.position.set(mix(start.x, end.x, across), mix(start.y, end.y, across), mix(start.z + cardLift(rise, across) * mm, level, across))
+      card.scale.setScalar(scale * mix(small, 1, across))
+      hand.setCardShade(rise > 0)
+    } else {
+      const out = clamp(whole.value)
+      const start = this.toRoom(plan.strip.left + plan.strip.width - width / 2 - 12 * plan.scale, plan.strip.top + height / 2, READING_Z, this.axis)
+      const isAbove = !plan.isCardBeside
+      const up = smooth(0, isAbove ? 0.8 : 1, out)
+      card.position.set(mix(start.x, end.x, isAbove ? smooth(0.5, 1, out) : out), mix(start.y, end.y, up), mix(READING_Z - 0.3 * mm, level, isAbove ? smooth(0.8, 1, out) : out))
+      card.scale.setScalar(scale)
+      hand.setCardShade(out > 0.9)
+    }
+    hand.placeNote(SERIES_NOTE)
+    card.updateMatrixWorld()
+  }
+
+  /** The strip in the lid: folded, on its way over the rods, or out. */
+  private placeStrip(plan: SeriesPlan) {
+    const { picture, springs, size: { thickness }, bars, rods, tips, strapEnd } = this
+    if (!picture) return
+    const { plan: strip } = picture
+    const out = clamp(springs.strip.value)
+    const left = (plan.strip.left - plan.hinge.left) / plan.scale + STRIP_SIDE_MM
+    const folds = foldStrip(left, plan.strip.width / plan.scale - STRIP_SIDES_MM, thickness)
+    // It lies in the tray, and goes up over the edge of the lid before it goes to the side.
+    const z = mix(LID_FRONT_MM - TRAY.depth + 0.3, LID_FRONT_MM, smooth(0, 0.08, out))
+    const whole = strip.head + strip.rowsHeight
+    const bottom = STRIP_TOP_MM + STRIP_HEIGHT
+    const ends = (this.ends = this.paper.lay(folds, out, [
+      { top: STRIP_TOP_MM, bottom: STRIP_TOP_MM + strip.head, from: 0, to: strip.head / whole },
+      { top: STRIP_TOP_MM + strip.head, bottom, from: (strip.head + this.run.value) / whole, to: (strip.head + this.run.value + strip.viewHeight) / whole },
+    ], z))
+    const middle = -STRIP_TOP_MM - STRIP_HEIGHT / 2
+    const isTwoSided = folds.fixed > 0
+    bars[0].visible = isTwoSided
+    bars[0].position.set(ends.left - BAR.width / 2 + 2, middle, z + BAR.depth / 2)
+    bars[1].position.set(ends.right - BAR.width / 2, middle, z + BAR.depth / 2)
+    const long = Math.max(1, ends.right - ends.left - 2)
+    rods.forEach((rod, index) => {
+      rod.scale.set(long, 1, 1)
+      rod.position.set((ends.left + ends.right) / 2, index === 0 ? -STRIP_TOP_MM + ROD_RADIUS * 0.6 : -bottom - ROD_RADIUS * 0.6, z + 0.4)
+    })
+    const at = this.tip.value - this.run.value + strip.rowHeight / 2
+    const isSeen = !strip.isSingle && strip.columns.length === 1 && at > 0 && at < strip.viewHeight
+    const size = isSeen ? smooth(0.9, 1, out) : 0
+    tips.forEach((tip, index) => {
+      tip.visible = size > 0
+      tip.scale.setScalar(Math.max(0.001, size))
+      tip.position.set(index === 0 ? ends.left - TIP.air + 2 : ends.right + TIP.air - 1, -STRIP_TOP_MM - strip.head - at, z + BAR.depth + 0.4)
+    })
+    strapEnd.position.set(STRAP_END.width / 2 - STRAP_END.out * smooth(0.5, 1, out) + 1, -STRAP_END.top, 2)
+    strapEnd.visible = out > 0.5
+    this.placeLayer()
+  }
+
+  /** The buttons over the rows go with the paper. */
+  private placeLayer() {
+    if (!this.layer || !this.picture) return
+    const run = `${String(Math.round(this.run.value * this.planNow(1).scale * 100) / 100)}px`
+    if (this.layer.style.getPropertyValue('--run') !== run) this.layer.style.setProperty('--run', run)
+  }
+
+  private stripPlan(): StripPlan {
+    const { strip, scale } = this.planNow(0)
+    return planStrip(strip.width / scale - STRIP_SIDES_MM, this.shown?.print.seasons.length ?? 1, 1)
+  }
+
+  /** Draws the picture of the strip again when its texts or its size are other ones. */
+  private paintStrip() {
+    const { shown, materials } = this
+    if (!shown) return
+    const { scale } = this.planNow(0)
+    const plan = this.stripPlan()
+    const ratio = Math.min(2, window.devicePixelRatio)
+    const key = [scale, ratio, plan.width, plan.rowsHeight].map((value) => value.toFixed(3)).join()
+    if (key !== this.pictureKey) {
+      this.picture?.dispose()
+      this.picture = new StripPicture(plan, scale, ratio)
+      this.pictureKey = key
+      materials.strip.map = this.picture.texture
+      this.run.jump(Math.min(this.run.target, farthestRun(plan)))
+    }
+    this.picture?.paint(shown.print)
+  }
+
+  private build(item: BookView) {
+    this.covers.hold(item)
+    this.group.add(this.hand.can, this.hand.card)
+    this.hand.can.visible = this.hand.card.visible = false
+    this.table.visible = false
+    this.writeCase(item)
+    this.group.visible = true
+  }
+
+  private buildCans(item: BookView, { cans }: SeriesShown) {
+    this.cans.build(item, cans, Math.min(MOST_PIXELS, this.planNow(0).scale * Math.min(2, window.devicePixelRatio)), true)
+    this.cans.mesh.visible = this.table.visible = true
+    this.buildHand(item)
+  }
+
+  /** Gives the parts in the hand the look of the current season. */
+  private buildHand(item: BookView) {
+    const { hand, shown, current, materials, cans } = this
+    const { scale } = this.planNow(0)
+    hand.clear()
+    hand.build(item, {
+      size: SEASON_CAN, card: SERIES_CARD, material: materials.seasonHand,
+      poster: { ...POSTER, drawTitle: drawLabel, drawOver: drawSeasonSticker(shown?.cans[current]?.label ?? '') },
+      pixels: Math.min(MOST_PIXELS, scale * Math.min(2, window.devicePixelRatio)),
+    })
+    cans.setPicture(hand.image !== null)
+    hand.write([item.variation / 10_000 + current * 0.07, 0, 0], new Color(bandColors(item).paper), cans.rectOf(current))
+  }
+
+  private writeCase(item: BookView) {
+    const { size: { thickness, height, depth }, body, walls, materials } = this
+    const text = this.atlas.find(item)
+    const paper = new Color(bandColors(item).paper)
+    const isWide = (item.case?.cans.length ?? 0) >= TWO_BUCKLES_FROM
+    walls[0].mesh.visible = !isWide
+    walls[1].mesh.visible = isWide
+    const tape = tapeOf(item)
+    for (const part of [body, ...walls]) part.write([thickness, height, depth], [item.variation / 10_000, 0, tape, FREE], paper, text?.isPainted ? text.rect : null, 1)
+    const [red, green, blue] = [Math.floor(tape / 65536), Math.floor(tape / 256) % 256, tape % 256].map((value) => (value / 255) ** 2) as [number, number, number]
+    materials.strap.color.setRGB(red, green, blue)
+  }
+
+  coversChanged() {
+    if (this.item && this.shown && this.hand.coversChanged()) this.cans.setPicture(true)
+  }
+
+  private clear() {
+    this.covers.hold(null)
+    this.item = this.shown = null
+    this.setReading(false)
+    this.hand.text.isReading = false
+    this.tellStill({ strip: false, card: null, isTableFree: true })
+    this.isWaitingForNote = false
+    this.card = null
+    this.hand.clear()
+    this.cans.clear()
+    this.cans.mesh.visible = false
+    this.group.visible = false
+    this.materials.strip.map = blank
+    this.picture?.dispose()
+    this.picture = null
+    this.pictureKey = ''
+  }
+
+  /** The size of one CSS pixel in the room at this depth. */
+  private unitAt(z: number): number {
+    const { width, distance } = this.parts.rig.view
+    return (width / window.innerWidth) * ((distance - z) / distance)
+  }
+
+  /** The point of the room behind a place on the window. */
+  private toRoom(left: number, top: number, z: number, target: Vector3): Vector3 {
+    const { x, y } = this.parts.rig.view
+    const unit = this.unitAt(z)
+    return target.set(x + (left - window.innerWidth / 2) * unit, y + (window.innerHeight / 2 - top) * unit, z)
+  }
+
+  paintInk = (pages: HTMLElement, ratio: number) => { this.hand.text.paint(pages, ratio) }
+  setLayer = (layer: HTMLElement | null) => { this.hand.text.setLayer(layer) }
+  setCovered = (isCovered: boolean, isNoteCovered: boolean) => { this.hand.text.setCovered(isCovered, isNoteCovered) }
+  showText = (ratio: number) => { this.hand.text.show(ratio) }
+
+  dispose() {
+    this.parts.motor.stop(this.step)
+    if (this.item) this.clear()
+    this.cans.dispose()
+    this.paper.dispose()
+    for (const each of [...this.bars, ...this.rods, ...this.tips, this.strapEnd]) each.geometry.dispose()
+    for (const { mesh } of [this.body, ...this.walls]) {
+      mesh.geometry.dispose()
+      mesh.dispose()
+    }
+  }
+}
+
+/** A flat arrow that points to a row. @param side 1 for the one at the left, which points to the right */
+function createTip(side: 1 | -1): BufferGeometry {
+  const { width, height } = TIP
+  const geometry = new BufferGeometry()
+  const points = [[-width / 2, height / 2], [-width / 2, -height / 2], [width / 2, 0]].map(([x = 0, y = 0]) => [x * side, y, 0])
+  geometry.setAttribute('position', new Float32BufferAttribute(points.flat(), 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute([0, 0, 0, 1, 1, 0], 2))
+  geometry.setIndex(side === 1 ? [0, 1, 2] : [0, 2, 1])
+  return geometry
+}
+

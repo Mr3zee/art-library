@@ -1,0 +1,224 @@
+/* The buttons over the strip of an open travel case. The strip is in the 3D scene, so they show only the focus of the keyboard. */
+.series-page {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.series-page[data-ready='false'] {
+  visibility: hidden;
+}
+
+.strip,
+.strip-view,
+.strip-rows li,
+.strip-rings,
+.strip-rings > *,
+.series-can {
+  position: absolute;
+}
+
+.strip-view {
+  left: 0;
+  width: 100%;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.page .strip-rows {
+  position: relative;
+  list-style: none;
+  transform: translateY(calc(var(--run, 0px) * -1));
+}
+
+.series-page button {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.series-page button:focus-visible,
+.series-rings button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.strip-head {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+}
+
+.strip-row {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.strip-offer {
+  position: absolute;
+}
+
+.series-can,
+.strip-ring,
+.strip-dial {
+  border-radius: 50%;
+}
+
+.series-page .strip-ring[aria-disabled='true'],
+.series-rings .strip-ring[aria-disabled='true'] {
+  cursor: default;
+}
+
+.strip-number {
+  box-sizing: border-box;
+  border: 1px solid var(--color-ink-pencil);
+  padding: 0 4px;
+  background: var(--color-paper-light);
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-least);
+  pointer-events: auto;
+}
+
+/* The wide card of a season and of a series. */
+.page .series-card {
+  padding: calc(var(--mm) * 3.5) calc(var(--mm) * 6) 0;
+}
+
+.page-card .series-card-head {
+  flex-direction: row;
+  align-items: baseline;
+  gap: calc(var(--mm) * 5);
+  height: calc(var(--mm) * 10);
+}
+
+.series-card-head h2 {
+  overflow: hidden;
+  font-family: var(--font-print);
+  font-size: max(calc(var(--mm) * 7), var(--least));
+  font-weight: 600;
+  line-height: calc(var(--mm) * 9);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-card-head span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-episodes {
+  flex: none;
+  margin-top: calc(var(--mm) * 2);
+  font-family: var(--font-typewriter);
+  font-size: max(var(--size-page-small), var(--least));
+}
+
+.series-episodes-name {
+  line-height: calc(var(--mm) * 12);
+}
+
+.series-rings {
+  position: absolute;
+}
+
+.series-rings > * {
+  position: absolute;
+}
+
+.series-rings svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.series-rings button {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.series-ring {
+  fill: none;
+  stroke: var(--color-ink-faded);
+  stroke-width: 0.5;
+}
+
+.series-ring[data-state='seen'] {
+  fill: var(--color-ink-print);
+}
+
+.series-ring[data-state='next'],
+.series-hand {
+  fill: none;
+  stroke: var(--color-strip-next, #dd5520);
+  stroke-width: 1;
+}
+
+.series-counter {
+  white-space: nowrap;
+}
+
+.series-facts {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--mm) * 5);
+  margin-top: calc(var(--mm) * 2);
+}
+
+.series-facts .film-copies {
+  flex: 1 1 0;
+  margin: 0;
+}
+
+.series-status {
+  padding: 0;
+  border: none;
+  border-bottom: calc(var(--mm) * 0.4) solid var(--color-ink-faded);
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: max(var(--size-page-small), var(--least));
+  line-height: calc(var(--mm) * 7);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The foot ends at the folded note. */
+.series-card .page-foot {
+  height: calc(var(--mm) * 28);
+  margin-inline-end: calc(var(--mm) * 50);
+  align-content: flex-start;
+}
+
+/* Without the 3D scene, a picture of the strip is below the buttons. */
+.series-page[data-plain='true'] .strip-view {
+  overflow-y: auto;
+  touch-action: pan-y;
+  pointer-events: auto;
+}
+
+.series-page[data-plain='true'] .strip-rows {
+  transform: none;
+}
+
+.strip-picture {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+}
+
+.series-page[data-plain='true'] .series-can {
+  border: 1px solid var(--color-ink-faded);
+  background: var(--color-paper-light);
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+}

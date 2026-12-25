@@ -18,6 +18,10 @@ export const PANEL = { side: 1.5, from: 11, to: 167, front: 1, frame: 1 } as con
 export const SIDE_POSTER = { from: 14, to: 164, width: 100, out: 0.3 } as const
 /** The front wall is this thick. It opens to the reader and is the lid then. */
 export const FRONT_WALL_MM = 10
+/** The walls of the open case beside and below the cans. */
+export const CASE_WALL_MM = 6
+/** The inner side of the front wall: a flat tray for the strip. */
+export const TRAY = { wall: 1.6, depth: 6 } as const
 
 /** A case for fewer cans has one buckle, and the other ones have two, also while they are folded. So the buckles stay when a case folds. */
 export const TWO_BUCKLES_FROM = 8

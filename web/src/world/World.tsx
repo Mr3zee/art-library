@@ -46,7 +46,7 @@ import { MAX_PIXEL_RATIO } from './quality.ts'
 import { Stage } from './Stage.tsx'
 import { turnedText, useAnnouncements } from './useAnnouncements.ts'
 import { useItemNews } from './useItemNews.ts'
-import { BOOK_WORDS, FILM_WORDS } from './papers/cardKind.ts'
+import { BOOK_WORDS, FILM_WORDS, SERIES_WORDS } from './papers/cardKind.ts'
 import { useCatalog } from './useCatalog.ts'
 import { useCrate } from './useCrate.ts'
 import { useDesk } from './useDesk.ts'
@@ -215,7 +215,7 @@ export default function World() {
   const page = useRef<PageHandle>(null)
   const labelActions = useLabels(shelves, shelvesModel, announce)
   const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem }, announce)
-  useItemNews(openBook.card, isFilm ? FILM_WORDS : BOOK_WORDS, announce)
+  useItemNews(openBook.card, openBook.isSeries ? SERIES_WORDS : isFilm ? FILM_WORDS : BOOK_WORDS, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
     if (page.current?.dismiss(isKey)) return
@@ -352,7 +352,7 @@ export default function World() {
     }
     catalog.close()
     oldLabels.close()
-    openBook.open(itemId)
+    openBook.open(itemId, (engine?.field.bookOf(itemId) ?? findBook(view, itemId)?.placed.book)?.kind === 'SERIES')
   }
   const { isDusterInHand } = ownView
   const crate = useCrate({
@@ -722,7 +722,17 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown && (
+      {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown?.isSeries && (
+        <filmPapers.module.SeriesPage
+          key={openBook.shown.card.item.itemId}
+          {...filmProps}
+          view={openBook.shown.seriesView}
+          card={openBook.shown.card}
+          model={openBook.seriesModel}
+          papers={openBook.seriesPapers}
+        />
+      )}
+      {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown && !openBook.shown.isSeries && (
         <filmPapers.module.FilmPage
           key={openBook.shown.card.item.itemId}
           {...filmProps}

@@ -23,6 +23,19 @@ export interface CanMaterials {
   leader: SolidMaterial
   /** The clip that holds the private note on the card. */
   clip: SolidMaterial
+  /** The cans of the seasons in an open travel case, and the one of them that is out. Their rims have an own print. */
+  season: MeshPhysicalMaterial
+  seasonHand: MeshPhysicalMaterial
+  seasonPrint: IUniform<Texture | null>
+  /** The strip with the episodes, and its back. */
+  strip: SolidMaterial
+  stripBack: SolidMaterial
+  /** The bar at the end of the strip. */
+  leather: SolidMaterial
+  /** The loose end of the strap, in the color of the status. */
+  strap: SolidMaterial
+  /** The arrows beside the row of the season that is out. */
+  tip: SolidMaterial
   /** The picture on the lid in front of the reader. */
   poster: IUniform<Texture | null>
 }

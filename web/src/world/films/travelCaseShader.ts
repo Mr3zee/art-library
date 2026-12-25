@@ -1,12 +1,15 @@
+import { Color } from 'three'
+import colors from '../../design/films.colors.json' with { type: 'json' }
 import { BUCKLE, CORNER_MM, FRONT_WALL_MM, PANEL, PICTURE, SIDE_POSTER, STRAP } from './travelCaseForm.ts'
 
 /** The number of the travel case among the parts of an item, see `bookMaterial.ts`. */
 export const CASE_KIND = 4
 
 /** The number of a corner has the parts of its place after the point: 1/8 for the right side, and 2/8 for the upper one. */
-export const CASE_PART = { panel: 0, leather: 1, corner: 2, strap: 3, buckle: 4, poster: 5 } as const
+export const CASE_PART = { panel: 0, leather: 1, corner: 2, strap: 3, buckle: 4, poster: 5, lining: 6 } as const
 
 const glsl = (value: number) => value.toFixed(4)
+const LINING = `vec3(${new Color(colors.case.lining).toArray().map(glsl).join()})`
 
 /** `vCan` has the color of the strap and the height on a plate, and `vAcross` is the way across it. Both go from 0 to 1. */
 export const caseVertex = /* glsl */ `
@@ -105,6 +108,10 @@ export const caseColor = /* glsl */ `
       diffuseColor.rgb = isOnFront ? mix(below, metal, isMetal) : metal;
       foil = isOnFront ? isMetal : 1.0;
       dent = isOnFront ? isMetal * 0.5 * vec2(sign(mm.x), sign(mm.y)) * (1.0 - smoothstep(0.0, 0.9, toOuter)) : vec2(0.0);
+    } else if (vPart > 5.5) {
+      // Red cloth with a fine weave. The case is dark at its back.
+      diffuseColor.rgb = ${LINING} * (0.8 + 0.4 * detail.r);
+      letter = 1.0;
     } else {
       vec2 on = clamp(vec2((-vInBook.z - 0.5 * vBookSize.z) / ${glsl(SIDE_POSTER.width)} + 0.5, (${glsl(SIDE_POSTER.to)} - vInBook.y) / ${glsl(SIDE_POSTER.to - SIDE_POSTER.from)}), 0.0, 1.0);
       vec4 image = texture2D(uCover, vCover.xy + on * vCover.zw);

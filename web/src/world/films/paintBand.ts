@@ -44,7 +44,7 @@ export interface BandTitle {
   narrow: number
 }
 
-export const familyOf = (token: 'font.spine.geometric' | 'font.spine.condensed'): FontFamily => {
+export const familyOf = (token: 'font.spine.condensed' | 'font.spine.geometric' | 'font.print' | 'font.typewriter' | 'font.handwriting'): FontFamily => {
   const family = tokens[token]
   return isFontFamily(family) ? family : 'EB Garamond Variable'
 }
