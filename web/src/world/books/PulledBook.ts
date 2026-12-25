@@ -27,6 +27,8 @@ import type { ItemField } from './ItemField.ts'
 import { setItemReach } from './ItemInstances.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
+import { positionOf } from './positions.ts'
+import type { RowBook } from './rowSpace.ts'
 import { NOTE_CORNER_MM, noteSheets, signSheet } from './noteShape.ts'
 import { Bookplate3D } from './Bookplate3D.ts'
 import { FoldedNote, NOTE_LIFT_MM } from './FoldedNote.ts'
@@ -111,6 +113,7 @@ export class PulledBook {
   private isMoving = false
   /** The book is on the last part of its way back, straight into its gap. */
   private isEntering = false
+  private readonly axis = new Vector3()
   private lastX = 0
   private speed = 0
   /** The pages are in front of the reader, or not anymore. */
@@ -388,15 +391,16 @@ export class PulledBook {
     const deep = size * mix(own / book.widthMm, 1, smooth(0, 0.5, turn))
     // A book of the cart passes the crate at once.
     const near = this.isCrated || this.field.placeOf(book.itemId)?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
-    // The book grows while it turns, and its back must not go into the shelf again.
-    const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + deep * book.widthMm * Math.cos((Math.PI / 2) * turn)
-    const front = pose.z + out * (near + own - pose.z)
+    rotation.set((this.start?.tip ?? 0) * (1 - out), mix(pose.yaw, -Math.PI / 2, turn), pose.lean * (1 - turn))
+    const reach = this.reach(book.thicknessMm * thick, book.heightMm * size, book.widthMm * deep)
+    const front = mix(pose.z, near + reach, out)
+    // The book grows while it turns, and its back must not go into the shelf again. A lying one also stands up.
+    const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + reach
     position.set(
       mix(from.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
       mix(from.y, middle - (book.heightMm * scale) / 2, turn),
-      Math.max(mix(front, READING_Z - (book.thicknessMm - board) * thick, turn), turn > 0 ? front + (clear - front) * Math.min(1, turn * 8) : 0),
+      turn > 0 ? Math.max(mix(front, READING_Z - (book.thicknessMm - board) * thick, turn), clear) : front,
     )
-    rotation.set((this.start?.tip ?? 0) * (1 - out), (-Math.PI / 2) * turn, pose.lean * (1 - turn))
     this.group.scale.set(thick, size, deep)
     this.front.rotation.y = -OPEN_ANGLE * this.opened
     // The cover takes some pages with it. They fall back, the last one first.
@@ -416,12 +420,29 @@ export class PulledBook {
     }
     this.group.updateMatrixWorld()
     // On its way back, the book keeps its gap free, so no book beside it swings into the gap again.
-    const isInRow = !this.isCrated && ((turn === 0 && position.z - own < 0) || (!this.isOpen && this.way.value < OUT_WAY + 0.1))
+    const isInRow = !this.isCrated && ((turn === 0 && position.z - reach < 0) || (!this.isOpen && this.way.value < OUT_WAY + 0.1))
     this.field.setPulled({
-      inRow: isInRow ? { x: pose.x, lean: pose.lean, wantedX: pose.x, wantedLean: pose.lean, thickness: book.thicknessMm, height: book.heightMm + own * Math.max(0, Math.sin(rotation.x)), isFixed: true } : null,
+      inRow: isInRow ? this.inRow(book, pose) : null,
       y: pose.y,
       isMoving: this.isMoving,
     })
+  }
+
+  /** How far the book goes back from its origin, with its rotation of now. @param thickness and the other sizes: how large the book is now */
+  private reach(thickness: number, height: number, width: number): number {
+    const back = (x: number, y: number, z: number) => Math.max(0, -this.axis.set(x, y, z).applyEuler(this.group.rotation).z)
+    return back(thickness, 0, 0) + back(0, height, 0) + back(0, 0, -width)
+  }
+
+  /** The space that the book needs in its row. */
+  private inRow(book: BookView, pose: Pose): RowBook {
+    const place = this.field.placeOf(book.itemId)
+    if (place && positionOf(place) !== 'standing') {
+      const { left, right, bottom, top } = this.field.spaceOf(place)
+      return { x: left, lean: 0, wantedX: left, wantedLean: 0, thickness: right - left, height: top - bottom, isFixed: true }
+    }
+    const height = book.heightMm + book.depthMm * Math.max(0, Math.sin(this.group.rotation.x))
+    return { x: pose.x, lean: pose.lean, wantedX: pose.x, wantedLean: pose.lean, thickness: book.thicknessMm, height, isFixed: true }
   }
 
   /** The ribbons are pendulums: the motion of the book swings them, and they come to rest late. */

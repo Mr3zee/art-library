@@ -347,6 +347,8 @@ test('a shelf gets another name, a new shelf comes, and a shelf with books goes 
   await expect(page.getByRole('region', { name: 'Poetry, 8 books' })).toHaveCount(1)
   await expectSound(page)
   await press(page, 'old-labels')
+  // On its way, the paper grows. A press and its release can then be on two different things.
+  await rest(page)
   await page.getByRole('button', { name: 'Hang it up again' }).click()
   await expect(page.getByRole('region', { name: 'Ideas, 8 books' })).toHaveCount(1)
   await expectSound(page)

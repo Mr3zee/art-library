@@ -172,9 +172,17 @@ export class Boards {
     return this.openings[area].top - (board + 1) * this.row + tokens['size.plank'] + this.scrolls[area]
   }
 
+  /** The item some steps beside this one. An upright of the bookcase is a wall: an item behind it is no neighbor. */
   neighborOf({ area, board, book }: Place, step: number): Place | undefined {
     const places = this.boards[area][board] ?? []
-    return places[places.findIndex((each) => each.book.itemId === book.itemId) + step]
+    const at = places.findIndex((each) => each.book.itemId === book.itemId)
+    const [own, other] = [places[at], places[at + step]]
+    return own && other && this.partOf(own) === this.partOf(other) ? other : undefined
+  }
+
+  /** The part of the furniture between two uprights in which an item is. */
+  private partOf({ area, x }: Place): number {
+    return this.sides[area].findIndex(({ left, right }) => x >= left - 1 && x < right)
   }
 
   /** The boards that `fullest` counts: the visible ones, and the ones that a travel brings next. */

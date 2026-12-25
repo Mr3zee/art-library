@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { MOTIONS } from './motions.ts'
-import { BOOKS, expectReady, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, places, pointOf, press, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
+import { BOOKS, expectReady, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, places, pointOf, press, rest, rowOf, shelfOf, someBook, START_LIMIT, test, touch, wheel } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -342,6 +342,30 @@ test('after each motion, the room draws no frames', { tag: NIGHTLY }, async ({ p
     expect.soft(await page.evaluate(() => window.room.frames), `frames after the motion "${motion.name}"`).toBe(frames)
   }
 })
+
+for (const [name, options, details] of [['', '', {}], [', with stacks and fronts on the boards', '&turned=1', { tag: NIGHTLY }]] as const) {
+  test(`each demo book, opened, leaves the room at rest${name}`, details, async ({ page }) => {
+    test.slow()
+    await page.goto(`/?crate=0${options}`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    const ids = await page.locator('.mirror [data-item]').evaluateAll((items) => items.map((each) => each.getAttribute('data-item') ?? ''))
+    expect(ids.length).toBeGreaterThan(20)
+    for (const id of ids) {
+      const title = await page.evaluate((id) => window.room.books.find(({ itemId }) => itemId === id)?.title ?? '', id)
+      await page.locator(`.mirror [data-item="${id}"]`).focus()
+      await page.keyboard.press('Enter')
+      await expectReady(page, page.getByRole('dialog', { name: title }))
+      await rest(page).catch((error: unknown) => { throw new Error(`"${title}" is open.`, { cause: error }) })
+      const frames = await page.evaluate(() => window.room.frames)
+      await pass(page, 300)
+      expect(await page.evaluate(() => window.room.frames), `frames while "${title}" is open`).toBe(frames)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog', { name: title })).toHaveCount(0)
+      await rest(page)
+    }
+  })
+}
 
 test('the book of the keyboard stays in the view, and a page step moves the focus along', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)

@@ -963,8 +963,11 @@
 }
 
 .page-title h2 {
+  /* The lower ends of letters such as "y" and "p" go below the line. The box has space for them, and the words below it keep their place. */
+  --ends: 0.12em;
   max-height: calc(var(--mm) * 72);
-  margin: calc(var(--mm) * 4) 0;
+  margin: calc(var(--mm) * 4) 0 calc(var(--mm) * 4 - var(--ends));
+  padding-bottom: var(--ends);
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: var(--size-page-title);
@@ -1057,19 +1060,26 @@
 .page[data-plain='true'] {
   inset: 5% auto auto 50%;
   translate: -50% 0;
+  box-sizing: border-box;
   width: min(92%, calc(var(--mm) * 260));
   max-height: 90%;
+  /* Safari shows its scrollbar over the sheet after each scroll, and no press reaches a control below it. */
+  padding-inline: var(--size-sheet-edge);
   overflow: auto;
   background: var(--color-paper-light);
 }
 
-/* The plain card is as high as its lines. In the room, the card has a fixed height, and the lines take the rest of it. */
-.page[data-plain='true'] .page-lines {
+/* The plain card is as high as its lines, and the sheet of the note is as high as its text. In the room, both have a fixed height, and the lines take the rest of it. */
+.page[data-plain='true'] :is(.page-lines, .note-place) {
   container-type: inline-size;
 }
 
-.page[data-plain='true'] .page-card ol {
+.page[data-plain='true'] :is(.page-card ol, .note-rows) {
   height: auto;
+}
+
+.page[data-plain='true'] .note-rows .entry-review {
+  min-height: calc(var(--line) * 4);
 }
 
 .page[data-plain='true'] .page-text,

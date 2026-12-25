@@ -8,7 +8,11 @@
 const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'It reads the pixels of the letters on the spines.',
-    tests: ['the light and the material cut no letter of a spine', 'the letters of all scripts and materials are whole'],
+    tests: ['the light and the material cut no letter of a spine', 'the letters of all scripts and materials are whole', 'while the cart refuses the book', 'on the way to another shelf, and from the cart', 'while the hand takes the book and puts it back', 'while the shelves travel far behind the book'],
+  },
+  {
+    reason: 'It opens each of the 40 books of the demo. Without a graphics card, so many motions take many minutes.',
+    tests: ['each demo book, opened, leaves the room at rest'],
   },
   {
     reason: 'It reads the pixels of the numbers and their rings.',
