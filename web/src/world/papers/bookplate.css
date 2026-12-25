@@ -1,0 +1,131 @@
+/* The 3D scene has the paper of the bookplate. This layer has its print, as `page.css` does for the pages. */
+.plate-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plate-layer[data-picture='false'],
+.plate-layer[data-painting],
+.page[data-plain='true'] > .plate-layer {
+  opacity: 1;
+}
+
+.bookplate {
+  position: absolute;
+  left: calc(var(--mm) * var(--plate-left));
+  top: calc(var(--mm) * var(--plate-top, 0));
+  width: calc(var(--mm) * var(--plate-width));
+  height: calc(var(--mm) * var(--plate-height));
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+}
+
+.page[data-ready='true'] button.bookplate {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* A finger needs a little more than the plate of a phone. */
+button.bookplate::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--mm) * -3) calc(var(--mm) * -2);
+}
+
+.page button.bookplate:focus-visible {
+  outline: none;
+}
+
+/* The mark is on the print, so the turning plate keeps it. */
+.bookplate:focus-visible .plate-side {
+  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
+  outline-offset: calc(var(--mm) * -0.7);
+}
+
+.plate-side {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mm) * var(--plate-height) * 0.03);
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--mm) * 3.6);
+}
+
+.bookplate[data-shape='flat'] .plate-side {
+  flex-direction: row;
+  padding: calc(var(--mm) * 3);
+}
+
+/* The picture has both sides, see `Bookplate`. The painter leaves an invisible element out. */
+.plate-layer:not([data-painting]) .plate-side[data-up='false'] {
+  visibility: hidden;
+}
+
+.plate-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.plate-frame,
+.plate-picture {
+  fill: none;
+  stroke: var(--color-ink-print);
+  stroke-width: 0.45;
+}
+
+.plate-frame .plate-fine {
+  stroke-width: 0.2;
+}
+
+.plate-picture {
+  flex: 0 1 auto;
+  min-height: 0;
+  height: calc(var(--mm) * var(--plate-height) * 0.4);
+  aspect-ratio: 40 / 26;
+  stroke-width: 0.9;
+}
+
+.plate-picture .plate-fine {
+  stroke-width: 0.45;
+}
+
+.bookplate[data-shape='flat'] .plate-picture {
+  flex: none;
+  height: calc(var(--mm) * var(--plate-height) * 0.5);
+}
+
+.plate-print {
+  flex: 0 0 auto;
+  max-width: 100%;
+  font-size: max(calc(var(--size-page-type) * 0.9), var(--least));
+  font-weight: 500;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.bookplate[data-shape='flat'] .plate-print {
+  flex: 0 1 auto;
+}
+
+/* Without the 3D scene, the plate is a printed line on the plain sheet. */
+.page[data-plain='true'] .plate-layer {
+  padding: calc(var(--mm) * 3);
+}
+
+.page[data-plain='true'] .bookplate {
+  position: relative;
+  inset: auto;
+  display: block;
+  margin: 0 auto;
+}

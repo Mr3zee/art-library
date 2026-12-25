@@ -28,6 +28,7 @@ import { setItemReach } from './ItemInstances.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
 import { signSheet } from './noteShape.ts'
+import { Bookplate3D } from './Bookplate3D.ts'
 import { FoldedNote } from './FoldedNote.ts'
 import { InkPicture } from './InkPicture.ts'
 import { BEFORE_CRATE_MM, FRONT_MM } from './shuffle.ts'
@@ -79,8 +80,10 @@ export class PulledBook {
   /** The private note in the pocket of the card. */
   readonly note: FoldedNote
   private hasNote = true
-  /** The book goes back when the note is in its pocket again. */
-  private isWaitingForNote = false
+  /** The bookplate on the title page. */
+  readonly plate: Bookplate3D
+  /** The book goes back when the note is in its pocket again, and the bookplate lies on its page. */
+  private isWaiting = false
   private readonly front = new Group()
   private readonly card = new Group()
   private readonly loose = Array.from({ length: LOOSE_SHEETS }, () => new Group())
@@ -130,7 +133,14 @@ export class PulledBook {
       this.onChange()
     }
     this.note.onBack = () => {
-      if (this.isWaitingForNote) this.close()
+      if (this.isWaiting) this.close()
+    }
+    this.plate = new Bookplate3D(materials, motor)
+    this.plate.onChange = () => {
+      this.onChange()
+    }
+    this.plate.onRest = () => {
+      if (this.isWaiting) this.close()
     }
     this.group.rotation.order = 'YZX'
     this.group.visible = false
@@ -179,7 +189,7 @@ export class PulledBook {
   /** @param hasNote the reader can write a private note, so it is in the pocket of the card */
   open(book: BookView, hasNote = true) {
     this.hasNote = hasNote
-    this.isWaitingForNote = false
+    this.isWaiting = false
     if (this.book?.itemId !== book.itemId) {
       if (this.book) this.end()
       this.isCrated = this.field.crated(book.itemId) !== undefined
@@ -229,9 +239,10 @@ export class PulledBook {
 
   close() {
     if (!this.book || !this.isOpen) return
-    this.isWaitingForNote = this.note.isAway
-    if (this.isWaitingForNote) {
-      this.note.putBack(true)
+    this.isWaiting = this.note.isAway || this.plate.isMoving
+    if (this.isWaiting) {
+      if (this.note.isAway) this.note.putBack(true)
+      if (this.plate.isMoving) this.plate.hurry()
       return
     }
     this.isOpen = false
@@ -257,6 +268,7 @@ export class PulledBook {
   private forgetInk() {
     this.ink.forget()
     this.note.ink.forget()
+    this.plate.forgetInk()
   }
 
   /** Nobody sees the pages before the cover opens, so their first picture can wait for some frames. */
@@ -305,6 +317,24 @@ export class PulledBook {
     const text = String(isPicture)
     if (layer && layer.dataset['picture'] !== text) layer.dataset['picture'] = text
     this.showNote(ratio)
+    this.showPlate(ratio)
+  }
+
+  /** The same for the print of the bookplate. */
+  private showPlate(ratio: number) {
+    const { plate, materials: { plateInks } } = this
+    const { uInkShare, uInkPlace } = plateInks[0]
+    const isPicture = !this.isReading || this.isCovered || plate.isMoving
+    uInkShare.value = isPicture ? 1 : 0
+    // The two prints have the same place.
+    const { place } = plate.inks[0]
+    const isAtRest = this.isReading && !plate.isMoving && this.rig.isStill && place?.width === window.innerWidth && place.height === window.innerHeight
+    if (isAtRest) {
+      const { left, top, width, height } = place.rect
+      uInkPlace.value.set(left, place.height - top - height, width, height).multiplyScalar(ratio)
+    } else uInkPlace.value.setZ(0)
+    const text = String(isPicture)
+    if (plate.layer && plate.layer.dataset['picture'] !== text) plate.layer.dataset['picture'] = text
   }
 
   /** The same for the private note. The open note lies over the pages, so only the rubber on it covers it. */
@@ -433,6 +463,8 @@ export class PulledBook {
       sheet.rotation.y = -tokens['motion.pages-angle'] * RADIANS * (1 - index * 0.24) * rise
       sheet.visible = rise > 0.01
     })
+    // The plate is on the upper one of them.
+    this.plate.group.rotation.y = this.loose[0]?.rotation.y ?? 0
     // The card comes out of its pocket when the cover is open.
     this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.opened))
     if (this.tail) {
@@ -529,6 +561,10 @@ export class PulledBook {
       sheet.add(mesh)
       group.add(sheet)
     })
+
+    this.plate.group.position.set(top, 0, -fold)
+    this.plate.start(book.itemId, height)
+    group.add(this.plate.group)
 
     const front = coverPart('front')
     front.position.set(-top, 0, fold)
@@ -627,8 +663,9 @@ export class PulledBook {
     this.start = null
     this.isCoverMoving = false
     this.setReading(false)
-    this.isWaitingForNote = false
+    this.isWaiting = false
     this.note.clear()
+    this.plate.clear()
     this.group.clear()
     this.group.visible = false
     this.ribbons = []

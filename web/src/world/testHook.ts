@@ -477,6 +477,11 @@ function createProbe(engine: Engine) {
       const layer = document.querySelector('.note-layer')
       return { way: note.progress, picture: engine.materials.noteInk.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
     },
+    /** The bookplate: its side from 0 for friends to 1 for a hidden book, and who shows its print. */
+    get plate() {
+      const { plate } = engine.pulled
+      return { side: plate?.progress ?? 0, isMoving: plate?.isMoving ?? false, picture: engine.materials.plateInks[0].uInkShare.value }
+    },
     get isLampOn() {
       return engine.objects.lamp.isLampOn
     },

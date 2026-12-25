@@ -5,6 +5,7 @@ import { noteSheets } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
 import type { Engine } from './Engine.ts'
+import { Bookplate, type PlateHandle } from './papers/Bookplate.tsx'
 import { FormatStamp } from './papers/FormatStamp.tsx'
 import { InkPad } from './papers/InkPad.tsx'
 import { LibraryCard } from './papers/LibraryCard.tsx'
@@ -15,6 +16,7 @@ import { useRatingStamp } from './papers/useRatingStamp.ts'
 import { useRubbing } from './papers/useRubbing.ts'
 import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
 import { RibbonCard } from './papers/RibbonCard.tsx'
+import { usePlatePlace } from './papers/usePlatePlace.ts'
 import { useNight } from './useNight.ts'
 import { tokens } from '../design/design.ts'
 import { t } from '../texts/texts.ts'
@@ -77,6 +79,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const card = useRef<HTMLDivElement>(null)
   const ribbon = useRef<HTMLButtonElement>(null)
   const note = useRef<NoteHandle>(null)
+  const plate = useRef<PlateHandle>(null)
   const hasScene = spread !== null
   const isPainted = useRef(false)
   /** The title page comes one frame after the card: the first layout of both is too much for one frame of a slow computer. */
@@ -88,12 +91,13 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   /** The ribbon card or the stamp is over the pages, so the 3D scene must have the text. */
   const [isCardThere, setIsCardThere] = useState(false)
   const [isStampBusy, setIsStampBusy] = useState(false)
+  const [isPlateTurning, setIsPlateTurning] = useState(false)
   const [rubber, setRubber] = useState(NO_RUBBER)
   /** The crossed-out line that shows its complete text. */
   const [openLine, setOpenLine] = useState<string | null>(null)
   const [noteState, setNoteState] = useState<NoteState>('in')
-  // The ribbon card comes when the note is back in its pocket.
-  const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in'
+  // The ribbon card comes when the note is back in its pocket, and the bookplate lies on its page.
+  const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in' && !isPlateTurning
   if (canChoose && !isCardThere) setIsCardThere(true)
   const isCovered = hasScene && (isCardThere || isStampBusy || rubber.isBusy || noteState === 'moving')
   const isNoteCovered = hasScene && rubber.isBusy && !rubber.holdsPad
@@ -135,6 +139,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     },
     paint: () => {
       paint()
+      plate.current?.paint()
       note.current?.paint()
     },
   }))
@@ -247,6 +252,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     setIsChoosing(true)
   }
   const pages = pagesOf(book)
+  const [platePlace, titlePage] = usePlatePlace(pages, scale, isWhole)
   const at = ({ left, top, width, height }: Sheet): CSSProperties => ({ left: mm(left + pages.width), top: mm(top), width: mm(width), height: mm(height) })
   const place: CSSProperties = spread
     ? { left: spread.x - pages.width * spread.scale, top: spread.y, width: mm(pages.width * 2), height: mm(pages.height) }
@@ -278,6 +284,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const crossedOnCard = createCrossedLines(openLine, view.rubbingId ?? null, cardRubbing, setOpenLine)
   const crossedOnNote = createCrossedLines(openLine, view.rubbingId ?? null, noteRubbing, setOpenLine)
   const ribbonLeft = 0.6
+  const freePart = hasScene && noteState !== 'in' ? around(noteSheets(pages).open) : undefined
   return (
     <>
     <div
@@ -305,7 +312,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
           <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
             <span>Art Library</span>
           </div>
-          <div className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(noteSheets(pages).open) } : {}), ...(isWhole ? {} : { display: 'none' }) }}>
+          <div ref={titlePage} className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(freePart ? { clipPath: freePart } : {}), ...(isWhole ? {} : { display: 'none' }) }}>
             <header>
               <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
               <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
@@ -346,6 +353,21 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
           )}
         </div>
       </div>
+      <Bookplate
+        ref={plate}
+        engine={hasScene ? engine : null}
+        book={book}
+        pages={pages}
+        place={platePlace}
+        scale={scale}
+        pixelRatio={pixelRatio}
+        isNight={isNight}
+        isInert={isChoosing || isClosing || noteState !== 'in'}
+        isCovered={isCovered || isClosing}
+        clipPath={freePart}
+        onTurn={() => { model.setHidden(!book.isHidden) }}
+        onTurning={setIsPlateTurning}
+      />
       <PrivateNote
         ref={note}
         engine={hasScene ? engine : null}
@@ -356,7 +378,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         pixelRatio={pixelRatio}
         canOpen={(isReading || !hasScene) && !isClosing}
         isClosing={isClosing}
-        isToolBusy={isStampBusy || !rubber.isAway}
+        isToolBusy={isStampBusy || isPlateTurning || !rubber.isAway}
         isRubberAway={rubber.isAway}
         crossed={crossedOnNote}
         isInert={isChoosing || isClosing}

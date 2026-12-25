@@ -234,6 +234,8 @@ export class CollisionCheck {
       for (const mesh of this.solidMeshes(paper.group)) yield { mesh, kind: 'paper', name, owner: name, clip: none }
     }
     if (engine.pulled.note.isAway) for (const mesh of this.solidMeshes(engine.pulled.note.group)) yield { mesh, kind: 'paper', name: 'private note', owner: 'private note', clip: none }
+    const { plate } = engine.pulled
+    if (plate?.isMoving) for (const mesh of this.solidMeshes(plate.card)) yield { mesh, kind: 'paper', name: 'bookplate', owner: 'bookplate', clip: none }
     for (const mesh of this.solidMeshes(engine.stamp.group)) yield { mesh, kind: 'stamp', name: 'stamp', owner: 'stamp', clip: none }
     for (const mesh of this.solidMeshes(engine.rubber.group)) yield { mesh, kind: 'stamp', name: 'rubber', owner: 'rubber', clip: none }
   }
