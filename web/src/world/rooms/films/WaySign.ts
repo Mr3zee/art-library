@@ -33,7 +33,7 @@ class WaySign implements Body {
     brass.block({ x: -width / 2 - 1, y: -height / 2 - 1, z: 0, width: width + 2, height: height + 2, depth: 1.4, bevel: 0.4, grain: 'x', seed: 3 })
     for (const side of [-1, 1]) addScrew(brass, side * (width / 2 - 6), 0, 4, 2, side)
     const arrow = new SolidBuilder()
-    arrow.add(turned([[0, -4], [6, -4], [6.2, -3.4], [0.4, 7], [0, 7]], 3, 1), at(-width / 2 + 20, 0, 3.4).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)).multiply(at(0, 0, 0).makeScale(1, 1, 0.25)))
+    arrow.add(turned([[0, -4], [6, -4], [6.2, -3.4], [0.4, 7], [0, 7]], 3, 1), at(-width / 2 + 21, 0, 3.4).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)).multiply(at(0, 0, 0).makeScale(1.6, 1.6, 0.25)))
     const board = new Mesh(enamel.build(), paintOf(materials, 'green'))
     this.group.add(board, new Mesh(brass.build(), materials.brass), new Mesh(arrow.build(), paintOf(materials, 'ivory')))
     this.group.traverse((object) => {
