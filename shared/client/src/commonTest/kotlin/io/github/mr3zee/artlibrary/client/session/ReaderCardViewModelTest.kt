@@ -509,7 +509,6 @@ class ReaderCardViewModelTest {
         desk.model.checkSession()
         desk.assertShowsBob()
         assertFalse(desk.state.isBusy)
-        assertNull(desk.session.undo.state.value.problem)
     }
 
     /** Without a check, each call that could change the library of the other reader finds the switch. */

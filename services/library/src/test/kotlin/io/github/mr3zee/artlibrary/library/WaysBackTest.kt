@@ -134,7 +134,8 @@ class WaysBackTest {
         move(inside, shelf(third), 0)
         calls.putInCrate(crated).applied()
         move(toCart, CART)
-        calls.removeItem(deleted).applied()
+        calls.putInCrate(deleted).applied()
+        calls.emptyCrate(listOf(deleted)).applied()
         // Away and back to the shelf that got it: the user put it there.
         move(away, shelf(first))
         move(away, shelf(third), Int.MAX_VALUE)
@@ -392,7 +393,6 @@ class WaysBackTest {
             "move from another shelf" to { calls.moveItem(calls.get().shelves.single { shelf -> shelf.id == second }.itemIds.first(), shelf(first), 0) },
             "move to the cart" to { calls.moveItem(it[1], CART, 0) },
             "crate" to { calls.putInCrate(it[1]) },
-            "remove" to { calls.removeItem(it[1]) },
             "add" to { calls.addItem(shelf(first), 1).change },
             "books of a removed shelf" to {
                 calls.deleteShelf(calls.get().shelves.single { shelf -> shelf.id == second }.id, first)

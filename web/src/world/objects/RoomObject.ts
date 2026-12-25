@@ -1,4 +1,4 @@
-import type { KeptThingsView, BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
+import type { KeptThingsView, BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView } from 'art-library-client'
 import type { Box3, Group } from 'three'
 import type { Area } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
@@ -85,8 +85,6 @@ export interface RoomState {
   labelActions: LabelActions
   oldLabels: OldLabelsControls
   catalog: CatalogDrawer
-  undo: UndoView
-  undoModel: UndoViewModel
   crate: CrateControls
   desk: DeskControls
   /** The address book "Friends" in its rack. */

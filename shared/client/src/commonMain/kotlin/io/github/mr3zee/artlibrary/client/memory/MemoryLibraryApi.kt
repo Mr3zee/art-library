@@ -146,10 +146,9 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val session = state.session()
         val library = session.library
         val item = library.item(itemId)
-        item.checkNotInCrate()
+        item.checkUntouched()
         val lists = mapOf(item.place to library.idsAt(item.place) - itemId)
-        val kept = session.kept.withoutOldShelvesOf(itemId).withoutCutStatusOf(itemId).withoutHandOrders(lists.keys)
-        session.apply(library.changeLists(lists).copy(removedItemIds = listOf(itemId)), kept)
+        session.apply(library.changeLists(lists).copy(removedItemIds = listOf(itemId)))
     }
 
     override suspend fun setStatus(itemId: String, status: StatusRef): LibraryChange = call {
@@ -519,6 +518,13 @@ private fun Library.crateAfterDelete(shelfId: String, targetId: String?): List<C
 
 internal fun LibraryItem.checkNotInCrate() {
     if (place == ItemPlace.Crate) conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY, "This book is in the crate. Take it back first.")
+}
+
+private fun LibraryItem.checkUntouched() {
+    val isWritten = reads.isNotEmpty() || opinion != null || privateNotes != null || crossedOut.isNotEmpty()
+    if (place != ItemPlace.Cart || isWritten) {
+        conflict(ApiErrorCode.ITEM_NOT_NEW, "Only a new book on the cart can go away at once. Put this book into the crate.")
+    }
 }
 
 private fun LibraryItem.checkInLibrary() {

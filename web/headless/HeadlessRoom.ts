@@ -4,7 +4,7 @@ import type { RoomState } from '../src/world/objects/RoomObject.ts'
 import type { CrateControls } from '../src/world/useCrate.ts'
 
 // The fake browser must be there before the code of the room loads.
-const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createOldShelvesViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
+const { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createInMemoryGateway, createOldShelvesViewModel, createSettingsViewModel, createShelvesViewModel, failNextChange } = await import('art-library-client')
 const { BoxGeometry, Group, Mesh } = await import('three')
 const { tokens } = await import('../src/design/design.ts')
 const { CollisionCheck } = await import('../src/world/collisions.ts')
@@ -33,14 +33,13 @@ export async function createHeadlessRoom(books: number, crated = 0) {
   const gateway = createInMemoryGateway(120, true, books, 'OPEN', false, null, 'NONE', 0, crated)
   const model = createBookcaseViewModel(gateway)
   const crateModel = createCrateViewModel(gateway)
-  const undoModel = createUndoViewModel(gateway)
   const shelvesModel = createShelvesViewModel(gateway)
   const oldLabelsModel = createOldShelvesViewModel(gateway)
   const settingsModel = createSettingsViewModel()
   const catalogModel = createCardCatalogViewModel(gateway, 'DAY_FIRST')
   let hasNews = true
   const news = () => { hasNews = true }
-  for (const each of [model, crateModel, undoModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.subscribe(news)
+  for (const each of [model, crateModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.subscribe(news)
   while (!model.getSnapshot().isLoaded) await advance(20)
   const engine = new Engine(createRenderer() as never, description, model.getSnapshot().shape, false)
   const { room } = engine
@@ -93,9 +92,7 @@ export async function createHeadlessRoom(books: number, crated = 0) {
   /** The book of the crate that stands higher. */
   let raisedId: string | null = null
   let state: RoomState
-  let [placing, isListRunning, isDrawerInUse, placedNumber] = [null as BookView | null, false, false, 0]
-  /** The books that the user added last. */
-  let added: readonly string[] = []
+  let [placing, isListRunning, isDrawerInUse] = [null as BookView | null, false, false]
   const none = () => undefined
   /** The reader is at the front desk. */
   let isAtDesk = false
@@ -103,22 +100,17 @@ export async function createHeadlessRoom(books: number, crated = 0) {
   let isOut = false
   /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
   const followCatalog = () => {
-    const { inHand, lastPlaced, list } = catalogModel.getSnapshot()
+    const { inHand, list } = catalogModel.getSnapshot()
     const next = inHand?.isPlacing ? inHand.book : null
     if (next !== placing) {
       placing = next
       engine.expectBook(placing, DRAWER)
       if (placing) isDrawerInUse = true
     }
-    if (lastPlaced && lastPlaced.number !== placedNumber) {
-      placedNumber = lastPlaced.number
-      added = [lastPlaced.itemId]
-    }
     if ((list?.isRunning === true) === isListRunning) return
     isListRunning = !isListRunning
     engine.expectList(isListRunning ? DRAWER : null)
     isDrawerInUse = isListRunning || engine.hasBooksInDrawer
-    if (!isListRunning) added = list?.lines.flatMap(({ itemId }) => itemId ?? []) ?? []
   }
   const isCrated = (itemId: string) => crateModel.getSnapshot().books.some(({ book }) => book.itemId === itemId)
   /** The crate with its two steps, as in `useCrate`. */
@@ -146,11 +138,10 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     // Nothing of the library changes for a reader who is away.
     if (isOut) return
     const view = model.getSnapshot()
-    const undo = undoModel.getSnapshot()
     state = {
       engine, view, model, reload: () => { model.reload() }, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'],
       oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
-      catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel, crate: crateOf(),
+      catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(),
       desk: {
         view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,
         cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, toggleSound: none,
@@ -274,18 +265,6 @@ export async function createHeadlessRoom(books: number, crated = 0) {
       engine.setAway(false)
       await run(0.1)
     },
-    takeNewBack: () => {
-      if (engine.isSwitching) return false
-      const { view } = state
-      const there = new Set([view.cart, ...view.shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
-      const itemIds = added.filter((itemId) => there.has(itemId))
-      added = []
-      if (itemIds.length === 0) return false
-      if (engine.sendBack(itemIds, DRAWER)) isDrawerInUse = true
-      hasNews = true
-      undoModel.takeBack([...itemIds])
-      return true
-    },
     /** Escape: it ends the action of the hand, or closes the book. */
     escape: () => {
       if (isAtDesk) ring()
@@ -308,7 +287,7 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     /** The middle of an object or of a book on the window. */
     screen: (x: number, y: number, z: number) => engine.project(x, y, z),
     close: async () => {
-      for (const each of [model, crateModel, undoModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.close()
+      for (const each of [model, crateModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.close()
       await settle()
     },
   }

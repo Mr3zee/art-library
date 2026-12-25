@@ -50,6 +50,8 @@ enum class ApiErrorCode {
     ITEM_HAS_READS,
     /** An item on the cart can't have a status, a read, or an opinion. An item in the crate can't change at all. */
     ITEM_NOT_IN_LIBRARY,
+    /** Only an item on the cart without a read, an opinion, private notes, and a crossed-out line can go away at once. The others go into the crate. */
+    ITEM_NOT_NEW,
     /** The new order doesn't have the current items of the shelf. Load the library again. */
     SHELF_CHANGED,
     /** The shelf is the only shelf, or it has items and the request has no other shelf for them. */

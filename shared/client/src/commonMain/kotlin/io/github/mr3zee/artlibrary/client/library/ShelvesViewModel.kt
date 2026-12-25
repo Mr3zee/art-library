@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.client.Drafts
@@ -8,6 +9,7 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.validateShelfName
@@ -20,11 +22,14 @@ import kotlinx.coroutines.launch
 /**
  * @property labels in the order of the bookcase
  * @property draft the label that the user types on, or `null`
+ * @property problem the reason why the last action failed, until the next action
+ * @property canTryAgain [ShelvesViewModel.tryAgain] can do the failed action again
  */
 data class ShelvesState(
     val labels: List<ShelfLabel> = emptyList(),
     val draft: LabelDraft? = null,
     val problem: Problem? = null,
+    val canTryAgain: Boolean = false,
 )
 
 /**
@@ -92,6 +97,7 @@ class ShelvesViewModel(
             },
             draft = drafts.label,
             problem = drafts.shelvesProblem,
+            canTryAgain = drafts.shelvesRetry != null,
         )
     }
 
@@ -226,15 +232,11 @@ class ShelvesViewModel(
         val target = index.coerceIn(0, library.shelves.size - 1)
         if (from == target) return
         show(problem = null)
-        drafts.scope.launch {
-            val problem = store.save(
-                preview = { it.withMovedShelf(shelfId, target) },
-                send = { moveShelf(shelfId, target) },
-                isSaved = { it.indexOfShelf(shelfId) == target.coerceAtMost(it.shelves.size - 1) },
-            ) ?: return@launch
-            show(problem)
-            drafts.touch()
-        }
+        change(
+            preview = { it.withMovedShelf(shelfId, target) },
+            send = { moveShelf(shelfId, target) },
+            isSaved = { it.indexOfShelf(shelfId) == target.coerceAtMost(it.shelves.size - 1) },
+        )
     }
 
     /**
@@ -255,15 +257,34 @@ class ShelvesViewModel(
             drafts.label = null
         }
         show(problem = null)
+        change(
+            preview = { it.withoutShelf(shelfId, target) },
+            send = { current -> deleteShelf(shelfId, target, current.oldShelves.map { it.id }) },
+            isSaved = { it.indexOfShelf(shelfId) < 0 },
+        )
+    }
+
+    private fun change(
+        preview: (Library) -> Library,
+        send: suspend LibraryApi.(Library) -> LibraryChange,
+        isSaved: (Library) -> Boolean,
+        isRetry: Boolean = false,
+    ) {
         drafts.scope.launch {
-            val problem = store.save(
-                preview = { it.withoutShelf(shelfId, target) },
-                send = { current -> deleteShelf(shelfId, target, current.oldShelves.map { it.id }) },
-                isSaved = { it.indexOfShelf(shelfId) < 0 },
-            ) ?: return@launch
-            show(problem)
+            val problem = if (isRetry) store.saveAgain(preview, send, isSaved) else store.save(preview, send, isSaved)
+            if (problem == null) return@launch
+            drafts.shelvesProblem = problem
+            if (problem.canPass) drafts.shelvesRetry = { change(preview, send, isSaved, isRetry = true) }
+            show()
             drafts.touch()
         }
+    }
+
+    /** Does the failed action again. Without [ShelvesState.canTryAgain], it does nothing. */
+    fun tryAgain() {
+        val retry = drafts.shelvesRetry ?: return
+        show(problem = null)
+        retry()
     }
 
     fun dismissProblem() {

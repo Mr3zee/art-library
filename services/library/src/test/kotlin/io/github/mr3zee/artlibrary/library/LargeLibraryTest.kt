@@ -181,7 +181,7 @@ class LargeLibraryTest {
             assertTooLarge(sharing)
             sharing.setHidden(item)
             assertEquals(0, sharing.visit().library.items.size)
-            calls.removeItem(item)
+            calls.deleteItem(item)
 
             fun addShelves(from: Int, to: Int) = server.execute(
                 "INSERT INTO shelf (id, account_id, wing, name, position) SELECT gen_random_uuid(), '$account', 'BOOKS', 'S', n FROM generate_series($from, $to) n",

@@ -19,7 +19,6 @@ import io.github.mr3zee.artlibrary.client.friends.SharingStore
 import io.github.mr3zee.artlibrary.client.friends.VisitStore
 import io.github.mr3zee.artlibrary.client.isSessionEnd
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
-import io.github.mr3zee.artlibrary.client.library.UndoStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,12 +69,11 @@ class SessionStore(
 
     val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire, verify = ::verify)
     val library = LibraryStore(api.library)
-    val undo = UndoStore(library, dispatcher)
     val drafts = Drafts(dispatcher)
     val friends = FriendsStore(api.friends)
     val sharing = SharingStore(api.sharing)
     val visit = VisitStore(api.visits, friends, dispatcher, clock)
-    val copies = CopyStore(api, visit, library, undo, dispatcher)
+    val copies = CopyStore(api, visit, library, dispatcher)
 
     /** Finds the phase. Throws a [GatewayException] when the gateway doesn't answer. */
     internal suspend fun check() {
@@ -138,7 +136,6 @@ class SessionStore(
         api.auth.logout()
         leave(SessionPhase.SignedOut())
         drafts.clear()
-        undo.forget()
     }
 
     internal suspend fun changeName(displayName: String) {
@@ -178,7 +175,6 @@ class SessionStore(
             library.clear()
             clearFriends()
             drafts.clear()
-            undo.forget()
         }
         val instance = state.value.instance?.copy(hasAccounts = true)
         mutableState.value = SessionState(SessionPhase.SignedIn(account), instance)

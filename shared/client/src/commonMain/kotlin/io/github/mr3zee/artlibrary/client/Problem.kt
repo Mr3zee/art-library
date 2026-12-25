@@ -27,6 +27,13 @@ enum class ProblemKind {
     REJECTED,
 }
 
+/** The same action can work later. After each other problem, a second try fails too. */
+internal val Problem.canPass: Boolean
+    get() = when (kind) {
+        ProblemKind.UNAVAILABLE, ProblemKind.TOO_MANY_REQUESTS, ProblemKind.NO_CONNECTION, ProblemKind.UNCONFIRMED -> true
+        ProblemKind.NOT_FOUND, ProblemKind.SIGNED_OUT, ProblemKind.REJECTED -> false
+    }
+
 internal fun GatewayException.toProblem(): Problem {
     val status = status
     return when {

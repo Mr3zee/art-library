@@ -201,13 +201,28 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
     @Test
     fun removesItem() = test {
-        val item = add()
-        val wish = add(cart)
-        addRead(item, "2020")
-        assertEquals(listOf(item), library.removeItem(item).applied().removedItemIds)
-        library.removeItem(wish).applied()
-        assertEquals(0, client.items.size + client.cart.size + itemsOf(firstShelf()).size)
-        assertError(404, ApiErrorCode.NOT_FOUND) { library.removeItem(item) }
+        val (stays, wish) = List(2) { add(cart) }
+        assertEquals(listOf(wish), library.removeItem(wish).applied().removedItemIds)
+        assertEquals(listOf(stays), client.cart)
+        assertEquals(listOf(stays), client.items.map { it.id })
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.removeItem(wish) }
+    }
+
+    /** Each other book goes through the crate, so one step never deletes a text. */
+    @Test
+    fun removesOnlyAnUntouchedItemOfTheCart() = test {
+        val withLine = add().also { library.crossOutRead(addRead(it, "2020")).applied() }
+        move(withLine, cart, index = 0)
+        val withNotes = add(cart).also { library.setPrivateNotes(it, PrivateNotesRequest("Mine")).applied() }
+        val withRead = add().also { addRead(it, "2020") }
+        val withOpinion = add().also { library.setOpinion(it, OpinionRequest(16, "Slow")).applied() }
+        val onShelf = add()
+        val crated = add(cart).also { put(it) }
+        val before = client
+        for (item in listOf(withLine, withNotes, withRead, withOpinion, onShelf, crated)) {
+            assertError(409, ApiErrorCode.ITEM_NOT_NEW) { library.removeItem(item) }
+        }
+        assertSameLibrary(library.getLibrary(), before)
     }
 
     // Status and format.
@@ -789,7 +804,6 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val read = addRead(book, "2020")
         put(book)
         val calls = listOf<suspend () -> Unit>(
-            { library.removeItem(book) },
             { library.setStatus(book, unread) },
             { library.setFormat(book, null) },
             { library.setOpinion(book, OpinionRequest(null, null)) },
@@ -861,7 +875,8 @@ abstract class LibraryApiSuite : GatewaySuite() {
         move(e, shelf(other), index = 4)
         library.setStatus(c, read).applied()
         library.reorderShelf(other, itemsOf(other).reversed()).applied()
-        library.removeItem(a).applied()
+        put(a)
+        library.emptyCrate(listOf(a)).applied()
         val label = client.oldShelves.single()
         assertEquals(listOf(c, e), label.itemIds)
         hangUp(label.id, index = 0)
@@ -1016,7 +1031,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
             { move(c, shelf(other), index = 0) },
             { put(b) },
             { takeBack(b) },
-            { library.removeItem(c).applied() },
+            { put(c) },
         )
         for ((number, change) in changes.withIndex()) {
             // The last book stands on the other shelf.
@@ -1122,7 +1137,9 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
         assertEquals(emptyList(), move(added.itemId, shelf(), index = 0).editions)
         assertEquals(listOf(edition), client.editions)
-        library.removeItem(added.itemId).applied()
+        put(added.itemId)
+        assertEquals(listOf(edition), client.editions)
+        library.emptyCrate(listOf(added.itemId)).applied()
         assertEquals(emptyList(), client.editions)
     }
 

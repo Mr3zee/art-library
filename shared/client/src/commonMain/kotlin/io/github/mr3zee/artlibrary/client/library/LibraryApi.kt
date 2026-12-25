@@ -92,7 +92,10 @@ interface LibraryApi {
      */
     suspend fun emptyCrate(itemIds: List<String>): LibraryChange
 
-    /** Deletes an item with its reads and its private notes. */
+    /**
+     * Deletes an item from the cart at once, for example a copy that the user takes back. Fails with [ApiErrorCode.ITEM_NOT_NEW] for an item on a
+     * shelf or in the crate, and for an item with a read, an opinion, private notes, or a crossed-out line. These items go with [putInCrate].
+     */
     suspend fun removeItem(itemId: String): LibraryChange
 
     /** Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart. */

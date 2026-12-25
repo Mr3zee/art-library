@@ -169,13 +169,14 @@ service LibraryService {
   // - FAILED_PRECONDITION: the shelf has the order by hand already. It changed after the client loaded it.
   rpc RestoreShelfOrder(RestoreShelfOrderRequest) returns (RestoreShelfOrderResponse);
 
-  // Deletes an item with its reads, its private notes, and its crossed-out lines. An item in the crate goes only with EmptyCrate.
+  // Deletes an item from the cart at once, for example a copy that the user takes back. It works only for an item without a read, an opinion,
+  // private notes, and a crossed-out line. Each other item goes through the crate: PutInCrate, and then EmptyCrate.
   //
-  // Changes: the removed item, and the shelf or the cart.
+  // Changes: the removed item, and the cart.
   //
   // Errors:
   // - NOT_FOUND: no item of the account has the ID.
-  // - FAILED_PRECONDITION: the item is in the crate.
+  // - FAILED_PRECONDITION: the item is on a shelf or in the crate, or it has one of these texts.
   rpc RemoveItem(RemoveItemRequest) returns (RemoveItemResponse);
 
   // Puts an item from a shelf or from the cart into the crate, as the last one. MoveItem takes it out again.

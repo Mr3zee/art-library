@@ -1,4 +1,4 @@
-import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, type BookView } from 'art-library-client'
+import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createSettingsViewModel, createShelvesViewModel, type BookView } from 'art-library-client'
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
@@ -37,8 +37,8 @@ import { LabelEditor } from './papers/LabelEditor.tsx'
 import { OldLabels } from './papers/OldLabels.tsx'
 import { ReaderCard } from './papers/ReaderCard.tsx'
 import { placeOnWindow, slipRect } from './papers/slipRect.ts'
-import { UndoSlip } from './papers/UndoSlip.tsx'
-import { useSlip } from './useSlip.ts'
+import { ProblemSlip } from './papers/ProblemSlip.tsx'
+import { useProblem } from './useProblem.ts'
 import { MAX_PIXEL_RATIO } from './quality.ts'
 import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
@@ -88,7 +88,6 @@ const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
 const createCrate = () => createCrateViewModel(gateway)
 const createShelves = () => createShelvesViewModel(gateway)
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
-const createUndo = () => createUndoViewModel(gateway)
 
 /**
  * The room. It gives the state of the view models to the engine, and the inputs of the user to the view models. An object
@@ -102,7 +101,6 @@ export default function World() {
   const [lastCrate, crateModel] = useViewModel(createCrate)
   const { view: ownView, crateView } = useSameLibrary(lastView, lastCrate)
   const [shelves, shelvesModel] = useViewModel(createShelves)
-  const [undo, undoModel] = useViewModel(createUndo)
   const [catalogView, catalogModel] = useViewModel(createCatalog)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
@@ -141,7 +139,7 @@ export default function World() {
   // The browser computes the style of each book in the lists when they stop being active, so it waits until the book is open.
   const [isRoomInert, setIsRoomInert] = useState(false)
   if (isRoomInert !== (shown !== null && (isRoomInert || openBook.isReading || cratedBook.shown !== null))) setIsRoomInert(!isRoomInert)
-  const catalog = useCatalog({ engine, view: ownView, catalog: catalogView, model: catalogModel, undo, undoModel }, focus)
+  const catalog = useCatalog({ engine, view: ownView, catalog: catalogView, model: catalogModel, announce }, focus)
   const oldLabels = useOldLabels(announce, focus.giveBack)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
@@ -183,8 +181,8 @@ export default function World() {
   const isFree = !isRoomBusy && !openBook.view.book && !cratedBook.shown && !shelves.draft && desk.view === 'library' && !ownView.isDusterInHand && !engine?.papers.all.length
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
-  const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
-  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model, labels }, isOut, desk.view !== 'library', announce)
+  const labelActions = useLabels(shelves, shelvesModel, announce)
+  const { problem, ...answers } = useProblem({ shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model }, announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -259,7 +257,7 @@ export default function World() {
           return
         }
       }
-      // The mirror is active again after the next render. The user can already be in a label or on the slip then.
+      // The mirror is active again after the next render. The user can already be in a label then.
       focus.giveBackToBook(itemId, focusAtClose.current)
     },
     onLanded: (itemId: string) => {
@@ -304,7 +302,6 @@ export default function World() {
     }
     catalog.close()
     oldLabels.close()
-    if (catalog.added?.itemIds.includes(itemId)) catalog.forgetAdded()
     openBook.open(itemId)
   }
   const isAtDesk = desk.view !== 'library'
@@ -352,7 +349,7 @@ export default function World() {
       },
     },
     addressBook: { isOpen: addressBook.isOpen, isClasped: addressBook.isClasped, open: addressBook.open },
-    undo, undoModel, crate, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    crate, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
   const framing = frameRoom(screen.width, screen.height, room, tokens)
   const door = useSlidingDoor(engine, framing, visit)
@@ -738,14 +735,13 @@ export default function World() {
         }}
       />
       <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} onClose={closeCrate} onStill={refresh} />
-      <UndoSlip
+      <ProblemSlip
         engine={hasScene ? engine : null}
-        // At the desk, the slip waits below the window. Its time goes on.
-        note={isAtDesk || isOut || isVisiting ? null : slip.note}
+        // At the desk, the slip waits below the window.
+        problem={isAtDesk || isOut || isVisiting ? null : problem}
         rect={slipRect(screen.width, screen.height, slipPlace)}
-        onUndo={slip.undo}
-        onStill={slip.setIsStill}
-        onLeave={slip.leave}
+        onAgain={answers.tryAgain}
+        onLeave={answers.leave}
       />
     </main>
   )

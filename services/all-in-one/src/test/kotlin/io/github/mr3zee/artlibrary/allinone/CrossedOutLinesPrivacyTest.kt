@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.deleteItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -90,7 +91,7 @@ class CrossedOutLinesPrivacyTest {
         // The lines are in one table, and they go away with the book.
         fun tables() = storedData().filterValues { rows -> rows.any { LINE_MARKER in it } }.keys
         assertEquals(setOf("library.crossed_out_line"), tables())
-        owner.library.removeItem(item)
+        owner.library.deleteItem(item)
         assertEquals(emptySet(), tables())
     }
 }

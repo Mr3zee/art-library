@@ -53,6 +53,17 @@ internal suspend fun LibraryStore.save(
     return result.toProblem()
 }
 
+/** The next try after a failure of [save]. The server can have saved the change of the first try, and then it isn't sent again. */
+internal suspend fun LibraryStore.saveAgain(
+    preview: (Library) -> Library,
+    send: suspend LibraryApi.(Library) -> LibraryChange,
+    isSaved: (Library) -> Boolean,
+): Problem? {
+    load()
+    currentCoroutineContext().ensureActive()
+    return if (state.value.current?.let(isSaved) == true) null else save(preview, send, isSaved)
+}
+
 internal fun Experience.matches(request: ReadRequest): Boolean =
     date == request.date && ratingQuarters == request.ratingQuarters && review == request.review
 

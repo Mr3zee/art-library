@@ -75,7 +75,8 @@ class StackTest {
         assertEquals(listOf(3, 2), runs())
         assertNotEquals(stackOf(lower[0]), stackOf(upper[0]))
         // An item that leaves a stack pulls nothing from the next one.
-        calls.removeItem(lower[1]).applied()
+        calls.putInCrate(lower[1]).applied()
+        calls.emptyCrate(listOf(lower[1])).applied()
         assertEquals(listOf(2, 2), runs())
     }
 

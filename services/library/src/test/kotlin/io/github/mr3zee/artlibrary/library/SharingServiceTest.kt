@@ -119,7 +119,7 @@ class SharingServiceTest {
         assertEquals(listOf(listOf(items[0], items[2]), emptyList()), withHidden.library.shelves.map { it.itemIds })
         assertEquals(listOf(wishes[1]), withHidden.library.cart?.itemIds)
 
-        for (id in hidden) calls.removeItem(id)
+        for (id in hidden) calls.deleteItem(id)
         val afterDelete = sharing.visit()
         assertEquals(afterDelete.library.itemBytes, withHidden.library.itemBytes)
         assertEquals(afterDelete.outline.outline, withHidden.outline.outline)
@@ -144,7 +144,7 @@ class SharingServiceTest {
         assertEquals(0, withHidden.library.items.size + withHidden.library.customStatuses.size)
         assertEquals(0, sharing.settings().reviewCount)
 
-        for (item in items) calls.removeItem(item)
+        for (item in items) calls.deleteItem(item)
         val afterDelete = sharing.visit()
         assertEquals(afterDelete.library.itemBytes, withHidden.library.itemBytes)
         assertEquals(afterDelete.outline.outline, withHidden.outline.outline)
@@ -436,6 +436,7 @@ class SharingServiceTest {
         val second = raises("createShelf") { calls.createShelf("Second", 1) }.shelfId
         val status = raises("createStatus") { calls.createStatus("Lent", "#aabbcc") }.statusId
         val read = raises("addRead") { calls.addRead(item, content("2020")) }.readId
+        val copy = raises("addItem to the cart") { calls.addItem(CART, 0) }.itemId
         val changes = listOf<Pair<String, suspend () -> Unit>>(
             "moveItem" to { calls.moveItem(item, shelf(second), 0) },
             "reorderShelf" to { calls.reorderShelf(second, listOf(item)) },
@@ -459,7 +460,8 @@ class SharingServiceTest {
             "setHidden with the same value" to { sharing.setHidden(item) },
             "setSwitches" to { sharing.setSwitches(switches()) },
             "updateProfile" to { rename("Name") },
-            "removeItem" to { calls.removeItem(item) },
+            "putInCrate and emptyCrate" to { calls.deleteItem(item) },
+            "removeItem" to { calls.removeItem(copy) },
         )
         for ((name, change) in changes) raises(name, change)
         assertEquals(counter, sharing.visit().sharingCounter)
@@ -484,14 +486,14 @@ class SharingServiceTest {
         assertTrue(endsStream { add() })
         assertTrue(endsStream { add(); sharing.setHidden(secret) })
         assertFalse(endsStream { sharing.setHidden(secret) })
-        assertFalse(endsStream { calls.removeItem(secret) })
+        assertFalse(endsStream { calls.deleteItem(secret) })
 
         // Changes that take data away from the friends.
         val item = add()
         assertFalse(endsStream { calls.setPrivateNotes(item, "Text") })
         val read = calls.addRead(item, content("2020")).readId
         assertTrue(endsStream { calls.crossOutRead(read) })
-        assertTrue(endsStream { calls.removeItem(item) })
+        assertTrue(endsStream { calls.deleteItem(item) })
         sharing.setSwitches(switches(wishlist = false))
         val moved = calls.addItem(shelf(shelf), 0).itemId
         assertTrue(endsStream { calls.moveItem(moved, CART, 0) })

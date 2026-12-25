@@ -171,7 +171,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
     }
     route("/items/{itemId}") {
         delete {
-            respondChange(notInLibrary) {
+            respondChange(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_NOT_NEW)) {
                 library.removeItem(
                     RemoveItemRequest {
                         accountId = call.accountId

@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.client.unreadable
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -184,6 +185,62 @@ class ShelvesViewModelTest {
         room.model.moveShelf(room.id(0), 2)
         assertEquals(savedNames(), room.names)
         assertNotNull(room.state.problem)
+    }
+
+    @Test
+    fun aFailedChangeCanBeTriedAgain() = runTest {
+        val room = room()
+        val changes = listOf<Pair<String, () -> Unit>>(
+            "moveShelf" to { room.model.moveShelf(room.id(2), 0) },
+            "deleteShelf" to { room.model.removeShelf(room.id(0), moveBooksTo = room.id(1)) },
+        )
+        val saved = listOf(listOf("Ideas", "Other worlds", "Classics"), listOf("Other worlds", "Classics"))
+        for ((index, change) in changes.withIndex()) {
+            val (call, act) = change
+            val before = savedNames()
+            api.reject(call, apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+            act()
+            assertTrue(room.state.canTryAgain, call)
+            // The next try can fail too.
+            api.reject(call, noConnection)
+            room.model.tryAgain()
+            assertTrue(room.state.canTryAgain, call)
+            assertEquals(before, savedNames())
+            room.model.tryAgain()
+            assertNull(room.state.problem, call)
+            assertFalse(room.state.canTryAgain, call)
+            assertEquals(saved[index], savedNames())
+            assertEquals(saved[index], room.names)
+        }
+    }
+
+    /** The server saved the first try, and nobody knew it. */
+    @Test
+    fun aSavedChangeIsNotSentAgain() = runTest {
+        val room = room()
+        api.lose("moveShelf")
+        api.reject("getLibrary", noConnection)
+        room.model.moveShelf(room.id(2), 0)
+        assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+        room.model.tryAgain()
+        assertNull(room.state.problem)
+        assertEquals(1, api.count("moveShelf"))
+        assertEquals(savedNames(), room.names)
+    }
+
+    @Test
+    fun onlyAProblemThatCanPassHasASecondTry() = runTest {
+        val room = room()
+        room.model.removeShelf(room.id(0))
+        assertEquals(Messages.CHOOSE_SHELF_FOR_BOOKS, room.state.problem?.text)
+        assertFalse(room.state.canTryAgain)
+
+        api.reject("moveShelf", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        room.model.moveShelf(room.id(2), 0)
+        room.model.dismissProblem()
+        assertFalse(room.state.canTryAgain)
+        room.model.tryAgain()
+        assertEquals(1, api.count("moveShelf"))
     }
 
     @Test

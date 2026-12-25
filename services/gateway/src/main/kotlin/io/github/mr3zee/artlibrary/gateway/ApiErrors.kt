@@ -152,6 +152,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.ALREADY_IN_LIBRARY -> "You have this book already."
     ApiErrorCode.ITEM_HAS_READS -> "This book has a read, a rating, or a review, so it can't move to the cart."
     ApiErrorCode.ITEM_NOT_IN_LIBRARY -> "This book is on the cart. Move it to a shelf first."
+    ApiErrorCode.ITEM_NOT_NEW -> "Only a new book on the cart can go away at once. Put this book into the crate."
     ApiErrorCode.SHELF_CHANGED -> "The books on the shelf changed. Try again."
     ApiErrorCode.SHELF_NOT_DELETABLE -> "This shelf can't be deleted."
     ApiErrorCode.CUSTOM_STATUS_LIMIT -> "You have the maximum number of your own statuses. Delete one first."

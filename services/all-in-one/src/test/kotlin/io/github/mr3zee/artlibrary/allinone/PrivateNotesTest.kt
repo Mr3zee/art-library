@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.allinone
 
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
@@ -191,7 +192,7 @@ class PrivateNotesTest {
         // The notes are in one table, and they go away with the item.
         fun tables() = storedData().filterValues { rows -> rows.any { PRIVATE_MARKER in it } }.mapValues { it.value.size }
         assertEquals(mapOf("library.private_notes" to library.items.size), tables())
-        owner.library.removeItem(item)
+        owner.library.deleteItem(item)
         assertEquals(mapOf("library.private_notes" to library.items.size - 1), tables())
 
         // Each action of the administrator on the account of the owner. The last one deletes it with all its notes.

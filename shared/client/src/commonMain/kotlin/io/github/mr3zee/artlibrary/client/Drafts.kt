@@ -50,10 +50,24 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal val savingNotes = mutableSetOf<String>()
     internal var status: StatusInput? = null
     internal var bookProblem: Problem? = null
+        set(value) {
+            if (value != field) bookRetry = null
+            field = value
+        }
+
+    /** Does the action of [bookProblem] again. Without it, a second try makes no sense. */
+    internal var bookRetry: (() -> Unit)? = null
 
     internal var label: LabelDraft? = null
     internal var labelAttempt: Attempt<String>? = null
     internal var shelvesProblem: Problem? = null
+        set(value) {
+            if (value != field) shelvesRetry = null
+            field = value
+        }
+
+    /** Does the action of [shelvesProblem] again, as [bookRetry]. */
+    internal var shelvesRetry: (() -> Unit)? = null
 
     internal var catalogText = ""
 

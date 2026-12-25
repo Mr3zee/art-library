@@ -260,7 +260,9 @@ class HttpConformanceTest {
         same { this.library.rubOutLine(lines.last().id) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.rubOutLine(lines.last().id) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.restoreLine("a/b") }
-        same { this.library.removeItem(added.itemId) }
+        sameError(409, ApiErrorCode.ITEM_NOT_NEW) { this.library.removeItem(added.itemId) }
+        val wish = library.items.first { it.place == ItemPlace.Cart && it.privateNotes == null && it.crossedOut.isEmpty() }.id
+        same { this.library.removeItem(wish) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.removeItem("a/b?c#d ü") }
         same { this.library.getLibrary() }
         // Each side has its own tag.

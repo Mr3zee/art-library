@@ -13,7 +13,6 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
-import io.github.mr3zee.artlibrary.client.library.UndoStore
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.generatedIsbn
 import io.github.mr3zee.artlibrary.client.noConnection
@@ -60,7 +59,6 @@ class CardCatalogViewModelTest {
         }
 
         val store = LibraryStore(api.library)
-        val undo = UndoStore(store, dispatcher)
         val model = CardCatalogViewModel(api.books, store, drafts, DateOrder.DAY_FIRST, dispatcher, pause = 300.milliseconds)
         val state get() = model.state.value
         val titles get() = state.cards.map { it.candidate.title }

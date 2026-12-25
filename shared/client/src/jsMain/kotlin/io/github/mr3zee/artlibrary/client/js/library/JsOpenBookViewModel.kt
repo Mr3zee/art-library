@@ -53,6 +53,10 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
         model.dismissProblem()
     }
 
+    fun tryAgain() {
+        model.tryAgain()
+    }
+
     fun writeEntry(date: String = "") {
         model.writeEntry(date)
     }
@@ -198,6 +202,7 @@ class OpenBookView internal constructor(state: OpenBookState, val book: BookView
     val statusDraft: StatusDraftView? = state.statuses.draft?.let(::StatusDraftView)
     val shelfOnlyReason: String? = state.shelfOnlyReason
     val problem: ProblemView? = state.problem?.let(::ProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
 }
 
 /** Returns the same object for an equal book, so React doesn't open the book again after each change of the state. */
