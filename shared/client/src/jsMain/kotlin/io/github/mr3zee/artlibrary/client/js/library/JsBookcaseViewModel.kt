@@ -163,6 +163,7 @@ class ShapeView internal constructor(shape: BookcaseShape) {
     val boardMm: Double = shape.boardMm
     val visibleBoards: Int = shape.visibleBoards
     val spaceMm: Int = shape.spaceMm
+    val canSpaceMm: Int = shape.canSpaceMm
     val cartBoardMm: Double = shape.cartBoardMm
 }
 

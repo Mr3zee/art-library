@@ -18,7 +18,8 @@ const stackRules = getStackRules()
 /** The books of the first room. The layout of the client has the same widths, see `ItemPosition.kt` in `shared/client`. */
 export const books: ItemKind = {
   name: 'book',
-  opensAs: 'pages',
+  opensAs: 'book',
+  canOpen: () => true,
   sizeOf: (book) => ({ thickness: book.thicknessMm, height: book.heightMm, depth: book.depthMm }),
   weightOf,
   restOf: depthOf,

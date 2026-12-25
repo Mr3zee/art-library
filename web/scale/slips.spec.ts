@@ -181,9 +181,9 @@ for (const [width, height, language] of [[1150, 650, 'English'], [1150, 650, 'te
         expect(await page.evaluate(() => window.room.isLampOn)).toBe(false)
       }
       const book = await openBook(page, 'Foundation')
-      await book.getByRole('button', { name: /^Change the line of/ }).first().click()
+      await book.locator('.page-line-edit').first().click()
       await failNext(page)
-      await book.getByRole('button', { name: 'Cross out the line' }).click()
+      await book.locator('.entry [data-quiet]').last().click()
       await expect(slip(page)).toHaveAttribute('data-still', 'true')
       const words = slip(page).locator('button')
       await expect(words).toHaveText(language === 'test' ? [/^\[.*\]$/, /^\[.*\]$/] : ['Try again', 'Put away'])

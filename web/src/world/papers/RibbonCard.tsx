@@ -1,16 +1,17 @@
-import { createCutRibbonsViewModel, getStatusColors, type KeptThingView, type OpenBookView, type OpenBookViewModel, type StatusOptionView } from 'art-library-client'
+import { createCutRibbonsViewModel, getStatusColors, type KeptThingView } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { tokens } from '../../design/design.ts'
-import { gateway } from '../../gateway.ts'
+import { shelfGatewayOf } from '../../gateway.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { useViewModel } from '../../useViewModel.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { noticeText } from './noticeText.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
+import type { CardModel, CardState, StatusOption } from './cardKind.ts'
+import type { StatusWords } from './statusWords.ts'
 import { CardRibbons, type Strip } from './Ribbons3D.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
@@ -18,7 +19,7 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { layOutRolls, layOutStrips, shareOfStrip, type Cell } from './swatches.ts'
 
 const COLORS = getStatusColors()
-const createCutRibbons = () => createCutRibbonsViewModel(gateway)
+const createCutRibbons = (wing: string) => createCutRibbonsViewModel(shelfGatewayOf(wing))
 const CARD_Z = 263
 /** The parts of the card in millimeters of the book. */
 const EDGE = 6
@@ -41,9 +42,12 @@ const ROLLS_TOP = 48
 
 interface RibbonCardProps {
   engine: Engine | null
+  /** The library whose statuses are on the card. */
+  wing: string
+  words: StatusWords
   isOpen: boolean
-  view: OpenBookView
-  model: OpenBookViewModel
+  view: Pick<CardState, 'statuses' | 'statusLimitReason' | 'statusDraft'>
+  model: CardModel
   rect: Rect
   /** CSS pixels for one millimeter. */
   unit: number
@@ -55,7 +59,7 @@ interface RibbonCardProps {
  * A sample card with a strip of each ribbon. The user picks the ribbon of the book, and winds a new ribbon or changes one
  * of the own ribbons on the same card.
  */
-export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, onGone }: RibbonCardProps) {
+export function RibbonCard({ engine, wing, words, isOpen, view, model, rect, unit, onClose, onGone }: RibbonCardProps) {
   const width = rect.width / unit
   const height = rect.height / unit
   const ribbons = useRef<CardRibbons | null>(null)
@@ -81,11 +85,11 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const draft = useKept(view.statusDraft)
   const isWriting = !!view.statusDraft
   /** The own ribbon that the user cuts off while books have it. */
-  const [cut, setCut] = useState<StatusOptionView | null>(null)
+  const [cut, setCut] = useState<StatusOption | null>(null)
   if (cut && !isWriting) setCut(null)
 
   const { statuses, statusLimitReason } = view
-  const [kept, keptModel] = useViewModel(createCutRibbons)
+  const [kept, keptModel] = useViewModel(createCutRibbons, wing)
   /** The cut ribbons lie below the other ones, the newest one first. */
   const cuts: readonly KeptThingView[] = isWriting ? [] : [...kept.things].reverse()
   const [chosenCutId, setChosenCutId] = useState<string | null>(null)
@@ -95,7 +99,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const [sewnId, setSewnId] = useState<string | null>(null)
   const isSewn = sewnId !== null && statuses.some(({ statusId }) => statusId === sewnId)
   const [said, setSaid] = useState('')
-  const reason = noticeText(kept.notice, 'ribbon') ?? statusLimitReason
+  const reason = words.notice(kept.notice) ?? statusLimitReason
   const foot = isLoose ? FOOT_WITH_LOSS : reason && !isWriting ? FOOT_WITH_REASON : FOOT
   const area = { left: EDGE, top: HEAD, width: width - 2 * EDGE, height: height - HEAD - foot }
   const builtIn = statuses.filter(({ status }) => status)
@@ -151,14 +155,14 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   /** The ribbon that the user throws away now, with its last place on the card. */
   const leaving = useRef<{ id: string; name: string; strip: Strip } | null>(null)
   const sewnAt = statuses.findIndex(({ statusId }) => statusId && statusId === sewnId)
-  const latest = useRef({ reveal, sewnAt })
+  const latest = useRef({ reveal, sewnAt, words })
   useLayoutEffect(() => {
-    latest.current = { reveal, sewnAt }
+    latest.current = { reveal, sewnAt, words }
   })
   useEffect(() => {
     if (!isSewn) return
     latest.current.reveal(latest.current.sewnAt)
-    ribbons.current?.sew()
+    ribbons.current?.sew(latest.current.words.hasNeedle)
     playSound('ribbon')
   }, [isSewn])
   const tornNumber = kept.lastTorn?.number
@@ -168,7 +172,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     leaving.current = null
     ribbons.current?.drop({ ...gone.strip, isCut: true })
     playSound('strike')
-    setSaid(t('ribbon.cut.throw.done', { name: gone.name }))
+    setSaid(latest.current.words.thrown(gone.name))
     root.current?.querySelector<HTMLElement>('.ribbon-pick')?.focus({ preventScroll: true })
   }, [tornNumber])
   /** The server has the ribbon, and doesn't throw one away now. */
@@ -179,7 +183,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     keptModel.bringBack(id)
     setSewnId(id)
     setChosenCutId(null)
-    setSaid(t('ribbon.cut.sew.done', { name }))
+    setSaid(words.joined(name))
     root.current?.querySelector<HTMLElement>('.ribbon-pick')?.focus({ preventScroll: true })
   }
   // The focus goes to the first thing that the user does on each side of the card.
@@ -191,7 +195,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     ;(selected ?? root.current?.querySelector<HTMLElement>(wanted))?.focus({ preventScroll: true })
   }, [isOpen, side])
 
-  const pick = (option: StatusOptionView) => {
+  const pick = (option: StatusOption) => {
     if (cut) {
       playSound('strike')
       model.removeStatus(cut.statusId ?? '', option.status ?? 'NOT_STARTED')
@@ -204,7 +208,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const remove = () => {
     const option = statuses.find(({ statusId }) => statusId && statusId === view.statusDraft?.statusId)
     if (!option) return
-    if (option.bookCount > 0) setCut(option)
+    if (option.count > 0) setCut(option)
     else {
       playSound('strike')
       model.removeStatus(option.statusId ?? '', 'NOT_STARTED')
@@ -246,16 +250,16 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
       onGone={onGone}
       style={{ '--mm': `${String(unit)}px` } as CSSProperties}
     >
-      <div ref={root} data-scale role="dialog" aria-label={isWriting ? 'Ribbon of your own' : 'Ribbons'} className="ribbon-card-text" style={{ '--mm': `${String(unit)}px` } as CSSProperties} onKeyDown={onKeyDown}>
-        {!isWriting && <h3>Ribbons</h3>}
+      <div ref={root} data-scale role="dialog" aria-label={isWriting ? words.own() : words.title()} className="ribbon-card-text" style={{ '--mm': `${String(unit)}px` } as CSSProperties} onKeyDown={onKeyDown}>
+        {!isWriting && <h3>{words.title()}</h3>}
         {isWriting && draft && (
           <div className="ribbon-write">
             <input
               type="text"
-              aria-label="Name of the ribbon"
+              aria-label={words.name()}
               aria-invalid={!!draft.nameProblem}
               aria-describedby="ribbon-note"
-              placeholder="Name"
+              placeholder={t('status.name-hint')}
               autoComplete="off"
               enterKeyHint="done"
               dir="auto"
@@ -270,8 +274,8 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
             />
             <p id="ribbon-note" aria-live="polite" data-problem={!!(draft.nameProblem ?? draft.colorProblem)}>
               {cut
-                ? `${cut.bookCount === 1 ? '1 book has' : `${String(cut.bookCount)} books have`} this ribbon. Pick the ribbon that they get.`
-                : (draft.nameProblem ?? draft.colorProblem ?? (draft.isSaving ? 'Winding the ribbon…' : 'Pick a roll for the color.'))}
+                ? words.used(cut.count)
+                : (draft.nameProblem ?? draft.colorProblem ?? (draft.isSaving ? words.saving() : words.color()))}
             </p>
           </div>
         )}
@@ -312,12 +316,12 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                     type="button"
                     className="paper-word"
                     data-quiet
-                    aria-label={`Change the ribbon ${option.name}`}
+                    aria-label={words.change(option.name)}
                     onClick={() => {
                       model.editStatus(option.statusId ?? '')
                     }}
                   >
-                    Change
+                    {t('status.change')}
                   </button>
                 )}
               </div>
@@ -336,7 +340,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                   type="button"
                   className="ribbon-pick"
                   aria-pressed={thing.id === chosenCut?.id}
-                  aria-label={t('ribbon.cut.spoken', { name: thing.name, count: thing.bookCount })}
+                  aria-label={words.cut(thing.name, thing.bookCount)}
                   title={thing.name}
                   aria-disabled={!isReady(thing)}
                   style={{ paddingLeft: (STRIP + GAP) * unit }}
@@ -348,10 +352,10 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                 >
                   {!engine && <i style={{ background: thing.color ?? '' }} />}
                   <span dir="auto" data-long={thing.name.length > LONG_NAME}>{thing.name}</span>
-                  <small>{t('ribbon.cut.books', { count: thing.bookCount })}</small>
+                  <small>{words.cutItems(thing.bookCount)}</small>
                 </button>
-                <button type="button" className="paper-word" aria-label={t('ribbon.cut.sew.spoken', { name: thing.name })} aria-disabled={!isReady(thing)} onClick={() => { sewOn(thing) }}>
-                  {t('ribbon.cut.sew')}
+                <button type="button" className="paper-word" aria-label={words.joinSpoken(thing.name)} aria-disabled={!isReady(thing)} onClick={() => { sewOn(thing) }}>
+                  {words.join()}
                 </button>
               </div>
             ))}
@@ -368,7 +372,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
               scrollTo(below > 0 ? Math.round(scroll / list.row) + list.visible : 0)
             }}
           >
-            {below > 0 ? `${String(below)} more below` : 'Back to the first ones'}
+            {below > 0 ? t('status.more-below', { count: below }) : t('status.back-up')}
           </button>
         )}
         {hasRolls &&
@@ -377,7 +381,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
               key={each}
               type="button"
               className="ribbon-roll"
-              aria-label={`Color ${String(index + 1)} of ${String(COLORS.length)}`}
+              aria-label={t('status.color.spoken', { number: index + 1, count: COLORS.length })}
               aria-pressed={each === color}
               style={{ ...at(rolls[index] ?? area), ...(engine ? {} : { background: each }) }}
               onClick={() => {
@@ -389,7 +393,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
         <footer data-loose={isLoose}>
           {chosenCut ? (
             <>
-              {isLoose && <p data-problem>{t('ribbon.cut.lost', { name: chosenCut.name })}</p>}
+              {isLoose && <p data-problem>{words.lost(chosenCut.name)}</p>}
               <button
                 type="button"
                 className="paper-word"
@@ -415,16 +419,16 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
           ) : isWriting ? (
             <>
               {!cut && (
-                <button type="button" className="paper-word" aria-label="Write it down and save the ribbon" onClick={() => { model.saveStatus() }}>
-                  Write it down
+                <button type="button" className="paper-word" aria-label={words.save()} onClick={() => { model.saveStatus() }}>
+                  {t('card.form.save')}
                 </button>
               )}
-              <button type="button" className="paper-word" data-quiet aria-label={cut ? 'Keep it: the ribbon stays' : 'Leave it and drop the changes'} onClick={() => { if (cut) setCut(null); else model.cancelStatus() }}>
-                {cut ? 'Keep it' : 'Leave it'}
+              <button type="button" className="paper-word" data-quiet aria-label={cut ? words.keep() : t('card.form.leave.spoken')} onClick={() => { if (cut) setCut(null); else model.cancelStatus() }}>
+                {cut ? t('status.keep') : t('card.form.leave')}
               </button>
               {draft?.statusId && !cut && (
                 <button type="button" className="paper-word" data-quiet onClick={remove}>
-                  Cut it off
+                  {words.cutOff()}
                 </button>
               )}
             </>
@@ -432,12 +436,12 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
             <p>{reason}</p>
           ) : (
             <button type="button" className="paper-word" onClick={() => { model.writeStatus() }}>
-              New ribbon
+              {words.create()}
             </button>
           )}
           {!isWriting && !isLoose && (
-            <button type="button" className="paper-word" data-quiet aria-label="Put away the ribbons" onClick={onClose}>
-              Put away
+            <button type="button" className="paper-word" data-quiet aria-label={words.putAway()} onClick={onClose}>
+              {t('status.put-away')}
             </button>
           )}
         </footer>
@@ -446,6 +450,6 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   )
 }
 
-function colorOf({ status, color }: StatusOptionView): string {
+function colorOf({ status, color }: StatusOption): string {
   return color ?? tokens[`color.ribbon.${(status ?? 'NOT_STARTED').toLowerCase()}` as 'color.ribbon.not_started']
 }

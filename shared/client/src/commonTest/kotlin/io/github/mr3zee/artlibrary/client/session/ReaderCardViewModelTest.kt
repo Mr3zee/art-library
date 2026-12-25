@@ -16,16 +16,19 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.CardCatalogViewModel
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
 import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
 import io.github.mr3zee.artlibrary.client.library.ShelvesViewModel
+import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
 import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -596,6 +599,19 @@ class ReaderCardViewModelTest {
         open.saveEntry()
         assertNull(open.state.value.entry)
         assertEquals("A longer review", desk.library!!.items.flatMap { it.reads }.single { it.review == "A longer review" }.review)
+    }
+
+    @Test
+    fun eachOpenRoomGetsTheChangesOfAnotherDevice() = runTest {
+        val server = InMemoryGateway(openWings = Wing.entries.toSet())
+        val desk = Desk(this, server).start()
+        val rooms = listOf(Wing.BOOKS, Wing.VIDEO)
+        for (wing in rooms) desk.session.library(wing).load()
+        val gone = rooms.map { wing -> server.library(wing).run { getLibrary().items.first().id.also { deleteItem(it) } } }
+        desk.model.checkSession()
+        for ((wing, itemId) in rooms.zip(gone)) assertNull(desk.session.library(wing).state.value.library!!.item(itemId), wing.name)
+        // Nobody opened the third room, so its library doesn't load.
+        assertNull(desk.session.library(Wing.GAMES).state.value.library)
     }
 
     @Test

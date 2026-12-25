@@ -1,10 +1,10 @@
 import { BufferAttribute, BufferGeometry } from 'three'
-import { HAND_FACES, SHELF_FACES, STAND } from './canForm.ts'
+import { HAND_FACES, SEAM_MM, SHELF_FACES, STAND, WALL_MM } from './canForm.ts'
 
 /**
  * The parts of a can for the shader, see `canShader.ts`. On the flat rim, the light makes the lips. The rim of the can in the hand has real ones.
  */
-const PART = { flatRim: 0, shapedRim: 0.25, lid: 1, sheet: 1.5, bottom: 2, wire: 4 } as const
+const PART = { flatRim: 0, shapedRim: 0.25, lid: 1, bottom: 2, wire: 4 } as const
 
 /** A ring around the axis: its place along the axis, how far it is below the rim, and how far its normal looks along the axis. */
 interface Ring { x: readonly [share: number, offset: number]; inset: number; side: number }
@@ -57,26 +57,33 @@ function anglesOf({ front, back }: { front: number; back: number }): number[] {
   return [...half, ...middle, ...half.map((angle) => -angle).reverse()]
 }
 
-function buildCan(faces: { front: number; back: number }, rings: readonly Ring[], rimPart: number): BufferGeometry {
+/** A round face across the axis of the can. Its edge is at the ring, and `side` is where it looks to. */
+interface Face { ring: Ring; side: 1 | -1; part: number }
+
+/** @param inner rings of the wall inside, from its upper edge to the floor. Their normals look to the axis. */
+function buildCan(faces: { front: number; back: number }, rings: readonly Ring[], rimPart: number, ends?: readonly Face[], inner: readonly Ring[] = []): BufferGeometry {
   const shape = new ShapeBuilder()
   const angles = anglesOf(faces)
   const pointAt = (x: Ring['x'], angle: number, inset: number, normal: readonly [number, number, number], part: number) => {
     const [up, out] = [Math.sin(angle), Math.cos(angle)]
     return shape.point([x[0], (1 + up) / 2, (1 - out) / 2], [x[1], -inset * up, -inset * out], normal, part, angle)
   }
-  const rows = rings.map(({ x, inset, side }) => angles.map((angle) => {
-    const flat = Math.sqrt(1 - side * side)
-    return pointAt(x, angle, inset, [side, Math.sin(angle) * flat, Math.cos(angle) * flat], rimPart)
-  }))
-  rows.slice(1).forEach((row, ring) => {
-    for (let index = 0; index + 1 < angles.length; index++) {
-      const [a = 0, b = 0, c = 0, d = 0] = [rows[ring]?.[index], row[index], row[index + 1], rows[ring]?.[index + 1]]
-      shape.face(a, b, c, a, c, d)
-    }
-  })
+  for (const [profile, out, part] of [[rings, 1, rimPart], [inner, -1, PART.bottom]] as const) {
+    const rows = profile.map(({ x, inset, side }) => angles.map((angle) => {
+      const flat = Math.sqrt(1 - side * side) * out
+      return pointAt(x, angle, inset, [side, Math.sin(angle) * flat, Math.cos(angle) * flat], part)
+    }))
+    rows.slice(1).forEach((row, ring) => {
+      for (let index = 0; index + 1 < angles.length; index++) {
+        const [a = 0, b = 0, c = 0, d = 0] = [rows[ring]?.[index], row[index], row[index + 1], rows[ring]?.[index + 1]]
+        shape.face(a, b, c, a, c, d)
+      }
+    })
+  }
   const inset = rings[0]?.inset ?? 0
-  for (const [x, side, part] of [[0, -1, PART.bottom], [1, 1, PART.lid]] as const) {
-    const points = angles.slice(0, -1).map((angle) => pointAt([x, 0], angle, inset, [side, 0, 0], part))
+  const closed: readonly Face[] = [{ ring: { x: [0, 0], inset, side: -1 }, side: -1, part: PART.bottom }, { ring: { x: [1, 0], inset, side: 1 }, side: 1, part: PART.lid }]
+  for (const { ring: { x, inset: edge }, side, part } of ends ?? closed) {
+    const points = angles.slice(0, -1).map((angle) => pointAt(x, angle, edge, [side, 0, 0], part))
     // A strip from edge to edge has less thin triangles than a fan.
     let [low, high] = [0, points.length - 1]
     for (let isLow = true; high - low > 1; isLow = !isLow) {
@@ -92,8 +99,29 @@ function buildCan(faces: { front: number; back: number }, rings: readonly Ring[]
 /** The can on a board. All thicknesses are one draw call. */
 export const createShelfCan = () => buildCan(SHELF_FACES, FLAT_RIM, PART.flatRim)
 
-/** The can in front of the reader has lips that are real. */
-export const createHandCan = () => buildCan(HAND_FACES, SHAPED_RIM, PART.shapedRim)
+/** The can in front of the reader has lips that are real. The lip at the lid belongs to the lid, and the band and the other lip belong to the can. So the two parts together look like the closed can. */
+const LID_LIP = SHAPED_RIM.filter(({ x: [share] }) => share === 1)
+const CAN_LIP = SHAPED_RIM.filter(({ x: [share] }) => share === 0)
+const LID_EDGE = LID_LIP[0]?.inset ?? 0
+
+/** The can without its lid: the rim with the band, the wall inside, and the floor below the reel. */
+export const createOpenCan = () => buildCan(
+  HAND_FACES,
+  [...CAN_LIP, { x: [1, -SEAM_MM], inset: LID_EDGE, side: 0 }],
+  PART.shapedRim,
+  [
+    { ring: { x: [0, 0], inset: CAN_LIP[0]?.inset ?? 0, side: -1 }, side: -1, part: PART.bottom },
+    { ring: { x: [0, WALL_MM], inset: WALL_MM, side: 1 }, side: 1, part: PART.bottom },
+  ],
+  // The upper edge of the wall, and down to the floor.
+  [{ x: [1, -SEAM_MM], inset: LID_EDGE, side: 1 }, { x: [1, -SEAM_MM], inset: WALL_MM, side: 1 }, { x: [1, -SEAM_MM], inset: WALL_MM, side: 0 }, { x: [0, WALL_MM], inset: WALL_MM, side: 0 }],
+)
+
+/** The lid: the poster on its front, the lip, and the flat tin of its back. */
+export const createLid = () => buildCan(HAND_FACES, LID_LIP, PART.shapedRim, [
+  { ring: { x: [1, 0], inset: LID_LIP.at(-1)?.inset ?? 0, side: 1 }, side: 1, part: PART.lid },
+  { ring: { x: [1, -SEAM_MM], inset: LID_EDGE, side: -1 }, side: -1, part: PART.bottom },
+])
 
 type Bar = readonly [low: readonly [number, number, number], high: readonly [number, number, number]]
 
@@ -126,16 +154,6 @@ export function createStand(): BufferGeometry {
     })
     const [a = 0, b = 0, c = 0, d = 0] = corners
     shape.face(...(side ? [a, b, c, a, c, d] : [a, c, b, a, d, c]))
-  }
-  return shape.build()
-}
-
-/** A flat sheet that has the size of its instance. Its front looks along the axis of the can, and it shows the complete picture. */
-export function createSheet(): BufferGeometry {
-  const shape = new ShapeBuilder()
-  for (const side of [1, -1] as const) {
-    const [a, b, c, d] = ([[0, 0], [0, 1], [1, 1], [1, 0]] as const).map(([z, y]) => shape.point([side > 0 ? 1 : 0, y, z], [0, 0, 0], [side, 0, 0], side > 0 ? PART.sheet : PART.bottom)) as [number, number, number, number]
-    shape.face(...(side > 0 ? [a, c, b, a, d, c] : [a, b, c, a, c, d]))
   }
   return shape.build()
 }

@@ -290,7 +290,7 @@ The gateway protects the user against requests from other sites (CSRF):
 - `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
 - The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
   library again. So two tabs or two devices don't overwrite the changes of each other.
-- The server sends no news. When the page becomes visible again, the room asks for the session and for the library in the background. When the
+- The server sends no news. When the page becomes visible again, the room asks for the session and for the libraries of the opened rooms in the background. When the
   library is still the same, the gateway answers without it, see [Caching and compression](#caching-and-compression). A room that stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
 - When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
   back.
@@ -1406,8 +1406,17 @@ The film can (`films/`):
   its cell, and an item with a new print shows the old one until the new one is painted. A kind that prints one more property adds it there.
 - A band has one cell in the atlas. When the can lies, the shader turns the squares of the year and the rating.
 - The color of the tape is one number in `traits`, because the shader has no free attribute.
-- `PulledCan` is the can in front of the reader, with a finer mesh and its paper tag. Both have the same program as the cans on the boards.
-- `opensAs` in the kind says what the DOM shows for the item in front of the reader: the pages of a book, or `CanTag`.
+- `OpenCan` is the can in front of the reader. Its body and its lid have a finer mesh and the program of the cans on the boards. The reel, the leader, and the clip have the one of all solid things.
+- `canPlan.ts` gives the places of the lid, the can, the leader, and the card in CSS pixels. `OpenCan` and the HTML use the same plan, so the words lie on their papers in each window.
+- The leader is one strip along a way (`leaderPath.ts`). Its geometry changes in each frame of its motion, and its memory stays the same.
+- `opensAs` in the kind says which papers the DOM shows for the item in front of the reader: the ones of a book, or the ones of a film. `canOpen` says which items the reader can take.
+
+The papers of the kinds:
+
+- `papers/cardKind.ts` makes one `CardState` from the view of an open book or an open film. The lines, the forms, the note, and the status card take only this state.
+- Each kind has its own words: `BOOK_WORDS` and `FILM_WORDS`, and `BOOK_STATUS_WORDS` and `FILM_STATUS_WORDS` in `papers/statusWords.ts`.
+- `usePages.ts` has the work of the pages for each kind: their picture, the stamp, the rubber, the circle of the Tab key, and the order of Escape.
+- `useOpenItem.ts` chooses the view model by `opensAs`.
 
 How a kind adds its shaders:
 
@@ -1470,6 +1479,7 @@ Scripts:
 | `bookRoom` | What only the first room has: its furniture and its description | Together with the entry |
 | `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
+| `filmPapers` | The card of an open film can | At rest after the lift in the room of the films, or with the first press on a can |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
 - `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
@@ -1864,7 +1874,7 @@ while the room is at rest, before it moves.
 - The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the
   room is at rest. The page doesn't name them, and no script of the first view needs them at once.
 
-A new late script is a `createLateScript` in the list `LATE` of `World.tsx`. Its object must have a way to wait without it.
+A new late script is a `createLateScript` in the list `late` of `World.tsx`. Its object must have a way to wait without it.
 
 The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured":
 

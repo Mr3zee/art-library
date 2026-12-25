@@ -20,8 +20,8 @@ class FilmFaceTest {
 
     @Test
     fun theLengthGivesOneOfThreeThicknesses() {
-        assertEquals(listOf(19, 19, 22, 22, 27, 27), listOf(7, 89, 90, 135, 136, 566).map(::canThickness))
-        assertEquals(22, canThickness(null))
+        assertEquals(listOf(30, 30, 33, 33, 40, 40), listOf(7, 89, 90, 135, 136, 566).map(::canThickness))
+        assertEquals(33, canThickness(null))
     }
 
     @Test
@@ -32,7 +32,7 @@ class FilmFaceTest {
         assertEquals(listOf("Ilario Pestrane"), face.authors)
         assertEquals(1947 to 88, face.record?.year to face.runtimeMinutes)
         assertNotNull(face.cover)
-        assertEquals(Triple(19, 184, 184), face.look.run { Triple(thicknessMm, heightMm, widthMm) })
+        assertEquals(Triple(30, 184, 184), face.look.run { Triple(thicknessMm, heightMm, widthMm) })
         // The faces that the room keeps are the same ones.
         assertEquals(face, BookFaces(shape).update(library)[face.itemId])
         val series = library.bookFace(library.items.first { it.kind == ItemKind.SERIES }, shape)
@@ -45,7 +45,7 @@ class FilmFaceTest {
         val library = films().copy(records = emptyList())
         val face = library.bookFace(library.items.first { it.kind == ItemKind.FILM }, shape)
         assertNull(face.record)
-        assertEquals(listOf(22, 184, 184), face.look.run { listOf(thicknessMm, heightMm, widthMm) })
+        assertEquals(listOf(33, 184, 184), face.look.run { listOf(thicknessMm, heightMm, widthMm) })
     }
 
     @Test
@@ -78,7 +78,7 @@ class FilmFaceTest {
         assertEquals(150, library.cart.size)
         assertTrue(library.items.all { it.kind == ItemKind.FILM })
         val faces = library.items.map { library.bookFace(it, shape) }
-        assertEquals(setOf(19, 22, 27), faces.map { it.look.thicknessMm }.toSet())
+        assertEquals(setOf(30, 33, 40), faces.map { it.look.thicknessMm }.toSet())
         assertTrue(faces.any { it.record == null } && faces.any { it.record?.year == null && it.record != null } && faces.any { it.cover == null })
         assertTrue(faces.minOf { it.title.length } == 1 && faces.maxOf { it.title.length } > 120)
         // The wing of the books stays as it is without the films.
@@ -89,7 +89,7 @@ class FilmFaceTest {
     fun theCrateOfTheFilmsHasFilms() = runTest {
         assertEquals(3, films(crated = 3).crate.size)
         val full = films(crated = Int.MAX_VALUE)
-        assertTrue(full.crate.size in 6..8, "${full.crate.size}")
+        assertTrue(full.crate.size in 4..6, "${full.crate.size}")
         assertTrue(full.crate.all { it.item.kind != ItemKind.BOOK })
     }
 }

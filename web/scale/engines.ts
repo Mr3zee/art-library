@@ -21,7 +21,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',
     tests: [
-      'the keyboard reaches, opens, and moves each book', 'the keyboard reaches each thing of the film room', 'the mirror says the words of each can', 'the sign on the wall and the keys', 'a finger that moves over the wall', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
+      'the keyboard reaches, opens, and moves each book', 'the keyboard reaches each thing of the film room', 'the keyboard alone opens a can', 'Escape goes back one step at a time, and a line', 'the mirror says the words of each can', 'the sign on the wall and the keys', 'a finger that moves over the wall', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
       'the focus goes with a line', 'a long card stands still', 'the buttons of a new line', 'only the second press', 'the keyboard crosses a line out', 'the private note is crossed out', 'the private note comes out', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label', 'the keyboard sets, changes, and hears', 'the mouse wheel, a drag, and a finger', 'a reader turns an item with each input', 'in a narrow window, a finger holds an item',
       'the keyboard finds the crate', 'the next key after Escape', 'a paper that opens right after Escape', 'only the keys: remove a book', 'Delete puts a book of a shelf',
     ],
@@ -43,12 +43,16 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['a friend\'s book opens', 'the door stays shut', 'at home, the room is', 'nothing goes through another thing during a complete visit', 'a pull of the door edge', 'at night, all words in a friend\'s room', 'all words of a visit', 'Backspace never leaves'],
   },
   {
+    reason: 'The open can has its own papers and shaders.',
+    tests: ['all words of the open can are readable', 'the open can keeps the budgets'],
+  },
+  {
     reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',
     tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull', 'all words of the empty card', 'in the test language, no word of the new cards', 'the keyboard sends a card', 'nothing goes through another thing while a card is written', 'only the second press of the rubber', 'without a clipboard', 'the open pocket', 'a press before the script', 'when the script doesn\'t load', 'a refused tick goes back', 'the keyboard ticks each box', 'five boxes and three rooms', 'all words of three rooms', 'a tick and the end of the question', 'the address book opens, the answered question'],
   },
   {
-    reason: 'The engine sets the print of the bookplate, mixes its colors, and decides where the focus stays.',
-    tests: ['the print of the bookplate is readable', 'in the test language, the print of the bookplate', 'the keyboard turns the bookplate'],
+    reason: 'The engine sets the print and the place of the bookplate, mixes its colors, and decides where the focus stays.',
+    tests: ['the print of the bookplate is readable', 'in the test language, the print of the bookplate', 'the keyboard turns the bookplate', 'no control of the open book lies under', 'without WebGL, no control of the open book'],
   },
   {
     reason: 'The words of a letter have a clip path while its envelope opens, and the engine decides where the focus goes.',

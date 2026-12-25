@@ -87,12 +87,28 @@ class TurnTest {
 
     @Test
     fun aFullStackTakesNoMore() = runTest {
-        model(Wing.VIDEO).use { model ->
+        model(Wing.VIDEO, wide.copy(canSpaceMm = 1000)).use { model ->
             val place = model.state.value.shelves.first { it.books.size > MOST_IN_STACK }.place
             val ids = model.state.value.row(place)!!.ids.take(MOST_IN_STACK + 1)
             ids.forEach(model::turn)
             assertEquals(listOf(ids.first(), ids.last()), ids.map { model.slot(it).stackId }.distinct())
             assertEquals(8, ids.count { model.slot(it).stackId == ids.first() })
+        }
+    }
+
+    @Test
+    fun aStackOfCansStaysBelowTheNextBoard() = runTest {
+        model(Wing.VIDEO).use { model ->
+            val row = model.state.value.shelves.first { it.books.size > MOST_IN_STACK }
+            val thickness = row.books.associate { it.face.itemId to it.face.look.thicknessMm }
+            val ids = row.ids.take(MOST_IN_STACK)
+            ids.forEach(model::turn)
+            val stacks = ids.groupBy { model.slot(it).stackId }.values
+            val limit = model.state.value.shape.canSpaceMm - STACK_AIR_MM
+            for (stack in stacks) assertTrue(stack.sumOf(thickness::getValue) <= limit)
+            // Each stack is as high as possible: the first can of the next stack has no space on it.
+            for ((stack, next) in stacks.zipWithNext()) assertTrue(stack.sumOf(thickness::getValue) + thickness.getValue(next.first()) > limit)
+            assertTrue(stacks.size > 1)
         }
     }
 

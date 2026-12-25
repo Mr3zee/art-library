@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import type { BookcaseView } from 'art-library-client'
 import { readSheet } from './contrast.ts'
 import { compareFrames, result, tooLarge } from './keptPicture.ts'
 import { countPrograms, installRecorder, record } from './recorder.ts'
@@ -46,8 +47,8 @@ const mirrored = (page: Page, itemId: string) => page.locator(`.mirror [data-ite
 
 /** What a test wants of a board: the millimeters that are free at its right end, and the number of its items. */
 interface Wanted { free: [number, number]; items: number; position?: Position }
-/** Space for a stack and for an item that shows its front. */
-const WIDE: Wanted = { free: [300, Infinity], items: 5 }
+/** Space for a stack and for an item that shows its front. A can is much thicker than most books. */
+const WIDE: Record<RoomName, Wanted> = { books: { free: [300, Infinity], items: 5 }, films: { free: [325, Infinity], items: 3 } }
 const FULL: Wanted = { free: [0, 60], items: 5 }
 
 /** Goes to a board that fits, wherever it is in the library. @returns its items from the left to the right */
@@ -132,14 +133,14 @@ async function expectWhole(page: Page) {
 
 for (const room of ROOMS) for (const way of ['key', 'right click', 'second finger'] as const) test(`a reader turns an item with each input: ${way}, ${room}`, async ({ page }) => {
   await openRoom(page, room)
-  const chosen = (await seek(page, WIDE))[2]
+  const chosen = (await seek(page, WIDE[room]))[2]
   if (!chosen) throw new Error('The board is empty.')
   for (const position of ['lying', 'face-out', 'standing'] as const) {
     await expectSolid(page, `to ${position}`, () => WAYS[way](page, chosen))
     expect(await positionOf(page, chosen.itemId)).toBe(position)
     await expectWhole(page)
   }
-  await expect(page.locator('.page, .can-tag')).toHaveCount(0)
+  await expect(page.locator('.page')).toHaveCount(0)
 })
 
 for (const room of ROOMS) test(`an item without space keeps its position, and the label tells the missing millimeters: ${room}`, async ({ page }) => {
@@ -178,16 +179,25 @@ for (const room of ROOMS) test(`lying items make a stack, and the largest stack 
   if (process.env['BUDGET_LOG']) console.log(room, items.length, sizes.join())
   expect(Math.max(...sizes)).toBeLessThanOrEqual(8)
   expect(Math.max(...sizes)).toBeGreaterThan(3)
-  // The cans are thin enough for the largest stack.
+  // The cans are thick, so the height of the board is the limit of their stack.
   if (room === 'films') {
-    for (const isFull of [false, true]) {
-      const others = (await itemsOf(page)).filter(({ board, position }) => board !== lying[0]?.board && position === 'standing')
-      const top = (await itemsOf(page)).filter(({ stack }) => stack === stacks[0]).at(-1)
-      const next = others.at(-1)
+    const heightOf = (itemIds: string[]) => page.evaluate((itemIds) => itemIds.reduce((sum, itemId) => sum + (window.room.engine.field.bookOf(itemId)?.thicknessMm ?? NaN), 0), itemIds)
+    const most = await page.evaluate(() => {
+      const { engine } = window.room
+      return (Reflect.get(engine, 'whole') as BookcaseView).shape.canSpaceMm - (engine.field.kind.stack?.air ?? NaN)
+    })
+    let isFull = false
+    for (let count = 0; count < 3 && !isFull; count++) {
+      const now = await itemsOf(page)
+      const stack = now.filter(({ stack }) => stack === stacks[0])
+      const top = stack.at(-1)
+      const next = now.filter(({ board, position }) => board !== top?.board && position === 'standing').at(-1)
       if (!top || !next) throw new Error('There is no can for the top of the stack.')
-      await expectSolid(page, isFull ? 'a can finds a full stack' : 'the last can of the stack', () => drag(page, next.itemId, { x: (top.left + top.right) / 2, y: top.top + 4 }))
-      expect((await itemsOf(page)).filter(({ stack }) => stack === top.stack)).toHaveLength(8)
+      isFull = await heightOf([...stack, next].map(({ itemId }) => itemId)) > most
+      await expectSolid(page, isFull ? 'a can finds a full stack' : 'a can goes on top of the stack', () => drag(page, next.itemId, { x: (top.left + top.right) / 2, y: top.top + 4 }))
+      expect((await itemsOf(page)).filter(({ stack }) => stack === top.stack)).toHaveLength(stack.length + (isFull ? 0 : 1))
     }
+    expect(isFull, 'The stack never got full.').toBe(true)
   }
   const second = lying.find(({ below }) => below > 0)
   if (!second) throw new Error('Nothing lies on another item.')
@@ -224,7 +234,7 @@ for (const room of ROOMS) test(`turned items stay right in all that the room doe
 
 for (const room of ROOMS) test(`the drag puts an item onto a stack, and between others it stands: ${room}`, async ({ page }) => {
   await openRoom(page, room)
-  const items = await seek(page, WIDE)
+  const items = await seek(page, { free: [250, Infinity], items: 5 })
   const [a, b, , , last] = items
   if (!a || !b || !last) throw new Error('The board has too few items.')
   await turn(page, a.itemId)
@@ -242,9 +252,46 @@ for (const room of ROOMS) test(`the drag puts an item onto a stack, and between 
   expect(await positionOf(page, free.itemId)).toBe('standing')
 })
 
+// An open book that lay before passes through its neighbors (D-F6-3).
+for (const room of ['films'] as const) test(`an open item goes back to its position, and no input turns it while it is open: ${room}`, async ({ page }) => {
+  await openRoom(page, room)
+  const [a, b, c] = await seek(page, WIDE[room])
+  if (!a || !b || !c) throw new Error('The board has too few items.')
+  // The first item is in a stack below the second one, and the third one shows its front.
+  await turn(page, a.itemId)
+  await turn(page, b.itemId)
+  await turn(page, c.itemId, 2)
+  const before = await placesOf(page)
+  const [below, above] = [await find(page, a.itemId), await find(page, b.itemId)]
+  expect([below.position, above.position, above.stack, (await find(page, c.itemId)).position]).toEqual(['lying', 'lying', below.stack, 'face-out'])
+  const away = () => page.evaluate(() => window.room.engine.pulled.awayId)
+  for (const [name, item] of [['at the bottom of a stack', a], ['on top of a stack', b], ['with its front to the room', c]] as const) {
+    const home = await find(page, item.itemId)
+    await expectSolid(page, `${name}: it opens`, () => mirrored(page, item.itemId).press('Enter'))
+    await expect(page.locator('.page')).toHaveAttribute('data-ready', 'true')
+    await rest(page)
+    await page.keyboard.press('r')
+    for (const { x, y } of [a, b, c].map(middleOf)) await page.evaluate(([x, y]) => {
+      document.querySelector('canvas')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+    }, [x, y] as const)
+    await rest(page)
+    expect(await away(), `${name}: an input to turn it closes it.`).toBe(item.itemId)
+    expect(await placesOf(page), name).toEqual(before)
+    await expectWhole(page)
+    await expectSolid(page, `${name}: it goes back`, async () => {
+      await page.keyboard.press('Escape')
+      await expect.poll(away).toBeNull()
+    })
+    expect(await placesOf(page), name).toEqual(before)
+    const back = await find(page, item.itemId)
+    expect([back.position, back.stack, back.below]).toEqual([home.position, home.stack, home.below])
+    await expectWhole(page)
+  }
+})
+
 test('a right click turns an item in the hand, and it lands in this position', async ({ page }) => {
   await openRoom(page, 'books')
-  const items = await seek(page, WIDE)
+  const items = await seek(page, WIDE.books)
   const [first, , chosen] = items
   if (!first || !chosen) throw new Error('The board has too few items.')
   await lift(page, middleOf(chosen))
@@ -261,7 +308,7 @@ test('a right click turns an item in the hand, and it lands in this position', a
 
 test('tidying up keeps each position, and the way back restores the order', async ({ page }) => {
   await openRoom(page, 'books')
-  const items = await seek(page, WIDE)
+  const items = await seek(page, WIDE.books)
   const [a, b, c] = items
   if (!a || !b || !c) throw new Error('The board has too few items.')
   await turn(page, a.itemId)
@@ -285,7 +332,7 @@ test('tidying up keeps each position, and the way back restores the order', asyn
 
 for (const room of ROOMS) test(`each frame of a turn is the same as a complete new picture: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page, room)
-  const chosen = (await seek(page, WIDE))[2]
+  const chosen = (await seek(page, WIDE[room]))[2]
   if (!chosen) throw new Error('The board is empty.')
   await compareFrames(page)
   for (const name of ['to lying', 'to its front', 'to standing']) {
@@ -319,7 +366,7 @@ test('a guest sees how the items of a friend are, and no key and no press turns 
 
 for (const room of ROOMS) test(`the mirror says how each item is, and the keys are enough: ${room}`, async ({ page }) => {
   await openRoom(page, room)
-  const items = await seek(page, WIDE)
+  const items = await seek(page, WIDE[room])
   const [a, b] = items
   if (!a || !b) throw new Error('The board has too few items.')
   const words = await mirrored(page, a.itemId).textContent()
@@ -354,7 +401,7 @@ test('a label that shows a number prints nothing after the end of its room', asy
 
 test('a turn that was not saved goes back, and the slip can try it again', async ({ page }) => {
   await openRoom(page, 'books')
-  const chosen = (await seek(page, WIDE))[2]
+  const chosen = (await seek(page, WIDE.books))[2]
   if (!chosen) throw new Error('The board is empty.')
   await page.evaluate(() => { window.room.failNextChange() })
   await turn(page, chosen.itemId)
@@ -440,7 +487,7 @@ for (const room of ROOMS) test.describe(() => {
 test('in a narrow window, a finger holds an item and another one turns it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openRoom(page, 'books')
-  const chosen = (await seek(page, WIDE)).find(({ left, right }) => left > 20 && right < 300)
+  const chosen = (await seek(page, WIDE.books)).find(({ left, right }) => left > 20 && right < 300)
   if (!chosen) throw new Error('The board has no item in the window.')
   await expectSolid(page, 'the item lies down', () => WAYS['second finger'](page, chosen))
   expect(await positionOf(page, chosen.itemId)).toBe('lying')

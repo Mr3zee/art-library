@@ -51,6 +51,7 @@ export class CardRibbons {
   private shown: readonly Strip[] = []
   /** The time since the start of the sewing in seconds, or `null`. */
   private sewing: number | null = null
+  private hasNeedle = true
   private falling: { strip: Strip; time: number } | null = null
   onChange: () => void = () => undefined
 
@@ -94,8 +95,9 @@ export class CardRibbons {
     this.place()
   }
 
-  /** The needle comes from behind the card and sews the ribbon with the mark `isSewn`. */
-  sew() {
+  /** The strip with the mark `isSewn` comes to its place. @param hasNeedle a needle comes from behind the card and sews it on */
+  sew(hasNeedle = true) {
+    this.hasNeedle = hasNeedle
     this.sewing = prefersReducedMotion() ? SEW_SECONDS : 0
     this.place()
     this.motor.start(this.step)
@@ -116,7 +118,7 @@ export class CardRibbons {
     }
     this.place()
     this.onChange()
-    return this.falling !== null || (this.sewing !== null && this.sewing < SEW_SECONDS)
+    return this.falling !== null || (this.sewing !== null && this.sewing < (this.hasNeedle ? SEW_SECONDS : SEW.join))
   }
 
   private place() {
@@ -160,7 +162,7 @@ export class CardRibbons {
   private placeNeedle(breadth: number) {
     const strip = this.shown.find(({ isSewn }) => isSewn)
     const time = this.sewing
-    const isThere = strip !== undefined && time !== null && strip.length > 1
+    const isThere = this.hasNeedle && strip !== undefined && time !== null && strip.length > 1
     const stitching = time === null ? 0 : (time - SEW.join) / SEW.stitch
     const yOf = (stitch: number) => (strip?.y ?? 0) + breadth * (0.5 - (stitch + 0.5) / SEW.count)
     this.stitches.forEach((mesh, index) => {

@@ -37,27 +37,36 @@ export function shorten(text: string, width: number, measure: (text: string) => 
   return `${letters.slice(0, low).join('').trimEnd()}…`
 }
 
+/** Chinese and Japanese have no spaces, so a line can end after each sign. Only the long mark stays with the sign before it. */
+const SIGNS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]ー*|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu
+
+/** The parts of a text that stay on one line, and what is between a part and the one before it. */
+function partsOf(text: string, isBrokenAtSigns: boolean): { part: string; space: string }[] {
+  const words = text.split(/\s+/).filter(Boolean)
+  return words.flatMap((word) => (isBrokenAtSigns ? word.match(SIGNS) ?? [] : [word]).map((part, index) => ({ part, space: index > 0 ? '' : ' ' })))
+}
+
 /**
  * Breaks a text into lines of a similar length. The last line has an ellipsis when the text is too long.
  *
  * @param count the largest number of lines
+ * @param isBrokenAtSigns a line can also end between two Chinese or Japanese signs
  */
-export function breakLines(text: string, width: number, count: number, measure: (text: string) => number): string[] {
-  const words = text.split(/\s+/).filter(Boolean)
-  const fill = (limit: number): string[] => {
+export function breakLines(text: string, width: number, count: number, measure: (text: string) => number, isBrokenAtSigns = false): string[] {
+  const parts = partsOf(text, isBrokenAtSigns)
+  const fill = (limit: number, most = Infinity): string[] => {
     const lines: string[] = []
-    for (const word of words) {
+    for (const { part, space } of parts) {
       const last = lines.at(-1)
-      if (last !== undefined && measure(`${last} ${word}`) <= limit) lines[lines.length - 1] = `${last} ${word}`
-      else lines.push(word)
+      const longer = `${last ?? ''}${space}${part}`
+      if (last !== undefined && (lines.length === most || measure(longer) <= limit)) lines[lines.length - 1] = longer
+      else lines.push(part)
     }
     return lines
   }
   const full = fill(width)
-  if (full.length > count) {
-    const start = full.slice(0, count - 1)
-    return [...start, full.slice(count - 1).join(' ')].map((line) => shorten(line, width, measure))
-  }
+  // The last line gets all that is left, and it ends with an ellipsis.
+  if (full.length > count) return fill(width, count).map((line) => shorten(line, width, measure))
   // The narrowest width with the same number of lines leaves no short word alone.
   let low = width / 3
   let high = width

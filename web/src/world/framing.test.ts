@@ -7,7 +7,7 @@ import { createRoom } from './room.ts'
 
 const design = new URL('../design/warm-study.design.json', import.meta.url)
 const { tokens } = parseDesign(JSON.parse(readFileSync(design, 'utf8')))
-const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoardMm: 186 }, tokens)
+const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
 
 void test('a wide window shows the whole room', () => {
   for (const [width, height] of [[1150, 650], [1000, 600], [1300, 700], [1440, 900], [1920, 1080], [2560, 1100], [3440, 1440], [1000, 420]] as const) {

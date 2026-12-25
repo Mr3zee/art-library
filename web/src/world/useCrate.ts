@@ -1,4 +1,4 @@
-import type { CrateBookView, CrateView, CrateViewModel } from 'art-library-client'
+import type { BookView, CrateBookView, CrateView, CrateViewModel } from 'art-library-client'
 import { useEffect, useRef, useState } from 'react'
 import { formats, say, t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
@@ -34,6 +34,8 @@ export interface CrateControls {
   takeBack: (itemId: string) => void
   /** Takes the book into the hand. */
   lift: (itemId: string) => void
+  /** The reader can open this item. */
+  canRead: (book: BookView) => boolean
   /** Opens the book. The reader can only read it. */
   read: (itemId: string) => void
 }
@@ -55,11 +57,12 @@ interface CrateOptions {
   announce: (text: string) => void
   focusItem: (name: string) => void
   lift: (itemId: string) => void
+  canRead: CrateControls['canRead']
   read: (itemId: string) => void
 }
 
 /** The two steps of the crate. Nothing is lost before the second one. */
-export function useCrate({ engine, view, model, isElsewhere, announce, focusItem, lift, read }: CrateOptions): CrateControls {
+export function useCrate({ engine, view, model, isElsewhere, announce, focusItem, lift, canRead, read }: CrateOptions): CrateControls {
   const [raised, setRaised] = useState<string | null>(null)
   const { floor, floorItemIds, isFull, lastFall, notice } = view
   const books: readonly CrateBookView[] = view.books
@@ -149,6 +152,7 @@ export function useCrate({ engine, view, model, isElsewhere, announce, focusItem
       setRaised(null)
       lift(itemId)
     },
+    canRead,
     read: (itemId) => {
       if (isFinal) return
       model.closeFloor()

@@ -52,6 +52,10 @@ abstract class JsOpenItemViewModel<out View : OpenItemView> internal constructor
         item.dismissProblem()
     }
 
+    fun tryAgain() {
+        item.tryAgain()
+    }
+
     fun writeEntry(date: String = "") {
         item.writeEntry(date)
     }
@@ -175,8 +179,9 @@ abstract class JsOpenItemViewModel<out View : OpenItemView> internal constructor
     }
 
     /** Its items get the status `NOT_STARTED`. */
-    fun removeStatus(statusId: String) {
-        item.removeStatus(statusId)
+    /** @param replacement the name of the built-in status for the items that have the removed one */
+    fun removeStatus(statusId: String, replacement: String = BuiltInStatus.NOT_STARTED.name) {
+        item.removeStatus(statusId, BuiltInStatus.valueOf(replacement))
     }
 }
 

@@ -8,25 +8,15 @@ import type { Materials, SharedMaterials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
 import type { CoverShelf } from './CoverShelf.ts'
+import type { ItemBox, ItemSize } from './itemBox.ts'
 import type { ItemField } from './ItemField.ts'
 import type { PulledBook } from './PulledBook.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
+export type { ItemBox, ItemSize }
+
 /** How an item is on its board: its edge looks to the reader, it lies on its side in a stack, or its front looks to the reader (P-158). */
 export type Position = 'standing' | 'lying' | 'face-out'
-
-/**
- * The size of an item on a board, in millimeters. In each kind, X goes from the back to the front, Y goes up, and the edge that looks to the
- * reader in a row is at Z = 0. The item is behind it, so it ends at Z = -depth.
- */
-export interface ItemSize {
-  thickness: number
-  height: number
-  depth: number
-}
-
-/** A box in the coordinates of an item: its lowest and its highest corner. */
-export type ItemBox = readonly [low: readonly [number, number, number], high: readonly [number, number, number]]
 
 /** One of the three positions for one kind. All lengths are in millimeters. */
 export interface PositionOfKind {
@@ -120,8 +110,12 @@ export interface FrontFace {
  */
 export interface ItemKind {
   readonly name: string
-  /** What the reader has on the screen while the item is in front of them: the pages of a book, or only a paper tag with the name. */
-  readonly opensAs: 'pages' | 'tag'
+  /** The papers that the reader has on the screen while the item is in front of them. */
+  readonly opensAs: 'book' | 'film'
+  /** The reader can take this item. The other ones stay on their boards. */
+  readonly canOpen: (item: BookView) => boolean
+  /** The part of the window for the slip with a problem while an item is open. Without it, the slip is beside or below the item. */
+  readonly slipArea?: (width: number, height: number) => { width: number; height: number }
   readonly sizeOf: (item: BookView) => ItemSize
   /** From 0 to 1. It changes the speed of the motions and the sounds. */
   readonly weightOf: (item: BookView) => number

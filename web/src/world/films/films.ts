@@ -1,20 +1,24 @@
 import { getCanStandMm, getStackRules, type BookView } from 'art-library-client'
-import { Color, type IUniform, type Texture } from 'three'
+import { Color, DoubleSide, type IUniform, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
+import { tokens as design } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
 import { createItems } from '../books/createItems.ts'
 import { frontMarksOf, frontParts, type FrontMarks } from '../books/frontMarks.ts'
 import type { ItemBox, ItemKind, PartOfKind } from '../books/itemKind.ts'
-import { clearSpine, stickerOf } from '../books/paintSpine.ts'
-import { ratingText, statusName } from '../books/text.ts'
+import { clearSpine } from '../books/paintSpine.ts'
+import { ratingText } from '../books/text.ts'
 import { createCanMaterial } from '../materials/bookMaterial.ts'
 import { disposeMaterials } from '../materials/furnitureMaterials.ts'
+import { createPlainMaterial, createSolidMaterial } from '../materials/solidMaterial.ts'
 import { createItemMaterials, type CanMaterials, type ItemMaterials } from '../materials/itemMaterials.ts'
 import { BAND, canBoxes, rimBox, STAND, TAPE } from './canForm.ts'
 import { createShelfCan, createStand } from './canGeometry.ts'
+import { planCan } from './canPlan.ts'
 import { restOf, tapeOf, weightOf } from './canStyle.ts'
-import { bandColors, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
-import { PulledCan } from './PulledCan.ts'
+import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
+import { filmStatus } from './filmText.ts'
+import { OpenCan } from './OpenCan.ts'
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
   if (!can) throw new Error('This room has no materials for film cans.')
@@ -27,7 +31,8 @@ const stackRules = getStackRules()
 const frontMarks: FrontMarks = {
   cloth: (_, { thickness, height }) => [[thickness, height - 34, -height / 2 - 7], [thickness + 0.6, height - 1, -height / 2 + 7]],
   sticker: (_, { height }) => ({ y: height * 0.17, across: height * 0.715 }),
-  printedAt: (film) => film.heightMm / 2 + BAND.rating - stickerOf(film).height / 2,
+  printed: canSticker,
+  printedAt: (film) => film.heightMm / 2 + BAND.rating - canSticker(film).height / 2,
 }
 
 const parts: readonly PartOfKind[] = [
@@ -57,7 +62,14 @@ const parts: readonly PartOfKind[] = [
 /** The film cans: one diameter, and three thicknesses for short, usual, and long films. The client gives the size (`canLook` in `shared/client`). */
 export const films: ItemKind = {
   name: 'film can',
-  opensAs: 'tag',
+  opensAs: 'film',
+  // The case of a series opens with its own step.
+  canOpen: ({ kind }) => kind === 'FILM',
+  // The slip lies on the can, so the reader still sees the card with the line that failed.
+  slipArea: (width, height) => {
+    const { can, card } = planCan(width, height)
+    return can.x < card.left ? { width: card.left, height } : { width, height: card.top }
+  },
   sizeOf: (film) => ({ thickness: film.thicknessMm, height: film.heightMm, depth: film.widthMm }),
   weightOf,
   restOf,
@@ -73,7 +85,7 @@ export const films: ItemKind = {
   boxesOf: canBoxes,
   marksOf: (film, size, position) => {
     if (position === 'face-out') return frontMarksOf(film, size, frontMarks)
-    const sticker = film.shelfRating ? stickerOf(film) : null
+    const sticker = film.shelfRating ? canSticker(film) : null
     const angleOf = (down: number) => -down / (size.height / 2)
     const tape: ItemBox = rimBox(size, TAPE.angle - TAPE.half, TAPE.angle + TAPE.half, [0, size.thickness])
     return {
@@ -82,7 +94,7 @@ export const films: ItemKind = {
     }
   },
   edge: {
-    widest: 27,
+    widest: 40,
     sizeOf: (film) => ({ width: film.thicknessMm, height: film.heightMm }),
     plan: planBand,
     clear: clearSpine,
@@ -96,18 +108,26 @@ export const films: ItemKind = {
   describeRow: (name, count) => (name === null ? t('film.cart.spoken', { count }) : t('film.shelf.spoken', { name, count })),
   createMaterials: (shared, tokens) => {
     const { materials, dispose } = createItemMaterials(shared, tokens)
-    const pictures: CanMaterials['pictures'] = { hand: { value: null }, tag: { value: null } }
+    const poster: IUniform<Texture | null> = { value: null }
     const create = (picture: IUniform<Texture | null>) => createCanMaterial(shared.surfaces.brass, materials.book, colors.tin, picture)
-    const own = { shelf: create(materials.covers), hand: create(pictures.hand), tag: create(pictures.tag) }
+    // The things in the can share the shader of all solid things, so an opening compiles nothing.
+    const own = {
+      shelf: create(materials.covers),
+      hand: create(poster),
+      reel: createPlainMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.42 }),
+      film: createSolidMaterial({ color: colors.black, roughness: 0.38, metalness: 0.2 }),
+      leader: createSolidMaterial({ roughness: 0.45, side: DoubleSide }, { isTinted: false }),
+      clip: createPlainMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'] }),
+    }
     return {
-      materials: { ...materials, can: { ...own, pictures } },
+      materials: { ...materials, can: { ...own, poster } },
       dispose: () => {
         dispose()
         disposeMaterials(own)
       },
     }
   },
-  create: (all) => createItems(films, all, ({ atlas, covers, field }) => new PulledCan(all, cansOf(all.materials), atlas, covers, field)),
+  create: (all) => createItems(films, all, ({ atlas, covers, field }) => new OpenCan(all, cansOf(all.materials), atlas, covers, field)),
 }
 
 /** The words for a screen reader: all that is on the band and on the lid, and what the marks mean. */
@@ -116,15 +136,7 @@ export function describeFilm(film: BookView): string {
     film.year === null || film.year === undefined ? film.title : t('film.title-year.spoken', { title: film.title, year: String(film.year) }),
     film.authors.length > 0 && t('film.by.spoken', { names: formats().list(film.authors) }),
     film.runtimeMinutes !== null && film.runtimeMinutes !== undefined && t('film.minutes.spoken', { count: film.runtimeMinutes }),
-    film.ribbon && (film.ribbon.name ?? filmStatus(film)),
+    filmStatus(film),
     film.shelfRating && t('film.rating.spoken', { rating: ratingText(film.shelfRating) }),
   ].filter(Boolean).join(', ')
 }
-
-const FILM_STATUSES: Partial<Record<string, () => string>> = {
-  NOT_STARTED: () => t('film.status.not-started'),
-  IN_PROGRESS: () => t('film.status.in-progress'),
-  FINISHED: () => t('film.status.finished'),
-}
-
-const filmStatus = ({ ribbon }: BookView) => (ribbon ? (FILM_STATUSES[ribbon.status ?? '']?.() ?? statusName(ribbon)) : '')

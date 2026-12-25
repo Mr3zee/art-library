@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.items
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
@@ -10,9 +11,12 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.library.toRequest
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
+import io.github.mr3zee.artlibrary.client.library.bookFace
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
@@ -43,6 +47,12 @@ class OpenItemViewModelTest {
             model.typeReview(review)
         }
 
+        fun pullOut() {
+            model.pullOut(room.itemId)
+            if (season != null) (model as OpenSeriesViewModel).openSeason(season)
+        }
+
+        suspend fun crateIds() = room.other.getLibrary().crate.map { it.item.id }
         suspend fun reads() = room.saved().reads.filter { it.season == season }
         suspend fun opinion() = room.saved().run { if (season == null) opinion else seasons.find { it.season == season }?.opinion }
         suspend fun notes() = room.saved().run { if (season == null) privateNotes else seasons.find { it.season == season }?.privateNotes }
@@ -235,6 +245,178 @@ class OpenItemViewModelTest {
                 assertEquals(index + 1, reads().size)
                 assertEquals("Twice", reads().first().review)
             }
+        }
+    }
+
+    /** The slip about the failure stays until the user answers it, and its "Try again" does the same action. */
+    @Test
+    fun aFailedActionCanBeTriedAgain() = runTest {
+        eachCard {
+            write("2014", 20, "First")
+            model.saveEntry()
+            val line = reads().single().id
+            val postponed = StatusRef.BuiltIn(BuiltInStatus.POSTPONED)
+            val actions = listOf<Triple<String, () -> Unit, suspend () -> Boolean>>(
+                Triple("setStatus", { model.setStatus(postponed) }) { room.saved().status == postponed },
+                Triple("crossOutRead", { model.crossOut(line) }) { reads().isEmpty() },
+                Triple("restoreLine", { model.writeAgain(card.crossedOut.single().line.id) }) { reads().size == 1 },
+                Triple("addRead", { write("2015", 35); model.saveEntry() }) { reads().any { it.ratingQuarters == 35 } },
+                Triple("setPrivateNotes", { model.openNotes(); model.typeNotes("Mine"); model.saveNotes() }) { notes() == "Mine" },
+                Triple("createCustomStatus", { model.writeStatus(); model.typeStatusName("Lent out"); model.saveStatus() }) {
+                    room.saved().status is StatusRef.Custom
+                },
+            )
+            for ((call, act, isSaved) in actions) {
+                repeat(2) { room.api.reject(call, apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE)); if (it == 0) act() else model.tryAgain() }
+                assertTrue(state.canTryAgain, "$call ${room.kind}")
+                assertFalse(isSaved(), "$call ${room.kind}")
+                model.tryAgain()
+                assertNull(state.problem, "$call ${room.kind}")
+                assertFalse(state.canTryAgain, "$call ${room.kind}")
+                assertTrue(isSaved(), "$call ${room.kind}")
+            }
+        }
+    }
+
+    /** The user can write on after the failure. The second try also works when the item is back in the room. */
+    @Test
+    fun aSecondTrySavesTheTextOfNow() = runTest {
+        eachCard {
+            write("2015", review = "First")
+            room.api.reject("addRead", noConnection)
+            model.saveEntry()
+            model.typeReview("Later")
+            assertTrue(state.canTryAgain)
+            model.typeDate("no date")
+            model.tryAgain()
+            assertEquals("client.item.wrong-date", entry?.dateProblem?.id)
+            assertEquals(emptyList(), reads())
+
+            model.typeDate("2015")
+            room.api.reject("addRead", noConnection)
+            model.saveEntry()
+            // A new view model gets the failure from the drafts of the room.
+            val next = room.model()
+            assertTrue(next.state.value.canTryAgain)
+            next.tryAgain()
+            assertEquals(listOf("Later"), reads().map { it.review })
+            assertNull(next.state.value.problem)
+            next.close()
+        }
+    }
+
+    /** The item in the hand has the same size, lines, and status as on its board, also while the server saves a line. */
+    @Test
+    fun theOpenItemHasTheFaceOfItsBoard() = runTest {
+        eachCard {
+            val gate = room.api.stop("addRead")
+            write("2015", 35)
+            model.saveEntry()
+            val face = state.item!!.face
+            assertEquals(room.store.state.value.current!!.bookFace(room.itemId, BookcaseShape()), face)
+            assertEquals(room.kind, face.kind)
+            if (season == null) assertEquals(listOf<Int?>(35), face.reads.map { it.ratingQuarters })
+            gate.complete(Unit)
+        }
+    }
+
+    /** The text waits on the card, and it is there again after the item left the crate. */
+    @Test
+    fun anItemThatAnotherDeviceCratedClosesAndSaysWhy() = runTest {
+        eachCard {
+            val word = room.kind.name.lowercase()
+            val from = room.saved().place
+            // The room hears of it from a failed save, or when the user comes back to the page.
+            for (isSaving in listOf(true, false)) {
+                write("2015", review = "Too late")
+                room.other.putInCrate(room.itemId, crateIds())
+                if (isSaving) model.saveEntry() else room.store.refresh()
+                assertNull(state.item)
+                assertEquals("client.$word.crated-with-text", state.whyClosed?.id)
+                assertFalse(state.canTryAgain)
+                model.dismissProblem()
+                assertNull(state.problem)
+                assertNull(state.whyClosed)
+
+                room.other.moveItem(room.itemId, ItemTarget(from, 0))
+                room.store.refresh()
+                pullOut()
+                assertNull(state.problem)
+                assertEquals("Too late", entry?.review)
+                model.cancelEntry()
+            }
+            room.other.putInCrate(room.itemId, crateIds())
+            room.store.refresh()
+            assertEquals("client.$word.crated-elsewhere", state.whyClosed?.id)
+        }
+    }
+
+    @Test
+    fun anItemThatAnotherDeviceGaveAwayClosesAndSaysWhy() = runTest {
+        for (isSaving in listOf(true, false)) eachCard {
+            write("2015", review = "Too late")
+            room.other.deleteItem(room.itemId)
+            if (isSaving) model.saveEntry() else room.store.refresh()
+            assertNull(state.item)
+            assertEquals("client.${room.kind.name.lowercase()}.given-away-elsewhere", state.whyClosed?.id)
+            assertFalse(state.canTryAgain)
+        }
+    }
+
+    /** The library of the next user doesn't have the open item either, and that is no news about the item. */
+    @Test
+    fun theItemOfAnotherUserClosesWithoutAReason() = runTest {
+        eachCard {
+            room.drafts.clear()
+            room.other.deleteItem(room.itemId)
+            room.store.refresh()
+            assertNull(state.item)
+            assertNull(state.problem)
+            assertNull(state.whyClosed)
+        }
+    }
+
+    @Test
+    fun aRefusalHasNoSecondTry() = runTest {
+        eachCard {
+            write("2015")
+            model.saveEntry()
+            room.api.reject("crossOutRead", apiError(429, ApiErrorCode.CROSSED_OUT_LIMIT))
+            model.crossOut(reads().single().id)
+            assertNotNull(state.problem)
+            assertFalse(state.canTryAgain)
+            room.api.reject("crossOutRead", noConnection)
+            model.crossOut(reads().single().id)
+            assertTrue(state.canTryAgain)
+            model.dismissProblem()
+            assertFalse(state.canTryAgain)
+            model.tryAgain()
+            assertEquals(1, reads().size)
+        }
+    }
+
+    /** The server saved the first try, and nobody knew it. A second line would be wrong. */
+    @Test
+    fun aSavedActionIsNotSentAgain() = runTest {
+        eachCard {
+            write("2015")
+            room.api.lose("addRead")
+            room.api.reject("getLibrary", noConnection)
+            model.saveEntry()
+            assertEquals(ProblemKind.UNCONFIRMED, state.problem?.kind)
+            model.tryAgain()
+            assertNull(state.problem)
+            assertNull(entry)
+            assertEquals(1, reads().size)
+
+            room.api.lose("crossOutRead")
+            room.api.reject("getLibrary", noConnection)
+            model.crossOut(reads().single().id)
+            assertEquals(ProblemKind.UNCONFIRMED, state.problem?.kind)
+            model.tryAgain()
+            assertNull(state.problem)
+            assertEquals(1, room.api.count("crossOutRead"))
+            assertEquals(1, card.crossedOut.size)
         }
     }
 

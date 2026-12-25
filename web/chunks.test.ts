@@ -13,18 +13,18 @@ const FIRST: Limits = {
   index: [8.5, 4.1],
   design: [20.6, 6.4],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [342.8, 120.5],
+  World: [358, 124.8],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
-  parts: [111.2, 41.5],
+  parts: [113.1, 42.4],
   /** The objects that more than one room has. */
-  things: [202.9, 67.8],
+  things: [206.2, 69.2],
   /** The room that the reader sees first. */
   bookRoom: [34, 12.9],
-  client: [1682, 470],
+  client: [1720, 476],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [46.3, 11.9],
+  texts: [53, 13.1],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -34,7 +34,9 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [56.3, 18.5],
   /** Only a reader with films loads it. */
-  filmRoom: [42.7, 17.5],
+  filmRoom: [53.2, 21.3],
+  /** The papers of an open film can. They load after the shutter is gone, or with the first press on a can. */
+  filmPapers: [8.6, 3.5],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

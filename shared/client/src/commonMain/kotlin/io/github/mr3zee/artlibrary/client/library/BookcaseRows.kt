@@ -92,8 +92,11 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
 
     fun arrange(place: ItemPlace, ids: List<String>, heldId: String? = null): List<BookSlot> {
         val items = ids.mapNotNull(::faceOf).map { it.onBoard(place, canLean = it.canLean && it.itemId != heldId) }
-        return arrangeOnBoards(items, widthOf(place), shape.tallestStackMm)
+        return arrangeOnBoards(items, widthOf(place), tallestStackOf(ids))
     }
+
+    /** All items of a room are of one kind, so the first one decides. */
+    private fun tallestStackOf(ids: List<String>): Int = shape.tallestStackMm(ids.firstNotNullOfOrNull(::faceOf)?.isCan == true)
 
     /** On the cart, all items stand (P-158). */
     private fun BookFace.onBoard(place: ItemPlace, canLean: Boolean): BoardItem {
@@ -115,7 +118,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
         val ids = turned.itemIds(place).orEmpty()
         if (next.arrange(place, ids).none { it.itemId in onBoard && it.board > board }) return null
         val items = ids.filter { it in onBoard }.mapNotNull { next.faces[it]?.onBoard(place, canLean = false) }
-        return missingOnBoard(items, widthOf(place), shape.tallestStackMm).coerceAtLeast(1)
+        return missingOnBoard(items, widthOf(place), next.tallestStackOf(ids)).coerceAtLeast(1)
     }
 
     /** The place for a book whose center is at this point of a board. Over a stack with enough space, the book goes on the stack. */
@@ -140,7 +143,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
     fun canLieOn(stack: List<BookSlot>, item: BookFace): Boolean {
         val top = stack.last()
         if (top.stackId == null || stack.size >= MOST_IN_STACK) return false
-        return top.belowMm + (faces[top.itemId]?.look?.thicknessMm ?: 0) + item.look.thicknessMm <= shape.tallestStackMm
+        return top.belowMm + (faces[top.itemId]?.look?.thicknessMm ?: 0) + item.look.thicknessMm <= shape.tallestStackMm(item.isCan)
     }
 }
 

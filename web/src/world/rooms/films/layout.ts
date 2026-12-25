@@ -2,8 +2,6 @@ import type { Tokens } from '../../../design/schema.ts'
 import { DRAWER_GAP, type DrawerPlace } from '../../objects/plans.ts'
 import { createRoom, type Room, type Shape } from '../../room.ts'
 
-/** The space above a board. A film can is 191 mm high. */
-const SPACE_MM = 205
 /** The cabinet stands on turned legs of this height. */
 export const LEG_MM = 54
 /** The lower ends of the fronts, from the bottom of the cabinet, and their upper ends below the first board. */
@@ -24,8 +22,8 @@ const CART_LEVER_MORE_MM = 12
 
 /** The room of the films has the outer size, the bays, and the aisle of the first room. Its rows are lower, and its base is higher by the difference. */
 export function layOutFilmRoom(shape: Shape, tokens: Tokens): Room {
-  const base = tokens['size.base'] + shape.visibleBoards * (shape.spaceMm - SPACE_MM)
-  const room = createRoom({ ...shape, spaceMm: SPACE_MM }, { ...tokens, 'size.base': base, 'size.aisle': AISLE_MM })
+  const base = tokens['size.base'] + shape.visibleBoards * (shape.spaceMm - shape.canSpaceMm)
+  const room = createRoom({ ...shape, spaceMm: shape.canSpaceMm }, { ...tokens, 'size.base': base, 'size.aisle': AISLE_MM })
   const { opening, floor, cart, bays } = room
   // The phone and the spare label are between the lever and the trolley.
   const free = (opening.right + LEVER_RIGHT_MM + cart.left) / 2 - BEFORE_POST_MM

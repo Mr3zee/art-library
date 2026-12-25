@@ -44,18 +44,21 @@ data class BookcaseState(
  * @property boardMm the inner width of a board
  * @property visibleBoards the boards between the cornice and the base
  * @property spaceMm the height between two boards
+ * @property canSpaceMm the same height in the film room. Its cans are lower than the books, so it has lower rows in furniture of the same size.
  */
 data class BookcaseShape(
     val bays: Int = 2,
     val boardMm: Double = 440.0,
     val visibleBoards: Int = 2,
     val spaceMm: Int = 268,
+    val canSpaceMm: Int = 205,
     val cartBoardMm: Double = 186.0,
 ) {
     /** A book needs some free space above it, so that a hand can take it out. */
     val tallestBookMm: Int get() = spaceMm - HAND_MM
 
-    val tallestStackMm: Int get() = spaceMm - STACK_AIR_MM
+    /** The height that a stack of books or of film cans can have between two boards. */
+    fun tallestStackMm(isCan: Boolean): Int = (if (isCan) canSpaceMm else spaceMm) - STACK_AIR_MM
 
     private companion object {
         const val HAND_MM = 6

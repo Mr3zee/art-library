@@ -136,6 +136,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       close: () => { raise(null); return true },
       pull: () => { act(() => { if (gap?.isAll) { if (engine.objects.crate.isGapOpen) crateModel.empty() } else { raisedId = null; crateModel.openFloor() } }) },
       takeBack: (itemId) => { act(() => { crateModel.takeBack(itemId) }) },
+      canRead: () => true,
       lift: (itemId) => { act(() => { raise(null); model.pickUp(itemId) }) },
     }
   }

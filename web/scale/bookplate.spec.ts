@@ -410,3 +410,100 @@ test.describe('with reduced motion', () => {
     await expectSide(page, true)
   })
 })
+
+/** The controls of the open book that a press on their center doesn't reach, with the thing that is there instead. */
+const blockedControls = (page: Page) => page.evaluate(() => {
+  const controls = [...document.querySelectorAll<HTMLElement>('.page :is(button, input, textarea, [role="img"].bookplate)')]
+    .filter((each) => !each.closest('[inert]') && each.checkVisibility({ visibilityProperty: true }) && each.getBoundingClientRect().width > 0)
+    // In the room, only the keyboard reaches "Put back". The plate of the crate takes no press.
+    .filter((each) => each.matches('.bookplate') || getComputedStyle(each).pointerEvents !== 'none')
+  const names: string[] = []
+  const blocked: string[] = []
+  for (const control of controls) {
+    const name = (control.getAttribute('aria-label') ?? control.textContent).trim()
+    names.push(name)
+    control.scrollIntoView({ block: 'nearest' })
+    const { left, top, width, height } = control.getBoundingClientRect()
+    // The plate of the crate lets a press through, so the page is there. No other control can be.
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2)
+    const isFree = control.matches('div') ? !hit?.closest('button, input, textarea') : !!hit && control.contains(hit)
+    if (!isFree) blocked.push(`${name}: ${hit?.outerHTML.slice(0, 90) ?? 'nothing'}`)
+  }
+  return { names, blocked }
+})
+
+async function expectFreeControls(page: Page, when: string, ...expected: (string | RegExp)[]) {
+  const { names, blocked } = await blockedControls(page)
+  expect.soft(blocked, when).toEqual([])
+  for (const name of expected) expect.soft(names, when).toContainEqual(expect.stringMatching(name))
+}
+
+async function crateBook(page: Page, title: string) {
+  await item(page, title).focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Delete')
+}
+
+for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
+  test.describe(`at ${String(width)}x${String(height)}`, () => {
+    test.use({ viewport: { width, height } })
+
+    test(`no control of the open book lies under the bookplate, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await open(page, 0)
+      const shapes = new Set<string | null>()
+      for (const title of ['Neuromancer', 'Hyperion', 'Hitchhiker']) {
+        const book = await openWithKeys(page, title)
+        shapes.add(await plate(page).getAttribute('data-shape'))
+        await expectFreeControls(page, `${title}, at rest`, /^Bookplate/, /[Pp]rivate note/, /^Status|^No ribbon yet/)
+        await book.locator('.page-format').getByRole('button').first().click()
+        await rest(page)
+        await expectFreeControls(page, `${title}, with the stamps`, /^Bookplate/, /^E-book/)
+        await page.keyboard.press('Escape')
+        await rest(page)
+        await closeBook(page, book)
+      }
+      expect([...shapes].sort()).toEqual(['flat', 'tall'])
+      for (const title of ['Neuromancer', 'Hitchhiker']) {
+        await crateBook(page, title)
+        await rest(page)
+        await page.locator('[data-object^="crate-book "]').filter({ hasText: title }).focus()
+        await page.keyboard.press('Enter')
+        await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+        await expect(page.locator('.page')).toHaveAttribute('data-ready', 'true')
+        await rest(page)
+        await expectFreeControls(page, `${title}, in the crate`, /^Bookplate/)
+        await page.keyboard.press('Escape')
+        await expect(page.locator('.page')).toHaveCount(0)
+        await rest(page)
+      }
+    })
+
+    test(`without WebGL, no control of the open book lies under the bookplate, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const original = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...values: unknown[]) {
+          return values[0] === 'webgl2' ? null : original.apply(this, values)
+        } as typeof HTMLCanvasElement.prototype.getContext
+      })
+      await page.goto('/')
+      for (const title of ['Neuromancer', 'Hyperion', 'Hitchhiker']) {
+        await item(page, title).click()
+        const book = page.getByRole('dialog', { name: title })
+        await expect(plate(page)).toBeVisible()
+        await expectFreeControls(page, `${title}, at rest`, /^Bookplate/, /[Pp]rivate note/, /^Put back/, /^Status|^No ribbon yet/)
+        await plate(page).click()
+        await expect(plate(page)).toHaveAccessibleName(HIDDEN)
+        await expect(print(page)).toHaveText('Only for me')
+        await book.getByRole('button', { name: 'Put back' }).click()
+        await expect(book).toHaveCount(0)
+      }
+      await crateBook(page, 'Neuromancer')
+      await page.locator('[data-object^="crate-book "]').click()
+      await page.getByRole('button', { name: 'Open it' }).click()
+      await expect(page.getByRole('img', { name: /^Bookplate: “Only for me”/ })).toBeVisible()
+      await expectFreeControls(page, 'Neuromancer, in the crate', /^Bookplate/, /^Put back/)
+      await page.locator('.page').getByRole('button', { name: 'Put back' }).click()
+      await expect(page.locator('.page')).toHaveCount(0)
+    })
+  })
+}
