@@ -1,0 +1,121 @@
+package io.github.mr3zee.artlibrary.gateway.conformance
+
+import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
+import io.github.mr3zee.artlibrary.gateway.FakeSessions
+import io.github.mr3zee.artlibrary.gateway.TOKEN
+import io.github.mr3zee.artlibrary.gateway.TimeLimits
+import io.github.mr3zee.artlibrary.gateway.covers.coverChunk
+import io.github.mr3zee.artlibrary.gateway.export.CANARY
+import io.github.mr3zee.artlibrary.gateway.export.ExportFakes
+import io.github.mr3zee.artlibrary.gateway.export.ExportLimits
+import io.github.mr3zee.artlibrary.gateway.export.pictureKey
+import io.github.mr3zee.artlibrary.gateway.export.pictureOf
+import io.github.mr3zee.artlibrary.gateway.loggedEvents
+import io.ktor.http.encodeURLParameter
+import java.io.IOException
+import java.io.InputStream
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+/** The export on a real connection. */
+class ExportStreamTest {
+    /** @param picture what the catalog sends after the first part of the picture */
+    private fun withExport(
+        picture: suspend FlowCollector<ReadCoverResponse>.() -> Unit, limit: Duration = 1.minutes, test: (send: () -> HttpResponse<InputStream>) -> Unit,
+    ) {
+        val fakes = ExportFakes()
+        val stream = flow {
+            pictureOf(CANARY).collect(::emit)
+            picture()
+        }
+        // Only one place and no pause, so that a second export shows that the first one left.
+        val exports = ExportLimits(pause = Duration.ZERO, maxRunning = 1)
+        RunningGateway(
+            fakes.Catalog(picture = stream), fakes.Library(), FakeSessions(), TimeLimits(export = limit), sharing = fakes.Sharing(), exports = exports,
+        ).use { gateway ->
+            HttpClient.newHttpClient().use { client ->
+                val request = HttpRequest.newBuilder(URI("${gateway.url}/api/v1/library/export"))
+                    .header("Cookie", "art_library_session=${TOKEN.encodeURLParameter()}")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"privateNotes":true}"""))
+                    .build()
+                test { client.send(request, HttpResponse.BodyHandlers.ofInputStream()) }
+            }
+        }
+    }
+
+    /** The browser gets an error in place of a file that looks complete. The log has the reason, and nothing of the file. */
+    @Test
+    fun aFailureBreaksTheConnection() {
+        val log = loggedEvents {
+            withExport({ error("The disk broke.") }) { send ->
+                repeat(2) {
+                    val response = send()
+                    assertEquals(200, response.statusCode())
+                    assertFailsWith<IOException> { response.body().readAllBytes() }
+                }
+            }
+        }
+        val texts = log.flatMap { event -> listOf(event.formattedMessage) + generateSequence(event.throwableProxy) { it.cause }.map { it.message.orEmpty() } }
+        assertEquals(2, texts.count { "stopped in the middle of the answer" in it }, "$texts")
+        assertTrue(texts.none { CANARY in it || pictureKey in it }, "$texts")
+    }
+
+    @Test
+    fun anExportThatTakesTooLongBreaksTheConnection() = withExport({ awaitCancellation() }, limit = 500.milliseconds) { send ->
+        repeat(2) { assertFailsWith<IOException> { send().body().readAllBytes() } }
+    }
+
+    /** The picture would never end. The browser reads slowly, so the gateway asks the catalog for no more of it. */
+    @Test
+    fun theMemoryHasOnlyWhatTheBrowserCanTake() {
+        val sent = AtomicInteger()
+        val stopped = CompletableDeferred<Unit>()
+        withExport({
+            try {
+                while (true) {
+                    emit(coverChunk(Random.nextBytes(65_536)))
+                    sent.incrementAndGet()
+                }
+            } finally {
+                stopped.complete(Unit)
+            }
+        }) { send ->
+            val body = send().body()
+            body.readNBytes(1_000_000)
+            val before = runBlocking { sent.untilItStands() }
+            assertTrue(before < 1_600, "The catalog sent $before parts of 64 KiB.")
+            // A browser that leaves stops the work.
+            body.close()
+            runBlocking { withTimeout(60.seconds) { stopped.await() } }
+        }
+    }
+
+    private suspend fun AtomicInteger.untilItStands(): Int = withTimeout(60.seconds) {
+        var last = -1
+        while (get() != last) {
+            last = get()
+            delay(1.seconds)
+        }
+        last
+    }
+}

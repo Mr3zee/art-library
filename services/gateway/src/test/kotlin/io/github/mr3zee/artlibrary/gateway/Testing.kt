@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
+import io.github.mr3zee.artlibrary.gateway.export.ExportLimits
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
@@ -108,12 +109,13 @@ internal fun testGateway(
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     records: RecordService = unused(),
     recordRequests: AccountRequestLimits = AccountRequestLimits(),
+    exports: ExportLimits = ExportLimits(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
         val backends = Backends(catalog, records, library, accounts, sharing, friends, visits, instanceSettings, accountAdministration, health)
-        gatewayModule(backends, config, telemetry, limits, publicRequests = publicRequests, recordRequests = recordRequests)
+        gatewayModule(backends, config, telemetry, limits, publicRequests = publicRequests, recordRequests = recordRequests, exports = exports)
         routing { extraRoutes() }
     }
     test()
