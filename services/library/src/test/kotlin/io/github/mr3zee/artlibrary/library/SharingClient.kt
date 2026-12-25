@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
@@ -169,10 +170,12 @@ class SharingCalls(
         }
     }
 
-    suspend fun record(item: String): String = service.getSharedItem(GetSharedItemRequest {
+    suspend fun record(item: String): String = sharedItem(item).recordId
+
+    suspend fun sharedItem(item: String): GetSharedItemResponse = service.getSharedItem(GetSharedItemRequest {
         accountId = account
         itemId = item
-    }).recordId
+    })
 
     suspend fun counter(): Long =
         service.getSharingCounter(GetSharingCounterRequest {

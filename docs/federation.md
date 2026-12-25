@@ -484,12 +484,22 @@ rooms and all friends. `VisibleFacts.kt` in `library` is the only place of the r
 - An owner hides the opinion "so far" of a complete series with the ratings and the reviews only, as the one of a book.
 - No answer says that a switch is off. A hidden value looks the same as a missing one.
 - A season whose visible values are all gone is absent.
-- A visit shows only the books until step M7 of [Films, series, and video games](media-model.md#10-steps). Instances already have the fields.
+- A fact of another kind is absent: a book has no hours, and a film has no season. The reader's instance checks it too.
+
+| Part of the record | Books | Films | Series | Games |
+|---|---|---|---|---|
+| Title and cover | Yes | Yes | Yes | Yes |
+| People | Authors | Directors | Creators | Studios |
+| Year | The date of the edition | Yes | Yes | Yes |
+| Other parts | Subtitle, publisher, pages, sizes, language, ISBN, key of a public source | Minutes | Seasons: number, name, episodes, year | – |
+
+A friend never gets the other parts of a record: the original title and its language, the publishers, editions, and parts of a game, the keys of outside
+sources, and that a user typed the record.
 
 #### What a friend never gets
 
 A friend never gets these data: hidden items and their number, that a room is closed or how many other rooms exist, the ID of a stack, the time when an
-item was added, the revision of the library, account IDs, sessions, the account that made a manual edition, and other friends.
+item was added, the revision of the library, account IDs, sessions, the account that made a manual edition or a manual record, and other friends.
 
 A book in the crate is out of the library. A friend gets the same answers as for a deleted book, and nothing says that the crate exists.
 
@@ -953,7 +963,7 @@ and is responsible for the user name.
 | Headers of a request | 8 KiB. The transport accepts 32 KiB, so larger headers end only their own call. |
 | Message of a request | 64 KiB |
 | Message of a response | 1 MiB |
-| One page of a shared library | 1 MiB, 64 messages, 500 items, and 2,500 reads. The memory of the parsed objects is at most 14 MiB, by an estimate before the parser. |
+| One page of a shared library | 1 MiB, 64 messages, 500 items, and 2,500 reads. The memory of the parsed objects is at most 14 MiB, by an estimate before the parser. The sender ends a page earlier, at 10 MiB: see [The pages of a visit](#the-pages-of-a-visit). |
 | Shared library, all pages | 200,000 items, 2,000 shelves, 100 own statuses, and 1,000 reads of one item. These numbers only stop a broken library. |
 | Cover | 8 MiB, and 1,024 messages |
 | Calls at the same time in one connection | 32 |
@@ -1258,10 +1268,10 @@ The copy is a new book of the visitor (P-047). It has no rating, review, opinion
 
 | Step | Call |
 |---|---|
-| 1 | The browser calls `GET /api/v1/friends/{friendId}/library` on its gateway. |
-| 2 | The gateway checks the session and calls `federation` with the account ID and the friend ID. |
+| 1 | The browser calls `GET /api/v1/friends/{friendId}/library?wing={wing}` on its gateway. |
+| 2 | The gateway checks the session and calls `federation` with the account ID, the friend ID, and the wing. |
 | 3 | `federation` checks its own record, then calls `ReadSharedLibrary` on the other instance. |
-| 4 | The other `federation` checks the signature and the friendship. It gets the filtered items of one page from its `library` service and the editions from its `catalog`. |
+| 4 | The other `federation` checks the signature and the friendship. It gets the filtered items of one page from its `library` service and their records from its `catalog`. |
 | 5 | The messages of the page return as a stream. The first `federation` checks the signature of the answer and the structure, and gives the page to the gateway. |
 | 6 | The browser asks for the next page with `?page=`. `VisitApi.visit` in `shared/client` puts the pages together. |
 
@@ -1271,13 +1281,17 @@ A library of any size comes in pages, so its size never stops a visit. A friend 
 
 - **The order:** the items come in the order of the shelves, then the wishlist. A shelf has only its number of items. So the first page is
   small for each library, and an item can't be in two lists.
-- **The size:** the sender puts at most 384 KiB of items into a page. The contract allows 1 MiB, so a later release can change this. One book
-  with many long reviews continues on the next page.
+- **The size:** a page ends at the first of these limits: 384 KiB of items, 10 MiB of memory at the reader for the header and the items, 500 items, or
+  2,500 reads. The contract allows 1 MiB and 14 MiB, so a later release can change the first two. One book with many long reviews continues on the
+  next page.
+- **The memory at the reader** is the estimate of `LibraryAnswerMemory.kt`. The sender counts with the same function (`PageMemory`). So no honest library
+  makes a page that the reader refuses. The first item of a page always has a place, also when it is larger than the limits. The largest page of this kind has
+  the largest header and the largest series: 1,032,017 bytes and 11.3 MB, 77% of what the reader accepts.
 - **No state:** no service stores a visit. The next page needs only its token.
 - **The token** has the place in the library, the version, and the sharing counter. The owner's instance encrypts it with AES-256-GCM. The key is
-  only in memory. So after a restart, an open visit starts again. The token is bound to the owner, the domain and the name of the reader, and the
-  friendship.
-  The visitor's instance puts it into an own token, bound to the account and the friend. That one also has the version and the counts, so a hostile
+  only in memory. So after a restart, an open visit starts again. The token is bound to the owner, the domain and the name of the reader, the
+  friendship, and the wing.
+  The visitor's instance puts it into an own token, bound to the account, the friend, and the wing. That one also has the version and the counts, so a hostile
   instance can't mix two libraries.
 - **A token gives no access.** Each page has the checks of the first one, and the friendship comes before the token. Without a friendship, the
   answer is the same for a valid token, a wrong one, and none.
@@ -1310,6 +1324,10 @@ friend's instance doesn't know.
   has the same list, so its owner can still show the others.
 - **The features** of the reader in the request limit the wings and the kinds. Nobody trusts them: a false list shows only what the same friend can see
   with another release. The features are `wing-video` and `wing-games`. An instance names a feature only when the wing is open.
+- **A page with content in a wing that `wings` doesn't have** is an error of the other instance, and the friend is `OFFLINE`. So the client can trust
+  `wings`: a room that isn't in the list is empty.
+- **The records** are in `film`, `series`, and `game` of `SharedItem`. A record of another wing than the asked one counts as an unknown kind.
+- **The client** gets the list with each visit (`VisitedLibrary.wings`). `VisitedLibrary.isThere` is false for a room that isn't in it, and nothing tells why.
 - **An unknown kind** is an item without a known `record`. The reader's `federation` counts it for the structure and removes its data. The client
   gets only its place (`unknown_items`) and removes it too. No text and no log has a number of removed items.
 
@@ -1364,7 +1382,7 @@ owner has isn't in the answer.
 | Stack with a hidden item | A pose for each item, without the ID of the stack. Without the hidden item, the stack has no gap. |
 | Closed room | The same answer as for a room that the owner never opened. Its sharing counter is always 0, and the one of an open room never is. |
 | Owner who didn't confirm "What friends see" | The same answer as for an owner who closed all rooms. The confirmation raises the counters of all rooms, so a friend gets the open rooms at the next visit. |
-| Item with an edition that the catalog doesn't have | Absent everywhere, as a hidden item. A visit logs nothing about it (P-049). The gateway logs an error when the owner loads the own library. |
+| Item with a record that the catalog doesn't have | Absent everywhere, as a hidden item. A visit logs nothing about it (P-049). The gateway logs an error when the owner loads the own library. |
 | Order of the items in the batches | The order of the visible lists, not the order in the database |
 | Time when an item was added | Not in the answer |
 
@@ -1786,6 +1804,8 @@ has the implementation.
 | `…-net` | The network between them, and a DNS server that knows only these two names |
 
 - Each instance has its own reverse proxy: an instance never calls its own public address, so one proxy for both doesn't work.
+- Both instances have the rooms for films and games. The script visits them, closes one, and compares it with a room that doesn't exist.
+- `--b-from DIRECTORY` builds `b.test` from another checkout, for example a worktree with an older commit. So two releases visit each other.
 - The script makes a certificate authority and deletes its key at once. Only the containers of the test trust it, with `FEDERATION_CA_FILE`.
 - The network is private, so both instances have `FEDERATION_ALLOW_PRIVATE_ADDRESSES=true`.
 - The option `--proxy` selects Caddy, nginx, or Traefik.
@@ -2236,7 +2256,7 @@ declined.
 | The memory and the places of the visits | `grpc/VisitLimits.kt` |
 | Answers to other instances | `remote/SharedLibraryServiceImpl.kt` |
 | Visits to other instances | `remote/RemoteVisits.kt`, and `grpc/VisitServiceImpl.kt` for the messages to the gateway |
-| Checks of an answer | `remote/RemoteRoom.kt`, `remote/RemoteCover.kt`, `CleanText.kt` in `services/common` |
+| Checks of an answer | `remote/RemoteRoom.kt`, `remote/RemoteRecords.kt`, `remote/RemoteCover.kt`, `CleanText.kt` in `services/common` |
 | Connections for visits | `remote/InstanceConnections.kt` |
 | Memory of an answer before the parser | `LibraryAnswerMemory.kt` in `services/common` |
 
@@ -2247,8 +2267,8 @@ Rules of this implementation:
 - **The order of the checks of a page:** the friendship, the limits, the token. So the token shows nothing to a caller without a friendship.
 - **A visible change ends the visit with `ABORTED`.** The first page reads again instead, at most 3 times.
 - **The memory counts before the parser.** An empty read has 2 bytes in a message and about 200 times more as an object. So the client counts
-  the objects and the values in the bytes, with a cost for each type. In the measurements, the parser needed at most 0.96 of the estimate. The
-  largest valid page needs about 12.9 MB, and the limit is 14 MiB.
+  the objects and the values in the bytes, with a cost for each type. In the measurements, the parser needed at most 0.99 of the estimate. The
+  largest page of an honest instance needs 11.3 MB, and the limit is 14 MiB (14.7 MB).
 - **The memory of an answer is reserved until the end of its checks.** `HeldAnswer` gives it back.
 - **A page never waits for the complete budget.** It takes at most the share of its owner. So a slow instance can't stop the visits to other
   friends.

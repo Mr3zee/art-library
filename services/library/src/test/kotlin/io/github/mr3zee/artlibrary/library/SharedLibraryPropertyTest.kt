@@ -299,6 +299,10 @@ class SharedLibraryPropertyTest {
                 val expected = AccountCalls(server.library, account, wing).get().visible("Name", switches, sharedWings = opened - closed.toSet())
                 assertEquals(expected, sharing(account, wing).visit().library, "seed $seed, $wing")
             }
+            // `federation` asks another part of the catalog for the cover of each kind.
+            for (wing in opened - closed.toSet()) for (item in sharing(account, wing).visit().library.items) {
+                assertEquals(item.kind, sharing(account, wing).sharedItem(item.id).kind)
+            }
             for (wing in closed) for (item in AccountCalls(server.library, account, wing).get().items) {
                 assertStatus(GrpcStatusCode.NOT_FOUND) { sharing(account, wing).record(item.id) }
             }

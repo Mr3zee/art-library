@@ -324,7 +324,7 @@ class RemoteRoomTest {
     /** The place on the cart follows from the number of all items before, not only of the known ones. */
     @Test
     fun anUnknownItemMovesNoOtherItemToAnotherPlace() {
-        val shown = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READ) }
+        val shown = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.FINISHED) }
         val room = open(first(3, listOf(shelf("s", 2)), 1), batch(itemOfUnknownKind("1"), item("2") { status = shown }, item("3") { status = shown }))
         assertEquals(listOf("2" to true, "3" to false), room.page.items.map { it.id to it.presence.hasStatus })
     }
@@ -378,7 +378,7 @@ class RemoteRoomTest {
     }
 
     private val eachFact: SharedItem.Builder.() -> Unit = {
-        status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READ) }
+        status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.FINISHED) }
         format = SharedBookFormat.PAPER
         mainCopy = SharedGameCopy { platform = "PSP"; caseFamily = "HANDHELD_CASE" }
         copies = listOf(
@@ -693,7 +693,7 @@ class RemoteRoomTest {
             cover = SharedCover { width = 2_000; height = 1; dominantColors = listOf("#112233", "#aabbcc") }
         }, listOf("2015", "2015-03", "2016-02-29").map { SharedRead { date = it; ratingQuarters = 40; review = "One\n\nTwo" } }) {
             format = SharedBookFormat.EBOOK
-            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READING) }
+            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.IN_PROGRESS) }
             opinion = SharedOpinion { ratingQuarters = 4; review = "Three\nFour" }
             pose = SharedPose.FACE_OUT
         }

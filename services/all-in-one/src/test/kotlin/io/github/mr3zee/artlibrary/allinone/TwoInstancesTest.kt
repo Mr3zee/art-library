@@ -242,7 +242,7 @@ class TwoInstancesTest {
 
         RawBrowser(own).use { browser ->
             browser.signIn("ann")
-            val account = kim.auth.currentAccount().id
+            val account = kim.auth.me().id
             for (wing in wings) {
                 val text = browser.get("/api/v1/friends/$friend/library?wing=$wing").text
                 for (hidden in listOf(account, image.key, "Canary", "manual", "/covers/")) assertFalse(hidden in text, "$wing: $hidden")

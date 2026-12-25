@@ -395,9 +395,9 @@ private fun ItemStatus.toShared(): SharedStatus? = when (val kind = kind) {
 }
 
 private fun BuiltInStatus.toShared(): SharedBuiltInStatus = when (this) {
-    BuiltInStatus.NOT_STARTED -> SharedBuiltInStatus.UNREAD
-    BuiltInStatus.IN_PROGRESS -> SharedBuiltInStatus.READING
-    BuiltInStatus.FINISHED -> SharedBuiltInStatus.READ
+    BuiltInStatus.NOT_STARTED -> SharedBuiltInStatus.NOT_STARTED
+    BuiltInStatus.IN_PROGRESS -> SharedBuiltInStatus.IN_PROGRESS
+    BuiltInStatus.FINISHED -> SharedBuiltInStatus.FINISHED
     BuiltInStatus.POSTPONED -> SharedBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> SharedBuiltInStatus.DROPPED
     BuiltInStatus.WAITING -> SharedBuiltInStatus.WAITING

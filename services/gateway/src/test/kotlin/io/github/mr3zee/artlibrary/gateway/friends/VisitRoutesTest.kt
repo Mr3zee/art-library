@@ -385,9 +385,9 @@ class VisitRoutesTest {
     @Test
     fun mapsAllKnownStatusesAndFormats() {
         val statuses = mapOf(
-            SharedBuiltInStatus.UNREAD to BuiltInStatus.NOT_STARTED,
-            SharedBuiltInStatus.READING to BuiltInStatus.IN_PROGRESS,
-            SharedBuiltInStatus.READ to BuiltInStatus.FINISHED,
+            SharedBuiltInStatus.NOT_STARTED to BuiltInStatus.NOT_STARTED,
+            SharedBuiltInStatus.IN_PROGRESS to BuiltInStatus.IN_PROGRESS,
+            SharedBuiltInStatus.FINISHED to BuiltInStatus.FINISHED,
             SharedBuiltInStatus.POSTPONED to BuiltInStatus.POSTPONED,
             SharedBuiltInStatus.DROPPED to BuiltInStatus.DROPPED,
         )
