@@ -120,7 +120,7 @@ abstract class CardApiSuite : GatewaySuite() {
         val (series, api) = id(kind) to calls(kind)
         api.setOpinion(series, OpinionRequest(20, "The series"))
         api.addRead(series, ReadRequest("2020", 36, "Good", venue = Venue.HOME), season = 1)
-        api.setOpinion(series, OpinionRequest(30, "So far"), season = 2)
+        api.setOpinion(series, OpinionRequest(30, "Not finished"), season = 2)
         api.setPrivateNotes(series, PrivateNotesRequest("Mine"), season = 2)
         api.setEpisodesSeen(series, 2, SetEpisodesRequest(3, shown = 0))
         api.setEpisodesSeen(series, 0, SetEpisodesRequest(1, shown = 0))
@@ -129,7 +129,7 @@ abstract class CardApiSuite : GatewaySuite() {
         assertNull(item.latestRead)
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED), item.status)
         assertEquals(Opinion(20, "The series") to null, item.opinion to item.privateNotes)
-        assertEquals(listOf(SeasonProgress(0, 1), SeasonProgress(2, 3, Opinion(30, "So far"), "Mine")), item.seasons)
+        assertEquals(listOf(SeasonProgress(0, 1), SeasonProgress(2, 3, Opinion(30, "Not finished"), "Mine")), item.seasons)
 
         for (other in ItemKind.entries - kind) {
             wrongKind { calls(other).addRead(id(other), ReadRequest(), season = 1) }
@@ -148,11 +148,11 @@ abstract class CardApiSuite : GatewaySuite() {
             val (item, api) = id(kind) to calls(kind)
             val before = item(kind)
             suspend fun lines() = item(kind).crossedOut.filter { it.season == season }.map { it.text }
-            api.setOpinion(item, OpinionRequest(30, "So far"), season)
-            val added = api.finishOpinion(item, FinishOpinionRequest(ReadRequest("2024", 30, "So far"), shown = Opinion(30, "So far")), season)
+            api.setOpinion(item, OpinionRequest(30, "Not finished"), season)
+            val added = api.finishOpinion(item, FinishOpinionRequest(ReadRequest("2024", 30, "Not finished"), shown = Opinion(30, "Not finished")), season)
             val after = item(kind)
             val read = after.reads.single { it.id == added.readId }
-            assertEquals(listOf("2024", 30, "So far", season), listOf(read.date, read.ratingQuarters, read.review, read.season))
+            assertEquals(listOf("2024", 30, "Not finished", season), listOf(read.date, read.ratingQuarters, read.review, read.season))
             assertEquals(before.opinion to emptyList(), after.opinion to after.seasons)
             assertEquals(emptyList(), lines())
             assertEquals(if (season == null) StatusRef.BuiltIn(BuiltInStatus.FINISHED) else before.status, after.status)

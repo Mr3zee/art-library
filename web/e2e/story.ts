@@ -45,7 +45,7 @@ export const test = base.extend<Fixtures>({
       })
       context.on('console', (message) => {
         const text = message.text()
-        if (message.type() === 'error' || /content.security.policy/i.test(text)) problems.push(text)
+        if (message.type() === 'error' || /content.security.policy/i.test(text)) problems.push(`${text} ${message.location().url}`.trim())
       })
       context.on('weberror', (error) => { problems.push(String(error.error())) })
       context.on('request', (request) => {

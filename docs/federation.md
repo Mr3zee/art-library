@@ -479,9 +479,9 @@ rooms and all friends. `VisibleFacts.kt` in `library` is the only place of the r
 | "Story" or "everything", and the minutes of a play | – | – | Yes | Switch "progress" |
 | Total time that the owner wrote | – | – | Yes | Switch "progress" |
 | Episodes seen in a season | – | Series | – | Switch "progress" |
-| "So far" of a season that isn't finished | – | Series | – | "Progress" together with "ratings" for the rating, and with "reviews" for the review |
+| "Not finished" of a season that isn't finished | – | Series | – | "Progress" together with "ratings" for the rating, and with "reviews" for the review |
 
-- An owner hides the opinion "so far" of a complete series with the ratings and the reviews only, as the one of a book.
+- An owner hides the opinion "Not finished" of a complete series with the ratings and the reviews only, as the one of a book.
 - No answer says that a switch is off. A hidden value looks the same as a missing one.
 - A season whose visible values are all gone is absent.
 - A fact of another kind is absent: a book has no hours, and a film has no season. The reader's instance checks it too.

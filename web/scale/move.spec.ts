@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Side } from '../src/world/ways.ts'
 import { countGraphics, countPrograms, readHeld } from './recorder.ts'
-import { logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, objectOf, pass, press, rest, restTexts, someBook, START_LIMIT, test, touch } from './room.ts'
 import { visit } from './visits.ts'
 
 /** Opens the small library, which has books and films. */
@@ -119,22 +119,72 @@ test('the sign on the wall and the keys lead to the next room and back', async (
   expect(errors).toEqual([])
 })
 
-test('a finger that moves over the wall pulls the next room in', { tag: NIGHTLY }, async ({ page }) => {
+/** Moves a finger sideways in a few steps. @param holdMs the finger waits first */
+async function swipe(page: Page, { x, y }: { x: number; y: number }, way: number, holdMs = 0) {
+  await touch(page, 'pointerdown', x, y)
+  if (holdMs > 0) await pass(page, holdMs)
+  for (let step = 1; step <= 5; step++) await touch(page, 'pointermove', x + (way * step) / 5, y)
+  await touch(page, 'pointerup', x + way, y)
+}
+/** A point of the front of the room in the window, in millimeters of the room. */
+const pointOf = (page: Page, place: 'wall' | 'floor' | 'side of the bookcase' | 'cornice' | 'crate') => page.evaluate((place) => {
+  const { engine } = window.room
+  const { bookcase, floor, height, crate } = engine.room
+  const middle = (bookcase.left + bookcase.right) / 2
+  const [x, y] = {
+    wall: [middle, (bookcase.top + height) / 2],
+    floor: [middle, floor - 12],
+    'side of the bookcase': [bookcase.right - 6, (bookcase.top + floor) / 2],
+    cornice: [middle, bookcase.top - 8],
+    crate: [crate.x, floor + 60],
+  }[place] as [number, number]
+  return engine.project(x, y, 0)
+}, place)
+
+test('a finger that moves over the wall, the floor, or a sign pulls the next room in', { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page)
-  const swipe = (way: number) => page.evaluate((way) => {
-    const world = document.querySelector('.world')
-    const send = (type: string, x: number) => world?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: 30 }))
-    send('pointerdown', 600)
-    for (let step = 1; step <= 5; step++) send('pointermove', 600 + (way * step) / 5)
-    send('pointerup', 600 + way)
-  }, way)
-  await swipe(40)
+  await swipe(page, await pointOf(page, 'wall'), -40)
+  await rest(page)
+  expect(await roomOf(page), 'A short way decides nothing.').toBe('books')
+  for (const place of ['wall', 'floor'] as const) {
+    await swipe(page, await pointOf(page, place), -160)
+    await arrive(page, 'films')
+    await swipe(page, await pointOf(page, place), 160)
+    await arrive(page, 'books')
+  }
+  await swipe(page, await objectOf(page, 'way-right'), -160)
+  await arrive(page, 'films')
+  await swipe(page, await objectOf(page, 'way-left'), 160)
+  await arrive(page, 'books')
+})
+
+test('a finger that starts on a thing never pulls the next room in', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page, 'crate=4')
+  const label = async () => objectOf(page, await labelOf(page, 'Classics'))
+  const book = () => someBook(page)
+  const starts: [name: string, start: () => Promise<{ x: number; y: number }>, holdMs?: number][] = [
+    ['a scroll that starts on a label', label],
+    ['a label after a long press', label, 500],
+    ['a scroll that starts on a book', book],
+    ['a book after a long press', book, 500],
+    ['the side of the bookcase', () => pointOf(page, 'side of the bookcase')],
+    ['the cornice', () => pointOf(page, 'cornice')],
+    ['the crate', () => pointOf(page, 'crate')],
+  ]
+  for (const [name, start, holdMs] of starts) {
+    await swipe(page, await start(), -200, holdMs)
+    await rest(page)
+    expect(await page.evaluate(() => ({ room: window.room.engine.description.id, isGoing: window.room.engine.rig.wayTime !== null })), name).toEqual({ room: 'books', isGoing: false })
+  }
+  // The finger goes up and to the side, and the shelves of a large library go with it.
+  await openRoom(page, 'books=2000')
+  const { x, y } = await book()
+  await touch(page, 'pointerdown', x, y)
+  for (let step = 1; step <= 8; step++) await touch(page, 'pointermove', x - step * 22, y - step * 25)
+  await touch(page, 'pointerup', x - 176, y - 200)
   await rest(page)
   expect(await roomOf(page)).toBe('books')
-  await swipe(-160)
-  await arrive(page, 'films')
-  await swipe(160)
-  await arrive(page, 'books')
+  expect(await page.evaluate(() => window.room.scroll.bookcase)).toBeGreaterThan(100)
 })
 
 for (const { name, reason, start, end } of [

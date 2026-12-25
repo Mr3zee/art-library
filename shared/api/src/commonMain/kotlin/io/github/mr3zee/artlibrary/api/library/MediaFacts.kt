@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
  *
  * @property season 0 is the specials
  * @property episodes how many episodes the user saw. The user punches them in their order, so a number is enough.
- * @property opinion the rating and the review of a season that isn't finished: "So far"
+ * @property opinion the rating and the review of a season that isn't finished: "Not finished"
  */
 @Serializable
 data class SeasonProgress(val season: Int, val episodes: Int = 0, val opinion: Opinion? = null, val privateNotes: String? = null)

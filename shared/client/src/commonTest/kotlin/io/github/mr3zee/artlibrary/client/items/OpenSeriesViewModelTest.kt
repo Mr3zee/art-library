@@ -164,9 +164,9 @@ class OpenSeriesViewModelTest {
     }
 
     @Test
-    fun soFarOfASeasonIsOnItsRowAndNotOnTheSeries() = runTest {
+    fun anOpinionOfASeasonIsOnItsRowAndNotOnTheSeries() = runTest {
         val case = case(1 to 10, 2 to 10)
-        case.room.other.setOpinion(case.room.itemId, OpinionRequest(28, "So far"), 2)
+        case.room.other.setOpinion(case.room.itemId, OpinionRequest(28, "Not finished"), 2)
         case.room.other.addRead(case.room.itemId, ReadRequest("2020", 40, null), 1)
         case.room.store.refresh()
         assertEquals(listOf(40, 28), case.rows.map { it.rating?.quarters })

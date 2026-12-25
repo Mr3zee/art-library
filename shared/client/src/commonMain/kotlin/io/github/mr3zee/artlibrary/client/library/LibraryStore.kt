@@ -92,10 +92,15 @@ sealed interface ChangeResult {
  *
  * All code runs on the main thread, as in a view model.
  *
- * @param access tells if the reader has this wing. It runs at the same time as the load, because the answer is almost always yes. Its
- *   [GatewayException] is a failure of the load.
+ * @param access tells if the reader has this wing. Its [GatewayException] is a failure of the load.
+ * @param isExpected the reader almost certainly has this wing, so the load doesn't wait for [access]. For a wing that the reader doesn't have,
+ *   the server answers 404, and a browser writes an error into its console.
  */
-class LibraryStore(private val api: LibraryApi, private val access: suspend () -> WingAccess = { WingAccess.OPEN }) : RoomSource {
+class LibraryStore(
+    private val api: LibraryApi,
+    private val isExpected: () -> Boolean = { false },
+    private val access: suspend () -> WingAccess = { WingAccess.OPEN },
+) : RoomSource {
     private class Pending(val preview: (Library) -> Library)
 
     private val mutableState = MutableStateFlow(StoredLibrary())
@@ -298,13 +303,13 @@ class LibraryStore(private val api: LibraryApi, private val access: suspend () -
     private suspend fun fetch(): Boolean {
         val session = session
         val (access, early) = coroutineScope {
-            val early = async(start = CoroutineStart.UNDISPATCHED) { runCatching { api.loadLibrary(tag) } }
+            val early = if (isExpected()) async(start = CoroutineStart.UNDISPATCHED) { runCatching { api.loadLibrary(tag) } } else null
             val access = access()
-            if (access != WingAccess.OPEN) early.cancel()
+            if (access != WingAccess.OPEN) early?.cancel()
             access to early
         }
         if (session != this.session || access == WingAccess.CLOSED) return false
-        val loaded = if (access == WingAccess.OPEN) early.await().getOrThrow() else api.loadLibrary(tag)
+        val loaded = if (access == WingAccess.OPEN && early != null) early.await().getOrThrow() else api.loadLibrary(tag)
         if (session != this.session) return false
         if (loaded != null) {
             saved = loaded.library

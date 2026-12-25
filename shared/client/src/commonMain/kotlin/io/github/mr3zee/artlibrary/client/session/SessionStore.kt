@@ -78,10 +78,13 @@ class SessionStore(
 
     val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire, verify = ::verify)
 
+    /** The wing of the room that this device showed last. Its reader has it, but the next account can have other wings. */
+    private var expectedWing: Wing? = null
+
     /** The rooms of the account. */
     val wings = WingsStore(api.wings)
     private val libraries = Wing.entries.associateWith { wing ->
-        LibraryStore(api.library(wing), access = { accessTo(wing) })
+        LibraryStore(api.library(wing), isExpected = { wing == expectedWing }, access = { accessTo(wing) })
     }
 
     /** The books, also for the parts of the app that only know books. */
@@ -94,6 +97,11 @@ class SessionStore(
     val copies = CopyStore(api, visit, library, undo, dispatcher)
 
     fun library(wing: Wing): LibraryStore = libraries.getValue(wing)
+
+    /** Call it before the first load. The library of [wing] then loads at the same time as the wings of the account. */
+    fun expect(wing: Wing) {
+        expectedWing = wing
+    }
 
     /** A new account has no wing. This code opens the first one during the first load, so the room never shows an error for a new account. */
     private suspend fun accessTo(wing: Wing): WingAccess {
@@ -203,6 +211,7 @@ class SessionStore(
             if (draftOwner == null) current != SessionPhase.Unknown else draftOwner != account.id
         draftOwner = account.id
         if (isOtherReader) {
+            expectedWing = null
             clearLibraries()
             clearFriends()
             drafts.clear()
