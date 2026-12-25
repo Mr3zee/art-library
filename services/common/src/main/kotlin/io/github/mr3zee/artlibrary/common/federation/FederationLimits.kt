@@ -59,7 +59,7 @@ internal object FederationLimits {
     const val ANSWER_MESSAGE_BYTES = 1024 * 1024
     const val PAGE_BYTES = 1024L * 1024
 
-    /** More than [memoryOfLibraryAnswer] gives for the largest page that an honest instance sends. A usual page of 500 books needs about 3 MiB. */
+    /** More than [memoryOfLibraryAnswer] gives for the largest page that an honest instance sends, see [PageMemory]. A usual page of 500 books needs about 3 MiB. */
     const val PAGE_MEMORY = 14L * 1024 * 1024
     const val COVER_BYTES = 8 * 1024 * 1024
     const val CALLS_PER_CONNECTION = 32

@@ -234,8 +234,8 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
 
     override val visits = object : VisitApi {
         private val api = this@FaultyGateway.api.visits
-        override suspend fun firstPage(friendId: String, knownVersion: String?) = call("firstPage") { api.firstPage(friendId, knownVersion) }
-        override suspend fun nextPage(friendId: String, page: String) = call("nextPage") { api.nextPage(friendId, page) }
+        override suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String?) = call("firstPage") { api.firstPage(friendId, wing, knownVersion) }
+        override suspend fun nextPage(friendId: String, wing: Wing, page: String) = call("nextPage") { api.nextPage(friendId, wing, page) }
         override suspend fun copyCover(friendId: String, itemId: String) = call("copyCover") { api.copyCover(friendId, itemId) }
     }
 

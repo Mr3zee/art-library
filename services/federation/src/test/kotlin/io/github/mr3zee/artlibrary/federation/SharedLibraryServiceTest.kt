@@ -2,14 +2,25 @@
 
 package io.github.mr3zee.artlibrary.federation
 
+import io.github.mr3zee.artlibrary.catalog.v1.Film
+import io.github.mr3zee.artlibrary.catalog.v1.Game
+import io.github.mr3zee.artlibrary.catalog.v1.GameEdition
+import io.github.mr3zee.artlibrary.catalog.v1.GamePart
+import io.github.mr3zee.artlibrary.catalog.v1.Record
+import io.github.mr3zee.artlibrary.catalog.v1.Season
+import io.github.mr3zee.artlibrary.catalog.v1.Series
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.common.federation.PageMemory
+import io.github.mr3zee.artlibrary.federation.grpc.CatalogRecords
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
+import io.github.mr3zee.artlibrary.federation.remote.AskedWing
 import io.github.mr3zee.artlibrary.federation.remote.ReadLimits
 import io.github.mr3zee.artlibrary.federation.remote.RemotePage
 import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
@@ -20,9 +31,13 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
+import io.github.mr3zee.artlibrary.federation.v1.SharedCover
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
+import io.github.mr3zee.artlibrary.federation.v1.SharedFilm
+import io.github.mr3zee.artlibrary.federation.v1.SharedGame
 import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedOwnPlatform
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
@@ -30,9 +45,12 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedPlayExtent
 import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedSeason
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeries
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeriesSeason
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
 import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
+import io.github.mr3zee.artlibrary.federation.v1.SharedWork
 import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
@@ -47,6 +65,7 @@ import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OwnPlatform
 import io.github.mr3zee.artlibrary.library.v1.PlayExtent
+import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
 import io.github.mr3zee.artlibrary.library.v1.SharedOpinion as LibraryOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedPose as LibraryPose
 import io.github.mr3zee.artlibrary.library.v1.SharedRead as LibraryRead
@@ -84,6 +103,8 @@ import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import org.junit.jupiter.api.Tag
 
+private val allFeatures = listOf("wing-video", "wing-games")
+
 /** What another instance gets from this one. Eve is a friend of Ann and writes her calls by hand. */
 class SharedLibraryServiceTest {
     private class Visit(val app: TestFederation, val ann: Person, val eve: Stranger, val id: Uuid) {
@@ -92,9 +113,9 @@ class SharedLibraryServiceTest {
             eve.library(id, version = version, token = token, wing = wing, features = features).toList()
 
         /** All pages of one visit. */
-        suspend fun pages(): List<List<ReadSharedLibraryResponse>> {
-            val pages = mutableListOf(page())
-            while (true) pages += page(token = pages.last().token() ?: return pages)
+        suspend fun pages(wing: Wing = Wing.BOOKS, features: List<String> = emptyList()): List<List<ReadSharedLibraryResponse>> {
+            val pages = mutableListOf(page(wing = wing, features = features))
+            while (true) pages += page(token = pages.last().token() ?: return pages, wing = wing, features = features)
         }
 
         suspend fun outcome(version: ByteString? = null, token: ByteString? = null) = eve.outcome(eve.library(id, version = version, token = token))
@@ -135,10 +156,10 @@ class SharedLibraryServiceTest {
     private fun largeBook() = FakeBook(reviews = List(30) { "$it".padEnd(10_000, 'x') })
 
     /** The reader of the other instance puts the pages together. */
-    private fun read(pages: List<List<ReadSharedLibraryResponse>>): List<LibraryPage> {
+    private fun read(pages: List<List<ReadSharedLibraryResponse>>, wing: Wing = Wing.BOOKS): List<LibraryPage> {
         var place: RemotePlace? = null
         return pages.map { messages ->
-            assertIs<RemotePage.Open>(readRemotePage(messages, Wing.BOOKS, place, null, "ann")).also { place = it.next }.page
+            assertIs<RemotePage.Open>(readRemotePage(messages, AskedWing(wing, allFeatures), place, null, "ann")).also { place = it.next }.page
         }
     }
 
@@ -254,53 +275,231 @@ class SharedLibraryServiceTest {
 
     // The facts of an item.
 
-    private suspend fun Visit.sentItems(): List<SharedItem> =
-        page().flatMap { (it.part as? ReadSharedLibraryResponse.Part.Batch)?.value?.items.orEmpty() }
+    private suspend fun Visit.sentItems(wing: Wing): List<SharedItem> =
+        page(wing = wing, features = allFeatures).flatMap { (it.part as? ReadSharedLibraryResponse.Part.Batch)?.value?.items.orEmpty() }
 
     /** What the reader of the other instance shows, after its checks. */
-    private suspend fun Visit.shownItems(): List<SharedItem> = read(pages()).flatMap { it.items }
+    private suspend fun Visit.shownItems(wing: Wing = Wing.BOOKS): List<SharedItem> = read(pages(wing, allFeatures), wing).flatMap { it.items }
 
-    /** Each fact of `library` has its place in the contract. */
-    @Test
-    fun aFriendGetsEachFactOfAnItem() = test {
-        val book = FakeBook(facts = {
+    /** The record of each kind, and the facts that the kind can have. */
+    private class Sample(val wing: Wing, val record: Record.Details, val expected: SharedItem.Record, val facts: LibraryItem.Builder.() -> Unit, val shown: SharedItem.Builder.() -> Unit)
+
+    private val work = SharedWork {
+        title = "Title"
+        people = listOf("One", "Two")
+        year = 1984
+        cover = SharedCover { width = 100; height = 200; dominantColors = listOf("#112233") }
+    }
+
+    private val film = Sample(
+        Wing.VIDEO, Record.Details.Film(Film { directors = listOf("One", "Two"); runtimeMinutes = 116 }),
+        SharedItem.Record.Film(SharedFilm { work = this@SharedLibraryServiceTest.work; runtimeMinutes = 116 }),
+        facts = {
+            copies = listOf(Holding { kind = Holding.Kind.Video(VideoMedium.UHD_BLU_RAY) })
+            reads = listOf(LibraryRead { date = "2020"; venue = Venue.HOME })
+            status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.DROPPED) }
+        },
+        shown = {
+            copies = listOf(SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.UHD_BLU_RAY) })
+            reads = listOf(SharedRead { date = "2020"; venue = SharedVenue.HOME })
+            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.DROPPED) }
+        },
+    )
+    private val series = Sample(
+        Wing.VIDEO,
+        Record.Details.Series(Series {
+            creators = listOf("One", "Two")
+            seasons = listOf(Season { number = 0 }, Season { number = 1; name = "First"; episodes = 8; year = 1984 })
+        }),
+        SharedItem.Record.Series(SharedSeries {
+            work = this@SharedLibraryServiceTest.work
+            seasons = listOf(SharedSeriesSeason { number = 0 }, SharedSeriesSeason { number = 1; name = "First"; episodes = 8; year = 1984 })
+        }),
+        facts = {
             seasons = listOf(LibrarySeason { season = 2; episodes = 3; opinion = LibraryOpinion { ratingQuarters = 16; review = "So far" } })
+            reads = listOf(LibraryRead { date = "2020"; season = 0; venue = Venue.CINEMA })
+            status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.WAITING) }
+        },
+        shown = {
+            seasons = listOf(SharedSeason { season = 2; episodes = 3; opinion = SharedOpinion { ratingQuarters = 16; review = "So far" } })
+            reads = listOf(SharedRead { date = "2020"; season = 0; venue = SharedVenue.CINEMA })
+            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.WAITING) }
+        },
+    )
+    private val game = Sample(
+        Wing.GAMES,
+        Record.Details.Game(Game {
+            developers = listOf("One", "Two")
+            publishers = listOf(FakeRecords.PRIVATE)
+            editions = listOf(GameEdition { platform = "PLAYSTATION_4"; case = "BLU_RAY_CASE" })
+            parts = listOf(GamePart { name = FakeRecords.PRIVATE })
+        }),
+        SharedItem.Record.Game(SharedGame { work = this@SharedLibraryServiceTest.work }),
+        facts = {
             edition = GameCopy { platform = "OTHER"; caseFamily = "OTHER"; ownPlatform = OwnPlatform { name = "Vectrex"; code = "VX" } }
-            copies = listOf(
-                Holding { kind = Holding.Kind.Video(VideoMedium.UHD_BLU_RAY) },
-                Holding { kind = Holding.Kind.Game(GameCopy { platform = "PC"; caseFamily = "DIGITAL"; store = "GOG" }) },
-            )
+            copies = listOf(Holding { kind = Holding.Kind.Game(GameCopy { platform = "PC"; caseFamily = "DIGITAL"; store = "GOG" }) })
             totalMinutes = 90
+            reads = listOf(LibraryRead { date = "2020"; extent = PlayExtent.EVERYTHING; minutes = 0 })
+            status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.ENDLESS) }
+        },
+        shown = {
+            mainCopy = SharedGameCopy { platform = "OTHER"; caseFamily = "OTHER"; ownPlatform = SharedOwnPlatform { name = "Vectrex"; code = "VX" } }
+            copies = listOf(SharedCopy { kind = SharedCopy.Kind.Game(SharedGameCopy { platform = "PC"; caseFamily = "DIGITAL"; store = "GOG" }) })
+            totalMinutes = 90
+            reads = listOf(SharedRead { date = "2020"; extent = SharedPlayExtent.EVERYTHING; minutes = 0 })
+            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.ENDLESS) }
+        },
+    )
+
+    private fun Visit.add(sample: Sample): FakeBook {
+        val item = FakeBook(facts = {
+            sample.facts(this)
             standingCrop = CoverCrop { left = 1; top = 2; height = 3 }
             lyingCrop = CoverCrop { left = 4; top = 5; height = 6 }
-            reads = listOf(LibraryRead { date = "2020"; season = 0; venue = Venue.HOME; extent = PlayExtent.EVERYTHING; minutes = 0 })
-            status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.WAITING) }
         })
-        owner.setBooks { listOf(book) }
-        val item = sentItems().single()
-        val expected = SharedItem {
-            id = book.id
-            record = item.record
-            pose = SharedPose.STANDING
-            seasons = listOf(SharedSeason { season = 2; episodes = 3; opinion = SharedOpinion { ratingQuarters = 16; review = "So far" } })
-            mainCopy = SharedGameCopy { platform = "OTHER"; caseFamily = "OTHER"; ownPlatform = SharedOwnPlatform { name = "Vectrex"; code = "VX" } }
-            copies = listOf(
-                SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.UHD_BLU_RAY) },
-                SharedCopy { kind = SharedCopy.Kind.Game(SharedGameCopy { platform = "PC"; caseFamily = "DIGITAL"; store = "GOG" }) },
-            )
-            totalMinutes = 90
-            standingCrop = SharedCoverCrop { left = 1; top = 2; height = 3 }
-            lyingCrop = SharedCoverCrop { left = 4; top = 5; height = 6 }
-            reads = listOf(SharedRead { date = "2020"; season = 0; venue = SharedVenue.HOME; extent = SharedPlayExtent.EVERYTHING; minutes = 0 })
-            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.WAITING) }
-        }
-        assertEquals(expected, item)
-        // The other side keeps all of them, and cleans the title.
-        val shown = shownItems().single()
-        assertEquals(expected.copy { record = shown.record }, shown)
-        owner.setBooks { listOf(book.copy(facts = { status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.ENDLESS) } })) }
-        assertEquals(SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.ENDLESS), sentItems().single().status.kind)
+        app.records.records[item.editionId] = FakeRecords.record(item.editionId, sample.record, "Title")
+        owner.setBooks { listOf(item) }
+        return item
     }
+
+    /** Each fact of `library` and of the catalog has its place in the contract. */
+    @Test
+    fun aFriendGetsEachFactOfAnItem() = test {
+        owner.share(LibraryWing.BOOKS, LibraryWing.VIDEO, LibraryWing.GAMES)
+        for (sample in listOf(film, series, game)) {
+            val added = add(sample)
+            val expected = SharedItem {
+                id = added.id
+                record = sample.expected
+                pose = SharedPose.STANDING
+                sample.shown(this)
+                standingCrop = SharedCoverCrop { left = 1; top = 2; height = 3 }
+                lyingCrop = SharedCoverCrop { left = 4; top = 5; height = 6 }
+            }
+            assertEquals(expected, sentItems(sample.wing).single())
+            // The other side keeps all of them.
+            assertEquals(expected, shownItems(sample.wing).single())
+        }
+    }
+
+    /** The record of the catalog has more: "a user typed it", outside keys, the original title, publishers, parts, and the hash of the cover. */
+    @Test
+    fun aFriendGetsNoOtherValueOfARecord() = test {
+        owner.share(LibraryWing.VIDEO, LibraryWing.GAMES)
+        for (sample in listOf(film, series, game)) {
+            val added = add(sample)
+            val answer = page(wing = sample.wing, features = allFeatures).toString()
+            assertTrue("Title" in answer)
+            for (secret in listOf(FakeRecords.PRIVATE, "PLAYSTATION_4", added.editionId, owner.id)) assertFalse(secret in answer, secret)
+        }
+    }
+
+    /** The catalog can have a newer release than this service. */
+    @Test
+    fun aRecordOfAnUnknownKindIsAbsent() = test {
+        owner.share(LibraryWing.VIDEO)
+        val items = List(2) { FakeBook() }
+        owner.setBooks { items }
+        app.records.records[items[0].editionId] = FakeRecords.record(items[0].editionId, details = null)
+        assertEquals(listOf(items[1].id), shownItems(Wing.VIDEO).map { it.id })
+    }
+
+    /** One call of the catalog has at most 200 records, because the largest ones don't fit into one message. */
+    @Test
+    fun readsTheRecordsInSmallParts() = test {
+        owner.share(LibraryWing.VIDEO)
+        owner.setBooks { List(500) { FakeBook() } }
+        assertEquals(500, shownItems(Wing.VIDEO).size)
+        assertTrue(app.records.calls.all { it <= 200 }, "${app.records.calls}")
+    }
+
+    /**
+     * The largest library that an honest owner can have: the largest header, and items with each value at its limit. Each page is below the limits of the
+     * reader, with a margin, and the reader accepts it.
+     */
+    @Test
+    fun noPageOfTheLargestItemsIsAboveTheLimits() = test {
+        fun text(length: Int) = "\uD83D\uDCDA".repeat(length)
+        owner.share(LibraryWing.VIDEO, LibraryWing.GAMES)
+        owner.extraShelves = 1_999
+        val names = List(50) { text(200) }
+        val own = GameCopy { platform = "OTHER"; caseFamily = "OTHER"; ownPlatform = OwnPlatform { name = text(60); code = "VX" } }
+        val kinds = mapOf(
+            Record.Details.Film(Film { directors = names }) to Wing.VIDEO,
+            Record.Details.Series(Series { creators = names; seasons = List(150) { Season { number = it; name = text(100); episodes = 10_000; year = 1984 } } }) to Wing.VIDEO,
+            Record.Details.Game(Game { developers = names }) to Wing.GAMES,
+        )
+        val small = mapOf(Wing.VIDEO to film.record, Wing.GAMES to game.record)
+        for ((details, wing) in kinds) {
+            val items = List(4) { index ->
+                val reads = List(500) { LibraryRead { date = "2020-01-01"; ratingQuarters = 40; if (index % 2 == 0) review = text(100) } }
+                FakeBook(facts = {
+                    this.reads = reads
+                    opinion = LibraryOpinion { ratingQuarters = 40; review = text(10_000) }
+                    if (details is Record.Details.Series) seasons = List(150) { LibrarySeason { season = it; episodes = 10_000; opinion = LibraryOpinion { review = text(430) } } }
+                    if (details is Record.Details.Game) copies = List(50) { Holding { kind = Holding.Kind.Game(own) } }
+                    if (details is Record.Details.Film) copies = List(50) { Holding { kind = Holding.Kind.Video(VideoMedium.DVD) } }
+                })
+            } + List(300) { FakeBook() }
+            for (item in items) app.records.records[item.editionId] = FakeRecords.record(item.editionId, small.getValue(wing))
+            for (item in items.take(4)) app.records.records[item.editionId] = FakeRecords.record(item.editionId, details, text(500))
+            owner.setBooks { items }
+            val pages = pages(wing, allFeatures)
+            val bytes = pages.maxOf { it.size() }
+            val memory = pages.maxOf(::memoryOf)
+            println("$wing: ${pages.size} pages, at most $bytes bytes and $memory bytes of memory")
+            assertTrue(bytes <= 1024 * 1024 && pages.all { it.size <= 64 }, "$bytes")
+            assertTrue(memory <= 14L * 1024 * 1024 * 4 / 5, "$memory")
+            val read = read(pages, wing)
+            assertEquals(items.map { it.id }, read.flatMap { it.items }.map { it.id })
+            assertEquals(2_000, read.sumOf { page -> page.continuedReads.size + page.items.sumOf { it.reads.size } })
+        }
+    }
+
+    /** `library` limits the texts of the owner in each part, but only this service knows the texts of the records. The contract allows 1 MiB. */
+    @Test
+    fun aPageOfLongTextsStopsAtItsBytes() = test {
+        owner.share(LibraryWing.VIDEO)
+        val details = Record.Details.Film(Film { directors = List(50) { "\uD83D\uDCDA".repeat(100) } })
+        val items = List(100) { FakeBook() }
+        for (item in items) app.records.records[item.editionId] = FakeRecords.record(item.editionId, details)
+        owner.setBooks { items }
+        val pages = pages(Wing.VIDEO, allFeatures)
+        val largest = pages.maxOf { it.size() }
+        assertTrue(largest in 350 * 1024..390 * 1024, "$largest")
+        assertEquals(items.map { it.id }, read(pages, Wing.VIDEO).flatMap { it.items }.map { it.id })
+    }
+
+    /** Many small values need little space in a message and much memory at the reader. So the bytes of a page alone are no limit for its memory. */
+    @Test
+    fun aPageOfSmallValuesStopsAtTheMemoryOfTheReader() = test {
+        owner.share(LibraryWing.VIDEO)
+        val details = Record.Details.Series(Series { seasons = List(150) { Season { number = it } } })
+        // The header needs memory too.
+        owner.extraShelves = 1_999
+        val items = List(200) { FakeBook(facts = { seasons = List(150) { LibrarySeason { season = it; episodes = 1 } } }) }
+        for (item in items) app.records.records[item.editionId] = FakeRecords.record(item.editionId, details)
+        owner.setBooks { items }
+        val pages = pages(Wing.VIDEO, allFeatures)
+        println("Small values: ${pages.size} pages, at most ${pages.maxOf { it.size() }} bytes and ${pages.maxOf(::memoryOf)} bytes of memory")
+        assertTrue(pages.maxOf(::memoryOf) in PageMemory.BUDGET * 9 / 10..PageMemory.BUDGET)
+        assertTrue(pages.maxOf { it.size() } < 300 * 1024)
+        assertEquals(items.map { it.id }, read(pages, Wing.VIDEO).flatMap { it.items }.map { it.id })
+    }
+
+    /** The estimate of the reader, which accepts 14 MiB. `LibraryAnswerMemoryTest` compares it with the messages. */
+    private fun memoryOf(page: List<ReadSharedLibraryResponse>): Long = page.sumOf { message ->
+        when (val part = message.part) {
+            is ReadSharedLibraryResponse.Part.Start -> if (part.value.presence.hasLibrary) PageMemory.ofHeader(bytesOf(part.value.library)) else 0
+            is ReadSharedLibraryResponse.Part.Batch ->
+                part.value.items.sumOf { PageMemory.ofItem(bytesOf(it)) } + part.value.moreReads.flatMap { it.reads }.sumOf { PageMemory.ofRead(bytesOf(it)) }
+            null -> 0
+        }
+    }
+
+    private fun bytesOf(header: SharedLibraryHeader): ByteArray = grpcMarshallerOf<SharedLibraryHeader>().encode(header).readByteArray()
+    private fun bytesOf(item: SharedItem): ByteArray = grpcMarshallerOf<SharedItem>().encode(item).readByteArray()
+    private fun bytesOf(read: SharedRead): ByteArray = grpcMarshallerOf<SharedRead>().encode(read).readByteArray()
 
     /** An item without a record is absent. So it must not matter that it is the bottom of a stack, and that the owner hides it. */
     private fun leavesNoTraceInAStack(itemsOfPart: Int) = test {
@@ -348,8 +547,11 @@ class SharedLibraryServiceTest {
     @Test
     fun aLargeItemWithoutReadsIsInOneMessage() = test {
         val text = "ж".repeat(10_000)
-        owner.setBooks { List(2) { FakeBook(facts = { seasons = List(13) { LibrarySeason { season = it; episodes = 1; opinion = LibraryOpinion { review = text } } } }) } }
-        assertEquals(listOf(13, 13), shownItems().map { it.seasons.size })
+        owner.share(LibraryWing.VIDEO)
+        val items = List(2) { FakeBook(facts = { seasons = List(13) { LibrarySeason { season = it; episodes = 1; opinion = LibraryOpinion { review = text } } } }) }
+        for (item in items) app.records.records[item.editionId] = FakeRecords.record(item.editionId, series.record)
+        owner.setBooks { items }
+        assertEquals(listOf(13, 13), shownItems(Wing.VIDEO).map { it.seasons.size })
     }
 
     /** The checks of the friendship come first, so a stranger learns nothing from the wing. */
@@ -361,10 +563,13 @@ class SharedLibraryServiceTest {
 
     @Test
     fun aTokenWorksOnlyForItsWing() = test {
+        owner.share(LibraryWing.BOOKS, LibraryWing.VIDEO)
         owner.setBooks { List(2) { largeBook() } }
         val token = page().token()
         assertEquals("ABORTED", eve.outcome(eve.library(id, token = token, wing = Wing.VIDEO)))
         assertEquals("ABORTED", eve.outcome(eve.library(id, token = token, wing = Wing.UNSPECIFIED)))
+        // Both wings are open here, so only the token protects them.
+        assertEquals("ABORTED", eve.outcome(eve.library(id, token = token, wing = Wing.VIDEO, features = allFeatures)))
         assertEquals(1, page(token = token).start().firstItem)
     }
 
@@ -576,7 +781,7 @@ class SharedLibraryServiceTest {
         owner.setBooks { List(3) { largeBook() } }
         val memory = VisitMemory(16, 8, 100.milliseconds) { throw FederationException(FederationError.RATE_LIMITED) }
         val libraries = SharedLibraryServiceImpl(
-            app.contact.messages, OwnLibraries(app.library.sharingService, app.catalog, InstanceWings(app.library.accountService)), memory, PageTokens(), sendTimeLimit = 1.seconds,
+            app.contact.messages, OwnLibraries(app.library.sharingService, CatalogRecords(app.catalog, app.records), InstanceWings(app.library.accountService)), memory, PageTokens(), sendTimeLimit = 1.seconds,
         )
         val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve"; wing = Wing.BOOKS }
         val time = measureTime {
@@ -645,6 +850,18 @@ class SharedLibraryServiceTest {
         app.library.beforeItem = { if (it == 3) ann.remove(friendId) }
         assertEquals("NOT_FRIENDS", cover(shown.id))
         assertEquals("NOT_FRIENDS", cover(shown.id))
+    }
+
+    /** The cover of a film is behind the same checks, and the item tells which part of the catalog has it. */
+    @Test
+    fun givesTheCoverOfEachKind() = test {
+        val items = ItemKind.entries.filter { it != ItemKind.UNSPECIFIED }.map { FakeBook(kind = it) }
+        owner.setBooks { items }
+        for (item in items) assertEquals("4 messages", cover(item.id), "${item.kind}")
+        app.records.missing += items.map { it.editionId }
+        assertEquals(listOf("4 messages") + List(3) { "NO_COVER" }, items.map { cover(it.id) })
+        owner.setBooks { listOf(FakeBook(kind = ItemKind.UNSPECIFIED)) }
+        assertEquals("NO_COVER", cover(owner.books.single().id))
     }
 
     /** The owner comes from the record. Another friendship, another reader, and another key get nothing. */

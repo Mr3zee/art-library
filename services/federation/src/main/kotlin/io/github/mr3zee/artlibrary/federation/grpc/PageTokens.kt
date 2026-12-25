@@ -62,19 +62,19 @@ internal class PageTokens {
  * The place of the next page in one version of an own library.
  *
  * @property counter the sharing counter at which the library had [libraryVersion]
- * @property libraryVersion the version of `library`. It covers the items without an edition too, and a friend doesn't see them.
+ * @property libraryVersion the version of `library`. It covers the items without a record too, and a friend doesn't see them.
  * @property version the version that the friend gets
  * @property lastItem the last item that the friend got, or `null` before the first item
  * @property readsOfLastItem the number of its reads that the friend got, or `null` for all
  * @property sentItems the number of items in the pages before
- * @property editionSum the rest of [LibraryMeasure.editionSum]
+ * @property recordSum the rest of [LibraryMeasure.recordSum]
  */
 internal data class PagePlace(
     val counter: Long,
     val libraryVersion: ByteString,
     val version: ByteString,
     val itemCount: Int,
-    val editionSum: Long,
+    val recordSum: Long,
     val lastItem: Uuid? = null,
     val readsOfLastItem: Int? = null,
     val sentItems: Int = 0,
@@ -86,7 +86,7 @@ internal data class PagePlace(
         write(libraryVersion.toByteArray())
         write(version.toByteArray())
         writeInt(itemCount)
-        writeLong(editionSum)
+        writeLong(recordSum)
         write((lastItem ?: Uuid.NIL).toByteArray())
         writeInt(readsOfLastItem ?: -1)
         writeInt(sentItems)
@@ -99,7 +99,7 @@ internal data class PagePlace(
                 libraryVersion = ByteString(readNBytes(VERSION_BYTES)),
                 version = ByteString(readNBytes(VERSION_BYTES)),
                 itemCount = readInt(),
-                editionSum = readLong(),
+                recordSum = readLong(),
                 lastItem = Uuid.fromByteArray(readNBytes(Uuid.SIZE_BYTES)).takeIf { it != Uuid.NIL },
                 readsOfLastItem = readInt().takeIf { it >= 0 },
                 sentItems = readInt(),

@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.js.library.rowId
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.ReadOnlyBookViewModel
 import io.github.mr3zee.artlibrary.client.library.ReadOnlyBookcaseViewModel
+import io.github.mr3zee.artlibrary.domain.Wing
 
 @JsExport
 @JsName("createVisitViewModel")
@@ -31,8 +32,14 @@ fun createJsVisitViewModel(gateway: JsGateway): JsVisitViewModel = JsVisitViewMo
 @JsName("VisitViewModel")
 class JsVisitViewModel internal constructor(private val model: VisitViewModel) :
     JsViewModel<VisitView>(model.toViewSource(::VisitView)) {
-    fun start(friendId: String) {
-        model.start(friendId)
+    /** @param wing the room of the friend: `BOOKS`, `VIDEO`, or `GAMES` */
+    fun start(friendId: String, wing: String = Wing.BOOKS.name) {
+        model.start(friendId, Wing.valueOf(wing))
+    }
+
+    /** Another room of the same friend: one of [VisitView.wings]. */
+    fun goTo(wing: String) {
+        model.goTo(Wing.valueOf(wing))
     }
 
     fun tryAgain() {
@@ -65,6 +72,9 @@ class JsVisitViewModel internal constructor(private val model: VisitViewModel) :
  * @property phase `HOME`, `WAITING`, `LOADING`, `OPEN`, `CLOSING`, or `REFUSED`. The user can enter from `LOADING`. `CLOSING` has no reason.
  * @property friendId the friend, or `null` at home
  * @property address the complete address. Always show it with the [displayName].
+ * @property wing the room of the friend that the user visits: `BOOKS`, `VIDEO`, or `GAMES`
+ * @property wings the rooms that the friend shows, in the order of the friend. `null`: nobody told it yet.
+ * @property isRoomThere `false`: the friend doesn't show this room, and it is empty. Say only that it isn't there.
  * @property refusal the reason in the phase `REFUSED`, or `null`
  * @property endedCoverUrls the images that the scene must drop, with the drawn titles of the books of the friend
  */
@@ -81,6 +91,9 @@ class VisitView internal constructor(state: VisitState) {
     val friendId: String? = state.host?.friendId
     val address: String? = state.host?.address
     val displayName: String? = state.host?.displayName
+    val wing: String = state.wing.name
+    val wings: Array<String>? = state.wings?.map { it.name }?.toTypedArray()
+    val isRoomThere: Boolean = state.isRoomThere
     val progress: VisitProgressView? = state.progress?.let(::VisitProgressView)
     val refusal: VisitRefusalView? = (state.phase as? VisitPhase.Refused)?.let(::VisitRefusalView)
     val endedCoverUrls: Array<String> = state.endedCovers.toTypedArray()

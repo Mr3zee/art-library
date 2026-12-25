@@ -30,6 +30,7 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.util.concurrent.ConcurrentHashMap
@@ -251,10 +252,14 @@ internal fun loaded(document: InstanceDocument): () -> DocumentLoad = { Document
 internal val FAILED_LOAD: () -> DocumentLoad = { DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) }
 
 /** Two instances with one clock. */
-internal class TwoInstances(val clock: TestClock = TestClock()) : AutoCloseable {
+/** @param wings the wings that each instance has */
+internal class TwoInstances(val clock: TestClock = TestClock(), wings: Map<String, List<LibraryWing>> = emptyMap()) : AutoCloseable {
     val network = TestNetwork()
-    val a = TestFederation("a.example", clock = clock, network = network)
-    val b = TestFederation("b.example", clock = clock, network = network)
+    private val libraries = listOf("a.example", "b.example").associateWith { domain ->
+        FakeLibrary().apply { wings[domain]?.let { wingsOfInstance = it } }
+    }
+    val a = TestFederation("a.example", clock = clock, network = network, library = libraries.getValue("a.example"))
+    val b = TestFederation("b.example", clock = clock, network = network, library = libraries.getValue("b.example"))
 
     val ann = a.person("ann")
     val kim = b.person("kim")
@@ -290,7 +295,8 @@ internal class TwoInstances(val clock: TestClock = TestClock()) : AutoCloseable 
     }
 }
 
-internal fun twoInstances(test: suspend TwoInstances.() -> Unit) = TwoInstances().use { runBlocking { it.test() } }
+internal fun twoInstances(wings: Map<String, List<LibraryWing>> = emptyMap(), test: suspend TwoInstances.() -> Unit) =
+    TwoInstances(wings = wings).use { runBlocking { it.test() } }
 
 internal fun TestFederation.states(): List<String> =
     select("SELECT state FROM friendship WHERE friend_domain IS NOT NULL AND state <> 'ENDED' ORDER BY sequence") { it.getString(1) }

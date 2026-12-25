@@ -3,9 +3,11 @@ package io.github.mr3zee.artlibrary.client.memory
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
+import io.github.mr3zee.artlibrary.domain.Wing
 
 private const val MAX_ITEMS = 500
 private const val MAX_READS = 2_500
@@ -17,16 +19,17 @@ private const val ENTRY_BYTES = 200
 /** The place of a page: the item with the index [item], without its first [reads]. */
 internal data class MemoryPlace(val item: Int = 0, val reads: Int = 0) {
     /** The gateway encrypts this text. */
-    fun toText(accountId: String, friendId: String, version: String) = listOf(accountId, friendId, version, item, reads).joinToString(SEPARATOR)
+    fun toText(accountId: String, friendId: String, wing: Wing, version: String) =
+        listOf(accountId, friendId, wing, version, item, reads).joinToString(SEPARATOR)
 
     companion object {
         private const val SEPARATOR = "/"
 
-        /** Returns `null` for a text of another visit or another version. */
-        fun parse(text: String, accountId: String, friendId: String, version: String): MemoryPlace? {
+        /** Returns `null` for a text of another visit, another room, or another version. */
+        fun parse(text: String, accountId: String, friendId: String, wing: Wing, version: String): MemoryPlace? {
             val parts = text.split(SEPARATOR)
-            if (parts.size != 5 || parts.take(3) != listOf(accountId, friendId, version)) return null
-            return MemoryPlace(parts[3].toIntOrNull() ?: return null, parts[4].toIntOrNull() ?: return null)
+            if (parts.size != 6 || parts.take(4) != listOf(accountId, friendId, wing.name, version)) return null
+            return MemoryPlace(parts[4].toIntOrNull() ?: return null, parts[5].toIntOrNull() ?: return null)
         }
     }
 }
@@ -54,7 +57,7 @@ internal fun VisitedLibrary.page(version: String, place: MemoryPlace, toText: (M
     val shown = mutableListOf<VisitedItem>()
     while (next.reads == 0 && next.item < items.size && shown.size < MAX_ITEMS) {
         val item = items[next.item]
-        val size = ENTRY_BYTES + item.edition.toString().encodeToByteArray().size + (item.opinion?.review?.encodeToByteArray()?.size ?: 0)
+        val size = ENTRY_BYTES + item.record.toString().encodeToByteArray().size + item.opinions.sumOf { it.review?.encodeToByteArray()?.size ?: 0 }
         val isFirst = shown.isEmpty() && continued.isEmpty()
         if (!isFirst && bytes + size > MAX_BYTES) break
         val some = take(item.reads)
@@ -73,8 +76,11 @@ internal fun VisitedLibrary.page(version: String, place: MemoryPlace, toText: (M
     )
 }
 
+private val VisitedItem.opinions: List<VisitedOpinion> get() = seasons.mapNotNull { it.opinion } + listOfNotNull(opinion)
+
 private fun VisitedLibrary.room() = VisitedRoom(
     ownerDisplayName = ownerDisplayName,
+    wings = wings,
     shelves = shelves.map { VisitedShelf(it.id, it.name, it.itemIds.size) },
     cartItemCount = cart?.size,
     itemCount = items.size,

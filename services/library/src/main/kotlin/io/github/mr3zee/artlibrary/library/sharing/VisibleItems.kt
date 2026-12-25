@@ -106,9 +106,9 @@ internal class VisibleItems(private val accountId: Uuid, private val wing: Wing,
     private val hashes = ItemHashes(facts)
     private val itemsOnShelves = ItemTable.join(ShelfTable, JoinType.INNER, ItemTable.shelfId, ShelfTable.id)
 
-    fun record(itemId: Uuid): Uuid? = ItemTable.select(ItemTable.recordId)
+    fun record(itemId: Uuid): SharedRecord? = ItemTable.select(ItemTable.recordId, ItemTable.kind)
         .where { isVisible and (ItemTable.id eq itemId) }
-        .singleOrNull()?.get(ItemTable.recordId)
+        .singleOrNull()?.let { SharedRecord(it[ItemTable.recordId], it[ItemTable.kind]) }
 
     // The outline.
 

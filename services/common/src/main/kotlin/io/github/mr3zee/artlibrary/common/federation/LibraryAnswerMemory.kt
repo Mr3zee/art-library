@@ -16,20 +16,32 @@ private const val VALUE_MEMORY = 100
 /** The bytes of the message and of each text on its way through the parser. A text with one letter outside Latin-1 needs the most: 7 times. */
 private const val COPIES = 8L
 
-/** `ReadSharedLibraryResponse` of `artlibrary.federation.v1`. */
-private val LIBRARY_ANSWER = run {
-    val value = Shape(330)
-    val read = Shape(480)
+private val VALUE = Shape(330)
+private val READ = Shape(480)
+
+/** `SharedItem` of `artlibrary.federation.v1`. */
+private val ITEM = run {
+    val value = VALUE
     val edition = Shape(700, 1 to value, 13 to value)
+    val work = Shape(420, 4 to value)
+    // Four optional values, so its empty message is larger than `value`.
+    val seasonOfSeries = Shape(360)
+    val series = Shape(330, 1 to work, 2 to seasonOfSeries)
+    val filmOrGame = Shape(330, 1 to work)
     val gameCopy = Shape(330, 4 to value)
     val copy = Shape(330, 2 to gameCopy)
     val season = Shape(330, 3 to value)
-    val item = Shape(
-        660, 2 to edition, 3 to value, 5 to read, 6 to value, 11 to gameCopy, 12 to copy, 13 to season, 15 to value, 16 to value,
+    Shape(
+        660, 2 to edition, 3 to value, 5 to READ, 6 to value, 7 to filmOrGame, 8 to series, 9 to filmOrGame, 11 to gameCopy, 12 to copy, 13 to season,
+        15 to value, 16 to value,
     )
-    val library = Shape(420, 2 to value, 3 to value, 4 to value)
-    Shape(1_000, 1 to Shape(420, 3 to library), 2 to Shape(420, 1 to item, 2 to Shape(420, 2 to read)))
 }
+
+/** `SharedLibraryHeader`. */
+private val HEADER = Shape(420, 2 to VALUE, 3 to VALUE, 4 to VALUE)
+
+/** `ReadSharedLibraryResponse`. */
+private val LIBRARY_ANSWER = Shape(1_000, 1 to Shape(420, 3 to HEADER), 2 to Shape(420, 1 to ITEM, 2 to Shape(420, 2 to READ)))
 
 /**
  * Returns the memory that a message of a library needs at most, with all objects that the parser makes, or `null` when the bytes aren't a message.
@@ -37,9 +49,35 @@ private val LIBRARY_ANSWER = run {
  * An empty read has 2 bytes in the message and needs about 200 times more after the parser. So a small hostile answer can fill all memory. This
  * function runs before the parser and creates no object.
  */
-internal fun memoryOfLibraryAnswer(message: ByteArray): Long? {
-    val objects = ObjectCounter(message).count(0, message.size, LIBRARY_ANSWER)
+internal fun memoryOfLibraryAnswer(message: ByteArray): Long? = memoryOf(message, LIBRARY_ANSWER)
+
+private fun memoryOf(message: ByteArray, shape: Shape): Long? {
+    val objects = ObjectCounter(message).count(0, message.size, shape)
     return if (objects < 0) null else COPIES * message.size + objects
+}
+
+/**
+ * The memory that a page of a library may need at the instance of the friend. The owner's side fills a page by the same estimate that the friend's side
+ * checks, so an honest page never reaches [FederationLimits.PAGE_MEMORY].
+ *
+ * The parameters are encoded messages of the contract.
+ */
+object PageMemory {
+    /**
+     * For the header and the items of a page together. The rest up to the limit of the friend is for an item that is larger than this, and for the messages
+     * around the items. `LibraryAnswerMemoryTest` has the largest page.
+     */
+    const val BUDGET = 10L * 1024 * 1024
+
+    /** More than the tag and the length of a message inside of another one. */
+    private const val FRAME_BYTES = 8
+    private const val FRAME_MEMORY = VALUE_MEMORY + COPIES * FRAME_BYTES
+
+    fun ofHeader(header: ByteArray): Long = ofPart(header, HEADER)
+    fun ofItem(item: ByteArray): Long = ofPart(item, ITEM)
+    fun ofRead(read: ByteArray): Long = ofPart(read, READ)
+
+    private fun ofPart(message: ByteArray, shape: Shape): Long = FRAME_MEMORY + checkNotNull(memoryOf(message, shape)) { "The bytes aren't a message." }
 }
 
 private class ObjectCounter(private val bytes: ByteArray) {

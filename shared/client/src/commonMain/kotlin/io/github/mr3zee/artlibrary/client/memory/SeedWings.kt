@@ -12,15 +12,15 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 /** @property records the IDs of records from [addDemoRecords] */
-private class WingShelf(val name: String, val records: List<String>)
+internal class WingShelf(val name: String, val records: List<String>)
 
 /**
  * @property cart the IDs of records from [addDemoRecords]
  * @property more items at the end of the last shelf. They get the last IDs, so the other items keep theirs.
  */
-private class DemoWing(val shelves: List<WingShelf>, val cart: List<String>, val more: List<String>)
+internal class DemoWing(val shelves: List<WingShelf>, val cart: List<String>, val more: List<String> = emptyList())
 
-private fun ids(kind: String, numbers: IntRange) = numbers.map { "$kind-$it" }
+internal fun ids(kind: String, numbers: IntRange) = numbers.map { "$kind-$it" }
 
 private val demoWings = mapOf(
     Wing.VIDEO to DemoWing(
@@ -52,7 +52,7 @@ internal fun MemoryState.addDemoWings(account: MemoryAccount, wings: Set<Wing>, 
     }
 }
 
-private fun MemoryState.addDemoWing(wing: MemoryWing, demo: DemoWing) {
+internal fun MemoryState.addDemoWing(wing: MemoryWing, demo: DemoWing) {
     val own = CustomStatus(nextId("status"), "Lent out", "#3f7f8c")
     val items = mutableListOf<LibraryItem>()
     fun add(recordId: String, place: ItemPlace): String {

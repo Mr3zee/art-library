@@ -23,8 +23,8 @@ object VisitLimits {
     const val FREE_PAGES = 16
 
     /**
-     * An honest instance fills its pages: 500 items have at least 50,000, and texts of 384 KiB have at least about 130,000. Only a page before
-     * a large item is smaller, and the next one is then full.
+     * An honest instance fills its pages: 500 items have at least 50,000, texts of 384 KiB have at least about 130,000, and many small values that
+     * need 10 MiB at the reader have more than 500,000. Only a page before a large item is smaller, and the next one is then full.
      */
     const val AVERAGE_PAGE_SIZE = 32_768
 

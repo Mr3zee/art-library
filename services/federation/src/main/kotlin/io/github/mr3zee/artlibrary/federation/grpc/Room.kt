@@ -2,21 +2,15 @@
 
 package io.github.mr3zee.artlibrary.federation.grpc
 
-import io.github.mr3zee.artlibrary.catalog.v1.Edition
-import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
-import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.common.federation.PageMemory
 import io.github.mr3zee.artlibrary.common.shownName
 import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
-import io.github.mr3zee.artlibrary.federation.v1.SharedCover
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
-import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
-import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
-import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
 import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
@@ -61,7 +55,7 @@ import kotlinx.rpc.grpc.marshaller.GrpcMarshaller
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 
-/** The items of a page, without the header. The header has at most about 600 KiB, so a page is below the 1 MiB of the contract. */
+/** The items of a page, without the header. The header has at most about 600 KiB, so a page is below the 1 MiB of the contract, also with one larger item. */
 private const val MAX_ITEM_BYTES = 384 * 1024
 
 /** A reader that stops reading stops the stream after a few of these messages. */
@@ -107,9 +101,8 @@ internal class LibraryPage(
         get() {
             val bytes = (header?.let { headerMarshaller.toBytes(it).size } ?: 0).toLong() +
                 items.sumOf { itemMarshaller.toBytes(it).size } + continuedReads.sumOf { readMarshaller.toBytes(it).size }
-            val reads = items.sumOf { it.reads.size + it.seasons.size + it.copies.size + if (it.presence.hasOpinion) 1 else 0 } + continuedReads.size
             val shelves = header?.shelves?.size ?: 0
-            return bytes * COPIES + items.size * ITEM_OBJECT_BYTES + (reads + shelves) * READ_OBJECT_BYTES
+            return bytes * COPIES + items.size * ITEM_OBJECT_BYTES + (items.sumOf { it.smallObjects } + continuedReads.size + shelves) * READ_OBJECT_BYTES
         }
 
     /** The size of the items by the rules of [VisitLimits]. */
@@ -153,13 +146,13 @@ internal class LibraryPage(
     }
 }
 
-/** The edition of a book, or `null` for an item with a kind that this release doesn't know. */
-internal val SharedItem.edition: SharedEdition? get() = (record as? SharedItem.Record.Edition)?.value
+/** The objects in the lists of an item. None needs more memory than a read. */
+private val SharedItem.smallObjects: Int
+    get() = reads.size + seasons.size + copies.size + record?.seasons.orEmpty().size + if (presence.hasOpinion) 1 else 0
 
 private fun SharedItem.visitSize(): Long {
-    val texts = edition?.run { listOf(title, subtitle, publisher, publishDate, isbn13, language, sourceKey.key) + authors + cover.dominantColors }.orEmpty()
     val opinions = seasons.map { it.opinion } + if (presence.hasOpinion) listOf(opinion) else emptyList()
-    return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.visitSize() } + opinions.sumOf { it.visitSize() } +
+    return VisitLimits.ITEM_SIZE + id.length + (record?.visitSize() ?: 0) + reads.sumOf { it.visitSize() } + opinions.sumOf { it.visitSize() } +
         copies.size * VisitLimits.READ_SIZE
 }
 
@@ -188,49 +181,64 @@ private fun List<SharedRead>.chunkedByBytes(bytesBefore: Int): List<List<SharedR
 
 internal fun SharedItem.withReads(reads: List<SharedRead>) = copy { this.reads = reads }
 
-/** The limits of a page for its items. The first item always has a place. */
-internal class ItemSpace {
+/**
+ * The limits of a page for its items: their bytes, and with the header, the memory that they need at the friend ([PageMemory]).
+ *
+ * @param header only in the first page
+ */
+internal class ItemSpace(header: SharedLibraryHeader?) {
     private var bytes = 0L
+    private var memory = header?.let { PageMemory.ofHeader(headerMarshaller.toBytes(it)) } ?: 0
     private var isEmpty = true
 
-    fun take(reads: List<SharedRead>) {
-        bytes += reads.sumOf { readMarshaller.toBytes(it).size + FRAME_BYTES }
-        isEmpty = isEmpty && reads.isEmpty()
+    /** More reads of the last item before the page. One item has at most 1,000 reads, so they always have a place. */
+    fun takeContinued(reads: List<SharedRead>) = reads.forEach { add(readMarshaller.toBytes(it), PageMemory::ofRead) }
+
+    /** Returns the item, or `null` for an item of the next page. The first item always has a place, but maybe without its last reads. */
+    fun take(item: SharedItem): SharedItem? {
+        if (addIfItFits(itemMarshaller.toBytes(item), PageMemory::ofItem)) return item
+        if (!isEmpty) return null
+        add(itemMarshaller.toBytes(item.withReads(emptyList())), PageMemory::ofItem)
+        return item.withReads(item.reads.takeWhile { addIfItFits(readMarshaller.toBytes(it), PageMemory::ofRead) })
     }
 
-    fun take(item: SharedItem): Boolean {
-        val size = itemMarshaller.toBytes(item).size + FRAME_BYTES
-        if (!isEmpty && bytes + size > MAX_ITEM_BYTES) return false
-        bytes += size
+    private fun addIfItFits(message: ByteArray, memoryOf: (ByteArray) -> Long): Boolean {
+        val fits = bytes + message.size + FRAME_BYTES <= MAX_ITEM_BYTES && memory + memoryOf(message) <= PageMemory.BUDGET
+        if (fits) add(message, memoryOf)
+        return fits
+    }
+
+    private fun add(message: ByteArray, memoryOf: (ByteArray) -> Long) {
+        bytes += message.size + FRAME_BYTES
+        memory += memoryOf(message)
         isEmpty = false
-        return true
     }
 }
 
 /**
  * The version and the header of a library, with the same data for each friend whose instance knows the same wings.
  *
- * @property editionSum the sum of [sumPart] for all items. Each page subtracts its editions. So a change in the catalog between two pages shows at
+ * @property recordSum the sum of [sumPart] for all items. Each page subtracts its records. So a change in the catalog between two pages shows at
  *   the last page, without a stored state.
  */
-internal class LibraryMeasure(val header: SharedLibraryHeader, val version: ByteString, val editionSum: Long)
+internal class LibraryMeasure(val header: SharedLibraryHeader, val version: ByteString, val recordSum: Long)
 
 /**
- * Adds the hashes of the editions and the poses to an outline. An item without an edition in the catalog is absent everywhere, as a hidden item.
+ * Adds the hashes of the records and the poses to an outline. An item without a record in the catalog is absent everywhere, as a hidden item.
  *
  * @param ownerName the user name of the owner, for a display name without a visible character
  * @param shownWings all wings that the friend sees
- * @param hashesOf returns the hash of each edition that the catalog has
+ * @param hashesOf returns the hash of each record that the catalog has
  */
 internal suspend fun measure(
     outline: SharedOutline,
     ownerName: String,
     shownWings: List<Wing>,
-    hashesOf: suspend (editionIds: List<String>) -> Map<String, ByteArray>,
+    hashesOf: suspend (recordIds: List<String>) -> Map<String, ByteArray>,
 ): LibraryMeasure {
     val count = outline.itemHashes.size / HASH_BYTES
     // The two values have 6.4 MB for the largest library, so the loop copies only the bytes of one item.
-    val editionIds = outline.recordIds
+    val recordIds = outline.recordIds
     val itemHashes = outline.itemHashes
     val statusNumbers = outline.customStatusNumbers
     val poses = outline.poses
@@ -242,14 +250,14 @@ internal suspend fun measure(
     val items = MessageDigest.getInstance("SHA-256")
     var sum = 0L
     var list = 0
-    for (part in (0 until count).chunked(MAX_EDITIONS_PER_CALL)) {
-        val ids = part.map { Uuid.fromByteArray(editionIds.toByteArray(it * HASH_BYTES, (it + 1) * HASH_BYTES)).toString() }
-        val editions = hashesOf(ids)
+    for (part in (0 until count).chunked(MAX_RECORDS_PER_CALL)) {
+        val ids = part.map { Uuid.fromByteArray(recordIds.toByteArray(it * HASH_BYTES, (it + 1) * HASH_BYTES)).toString() }
+        val records = hashesOf(ids)
         for ((index, id) in part.zip(ids)) {
             while (index >= endOfList[list]) list++
             val pose = checkNotNull(posesByNumber[poses[index].toInt()]).toShared()
-            val edition = editions[id]
-            if (edition == null) {
+            val record = records[id]
+            if (record == null) {
                 stacks.leaveOut(pose)
                 continue
             }
@@ -257,9 +265,9 @@ internal suspend fun measure(
             val status = statusNumbers[index].toInt()
             if (status > 0) usedStatuses[status - 1] = true
             items.update(itemHashes.toByteArray(index * HASH_BYTES, (index + 1) * HASH_BYTES))
-            items.update(edition)
+            items.update(record)
             items.update(stacks.show(pose).number.toByte())
-            sum += sumPart(edition)
+            sum += sumPart(record)
         }
     }
     val header = SharedLibraryHeader {
@@ -282,7 +290,7 @@ internal suspend fun measure(
         itemCount = shownOfList.sum()
         wings = shownWings
     }
-    // The hash has exactly the data that the friend gets. So an item without an edition changes nothing.
+    // The hash has exactly the data that the friend gets. So an item without a record changes nothing.
     val version = MessageDigest.getInstance("SHA-256")
     version.update(items.digest())
     version.update(headerMarshaller.toBytes(header))
@@ -290,27 +298,24 @@ internal suspend fun measure(
 }
 
 /** Large enough for each answer of the catalog, and small enough for its time limit. */
-private const val MAX_EDITIONS_PER_CALL = 500
+private const val MAX_RECORDS_PER_CALL = 500
 
-internal fun SharedEdition.hash(): ByteArray = MessageDigest.getInstance("SHA-256").digest(editionMarshaller.toBytes(this))
-
-/** The order of the items is in the version of `library`, so a sum is enough for the editions. */
-internal fun sumPart(editionHash: ByteArray): Long = ByteBuffer.wrap(editionHash).getLong()
+/** The order of the items is in the version of `library`, so a sum is enough for the records. */
+internal fun sumPart(recordHash: ByteArray): Long = ByteBuffer.wrap(recordHash).getLong()
 
 private val headerMarshaller = grpcMarshallerOf<SharedLibraryHeader>()
 private val itemMarshaller = grpcMarshallerOf<SharedItem>()
 private val readMarshaller = grpcMarshallerOf<SharedRead>()
-private val editionMarshaller = grpcMarshallerOf<SharedEdition>()
 
 private fun <T : Any> GrpcMarshaller<T>.toBytes(value: T): ByteArray = encode(value).readByteArray()
 
 private val posesByNumber = LibraryPose.entries.associateBy { it.number }
 
 /** @param pose from [VisibleStacks] */
-internal fun LibraryItem.toShared(edition: SharedEdition, pose: SharedPose) = SharedItem {
+internal fun LibraryItem.toShared(record: SharedItem.Record, pose: SharedPose) = SharedItem {
     val item = this@toShared
     id = item.id
-    record = SharedItem.Record.Edition(edition)
+    this.record = record
     this.pose = pose
     if (item.presence.hasStatus) item.status.toShared()?.let { status = it }
     if (item.presence.hasFormat) format = when (item.format) {
@@ -390,9 +395,9 @@ private fun ItemStatus.toShared(): SharedStatus? = when (val kind = kind) {
 }
 
 private fun BuiltInStatus.toShared(): SharedBuiltInStatus = when (this) {
-    BuiltInStatus.NOT_STARTED -> SharedBuiltInStatus.UNREAD
-    BuiltInStatus.IN_PROGRESS -> SharedBuiltInStatus.READING
-    BuiltInStatus.FINISHED -> SharedBuiltInStatus.READ
+    BuiltInStatus.NOT_STARTED -> SharedBuiltInStatus.NOT_STARTED
+    BuiltInStatus.IN_PROGRESS -> SharedBuiltInStatus.IN_PROGRESS
+    BuiltInStatus.FINISHED -> SharedBuiltInStatus.FINISHED
     BuiltInStatus.POSTPONED -> SharedBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> SharedBuiltInStatus.DROPPED
     BuiltInStatus.WAITING -> SharedBuiltInStatus.WAITING
@@ -418,39 +423,4 @@ internal fun LibraryRead.toShared() = SharedRead {
         PlayExtent.UNSPECIFIED, is PlayExtent.UNRECOGNIZED -> SharedPlayExtent.UNSPECIFIED
     }
     if (read.presence.hasMinutes) minutes = read.minutes
-}
-
-internal fun Edition.toShared() = SharedEdition {
-    val edition = this@toShared
-    edition.toSourceKey()?.let { sourceKey = it }
-    title = edition.title
-    if (edition.presence.hasSubtitle) subtitle = edition.subtitle
-    authors = edition.authors
-    if (edition.presence.hasPublisher) publisher = edition.publisher
-    if (edition.presence.hasPublishDate) publishDate = edition.publishDate
-    if (edition.presence.hasIsbn13) isbn13 = edition.isbn13
-    if (edition.presence.hasPageCount) pageCount = edition.pageCount
-    if (edition.presence.hasHeightMm) heightMm = edition.heightMm
-    if (edition.presence.hasWidthMm) widthMm = edition.widthMm
-    if (edition.presence.hasThicknessMm) thicknessMm = edition.thicknessMm
-    if (edition.presence.hasLanguage) language = edition.language
-    // Without the key: it is a hash of the image.
-    if (edition.presence.hasCover) cover = SharedCover {
-        width = edition.cover.width
-        height = edition.cover.height
-        dominantColors = edition.cover.dominantColors
-    }
-}
-
-/** A manual edition has no key, because its key is the ID of the edition. */
-private fun Edition.toSourceKey(): SharedEditionKey? {
-    val shared = when (source) {
-        EditionSource.OPEN_LIBRARY -> SharedEditionSource.OPEN_LIBRARY
-        EditionSource.GOOGLE_BOOKS -> SharedEditionSource.GOOGLE_BOOKS
-        EditionSource.MANUAL, EditionSource.UNSPECIFIED, is EditionSource.UNRECOGNIZED -> return null
-    }
-    return SharedEditionKey {
-        source = shared
-        key = sourceKey
-    }
 }

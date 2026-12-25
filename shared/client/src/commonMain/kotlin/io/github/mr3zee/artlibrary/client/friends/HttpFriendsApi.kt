@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
 import io.github.mr3zee.artlibrary.domain.Wing
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.parameter
 
 internal class HttpFriendsApi(private val http: GatewayHttp) : FriendsApi {
@@ -51,11 +52,15 @@ internal class HttpFriendsApi(private val http: GatewayHttp) : FriendsApi {
 }
 
 internal class HttpVisitApi(private val http: GatewayHttp) : VisitApi {
-    override suspend fun firstPage(friendId: String, knownVersion: String?): VisitPage =
-        http.visit("friends/${pathPart(friendId)}/library") { parameter("version", knownVersion) }
+    override suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String?): VisitPage = visit(friendId, wing) { parameter("version", knownVersion) }
 
-    override suspend fun nextPage(friendId: String, page: String): VisitPage =
-        http.visit("friends/${pathPart(friendId)}/library") { parameter("page", page) }
+    override suspend fun nextPage(friendId: String, wing: Wing, page: String): VisitPage = visit(friendId, wing) { parameter("page", page) }
+
+    private suspend fun visit(friendId: String, wing: Wing, place: HttpRequestBuilder.() -> Unit): VisitPage =
+        http.visit("friends/${pathPart(friendId)}/library") {
+            parameter("wing", wing.name)
+            place()
+        }
 
     override suspend fun copyCover(friendId: String, itemId: String): RecordCover =
         http.copyCover("friends/${pathPart(friendId)}/items/${pathPart(itemId)}/cover/copy")

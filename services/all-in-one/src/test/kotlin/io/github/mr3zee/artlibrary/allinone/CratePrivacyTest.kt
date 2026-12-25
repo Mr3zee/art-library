@@ -96,7 +96,7 @@ class CratePrivacyTest {
         }
         val item = crated.first()
         val paths = listOf(
-            "/instance", "/me", "/library?wing=BOOKS", "/library/crate", "/library/sharing", "/friends", "/friends/$friend/library", "/friends/$friend/items/$item/cover",
+            "/instance", "/me", "/library?wing=BOOKS", "/library/crate", "/library/sharing", "/friends", "/friends/$friend/library?wing=BOOKS", "/friends/$friend/items/$item/cover",
             "/library/items/$item", "/books/search?query=$CRATE_MARKER", "/admin/federation", "/admin/federation/accounts", "/admin/accounts",
         )
         for (name in listOf("ann", "bob", "dan", null)) RawBrowser(this).use { browser ->

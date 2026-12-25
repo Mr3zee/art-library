@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.client.suite.LibraryApiSuite
 import io.github.mr3zee.artlibrary.client.suite.RecordsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
+import io.github.mr3zee.artlibrary.client.suite.VisitRoomsSuite
 import io.github.mr3zee.artlibrary.client.suite.WingsApiSuite
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.domain.Wing
@@ -135,6 +136,17 @@ class RealVisitApiTest : VisitApiSuite() {
     private val stacks = Stacks()
 
     override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    override fun run(test: suspend () -> Unit) = runBlocking { test() }
+
+    @AfterTest
+    fun stop() = stacks.close()
+}
+
+class RealVisitRoomsTest : VisitRoomsSuite() {
+    private val stacks = Stacks()
+
+    override fun newGateway(mode: RegistrationMode) = newGateway(Wing.entries.toSet())
+    override fun newGateway(wings: Set<Wing>) = stacks.newClient(RegistrationMode.OPEN, clock, wings = wings)
     override fun run(test: suspend () -> Unit) = runBlocking { test() }
 
     @AfterTest

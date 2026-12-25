@@ -7,14 +7,16 @@ deploy=$root/deploy
 name=$(basename "$root" | tr 'A-Z_.' 'a-z--')
 project=al-$name-two
 proxy=caddy
+b_from=
 
 usage() {
   cat <<TEXT
-Usage: deploy/two-instances-test.sh [--project NAME] [--proxy caddy|nginx|traefik]
+Usage: deploy/two-instances-test.sh [--project NAME] [--proxy caddy|nginx|traefik] [--b-from DIRECTORY]
 
 Builds the images and starts two new instances with the files for a real server: a.test with one container for each service, and b.test
 with one container for all. Each has its own reverse proxy. A private network with its own DNS server is their internet, and a test
-authority signs their certificates. Then two users become friends, visit each other, and copy a book, and the key of one instance changes.
+authority signs their certificates. Then two users become friends, visit all rooms of each other, and copy a book, and the key of one instance
+changes.
 The test also sends the requests of an attacker to each proxy, looks for open ports in the network of the proxy, takes the database from
 each \`federation\`, and restores a.test from a backup.
 
@@ -24,6 +26,9 @@ failure, it removes its containers, networks, volumes, and images.
   --project NAME  The start of the names of the three Compose projects: NAME-a, NAME-b, and NAME-net. The default for this worktree is
                   $project. Use a name that starts with "al-", so that tools/compose-remove.sh accepts it.
   --proxy PROXY   The reverse proxy of both instances. The default is caddy.
+  --b-from DIRECTORY
+                  Builds b.test from another checkout of this repository, for example a worktree with an older commit. So two releases visit
+                  each other. The files of deploy/ still come from this checkout.
 TEXT
 }
 
@@ -31,6 +36,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --project | -p) project=${2:?"--project needs a name"}; shift 2 ;;
     --proxy) proxy=${2:?"--proxy needs a name"}; shift 2 ;;
+    --b-from) b_from=$(cd "${2:?"--b-from needs a directory"}" && pwd); shift 2 ;;
     --help | -h) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
@@ -121,7 +127,7 @@ export INTERNET_SUBNET=$internet_network.0/24 DNS_ADDRESS=$internet_network.250 
 export TEST_INTERNET=${project}-net_default TEST_CA=$directory/ca.pem POSTGRES_PORT=0 PROXY_IPV6=false WEB_APP_ADDRESS=127.0.0.1
 export POSTGRES_PASSWORD=test CATALOG_DB_PASSWORD=test LIBRARY_DB_PASSWORD=test FEDERATION_DB_PASSWORD=test
 export FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT='' FEDERATION_SOURCE_LIMITS='' OTEL_EXPORTER_OTLP_ENDPOINT='' PUBLIC_HOST='' GATEWAY_PUBLIC_URL=''
-export LOG_LEVEL='' LOG_FORMAT='' REGISTRATION_MODE='' LIBRARY_OPEN_WINGS='' CRATE_MAX_BOOKS='' CARD_MAX_CROSSED_OUT_LINES='' COMPOSE_PROFILES=''
+export LOG_LEVEL='' LOG_FORMAT='' REGISTRATION_MODE='' LIBRARY_OPEN_WINGS=books,video,games CRATE_MAX_BOOKS='' CARD_MAX_CROSSED_OUT_LINES='' COMPOSE_PROFILES=''
 export COMPOSE_PROJECT_NAME FEDERATION_DOMAIN PROXY_SUBNET PROXY_RANGE PROXY_ADDRESS TEST_ADDRESS TLS_DIRECTORY WEB_APP_PUBLIC GATEWAY_PORT TEST_HTTP_PORT TEST_PUBLIC_PORT TEST_WEB_APP_PORT
 a_ports="$(free_port) $(free_port) $(free_port) $(free_port)"
 b_ports="$(free_port) $(free_port) $(free_port) $(free_port)"
@@ -132,13 +138,14 @@ use() {
   GATEWAY_PORT=$4 TEST_HTTP_PORT=$5 TEST_PUBLIC_PORT=$6 TEST_WEB_APP_PORT=$7
 }
 # shellcheck disable=SC2086
-use_a() { use a "$a_network" "$A_ADDRESS" $a_ports; WEB_APP_PUBLIC=false service=gateway; }
+use_a() { use a "$a_network" "$A_ADDRESS" $a_ports; WEB_APP_PUBLIC=false service=gateway COMPOSE_FILE=$files; }
 # shellcheck disable=SC2086
-use_b() { use b "$b_network" "$B_ADDRESS" $b_ports; WEB_APP_PUBLIC=true service=all-in-one; }
+use_b() { use b "$b_network" "$B_ADDRESS" $b_ports; WEB_APP_PUBLIC=true service=all-in-one COMPOSE_FILE=$files${b_from:+:$deploy/two-instances/other-build.yaml}; }
 # As in the .env of a server. deploy/backup.sh and deploy/restore.sh use it too.
-export COMPOSE_FILE="$deploy/compose.yaml:$deploy/compose.server.yaml"
-if [ "$proxy" != caddy ]; then COMPOSE_FILE=$COMPOSE_FILE:$deploy/proxies/$proxy.yaml; fi
-COMPOSE_FILE=$COMPOSE_FILE:$deploy/two-instances/compose.yaml
+export COMPOSE_FILE OTHER_BUILD=$b_from
+files=$deploy/compose.yaml:$deploy/compose.server.yaml
+if [ "$proxy" != caddy ]; then files=$files:$deploy/proxies/$proxy.yaml; fi
+files=$files:$deploy/two-instances/compose.yaml
 compose() {
   docker compose --profile all-in-one "$@"
 }

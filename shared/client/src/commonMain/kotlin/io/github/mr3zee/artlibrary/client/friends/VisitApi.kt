@@ -5,8 +5,10 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.domain.VisitLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.time.Clock
@@ -25,29 +27,32 @@ private const val MAX_STARTS = 3
  */
 interface VisitApi {
     /**
-     * Gets the first page of the room of a friend. With [knownVersion], it also confirms an open room: the page has no room when
+     * Gets the first page of a room of a friend. A room that the friend doesn't show, or that one of the two instances doesn't have, is empty, and its wing
+     * isn't in [VisitedRoom.wings]. Nothing tells why.
+     * With [knownVersion], it also confirms an open room: the page has no room when
      * the room is the same. [VisitRefresh] has the rules for the time of the requests.
      */
-    suspend fun firstPage(friendId: String, knownVersion: String? = null): VisitPage
+    suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String? = null): VisitPage
 
     /**
      * Gets a later page.
      *
+     * @param wing the same as for the first page
      * @param page the [VisitPage.nextPage] of the page before
      */
-    suspend fun nextPage(friendId: String, page: String): VisitPage
+    suspend fun nextPage(friendId: String, wing: Wing, page: String): VisitPage
 
     /**
-     * Copies the cover of a visible book of a friend to the own instance, and returns the copy. [WishlistCopy] uses it for a manual edition.
+     * Copies the cover of a visible item of a friend to the own instance, and returns the copy. [WishlistCopy] uses it for a manual edition.
      * The own instance gets the image with the checks of a visit, and then checks and builds it again as an uploaded image.
      *
-     * Fails with [ApiErrorCode.NOT_FOUND] without a friendship, a visible book, or a cover, and with [ApiErrorCode.FRIEND_PAUSED],
+     * Fails with [ApiErrorCode.NOT_FOUND] without a friendship, a visible item, or a cover, and with [ApiErrorCode.FRIEND_PAUSED],
      * [ApiErrorCode.FRIEND_OFFLINE], [ApiErrorCode.INVALID_COVER], or [ApiErrorCode.TOO_MANY_REQUESTS].
      */
     suspend fun copyCover(friendId: String, itemId: String): RecordCover
 
     /**
-     * Gets all pages, one after the other. When the library changes between two pages, it starts again, at most [MAX_STARTS] times
+     * Gets all pages of one room, one after the other. When the library changes between two pages, it starts again, at most [MAX_STARTS] times
      * in all. Then it fails with [ApiErrorCode.FRIEND_LIBRARY_CHANGED]. Above the limits of [VisitLimits], it fails at once with
      * [ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE].
      *
@@ -58,6 +63,7 @@ interface VisitApi {
     suspend fun visit(
         friendId: String,
         knownVersion: String? = null,
+        wing: Wing = Wing.BOOKS,
         clock: Clock = Clock.System,
         onPage: (VisitStep) -> Unit = {},
     ): VisitResponse {
@@ -65,7 +71,7 @@ interface VisitApi {
         while (true) {
             starts++
             try {
-                readAllPages(friendId, knownVersion, clock, starts, onPage)?.let { return it }
+                readAllPages(friendId, wing, knownVersion, clock, starts, onPage)?.let { return it }
                 if (starts == MAX_STARTS) throw GatewayException("The pages of this visit don't belong together.")
             } catch (e: GatewayException) {
                 if (e.error?.code != ApiErrorCode.FRIEND_LIBRARY_CHANGED || starts == MAX_STARTS) throw e
@@ -77,16 +83,17 @@ interface VisitApi {
 /** Returns `null` when the pages don't belong to one visit. */
 private suspend fun VisitApi.readAllPages(
     friendId: String,
+    wing: Wing,
     knownVersion: String?,
     clock: Clock,
     start: Int,
     onPage: (VisitStep) -> Unit,
 ): VisitResponse? {
     var sentAt = clock.now()
-    val first = firstPage(friendId, knownVersion)
+    val first = firstPage(friendId, wing, knownVersion)
     // Nobody may see an answer to a visit that ended.
     currentCoroutineContext().ensureActive()
-    val visit = VisitBuilder(first)
+    val visit = VisitBuilder(first, wing)
     if (!visit.isValid) return null
     onPage(VisitStep(first, sentAt, start, visit))
     if (first.room == null) return VisitResponse(first.version)
@@ -94,7 +101,7 @@ private suspend fun VisitApi.readAllPages(
     while (next != null) {
         if (!visit.allowsNextPage) tooLarge()
         sentAt = clock.now()
-        val page = nextPage(friendId, next)
+        val page = nextPage(friendId, wing, next)
         currentCoroutineContext().ensureActive()
         if (!visit.add(page)) return null
         if (visit.isTooLarge) tooLarge()

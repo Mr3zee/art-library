@@ -72,6 +72,9 @@ message SharedItemReads
 message SharedItem
   1 string id
   2 oneof record SharedEdition edition
+  7 oneof record SharedFilm film
+  8 oneof record SharedSeries series
+  9 oneof record SharedGame game
   3 optional SharedStatus status
   4 optional SharedBookFormat format
   5 repeated SharedRead reads
@@ -83,12 +86,6 @@ message SharedItem
   14 optional int32 total_minutes
   15 optional SharedCoverCrop standing_crop
   16 optional SharedCoverCrop lying_crop
-  7 reserved
-  8 reserved
-  9 reserved
-  reserved film
-  reserved series
-  reserved game
 message SharedCopy
   1 oneof kind SharedVideoMedium video
   2 oneof kind SharedGameCopy game
@@ -136,6 +133,24 @@ message SharedEdition
   11 optional int32 thickness_mm
   12 optional string language
   13 optional SharedCover cover
+message SharedWork
+  1 string title
+  2 repeated string people
+  3 optional int32 year
+  4 optional SharedCover cover
+message SharedFilm
+  1 SharedWork work
+  2 optional int32 runtime_minutes
+message SharedSeries
+  1 SharedWork work
+  2 repeated SharedSeriesSeason seasons
+message SharedSeriesSeason
+  1 int32 number
+  2 optional string name
+  3 optional int32 episodes
+  4 optional int32 year
+message SharedGame
+  1 SharedWork work
 message SharedEditionKey
   1 SharedEditionSource source
   2 string key
@@ -176,9 +191,9 @@ enum SharedVideoMedium
   5 SHARED_VIDEO_MEDIUM_DIGITAL
 enum SharedBuiltInStatus
   0 SHARED_BUILT_IN_STATUS_UNSPECIFIED
-  1 SHARED_BUILT_IN_STATUS_UNREAD
-  2 SHARED_BUILT_IN_STATUS_READING
-  3 SHARED_BUILT_IN_STATUS_READ
+  1 SHARED_BUILT_IN_STATUS_NOT_STARTED
+  2 SHARED_BUILT_IN_STATUS_IN_PROGRESS
+  3 SHARED_BUILT_IN_STATUS_FINISHED
   4 SHARED_BUILT_IN_STATUS_POSTPONED
   5 SHARED_BUILT_IN_STATUS_DROPPED
   6 SHARED_BUILT_IN_STATUS_WAITING

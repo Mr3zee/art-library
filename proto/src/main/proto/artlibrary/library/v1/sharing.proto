@@ -325,6 +325,8 @@ message GetSharedItemRequest {
 message GetSharedItemResponse {
   // UUID.
   string record_id = 1;
+  // It tells which service of the catalog has the record.
+  ItemKind kind = 2;
 }
 
 message GetSharingCounterRequest {

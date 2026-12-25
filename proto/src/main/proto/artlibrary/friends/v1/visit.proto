@@ -13,8 +13,8 @@ import "artlibrary/federation/v1/shared_library.proto";
 //   between instances, so an answer has no field for hidden data, a stored position, an edition ID, or the key of a cover.
 // - The service checks each page of another instance completely before it answers: the signature, the structure, and each value.
 //   It can't compare the item IDs of two pages, so the client does it. For a friend on this instance, it builds the answer from `SharingService.GetSharedOutline`,
-//   `GetSharedItems`, and `CatalogService.GetEditions`.
-// - An item with an edition in `GetEditionsResponse.missing_ids` isn't in the answer, and no
+//   `GetSharedItems`, `CatalogService.GetEditions`, and `RecordService.GetRecords`.
+// - An item whose record is in the `missing_ids` of the catalog isn't in the answer, and no
 //   number counts it. A custom status that only this item has is absent too. The service logs nothing about it (P-049). The visitor
 //   sees no placeholder.
 // - The limits of the contract between instances for the number of shelves, items, statuses, and reads apply to a friend on this instance too. They count only the visible data.
@@ -63,6 +63,9 @@ service VisitService {
 message ReadFriendLibraryRequest {
   string account_id = 1;
   string friend_id = 2;
+  // The room to visit. It is the same for all pages of a visit. The answer for each wing that the friend doesn't show, that this instance doesn't have, and
+  // for an unspecified or unknown value is the same: an empty library whose `wings` don't have it (P-046).
+  artlibrary.federation.v1.Wing wing = 5;
   oneof from {
     // The first page. The `version` of the room that the visitor sees. 16 bytes. Another length is an unknown version, not an
     // error.
@@ -79,7 +82,7 @@ message ReadFriendLibraryResponse {
   }
 }
 
-// The books of the friend. The fields have the rules of `SharedPageStart`. A page has at most 500 items and about 1 MiB.
+// The items of one wing of the friend. The fields have the rules of `SharedPageStart`. A page has at most 500 items and about 1 MiB.
 message FriendLibraryPage {
   bytes version = 1;
   bool unchanged = 2;
@@ -90,11 +93,11 @@ message FriendLibraryPage {
   repeated artlibrary.federation.v1.SharedRead continued_reads = 5;
   // An item has all its reads that are in this page.
   repeated artlibrary.federation.v1.SharedItem items = 6;
-  // The places in this page, from 0 and in order, of the items with a kind that this instance doesn't know. They aren't in
+  // The places in this page, from 0 and in order, of the items with a kind that this instance doesn't know, or that the wing doesn't have. They aren't in
   // `items`, but `first_item` and the numbers in `library` count them. So the place of an item in the page follows from both
   // lists. More reads of such an item are still in `continued_reads`. The client removes the place, and it tells the visitor no number.
   repeated int32 unknown_items = 8;
-  // Only for this visitor and this friend. At most 512 bytes.
+  // Only for this visitor, this friend, and this wing. At most 512 bytes.
   optional bytes next_page_token = 7;
 }
 
