@@ -127,6 +127,8 @@ function buildWalls(room: Room) {
 
 const WHEEL = 16
 const CART_POST = 6.5
+/** A little space for a can that the ones beside it push while they make room. */
+const CART_WOOD = CART_POST - 0.9
 
 /** The trolley: turned posts, bows of brass tube with an orange grip, and wheels with thin spokes. */
 function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
@@ -143,7 +145,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
   const middle = (first + last) / 2
   for (const z of [front, back]) {
     for (const x of [first, last]) {
-      wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_POST - 0.4, low + 60], [CART_POST - 0.4, top - 8], [CART_POST - 1, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
+      wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_WOOD, low + 60], [CART_WOOD, top - 8], [CART_WOOD - 0.6, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
       for (const y of [low + 2, top - 4]) brass.add(turned([[CART_POST - 1.4, -3], [CART_POST - 0.1, -2.6], [CART_POST - 0.1, 2.6], [CART_POST - 1.4, 3]], 28, 1), at(x, y, z))
       const hub = floor + WHEEL + 0.4
       rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 10, 48), at(x, hub, z))
