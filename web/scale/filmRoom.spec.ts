@@ -215,7 +215,7 @@ for (const language of ['', 'language=test']) {
           })
         }, TEXTS)
         expect(new Set(clips.map(({ name }) => name)).size, 'The test sees the texts.').toBeGreaterThanOrEqual(4)
-        const label = await objectOf(page, await labelOf(page, 'Ideas'))
+        const label = await objectOf(page, await labelOf(page, 'Late shows'))
         for (const { name, ...clip } of [...clips, { name: 'label', x: label.x - 34, y: label.y - 5, width: 68, height: 10 }]) {
           const { contrast } = await readSheet(page, clip, name !== 'spareLabel')
           if (process.env['BUDGET_LOG']) console.log(time, language, name, contrast.toFixed(2), JSON.stringify(clip))
