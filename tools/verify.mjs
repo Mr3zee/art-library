@@ -24,7 +24,7 @@ if (!/^al-[a-z0-9-]+$/.test(name)) {
  * `needs`: a file without which the part doesn't exist in this version of the repository.
  */
 const PARTS = [
-  { id: 'package', stage: 0, tier: 'merge', what: 'The Kotlin package for the web app, and the npm packages', commands: [['tools/setup-worktree.sh']] },
+  { id: 'package', stage: 0, tier: 'merge', what: 'The guard of the root against pnpm and npm, the Kotlin package for the web app, and the npm packages', commands: [['node', 'tools/check-root-guard.mjs'], ['tools/setup-worktree.sh']] },
   { id: 'ids', stage: 1, tier: 'merge', what: 'The IDs in the docs', commands: [['node', 'tools/check-ids.mjs']] },
   { id: 'site', stage: 1, tier: 'merge', what: 'The documentation website: build, links, commands, settings, objects, colors', cwd: join(root, 'site'), commands: [['pnpm', 'install', '--frozen-lockfile'], ['pnpm', 'test']] },
   { id: 'gradle', stage: 1, tier: 'merge', what: 'Kotlin: build and all tests except the slow and the timed ones', commands: [['./gradlew', 'build', '-x', 'timingTest', '--continue', '--console=plain']] },
