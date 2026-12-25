@@ -1903,6 +1903,26 @@ To raise a budget on purpose:
 2. Change the bound in `budgets.spec.ts`, in the description of the room, or in `chunks.test.ts`, and in the table above.
 3. Write both measurements into the commit.
 
+### The catalog of the elements
+
+The catalog shows each element of the world alone: an object, an item, a paper, a part of the wall. The code is in `web/catalog`. Only the command and
+the tests load it, so the app has nothing of it.
+
+| File | Has |
+|---|---|
+| `list/` | One entry for each element: its ID, its name, its source files, its states, and its motions, each with the way of the reader to it |
+| `stand.ts` | The stand in the page. It takes everything else out of the picture of the real room, and puts a gray ground below or behind the element. The element stays at its place, with its own lights. |
+| `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. |
+| `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
+
+- `pnpm catalog:shoot` in `web/` takes all pictures into `web/catalog/out`. With IDs, it takes only these: `pnpm catalog:shoot books-lamp can-open`.
+  After a stop, `--missing` goes on. An element that fails is red on the page, and the command ends with code 1.
+- `pnpm catalog:page` builds the page in `web/catalog/out/page`. It uses nothing from another host. It marks the elements that look different than
+  in the last build.
+- A new object, item, or paper in the world needs its entry in `web/catalog/list` and its row in `docs/visual-audit.md`. `catalog/elements.test.ts`
+  fails without them.
+- The pictures never go into Git.
+
 ## Federation (milestone 2)
 
 [Friends and federation](federation.md) has the design.
