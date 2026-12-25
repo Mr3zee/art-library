@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
+import { expectFreeControls } from './controls.ts'
 import { installRecorder, record } from './recorder.ts'
-import { announced, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { announced, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -505,6 +506,94 @@ for (const language of ['en', 'test']) {
       await rest(page)
       await closeCan(page)
     }
+  })
+}
+
+for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
+  test.describe(`at ${String(width)}x${String(height)}`, () => {
+    test.use({ viewport: { width, height } })
+
+    /** Opens each paper of the open film, and looks at all controls that are there then. */
+    const checkPapers = async (page: Page, ...always: RegExp[]) => {
+      /** Without the scene, only the CSS moves the papers. */
+      const settle = async () => {
+        if (await page.evaluate(() => 'room' in window)) await rest(page)
+        else await expect.poll(() => page.evaluate(() => document.getAnimations().filter(({ playState }) => playState === 'running').length)).toBe(0)
+      }
+      await expectFreeControls(page, 'at rest', /^Write a line/, /^VHS$/, /^Private note|private note/, /^Status/, ...always)
+      await leader(page).click()
+      await expect(statusCard(page)).toBeVisible()
+      await settle()
+      await expectFreeControls(page, 'with the status card', /Watched/)
+      await page.keyboard.press('Escape')
+      await expect(statusCard(page)).toBeHidden()
+      await settle()
+      await button(page, 'Write a line').click()
+      await settle()
+      await expectFreeControls(page, 'with a new line', /^Cinema$/, /^Write it down/, ...always)
+      await page.keyboard.press('Escape')
+      await settle()
+      await page.locator('.note-corner').click()
+      await settle()
+      await expect(page.locator('.note-sheet textarea')).toBeVisible()
+      await expectFreeControls(page, 'with the private note', ...always)
+      await page.keyboard.press('Escape')
+      await settle()
+    }
+
+    test(`no control of the open film lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openRoom(page)
+      const { itemId } = await openCan(page, 0)
+      await checkPapers(page)
+      await closeCan(page)
+      await page.locator(`.mirror [data-item="${itemId}"]`).focus()
+      await page.keyboard.press('Space')
+      await page.keyboard.press('Delete')
+      await page.locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+      await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+      await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+      await rest(page)
+      await expectFreeControls(page, 'in the crate', /rivate note/)
+      await page.locator('.note-corner').click()
+      await rest(page)
+      await expectFreeControls(page, 'in the crate, with the private note')
+    })
+
+    test(`without WebGL, no control of the open film lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openWithoutScene(page, '/?room=films')
+      const film = page.locator('.mirror [data-item]').first()
+      const itemId = await film.getAttribute('data-item')
+      await film.click()
+      await expect(cardOf(page).getByText('1931')).toBeVisible()
+      /** The sheet and each thing on it are inside of the window. */
+      const expectInside = async () => {
+        const { left, right, top, bottom, scroll } = await cardOf(page).evaluate((sheet) => {
+          const { left, right, top, bottom } = sheet.getBoundingClientRect()
+          return { left, right, top, bottom, scroll: sheet.scrollWidth - sheet.clientWidth }
+        })
+        expect.soft(Math.min(left, top, width - right, height - bottom), 'The sheet goes out of the window.').toBeGreaterThanOrEqual(0)
+        expect.soft(scroll, 'A part of the sheet is wider than the sheet.').toBe(0)
+      }
+      await expectInside()
+      await checkPapers(page, /^Put back$/)
+      await cardOf(page).getByRole('button', { name: 'Put back', exact: true }).click()
+      await expect(cardOf(page)).toHaveCount(0)
+      await film.focus()
+      await page.keyboard.press('Space')
+      await page.keyboard.press('Delete')
+      await page.locator(`[data-object="crate-book ${itemId ?? ''}"]`).click()
+      await page.getByRole('button', { name: 'Open it' }).click()
+      await expect(cardOf(page).getByText('1931')).toBeVisible()
+      await expectInside()
+      await expectFreeControls(page, 'in the crate', /^Put back$/)
+      await page.locator('.note-corner').click()
+      await expect(page.locator('.note-sheet')).toBeVisible()
+      await expectFreeControls(page, 'in the crate, with the private note', /^Put back$/)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.note-sheet')).toHaveCount(0)
+      await cardOf(page).getByRole('button', { name: 'Put back', exact: true }).click()
+      await expect(cardOf(page)).toHaveCount(0)
+    })
   })
 }
 
