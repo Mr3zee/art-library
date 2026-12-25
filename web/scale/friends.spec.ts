@@ -1457,11 +1457,15 @@ test('a tick and the end of the question draw no frame of the room, and the kept
 
 test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
-  test('the answered question goes away at once', async ({ page }) => {
+  test('the address book opens, the answered question goes away at once, and the book goes back', async ({ page }) => {
     await openHome(page)
     await openBook(page)
     await confirm(page)
     await expect(box(page, 'Your ratings')).toBeVisible()
     expect((await stored(page)).isConfirmed).toBe(true)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await expect(book(page)).toHaveCount(0)
+    expect((await inRack(page)).isHome).toBe(true)
   })
 })

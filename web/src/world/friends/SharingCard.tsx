@@ -65,7 +65,7 @@ export function SharingCard({ sharing, model, part, hasFriends, announce }: Shar
   const count = wings.length
   const [hasFacts, hasRooms] = [part !== 'rooms', part !== 'facts']
   return (
-    <section className="sharing" aria-busy={isSaving}>
+    <section className="sharing" data-part={part} aria-busy={isSaving}>
       {hasFacts && <h2>{t('friends.sharing.title')}</h2>}
       {isLoaded && (
         <>

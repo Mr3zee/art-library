@@ -273,17 +273,16 @@
 }
 
 .ink-box path {
-  visibility: hidden;
+  /* The empty part begins before the line does, because a round end would leave a dot. */
   stroke: var(--color-ink-pen);
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: 1;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.1;
   stroke-linecap: round;
   stroke-width: 2.4;
-  transition: stroke-dashoffset var(--motion-write) ease-in-out, visibility var(--motion-write);
+  transition: stroke-dashoffset var(--motion-write) ease-in-out;
 }
 
 .ink-box[aria-checked='true'] path {
-  visibility: visible;
   stroke-dashoffset: 0;
 }
 
@@ -298,7 +297,13 @@
 }
 
 .sharing-question {
-  padding-top: 0.2em;
+  padding-top: 0.4em;
+}
+
+/* On a small page with the words about a library without contact, the card needs all of the page. */
+.book-page > p + .sharing[data-part='facts'] :is(.sharing-question, .sharing-question p) {
+  margin: 0;
+  padding-top: 0;
 }
 
 /* The ink of an answered question goes in the direction of the writing. */
