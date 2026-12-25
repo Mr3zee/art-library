@@ -26,7 +26,7 @@ const difference = (page: Page) => page.evaluate(() => {
 /** The most that the room costs at rest. The room of the books has 130. */
 const DRAW_CALLS_AT_REST = 145
 
-/** All motions that this room has while its shelves are empty, in an order that works. */
+/** The motions of the things of this room, in an order that works. `films.spec.ts` has the ones of the cans. */
 const MOTIONS: { name: string; start: (page: Page) => Promise<void> }[] = [
   { name: 'the lever', start: (page) => press(page, 'lever') },
   { name: 'the wheel over the cabinet', start: async (page) => { await page.mouse.move(400, 300); for (let count = 0; count < 6; count++) await page.mouse.wheel(0, 120) } },
@@ -89,13 +89,13 @@ test('the film room draws no frames at rest', async ({ page }) => {
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
 })
 
-test('the lever moves the empty boards of the film room, and its film and its pointer go with them', async ({ page }) => {
+test('the lever moves the boards of the film room with their cans, and its film and its pointer go with them', async ({ page }) => {
   await openFilms(page)
   const read = () => page.evaluate(() => {
     const { engine, scroll, books } = window.room
     const parts: number[] = []
     engine.objects.lever.group.traverse(({ position }) => parts.push(Math.round(position.y * 100) / 100))
-    return { place: scroll.bookcase / scroll.row, parts, books: books.length }
+    return { place: scroll.bookcase / scroll.row, parts, first: books.find(({ mode }) => mode === 'shelf')?.itemId }
   })
   const before = await read()
   await press(page, 'lever')
@@ -104,7 +104,7 @@ test('the lever moves the empty boards of the film room, and its film and its po
   expect(after.place).toBeGreaterThan(before.place)
   // The pointer goes down from the upper end of its scale.
   expect(after.parts).not.toEqual(before.parts)
-  expect(before.books).toBe(0)
+  expect(after.first).not.toBe(before.first)
 })
 
 test('the keyboard reaches each thing of the film room in the order of the roles', async ({ page, browserName }) => {

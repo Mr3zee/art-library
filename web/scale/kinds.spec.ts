@@ -1,12 +1,24 @@
 import { expect, type Page } from '@playwright/test'
 import type { createCanRoom } from './cans/canRoom.ts'
 import { countPrograms, installRecorder, record } from './recorder.ts'
-import { findProblems, NIGHTLY, open, rest, restTexts, test } from './room.ts'
+import { findProblems, NIGHTLY, open, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** The cans of the tests are in the page, see `cans/canRoom.ts`. */
 type Cans = ReturnType<typeof createCanRoom>
 type Changes = Parameters<Cans['put']>[1]
+
+/** The cans of the tests stand in the room of the books, and the real cans in their own room. */
+const KINDS = ['test can', 'film can'] as const
+type Kind = (typeof KINDS)[number]
+
+async function openRoom(page: Page, kind: Kind) {
+  if (kind === 'test can') return open(page)
+  await page.goto('/?room=films&books=2000')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+}
 
 /** Changes the room of the books for the one of the cans, or back. */
 async function enter(page: Page, name: 'cans' | 'books') {
@@ -57,9 +69,9 @@ const mixed = ([a = '', b = '', c = '', d = '']: string[]): Changes => ({
   [a]: { position: 'lying', stack: 's' }, [b]: { position: 'lying', stack: 's' }, [c]: { position: 'lying', stack: 's' }, [d]: { position: 'face-out' },
 })
 
-async function openCans(page: Page): Promise<string[]> {
+async function openCans(page: Page, kind: Kind): Promise<string[]> {
   await page.addInitScript(countPrograms)
-  await open(page)
+  await openRoom(page, kind)
   await restTexts(page)
   await enter(page, 'cans')
   const ids = await rowOf(page)
@@ -89,15 +101,18 @@ async function closeCan(page: Page) {
   await expect.poll(() => stateOf(page), 'The can never goes back.').toEqual({ awayId: null, isOut: false })
 }
 
-test('a second kind of items stands, lies, and shows its front, and it touches nothing', { tag: NIGHTLY }, async ({ page }) => {
+for (const kind of KINDS) test(`a second kind of items stands, lies, and shows its front, and it touches nothing: ${kind}`, { tag: NIGHTLY }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', ({ message }) => errors.push(message))
-  const ids = await openCans(page)
+  const ids = await openCans(page, kind)
   const [a = '', b = '', c = '', d = '', e = ''] = ids
   await expectSolid(page, 'cans lie down, and one shows its front', () => put(page, mixed(ids)))
   expect(await Promise.all([a, b, c, d, e].map(async (id) => (await one(page, id)).position))).toEqual(['lying', 'lying', 'lying', 'face-out', 'standing'])
   expect(await page.evaluate((id) => window.room.books.find(({ itemId }) => itemId === id)?.hasCover, d), 'The front that the reader sees is empty.').toBe(true)
-  expect(await Promise.all([a, b, c].map(async (id) => (await one(page, id)).height))).toEqual([3, 22, 41])
+  const thick = await page.evaluate((ids) => ids.map((id) => window.room.books.find(({ itemId }) => itemId === id)?.thickness ?? 0), [a, b])
+  const [first = 0, ...others] = await Promise.all([a, b, c].map(async (id) => (await one(page, id)).height))
+  // The test cans lie on two strips of 3 mm.
+  expect([first, ...others]).toEqual([kind === 'test can' ? 3 : 0, first + (thick[0] ?? 0), first + (thick[0] ?? 0) + (thick[1] ?? 0)])
   for (const id of [b, d, e]) {
     await expectSolid(page, `the can ${id} comes out and goes back`, async () => {
       await openCan(page, id)
@@ -119,8 +134,8 @@ test('a second kind of items stands, lies, and shows its front, and it touches n
   expect(errors).toEqual([])
 })
 
-test('the shaders of a second kind are ready before its first motion, and it stays in the budgets', { tag: NIGHTLY }, async ({ page }) => {
-  const ids = await openCans(page)
+for (const kind of KINDS) test(`the shaders of a second kind are ready before its first motion, and it stays in the budgets: ${kind}`, { tag: NIGHTLY }, async ({ page }) => {
+  const ids = await openCans(page, kind)
   const [a = '', , , d = '', e = ''] = ids
   await installRecorder(page)
   const budgets = await page.evaluate(() => window.room.engine.description.budgets)
