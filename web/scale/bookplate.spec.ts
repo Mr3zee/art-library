@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
+import { expectFreeControls } from './controls.ts'
 import { announced, expectReady, expectStill, findProblems, item, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
 import { goTo, heading, openHome } from './visits.ts'
 import { expectSolid } from './watch.ts'
@@ -411,33 +412,6 @@ test.describe('with reduced motion', () => {
     await expectSide(page, true)
   })
 })
-
-/** The controls of the open book that a press on their center doesn't reach, with the thing that is there instead. */
-const blockedControls = (page: Page) => page.evaluate(() => {
-  const controls = [...document.querySelectorAll<HTMLElement>('.page :is(button, input, textarea, [role="img"].bookplate)')]
-    .filter((each) => !each.closest('[inert]') && each.checkVisibility({ visibilityProperty: true }) && each.getBoundingClientRect().width > 0)
-    // In the room, only the keyboard reaches "Put back". The plate of the crate takes no press.
-    .filter((each) => each.matches('.bookplate') || getComputedStyle(each).pointerEvents !== 'none')
-  const names: string[] = []
-  const blocked: string[] = []
-  for (const control of controls) {
-    const name = (control.getAttribute('aria-label') ?? control.textContent).trim()
-    names.push(name)
-    control.scrollIntoView({ block: 'nearest' })
-    const { left, top, width, height } = control.getBoundingClientRect()
-    // The plate of the crate lets a press through, so the page is there. No other control can be.
-    const hit = document.elementFromPoint(left + width / 2, top + height / 2)
-    const isFree = control.matches('div') ? !hit?.closest('button, input, textarea') : !!hit && control.contains(hit)
-    if (!isFree) blocked.push(`${name}: ${hit?.outerHTML.slice(0, 90) ?? 'nothing'}`)
-  }
-  return { names, blocked }
-})
-
-async function expectFreeControls(page: Page, when: string, ...expected: (string | RegExp)[]) {
-  const { names, blocked } = await blockedControls(page)
-  expect.soft(blocked, when).toEqual([])
-  for (const name of expected) expect.soft(names, when).toContainEqual(expect.stringMatching(name))
-}
 
 async function crateBook(page: Page, title: string) {
   await item(page, title).focus()
