@@ -22,6 +22,19 @@ export function smoothShadows() {
     .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[^;]*;/, `shadow = ( ${reads.join(' + ')} ) * 0.2;`)
   if (!changed.includes('stepSize') || changed.includes(', phi ) * radius')) throw new Error('three.js has another filter for its shadows.')
   ShaderChunk.shadowmap_pars_fragment = changed
+  readInside()
+}
+
+/**
+ * At a smooth edge, the middle of a pixel can be outside of the triangle. On a side that the reader sees from its edge, the place in the picture
+ * of the shadow is then wrong, and the pixel gets the shadow of another place. `centroid` reads the place inside of the triangle.
+ */
+function readInside() {
+  const place = 'varying vec4 vSpotLightCoord['
+  for (const name of ['shadowmap_pars_vertex', 'shadowmap_pars_fragment'] as const) {
+    if (!ShaderChunk[name].includes(place)) throw new Error('three.js has another name for the place in the picture of a shadow.')
+    ShaderChunk[name] = ShaderChunk[name].replace(place, `centroid ${place}`)
+  }
 }
 
 /**

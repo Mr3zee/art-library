@@ -5,13 +5,13 @@ import { BOOKS, labelOf, NIGHTLY, open, openBook, press, rest, restTexts, test }
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
- * new picture of the same moment.
+ * new picture of the same moment. A larger difference than `MOST` is a part of the room that shows something old.
  *
- * The books of the cart can get another order, and then thin lines of their shadows change a little: by 18 of 255 at most, in 20 scrolls. Everything
- * else is equal.
+ * At the round sides of a spine, the filter of the graphics card reads a little of the text beside it in the texture. A new text there changes
+ * a few values by 2 of 255.
  */
-const MOST = 24
-const MOST_VALUES = 4000
+const MOST = 2
+const MOST_VALUES = 100
 
 interface Difference {
   frame: number
@@ -46,10 +46,7 @@ const result = (page: Page) =>
 
 const tooLarge = ({ count, most }: Difference) => most > MOST || count > MOST_VALUES
 
-/**
- * The difference of the picture on the screen now from a new one. Call `restTexts` before the change that you test: the texts of the hidden boards
- * come at rest, without a frame, and they change the visible spines by at most 2 of 255. The small versions of the texture mix the texts at their edges.
- */
+/** The difference of the picture on the screen now from a new one. */
 const differenceNow = (page: Page) =>
   page.evaluate(() => {
     const { count, most, place } = window.room.engine.comparePicture()
@@ -180,6 +177,33 @@ test('the feathers look as if each pixel had its own light', async ({ page }) =>
     expect(most, `the largest difference with the lamp ${lamp}`).toBeLessThanOrEqual(MOST_FEATHER)
     expect(count, `the values that are off with the lamp ${lamp}`).toBeLessThanOrEqual(MOST_FEATHER_VALUES)
   }
+})
+
+test('a new text or a new cover of a hidden book changes nothing in the room', async ({ page }) => {
+  await open(page)
+  await restTexts(page)
+  const { texts, covers } = await page.evaluate(() => {
+    const { engine } = window.room
+    interface Slot { book: Parameters<typeof engine.atlas.find>[0]; isUrgent: boolean }
+    const atlas = engine.atlas as unknown as { slots: Map<unknown, Slot>; queue: Set<Slot>; context: CanvasRenderingContext2D; paint: (seconds: number) => void }
+    const shelf = Reflect.get(engine.field, 'covers') as { entries: Map<string, { index: number }>; coverOf: (book: Slot['book']) => string | null; paintEntry: (entry: object, hasMipmaps: boolean) => void }
+    const slots = [...atlas.slots.values()]
+    const hidden = slots.filter(({ isUrgent }) => !isUrgent)
+    // Each text of a hidden book becomes one red area. The room gets no frame, as after a pause of the reader.
+    atlas.context.fillText = () => { atlas.context.fillStyle = 'red'; atlas.context.fillRect(-1000, -1000, 5000, 5000) }
+    for (const slot of hidden) atlas.queue.add(slot)
+    atlas.paint(Infinity)
+    const used = new Set(slots.filter(({ isUrgent }) => isUrgent).map(({ book }) => shelf.entries.get(shelf.coverOf(book) ?? '')?.index))
+    const image = Object.assign(document.createElement('canvas'), { width: 112, height: 168, naturalWidth: 112, naturalHeight: 168 })
+    const context = image.getContext('2d')
+    if (context) Object.assign(context, { fillStyle: 'red' }).fillRect(0, 0, 112, 168)
+    const free = Array.from({ length: 200 }, (_, index) => index).filter((index) => !used.has(index))
+    for (const index of free) shelf.paintEntry({ index, image, title: null }, index === free.at(-1))
+    return { texts: hidden.length, covers: used.size }
+  })
+  expect(texts).toBeGreaterThan(10)
+  expect(covers).toBeGreaterThan(10)
+  expect(await differenceNow(page)).toBe('none')
 })
 
 test('the light of the lamp and the size of the window draw a new picture', async ({ page }) => {

@@ -1373,6 +1373,8 @@ Frames:
   - The letters of the spines have a font size of 8 px, and the canvas scales them (`fontSizeOf` in `paintSpine.ts`). Chromium builds a
     variable font again for each new size, and that needs up to 4 ms for one word on a fast computer. A text with an emoji keeps its own
     size, and so do all texts in a browser where a scaled text has another width, such as Firefox.
+- The texts and the covers of all books share two textures. Both have only the small versions in which the pictures of two books stay apart, see
+  `books/smallVersions.ts`. Otherwise, a new text of a hidden book changes the top of a visible one, and the room draws no frame for it.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
 - A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its
@@ -1389,7 +1391,8 @@ Frames:
   - The shadow pictures are drawn again only when a light or a thing with a shadow changed.
   - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
     computes no light for most of the hidden points.
-  - The result is the same as a complete new picture, except for a few points at thin edges. `scale/picture.spec.ts` compares them.
+  - The result is the same as a complete new picture, except for a few values at the round sides of a spine: by 2 of 255 at most.
+    `scale/picture.spec.ts` compares them.
   - A rectangle still sends all books to the graphics card, because they are one mesh. So a small rectangle on the shelves costs about a quarter of a
     complete drawing (D-PERF4-1).
 - Two ways to save the room behind an open book were measured, and they are not in the code:

@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { countDrawing } from '../picture/reach.ts'
 import { drawTitle } from './drawTitle.ts'
+import { INSET_PX, limitVersions } from './smallVersions.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
 export interface CoverCell {
@@ -22,6 +23,7 @@ interface Entry extends CoverCell {
 }
 
 const SIDE = 2048
+/** Both sides are whole pixels in the smallest version of the texture, see `smallVersions.ts`. */
 const CELL = { width: 112, height: 168 }
 const COLUMNS = Math.floor(SIDE / CELL.width)
 const CELLS = COLUMNS * Math.floor(SIDE / CELL.height)
@@ -71,6 +73,7 @@ export class CoverShelf {
     })
     this.target.texture.anisotropy = 4
     renderer.initRenderTarget(this.target)
+    limitVersions(renderer, this.target.texture)
   }
 
   get texture(): Texture {
@@ -156,10 +159,10 @@ export class CoverShelf {
       state: 'waiting',
       image: null,
       rect: [
-        ((index % COLUMNS) * CELL.width + 0.5) / SIDE,
-        (Math.floor(index / COLUMNS) * CELL.height + 0.5) / SIDE,
-        (CELL.width - 1) / SIDE,
-        (CELL.height - 1) / SIDE,
+        ((index % COLUMNS) * CELL.width + INSET_PX) / SIDE,
+        (Math.floor(index / COLUMNS) * CELL.height + INSET_PX) / SIDE,
+        (CELL.width - 2 * INSET_PX) / SIDE,
+        (CELL.height - 2 * INSET_PX) / SIDE,
       ],
     }
     this.entries.set(url, entry)

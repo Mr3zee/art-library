@@ -2,6 +2,7 @@ import type { BookView } from 'art-library-client'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 import { countDrawing } from '../picture/reach.ts'
 import { clearSpine, paintSpine, planSpine } from './paintSpine.ts'
+import { limitVersions, MIXED_PX } from './smallVersions.ts'
 
 export interface Cell {
   /** The place in the texture: the left upper corner and the size, from 0 to 1. */
@@ -21,7 +22,7 @@ interface Slot extends Cell {
 }
 
 /** The space around a text, so the small versions of the texture don't mix two spines. */
-const GUTTER = 6
+const GUTTER = MIXED_PX
 const MAX_SIDE = 4096
 /** The space of a new texture, in parts of the space of the books. The gaps between the texts need some of it. */
 const SPARE = 1.35
@@ -120,6 +121,7 @@ export class SpineAtlas {
     // The filter mixes a letter with its transparent surroundings, so the colors must have the opacity in them.
     this.target.texture.premultiplyAlpha = true
     this.renderer.initRenderTarget(this.target)
+    limitVersions(this.renderer, this.target.texture)
     this.clear(this.target)
     this.strips = Array.from({ length: Math.floor(height / stripHeight) }, () => [])
     this.canvas.width = Math.max(DESK_PX, Math.ceil(THICKEST_MM * fit) + GUTTER)
