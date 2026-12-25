@@ -986,6 +986,8 @@ HTML on the 3D papers, as in an open book.
 | Can from the crate | – | Its card and its note can only be read (P-124). Its leader shows the status, and a press on it does nothing. |
 
 - **Closing:** a press beside the papers, "Put back", or Escape. Escape first puts away the status card, a stamp, an open line, the note, or the form, one after the other. A line that isn't ready waits in its can.
+- **Another device** puts the open film into the crate or gives it away: the can closes, and the slip says why. An unsaved text is on the card again when the film comes back.
+- **Crate:** a series has no "Open it" there, because nothing opens it yet.
 - **Late script:** `filmPapers` has the card. It loads after the lift, or with the first press on a can. When it doesn't come, the can goes back, and the slip says so with "Try again".
 - **F7** can use the card, `CardLines`, the note, and the status card. It needs a card for each season, and the punch card. `useOpenItem` needs a third view model, and `opensAs` a third value.
 - **The catalog drawers** need a press on the head of the card. `FilmHead.tsx` has it as plain print.
