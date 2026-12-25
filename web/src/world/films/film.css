@@ -71,7 +71,7 @@
 }
 
 .film-page .plate-side {
-  padding: calc(var(--mm) * 3);
+  padding: calc(var(--mm) * 3) calc(var(--mm) * 3.9);
 }
 
 .film-page .plate-print {

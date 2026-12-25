@@ -118,6 +118,7 @@ With the keyboard, go to the plate with Tab, and press Enter or Space.
 - Friends don't see that a book is missing: there is no gap and no number. What a friend saw or copied before stays with them.
 - The spine of a hidden book looks like each other spine. Only the open book shows it.
 - In the crate, the plate can't turn. Friends never see a book in the crate.
+- In the film room, the label on the card of an open film can does the same. It says "Friends see this film" or "Only for me".
 
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 

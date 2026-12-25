@@ -64,7 +64,9 @@ export function hatchPath(besideOf: (y: number) => number): string {
     const y = 2 + index * 2
     const half = 17 * Math.sqrt(Math.max(0, 1 - ((y - 13) / 13.5) ** 2))
     const beside = besideOf(y)
+    // The dark is narrower than the thing here.
+    if (beside >= half) return ''
     const [left, right] = [(20 - half).toFixed(2), (20 + half).toFixed(2)]
     return beside ? `M${left} ${String(y)} H${String(20 - beside)} M${String(20 + beside)} ${String(y)} H${right}` : `M${left} ${String(y)} H${right}`
-  }).join(' ')
+  }).filter(Boolean).join(' ')
 }
