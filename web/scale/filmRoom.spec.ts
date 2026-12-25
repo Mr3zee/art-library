@@ -107,13 +107,14 @@ test('the lever moves the empty boards of the film room, and its film and its po
   expect(before.books).toBe(0)
 })
 
-test('the keyboard reaches each thing of the film room in the order of the roles', async ({ page }) => {
+test('the keyboard reaches each thing of the film room in the order of the roles', async ({ page, browserName }) => {
   await openFilms(page, '')
   const names: string[] = []
   await page.locator('[data-object="lever"]').focus()
   for (let count = 0; count < 11; count++) {
     names.push(await page.evaluate(() => document.activeElement?.getAttribute('data-object')?.replace(/^label .*/, 'label') ?? ''))
-    await page.keyboard.press('Tab')
+    // Safari goes to a button only with the Option key.
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   }
   expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'desk-call', 'address-book'])
   // The drawers, the crate, and the sign have no use yet, so they don't promise one.
