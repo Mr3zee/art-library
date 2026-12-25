@@ -21,10 +21,10 @@ const STAND = 0.3
 const LIFT = 26
 const ARC = 16
 const STRING = 0.42
-const EYELET = { x: 30.4, y: 22 }
+const EYELET = { x: 30.4, y: 19.9 }
 const STILL = 0.0006
-/** The soft shadows on the tag, behind the shaft, the bit, and the bow: the middle and the size. */
-const ON_TAG = [[-4, 8.2, 60, 11], [-19, 4.6, 19, 13], [21.5, 8, 27, 26]] as const
+/** The soft shadows on the tag, behind the shaft, the bit, and the bow: the middle, from the axis of the key, and the size. */
+const ON_TAG = [[-4, 8.2 - HANG.y, 60, 11], [-19, 4.6 - HANG.y, 19, 13], [21.5, 8 - HANG.y, 27, 26]] as const
 
 /**
  * The brass key with its paper tag. It comes out of the card slot and goes back into it, so it never appears. At its
@@ -42,7 +42,7 @@ export class BrassKey {
   readonly metal = new Group()
   private readonly strands: readonly [Mesh, Mesh]
   private readonly shades: readonly [Mesh, Mesh]
-  /** The shadow of the key on its tag. */
+  /** The shadow of the key on its tag. It gets small behind the key, so the key always covers its end. */
   private readonly behind = new Group()
   private readonly body = new Group()
 
@@ -58,6 +58,7 @@ export class BrassKey {
       shade.position.set(x, y, 0.12)
       this.behind.add(shade)
     }
+    this.behind.position.y = HANG.y
     this.body.add(this.tag.group, this.behind, eyelet, this.metal, ...this.strands)
     // The shadow on the desk top: a soft one of the tag, and a dark one below the key.
     this.shades = [flatShade(materials.footShade, 5, 0.25, -9, TAG.width + 26, 46), flatShade(materials.footShade, 2, 0.3, 2, TAG.width + 6, 13)]
@@ -86,7 +87,8 @@ export class BrassKey {
     const { away, turn } = holdKey(lift)
     this.metal.position.set(0, HANG.y, away)
     this.metal.rotation.x = turn
-    this.behind.scale.setScalar(Math.max(0.01, 1 - lift))
+    this.behind.visible = lift < 0.98
+    this.behind.scale.set(1 - 0.4 * lift, Math.max(0.01, 1 - lift), 1)
     this.pullString()
     // The shadow gets small and goes away while the key is in the air.
     const near = open * Math.max(0, 1 - height / LIFT)

@@ -51,6 +51,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull', 'all words of the empty card', 'in the test language, no word of the new cards', 'the keyboard sends a card', 'nothing goes through another thing while a card is written', 'only the second press of the rubber', 'without a clipboard', 'the open pocket', 'a press before the script', 'when the script doesn\'t load', 'a refused tick goes back', 'the keyboard ticks each box', 'five boxes and three rooms', 'all words of three rooms', 'a tick and the end of the question', 'the address book opens, the answered question'],
   },
   {
+    reason: 'The keeper\'s side has its own shaders and paper, a hand pulls the board, and the engine decides where the focus goes.',
+    tests: ['the key leads along the desk', 'the keyboard goes to the keeper’s side', 'the arrow keys and the hand go from stop to stop', 'nothing goes through another thing on the walk along the desk', 'after a sign-out, the next reader', 'a reader without the role'],
+  },
+  {
     reason: 'The engine sets the print and the place of the bookplate, mixes its colors, and decides where the focus stays.',
     tests: ['the print of the bookplate is readable', 'in the test language, the print of the bookplate', 'the keyboard turns the bookplate', 'no control of the open book lies under', 'without WebGL, no control of the open book'],
   },

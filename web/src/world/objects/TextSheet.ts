@@ -128,7 +128,9 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     setFont(context, font, below.size)
     small.push(...breakLines(below.text, room, below.lines, measure))
   }
-  const free = height - head - foot - small.length * (below?.size ?? 0) * LINE - (head > 0 ? size * SIDES : 0)
+  // The lines stay off the colored line of the edge.
+  const rim = edge ? EDGE.inset + EDGE.width : 0
+  const free = height - head - foot - 2 * rim - small.length * (below?.size ?? 0) * LINE - (head > 0 ? size * SIDES : 0)
   // A long text gets smaller letters first. Then it gets an ellipsis.
   let used = size
   let shown: string[] = []
@@ -138,7 +140,7 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
   shown.forEach((line, index) => {
-    context.fillText(line, width / 2, head + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05)
+    context.fillText(line, width / 2, head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05)
   })
   if (!below) return
   context.fillStyle = tokens['color.night-ink.pencil']

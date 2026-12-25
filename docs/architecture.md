@@ -1480,6 +1480,7 @@ Scripts:
 | `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
 | `filmPapers` | The card of an open film can, and the index cards of the films and series | At rest after the lift in the room of the films, or with the first press on a can or on a drawer |
+| `keeperRoom` | The objects and the words of the keeper's side of the front desk (`world/keeper/`) | At rest after the lift, only for an account with the role `ADMINISTRATOR`. Another reader never loads it. |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
 - `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
