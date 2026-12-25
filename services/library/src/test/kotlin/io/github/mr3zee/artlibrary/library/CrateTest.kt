@@ -371,7 +371,8 @@ class CrateTest {
         val editions = calls.get().items.associate { it.id to it.recordId }
         assertEquals(editions[wish], sharing.record(wish))
         sharing.setHidden(hidden).applied()
-        calls.removeItem(deleted).applied()
+        calls.putInCrate(deleted).applied()
+        calls.emptyCrate(listOf(deleted)).applied()
         put(item)
         put(wish)
         val gone = listOf(item, wish, hidden, deleted, Uuid.random().toString())

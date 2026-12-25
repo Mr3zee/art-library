@@ -61,7 +61,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 done("move", index, place, target, pose?.kind?.let { it::class.simpleName })
             }
             6 -> {
-                calls.removeItem(item.id)
+                calls.deleteItem(item.id)
                 done("remove", index)
             }
             in 7..9 -> {

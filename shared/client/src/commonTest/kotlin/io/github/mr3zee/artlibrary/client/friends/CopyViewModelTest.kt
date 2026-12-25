@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
@@ -43,12 +44,28 @@ class CopyViewModelTest {
         // The copies stay after the visit, without a word about the friend.
         room.session.visit.leave()
         assertEquals(2 to null, model.state.value.run { copies.size to last })
-        model.takeBack(onShelf.itemId)
-        assertTrue(room.server.library.getLibrary().items.none { it.id == onShelf.itemId })
+        model.takeBack(added.itemId)
+        assertTrue(room.server.library.getLibrary().items.none { it.id == added.itemId })
         assertEquals(1, model.state.value.copies.size)
         model.unpack()
         assertEquals(CopyState(), model.state.value)
-        assertTrue(room.server.library.getLibrary().items.any { it.id == added.itemId })
+        assertTrue(room.server.library.getLibrary().items.any { it.id == onShelf.itemId })
+    }
+
+    /** The server keeps a copy that has a place on a shelf, so nothing of the reader gets lost. */
+    @Test
+    fun aCopyThatIsNotNewStaysInTheBag() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val id = room.visitKim().first()
+        val model = room.copies()
+        model.copy(id)
+        val copy = model.state.value.copies.single()
+        room.server.library.moveItem(copy.itemId, ItemTarget(ItemPlace.OnShelf(room.server.library.getLibrary().shelves.first().id), 0))
+        model.takeBack(copy.itemId)
+        assertEquals(listOf(copy), model.state.value.copies)
+        assertNotNull(model.state.value.problem)
+        assertTrue(room.server.library.getLibrary().items.any { it.id == copy.itemId })
+        model.dismissProblem()
+        assertNull(model.state.value.problem)
     }
 
     @Test

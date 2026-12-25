@@ -1,23 +1,17 @@
-import type { BookcaseView, CardCatalogView, CardCatalogViewModel, UndoView, UndoViewModel } from 'art-library-client'
-import { useEffect, useState } from 'react'
+import type { BookcaseView, CardCatalogView, CardCatalogViewModel } from 'art-library-client'
+import { useEffect, useRef, useState } from 'react'
+import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import type { Engine } from './Engine.ts'
-import { findBook, rowName } from './library.ts'
-import { UNDO_MS, useSlipTime } from './slipTime.ts'
+import { findBook } from './library.ts'
 
 /** The three cards of a drawer: for one book, for all lines of a book by hand, and for a list of ISBNs. */
 export type CardKind = 'find' | 'hand' | 'list'
 
-/** The books that the user added a moment ago: one book, or a whole list. */
-export interface AddedBooks {
-  number: number
+/** New books that a screen reader still has to announce: one book, or a whole list. */
+interface Arrival {
   itemIds: readonly string[]
-  text: string
   isList: boolean
-  startedAtMillis: number
-  /** The slip lies still since this time, or `null`. */
-  restedAtMillis: number | null
-  windowMillis: number
 }
 
 interface Sources {
@@ -25,23 +19,15 @@ interface Sources {
   view: BookcaseView
   catalog: CardCatalogView
   model: CardCatalogViewModel
-  undo: UndoView
-  undoModel: UndoViewModel
+  announce: (text: string) => void
 }
 
 export type Catalog = ReturnType<typeof useCatalog>
 
-/** The letters that fit on the slip. The place is more important than the end of a long title. */
-const SLIP_LENGTH = 44
-function fitTitle(place: string, title: string): string {
-  const length = Math.max(12, SLIP_LENGTH - place.length)
-  return title.length <= length ? title : `${title.slice(0, length).trimEnd()}…`
-}
-
 const isDone = (list: CardCatalogView['list']) => !!list && !list.isRunning && !list.lines.some(({ state }) => state === 'FAILED' || state === 'WAITING')
 
 /** The open drawer of the card catalog, its cards, and the way of the new books out of the drawer. */
-export function useCatalog({ engine, view, catalog, model, undo, undoModel }: Sources, focus: { focusItem: (name: string) => void; focusRoom: () => void }) {
+export function useCatalog({ engine, view, catalog, model, announce }: Sources, focus: { focusItem: (name: string) => void; focusRoom: () => void }) {
   const { list, manual, inHand, lastPlaced } = catalog
   const [drawer, setDrawer] = useState(0)
   /** The drawer of the list. The user can open another one while the books come. */
@@ -53,12 +39,10 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
   const [nextDrawer, setNextDrawer] = useState<number | null>(null)
   const [chosenKind, setKind] = useState<CardKind>('find')
   const [isTurned, setIsTurned] = useState(false)
-  /** A book is in the drawer or on its way out or in, so the drawer stays open. */
+  /** A book is in the drawer or on its way out, so the drawer stays open. */
   const [isInUse, setIsInUse] = useState(false)
-  /** The shelf or the cart whose books are on their way back into the drawer. */
-  const [backFrom, setBackFrom] = useState<string | null>(null)
-  const [lastAdded, setLastAdded] = useState<Omit<AddedBooks, 'text' | 'restedAtMillis' | 'windowMillis'> | null>(null)
-  /** The books of a list that ended. Its slip comes when all of them left the drawer. */
+  const [arrival, setArrival] = useState<Arrival | null>(null)
+  /** The books of a list that ended. The room announces them when all of them left the drawer. */
   const [ended, setEnded] = useState<readonly string[] | null>(null)
 
   const isPlacing = inHand?.isPlacing === true
@@ -75,7 +59,6 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     } else if (last.isPlacing && !isPlacing) setIsInUse(false)
     if (isListRunning) {
       setEnded(null)
-      if (lastAdded?.isList) setLastAdded(null)
     } else if (last.isListRunning) {
       setEnded(list?.lines.flatMap(({ itemId }) => itemId ?? []) ?? [])
       // The last books can still be in the drawer. The effect of the list looks for them.
@@ -88,7 +71,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
       const placed = model.getSnapshot().lastPlaced
       if (!placed || placed.number === number) return
       ;({ number } = placed)
-      setLastAdded({ number, itemIds: [placed.itemId], isList: false, startedAtMillis: Date.now() })
+      setArrival({ itemIds: [placed.itemId], isList: false })
     })
   }, [model])
   useEffect(() => {
@@ -96,15 +79,21 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     // A state that is set in an effect needs its own turn.
     const timer = setTimeout(() => {
       setEnded(null)
-      if (ended.length > 0) setLastAdded({ number: Date.now(), itemIds: ended, isList: true, startedAtMillis: Date.now() })
+      if (ended.length > 0) setArrival({ itemIds: ended, isList: true })
     })
     return () => {
       clearTimeout(timer)
     }
   }, [ended, isInUse])
-  const { restedAtMillis, slipRested } = useSlipTime(lastAdded, () => {
-    setLastAdded(null)
-  })
+  // The books can come with a later change of the library than the answer.
+  const arrivalText = arrival && describeArrival(view, arrival)
+  const announced = useRef<Arrival | null>(null)
+  const latest = useLatest({ announce })
+  useEffect(() => {
+    if (arrivalText === null || announced.current === arrival) return
+    announced.current = arrival
+    latest.announce(arrivalText)
+  }, [arrival, arrivalText, latest])
 
   // The books come with a later change of the library. After the end, nothing more comes from the drawer.
   const placing = isPlacing ? inHand.book : null
@@ -170,17 +159,6 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     },
   })
 
-  const { problem } = undo
-  const found = lastAdded && !problem ? lastAdded.itemIds.flatMap((itemId) => findBook(view, itemId) ?? []) : []
-  const [first] = found
-  const place = first && (first.row === view.cart ? `On ${rowName(first.row)}` : `On the shelf ${rowName(first.row)}`)
-  const added: AddedBooks | null = lastAdded && first && place !== undefined ? {
-    ...lastAdded,
-    itemIds: found.map(({ placed }) => placed.book.itemId),
-    text: lastAdded.isList ? `${place}: ${String(found.length)} new ${found.length === 1 ? 'book' : 'books'}.` : `${place}: ${fitTitle(place, first.placed.book.title)}`,
-    restedAtMillis,
-    windowMillis: UNDO_MS,
-  } : null
   const kind: CardKind = chosenKind === 'hand' && (!manual || inHand) ? 'find' : chosenKind
   if (isCardOut && !isCardThere && !isJustPlaced) setIsCardThere(true)
   const isDrawerOpen = isOpen || isCardThere || isPlacing || isInUse
@@ -199,8 +177,8 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     kind,
     /** The other side of the card is in front. */
     isTurned,
-    /** The shelf or the cart at the other end of the way of the books, or `null`. The card makes way for them. */
-    listTarget: isListRunning || (isInUse && ended) ? (list?.rowId ?? null) : isInUse ? backFrom : null,
+    /** The shelf or the cart that gets the books of the list, or `null`. The card makes way for them. */
+    listTarget: isListRunning || (isInUse && ended) ? (list?.rowId ?? null) : null,
     turnTo: (next: CardKind) => {
       if (next === 'hand') model.writeByHand()
       setIsTurned(false)
@@ -216,7 +194,6 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     /** @param rowId the ID of a shelf, or `null` for the cart */
     place: (rowId: string | null) => {
       if (engine) setIsInUse(true)
-      setBackFrom(null)
       setIsTurned(false)
       focus.focusRoom()
       if (rowId === null) model.placeOnCart()
@@ -233,22 +210,17 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     onDrawerFree: () => {
       setIsInUse(false)
     },
-    added,
-    slipRested,
-    takeBack: () => {
-      if (!added) return
-      setLastAdded(null)
-      const from = added.isList ? listDrawer : drawer
-      if (engine?.sendBack(added.itemIds, from)) {
-        if (!isCardThere) setDrawer(from)
-        setBackFrom(first?.row.id ?? null)
-        setIsInUse(true)
-      }
-      undoModel.takeBack([...added.itemIds])
-      if (added.isList && isDone(list)) model.forgetList()
-    },
-    forgetAdded: () => {
-      setLastAdded(null)
-    },
   }
+}
+
+/** Where the new books are, or `null` while the room doesn't have them. */
+function describeArrival(view: BookcaseView, { itemIds, isList }: Arrival): string | null {
+  const found = itemIds.flatMap((itemId) => findBook(view, itemId) ?? [])
+  const [first] = found
+  if (!first) return null
+  const { row, placed } = first
+  const shelf = row === view.cart ? null : row.name
+  if (isList) return shelf === null ? t('catalog.list.added.cart.spoken', { count: found.length }) : t('catalog.list.added.spoken', { shelf, count: found.length })
+  const { title } = placed.book
+  return shelf === null ? t('catalog.added.cart.spoken', { title }) : t('catalog.added.spoken', { shelf, title })
 }

@@ -200,7 +200,7 @@ export async function findProblems(page: Page) {
 export const places = (page: Page) =>
   page.evaluate(() => window.room.books.map(({ itemId, area, board, x }) => [itemId, area, board, Math.round(x * 100)].join()).sort())
 
-/** Drags the label of a shelf to the place of another one. The slip with "Take it back" comes. */
+/** Drags the label of a shelf to the place of another one. It is announced with its old place. */
 export async function moveShelf(page: Page, name: string, to: string) {
   const [start, end] = [await objectOf(page, await labelOf(page, name)), await objectOf(page, await labelOf(page, to))]
   await page.mouse.move(start.x, start.y)
@@ -264,9 +264,8 @@ export async function someBook(page: Page, area: 'bookcase' | 'cart' = 'bookcase
 /** The place of the shelves, in shelves. */
 export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.scroll[area] / window.room.scroll.row, area)
 
-/** Nothing draws a frame while nothing moves. A slip that the user can take back leaves by itself, so it has to be gone before. */
+/** Nothing draws a frame while nothing moves. */
 export async function expectStill(page: Page) {
-  await expect(page.locator('.slip-line')).toHaveCount(0)
   await rest(page)
   const frames = await page.evaluate(() => window.room.frames)
   await pass(page, 700)
@@ -274,18 +273,15 @@ export async function expectStill(page: Page) {
 }
 
 export const announced = (page: Page) => page.locator('[aria-live]').first()
+/** The slip of paper that says why the room couldn't save something. */
 export const slip = (page: Page) => page.locator('.slip')
-/**
- * Presses a button of the slip. Playwright waits for two frames without a motion before a click, and in the CI these frames can take longer
- * than the 8 seconds of the slip. The slip goes away soon (P-117), and this function with it.
- */
-export async function pressSlip(page: Page, name: string) {
-  const button = slip(page).getByRole('button', { name })
-  if (!process.env['CI']) return button.click()
+/** The server doesn't save the move of a shelf, so the slip comes. */
+export async function failMove(page: Page, name: string, to: string) {
+  await page.evaluate(() => { window.room.failNextChange() })
+  await moveShelf(page, name, to)
   await expect(slip(page)).toHaveAttribute('data-still', 'true')
-  await button.dispatchEvent('click')
 }
-/** Waits until a new book stands at its place. The slip stays for 8 seconds only, so a test that needs it doesn't wait for the rest of the room. */
+/** Waits until a new book stands at its place. */
 export const expectOnShelf = (page: Page, title: string) =>
   page.waitForFunction((title) => window.room.books.find((book) => book.title === title)?.mode === 'shelf', title)
 export const objectOf = async (page: Page, name: string) => {

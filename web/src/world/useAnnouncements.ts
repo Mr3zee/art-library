@@ -26,7 +26,7 @@ export function useAnnouncements(view: BookcaseView, library: string) {
   const heldText = view.isRefused
     ? 'This book has a line on its card, so it stays in the library.'
     : held && view.hasTarget
-      ? `${titleOf(view, held)} over ${placeOf(view, held) ?? ''}`
+      ? t('room.book.over.spoken', { title: titleOf(view, held), place: placeOf(view, held) ?? '' })
       : null
 
   const announce = (text: string) => {
@@ -74,7 +74,10 @@ function describeChange(before: BookcaseView, view: BookcaseView, origin: string
 function resultOf(view: BookcaseView, itemId: string | null | undefined, origin: string | null, isReturned = false): string {
   const place = itemId ? placeOf(view, itemId) : null
   if (!itemId || !place) return ''
-  return `${titleOf(view, itemId)} is ${isReturned || place === origin ? 'back ' : ''}on ${place}.`
+  const title = titleOf(view, itemId)
+  if (isReturned || place === origin) return t('room.book.back.spoken', { title, place })
+  // The way back is the opposite move, so the user has to know the old place.
+  return origin === null ? t('room.book.placed.spoken', { title, place }) : t('room.book.moved.spoken', { title, place, origin })
 }
 
 function titleOf(view: BookcaseView, itemId: string): string {
@@ -84,5 +87,5 @@ function titleOf(view: BookcaseView, itemId: string): string {
 function placeOf(view: BookcaseView, itemId: string): string | null {
   const found = findBook(view, itemId)
   if (!found) return null
-  return `${rowName(found.row)}, position ${String(found.index + 1)} of ${String(found.row.books.length)}`
+  return t('room.place.spoken', { row: rowName(found.row), position: found.index + 1, count: found.row.books.length })
 }

@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.random.Random
@@ -50,7 +51,6 @@ class OpenBookViewModelTest {
 
     private inner class Room(scope: TestScope, val store: LibraryStore = LibraryStore(api.library), order: DateOrder = DateOrder.DAY_FIRST) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
-        val undo = UndoStore(store, dispatcher)
         val model = OpenBookViewModel(store, drafts, order, server.sharing, dispatcher).apply { subscribe {} }
         val state get() = model.state.value
         val entry get() = state.entry
@@ -1338,6 +1338,88 @@ class OpenBookViewModelTest {
         room.model.setFormat(null)
         assertNull(saved(id).format)
         assertEquals(2, api.count("setFormat"))
+    }
+
+    /** The slip about the failure stays until the user answers it, and its "Try again" does the same action. */
+    @Test
+    fun aFailedActionCanBeTriedAgain() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val read = saved(id).reads[0].id
+        val format = BookFormat.entries.first { it != saved(id).format }
+        val actions = listOf<Triple<String, () -> Unit, suspend () -> Boolean>>(
+            Triple("setStatus", { room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)) }) { saved(id).status == StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED) },
+            Triple("setFormat", { room.model.setFormat(format) }) { saved(id).format == format },
+            Triple("crossOutRead", { room.model.crossOut(read) }) { saved(id).reads.none { it.id == read } },
+            Triple("restoreLine", { room.model.writeAgain(room.lines.first().id) }) { saved(id).reads.size == 2 },
+            Triple("setPrivateNotes", { room.writeNotes("For me"); room.model.saveNotes() }) { saved(id).privateNotes == "For me" },
+            Triple("addRead", { room.write("2015"); room.model.saveEntry() }) { saved(id).reads.size == 3 },
+        )
+        for ((call, act, isSaved) in actions) {
+            repeat(2) { api.reject(call, apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE)); if (it == 0) act() else room.model.tryAgain() }
+            assertTrue(room.state.canTryAgain, call)
+            assertFalse(isSaved(), call)
+            room.model.tryAgain()
+            assertNull(room.state.problem, call)
+            assertFalse(room.state.canTryAgain, call)
+            assertTrue(isSaved(), call)
+        }
+    }
+
+    /** The reader can be in the next room when the save fails. The failure waits in the room of the book. */
+    @Test
+    fun aFailedActionBelongsToItsRoom() = runTest {
+        val id = readItem()
+        val books = open(id)
+        val films = Room(this, LibraryStore(InMemoryGateway(openWings = setOf(Wing.VIDEO)).library(Wing.VIDEO))).apply { store.load() }
+        val format = BookFormat.entries.first { it != saved(id).format }
+        api.reject("setFormat", noConnection)
+        books.model.setFormat(format)
+        assertTrue(books.state.canTryAgain)
+        assertNull(films.state.problem)
+        films.model.tryAgain()
+        films.model.putBack()
+        assertTrue(books.state.canTryAgain)
+        books.model.tryAgain()
+        assertNull(books.state.problem)
+        assertEquals(format, saved(id).format)
+    }
+
+    @Test
+    fun aRefusalHasNoSecondTry() = runTest {
+        val id = readItem()
+        val room = open(id)
+        api.reject("crossOutRead", apiError(429, ApiErrorCode.CROSSED_OUT_LIMIT))
+        room.model.crossOut(saved(id).reads[0].id)
+        assertNotNull(room.state.problem)
+        assertFalse(room.state.canTryAgain)
+        api.reject("setFormat", noConnection)
+        room.model.setFormat(BookFormat.entries.first { it != saved(id).format })
+        assertTrue(room.state.canTryAgain)
+        room.model.dismissProblem()
+        room.model.tryAgain()
+        assertEquals(1, api.count("setFormat"))
+    }
+
+    /** The server saved the first try, and nobody knew it. A second line would be wrong. */
+    @Test
+    fun aSavedActionIsNotSentAgain() = runTest {
+        val id = readItem()
+        val room = open(id)
+        api.lose("crossOutRead")
+        api.reject("getLibrary", noConnection)
+        room.model.crossOut(saved(id).reads[0].id)
+        assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+        room.model.tryAgain()
+        assertNull(room.state.problem)
+        assertEquals(1, api.count("crossOutRead"))
+        assertEquals(1, room.lines.size)
+
+        room.loseEntry()
+        room.model.tryAgain()
+        assertNull(room.entry)
+        assertNull(room.state.problem)
+        assertEquals(1, api.count("addRead"))
     }
 
     @Test

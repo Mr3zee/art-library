@@ -68,10 +68,6 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
       else await room.addBook(isbns[0] ?? '', to === 'cart' ? null : rowId)
       await room.run(0.1)
     },
-    takeNewBack: async () => {
-      room.takeNewBack()
-      await room.run(0.1)
-    },
     ring: async () => {
       room.ring()
       await room.run(0.05)

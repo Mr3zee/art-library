@@ -186,6 +186,10 @@ class JsCopyViewModel internal constructor(private val model: CopyViewModel) :
     fun dismissLast() {
         model.dismissLast()
     }
+
+    fun dismissProblem() {
+        model.dismissProblem()
+    }
 }
 
 /** See `CopyState` in `shared/client`. @property copying the IDs of the friend's books that the app copies now */
@@ -194,6 +198,7 @@ class CopyView internal constructor(state: CopyState) {
     val copies: Array<OwnCopyView> = state.copies.map(::OwnCopyView).toTypedArray()
     val copying: Array<String> = state.copying.toTypedArray()
     val last: CopyOutcomeView? = state.last?.let(::CopyOutcomeView)
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
 }
 
 /** @property itemId the ID in the own library. @property rowId the own shelf, or `getCartRowId()` */
