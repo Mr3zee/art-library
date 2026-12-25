@@ -974,7 +974,7 @@ This is the design for the next step of the film room. It isn't built. It is the
 | Free space | The title and the other words of the head end before the label, also in the test language. The label never covers a word. |
 | Size | About 24% of the width of the card. Its words have at least 11 pixels in a window of 1150x650. |
 | Print | One side: "Friends see this film", with a lens and its light. The other side: "Only for me", with a shut can. The words are typewriter letters, as on the card. |
-| Paper | The paper of the bookplate, `color.paper.base`, with the inks of the day and of the night |
+| Paper | The paper of the bookplate, `color.paper.slip`, with the inks of the day and of the night |
 | Press, Enter, or Space | The label rises, turns over around its vertical middle line, and lies down. The motion is `platePose`, and it takes `motion.turn`. A second press turns it back on its way. |
 | Call | `OpenItemViewModel.setHidden` |
 | Refused change | It turns back, and the slip says why, with "Try again". |

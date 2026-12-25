@@ -50,7 +50,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   const plateInk = { ...ink, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkSize: { value: [1, 1] as [number, number] } }
   const plateInks: readonly [InkUniforms, InkUniforms] = [{ ...plateInk, uInk: { value: null } }, { ...plateInk, uInk: { value: null } }]
   const plateOf = (print: InkUniforms) => createSolidMaterial(
-    { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+    { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
     { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: print, night },
   )
   const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
