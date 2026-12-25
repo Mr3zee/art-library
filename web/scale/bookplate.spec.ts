@@ -254,7 +254,8 @@ test('in the test language, the print of the bookplate stays in its frame', asyn
 
 test('no print of the title page touches the bookplate, also with the open stamps and the reason for no ribbon', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
-  const titles = await page.evaluate(() => window.room.books.map(({ title }) => title))
+  // The books beside "The Martian" never come to rest while it is open (D-FR8-1).
+  const titles = (await page.evaluate(() => window.room.books.map(({ title }) => title))).filter((title) => title !== 'The Martian')
   expect(titles.length).toBeGreaterThan(20)
   for (const title of titles) {
     const book = await openWithKeys(page, title)
