@@ -1806,6 +1806,8 @@ has the implementation.
 - Each instance has its own reverse proxy: an instance never calls its own public address, so one proxy for both doesn't work.
 - Both instances have the rooms for films and games. The script visits them, closes one, and compares it with a room that doesn't exist.
 - `--b-from DIRECTORY` builds `b.test` from another checkout, for example a worktree with an older commit. So two releases visit each other.
+  It ran with the release before M7 as `b.test`: the books of both sides arrive, and the rooms for films and games of `b.test` are open and empty. The
+  older release treats a film as an item without a record, so it sends nothing of it.
 - The script makes a certificate authority and deletes its key at once. Only the containers of the test trust it, with `FEDERATION_CA_FILE`.
 - The network is private, so both instances have `FEDERATION_ALLOW_PRIVATE_ADDRESSES=true`.
 - The option `--proxy` selects Caddy, nginx, or Traefik.

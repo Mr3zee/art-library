@@ -338,9 +338,9 @@ async function checkRooms(kim, ann, coverKey) {
 
   const [videos, games] = [await visit(a, kim, "VIDEO"), await visit(a, kim, "GAMES")]
   if (isMixed) {
-    // The other release has these rooms, but no records of films for another instance. So each item is only a place.
+    // The other release has these rooms, but no records of films for another instance. It treats such an item as absent, so it sends nothing of it.
     say(`  Another release on ${b.host}: ${JSON.stringify([videos, games].map((it) => [it.room.wings, it.items.length, it.unknown]))}`)
-    assert.deepEqual([videos, games].map((it) => [it.items, it.unknown]), [[[], [0, 1]], [[], [0]]])
+    assert.deepEqual([videos, games].map((it) => [it.items, it.unknown]), [[[], []], [[], []]])
     assert.deepEqual((await visit(b, ann)).items.map((it) => recordOf(it).title), ["With a cover"])
     return
   }
