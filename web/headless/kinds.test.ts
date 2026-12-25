@@ -4,7 +4,9 @@ import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 import { createPlayer } from './play.ts'
 
 const { createCanRoom } = await import('../scale/cans/canRoom.ts')
+const { createCans } = await import('../scale/cans/canKind.ts')
 const { CAN } = await import('../scale/cans/canShape.ts')
+const { books } = await import('../src/world/books/books.ts')
 
 type Cans = ReturnType<typeof createCanRoom>
 
@@ -46,6 +48,11 @@ void test('cans stand in a groove, lie in a stack that keeps its order, and show
   assert.deepEqual(await collisionsOf(room, () => { put({ [e]: { position: 'face-out' } }) }), [])
   const front = one(room, e)
   assert.ok(Math.abs(front.pose.yaw + Math.PI / 2) < 1e-6)
+  // Both marks of the user are on the lid, inside of its round edge.
+  const { status, rating } = one(room, e).marks
+  assert.equal(status !== null, front.place.book.ribbon !== null && front.place.book.ribbon !== undefined)
+  assert.equal(rating !== null, Boolean(front.place.book.shelfRating))
+  for (const mark of [status, rating]) for (const [, y, z] of mark ?? []) assert.ok(Math.hypot(y - CAN.diameter / 2, z + CAN.diameter / 2) < CAN.diameter / 2)
   const { left, right } = room.engine.field.spaceOf(front.place)
   assert.equal(Math.round(right - left), 190)
   for (const { place, front: other, mode } of seen(room)) {
@@ -110,4 +117,49 @@ void test('the hand carries a can out of each position, and puts it back', async
     assert.equal(one(room, id).mode, 'shelf')
   }
   await room.close()
+})
+
+void test('cans in any order of changes never touch, and come to rest at their places', async () => {
+  const { room, put } = await createRoom()
+  const ids = rowOf(room).slice(0, 10)
+  let state = 7
+  const random = (count: number) => (state = (state * 1_103_515_245 + 12_345) % 2_147_483_648) % count
+  for (let change = 0; change < 12; change++) {
+    const changes: Record<string, Parameters<typeof put>[0][string]> = {}
+    for (let index = 0; index <= random(3); index++) {
+      const [id = '', after = ''] = [ids[random(ids.length)], ids[random(ids.length)]]
+      const position = (['standing', 'lying', 'lying', 'face-out'] as const)[random(4)] ?? 'standing'
+      changes[id] = { position, ...(position === 'lying' && { stack: 's' }), ...(after !== id && { after }) }
+    }
+    assert.deepEqual(await collisionsOf(room, () => { put(changes) }), [], `change ${String(change)}: ${JSON.stringify(changes)}`)
+    for (const { place, pose, mode } of seen(room)) {
+      if (mode !== 'shelf') continue
+      const { left, right } = room.engine.field.spaceOf(place)
+      assert.ok(pose.x >= left - 1 && pose.x <= right + 1, place.book.itemId)
+    }
+  }
+  await room.close()
+})
+
+void test('a board refuses a can without space', async () => {
+  const { room, put } = await createRoom()
+  const { field } = room.engine
+  const [a = '', b = '', c = ''] = rowOf(room)
+  put({ [b]: { position: 'face-out' }, [c]: { position: 'face-out' } })
+  await room.rest()
+  const { place } = one(room, a)
+  const book = place.book
+  const answer = field.refusalOf({ book, position: 'face-out' }, place)
+  assert.equal(answer?.because, 'width')
+  assert.ok(answer.missingMm > 0 && answer.missingMm < 190, String(answer.missingMm))
+  assert.equal(field.refusalOf({ book, position: 'standing' }, place), null)
+  await room.close()
+})
+
+void test('each part of a kind has the triangles of its description, and only one part of an item has the pictures', () => {
+  for (const { name, parts } of [books, createCans(() => undefined)]) {
+    for (const part of parts) assert.equal((part.createGeometry().getIndex()?.count ?? 0) / 3, part.triangles, `${name}: ${part.name}`)
+    assert.equal(new Set(parts.map((part) => part.name)).size, parts.length)
+    assert.ok(parts.some(({ hasPictures }) => hasPictures))
+  }
 })

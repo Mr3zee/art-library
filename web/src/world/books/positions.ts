@@ -5,8 +5,6 @@ import type { Sides } from './rowSpace.ts'
 
 const RADIANS = Math.PI / 180
 const QUARTER = Math.PI / 2
-/** Halfway between two positions. */
-const EIGHTH = Math.PI / 4
 
 /** An item on a board, as the layout gives it. */
 export interface Unit {
@@ -78,11 +76,6 @@ export function poseAt(pose: Pose, position: Position, rules: PositionOfKind, si
   pose.lean = rules.back * RADIANS
   pose.yaw = -QUARTER
   return pose
-}
-
-/** The position that a pose is nearest to. An item in the air keeps the one of its row until it turns. */
-export function positionIn({ lean, yaw }: Pick<Pose, 'lean' | 'yaw'>): Position {
-  return lean > EIGHTH ? 'lying' : yaw < -EIGHTH ? 'face-out' : 'standing'
 }
 
 /** The part of the front that an item covers: the box around it, seen by the reader. */

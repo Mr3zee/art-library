@@ -1276,7 +1276,13 @@ export class ItemField {
 
   /** A book that the reader saw without its picture keeps its look until the reader takes it. */
   private dress(actor: Actor) {
-    const { book } = actor.place
+    const { place: { book }, position, picture } = actor
+    // The reader sees this front from now on, so it has its picture, or its drawn title when the picture isn't there yet.
+    if (position === 'face-out' && picture === null) {
+      this.covers.paintNow(book)
+      this.plain.delete(book.itemId)
+      this.covers.drawTitle(book)
+    }
     actor.picture = this.plain.has(book.itemId) ? this.covers.titleOf(book) : this.covers.coverOf(book)
   }
 
