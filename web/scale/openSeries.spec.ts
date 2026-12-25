@@ -170,6 +170,27 @@ test('a press on a ring punches it, a later one punches all up to it, and the la
   await expect(cardOf(page).locator('.page-line')).toHaveCount(1)
 })
 
+test('the dots on the front of the case follow the punches', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, 3)
+  const print = () => page.evaluate((id) => {
+    const { atlas, field } = window.room.engine
+    const book = field.bookOf(id)
+    const cell = book && atlas.find(book)
+    return { states: book?.case?.cans.map(({ state }) => state) ?? [], isPainted: cell?.isPainted, rect: cell?.rect }
+  }, itemId)
+  const before = await print()
+  const season = before.states.lastIndexOf('NOT_STARTED')
+  expect(season).toBeGreaterThan(0)
+  await rows(page).nth(season).locator('.strip-ring').first().click()
+  await expect.poll(async () => (await print()).states[season]).not.toBe('NOT_STARTED')
+  await closeSeries(page)
+  // The print with other dots has another place in the texture.
+  const after = await print()
+  expect(after.isPainted).toBe(true)
+  expect(after.rect).not.toEqual(before.rect)
+})
+
 test('a press on an earlier hole takes the can of its row out', async ({ page }) => {
   await openRoom(page)
   await openSeries(page, 5)

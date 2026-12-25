@@ -30,12 +30,13 @@ interface Slot extends Cell {
  */
 export const PRINTED = [
   'title', 'authors', 'isPlaceholder', 'thicknessMm', 'heightMm', 'spineColor', 'textColor', 'binding', 'ornament', 'typeface', 'authorFirst', 'variation',
-  'year', 'runtimeMinutes', 'ribbon', 'shelfRating',
+  'year', 'runtimeMinutes', 'ribbon', 'shelfRating', 'case',
 ] as const satisfies readonly (keyof BookView)[]
 
 const keyOf = (book: BookView) => JSON.stringify(PRINTED.map((name) => {
   if (name === 'ribbon') return book.ribbon && [book.ribbon.status, book.ribbon.name, book.ribbon.color]
   if (name === 'shelfRating') return book.shelfRating?.quarters
+  if (name === 'case') return book.case && [book.case.count, book.case.seasons, book.case.firstSeason, book.case.lastSeason, book.case.cans.map(({ state }) => state)]
   return book[name]
 }))
 
