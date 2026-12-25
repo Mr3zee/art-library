@@ -88,7 +88,7 @@ class LargeExportTest {
                 FROM (VALUES ('BOOK', 'BOOKS', 0, 2000), ('FILM', 'VIDEO', 1, 2000), ('SERIES', 'VIDEO', 2, 400), ('GAME', 'GAMES', 3, 2000))
                     v (kind, wing, digit, size), generate_series(1, size) n;
             INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at)
-                SELECT record, '$account', wing, kind, record::text,
+                SELECT record, '$account', wing, kind, record,
                     (SELECT id FROM shelf WHERE shelf.wing = added.wing AND account_id = '$account' ORDER BY position LIMIT 1),
                     row_number() OVER (PARTITION BY wing ORDER BY record) - 1, 'FINISHED', now()
                 FROM added;
