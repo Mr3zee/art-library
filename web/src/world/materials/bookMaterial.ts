@@ -353,9 +353,14 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
         // The focus is a warm line of light around the spine.
         if (uKind == ${String(COVER)} && vFocus > 0.5) {
           float toEdge = min(min(vInBook.x, vBookSize.x - vInBook.x), min(vInBook.y, vBookSize.y - vInBook.y));
-          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) + 0.05 : 0.12);
+          // A front that the reader sees has the same line. Light on all of it would change the colors of the cover.
+          float toFrontEdge = min(min(-vInBook.z, vBookSize.z + vInBook.z), min(vInBook.y, vBookSize.y - vInBook.y));
+          float onSide = mix(0.12, vPart < 1.5 ? smoothstep(2.4, 1.2, toFrontEdge) : 0.0, smoothstep(0.1, 0.7, vFacing));
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) + 0.05 : onSide);
         } else if (uKind == ${String(CAN_KIND)} && vFocus > 0.5) {
-          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : 0.12);
+          float toRim = 0.5 * vBookSize.y - length(vec2(vInBook.z + 0.5 * vBookSize.z, vInBook.y - 0.5 * vBookSize.y));
+          float onLid = mix(0.12, vPart < 1.5 ? smoothstep(2.4, 1.2, toRim) : 0.0, smoothstep(0.1, 0.7, vFacing));
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : onLid);
         }`,
       )
       .replace(

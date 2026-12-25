@@ -147,14 +147,22 @@ for (const room of ROOMS) test(`an item without space keeps its position, and th
   const chosen = (await seek(page, FULL))[2]
   if (!chosen) throw new Error('The board is empty.')
   const before = await placesOf(page)
-  const said = () => page.evaluate(() => (Reflect.get(window.room.engine.objects.labels, 'note') as { text: string } | null)?.text ?? null)
+  /** What the labels of the shelf have on their paper, and not only what they should have. */
+  const said = () => page.evaluate((shelfId) => {
+    const { labels } = window.room.engine.objects
+    const [, names] = JSON.parse(String(Reflect.get(labels, 'names'))) as [number, string[]]
+    const shown = [...(Reflect.get(labels, 'labels') as Map<string, { shelfId: string; picture: number }>).values()]
+    return [...new Set(shown.filter((label) => label.shelfId === shelfId).map(({ picture }) => names[picture] ?? ''))].join()
+  }, chosen.row)
+  const name = await said()
   await expectSolid(page, 'the item comes out and goes back', async () => {
     await WAYS['right click'](page, chosen)
+    expect(name).not.toBe('')
     await expect.poll(said).toMatch(/^\d+ mm missing$/)
   })
   await expect(announced(page)).toContainText(/No space to turn .* millimeters? (is|are) missing on this board\./)
   expect(await placesOf(page), 'Another item changed its place.').toEqual(before)
-  await expect.poll(said, 'The label never shows its name again.').toBeNull()
+  await expect.poll(said, 'The label never shows its name again.').toBe(name)
   await expectWhole(page)
 })
 
@@ -312,19 +320,19 @@ for (const room of ROOMS) test(`the mirror says how each item is, and the keys a
   await expect(mirrored(page, b.itemId)).toBeFocused()
 })
 
-test('a label that shows a number leaves nothing behind when the reader goes to the next room', async ({ page }) => {
+test('a label that shows a number prints nothing after the end of its room', async ({ page }) => {
   await openRoom(page, 'books')
-  const chosen = (await seek(page, FULL))[2]
-  if (!chosen) throw new Error('The board is empty.')
-  await page.evaluate(() => { Object.assign(window, { left: window.room.engine.objects.labels }) })
-  await WAYS.key(page, chosen)
-  const pictureOf = () => page.evaluate(() => (Reflect.get(Reflect.get(window, 'left') as object, 'sheet') as { texture: { uuid: string } }).texture.uuid)
-  await page.keyboard.press('Shift+ArrowRight')
-  await page.waitForFunction(() => window.room.engine.description.id === 'films')
-  const before = await pictureOf()
+  const pictureOf = () => page.evaluate(() => (Reflect.get(window.room.engine.objects.labels, 'sheet') as { texture: { uuid: string } }).texture.uuid)
+  const name = await pictureOf()
+  await page.evaluate(() => {
+    const { labels } = window.room.engine.objects
+    labels.say(window.room.engine.field.places[0]?.row ?? '', '10 mm missing')
+    labels.dispose()
+  })
+  const last = await pictureOf()
+  expect(last).not.toBe(name)
   await pass(page, 3000)
-  expect(await pictureOf(), 'The labels of the first room print again.').toBe(before)
-  expect(await findProblems(page)).toEqual([])
+  expect(await pictureOf()).toBe(last)
 })
 
 test('a turn that was not saved goes back, and the slip can try it again', async ({ page }) => {

@@ -92,6 +92,7 @@ class TurnTest {
             val ids = model.state.value.row(place)!!.ids.take(MOST_IN_STACK + 1)
             ids.forEach(model::turn)
             assertEquals(listOf(ids.first(), ids.last()), ids.map { model.slot(it).stackId }.distinct())
+            assertEquals(8, ids.count { model.slot(it).stackId == ids.first() })
         }
     }
 
