@@ -207,6 +207,8 @@ export class Engine {
   private listeners: EngineListeners | null = null
   /** Another room is on its way, see `enterRoom` and `goTo`. */
   private isChanging = false
+  /** The next room is there, and the camera didn't start on its way. */
+  private isWarming = false
   /** The IDs of the rooms of the reader, from the left to the right. */
   private row: readonly string[] = []
   /** The room that the reader enters next. It is complete, and it isn't in the scene. */
@@ -531,7 +533,7 @@ export class Engine {
     if (!this.wasMoving) this.objects.letters?.settle()
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
-    this.covers.wait(this.wasMoving && !this.motor.isHurried)
+    this.covers.wait(this.wasMoving && !this.motor.isHurried && !this.isWarming)
     this.picture.keepsShadows = this.wasMoving && this.frames % this.shadowEvery > 0
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
@@ -1050,11 +1052,15 @@ export class Engine {
   /** Draws the whole way before the motion, so no picture and no form comes to the graphics card during it. */
   private async warm() {
     const end = performance.now() + LONGEST_WARM_MS
+    // The camera stands still, so the images of the covers can load.
+    this.isWarming = true
+    this.covers.wait(false)
     // The texts and the covers of the visible things.
     while (this.field.isWithoutTexts || this.field.isWaitingForCovers) {
       if (this.isDisposed || performance.now() > end) break
       await nextFrame()
     }
+    this.isWarming = false
     this.renderNow()
     const { stage, picture, rig } = this
     if (stage) for (const time of [0.5, 1]) rig.lookAhead(time, () => { picture.warm(stage, rig.camera) })
@@ -1634,7 +1640,7 @@ const AGAIN_SHARE = 0.7
 /** The motions of a room end in this time, or the reader stays. */
 const LONGEST_REST_MS = 4000
 /** The way doesn't wait longer for the covers of the next room. */
-const LONGEST_WARM_MS = 1500
+const LONGEST_WARM_MS = 800
 
 const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
 
