@@ -96,41 +96,40 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun crate(): List<Item> = items(ItemTable.isOwn() and (ItemTable.crated eq true))
 
     /**
-     * A user can have thousands of books, and each column costs time in each row. So the wing of the books doesn't read [neverOfBook]. The conversion of a
-     * row uses `getOrNull` for these columns.
+     * A user can have thousands of books, and each column costs time in each row. So the wing of the books doesn't read [notForBooks], and the
+     * conversion of a row must not need these columns for a book.
      */
-    private fun Table.selectFactsOfWing(neverOfBook: List<Column<*>>): Query = if (wing == Wing.BOOKS) select(columns - neverOfBook) else selectAll()
+    private fun Table.selectFactsOfWing(notForBooks: List<Column<*>>): Query = if (wing == Wing.BOOKS) select(columns - notForBooks) else selectAll()
 
     /** Returns the items in the order of their positions. */
     private fun items(condition: Op<Boolean>): List<Item> {
-        val rows = ItemTable.selectFactsOfWing(ItemTable.neverOfBook).where { condition }.orderBy(ItemTable.position).toList()
+        val rows = ItemTable.selectFactsOfWing(ItemTable.notForBooks).where { condition }.orderBy(ItemTable.position).toList()
         val ids = rows.map { it[ItemTable.id] }
-        val experiences = ExperienceTable.selectFactsOfWing(ExperienceTable.neverOfBook)
+        val experiences = ExperienceTable.selectFactsOfWing(ExperienceTable.notForBooks)
             .where { ExperienceTable.itemId eq anyFrom(ids) }
             .orderBy(*ExperienceTable.newestFirst)
             .groupBy { it[ExperienceTable.itemId] }
         val notes = PrivateNotesTable.selectAll()
             .where { PrivateNotesTable.itemId eq anyFrom(ids) }
             .groupBy({ it[PrivateNotesTable.itemId] }) { it[PrivateNotesTable.season] to it[PrivateNotesTable.text] }
-        val crossedOut = CrossedOutLineTable.selectFactsOfWing(CrossedOutLineTable.neverOfBook)
+        val crossedOut = CrossedOutLineTable.selectFactsOfWing(CrossedOutLineTable.notForBooks)
             .where { CrossedOutLineTable.itemId eq anyFrom(ids) }
             .orderBy(*CrossedOutLineTable.inCardOrder)
             .groupBy { it[CrossedOutLineTable.itemId] }
-        val holdings = holdingsOf(rows.idsOf { it != ItemKind.BOOK })
-        val progress = progressOf(rows.idsOf { it == ItemKind.SERIES })
+        val holdings = holdingsOf(if (wing == Wing.BOOKS) emptyList() else ids)
+        val progress = progressOf(if (wing == Wing.VIDEO) rows.filter { it[ItemTable.kind] == ItemKind.SERIES }.map { it[ItemTable.id] } else emptyList())
         return rows.map { row ->
             val id = row[ItemTable.id]
             val ownExperiences = experiences[id].orEmpty()
             val ownNotes = notes[id].orEmpty().toMap()
-            row.toItem(ownExperiences.map { it.toExperience() }, ownNotes[null]).copy(
+            val item = row.toItem(ownExperiences.map { it.toExperience() }, ownNotes[null])
+            item.copy(
                 crossedOut = crossedOut[id].orEmpty().map { line -> line.toCrossedOutLine(ownExperiences) },
                 holdings = holdings[id].orEmpty(),
-                seasons = if (row[ItemTable.kind] == ItemKind.SERIES) progress[id].orEmpty().withNotes(ownNotes) else emptyList(),
+                seasons = if (item.kind == ItemKind.SERIES) progress[id].orEmpty().withNotes(ownNotes) else emptyList(),
             )
         }
     }
-
-    private fun List<ResultRow>.idsOf(isWanted: (ItemKind) -> Boolean): List<Uuid> = filter { isWanted(it[ItemTable.kind]) }.map { it[ItemTable.id] }
 
     /** Without an item that can have copies, it needs no query. */
     private fun holdingsOf(ids: List<Uuid>): Map<Uuid, List<Holding>> = if (ids.isEmpty()) emptyMap() else HoldingTable.selectAll()
@@ -622,18 +621,12 @@ private fun ResultRow.oldPlace(): Place? {
 internal fun opinionOf(ratingQuarters: Int?, review: String?): Opinion? =
     if (ratingQuarters == null && review == null) null else Opinion(ratingQuarters, review)
 
-private fun ResultRow.toExperience() = Experience(
-    id = this[ExperienceTable.id],
-    season = getOrNull(ExperienceTable.season),
-    values = ExperienceValues(
-        date = this[ExperienceTable.date],
-        ratingQuarters = this[ExperienceTable.ratingQuarters]?.toInt(),
-        review = this[ExperienceTable.review],
-        venue = getOrNull(ExperienceTable.venue),
-        extent = getOrNull(ExperienceTable.extent),
-        minutes = getOrNull(ExperienceTable.minutes),
-    ),
-)
+private fun ResultRow.toExperience(): Experience {
+    val ofBook = ExperienceValues(this[ExperienceTable.date], this[ExperienceTable.ratingQuarters]?.toInt(), this[ExperienceTable.review])
+    if (!hasValue(ExperienceTable.season)) return Experience(this[ExperienceTable.id], season = null, ofBook)
+    val values = ofBook.copy(venue = this[ExperienceTable.venue], extent = this[ExperienceTable.extent], minutes = this[ExperienceTable.minutes])
+    return Experience(this[ExperienceTable.id], this[ExperienceTable.season], values)
+}
 
 internal fun UpdateBuilder<*>.setExperience(values: ExperienceValues) {
     this[ExperienceTable.date] = values.date

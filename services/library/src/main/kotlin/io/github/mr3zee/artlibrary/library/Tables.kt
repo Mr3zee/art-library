@@ -152,8 +152,8 @@ internal object ItemTable : WingTable("item") {
     val standingCrop = array<Short>("standing_crop").nullable()
     val lyingCrop = array<Short>("lying_crop").nullable()
 
-    /** The constraint `item_edition` and the one of the total reject a value for a book. */
-    val neverOfBook: List<Column<*>> = edition.all + totalMinutes
+    /** The constraints `item_edition` and `item_total_minutes` reject a value for a book. */
+    val notForBooks: List<Column<*>> = edition.all + totalMinutes
 }
 
 /** The columns of a copy of a game. Two tables have them. */
@@ -241,8 +241,8 @@ internal object CrossedOutLineTable : Table("crossed_out_line") {
     val experienceSequence = long("experience_sequence").nullable()
     val sequence = long("sequence").databaseGenerated()
 
-    /** The constraint `crossed_out_line_facts_of_kind` rejects a value for a book. */
-    val neverOfBook: List<Column<*>> = listOf(season, venue, extent, minutes)
+    /** The constraint `crossed_out_line_facts_of_kind` rejects a value for a book, and the kind is the one of the item. */
+    val notForBooks: List<Column<*>> = listOf(itemKind, season, venue, extent, minutes)
 
     /** The crossed-out experiences in the order of the card, then the opinions and the notes. For equal places, the line that was crossed out last is first. */
     val inCardOrder: Array<Pair<Expression<*>, SortOrder>> =
@@ -265,8 +265,8 @@ internal object ExperienceTable : Table("experience") {
     val minutes = integer("minutes").nullable()
     val sequence = long("sequence").databaseGenerated()
 
-    /** The constraint `experience_facts_of_kind` rejects a value for a book. */
-    val neverOfBook: List<Column<*>> = listOf(season, venue, extent, minutes)
+    /** The constraint `experience_facts_of_kind` rejects a value for a book, and the kind is the one of the item. */
+    val notForBooks: List<Column<*>> = listOf(kind, season, venue, extent, minutes)
 
     /** The order of the experiences of one item. All queries use it. Postgres has null first in a descending order without `NULLS LAST`. */
     val newestFirst: Array<Pair<Expression<*>, SortOrder>> =
