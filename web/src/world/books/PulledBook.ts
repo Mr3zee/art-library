@@ -18,13 +18,13 @@ import type { CameraRig } from '../CameraRig.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { drawnWidth } from './Actor.ts'
-import type { BookField } from './BookField.ts'
-import { HEAD_STIFFNESS, ribbonPlace, setBookReach } from './BookInstances.ts'
-import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
+import { HEAD_STIFFNESS, ribbonPlace } from './bookParts.ts'
+import { bindingOf, clothColor, drawnWidth, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
+import type { ItemField } from './ItemField.ts'
+import { setItemReach } from './ItemInstances.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
 import { signSheet } from './noteShape.ts'
@@ -68,8 +68,10 @@ const mix = (from: number, to: number, share: number) => from + (to - from) * sh
  */
 export class PulledBook {
   readonly group = new Group()
+  /** The open book has only shaders that the closed ones have. */
+  readonly later: readonly Mesh[] = []
   private readonly motor: Motor
-  private readonly field: BookField
+  private readonly field: ItemField
   private readonly atlas: SpineAtlas
   private readonly covers: CoverShelf
   private readonly materials: Materials
@@ -115,7 +117,7 @@ export class PulledBook {
   onReturned: (itemId: string) => void = () => undefined
   onChange: () => void = () => undefined
 
-  constructor(materials: Materials, atlas: SpineAtlas, covers: CoverShelf, field: BookField, rig: CameraRig, motor: Motor) {
+  constructor(materials: Materials, atlas: SpineAtlas, covers: CoverShelf, field: ItemField, rig: CameraRig, motor: Motor) {
     this.materials = materials
     this.atlas = atlas
     this.covers = covers
@@ -493,7 +495,7 @@ export class PulledBook {
       const [sizes, ownTraits] = [new InstancedBufferAttribute(new Float32Array(size), 3), new InstancedBufferAttribute(new Float32Array(traits), 4)]
       geometry.setAttribute('bookSize', sizes)
       geometry.setAttribute('traits', ownTraits)
-      setBookReach(mesh, sizes, ownTraits, materials.book)
+      setItemReach(mesh, sizes, ownTraits, materials.book)
       mesh.customDepthMaterial = materials.bookShadow
       mesh.castShadow = true
       mesh.receiveShadow = true

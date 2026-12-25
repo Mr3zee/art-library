@@ -17,7 +17,7 @@ const FIRST: Limits = {
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
   parts: [97.5, 36.1],
   /** The room that the reader sees first. */
-  bookRoom: [203, 67.4],
+  bookRoom: [211, 70.4],
   client: [1415, 395],
   three: [980, 255],
   react: [230, 71],

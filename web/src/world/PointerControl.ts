@@ -345,7 +345,7 @@ export class PointerControl {
     press.state = 'dragging'
     press.gripX = pose.x - start.x
     press.gripY = pose.y - start.y
-    press.half = book.thicknessMm / 2
+    press.half = this.engine.field.sizeOf(book).thickness / 2
     press.edgeAtStart = this.depthAtEdge()
     // A look for the book under the pointer can still wait for its frame.
     cancelAnimationFrame(this.frame)

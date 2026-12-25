@@ -5,12 +5,14 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Motor } from '../springs.ts'
-import { Actor, AWAY_MM, LANE_MM, drawnWidth, type Area, type DrawerSpace, type Gate, type Place, type Region, type RunningShuffle } from './Actor.ts'
-import { BookInstances } from './BookInstances.ts'
+import { Actor, AWAY_MM, LANE_MM, type Area, type DrawerSpace, type Gate, type Place, type Region, type RunningShuffle } from './Actor.ts'
+import { ItemInstances } from './ItemInstances.ts'
 import { AREAS, Boards, isSamePlace, type Opening } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
+import type { ItemKind, ItemSize } from './itemKind.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
+import { belowOf, frontOf, positionOf, refusalOf, spaceOf, type Refusal, type Wish } from './positions.ts'
 import { hasGap, moveRow, stayers, type RowBook, type Sides } from './rowSpace.ts'
 import { BEFORE_CRATE_MM, FRONT_MM, planShuffle, reachBeside, type Mover } from './shuffle.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
@@ -103,10 +105,11 @@ const PART_SECONDS = 0.1
  * All books of the room and their motions. Only the books near the view have an actor. The books move without React. A
  * book that changes its place goes there, and a scroll or a new size of the window moves no book.
  *
- * `Boards` knows the places, `Actor` moves one book, and `BookInstances` draws them.
+ * `Boards` knows the places, `Actor` moves one book, and `ItemInstances` draws them.
  */
-export class BookField {
+export class ItemField {
   readonly group: Group
+  readonly kind: ItemKind
   private readonly motor: Motor
   private readonly atlas: SpineAtlas
   private readonly covers: CoverShelf
@@ -115,7 +118,7 @@ export class BookField {
   private coverTimer: ReturnType<typeof setTimeout> | undefined
   private readonly materials: Materials
   private readonly boards: Boards
-  private readonly instances: BookInstances
+  private readonly instances: ItemInstances
   private readonly row: number
   /** The motions play this much faster than the hand. */
   pace = 1
@@ -218,18 +221,21 @@ export class BookField {
   trap: Trap | null = null
   /** The boards of the crate moved. */
   onTrap: () => void = () => undefined
+  /** The item of the reader waits for air in its stack. */
+  private asking: { actor: Actor; frame: number } | null = null
   /** How far the pulled book is out of its gap, from 0 to 1. */
   private openness = 0
 
   /** @param row the height of a board with its books */
-  constructor(materials: Materials, atlas: SpineAtlas, covers: CoverShelf, motor: Motor, row: number, sides: Record<Area, readonly Sides[]>) {
+  constructor(kind: ItemKind, materials: Materials, atlas: SpineAtlas, covers: CoverShelf, motor: Motor, row: number, sides: Record<Area, readonly Sides[]>) {
+    this.kind = kind
     this.materials = materials
     this.atlas = atlas
     this.covers = covers
     this.motor = motor
     this.row = row
-    this.boards = new Boards(row, sides)
-    this.instances = new BookInstances(materials, atlas, covers)
+    this.boards = new Boards(row, sides, (item) => kind.edge.sizeOf(item).width)
+    this.instances = new ItemInstances(kind, materials, atlas, covers)
     this.group = this.instances.group
     materials.covers.value = covers.texture
     materials.book.uSpace.value = row - tokens['size.plank']
@@ -414,7 +420,7 @@ export class BookField {
 
   private plunge(actor: Actor, delay = 0) {
     actor.plunge(delay)
-    playSound('plunge', { weight: actor.weight, delay })
+    playSound(this.kind.sounds.plunge, { weight: actor.weight, delay })
     this.launch(actor)
   }
 
@@ -449,7 +455,7 @@ export class BookField {
     return [...this.actors.values()].flatMap((actor) => {
       if (!actor.isKept || !(actor.mode === 'crate' || actor.isPlunging)) return []
       const { x } = actor.isPlunging ? actor.cratePose : actor.pose
-      return [{ left: actor.isPlunging ? x - DRIFT_MM : x, right: x + actor.place.book.thicknessMm, depth: Math.max(0, actor.isPlunging ? this.gapOf(actor) : -actor.standY.value), isFalling: actor.isReleased }]
+      return [{ left: actor.isPlunging ? x - DRIFT_MM : x, right: x + actor.size.thickness, depth: Math.max(0, actor.isPlunging ? this.gapOf(actor) : -actor.standY.value), isFalling: actor.isReleased }]
     })
   }
 
@@ -598,10 +604,10 @@ export class BookField {
         continue
       }
       if (!isSamePlace(actor.place, place)) isMoving = true
-      if (this.rowKey(actor.place) !== this.rowKey(place)) isGroup = true
+      if (this.rowKey(actor.place) !== this.rowKey(place) || positionOf(actor.place) !== positionOf(place)) isGroup = true
       else if (actor.mode === 'shelf') {
         const key = this.rowKey(place)
-        rows.set(key, [...(rows.get(key) ?? []), { from: actor.x.value, to: place.x }])
+        rows.set(key, [...(rows.get(key) ?? []), { from: actor.x.value + orderIn(actor.level.value), to: place.x + orderIn(belowOf(place)) }])
       } else if (!isSamePlace(actor.place, place)) isGroup = true
     }
     for (const row of rows.values()) isGroup ||= stayers(row.sort((a, b) => a.to - b.to).map(({ from }) => from)).size < row.length
@@ -911,7 +917,8 @@ export class BookField {
       return 'stay'
     }
     if (actor.mode === 'flight') return 'stay'
-    return this.rowKey(old) === this.rowKey(place) ? 'slide' : 'fly'
+    // It turns in front of the shelf, so it goes there like a book that changes its board.
+    return this.rowKey(old) === this.rowKey(place) && positionOf(old) === positionOf(place) ? 'slide' : 'fly'
   }
 
   /** The board and the bay of a place. No book can slide through the upright between two bays. */
@@ -921,7 +928,7 @@ export class BookField {
 
   /** The books of a board that keep their order slide along it. The other ones must pass in front of them. */
   private slide(row: Actor[], flying: Map<Actor, Place | undefined>) {
-    if (row.every((actor) => actor.x.target === actor.place.x)) return
+    if (row.every((actor) => actor.x.target === actor.place.x) && !row.some(({ position }) => position === 'lying')) return
     if (row.some(({ place }) => !this.boards.isInView(place))) {
       for (const actor of row) {
         actor.settle(this.floorOf(actor.place))
@@ -929,8 +936,8 @@ export class BookField {
       }
       return
     }
-    row.sort((a, b) => a.place.x - b.place.x)
-    const staying = stayers(row.map((actor) => actor.x.value))
+    row.sort((a, b) => a.place.x - b.place.x || belowOf(a.place) - belowOf(b.place))
+    const staying = stayers(row.map((actor) => actor.x.value + orderIn(actor.level.value)))
     row.forEach((actor, index) => {
       if (!staying.has(index)) {
         flying.set(actor, undefined)
@@ -964,8 +971,11 @@ export class BookField {
       const rows = this.boards.rowsOf(area) + 1
       if (hidden) Object.assign(from, to, { y: to.y + (hidden.board < place.board ? rows : -rows) * row })
       if (isDeparting) Object.assign(to, from, { y: from.y + (this.boardAt(area, from.y) > place.board ? rows : -rows) * row, tip: 0, yaw: 0 })
-      const { thicknessMm: thickness, heightMm: height } = place.book
-      riders.push({ actor, area, isDeparting, isHidden: hidden !== null, mover: { from, to, thickness, height, width: drawnWidth(place.book) } })
+      // It goes over its groove, and then down into it.
+      to.y += actor.rules.lift
+      const { thickness, height, depth: width } = actor.size
+      const lift = actor.mode === 'shelf' && !hidden ? actor.outLift : 0
+      riders.push({ actor, area, isDeparting, isHidden: hidden !== null, mover: { from, to, thickness, height, width, lift } })
       if (hidden) Object.assign(actor.pose, from)
     }
     if (riders.length === 0) return
@@ -1025,14 +1035,14 @@ export class BookField {
   /** The whole book is in the opening, now and at the end of its way. */
   private isInside(actor: Actor): boolean {
     const { top, bottom } = this.boards.openings[actor.place.area]
-    return [actor.pose, actor.end].every(({ y }) => y > bottom - 1 && y + actor.place.book.heightMm < top + 1)
+    return [actor.pose, actor.end].every(({ y }) => y > bottom - 1 && y + actor.size.height < top + 1)
   }
 
   /** The boards have the place of the book in the opening. */
   private isShownWhole(actor: Actor): boolean {
     const { top, bottom } = this.boards.openings[actor.place.area]
     const floor = this.floorOf(actor.place)
-    return actor.isCut || (floor > bottom - 1 && floor + actor.place.book.heightMm < top + 1)
+    return actor.isCut || (floor > bottom - 1 && floor + actor.size.height < top + 1)
   }
 
   /** Books come out of the boards of this furniture or go to them. The boards wait for them. */
@@ -1058,7 +1068,7 @@ export class BookField {
   }
 
   private add(place: Place): Actor {
-    const actor = new Actor(place, this.floorOf(place), this.row - tokens['size.plank'])
+    const actor = new Actor(this.kind, place, this.floorOf(place), this.row - tokens['size.plank'])
     this.actors.set(place.book.itemId, actor)
     return actor
   }
@@ -1111,7 +1121,7 @@ export class BookField {
     this.uploadMatrices()
   }
 
-  /** The camera has another place, so other books are in the middle of the view. See `BookInstances.fill`. */
+  /** The camera has another place, so other books are in the middle of the view. See `ItemInstances.fill`. */
   look(middle: number) {
     if (middle === this.middle) return
     this.middle = middle
@@ -1310,6 +1320,7 @@ export class BookField {
     this.release()
     this.runShuffle(seconds)
     this.shiftCrate()
+    this.liftStacks()
     const rows = new Set<Place>()
     const states = new Map<Actor, ReturnType<Actor['step']>>()
     // The books in front of the shelf move first. The ones on the boards then see which space is free.
@@ -1381,7 +1392,7 @@ export class BookField {
       this.isLabelBefore() ||
       !this.isWayFree(depthOf(shuffle), true) ||
       [...this.actors.values()].some((actor) => {
-        if (actor.isRiding) return actor.isLifting
+        if (actor.isRiding) return actor.isLifting || !this.isStackOpen(actor)
         if (!isAlone(actor)) return false
         if (actor.isGiven) return actor.isPassing && actor.lane < shuffle.lanes
         // The other single books are in front of the group before it starts, and the ones that leave are gone.
@@ -1394,8 +1405,9 @@ export class BookField {
   private readonly isOpen = (actor: Actor, gate: Gate): boolean => {
     if (gate === 'column') return actor.isAtDrawer ? this.leaveDrawer(actor) : this.leaveRow(actor)
     if (gate === 'still') return (this.isStill(actor.place.area) || this.isHeld(actor.place.area)) && this.isOpen(actor, 'way') && (this.isShownWhole(actor) || this.onHidden(actor.place))
-    if (gate === 'trap') return this.trap?.isOpen(actor.cratePose.x - DRIFT_MM, actor.cratePose.x + actor.place.book.thicknessMm) ?? true
+    if (gate === 'trap') return this.trap?.isOpen(actor.cratePose.x - DRIFT_MM, actor.cratePose.x + actor.size.thickness) ?? true
     if (gate === 'drawer') return this.isDrawerOpen(actor)
+    if (gate === 'stack') return this.isStackOpen(actor)
     if (gate === 'way') {
       // A book of a lane further in front is on its way through this lane already, so it can't wait for this one.
       const way = actor.mode === 'hand' ? this.regionOf(actor.pose, actor, actor.handGoal) : this.wayOf(actor)
@@ -1417,14 +1429,88 @@ export class BookField {
     if (gate === 'crate') return ![...this.actors.values()].some((other) => other !== actor && (other.isAtCrate || other.isLeavingCrate || (other.isGiven && other.lane < actor.lane)) && isBeside(other, actor))
     if (!this.areLabelsStill()) return false
     if (!(actor.isInGroup ? this.areDoorsStill() : this.isWayFree(0, false)) || (actor.isDropping && !this.isShownWhole(actor))) return false
-    const { book } = actor.place
-    const own = { x: actor.place.x, lean: actor.place.placed.leanDegrees * RADIANS, thickness: book.thicknessMm, height: book.heightMm }
+    if (!this.hasAirInStack(actor)) return false
+    const own = actor.wantedSpace
     const [left, right]: [RowBook[], RowBook[]] = [[], []]
-    for (const { book: beside, placeX } of this.rowOf(actor.place)) if (beside.owner !== actor) (placeX < own.x ? left : right).push(beside)
+    for (const { book: beside, placeX } of this.rowOf(actor.place)) if (beside.owner !== actor && !isSameStack(beside.owner, actor)) (placeX < own.x ? left : right).push(beside)
     if (hasGap(own, left, right)) return true
     // A head that is out needs more space than the layout has.
     this.tipOutAgain()
     return false
+  }
+
+  /** The items on a board that an item in a stack passes when it comes straight out or goes straight in. */
+  private inColumn(actor: Actor): Actor[] {
+    const { left, right } = frontOf(actor.pose, actor.size)
+    return [...this.actors.values()].filter((other) => {
+      if (other === actor || other.mode !== 'shelf' || other.isAway || other.stance !== 'lying' || Math.abs(other.pose.y - actor.pose.y) > this.row / 2 + actor.size.height) return false
+      const front = frontOf(other.pose, other.size)
+      return front.left < right - 1 && left < front.right - 1 && Math.abs(this.floorOf(other.place) - actor.pose.y) < this.row - tokens['size.plank']
+    })
+  }
+
+  /** The items above this one are in the air, so it can come out. */
+  private isStackOpen(actor: Actor): boolean {
+    const { stack } = this.kind
+    if (!stack || actor.stance !== 'lying') return true
+    const isOpen = this.inColumn(actor).every(({ pose: { y } }) => y <= actor.pose.y || y >= actor.pose.y + actor.size.thickness + stack.air - SETTLED_MM)
+    if (!isOpen && actor.mode === 'shelf') this.askForAir(actor)
+    return isOpen
+  }
+
+  /** The items above the place of this one are in the air, and the ones below it are at rest. */
+  private hasAirInStack(actor: Actor): boolean {
+    const { place, position, size } = actor
+    const { stack } = this.kind
+    if (!stack || position !== 'lying') return true
+    const below = belowOf(place)
+    const isOpen = [...this.actors.values()].every((other) => {
+      if (other === actor || other.mode !== 'shelf' || other.isAway || !isSameStack(other, actor)) return true
+      const own = belowOf(other.place)
+      return own < below ? other.level.value <= own + SETTLED_MM : other.level.value >= below + size.thickness + stack.air - SETTLED_MM
+    })
+    if (!isOpen && actor.mode === 'shelf') this.askForAir(actor)
+    return isOpen
+  }
+
+  /** The item of the reader has no motion of its own on the board, so it asks again in each frame until its way is free. */
+  private askForAir(actor: Actor) {
+    this.asking = { actor, frame: this.motor.frame }
+    this.motor.start(this.step)
+  }
+
+  /** While an item comes out of a stack or goes in, the ones above it are in the air. Then they lie on each other again. */
+  private liftStacks() {
+    const { stack } = this.kind
+    if (!stack) return
+    const { asking } = this
+    const away = this.awayId === null ? undefined : this.actors.get(this.awayId)
+    const pulled = this.pulled?.inRow ? away : undefined
+    const asked = asking && this.motor.frame - asking.frame <= 1 ? asking.actor : undefined
+    const lying = [...this.actors.values()].filter((actor) => actor.stance === 'lying' || actor.position === 'lying')
+    const crossing = lying.filter((actor) => actor === pulled || actor === asked || ((actor.mode === 'hand' || actor.mode === 'flight') && !actor.isGiven))
+    for (const actor of lying) {
+      if (actor.mode !== 'shelf' || actor.position !== 'lying' || actor === asked || actor.isAway) continue
+      const own = belowOf(actor.place)
+      const isUnderAway = away !== undefined && away !== pulled && away !== asked && isSameStack(away, actor) && belowOf(away.place) < own
+      // The reader has one of the items below, so the others lie on each other until it comes back.
+      let level = isUnderAway ? own - away.size.thickness : own
+      for (const other of crossing) {
+        const { thickness } = other.size
+        const isComing = (other.mode === 'flight' && !other.isLeaving) || ((other === pulled || other === asked) && other.isAway)
+        if (isComing && isSameStack(other, actor) && own > belowOf(other.place)) level = Math.max(level, own + stack.air)
+        // It is still between the others, at the place that it leaves.
+        if (other.isClear || other.stance !== 'lying' || actor.pose.y <= other.pose.y) continue
+        const above = this.inColumn(other).filter(({ pose: { y } }) => y > other.pose.y)
+        if (!above.includes(actor)) continue
+        // The ones above it go up together. Their places can already be the ones without it.
+        const lowest = Math.min(...above.map(({ place }) => belowOf(place)))
+        level = Math.max(level, other.pose.y - this.floorOf(actor.place) - actor.rules.rise + thickness + stack.air + own - lowest)
+      }
+      if (actor.level.target === level) continue
+      actor.level.aim(level)
+      this.wake(actor)
+    }
   }
 
   /** No other book is over the drawer of this one, and none passes there near the shelves. */
@@ -1457,14 +1543,19 @@ export class BookField {
   }
 
   /** The part of the front that a book covers on its way from one point to another one. */
-  private regionOf(pose: Pose, { place: { book, placed }, width }: Actor, end: { x: number; y: number } = pose): Region {
+  private regionOf(pose: Pose, actor: Actor, end: { x: number; y: number } = pose): Region {
+    const { place: { placed }, size, width, stance, position } = actor
+    if (stance === 'lying' || (position === 'lying' && end !== pose)) {
+      const [first, last] = [frontOf(pose, size), frontOf({ ...pose, ...end }, size)]
+      return { left: Math.min(first.left, last.left), right: Math.max(first.right, last.right), bottom: Math.min(first.bottom, last.bottom), top: Math.max(first.top, last.top) }
+    }
     // At its place, the book can lean more than now.
-    const beside = book.heightMm * Math.sin(Math.max(Math.abs(pose.lean), end === pose ? 0 : Math.abs(placed.leanDegrees) * RADIANS))
+    const beside = size.height * Math.sin(Math.max(Math.abs(pose.lean), end === pose ? 0 : Math.abs(placed.leanDegrees) * RADIANS))
     return {
       left: Math.min(pose.x, end.x) - beside,
-      right: Math.max(pose.x, end.x) + book.thicknessMm + beside + reachBeside(width, pose.yaw),
+      right: Math.max(pose.x, end.x) + size.thickness + beside + reachBeside(width, pose.yaw),
       bottom: Math.min(pose.y, end.y),
-      top: Math.max(pose.y, end.y) + book.heightMm,
+      top: Math.max(pose.y, end.y) + size.height,
     }
   }
 
@@ -1472,9 +1563,13 @@ export class BookField {
   private rowOf(place: Pick<Place, 'area' | 'board'>): { book: RowBook & { owner: Actor | null }; placeX: number }[] {
     const row: { book: RowBook & { owner: Actor | null }; placeX: number }[] = []
     const floor = this.floorOf(place)
+    const stacks = new Set<string>()
     for (const actor of this.actors.values()) {
       if (actor.isAway) continue
       if (actor.mode === 'shelf' ? actor.place.area === place.area && actor.place.board === place.board : isInBoard(actor, floor)) {
+        // A stack is one block in its row, and all its items move with it.
+        const { stack } = actor.place
+        if (stack && actor.stance === 'lying' && stacks.size === stacks.add(stack.id).size) continue
         const book = actor.rowBook
         // A book that falls the last millimeters onto its board reaches higher until then.
         if (actor.mode !== 'shelf') book.height += Math.max(0, actor.pose.y - floor)
@@ -1482,7 +1577,8 @@ export class BookField {
       }
     }
     const inRow = this.pulled?.inRow
-    if (inRow && Math.abs((this.pulled?.y ?? 0) - floor) < NEAR_FLOOR_MM) row.push({ book: { ...inRow, owner: null }, placeX: inRow.x })
+    const away = this.awayId === null ? undefined : this.actors.get(this.awayId)?.place.stack
+    if (inRow && !(away && stacks.has(away.id)) && Math.abs((this.pulled?.y ?? 0) - floor) < NEAR_FLOOR_MM) row.push({ book: { ...inRow, owner: null }, placeX: inRow.x })
     return row
   }
 
@@ -1503,6 +1599,7 @@ export class BookField {
           if (book.isFixed || !book.owner || !this.moving.has(book.owner)) continue
           const { owner } = book
           owner.fit(book, seconds, this.floorOf(owner.place))
+          for (const other of this.moving) if (other !== owner && other.mode === 'shelf' && isSameStack(other, owner)) other.fit({ ...book, x: owner.x.value }, seconds, this.floorOf(other.place))
         }
       }
     }
@@ -1523,14 +1620,14 @@ export class BookField {
   private land(actor: Actor) {
     this.tipOutAgain()
     if (!actor.isSilent) {
-      playSound('thud', { weight: actor.weight })
+      playSound(this.kind.sounds.land, { weight: actor.weight })
       for (const other of pushNeighbors(actor, this.neighborOf)) this.wake(other)
       this.onLanded(actor.place.book.itemId)
     }
     // A long list of new books is a quiet row of thuds.
     else if (actor.hasEmerged && performance.now() - this.lastThud > THUD_MS) {
       this.lastThud = performance.now()
-      playSound('thud', { weight: actor.weight * 0.5 })
+      playSound(this.kind.sounds.land, { weight: actor.weight * 0.5 })
     }
     actor.isSilent = false
     actor.hasEmerged = false
@@ -1580,14 +1677,17 @@ export class BookField {
     this.limitTip(actor)
     // While other books pass in front of the row, no head comes out of it.
     const isOut = this.shuffle === null && !this.isBehindCard(actor) && !this.isGapWanted(actor) && (itemId === this.hoveredId || itemId === this.focusedId)
-    actor.tip.aim(isOut ? Math.min(tokens['motion.tip'] * RADIANS, actor.mostTip) : 0)
-    actor.pull.aim(actor.rest + (isOut ? 9 : 0))
+    const { hover } = actor.rules
+    actor.tip.aim(isOut && hover.isTipping ? Math.min(tokens['motion.tip'] * RADIANS, actor.mostTip) : 0)
+    actor.pull.aim(actor.rest + (isOut ? hover.out : 0))
+    if (hover.up > 0 && actor.mode === 'shelf') actor.level.aim(belowOf(actor.place) + (isOut ? hover.up : 0))
     this.wake(actor)
   }
 
   /** The back of the head comes up when a book tips. It would go into the book that it leans on, or into a higher one that leans over it. */
   private limitTip(actor: Actor) {
     actor.tipLimit = Infinity
+    if (actor.stance !== 'standing') return
     const own = actor.rowBook
     const beside: Partial<Record<1 | -1, RowBook & { owner: Actor | null }>> = {}
     // A book in the hand has no place in the library, so the books beside it come from the row.
@@ -1601,7 +1701,7 @@ export class BookField {
       const other = beside[step]
       if (!other) continue
       const target = other.owner?.mode === 'shelf' ? other.owner.lean.target : other.lean
-      const isOver = other.height * Math.cos(target) >= actor.place.book.heightMm
+      const isOver = other.height * Math.cos(target) >= actor.size.height
       const lean = Math.max(-actor.lean.target * step, -actor.pose.lean * step, isOver ? Math.max(target * step, other.lean * step, other.wantedLean * step) : 0)
       if (lean > 0) actor.tipLimit = Math.min(actor.tipLimit, Math.asin(Math.min(1, TIP_SLACK_MM / (actor.width * Math.tan(lean)))))
     }
@@ -1631,7 +1731,7 @@ export class BookField {
     this.limitTip(actor)
     actor.order = ++this.order
     actor.take()
-    playSound('lift', { weight: actor.weight })
+    playSound(this.kind.sounds.lift, { weight: actor.weight })
     this.wake(actor)
   }
 
@@ -1728,10 +1828,12 @@ export class BookField {
     if (actor.mode === 'crate' && !(this.trap?.isShut !== false && actor.standX.isAtRest && !this.isCrateBusy)) return false
     if ([...this.moving].some((other) => other.mode === 'flight' && (other.isRiding || !other.isAtCrate))) return false
     if (!this.isStill(actor.place.area) || !this.areLabelsStill()) return false
-    if (!isBack || actor.mode === 'crate') return true
-    const { x, placed, book } = actor.place
-    const own = { x, lean: placed.leanDegrees * RADIANS, thickness: book.thicknessMm, height: book.heightMm }
-    const row = this.rowOf(actor.place).filter(({ book: { owner } }) => owner !== null)
+    if (actor.mode === 'crate') return true
+    if (!isBack) return this.isStackOpen(actor)
+    if (!this.hasAirInStack(actor)) return false
+    const own = actor.wantedSpace
+    const { x } = own
+    const row = this.rowOf(actor.place).filter(({ book: { owner } }) => owner !== null && !isSameStack(owner, actor))
     return hasGap(own, row.filter(({ placeX }) => placeX < x).map(({ book }) => book), row.filter(({ placeX }) => placeX >= x).map(({ book }) => book))
   }
 
@@ -1772,7 +1874,7 @@ export class BookField {
     if (!place) return null
     const actor = this.actors.get(itemId)
     if (actor?.mode === 'shelf') return actor.pose
-    return { ...new Actor(place, this.floorOf(place), this.row - tokens['size.plank']).pose }
+    return { ...new Actor(this.kind, place, this.floorOf(place), this.row - tokens['size.plank']).pose }
   }
 
   bookOf(itemId: string): BookView | undefined {
@@ -1805,6 +1907,25 @@ export class BookField {
     return found
   }
 
+  /** The space of an item on its board. */
+  spaceOf(place: Place): Region {
+    const { width, height } = spaceOf(this.kind, place)
+    const bottom = this.floorOf(place)
+    return { left: place.x, right: place.x + width, bottom, top: bottom + height }
+  }
+
+  sizeOf(item: BookView): ItemSize {
+    return this.kind.sizeOf(item)
+  }
+
+  /** Whether this part of a board has space for an item in a position. @returns `null` when it fits */
+  refusalOf(wish: Wish, { area, board, x }: Pick<Place, 'area' | 'board' | 'x'>): Refusal | null {
+    const sides = this.boards.sides[area].find(({ right }) => x < right)
+    if (!sides) return { because: 'position', missingMm: 0 }
+    const row = this.boards.on(area, board, board).filter((place) => place.x >= sides.left - 1 && place.x < sides.right)
+    return refusalOf(this.kind, row, sides, this.row - tokens['size.plank'], wish)
+  }
+
   /** The nearest book on a board that a ray hits. */
   pick(ray: Ray): Place | null {
     let nearest = Infinity
@@ -1834,14 +1955,18 @@ export class BookField {
     return [...this.actors.values()].map((actor) => ({
       place: actor.place,
       pose: actor.pose,
+      front: actor.front,
       mode: actor.mode,
       phase: actor.phase,
       // A book that stays in the crate falls through a real hole.
       isSinking: actor.isAtCrate && !actor.isKept,
       isKept: actor.isKept,
       isAway: actor.isAway,
+      position: actor.position,
+      foot: actor.rules.rise + belowOf(actor.place),
+      marks: this.kind.marksOf(actor.place.book, actor.size, actor.position),
       isOut: actor.place.book.itemId === this.hoveredId || actor.hasFocus,
-      hasRibbon: actor.ribbonIndex >= 0,
+      hasRibbon: actor.hasCloth,
       hasCover: actor.picture !== null && this.covers.cell(actor.picture) !== null,
       hasPicture: actor.picture !== null && actor.picture === actor.place.book.smallCoverUrl,
       isPictureReady: !!actor.place.book.smallCoverUrl && this.covers.cell(actor.place.book.smallCoverUrl) !== null,
@@ -1870,6 +1995,8 @@ const speedFor = (count: number) => Math.min(MOST_SPEED, Math.max(1, count / CAL
 
 /** A tipped book can press this much on a book that leans over it. */
 const TIP_SLACK_MM = 0.05
+/** A spring needs long for the last part of its way. */
+const SETTLED_MM = 1
 /** A foot this near to a board is on it. */
 const NEAR_FLOOR_MM = 60
 
@@ -1890,8 +2017,13 @@ function isMeeting(first: Region, second: Region): boolean {
   return first.left < second.right && second.left < first.right && first.bottom < second.top && second.bottom < first.top
 }
 
+const isSameStack = (first: Actor | null, second: Actor) => first?.place.stack !== undefined && first.place.stack.id === second.place.stack?.id
+
+/** The items of a stack have one place in their row, so their heights tell their order. It is much less than the distance of two items. */
+const orderIn = (height: number) => height * 1e-6
+
 /** Two books in the crate need the same space. */
 function isBeside(first: Actor, second: Actor): boolean {
   const [a, b] = [first.cratePose.x, second.cratePose.x]
-  return a < b + second.place.book.thicknessMm - 0.2 && b < a + first.place.book.thicknessMm - 0.2
+  return a < b + second.size.thickness - 0.2 && b < a + first.size.thickness - 0.2
 }

@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type WebGLRenderer } from 'three'
+import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -179,7 +179,7 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
-  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end), (context, book) => { this.standing.items.planText(context, book) })
+  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
@@ -393,9 +393,9 @@ export class Engine {
       this.objects.crate.land(weight)
     }
     this.field.onEmerge = (place, isMany) => this.showNew(place, isMany)
-    this.field.isBehindCard = ({ pose, place: { book } }) => {
-      const low = this.project(pose.x, pose.y, 0)
-      const high = this.project(pose.x + book.thicknessMm, pose.y + book.heightMm, 0)
+    this.field.isBehindCard = ({ front }) => {
+      const low = this.project(front.left, front.bottom, 0)
+      const high = this.project(front.right, front.top, 0)
       return this.papers.all.some((paper) => paper.isStanding && paper.covered.some(({ left, top, width, height }) => left < high.x + NEAR_CARD && left + width > low.x - NEAR_CARD && top < low.y + NEAR_CARD && top + height > high.y - NEAR_CARD))
     }
     this.field.isCardAway = () => this.papers.makeWay()
@@ -475,13 +475,13 @@ export class Engine {
    * @param scene has the room and all lights
    * @returns a small picture that the shaders of the shadows need until they are ready
    */
-  private compile(compiler: PatientCompiler, { objects, materials }: StandingRoom, scene: Scene): WebGLRenderTarget {
+  private compile(compiler: PatientCompiler, { objects, materials, items }: StandingRoom, scene: Scene): WebGLRenderTarget {
     const { camera } = this.rig
     objects.lamp.attach(scene)
     // The picture of a shadow has other colors than the screen.
     const target = new WebGLRenderTarget(1, 1)
     const plain = new MeshDepthMaterial()
-    scene.traverse((object) => {
+    const add = (object: Object3D) => {
       if (!(object instanceof Mesh)) return
       const mesh = object as Mesh<BufferGeometry, MeshStandardMaterial>
       const { material } = mesh
@@ -492,7 +492,10 @@ export class Engine {
       const shadow = (mesh.customDepthMaterial as MeshDepthMaterial | undefined) ?? plain
       const prepared = () => Object.assign(shadow, { side: material.shadowSide ?? SHADOW_SIDES[material.side], map: material.map })
       compiler.add(mesh, camera, { material: prepared, scene, target })
-    })
+    }
+    scene.traverse(add)
+    // The scene doesn't have them before the reader opens the first item.
+    items.pulled.later.forEach(add)
     const { endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
@@ -1085,9 +1088,9 @@ export class Engine {
   reveal(itemId: string) {
     const place = this.field.placeOf(itemId)
     if (!place) return
-    const { x, book } = place
+    const { left, right } = this.field.spaceOf(place)
     this.revealBoard(place)
-    this.rig.reveal(x, x + book.thicknessMm)
+    this.rig.reveal(left, right)
   }
 
   private revealBoard({ area, board }: Pick<Place, 'area' | 'board'>) {
@@ -1121,7 +1124,9 @@ export class Engine {
     this.rig.goTo(this.objects.drawers.spaceOf(drawer).x)
   }
 
-  private showNew({ area, board, x, book }: Place, isMany: boolean): boolean {
+  private showNew(place: Place, isMany: boolean): boolean {
+    const { area, board } = place
+    const { left, right } = this.field.spaceOf(place)
     const travel = this.travels[area]
     const rows = area === 'cart' ? this.cart.rows : this.room.visibleRows
     const { followed } = this
@@ -1134,12 +1139,12 @@ export class Engine {
     if (isMany && detour) {
       // The shelves show the place of an earlier book of the list first, and then this one.
       detour.back = Math.max(board - rows + 1, Math.min(board, shelf))
-      this.rig.reveal(x, x + book.thicknessMm)
+      this.rig.reveal(left, right)
       this.followed = { target: detour.back * this.room.row, x: this.rig.targetX }
       return true
     }
     travel.reveal(board, rows)
-    this.rig.reveal(x, x + book.thicknessMm)
+    this.rig.reveal(left, right)
     this.followed = { target: travel.target, x: this.rig.targetX }
     return true
   }
@@ -1348,11 +1353,11 @@ export class Engine {
     const { awayId } = this.pulled
     const place = awayId === null ? undefined : this.field.placeOf(awayId)
     if (!place) return null
-    const { x, area, book } = place
-    const floor = this.field.floorOf(place)
+    const { area } = place
+    const { left, right, bottom: floor, top: head } = this.field.spaceOf(place)
     const { top, bottom } = area === 'cart' ? this.cart : this.room.opening
-    if (floor < bottom - 1 || floor + book.heightMm > top) return null
-    return { order: 0, box: new Box3(new Vector3(x, floor, -2), new Vector3(x + book.thicknessMm, floor + book.heightMm, 4)) }
+    if (floor < bottom - 1 || head > top) return null
+    return { order: 0, box: new Box3(new Vector3(left, floor, -2), new Vector3(right, head, 4)) }
   }
 
   /** The pointer is over the empty place of the open book. */
@@ -1396,7 +1401,7 @@ export class Engine {
     // The browser also tells about the fonts that the first texts already have, and about the italic ones.
     if (this.fontCount === countFonts()) return
     this.fontCount = countFonts()
-    this.standing.items.forgetFonts()
+    this.field.kind.edge.forget()
     this.field.repaint()
     if (this.isPrintedEarly) this.print()
   }

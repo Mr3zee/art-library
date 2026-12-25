@@ -230,16 +230,21 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
   return lines
 }
 
+/** The size of the sticker with the rating, and the height of its lower edge. */
+export function stickerOf({ thicknessMm }: Pick<BookView, 'thicknessMm'>): { width: number; height: number; bottom: number } {
+  const width = Math.min(13, thicknessMm - 0.9)
+  return { width, height: Math.min(13, width * 1.3), bottom: 5.5 }
+}
+
 /** The paper label at the foot of the spine: the whole part of the rating, and a ring with the quarters (P-083). */
 export function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: RatingView) {
-  const width = Math.min(13, book.thicknessMm - 0.9)
-  const height = Math.min(13, width * 1.3)
+  const { width, height, bottom } = stickerOf(book)
   // On a thin spine, the strokes are thicker in parts of the sticker. Otherwise nobody sees them on a screen.
   const fill = Math.max(1, width * 0.12)
   const line = Math.max(0.22, width * 0.025)
   const radius = width / 2 - Math.max(0.2, width * 0.05) - fill / 2
   context.save()
-  context.translate(book.thicknessMm / 2, book.heightMm - 5.5 - height / 2)
+  context.translate(book.thicknessMm / 2, book.heightMm - bottom - height / 2)
   context.rotate(((hash(book.variation, 5, 71) - 0.5) * 2.4 * Math.PI) / 180)
   context.fillStyle = tokens['color.paper.light']
   context.fillRect(-width / 2, -height / 2, width, height)
