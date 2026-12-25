@@ -129,7 +129,7 @@ The bell stands on top of the bookcase. Ring it, and the front desk comes to you
 
 Your card stands in the slot of the desk. You sign in with it, see [Your first visit](first-visit.md). Later, it has your account:
 
-![The reader's card with the name, the user name, the password, and an invite for one new reader.](reader-card.webp "The card of the administrator. It has the stamp Keeps the keys.")
+![The reader's card with the name, the user name, the password, and an invite for one new reader. A brass key stands beside it.](reader-card.webp "The card of the administrator. It has the stamp Keeps the keys, and the brass key is beside it.")
 
 - Press **your name** or the **password** to write a new one. Then push the card into the slot.
 - Pull the card up out of the slot to sign out.
