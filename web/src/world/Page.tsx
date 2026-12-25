@@ -1,4 +1,4 @@
-import type { BookView, OpenBookView, OpenBookViewModel } from 'art-library-client'
+import type { OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { RULE_SHARE } from './books/inkPainter.ts'
 import { noteSheets } from './books/noteShape.ts'
@@ -6,6 +6,7 @@ import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
 import type { Engine } from './Engine.ts'
 import { FormatStamp } from './papers/FormatStamp.tsx'
+import type { CardState } from './papers/cardKind.ts'
 import { InkPad } from './papers/InkPad.tsx'
 import { LibraryCard } from './papers/LibraryCard.tsx'
 import { createCrossedLines } from './papers/crossedLines.ts'
@@ -44,8 +45,7 @@ export interface PageHandle {
 interface PageProps {
   ref: Ref<PageHandle>
   engine: Engine | null
-  book: BookView
-  view: OpenBookView
+  card: CardState
   model: OpenBookViewModel
   /** The place of the pages on the screen, or `null` when there is no 3D scene. */
   spread: Spread | null
@@ -71,7 +71,8 @@ function tabStops(): HTMLElement[] {
  * The text of the open book. The elements are over the pages of the 3D scene all the time, and they take their places
  * from the same numbers. They are visible when the book is at rest. While it moves, the pages have a picture of them.
  */
-export function Page({ ref, engine, book, view, model, spread, pixelRatio, isReading, isClosing, onClose }: PageProps) {
+export function Page({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, onClose }: PageProps) {
+  const { item: book } = view
   const ink = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -275,8 +276,8 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     holdsPad: false,
     onRub: () => note.current?.paint(),
   })
-  const crossedOnCard = createCrossedLines(openLine, view.rubbingId ?? null, cardRubbing, setOpenLine)
-  const crossedOnNote = createCrossedLines(openLine, view.rubbingId ?? null, noteRubbing, setOpenLine)
+  const crossedOnCard = createCrossedLines(openLine, view.rubbingId, cardRubbing, setOpenLine)
+  const crossedOnNote = createCrossedLines(openLine, view.rubbingId, noteRubbing, setOpenLine)
   const ribbonLeft = 0.6
   return (
     <>
@@ -300,7 +301,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       <div className="page-text">
         <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
           <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
-            <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} crossed={crossedOnCard} />
+            <LibraryCard card={view} model={model} stamp={ratingStamp} crossed={crossedOnCard} />
           </div>
           <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
             <span>Art Library</span>

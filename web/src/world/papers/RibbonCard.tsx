@@ -1,4 +1,4 @@
-import { createCutRibbonsViewModel, getStatusColors, type KeptThingView, type OpenBookView, type OpenBookViewModel, type StatusOptionView } from 'art-library-client'
+import { createCutRibbonsViewModel, getStatusColors, type KeptThingView } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { tokens } from '../../design/design.ts'
 import { gateway } from '../../gateway.ts'
@@ -11,6 +11,7 @@ import { noticeText } from './noticeText.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
+import type { CardModel, CardState, StatusOption } from './cardKind.ts'
 import { CardRibbons, type Strip } from './Ribbons3D.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
@@ -42,8 +43,8 @@ const ROLLS_TOP = 48
 interface RibbonCardProps {
   engine: Engine | null
   isOpen: boolean
-  view: OpenBookView
-  model: OpenBookViewModel
+  view: Pick<CardState, 'statuses' | 'statusLimitReason' | 'statusDraft'>
+  model: CardModel
   rect: Rect
   /** CSS pixels for one millimeter. */
   unit: number
@@ -81,7 +82,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const draft = useKept(view.statusDraft)
   const isWriting = !!view.statusDraft
   /** The own ribbon that the user cuts off while books have it. */
-  const [cut, setCut] = useState<StatusOptionView | null>(null)
+  const [cut, setCut] = useState<StatusOption | null>(null)
   if (cut && !isWriting) setCut(null)
 
   const { statuses, statusLimitReason } = view
@@ -191,7 +192,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     ;(selected ?? root.current?.querySelector<HTMLElement>(wanted))?.focus({ preventScroll: true })
   }, [isOpen, side])
 
-  const pick = (option: StatusOptionView) => {
+  const pick = (option: StatusOption) => {
     if (cut) {
       playSound('strike')
       model.removeStatus(cut.statusId ?? '', option.status ?? 'NOT_STARTED')
@@ -204,7 +205,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const remove = () => {
     const option = statuses.find(({ statusId }) => statusId && statusId === view.statusDraft?.statusId)
     if (!option) return
-    if (option.bookCount > 0) setCut(option)
+    if (option.count > 0) setCut(option)
     else {
       playSound('strike')
       model.removeStatus(option.statusId ?? '', 'NOT_STARTED')
@@ -270,7 +271,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
             />
             <p id="ribbon-note" aria-live="polite" data-problem={!!(draft.nameProblem ?? draft.colorProblem)}>
               {cut
-                ? `${cut.bookCount === 1 ? '1 book has' : `${String(cut.bookCount)} books have`} this ribbon. Pick the ribbon that they get.`
+                ? `${cut.count === 1 ? '1 book has' : `${String(cut.count)} books have`} this ribbon. Pick the ribbon that they get.`
                 : (draft.nameProblem ?? draft.colorProblem ?? (draft.isSaving ? 'Winding the ribbon…' : 'Pick a roll for the color.'))}
             </p>
           </div>
@@ -446,6 +447,6 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   )
 }
 
-function colorOf({ status, color }: StatusOptionView): string {
+function colorOf({ status, color }: StatusOption): string {
   return color ?? tokens[`color.ribbon.${(status ?? 'NOT_STARTED').toLowerCase()}` as 'color.ribbon.not_started']
 }

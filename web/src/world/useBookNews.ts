@@ -2,6 +2,7 @@ import type { OpenBookView } from 'art-library-client'
 import { useEffect, useRef } from 'react'
 import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
+import { BOOK_WORDS } from './papers/cardKind.ts'
 import { describeWriting, linesOfCard, linesOfNote, type Writing } from './papers/writing.ts'
 import { dateText, formatName, statusName } from './books/text.ts'
 
@@ -45,12 +46,12 @@ function newsOfLines(before: OpenBookView, now: OpenBookView): string | null {
   const fresh = lines.filter(({ isCrossed, content }) => isCrossed && count(lines, content, true) > count(old, content, true))[0]
   if (fresh) {
     return count(old, fresh.content, false) > count(lines, fresh.content, false)
-      ? t('book.crossed.news.crossed.spoken', { line: describeWriting(fresh) })
-      : t('book.crossed.news.other-device.spoken', { line: describeWriting(fresh) })
+      ? t('book.crossed.news.crossed.spoken', { line: describeWriting(fresh, BOOK_WORDS) })
+      : t('book.crossed.news.other-device.spoken', { line: describeWriting(fresh, BOOK_WORDS) })
   }
   const gone = old.filter(({ isCrossed, content }) => isCrossed && count(lines, content, true) < count(old, content, true))[0]
   if (!gone) return null
-  return count(lines, gone.content, false) > count(old, gone.content, false) ? t('book.crossed.news.again.spoken', { line: describeWriting(gone) }) : t('book.crossed.news.rubbed-out.spoken')
+  return count(lines, gone.content, false) > count(old, gone.content, false) ? t('book.crossed.news.again.spoken', { line: describeWriting(gone, BOOK_WORDS) }) : t('book.crossed.news.rubbed-out.spoken')
 }
 
 const linesOf = ({ book, privateNotes, crossedOutNotes }: OpenBookView): Writing[] => [...(book ? linesOfCard(book, false) : []), ...linesOfNote(privateNotes ?? null, crossedOutNotes)]

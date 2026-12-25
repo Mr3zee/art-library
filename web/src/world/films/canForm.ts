@@ -1,7 +1,11 @@
-import type { ItemBox, ItemSize } from '../books/itemKind.ts'
+import type { ItemBox, ItemSize } from '../books/itemBox.ts'
 
 /** The rim of a can around its axis, in millimeters. Its band is a paper strip between the two lips. */
 export const LIP_MM = 1.6
+/** The lid is this thick: its lip, and nothing of the band. */
+export const SEAM_MM = 1.7
+/** The wall and the floor of an open can. */
+export const WALL_MM = 1.2
 /** The band goes this far up and down from the front of the can, as an angle in radians. */
 export const BAND_END = 1.02
 /** The cloth tape with the color of the status is at the upper end of the band. */

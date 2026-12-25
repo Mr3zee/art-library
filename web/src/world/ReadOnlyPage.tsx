@@ -64,7 +64,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
   const { scale = 0, x: left = 0, y: top = 0 } = spread ?? {}
   const [isNoteOut, setIsNoteOut] = useState(false)
   const [noteState, setNoteState] = useState<NoteState>('in')
-  const notesDraft = isNoteOut && !isClosing ? { text: privateNotes ?? '', isSaving: false } : null
+  const notesDraft = isNoteOut && !isClosing ? { text: privateNotes ?? '', isSaving: false, problem: null, remaining: null } : null
   /** The note moves over the pages, so the 3D scene must have their text. */
   const isCovered = hasScene && noteState === 'moving'
 

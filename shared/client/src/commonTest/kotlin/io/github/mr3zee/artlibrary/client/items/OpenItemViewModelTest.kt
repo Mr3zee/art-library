@@ -13,6 +13,8 @@ import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library.toRequest
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
+import io.github.mr3zee.artlibrary.client.library.bookFace
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
@@ -292,6 +294,21 @@ class OpenItemViewModelTest {
             assertEquals(listOf("Later"), reads().map { it.review })
             assertNull(next.state.value.problem)
             next.close()
+        }
+    }
+
+    /** The item in the hand has the same size, lines, and status as on its board, also while the server saves a line. */
+    @Test
+    fun theOpenItemHasTheFaceOfItsBoard() = runTest {
+        eachCard {
+            val gate = room.api.stop("addRead")
+            write("2015", 35)
+            model.saveEntry()
+            val face = state.item!!.face
+            assertEquals(room.store.state.value.current!!.bookFace(room.itemId, BookcaseShape()), face)
+            assertEquals(room.kind, face.kind)
+            if (season == null) assertEquals(listOf<Int?>(35), face.reads.map { it.ratingQuarters })
+            gate.complete(Unit)
         }
     }
 

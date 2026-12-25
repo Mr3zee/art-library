@@ -45,6 +45,7 @@ import { MAX_PIXEL_RATIO } from './quality.ts'
 import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
 import { useBookNews } from './useBookNews.ts'
+import { cardOfBook } from './papers/cardKind.ts'
 import { useCatalog } from './useCatalog.ts'
 import { useCrate } from './useCrate.ts'
 import { useDesk } from './useDesk.ts'
@@ -149,6 +150,7 @@ export default function World() {
   const shownView = openBook.shown
   /** The own book in front of the reader, from a shelf or from the crate. */
   const shown = shownView?.book ?? cratedBook.shown
+  const shownCard = useMemo(() => shownView && cardOfBook(shownView), [shownView])
   const isAfterStart = useSecondFrame(shown?.itemId ?? null)
   // The browser computes the style of each book in the lists when they stop being active, so it waits until the book is open.
   const [isRoomInert, setIsRoomInert] = useState(false)
@@ -704,13 +706,12 @@ export default function World() {
           onClose={() => { closeBook() }}
         />
       )}
-      {hasPages && shownView && shown && isPageThere && (
+      {hasPages && shownCard && shown && isPageThere && (
         <Page
           key={shown.itemId}
           ref={page}
           engine={engine}
-          book={shown}
-          view={shownView}
+          card={shownCard}
           isClosing={isClosing}
           model={openBook.model}
           spread={spread}
