@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { Mesh } from 'three'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
-import { announced, expectStill, lift, objectOf, pointOf, press, rest, test } from './room.ts'
+import { announced, expectStill, lift, objectOf, pointOf, press, rest, slip, test } from './room.ts'
 import { goHome, openHome, visit } from './visits.ts'
 import { LEAST_SIZE, readSizes } from './words.ts'
 
@@ -150,7 +150,7 @@ test('an accepted request becomes a card, and the card goes into the address boo
   await openHome(page)
   await openLetter(page)
   await expect(letter(page)).toContainText(OSKAR)
-  await expect(letter(page).getByRole('switch')).toHaveCount(4)
+  await expect(letter(page).getByRole('switch')).toHaveCount(5)
   expect(await friends(page)).not.toContain(OSKAR)
   await word(page, 'Accept').click()
   await expect(announced(page)).toContainText('Oskar Lind is your friend now.')
@@ -332,6 +332,22 @@ test('the letter leads to the card "What friends see"', async ({ page }) => {
   await rest(page)
   await expect(page.locator('.book-side:not([inert]) .sharing')).toBeVisible()
   await expect(page.locator('.letter')).toHaveCount(0)
+})
+
+test('a refused tick on a letter goes back, and the slip in front of the letter says why', async ({ page }) => {
+  await openHome(page)
+  await openLetter(page)
+  const progress = letter(page).getByRole('switch', { name: 'Your progress: episodes seen' })
+  await page.evaluate(() => { window.room.failNextChange() })
+  await progress.click()
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await expect(slip(page)).toContainText('confirm the change')
+  await expect(progress).toHaveAttribute('aria-checked', 'true')
+  await slip(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(slip(page)).toHaveCount(0)
+  await expect(progress).toHaveAttribute('aria-checked', 'false')
+  expect(await page.evaluate(() => window.room.readSharing())).toMatchObject({ hasProgress: false, isConfirmed: true })
+  await expect(letter(page)).toHaveCount(1)
 })
 
 test('a request that the sender takes back leaves the rack, but never the hand of the reader', async ({ page }) => {

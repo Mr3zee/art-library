@@ -5,6 +5,7 @@ import type { Engine } from '../Engine.ts'
 import type { Rect } from '../papers/rect.ts'
 import { CardInHand, type CardHandle } from './CardInHand.tsx'
 import { placeCard } from './cardPlace.ts'
+import { progressOf, seenRooms } from './roomWords.ts'
 import { SharingBoxes } from './SharingCard.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 
@@ -21,6 +22,8 @@ interface EmptyCardProps {
 }
 
 const SIZE = { width: 330, height: 338 }
+/** The fifth box needs more space. */
+const FIFTH = 28
 
 /**
  * The empty card. The reader writes an address or an invite link on its front. The back has the complete address and what the friend will see. Only
@@ -29,6 +32,8 @@ const SIZE = { width: 330, height: 338 }
 export function EmptyCard({ engine, book, slot, isOpen, onSend, onPutBack, onGone, announce }: EmptyCardProps) {
   const { draft } = book.friends
   const card = useRef<CardHandle>(null)
+  // The card keeps its size while it is out.
+  const [size] = useState({ width: SIZE.width, height: SIZE.height + (progressOf(book.sharing.wings) === null ? 0 : FIFTH) })
   const wantsBack = draft.phase !== 'WRITING'
   // The words change while the reader sees only the edge of the card.
   const [isBack, setIsBack] = useState(wantsBack)
@@ -43,7 +48,7 @@ export function EmptyCard({ engine, book, slot, isOpen, onSend, onPutBack, onGon
   }, [isBack, wantsBack])
   const side = { book, draft: shown, onPutBack, announce }
   return (
-    <CardInHand ref={card} engine={engine} label={t('friends.new.title')} place={placeCard(slot, SIZE)} slot={slot} isOpen={isOpen} focusKey={String(isBack)} onGone={onGone}>
+    <CardInHand ref={card} engine={engine} label={t('friends.new.title')} place={placeCard(slot, size)} slot={slot} isOpen={isOpen} focusKey={String(isBack)} onGone={onGone}>
       {isBack ? <Back {...side} onSend={onSend} /> : <Front {...side} />}
     </CardInHand>
   )
@@ -118,7 +123,7 @@ function Back({ book, draft, onSend, onPutBack, announce }: SideProps & { onSend
       <div className="friend-says">
         {problem !== null && <p className="friend-note" data-problem>{problem}</p>}
         {foreignOrigin != null && <p className="friend-note">{t('friends.new.origin', { origin: foreignOrigin, own: window.location.origin })}</p>}
-        <p>{t('friends.new.back.text')}</p>
+        <p>{t('friends.new.back.text', { rooms: seenRooms(sharing) })}</p>
         {sharing.isLoaded && <SharingBoxes sharing={sharing} model={sharingModel} />}
       </div>
       <div className="friend-ways">

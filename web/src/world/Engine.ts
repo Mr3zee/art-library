@@ -23,7 +23,7 @@ import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
 import type { StayReason } from './objects/WaySigns.ts'
 import { outlineOf } from './papers/cutOut.ts'
-import { Papers } from './papers/Papers.ts'
+import { Papers, type Paper } from './papers/Papers.ts'
 import { RubberTool } from './papers/RubberTool.ts'
 import { StampTool } from './papers/StampTool.ts'
 import { Picture } from './picture/Picture.ts'
@@ -120,6 +120,8 @@ export class Engine {
   private readonly desk: DeskObject
   /** The papers in front of the reader, and the stamp. */
   readonly papers: Papers
+  /** The slip about a problem, while it is in the window. */
+  private slip: Paper | null = null
   readonly stamp: StampTool
   readonly rubber: RubberTool
   readonly extras = new Map<string, RoomExtra>()
@@ -346,6 +348,26 @@ export class Engine {
   }
 
   /** Connects the current room with the reader, the papers, and the library. */
+  /** The slip about a problem moved, or it is gone. */
+  setSlip(slip: Paper | null) {
+    if (slip === null && this.slip === null) return
+    this.slip = slip
+    this.objects.addressBook.setSlip(slip === null ? [] : [slip.outline])
+    this.uncover()
+  }
+
+  /** The books in motion and the slip are in front of the papers. */
+  private uncover() {
+    const { slip } = this
+    this.papers.uncover([
+      ...this.field.carried.map((corners) => ({
+        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
+        z: Math.min(...corners.map(({ z }) => z)),
+      })),
+      ...(slip ? [{ outline: slip.outline, z: slip.depth }] : []),
+    ])
+  }
+
   private connect() {
     this.desk.group.position.x = this.room.width / 2
     const loadPictures = this.covers.onReady
@@ -358,10 +380,7 @@ export class Engine {
     }
     this.field.onChange = () => {
       this.changeShadows()
-      this.papers.uncover(this.field.carried.map((corners) => ({
-        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
-        z: Math.min(...corners.map(({ z }) => z)),
-      })))
+      this.uncover()
     }
     this.pulled.onChange = this.changeShadows
     const { duster, doors, labels } = this.objects

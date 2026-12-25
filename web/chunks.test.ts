@@ -24,7 +24,7 @@ const FIRST: Limits = {
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [41.5, 11.3],
+  texts: [46.3, 11.9],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -32,7 +32,7 @@ const FIRST: Limits = {
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [52.8, 17.2],
+  BookPages: [56.3, 18.5],
   /** Only a reader with films loads it. */
   filmRoom: [42.7, 17.5],
 }

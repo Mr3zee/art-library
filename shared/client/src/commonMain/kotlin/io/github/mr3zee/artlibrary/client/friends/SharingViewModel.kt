@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.item
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
  * @property mustReview show the switches before the first friend request, the first acceptance, and the first invite link
  * @property reviewCount the number of reviews that friends can read when their switch is on
  * @property hiddenBooks the own books that no friend sees, in no order
+ * @property canTryAgain [SharingViewModel.tryAgain] can do the failed action again
  */
 data class SharingState(
     val loading: Loading = Loading.NotStarted,
@@ -34,6 +36,7 @@ data class SharingState(
     val hiddenBooks: List<HiddenBook> = emptyList(),
     val isSaving: Boolean = false,
     val problem: Problem? = null,
+    val canTryAgain: Boolean = false,
 )
 
 /** @property title `null` when the catalog doesn't have the book */
@@ -51,6 +54,9 @@ class SharingViewModel(
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel<SharingState>(SharingState(), dispatcher) {
     private var owner = store.state.value.owner
+
+    /** The action of [SharingState.problem], when it can work later. */
+    private var retry: (() -> Unit)? = null
 
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { show() } }
@@ -87,12 +93,19 @@ class SharingViewModel(
     /** Opens an own room for all friends, or closes it. It doesn't end [SharingState.mustReview]. */
     fun shareWing(wing: Wing, isShared: Boolean) {
         if (store.state.value.wings.find { it.wing == wing }?.isShared != !isShared) return
-        send { setWingShared(wing, isShared) }
+        send(again = { shareWing(wing, isShared) }) { setWingShared(wing, isShared) }
     }
 
     /** The user saw the switches and leaves them as they are. It ends [SharingState.mustReview]. */
     fun confirm() {
         change { it }
+    }
+
+    /** Does the failed action again. Without [SharingState.canTryAgain], it does nothing. */
+    fun tryAgain() {
+        val retry = retry ?: return
+        show(problem = null)
+        retry()
     }
 
     /** Shows a hidden book to all friends again, or hides it. */
@@ -107,7 +120,7 @@ class SharingViewModel(
                 send = { api.setHidden(itemId, isHidden) },
                 isSaved = { it.item(itemId)?.hidden == isHidden },
             )
-            if (problem != null && owner == store.state.value.owner) show(problem = problem)
+            if (problem != null && owner == store.state.value.owner) fail(problem) { setHidden(itemId, isHidden) }
         }
     }
 
@@ -117,22 +130,29 @@ class SharingViewModel(
 
     private fun change(change: (SharingSwitches) -> SharingSwitches) {
         val switches = store.state.value.switches ?: return
-        send { setSwitches(change(switches)) }
+        // Another device can change another switch before the second try, so it starts from the switches of then.
+        send(again = { change(change) }) { setSwitches(change(switches)) }
     }
 
-    private fun send(save: suspend SharingStore.() -> GatewayException?) {
+    private fun send(again: () -> Unit, save: suspend SharingStore.() -> GatewayException?) {
         show(problem = null)
         val owner = owner
         scope.launch {
             val error = store.save() ?: return@launch
-            if (owner == store.state.value.owner) show(problem = error.toFriendProblem())
+            if (owner == store.state.value.owner) fail(error.toFriendProblem(), again)
         }
+    }
+
+    private fun fail(problem: Problem, again: () -> Unit) {
+        retry = again.takeIf { problem.canPass }
+        show(problem)
     }
 
     private fun show(problem: Problem? = state.value.problem) {
         val stored = store.state.value
         val isOwner = stored.owner == owner
         owner = stored.owner
+        if (problem == null || !isOwner) retry = null
         mutableState.value = SharingState(
             loading = stored.loading,
             switches = stored.switches,
@@ -142,6 +162,7 @@ class SharingViewModel(
             hiddenBooks = library.state.value.library?.hiddenBooks().orEmpty(),
             isSaving = stored.wanted != null || stored.wantedWings.isNotEmpty(),
             problem = problem.takeIf { isOwner },
+            canTryAgain = retry != null,
         )
     }
 }

@@ -92,9 +92,15 @@ Any other press puts the card back. Your friend isn't told. A blocked address st
 
 ### Choose what friends see
 
-The first page has the card "What friends see" with four boxes: your ratings, the dates of your reads, your reviews, and your wishlist. A press on a box counts at once and for all friends.
+The card "What friends see" is behind the pocket with the calling cards. It has four boxes: your ratings, the dates of your reads, your reviews, and your wishlist. A press on a box counts at once and for all friends.
 
-Before the first friend, the app asks you if this card is right. Until you answer, your friends see an empty library.
+Below them is one line for each of your rooms, for example "Books: friends see this room". Take the tick away to close the room. Friends then see nothing of it, and nobody tells them. A new tick opens it again.
+
+At first, the card has a question in pencil: is it right for you? Until you answer, your friends see an empty library. "It is right" is the answer. A press on one of the four boxes is an answer too, but closing a room isn't. When you send a card, write an invite link, or accept a request, you also say that the boxes are right.
+
+When the library can't save a tick, the tick goes back, and a slip of paper says why.
+
+On a small screen, the card can go on on the next page.
 
 When you hide books, the next page has a list of them. There you can show a book to your friends again.
 
@@ -115,7 +121,7 @@ When somebody asks to be your friend, a letter slides down the brass chute into 
 
 The other person doesn't learn that you declined or blocked them. They see the same as before you read the letter.
 
-The letter also has the four boxes of the card "What friends see". You can change them before you accept. They count for all friends.
+The letter says which of your rooms this person will see. It also has the four boxes of the card "What friends see". You can change them before you accept. They count for all friends.
 
 Look twice when a friend request has a red text. It says when somebody has the address of a friend, or of a person whose invite link you used.
 
