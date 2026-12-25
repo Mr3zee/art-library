@@ -34,6 +34,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
 import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
@@ -294,37 +295,42 @@ class SharedLibraryServiceTest {
             status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.WAITING) }
         }
         assertEquals(expected, item)
-        // The other side keeps all of them.
-        assertEquals(expected, shownItems().single())
+        // The other side keeps all of them, and cleans the title.
+        val shown = shownItems().single()
+        assertEquals(expected.copy { record = shown.record }, shown)
         owner.setBooks { listOf(book.copy(facts = { status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.ENDLESS) } })) }
         assertEquals(SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.ENDLESS), sentItems().single().status.kind)
     }
 
     /** An item without a record is absent. So it must not matter that it is the bottom of a stack, and that the owner hides it. */
-    @Test
-    fun anItemWithoutARecordLeavesNoTraceInAStack() = test {
+    private fun leavesNoTraceInAStack(itemsOfPart: Int) = test {
         val (lying, above) = LibraryPose.LYING to LibraryPose.ON_ITEM_BEFORE
         val books = listOf(LibraryPose.STANDING, lying, above, above, lying, LibraryPose.FACE_OUT).map { FakeBook(pose = it) }
-        for (itemsOfPart in listOf(500, 1)) {
-            app.library.maxItemsOfPart = itemsOfPart
-            for (missing in books.indices) {
-                app.catalog.missing.clear()
-                app.catalog.missing += books[missing].editionId
-                owner.setBooks { books }
-                val before = shownItems()
-                val version = page().start().version
-                // `library` gives the poses among the items that aren't hidden.
-                owner.setBooks {
-                    val next = books.getOrNull(missing + 1)?.takeIf { books[missing].pose == lying && it.pose == above }
-                    books.filter { it != books[missing] }.map { if (it == next) it.copy(pose = lying) else it }
-                }
-                val after = shownItems()
-                assertEquals(before, after, "$missing")
-                assertEquals(version, page().start().version, "$missing")
-                assertTrue(before.zipWithNext().none { (first, second) -> first.pose == SharedPose.STANDING && second.pose == SharedPose.ON_ITEM_BEFORE })
+        app.library.maxItemsOfPart = itemsOfPart
+        for (missing in books.indices) {
+            app.catalog.missing.clear()
+            app.catalog.missing += books[missing].editionId
+            owner.setBooks { books }
+            val before = shownItems()
+            val version = page().start().version
+            // `library` gives the poses among the items that aren't hidden.
+            owner.setBooks {
+                val next = books.getOrNull(missing + 1)?.takeIf { books[missing].pose == lying && it.pose == above }
+                books.filter { it != books[missing] }.map { if (it == next) it.copy(pose = lying) else it }
             }
+            val after = shownItems()
+            assertEquals(before, after, "$missing")
+            assertEquals(version, page().start().version, "$missing")
+            assertTrue(before.zipWithNext().none { (first, second) -> first.pose == SharedPose.STANDING && second.pose == SharedPose.ON_ITEM_BEFORE })
         }
     }
+
+    /** A part of the answer of `library` can start in a stack. Two tests, because one friend can have only 30 reads. */
+    @Test
+    fun anItemWithoutARecordLeavesNoTraceInAStack() = leavesNoTraceInAStack(itemsOfPart = 500)
+
+    @Test
+    fun anItemWithoutARecordLeavesNoTraceInAStackInSmallParts() = leavesNoTraceInAStack(itemsOfPart = 1)
 
     /** One item can have 256 KiB of reviews of its seasons without one read. */
     @Test

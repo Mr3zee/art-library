@@ -43,7 +43,7 @@ class MemoryFriendsApiTest : FriendsApiSuite() {
 
 class MemoryVisitApiTest : VisitApiSuite() {
     override fun newGateway(mode: RegistrationMode) =
-        InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock)
+        InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock, openWings = Wing.entries.toSet())
 
     override fun run(test: suspend () -> Unit) = runTest { test() }
 }

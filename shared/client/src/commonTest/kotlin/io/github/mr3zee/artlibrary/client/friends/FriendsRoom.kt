@@ -9,15 +9,16 @@ import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.session.ReaderCardViewModel
 import io.github.mr3zee.artlibrary.client.session.SessionStore
+import io.github.mr3zee.artlibrary.domain.Wing
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Instant
 
 internal const val ME = InMemoryGateway.DEMO_USER_NAME
 internal const val KIM = "kim@b.example"
@@ -38,11 +39,13 @@ internal fun roomTest(
 
 /** The view models of one signed-in reader. The clock follows the virtual time of the test. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class FriendsRoom(private val scope: TestScope, demoFriends: DemoFriends = DemoFriends.NONE, friendCount: Int = 0) {
+internal class FriendsRoom(
+    private val scope: TestScope, demoFriends: DemoFriends = DemoFriends.NONE, friendCount: Int = 0, openWings: Set<Wing> = setOf(Wing.BOOKS),
+) {
     val clock = object : Clock {
         override fun now(): Instant = Instant.parse("2026-12-24T10:00:00Z") + scope.currentTime.milliseconds
     }
-    val server = InMemoryGateway(domain = "a.example", clock = clock, demoFriends = demoFriends, friendCount = friendCount)
+    val server = InMemoryGateway(domain = "a.example", clock = clock, demoFriends = demoFriends, friendCount = friendCount, openWings = openWings)
     val others get() = server.otherInstances
     val api = FaultyGateway(server)
     val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)

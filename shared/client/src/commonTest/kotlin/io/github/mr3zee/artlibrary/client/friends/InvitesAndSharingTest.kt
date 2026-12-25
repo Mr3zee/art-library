@@ -127,8 +127,7 @@ class SharingViewModelTest {
     /** One line for each open room. The user can close a room before the review of the switches ends. */
     @Test
     fun opensAndClosesTheRoomsForFriends() = runTest {
-        val room = FriendsRoom(this)
-        room.server.wings.openWing(Wing.GAMES)
+        val room = FriendsRoom(this, openWings = setOf(Wing.BOOKS, Wing.GAMES))
         val model = room.sharing()
         assertEquals(listOf(WingSharing(Wing.BOOKS, true), WingSharing(Wing.GAMES, true)), model.state.value.wings)
         model.shareWing(Wing.GAMES, false)
@@ -145,8 +144,7 @@ class SharingViewModelTest {
 
     @Test
     fun fastTogglesOfRoomsAndSwitchesSendTheLastState() = runTest {
-        val room = FriendsRoom(this)
-        room.server.wings.openWing(Wing.GAMES)
+        val room = FriendsRoom(this, openWings = setOf(Wing.BOOKS, Wing.GAMES))
         val model = room.sharing()
         val gate = room.api.stop("setWingShared")
         model.shareWing(Wing.BOOKS, false)

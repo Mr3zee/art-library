@@ -333,8 +333,8 @@ class GatewayHttpTest {
                     """{"key":"k","coverUrl":"u","width":1,"height":1,"dominantColors":["#112233"]}"""
 
                 request.url.encodedPath.endsWith("/hidden") -> """{"wing":"BOOKS","revision":1}"""
-                request.url.encodedPath.endsWith("/sharing") || request.url.encodedPath.endsWith("/letter") ->
-                    """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true},"reviewed":true,"reviewCount":0}"""
+                "/library/sharing" in request.url.encodedPath || request.url.encodedPath.endsWith("/letter") ->
+                    """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true,"showProgress":true},"reviewed":true,"wings":[],"reviewCount":0}"""
 
                 else -> """{"ownAddress":"ann","otherInstancesAllowed":false}"""
             }

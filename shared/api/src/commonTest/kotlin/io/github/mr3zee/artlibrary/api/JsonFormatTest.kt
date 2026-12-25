@@ -254,7 +254,11 @@ class JsonFormatTest {
         assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "unknownItems", "nextPage"), names(VisitPage.serializer()))
         assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
         assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
-        assertEquals(setOf("id", "edition", "status", "format", "reads", "opinion"), names(VisitedItem.serializer()))
+        // `pose` is never the ID of a stack, because the ID can show a hidden item.
+        assertEquals(
+            setOf("id", "edition", "status", "format", "reads", "opinion", "pose", "standingCrop", "lyingCrop"),
+            names(VisitedItem.serializer()),
+        )
         assertEquals(setOf("date", "ratingQuarters", "review"), names(VisitedRead.serializer()))
         assertEquals(setOf("ratingQuarters", "review"), names(VisitedOpinion.serializer()))
         assertEquals(
