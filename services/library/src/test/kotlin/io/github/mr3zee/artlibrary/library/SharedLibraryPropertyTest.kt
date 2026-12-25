@@ -157,7 +157,7 @@ class SharedLibraryPropertyTest {
     @Test
     fun answerWithCrossedOutLinesEqualsAnswerAfterTheirDelete() = runBlocking {
         val rubbedOut = mutableMapOf<CrossedOutKind, Int>()
-        for (seed in 1..25) with(owner("lines", seed)) {
+        for (seed in 1..35) with(owner("lines", seed)) {
             repeat(60) { actions.act() }
             for (item in calls.get().itemsInOrder()) {
                 for (read in item.experiences) if (random.nextBoolean()) calls.crossOutRead(read.id)
@@ -314,7 +314,7 @@ class SharedLibraryPropertyTest {
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
         val onlyForOwner = listOf("private notes", "season notes", "empty", "rub out", "write notes again", "throw away")
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
-        for (seed in 1..14) with(owner("version", seed)) {
+        for (seed in 1..22) with(owner("version", seed)) {
             val seen = mutableMapOf<ByteString, SharedLibrary>()
             var before = sharing.visit()
             var revision = calls.get().revision

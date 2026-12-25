@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -103,6 +104,57 @@ abstract class WingsApiSuite : GatewaySuite() {
         val closed = errorOf { wings.reorderWings(listOf(Wing.BOOKS, Wing.GAMES)) }
         assertEquals(closed, errorOf { wings.reorderWings(listOf(Wing.BOOKS, Wing.VIDEO)) })
         assertEquals(409 to ApiErrorCode.WINGS_CHANGED, closed.first to closed.second)
+    }
+
+    // The wings that friends see.
+
+    private suspend fun GatewayApi.sharedWings(): Map<Wing, Boolean> = sharing.getSharing().wings.associate { it.wing to it.isShared }
+
+    @Test
+    fun friendsSeeANewWingAtOnce() = test {
+        assertEquals(emptyList(), sharing.getSharing().wings)
+        val order = listOf(Wing.GAMES, Wing.BOOKS, Wing.VIDEO)
+        for (count in 1..order.size) {
+            wings.openWing(order[count - 1])
+            assertEquals(order.take(count).map { WingSharing(it, isShared = true) }, sharing.getSharing().wings)
+        }
+        wings.reorderWings(order.reversed())
+        assertEquals(order.reversed(), sharing.getSharing().wings.map { it.wing })
+    }
+
+    @Test
+    fun closesEachWingForFriendsAndOpensItAgain() = test {
+        for (wing in Wing.entries) wings.openWing(wing)
+        val start = sharing.getSharing()
+        val libraries = Wing.entries.map { library(it).loadLibrary(null) }
+        for (wing in Wing.entries) {
+            val closed = sharing.setWingShared(wing, false)
+            assertEquals(start.copy(wings = Wing.entries.map { WingSharing(it, isShared = it != wing) }), closed)
+            assertEquals(closed, sharing.setWingShared(wing, false))
+            assertEquals(closed, sharing.getSharing())
+            assertEquals(start, sharing.setWingShared(wing, true))
+        }
+        // The rooms of the owner stay as they are.
+        assertEquals(libraries, Wing.entries.map { library(it).loadLibrary(null) })
+        assertEquals(Wing.entries, wings.getWings().opened)
+    }
+
+    @Test
+    fun aClosedWingStaysClosedWhenAnotherOneOpensOrTheOrderChanges() = test {
+        wings.openWing(Wing.BOOKS)
+        sharing.setWingShared(Wing.BOOKS, false)
+        wings.openWing(Wing.BOOKS)
+        wings.openWing(Wing.VIDEO)
+        wings.reorderWings(listOf(Wing.VIDEO, Wing.BOOKS))
+        assertEquals(mapOf(Wing.VIDEO to true, Wing.BOOKS to false), sharedWings())
+    }
+
+    @Test
+    fun onlyAnOpenedWingOpensForFriends() = test(setOf(Wing.BOOKS, Wing.VIDEO)) {
+        wings.openWing(Wing.BOOKS)
+        val errors = listOf(Wing.VIDEO, Wing.GAMES).flatMap { wing -> listOf(true, false).map { errorOf { sharing.setWingShared(wing, it) } } }
+        assertEquals(setOf(Triple<Int?, ApiErrorCode?, String?>(404, ApiErrorCode.NOT_FOUND, "This doesn't exist.")), errors.toSet())
+        assertEquals(mapOf(Wing.BOOKS to true), sharedWings())
     }
 
     // A wing that isn't there.

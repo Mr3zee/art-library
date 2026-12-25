@@ -297,7 +297,9 @@ class VisibleFactsTest {
         // Also a column that the code of the service doesn't have.
         for (table in listOf(ItemTable, ExperienceTable, SeasonProgressTable, HoldingTable)) {
             val stored = server.select("SELECT column_name FROM information_schema.columns WHERE table_name = '${table.tableName}'") { it.getString(1) }
-            assertEquals(stored.toSet(), table.columns.map { it.name }.toSet(), table.tableName)
+            // Always `SERIES`, for a foreign key.
+            val onlyInDatabase = if (table == SeasonProgressTable) setOf("kind") else emptySet()
+            assertEquals(stored.toSet() - onlyInDatabase, table.columns.map { it.name }.toSet(), table.tableName)
         }
     }
 

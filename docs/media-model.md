@@ -33,7 +33,7 @@ Section 11 lists what this design needs from them.
 | 1 | Is a series one item, or one item for each season? | **One item for each show.** Its card has a part for each season, with its own date, rating, and review. | A show with 12 seasons takes one place on the shelf. One status is enough: "waiting for the next season". |
 | 2 | Does a film have editions, as a book has? | **No.** An item is the film. The user can note the copies that they own: DVD, Blu-ray, digital. | People remember a film, not its release. The cover and the title don't depend on the disc. |
 | 3 | Are the shelves mixed? | **No. Each library has its own shelves.** | Each library can have its own room and load alone. Section 5 shows the change that a mixed bookcase needs. |
-| 4 | Are the sharing switches separate for each library? | **The four switches of today stay common. Each library gets one more switch: "Friends see this library".** | Four switches for each of three libraries are 12 switches, and a mistake shows private data. |
+| 4 | Are the sharing switches separate for each library? | **The switches stay common, with a fifth one for the progress (P-162). Each library has one more switch: "Friends see this room".** | Five switches for each of three libraries are 15 switches, and a mistake shows private data. |
 
 ### One thing to do early
 
@@ -43,7 +43,7 @@ So step M0 in section 10 had to come before that release. It is built.
 
 ## 2. Questions for the stakeholder
 
-All defaults are decisions, except for question 7: P-135 decided the opposite.
+All defaults are decisions, except for questions 6 and 7: P-163 and P-135 decided the opposite.
 
 | # | Question | Default | The alternative costs |
 |---|---|---|---|
@@ -52,8 +52,8 @@ All defaults are decisions, except for question 7: P-135 decided the opposite.
 | 3 | Does each library have its own shelves and its own wishlist? | Yes | A mixed bookcase: one migration, and all libraries load together. It costs more after the rooms exist. |
 | 4 | Does each library have its own list of own statuses? | Yes | One common list: a change to a status loads all libraries again |
 | 5 | Do the switches for ratings, dates, reviews, and the wishlist stay common for all libraries? | Yes, with one more switch for each library | Switches for each library: the filter gets more cases, and the page has 12 switches |
-| 6 | Is a new library closed to friends until the owner answers one question? | Yes | Open at once: a friend sees the films before the owner thinks about it |
-| 7 | Do friends see the hours in a game and the progress in a series? | **Yes (P-135).** Friends see the hours, the episodes seen, and the stores, under the switches that exist. The first default was "No". | – |
+| 6 | Is a new library closed to friends until the owner answers one question? | **No (P-163).** Friends see each room as soon as it exists. The owner can close it on the card "What friends see". The first default was "Yes". | – |
+| 7 | Do friends see the hours in a game and the progress in a series? | **Yes (P-135).** Friends see the hours and the episodes seen with their own switch, and the stores always (P-162). The first default was "No". | – |
 | 8 | What does the app store about the progress in a series? | The number of episodes seen in each season | A date for each episode: one row for each episode instead of one for each season, and a mark for each episode on the card |
 | 9 | Which rating does the shelf show for a series? | The rating of the whole show. A rating of a season is only on the card. | The latest rating of any kind: one bad season then becomes the rating of the show |
 | 10 | Is an expansion (DLC) of a game an item of its own? | No. It is a line in the game. A remaster or a collection is an item when the source lists it as a game. | An item for each DLC: many small objects on the shelf |
@@ -209,7 +209,7 @@ CREATE TABLE wing_state (
     position        integer NOT NULL,
     revision        bigint  NOT NULL DEFAULT 0,
     sharing_counter bigint  NOT NULL DEFAULT 0,
-    -- NULL: the owner has no answer yet, and friends don't see the wing.
+    -- V17: NOT NULL DEFAULT true. Friends see each new wing at once (P-163).
     is_shared       boolean,
     PRIMARY KEY (account_id, wing),
     UNIQUE (account_id, position) DEFERRABLE INITIALLY DEFERRED
@@ -404,11 +404,12 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 | `Target` | M2: `pose`. M4: `face_out` in it |
 | `CreateShelfRequest`, `CreateCustomStatusRequest` | M2: `wing` |
 | `ListWings`, `OpenWing`, `ReorderWings` | M2: new calls for the rooms of an account |
+| `SetWingShared` in `SharingService` | M6: closes a room for friends, and opens it again |
 | `FindUsedRecords` | M2: the new name of `FindUsedEditions`. It looks at the items of all kinds, so the deletion of an account keeps a film that another user has. |
 
 - A call with an item ID or a shelf ID needs no wing. The service reads the wing from the row.
 - An empty or unknown wing or kind is an error. Only an old client needed "empty means books", and none exists (T-148).
-- `OpenWing` puts the new room last and gives it one shelf. A second call changes nothing. No friend sees the room until the owner answers (P-146).
+- `OpenWing` puts the new room last and gives it one shelf. A second call changes nothing. Friends see the room at once (P-163).
 - `ReorderWings` increases the sharing counter of each wing, because a friend sees the order (P-151). The revisions stay.
 
 ### Routes of `gateway`
@@ -422,6 +423,7 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 | `/api/v1/library/items/{itemId}/seasons/{season}/reads`, `/opinion`, `/private-notes`, `/episodes` | M4: new. The card of one season. |
 | `/api/v1/library/items/{itemId}/total-minutes`, `/copies`, `/cover-crops` | M4: new |
 | `/api/v1/records/...` | New, beside `/books`: search, find by ID, entry by hand, own platforms. One family of routes, because the three kinds have the same calls and rules. |
+| `PUT /api/v1/library/sharing/wings/{wing}` | M6: new. Opens a room for all friends, or closes it. `GET /api/v1/library/sharing` has the rooms and the fifth switch. |
 | `GET /api/v1/friends/.../library?wing=video` | As for the own library |
 | `/api/v1/covers/...` | None |
 
@@ -546,11 +548,11 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 |---|---|---|---|---|
 | 1 | Only the owner's session reads the owner's library. | G `auth/Session.kt` | None | Suites for both gateways |
 | 2 | Only a confirmed friend reads a shared library. | F `remote/ReceivedMessages.kt`, `authorizeRead` | None. It runs before the wing is read. | `InboxTest`, `SharedLibraryServiceTest` |
-| 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `itemsForFriends` (T-149) | M2 added the wing, and `wingsForFriends` in the same file. M6 adds the known kinds. | `SharedLibraryPropertyTest`, `WingsTest` |
-| 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | M4 added none: until M6, friends get no new fact. M6 adds: season, venue, extent, edition, holdings, minutes, episodes seen (P-135, P-162) | The same |
+| 3 | A friend sees only items that aren't hidden, aren't in the crate, have a kind that the friend's app knows, and are in a shared wing. | L `sharing/VisibleItems.kt`, `itemsForFriends` (T-149) | M2 added the wing, and M6 the kinds. | `SharedLibraryPropertyTest`, `WingsTest` |
+| 4 | Each fact of an item has one rule: always, with a switch, or never. A switch that is off removes the column from the query. | L `sharing/VisibleFacts.kt`, `shows` | M6 made the file and added the facts of films, series, and games. A column without a rule stops the visit. | `VisibleFactsTest`, `SharedLibraryPropertyTest` |
 | 5 | Private notes, crossed-out lines, and the crate have no field in a message for friends. Hours, stores, and the progress in a series have one (P-135). | `proto`, `PrivateNotesContractTest` | None | The same |
 | 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | Built in M2: it increases the counter of one wing | `eachWingHasItsOwnCounters` in `WingsTest`, `SharedLibraryPropertyTest` |
-| 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, `AskedWing`. L `sharing/VisibleItems.kt`, `wingsForFriends` | M0 built the part of the instance, and M2 the part of the owner. M6 adds the question, and the list of the shared wings for `SharedWings.kt`. | `SharedWingsTest`, `eachClosedWingHasTheSameAnswer` in `SharedLibraryServiceTest`, `allWingsThatFriendsDoNotSeeGiveOneAnswer` in `WingsTest` |
+| 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, `AskedWing`. L `sharing/VisibleItems.kt`, `wingsForFriends` | M0 built the part of the instance, and M2 the part of the owner. M6 added the calls that close and open a wing, and the list of the shared wings. | `SharedWingsTest`, `eachClosedWingHasTheSameAnswer` in `SharedLibraryServiceTest`, `allWingsThatFriendsDoNotSeeGiveOneAnswer` in `WingsTest` |
 | 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `remote/SharedLibraryServiceImpl.kt`, `Reader.visitTo` | Built in M0. M7 adds the wing to the two tokens in `VisitServiceImpl`. | `aTokenWorksOnlyForItsWing` in `SharedLibraryServiceTest` |
 | 9 | The limits count all wings of a friendship together. | F `remote/SharedLibraryServiceImpl.kt`, `ReadLimits` | None. The numbers must be checked for three wings. | `RemoteLimitsTest` |
 | 10 | An answer from another instance is checked and cleaned before use. | F `remote/RemoteRoom.kt` | One small file for each kind, with the same helper functions | `RemoteRoomTest`, `RemoteExplorationTest` |
@@ -558,14 +560,16 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 12 | The keys of the sources are only in `catalog`. The tokens of users are only in `sync`. | Their configuration | New keys | `TelemetryPrivacyTest` |
 | 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
 
-The season, the place, and the extent are visible when the experience is visible. The hours and the episodes seen get their own switch, "progress" (P-162). M6 builds it.
-The platform and the store are always visible, as the format of a book is.
+The table with each fact and its switch is in "What a friend gets" of [Friends and federation](federation.md#what-a-friend-gets), and beside the code in
+`VisibleFacts.kt`.
 
 ### The filter after the change
 
-M2 built it without `kindsOfReader`. M6 adds this parameter.
+Two functions decide everything about wings and items. Both are in `sharing/VisibleItems.kt`:
 
 ```kotlin
+internal fun wingsForFriends(wings: AccountWings): List<WingState> = wings.all().filter { it.isShared }
+
 internal fun itemsForFriends(accountId: Uuid, wing: Wing, kindsOfReader: Set<ItemKind>): Op<Boolean> =
     (ItemTable.accountId eq accountId) and
         (ItemTable.wing eq wing) and
@@ -577,7 +581,13 @@ internal fun itemsForFriends(accountId: Uuid, wing: Wing, kindsOfReader: Set<Ite
 `GetSharedOutline` and the item pages both use this condition, so the counts and the items come from the same rule.
 The query starts only when `wing_state.is_shared` is true. This check is `wingsForFriends`, beside the filter, and each call for a friend goes through it in `Sharing.shownWings`.
 The call for a cover has no wing. It looks for the item in each shared wing, with the same condition and the same check.
-For all other wings, the answer has only the name of the owner, and the sharing counter is always 0.
+For all other wings, the answer has only the name of the owner and the list of the shared wings, and the sharing counter is always 0. The counter of a
+shared wing is never 0.
+
+The list of the shared wings is in the answer for each wing. So opening a room, closing it for friends, and a new order raise the counters of all wings.
+
+A friend gets a pose for each item: it stands, it is face-out, it starts a stack, or it lies on the item before it. A friend never gets `stack_id`. With
+the ID, a friend could see the same stack at two times and learn that a hidden item kept it.
 
 ### Instances with different versions
 
@@ -602,7 +612,7 @@ Two facts for the review:
 - **The counts can't show a hidden thing.** The filter runs before the count. The answer has the same bytes as the answer of a library that never had the dropped items.
 
 The room can write "The library of this friend can't show films yet", because the features belong to the instance and not to the friend.
-The room never writes "This friend doesn't share films". Both a closed wing and a wing without an answer are absent.
+The room never writes "This friend doesn't share films". A closed wing, a wing that the owner never opened, and a wing that the owner's instance doesn't have are absent in the same way.
 
 ### New fields of `artlibrary.federation.v1`
 
@@ -618,9 +628,12 @@ Built in M0:
 | `FriendLibraryPage` in `artlibrary.friends.v1` | New `unknown_items = 8`: the places of the items that the reader's `federation` removed |
 
 - An unspecified wing isn't a name for the books. It has the answer of a closed wing. Only an old reader needed the other rule, and none exists (T-148).
-- `wings` follows the order of the rooms of the owner (P-151), as soon as `library` stores it. With one wing, there is no order.
+- `wings` follows the order of the rooms of the owner (P-151).
 - A request for a wing that isn't shared gets an empty library, and the wing isn't in `wings`. The answer is the same when the owner never opened it. So no new error exists, and a friend who can't see the books still gets the list of the other wings.
 - `edition` keeps its number, so the bytes for a book stay the same.
+- M6 added the facts of the owner to `SharedItem` and `SharedRead`: the pose, the copies, the seasons, the total time, the parts of the cover, the place,
+  the extent, and the minutes. It also added the statuses `WAITING` and `ENDLESS`. Until M7, a film, a series, or a game has no `record`, so no instance
+  sends one to a friend.
 - The messages for films, series, and games get their fields and limits in M7. M7 replaces the reserved numbers. This must also happen before the
   freeze: after it, `buf breaking` rejects the removal of a reserved number (D-M01-1).
 
@@ -655,11 +668,11 @@ Read in this order. Each file has one question.
 | 7 | `proto/.../library/v1/sharing.proto`: the comments about the wing | Does the contract say the rules? |
 | 8 | `WingsTest`, `SharedLibraryPropertyTest`, `theLibraryGetsTheWingOfTheRequest` in `SharedLibraryServiceTest` | The tests have the names of the rules. The property test runs in the books and in a second wing. |
 
-A friend doesn't get `stack_id` yet. M6 adds it to the visible columns and to the hash of an item.
+M6 changed the first and the third row of this guide: see the guide of M6 below.
 
 ### Reading guide for the security review of M4
 
-M4 stores new facts, and friends get none of them. Read in this order. Each file has one question.
+M4 stored new facts, and friends got none of them until M6. The rows 1, 2, 6, and 7 describe the code before M6.
 
 | # | File | Question |
 |---|---|---|
@@ -682,11 +695,87 @@ M4 stores new facts, and friends get none of them. Read in this order. Each file
 | 4 | F `grpc/InstanceWings.kt`, complete (about 70 lines) | Does the service show only the books until `library` answers? |
 | 5 | `WingsApiSuite`, and `anUnknownWingIsAsOneThatIsNotOpen` in `LibraryRoutesTest` | The tests have the names of the rules. The suite runs on both gateways. |
 
+### Reading guide for the security review of M6
+
+M6 decides what a friend gets of films, series, and games. Read in this order. After each file, a reviewer can answer its three questions.
+
+**1. L `sharing/VisibleItems.kt`: `wingsForFriends` and `itemsForFriends`.** They decide which wings and which items a friend sees.
+
+- Which wings does a friend see? Only opened wings that the owner didn't close, in the order of the rooms.
+- Which four things make an item absent? Another wing, a kind that the friend's app doesn't know, the mark "hidden", and the crate.
+- Does each query of the file start with this condition, or with the IDs of items that a query with it returned?
+
+**2. L `sharing/VisibleFacts.kt`, complete (about 95 lines).** It decides which facts of a visible item a friend sees.
+
+- Which switch does each fact have? The table and the function `shows` must say the same.
+- What happens with a new column that nobody thought about? `shows` fails, and `eachColumnHasARule` fails before it.
+- What does a friend see of a season when only the progress is on? Its number and the episodes, without the rating and the review.
+
+**3. L `sharing/VisiblePoses.kt`, complete (about 50 lines).** It decides what a friend learns about a stack.
+
+- Why does no answer have the ID of a stack? The comment of the class has the case.
+- On what does a pose depend? Only on the item and on the visible item before it.
+- What does a friend see when the item at the bottom is hidden? The next visible item is at the bottom.
+
+**4. L `sharing/ItemHashes.kt`, complete (about 120 lines).** It decides when a friend's app sees a change.
+
+- Does the hash cover each fact of `VisibleFacts`? It goes over the same lists.
+- What does the hash have for a fact that is off? The same value as for an absent one.
+- Which visible thing isn't in the hash of an item, and where is it? The pose is in `SharedOutline.poses`, because it depends on another item.
+
+**5. L `sharing/Sharing.kt`: `sharedOutline`, `sharedItems`, `sharedRecord`, `counter`, `shownWing`, `closedWing`.** It is the only way for a friend's call.
+
+- Can a call reach `VisibleItems` without `shownWings`? No function has another way.
+- Do all wings that a friend doesn't see give one answer, with the counter 0?
+- Does the owner's number of reviews count the same items that friends see?
+
+**6. L `collection/AccountWings.kt`: `open`, `setShared`, `raiseSharingCounters`, and `db/library/V17__sharing_of_wings.sql`.** They decide when a wing is open for friends.
+
+- Who sees a new wing? All friends, at once (P-163).
+- Can the owner close a wing that isn't open, or that the instance doesn't have? No. Both have the same error.
+- Which visits end when the owner closes a wing? A visit to this wing, and also a visit to another one, because its list of wings changed.
+
+**7. F `remote/SharedWings.kt` and F `grpc/OwnLibraries.kt`: `readOutline`, `withoutContent`, `itemsAfter`.** They decide what another instance gets.
+
+- Which kinds and wings go into the request to `library`? Only the ones that the features of the friend's instance name.
+- What does a false list of features open? Nothing that the same friend can't see with a newer app.
+- What stops the content of a closed wing when `library` has a mistake? `withoutContent` removes it a second time.
+
+**8. F `grpc/Room.kt` and F `grpc/VisibleStacks.kt`.** They translate the answer of `library` for the friend's instance.
+
+- Does each fact go to one field, and does no field have a value that `library` didn't send?
+- What happens with an item that the catalog doesn't have? It is absent, and its stack closes the gap.
+- Does the version change with each visible fact? It is a hash of the hashes of `library`, the poses, the editions, and the first page.
+
+**9. F `remote/RemoteRoom.kt`: `cleaned` and `isOnShownItem`.** They decide what this instance believes of another one.
+
+- What happens with a value outside the limits of the contract? The comments in `shared_library.proto` have the list.
+- Can another instance make a stack go over the end of a shelf? No. The first item of a list lies on nothing.
+- Does an unknown kind, medium, or platform break the page? No. It is absent.
+
+**10. G `friends/SharingRoutes.kt`: `PUT /library/sharing/wings/{wing}`.** It is the owner's call.
+
+- Whose account does the route change? Only the one of the session.
+- Does an unknown name of a wing look different from a wing that isn't open? No.
+- Does closing a room count as the review of the switches before the first friend? No.
+
+**11. The tests.** `VisibleFactsTest` has one case for each fact. `SharedLibraryPropertyTest` has random owners with one to three wings. `WingsTest` has the closed
+wings. `SharedWingsTest`, `RemoteRoomTest`, and `VisibleStacksTest` have the part between instances.
+
+- Which test fails when a fact gets the wrong switch? `VisibleFactsTest`, and `answerWithASwitchOffEqualsAnswerWithoutItsFacts`.
+- Which test fails when the list tells about a closed wing? `answerWithClosedWingsEqualsAnswerWithoutThem`.
+- Which test compares complete answers and not only fields? Both: they compare the bytes of each answer of `library`, also for each page and each counter.
+
+**"What friends see" before the first friend.** The owner must confirm the card once before the first request, the first acceptance, and the first link.
+`library` stores the answer (`account.sharing_reviewed`), and only the client checks it (`mustReview`). No server rejects a request without it. A server
+rule can protect nobody: the client sends both calls, and all switches and rooms are open by default (P-043, P-163).
+
 ### Limits and time
 
 - The limits for a page and for a visit (T-107 to T-110) stay, and they apply to one wing.
 - A friend with three wings needs three complete reads. The limit is 30 in 10 minutes for one friendship, so ten complete visits fit.
-- The hash of an item also covers the kind and each new visible fact. A test changes each field and expects a new hash.
+- The hash of an item also covers the kind and each visible fact. `VisibleFactsTest` changes each fact, with its switch on and off.
+- One item can have at most 1,000 seasons with a visible value, and their reviews at most 256 KiB together. An item is always in one message with them.
 - The fixed time of T-137 covers messages about friendships. No new library changes that path.
 
 ### Copy a friend's item (P-047)
@@ -713,8 +802,8 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M5a | Catalog tables, split of `BookSource`, entry by hand for films, series, and games. **Done.** | M1 | M |
 | M5b | Adapter for films and series. It waits (P-144). | M5a, choice of the source | M |
 | M5c | Adapter for games. It waits (P-144). | M5a, choice of the source | M |
-| M6 | Sharing for each wing: filter, `SharedWings.kt`, switch, card with the question | M0, M4 | M |
-| M7 | Visit for each wing, messages for each kind, tests with mixed versions | M5a, M6 | L |
+| M6 | Sharing for each wing: filter, `SharedWings.kt`, the switch for the progress, closing a wing for friends. **Done.** The card "What friends see" (MF16) is web work and comes later. | M0, M4 | M |
+| M7 | Visit for each wing in `gateway` and the client, `record` for each kind, the facts of M6 in `VisitedItem`, tests with mixed versions | M5a, M6 | L |
 | M8 | Split of the open book and the card catalog, faces, demo data | M3, M4 | L |
 | M9 | Copy of a friend's film or game | M5b, M5c, M7, M8 | S |
 | M10 | Export of all wings | M4, M5a | M |
@@ -795,17 +884,17 @@ Where this document and `docs/DECISIONS.md` differ, the decision log is right.
 
 | Decision | The first text here | Now |
 |---|---|---|
-| P-135 | Friends don't see hours, episodes seen, and stores | They see them, under the switches that exist. Corrected in sections 2 and 9. |
+| P-135 | Friends don't see hours, episodes seen, and stores | They see them. Since P-162, the hours and the episodes have their own switch, and the stores are always visible. Corrected in sections 2 and 9. |
 | T-148 | Aliases for old names, two JSON names at the same time, tests of migrated rows, stored answers of the old version | None of them. Corrected in sections 7, 9, and 10. |
 | T-149 | The filter is `isVisible` | The filter is `itemsForFriends`. Corrected in section 9. |
-| P-143 | Each account starts with the books, and the books are always shared | The user chooses the first room. When it is the books, friends see it at once. Each other first room, and the books when the user opens them later, wait for the answer of the owner. |
-| P-146 | A new library is closed to friends until the owner answers | The same. The question is "Can your friends see this room?" |
-| P-151 | No order of the wings | A friend sees the rooms in the owner's order. `wing_state` has the position. M6 sends it to friends. |
-| P-140 | An item has only a position | It also stands or lies, with `stack_id` (section 4). M6 must send it to friends. |
+| P-143 | Each account starts with the books, and the books are always shared | The user chooses the first room. Friends see it at once (P-163). |
+| P-146 | A new library is closed to friends until the owner answers | Replaced by P-163: no question. |
+| P-151 | No order of the wings | A friend sees the rooms in the owner's order. `wing_state` has the position. M6 sends the list to the friend's instance, and M7 shows it. |
+| P-140 | An item has only a position | It also stands or lies, with `stack_id` (section 4). M6 sends the pose to friends, and not the ID. |
 | P-141 | A record has a cover | An item also has the part of the cover that its spine shows, one for each position. M4 built it (section 4). |
 | P-142, P-150 | `holding` has a platform | It can be "Other", with a code of 2 to 3 characters that the user writes. M4 built it, for the main edition and for each copy. |
-| P-158 | An item stands or lies | It can also be face-out. M4 stores it as `face_out` (section 4). M6 must send it to friends together with `stack_id`. |
-| P-162 | A start date for a series and for a play, one number of minutes, a holding for each platform, the switch for dates also for hours | No start date. Minutes for each play and an own total. A main edition and further copies. A season has its own lines, opinion, and note. An own switch for the progress, which M6 builds. Corrected in sections 3, 4, 6, and 9. |
-| P-163 | A new wing is closed to friends until the owner answers | Each room is open to friends as soon as it exists. M6 changes the meaning of `wing_state.is_shared`. M4 changed nothing here, so a new wing is still closed. |
+| P-158 | An item stands or lies | It can also be face-out. M4 stores it as `face_out` (section 4). M6 sends it to friends as one of the four poses. |
+| P-162 | A start date for a series and for a play, one number of minutes, a holding for each platform, the switch for dates also for hours | No start date. Minutes for each play and an own total. A main edition and further copies. A season has its own lines, opinion, and note. An own switch for the progress. Corrected in sections 3, 4, 6, and 9. |
+| P-163 | A new wing is closed to friends until the owner answers | Each room is open to friends as soon as it exists. Built in M6, with the calls that close a room and open it again. |
 | P-144 | Adapters and imports follow the tables | Entry by hand and one abstract interface come first. M5b, M5c, and M11 wait. |
 | P-147 | The export has the private notes | The user can leave them out. Corrected in section 8. |
