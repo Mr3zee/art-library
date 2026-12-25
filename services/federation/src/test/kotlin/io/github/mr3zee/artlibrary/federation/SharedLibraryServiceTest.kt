@@ -456,15 +456,18 @@ class SharedLibraryServiceTest {
         }
     }
 
-    /** Long texts need most of the bytes. The contract allows 1 MiB, so a page of 384 KiB has a large margin. */
+    /** `library` limits the texts of the owner in each part, but only this service knows the texts of the records. The contract allows 1 MiB. */
     @Test
     fun aPageOfLongTextsStopsAtItsBytes() = test {
-        val items = List(300) { FakeBook(reviews = listOf("x".repeat(9_000))) }
+        owner.share(LibraryWing.VIDEO)
+        val details = Record.Details.Film(Film { directors = List(50) { "\uD83D\uDCDA".repeat(100) } })
+        val items = List(100) { FakeBook() }
+        for (item in items) app.records.records[item.editionId] = FakeRecords.record(item.editionId, details)
         owner.setBooks { items }
-        val pages = pages()
+        val pages = pages(Wing.VIDEO, allFeatures)
         val largest = pages.maxOf { it.size() }
-        assertTrue(largest in 370 * 1024..390 * 1024, "$largest")
-        assertEquals(items.map { it.id }, read(pages).flatMap { it.items }.map { it.id })
+        assertTrue(largest in 350 * 1024..390 * 1024, "$largest")
+        assertEquals(items.map { it.id }, read(pages, Wing.VIDEO).flatMap { it.items }.map { it.id })
     }
 
     /** Many small values need little space in a message and much memory at the reader. So the bytes of a page alone are no limit for its memory. */
