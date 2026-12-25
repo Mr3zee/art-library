@@ -8,8 +8,8 @@ import { createStation, DEPTH, FLANGE, LeaderWay, reelTurn, WOUND, type Station 
 
 const SIZES = [[1150, 650], [1920, 1080], [2560, 1080], [800, 650], [1000, 1000], [390, 844], [360, 640], [844, 390]] as const
 const CAN_MM = 92
-/** A usual can has 30 mm, and this is its middle. */
-const FLAT = -15
+/** The depth of the strip below a usual can of 30 mm. */
+const FLAT = -7.5
 
 /** The way in CSS pixels, without the view of the room: Y goes up, and Z is the depth in pixels. */
 function wayOf(plan: CanPlan) {

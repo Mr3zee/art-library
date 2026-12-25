@@ -14,6 +14,9 @@ export interface OpenCanPose {
   leader: number
 }
 
+/** At its end, a little too much film comes off the reel, and the reel takes it back. In parts of the length of the leader. */
+const settle = (share: number) => (share > 0 && share < 1 ? 0.014 * Math.sin(share * Math.PI) ** 2 : 0)
+
 /** @param value the way from the closed can (0) to the open one (1) */
 export function openCanPose(value: number): OpenCanPose {
   return {
@@ -24,7 +27,7 @@ export function openCanPose(value: number): OpenCanPose {
     // The card stays below the edge of the can until the lid is away.
     rise: smooth(0.4, 0.58, value),
     across: smooth(0.52, 0.86, value),
-    leader: smooth(0.66, 1, value),
+    leader: smooth(0.64, 0.97, value) + settle((value - 0.88) / 0.12),
   }
 }
 

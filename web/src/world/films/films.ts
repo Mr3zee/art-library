@@ -115,8 +115,8 @@ export const films: ItemKind = {
     const own = {
       shelf: create(materials.covers),
       hand: create(poster),
-      reel: createPlainMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.42 }),
-      film: createSolidMaterial({ color: colors.black, roughness: 0.38, metalness: 0.2 }),
+      reel: createSolidMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.42, normalMap: shared.surfaces.brass.normal, shadowSide: null }, { detail: shared.surfaces.brass.detail, tile: shared.surfaces.brass.tile, isTinted: false }),
+      film: createSolidMaterial({ color: colors.acetate, roughness: 0.34 }),
       leader: createFilmMaterial(),
       clip: createPlainMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'] }),
     }

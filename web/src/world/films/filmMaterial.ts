@@ -10,7 +10,7 @@ const DENSE = 0.93
  */
 export function createFilmMaterial() {
   const material = createSolidMaterial({
-    roughness: 0.22,
+    roughness: 0.13,
     transparent: true,
     blending: CustomBlending,
     blendSrc: ConstantAlphaFactor,

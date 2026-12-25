@@ -12,7 +12,7 @@ const LIP = 0.975
  * Depths in millimeters of the can. 0 is the upper edge of its wall, and the reader is on the positive side. The front edge of the wound film is
  * below the flange, and the leader is above the lip of the can.
  */
-export const DEPTH = { flange: -4.4, wound: -6.6, under: -6.5, over: 1.8 } as const
+export const DEPTH = { flange: -4.4, wound: -6.6, under: -6.8, over: 1.8 } as const
 
 /** The least radius of the wide bend below the can, in widths of the film. A smaller one would stretch the outer edge of the film. */
 const BEND = 5.6
@@ -21,9 +21,9 @@ const LOOSE = 0.9
 /** The film stays on the reel behind that for this angle. */
 const ON_REEL = 0.6
 /** The film goes over the lip in an arch, and this is its height above the lip, in millimeters of the can. */
-const ARCH = 3.4
-/** Film is stiff, so each turn needs this part of the radius of the can before and after it. */
-const STIFF = 0.085
+const ARCH = 8
+/** Film is stiff, so each turn needs some way before and after it: this part of the radius of the can, or of the width of a wide film. */
+const STIFF = { least: 0.13, wide: 0.52 }
 /** The way goes on past the place of the free end, for a pull. In parts of the radius of the can. */
 const PAST = 0.12
 const STATIONS = 1200
@@ -151,18 +151,18 @@ function depthsOf({ away, inner: [out, over], start, flat }: Track, wide: number
   const tilts = free.map((from) => least(from) + 0.04)
   // It only gets flatter on its way.
   for (let index = tilts.length - 2; index >= 0; index--) tilts[index] = Math.max(tilts[index] ?? 0, (tilts[index + 1] ?? 0) + 0.005)
-  const tilt = lineThrough([[start, Math.PI / 2], [-0.4, Math.PI / 2], ...free.map((from, index) => [from, tilts[index] ?? 0] as const), [flat - 0.1, 0]])
+  const tilt = lineThrough([[start, Math.PI / 2], [-0.4, Math.PI / 2], ...free.map((from, index) => [from, tilts[index] ?? 0] as const), [over, (tilts.at(-1) ?? 0) * 0.4], [over + 0.2, 0.06], [flat - 0.1, 0]])
   const rise = (from: number) => half * mm * Math.sin(tilt(from))
   const depthAt = (from: number) => {
     const slope = mm * Math.tan(tilt(from))
     const between = (DEPTH.over + DEPTH.under) / 2 - ((reel(from) + wall(from)) / 2) * slope
     // Up to the edge of the flange, the complete film is as low as the wound film.
-    const isBelow = half * Math.cos(tilt(from)) < reel(from) + 0.025
+    const isBelow = half * Math.cos(tilt(from)) < reel(from) + 0.09
     if (from < out) return isBelow ? DEPTH.wound - rise(from) : Math.max(DEPTH.wound - rise(from), between)
     return from < over ? DEPTH.over - wall(from) * slope : DEPTH.over + rise(from)
   }
   const places = Array.from({ length: 14 }, (_, index) => (over * index) / 13)
-  const depth = lineThrough([[start, DEPTH.wound - half * mm], [-0.4, DEPTH.wound - half * mm], ...places.map((from) => [from, depthAt(from)] as const), [over + 0.09, depthAt(over) + ARCH * 0.8], [over + 0.2, depthAt(over) + ARCH], [flat + 0.1, flatDepth]])
+  const depth = lineThrough([[start, DEPTH.wound - half * mm], [-0.4, DEPTH.wound - half * mm], ...places.map((from) => [from, depthAt(from)] as const), [over + 0.15, depthAt(over) + ARCH * 0.8], [over + 0.28, depthAt(over) + ARCH], [flat + 0.1, flatDepth]])
   return { depth, tilt }
 }
 
@@ -203,7 +203,7 @@ export class LeaderWay {
     const { depth, tilt } = depthsOf(track, wide, canMm, flatDepth)
     const step = (track.end - track.start) / STATIONS
     const places = Array.from({ length: STATIONS + 1 }, (_, index) => track.start + index * step)
-    const [depths, tilts] = [depth, tilt].map((line) => soften(places.map(line), Math.round(STIFF / step))) as [number[], number[]]
+    const [depths, tilts] = [depth, tilt].map((line) => soften(places.map(line), Math.round(Math.max(STIFF.least, STIFF.wide * wide) / step))) as [number[], number[]]
     this.track = places.map((from, index) => {
       const [right, down] = track.at(from)
       return { x: x + right * radius, y: y + down * radius, depth: depths[index] ?? 0, tilt: tilts[index] ?? 0 }

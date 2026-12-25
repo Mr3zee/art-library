@@ -5,12 +5,12 @@ import { createStation, type LeaderWay } from './leaderPath.ts'
 /** The pieces of film from the free end to the last turn on the reel, each with one hole at each edge. */
 export const PIECES = 192
 /** The film is a little round across its width, as real film is. Its light then goes along it as a line. */
-const CUP = 0.011
+const CUP = 0.016
 /** The film keeps a little of its turn on the reel at its free end. */
 const CURL = { length: 1.5, height: 0.05 }
 const CORNER_POINTS = 4
 const COLUMNS = 6
-const TINT = { base: 1, emulsion: 0.7, edge: 2.4 }
+const TINT = { base: 1, emulsion: 0.7, edge: 1.7 }
 
 /** A point of one piece of film. `u` is along the piece, `v` is across the film from its middle, and `side` is 1 on the face to the reader. */
 interface Point { u: number; v: number; side: 1 | -1; normal: readonly [along: number, across: number, face: number]; tint: number }

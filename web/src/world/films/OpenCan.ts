@@ -54,6 +54,8 @@ const REEL_MM = 4.4
 const CARD_MM = 3
 /** The card passes above the lip of the can, in millimeters of the can. */
 const CARD_LIFT_MM = 10
+/** The strip of the leader hangs this far below the edge of the can, in parts of its thickness. */
+const FLAT_SHARE = 0.25
 
 /** The folded note comes out from under its clip to the right. The open one is above the lip of the can and above the leader. */
 const NOTE = { out: 14, folded: 0.6, open: 5 }
@@ -407,7 +409,7 @@ export class OpenCan implements OpenItem {
     if (share <= 0) return
     const { can: { position, scale }, size: { thickness, height } } = this
     const key = [window.innerWidth, window.innerHeight, thickness].join()
-    const flat = -thickness / 2
+    const flat = -thickness * FLAT_SHARE
     if (this.film?.key !== key) this.film = { key, way: new LeaderWay(plan, flat, height / 2) }
     const { way } = this.film
     const edge = position.z + (thickness - SEAM_MM) * scale.x
