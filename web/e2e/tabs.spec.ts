@@ -59,7 +59,7 @@ async function writeTooLate(page: Page, api: Api, takeAway: () => Promise<void>)
 test('a book that another device put into the crate closes, the room says why, and the text is still on its card', async ({ page, api, troubles }) => {
   troubles.allowed = FAILED_REQUESTS
   await writeTooLate(page, api, () => api.giveAway('Gone soon'))
-  const reason = 'Another device put this book into the crate. Your text is still on its card. Take the book back to go on.'
+  const reason = 'Another device put the book in the crate. Your text is kept.'
   await expect(announced(page)).toHaveText(reason)
   await expect(slip(page).locator('p')).toHaveText(reason)
   await slip(page).getByRole('button', { name: 'Put away' }).click()
@@ -80,7 +80,7 @@ test('a book that another device gave away for good closes, and the room says wh
     await api.giveAway('Gone soon')
     await api.emptyCrate()
   })
-  const reason = 'This book isn\'t in your library any more. Another device gave it away.'
+  const reason = 'Another device gave this book away.'
   await expect(announced(page)).toHaveText(reason)
   await expect(slip(page).locator('p')).toHaveText(reason)
   await expect(item(page, 'Gone soon')).toHaveCount(0)
