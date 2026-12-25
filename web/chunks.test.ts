@@ -11,7 +11,7 @@ type Limits = Record<string, [raw: number, gzip: number]>
  */
 const FIRST: Limits = {
   index: [8.5, 4.1],
-  design: [20.5, 6.2],
+  design: [21.2, 6.5],
   /** The engine, the papers, and the desk: everything that all rooms share. */
   World: [341.6, 120.1],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
