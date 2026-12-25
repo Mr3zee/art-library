@@ -1,20 +1,10 @@
 import { Matrix4, type BufferGeometry } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { Materials } from '../../materials/materials.ts'
 import { facing } from '../../objects/parts.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
-import type { Piece } from '../RoomDescription.ts'
 import { CABINET, DOOR_BACK_MM, FOLD_MM, GAP_MM, LEG_MM, LID, LOCK, SHEET_MM, VENT, VENTS } from './measures.ts'
-import { paintOf } from './paints.ts'
 import { facingReader, facingUp, holeOf, outlineOf, SteelBuilder, type Rect } from './SteelBuilder.ts'
-
-/** Where the cabinet stands: the left side of its lid, the floor, and the front of its lid. */
-export interface CabinetPlace {
-  left: number
-  floor: number
-  front: number
-}
 
 export type DoorSide = 'left' | 'right'
 
@@ -66,9 +56,9 @@ const HOOD_END_MM = 13
 export const hoodAt = (x: number, y: number) => VENT.out * smooth((VENT.hood - y) / VENT.hood) * smooth(Math.min(x, VENTS.width - x) / HOOD_END_MM)
 
 /** More columns at the ends, where the form changes fast. */
-const HOOD_COLUMNS = [0, 0.5, 1.2, 2.2, 3.4, 4.8, 6.4, 8.2, 10.2, 12, HOOD_END_MM].flatMap((x) => [x, VENTS.width - x]).concat(35, 52.5, 70).sort((a, b) => a - b)
-const HOOD_ROWS = 10
-const LIP_STEPS = 6
+const HOOD_COLUMNS = [0, 0.6, 1.8, 3.4, 5.2, 7.2, 9.6, HOOD_END_MM].flatMap((x) => [x, VENTS.width - x]).concat(VENTS.width / 2).sort((a, b) => a - b)
+const HOOD_ROWS = 9
+const LIP_STEPS = 4
 const SLOPE = 0.05
 
 /** One vent: the round hood, the cut edge of the sheet around its lower end, and the inner side. */
@@ -161,7 +151,7 @@ function buildLock(side: DoorSide): BufferGeometry {
   const steel = new SolidBuilder()
   const { x, y } = lockOf(side)
   const face = -INSET - DOOR_BACK_MM
-  steel.add(turned(RING, 72, 3), facing(x, y, face))
+  steel.add(turned(RING, 56, 2), facing(x, y, face))
   const { radius, slot, up } = CORE
   const core = new SteelBuilder()
     .sheet(facingReader(0, 0, up), [
@@ -194,21 +184,3 @@ export const buildCabinet = () => ({
   behindVents: { left: buildBehindVents('left'), right: buildBehindVents('right') },
   locks: { left: buildLock('left'), right: buildLock('right') },
 })
-
-/** The red cabinet of the room, at its place. */
-export function cabinetPieces({ left, floor, front }: CabinetPlace, materials: Pick<Materials, 'paints'>): Piece[] {
-  const { body, frame, dark, doors, behindVents, locks } = buildCabinet()
-  const [red, silver, steel, black] = [paintOf(materials, 'red'), paintOf(materials, 'silver'), paintOf(materials, 'steel'), paintOf(materials, 'dark')]
-  const pieces: Piece[] = [
-    { geometry: body, material: red, name: 'cabinet' },
-    { geometry: frame, material: silver, name: 'cabinet' },
-    { geometry: dark, material: black, name: 'cabinet' },
-    ...(['left', 'right'] as const).flatMap((side): Piece[] => [
-      { geometry: doors[side], material: red, name: `cabinet door ${side}` },
-      { geometry: behindVents[side], material: black, name: `cabinet door ${side}`, castsShadow: false },
-      { geometry: locks[side], material: steel, name: `cabinet door ${side}` },
-    ]),
-  ]
-  for (const { geometry } of pieces) geometry.translate(left, floor, front)
-  return pieces
-}

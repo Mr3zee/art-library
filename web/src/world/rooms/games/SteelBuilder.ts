@@ -47,6 +47,9 @@ export const facingUp = (x: number, y: number, z: number): Plane => ({ origin: n
 
 /** The flat parts of a fold. The normals are the ones of a real curve, so the light sees no parts. */
 const FOLD_STEPS = 6
+/** A cut edge is much smaller than a fold. It needs fewer parts. */
+const CUT_MM = 1
+const CUT_STEPS = 2
 const CORNER_STEPS = 5
 /** A corner that is larger than this is a part of a circle that the reader sees. */
 const LARGE_MM = 3
@@ -60,8 +63,8 @@ const SAME = 1e-6
 /** The corners of a rectangle in the order against the clock, from the upper right one. */
 const CORNERS = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const
 
-function around({ left, right, bottom, top }: Rect, inset: number, put: (centerX: number, centerY: number, x: number, y: number) => EdgePoint): EdgePoint[] {
-  const steps = inset > LARGE_MM ? CIRCLE_STEPS : CORNER_STEPS
+function around({ left, right, bottom, top }: Rect, inset: number, radius: number, put: (centerX: number, centerY: number, x: number, y: number) => EdgePoint): EdgePoint[] {
+  const steps = inset > LARGE_MM ? CIRCLE_STEPS : radius < CUT_MM ? CUT_STEPS : CORNER_STEPS
   return CORNERS.flatMap(([sideX, sideY], corner) =>
     Array.from({ length: steps + 1 }, (_, step) => {
       const angle = ((corner + step / steps) * Math.PI) / 2
@@ -73,13 +76,13 @@ function around({ left, right, bottom, top }: Rect, inset: number, put: (centerX
 /** The outer edge of a sheet. The rectangle is the outer size with the folds. */
 export function outlineOf(rect: Rect, { corner, ...form }: EdgeForm): Edge {
   const round = Math.max(corner, form.radius)
-  return { ...form, points: around(rect, round, (x, y, outX, outY) => ({ x: x + outX * (round - form.radius), y: y + outY * (round - form.radius), outX, outY })) }
+  return { ...form, points: around(rect, round, form.radius, (x, y, outX, outY) => ({ x: x + outX * (round - form.radius), y: y + outY * (round - form.radius), outX, outY })) }
 }
 
 /** A hole in a sheet. The rectangle is the free space between the folds. */
 export function holeOf(rect: Rect, { corner, ...form }: EdgeForm): Edge {
   const reach = corner + form.radius
-  return { ...form, points: around(rect, corner, (x, y, awayX, awayY) => ({ x: x + awayX * reach, y: y + awayY * reach, outX: -awayX, outY: -awayY })).reverse() }
+  return { ...form, points: around(rect, corner, form.radius, (x, y, awayX, awayY) => ({ x: x + awayX * reach, y: y + awayY * reach, outX: -awayX, outY: -awayY })).reverse() }
 }
 
 /** The vertices of one sheet in the geometry, for the collision check. */
@@ -133,13 +136,15 @@ export class SteelBuilder {
     const add = (out: number, back: number, outward: number, forward: number, light: number) => {
       rows.push(points.map(({ x, y, outX, outY }) => this.put(plane, [x + outX * out, y + outY * out, -back], [outX * outward, outY * outward, forward], light)))
     }
-    for (let step = 0; step <= FOLD_STEPS; step++) {
-      const angle = (step / FOLD_STEPS) * (Math.PI / 2)
-      add(radius * Math.sin(angle), radius * (1 - Math.cos(angle)), Math.sin(angle), Math.cos(angle), 1 + (start - 1) * (step / FOLD_STEPS) ** 2)
+    const isCut = radius < CUT_MM
+    const steps = isCut ? CUT_STEPS : FOLD_STEPS
+    for (let step = 0; step <= steps; step++) {
+      const angle = (step / steps) * (Math.PI / 2)
+      add(radius * Math.sin(angle), radius * (1 - Math.cos(angle)), Math.sin(angle), Math.cos(angle), 1 + (start - 1) * (step / steps) ** 2)
     }
     const straight = depth - (sheet ?? 0) / 2
     // The light gets weaker fast behind the face.
-    for (const share of [0.12, 0.3, 0.6, 1]) add(radius, radius + (straight - radius) * share, 1, 0, start + (end - start) * share ** 0.5)
+    for (const share of isCut ? [1] : [0.12, 0.3, 0.6, 1]) add(radius, radius + (straight - radius) * share, 1, 0, start + (end - start) * share ** 0.5)
     if (sheet) {
       for (let step = 1; step <= HEM_STEPS; step++) {
         const angle = (step / HEM_STEPS) * Math.PI

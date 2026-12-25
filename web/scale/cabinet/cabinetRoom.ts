@@ -1,10 +1,9 @@
-import { Mesh, type BufferGeometry, type Object3D } from 'three'
+import { Mesh, Vector3, type BufferGeometry, type Object3D } from 'three'
 import colors from '../../src/design/games.colors.json' with { type: 'json' }
 import { withoutItems } from '../../src/world/books/emptyShelves.ts'
 import type { Engine } from '../../src/world/Engine.ts'
 import type { FurnitureBuilders, Piece, RoomDescription } from '../../src/world/rooms/RoomDescription.ts'
-import { cabinetPieces, type CabinetPlace } from '../../src/world/rooms/games/cabinet.ts'
-import { cabinetShades, CABINET_FRONT_Z, wallPieces } from '../../src/world/rooms/games/furniture.ts'
+import { cabinetPieces, cabinetShades, CABINET_FRONT_Z, wallPieces, type CabinetPlace } from '../../src/world/rooms/games/furniture.ts'
 import { LIGHT, NIGHT_LIGHT, PAINTS } from '../../src/world/rooms/games/paints.ts'
 import { brushedPaint, rollerPaint } from '../../src/world/rooms/games/surfaces.ts'
 
@@ -65,6 +64,11 @@ export function createCabinetRoom(first: RoomDescription) {
     /** Hides everything that isn't the cabinet, the wall, or the floor. The lights stay. */
     showAlone: ({ root }: Engine) => {
       root.traverse((thing: Object3D) => { if (thing instanceof Mesh && !own.has(thing.geometry as BufferGeometry)) thing.visible = false })
+    },
+    /** The pixel of a place, from the lower left corner of the picture. */
+    pixelOf: ({ rig: { camera } }: Engine, [x, y, z]: readonly [number, number, number], width: number, height: number): [number, number] => {
+      const at = new Vector3(place.left + x, place.floor + y, place.front + z).project(camera)
+      return [Math.floor(((at.x + 1) / 2) * width), Math.floor(((at.y + 1) / 2) * height)]
     },
     /** Draws the cabinet from a place, in millimeters from its lower left front corner. */
     look: (engine: Engine, { from, at, lens }: Camera) => {

@@ -23,7 +23,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: [
       'the lamp lights the things below it', 'at night, the papers and the spines sink into the dark room', 'at night, all papers in front of the reader have the same light',
       'each light has its own shadows', 'the light follows the wire of the bulb', 'the papers change their inks while the light changes',
-      'after a failed load, the room has the light of the night', 'at the front desk, only the desk has warm light',
+      'after a failed load, the room has the light of the night', 'at the front desk, only the desk has warm light', 'the red cabinet looks like painted steel',
     ],
   },
   {

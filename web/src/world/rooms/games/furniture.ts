@@ -7,9 +7,16 @@ import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { FLOOR_MM } from '../../objects/trapdoor.ts'
 import type { Room } from '../../room.ts'
 import type { Piece } from '../RoomDescription.ts'
-import type { CabinetPlace } from './cabinet.ts'
+import { buildCabinet } from './cabinet.ts'
 import { CABINET, FROM_WALL, LEG_MM, LID } from './measures.ts'
 import { paintOf } from './paints.ts'
+
+/** Where the cabinet stands: the left side of its lid, the floor, and the front of its lid. */
+export interface CabinetPlace {
+  left: number
+  floor: number
+  front: number
+}
 
 const FLAT = { castsShadow: false, receivesShadow: false }
 const ABOVE = 2600
@@ -50,6 +57,24 @@ export function wallPieces(room: Ground, { wall, wainscot, floor }: Pick<Materia
     { ...behind, geometry: skirting.build(), material: wainscot, name: 'wall' },
     { ...behind, geometry: buildFloor(room), material: floor, name: 'floor' },
   ]
+}
+
+/** The red cabinet of the room, at its place. */
+export function cabinetPieces({ left, floor, front }: CabinetPlace, materials: Pick<Materials, 'paints'>): Piece[] {
+  const { body, frame, dark, doors, behindVents, locks } = buildCabinet()
+  const [red, silver, steel, black] = [paintOf(materials, 'red'), paintOf(materials, 'silver'), paintOf(materials, 'steel'), paintOf(materials, 'dark')]
+  const pieces: Piece[] = [
+    { geometry: body, material: red, name: 'cabinet' },
+    { geometry: frame, material: silver, name: 'cabinet' },
+    { geometry: dark, material: black, name: 'cabinet' },
+    ...(['left', 'right'] as const).flatMap((side): Piece[] => [
+      { geometry: doors[side], material: red, name: `cabinet door ${side}` },
+      { geometry: behindVents[side], material: black, name: `cabinet door ${side}`, castsShadow: false },
+      { geometry: locks[side], material: steel, name: `cabinet door ${side}` },
+    ]),
+  ]
+  for (const { geometry } of pieces) geometry.translate(left, floor, front)
+  return pieces
 }
 
 /** The dark places around the cabinet: the floor below it, the floor at each leg, and the wall behind it. */
