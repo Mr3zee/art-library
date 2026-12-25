@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
@@ -23,6 +24,7 @@ import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
@@ -31,8 +33,10 @@ import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.library.WingsApi
+import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -120,6 +124,15 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun cancelBatch(batchId: String) = call("cancelBatch") { api.cancelBatch(batchId) }
     }
 
+    override val records = object : RecordsApi {
+        private val api = this@FaultyGateway.api.records
+        override suspend fun search(kind: ItemKind, query: String, year: Int?, limit: Int) = call("searchRecords") { api.search(kind, query, year, limit) }
+        override suspend fun get(recordId: String) = call("getRecord") { api.get(recordId) }
+        override suspend fun createManual(request: ManualRecordRequest) = call("createRecord") { api.createManual(request) }
+        override suspend fun updateManual(recordId: String, request: ManualRecordRequest) = call("updateRecord") { api.updateManual(recordId, request) }
+        override suspend fun ownPlatforms() = call("ownPlatforms") { api.ownPlatforms() }
+    }
+
     override val wings = object : WingsApi {
         private val api = this@FaultyGateway.api.wings
         override suspend fun getWings() = call("getWings") { api.getWings() }
@@ -151,6 +164,8 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
 
         override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?) =
             call("addRead") { api.addRead(itemId, request, season) }
+        override suspend fun finishOpinion(itemId: String, request: FinishOpinionRequest, season: Int?) =
+            call("finishOpinion") { api.finishOpinion(itemId, request, season) }
 
         override suspend fun setEpisodesSeen(itemId: String, season: Int, request: SetEpisodesRequest) =
             call("setEpisodesSeen") { api.setEpisodesSeen(itemId, season, request) }

@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -138,6 +139,33 @@ abstract class CardApiSuite : GatewaySuite() {
         }
         for (season in listOf(-1, 10_000)) badRequest { api.addRead(series, ReadRequest(), season) }
         for (episodes in listOf(-1, 10_001)) badRequest { api.setEpisodesSeen(series, 1, SetEpisodesRequest(episodes, 0)) }
+    }
+
+    /** The rating and the review go into the new line, so a crossed-out line would say the same again. */
+    @Test
+    fun aFinishedOpinionBecomesALineAndLeavesNoCrossedOutLine() = test {
+        for ((kind, season) in listOf(ItemKind.BOOK to null, ItemKind.FILM to null, ItemKind.SERIES to null, ItemKind.SERIES to 0, ItemKind.GAME to null)) {
+            val (item, api) = id(kind) to calls(kind)
+            val before = item(kind)
+            suspend fun lines() = item(kind).crossedOut.filter { it.season == season }.map { it.text }
+            api.setOpinion(item, OpinionRequest(30, "So far"), season)
+            val added = api.finishOpinion(item, FinishOpinionRequest(ReadRequest("2024", 30, "So far"), shown = Opinion(30, "So far")), season)
+            val after = item(kind)
+            val read = after.reads.single { it.id == added.readId }
+            assertEquals(listOf("2024", 30, "So far", season), listOf(read.date, read.ratingQuarters, read.review, read.season))
+            assertEquals(before.opinion to emptyList(), after.opinion to after.seasons)
+            assertEquals(emptyList(), lines())
+            assertEquals(if (season == null) StatusRef.BuiltIn(BuiltInStatus.FINISHED) else before.status, after.status)
+            assertEquals(after, added.change.items.single())
+
+            // Another device wrote this opinion, and the user never saw it.
+            api.setOpinion(item, OpinionRequest(8, "Another device"), season)
+            api.finishOpinion(item, FinishOpinionRequest(ReadRequest("2025"), shown = null), season)
+            assertEquals(listOf<String?>("Another device"), lines())
+            assertEquals(2, item(kind).reads.count { it.season == season })
+        }
+        wrongKind { calls(ItemKind.FILM).finishOpinion(id(ItemKind.FILM), FinishOpinionRequest(ReadRequest()), season = 1) }
+        wrongKind { calls(ItemKind.FILM).finishOpinion(id(ItemKind.FILM), FinishOpinionRequest(ReadRequest(minutes = 1))) }
     }
 
     @Test

@@ -281,6 +281,17 @@ class AccountCalls(private val service: LibraryService, private val account: Str
             ofSeason?.let { season = it }
         })
 
+    /** The opinion becomes the experience. */
+    suspend fun finishOpinion(item: String, read: ExperienceContent, seen: Opinion?, ofSeason: Int? = null): AddExperienceResponse =
+        service.addExperience(AddExperienceRequest {
+            accountId = account
+            itemId = item
+            content = read
+            ofSeason?.let { season = it }
+            endsOpinion = true
+            seen?.let { shownOpinion = it }
+        })
+
     suspend fun setEpisodes(item: String, ofSeason: Int, number: Int, seen: Int): LibraryChange = service.setEpisodesSeen(SetEpisodesSeenRequest {
         accountId = account
         itemId = item

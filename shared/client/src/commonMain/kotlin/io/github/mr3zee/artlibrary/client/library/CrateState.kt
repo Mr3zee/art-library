@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Message
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.client.Problem
 
 /**
@@ -66,8 +67,12 @@ sealed interface CrateNotice {
     val message: Message
 
     /** Nothing was sent, and the book is at its old place. */
-    data class NoSpace(val itemId: String, val isFull: Boolean) : CrateNotice {
-        override val message get() = if (isFull) ClientMessages.crateFull() else ClientMessages.crateNoSpace()
+    data class NoSpace(val itemId: String, val kind: ItemKind, val isFull: Boolean) : CrateNotice {
+        override val message get() = when (kind) {
+            ItemKind.BOOK -> if (isFull) ClientMessages.crateFull() else ClientMessages.crateNoSpace()
+            ItemKind.FILM, ItemKind.SERIES -> if (isFull) ClientMessages.crateFullCans() else ClientMessages.crateNoSpaceCan()
+            ItemKind.GAME -> if (isFull) ClientMessages.crateFullGames() else ClientMessages.crateNoSpaceGame()
+        }
     }
 
     /** The crate had other books than the user saw, so nothing changed. The state has the books of now. */

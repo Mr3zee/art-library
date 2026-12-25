@@ -374,8 +374,11 @@ class Libraries(
 
     // Experiences.
 
-    /** @param season `null` for the complete work. Only that one changes the status. */
-    suspend fun addExperience(accountId: String, itemId: String, season: Int?, values: ExperienceValues): Created {
+    /**
+     * @param season `null` for the complete work. Only that one changes the status.
+     * @param ended the opinion that becomes this experience, or `null` when the opinion stays
+     */
+    suspend fun addExperience(accountId: String, itemId: String, season: Int?, values: ExperienceValues, ended: EndedOpinion? = null): Created {
         checkSeason(season)
         val checked = values.checked()
         val experienceId = Uuid.random()
@@ -384,12 +387,20 @@ class Libraries(
             item.checkOnShelf()
             item.checkHasSeason(season)
             item.checkHas(checked)
+            if (ended != null) endOpinion(item, season, ended)
             insertExperience(item, Experience(experienceId, season, checked))
             val status = if (season == null) item.status?.afterNewExperience() else item.status
             if (status != item.status) forgetCutStatusOf(item.id)
             updateItem(item.id) { it.setStatus(status) }
             changeOf(items = items(listOf(item.id)))
         })
+    }
+
+    /** Only an opinion that the user never saw stays as a crossed-out line. The values of the other one are in the new experience. */
+    private fun AccountLibrary.endOpinion(item: Item, season: Int?, ended: EndedOpinion) {
+        val opinion = item.opinionOf(season) ?: return
+        if (opinion != ended.shown) crossOut(item, season) { insertLine(item, season, opinion) }
+        setOpinion(item, season, null)
     }
 
     /** @param shown the values that the user saw. Other stored values stay as a crossed-out line. */
@@ -821,6 +832,9 @@ private fun Item.checkHas(fact: ItemFact, value: Any?) {
  *
  * @param new `null` when the user crosses the text out
  */
+/** @property shown the opinion that the user saw, or `null` for none */
+class EndedOpinion(val shown: Opinion?)
+
 private fun <T : Any> isKept(stored: T, new: T?, shown: T?): Boolean = new == null || (stored != new && stored != shown)
 
 private fun Target.check() {

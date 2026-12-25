@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.books
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -15,6 +16,7 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.save
@@ -301,6 +303,36 @@ class CardCatalogViewModel(
         }
     }
 
+    /**
+     * Opens the card of a book in the room, when the user wrote it by hand. The edition of another book comes from a source, and nobody corrects it.
+     * An unfinished card of another book stays, and it says so.
+     */
+    fun correctManual(itemId: String) {
+        if (isPlacing() || drafts.isManualSaving) return
+        val library = store.state.value.library ?: return
+        val edition = library.item(itemId)?.let { item -> library.editions.find { it.id == item.recordId } } ?: return
+        if (edition.source != BookSource.MANUAL) return
+        val open = drafts.manual
+        val isSame = open?.editionId == edition.id
+        val hasOther = !isSame && (open?.texts?.values?.any { it.isNotBlank() } == true || drafts.picture != null) && open?.let(::isUnchanged) != true
+        if (!isSame && !hasOther) {
+            drafts.forgetManual()
+            drafts.manual = edition.toInput(dateOrder)
+            drafts.cover = edition.cover?.let(CoverState::Ready) ?: CoverState.None
+        }
+        writeByHand()
+        if (hasOther) {
+            drafts.manualProblem = Problem(ProblemKind.REJECTED, Messages.FINISH_CARD_FIRST)
+            update { it }
+        }
+    }
+
+    /** The user opened the card of a book and changed nothing. */
+    private fun isUnchanged(input: ManualInput): Boolean {
+        val edition = store.state.value.library?.editions?.find { it.id == input.editionId } ?: return false
+        return input.texts == edition.toInput(dateOrder).texts && (drafts.cover as? CoverState.Ready)?.cover == edition.cover && drafts.picture == null
+    }
+
     private fun newManual(text: String): ManualInput = when (val meaning = readCatalogText(text)) {
         is CatalogText.Isbn -> ManualInput(dateOrder, texts = mapOf(ManualField.ISBN to meaning.isbn.value))
         is CatalogText.WrongIsbn -> ManualInput(dateOrder, texts = mapOf(ManualField.ISBN to text.trim()))
@@ -387,7 +419,7 @@ class CardCatalogViewModel(
         drafts.cover = CoverState.None
     }
 
-    /** Saves the card, and the book comes into the hand. It waits for a picture that is on its way. */
+    /** Saves the card. A new book comes into the hand, and the card of a corrected one closes. It waits for a picture that is on its way. */
     fun saveManual() {
         val input = editableManual() ?: return
         if (input.toRequest(coverKey = null) == null) {
@@ -400,22 +432,22 @@ class CardCatalogViewModel(
         update { it }
         drafts.scope.launch {
             drafts.changes.first { drafts.cover != CoverState.Uploading }
-            createManual(input)
+            save(input)
             drafts.isManualSaving = false
             drafts.touch()
         }
     }
 
-    private suspend fun createManual(input: ManualInput) {
+    private suspend fun save(input: ManualInput) {
         val current = drafts.cover
         // The user decides: send the picture again, or remove it.
         if (current is CoverState.Failed) return
         val request = input.toRequest((current as? CoverState.Ready)?.cover?.key) ?: return
         try {
-            val edition = books.createManual(request)
+            val edition = if (input.editionId == null) books.createManual(request) else books.updateManual(input.editionId, request)
             currentCoroutineContext().ensureActive()
             drafts.forgetManual()
-            drafts.finishedManual = edition
+            if (input.editionId == null) drafts.finishedManual = edition else store.replaceEditions(listOf(edition))
         } catch (e: GatewayException) {
             currentCoroutineContext().ensureActive()
             if (e.error?.code == ApiErrorCode.COVER_NOT_FOUND) {
@@ -688,6 +720,7 @@ class CardCatalogViewModel(
                 cover = drafts.cover,
                 isSaving = drafts.isManualSaving,
                 problem = drafts.manualProblem,
+                editionId = input.editionId,
             )
         },
     )

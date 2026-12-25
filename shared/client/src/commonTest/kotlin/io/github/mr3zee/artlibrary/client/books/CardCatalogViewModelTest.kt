@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.books
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -368,6 +369,56 @@ class CardCatalogViewModelTest {
         assertEquals("en" to UNKNOWN, edition.language to edition.isbn13)
         room.model.placeOnShelf(shelfId())
         assertEquals(edition.id, library().items.last().recordId)
+    }
+
+    @Test
+    fun correctsABookThatTheUserWroteByHand() = runTest {
+        val room = room()
+        room.model.type("A title")
+        room.model.writeByHand()
+        room.model.typeManual(ManualField.AUTHORS, "Lee, Ann;")
+        room.model.typeManual(ManualField.PUBLISH_DATE, "March 2015")
+        room.model.addCover(png, "image/png")
+        assertNull(room.state.manual?.editionId)
+        room.model.saveManual()
+        val edition = checkNotNull(room.state.inHand).edition
+        room.model.placeOnShelf(shelfId())
+        val itemId = library().items.single { it.recordId == edition.id }.id
+
+        // Without a change, the edition stays as it is.
+        room.model.correctManual(itemId)
+        assertEquals(edition.id, room.state.manual?.editionId)
+        room.model.saveManual()
+        assertEquals(edition, library().editions.single { it.id == edition.id })
+
+        room.model.correctManual(itemId)
+        room.model.typeManual(ManualField.LANGUAGE, "en")
+        room.model.typeManual(ManualField.THICKNESS, "31")
+        room.model.typeManual(ManualField.TITLE, "")
+        room.model.saveManual()
+        assertEquals(setOf(ManualField.TITLE), room.state.manual?.problems?.keys)
+        room.model.typeManual(ManualField.TITLE, "A better title")
+        api.reject("updateManual", noConnection)
+        room.model.saveManual()
+        assertNotNull(room.state.manual?.problem)
+        room.model.saveManual()
+        assertNull(room.state.manual)
+        assertNull(room.state.inHand)
+        val corrected = edition.copy(title = "A better title", language = "en", thicknessMm = 31)
+        assertEquals(corrected, library().editions.single { it.id == edition.id })
+        assertEquals(corrected, room.store.state.value.library?.editions?.single { it.id == edition.id })
+        assertEquals(1, api.count("createManual"))
+
+        // An unfinished card stays.
+        room.model.type("Half a card")
+        room.model.writeByHand()
+        room.model.correctManual(itemId)
+        assertEquals(Messages.FINISH_CARD_FIRST to null, room.state.manual?.problem?.text to room.state.manual?.editionId)
+        room.model.cancelManual()
+        // Nobody corrects an edition from a source.
+        val found = library().run { items.first { item -> editions.any { it.id == item.recordId && it.source != BookSource.MANUAL } } }
+        room.model.correctManual(found.id)
+        assertNull(room.state.manual)
     }
 
     @Test

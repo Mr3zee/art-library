@@ -540,6 +540,7 @@ All these routes need a session.
 | `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value crosses the opinion out. `shown` is the opinion that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 429 `CROSSED_OUT_LIMIT` |
 | `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text crosses the notes out. `shown` is the text that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
+| `POST /library/items/{itemId}/opinion/finish`, and `.../seasons/{season}/opinion/finish` | `FinishOpinionRequest`: the new line, and the opinion that the user saw in `shown`. The opinion becomes the line and leaves no crossed-out line. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 429 `CROSSED_OUT_LIMIT` |
 | `PUT /library/reads/{readId}` | `UpdateReadRequest`: the new values, and the values that the user saw in `shown` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/items/{itemId}/seasons/{season}/reads` | `ReadRequest`: a line on the card of one season of a series. 0 is the specials. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, also for another kind |
 | `PUT /library/items/{itemId}/seasons/{season}/opinion` | `OpinionRequest`: "So far", the rating and the review of a season that isn't finished | `LibraryChange` | As above, and 429 `CROSSED_OUT_LIMIT` |
@@ -1002,6 +1003,11 @@ Rules for the modules:
 | `UndoViewModel` | Slip of paper after a new book | It takes new books of the catalog back, and it has the problem of the last try. |
 | `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
+| `OpenFilmViewModel` | Open film can | The card of a film, the place of each showing, the stamps of the copies |
+| `OpenSeriesViewModel` | Open case of a series | The strip with the episodes of each season, the card of the series, the card of each season |
+| `OpenGameViewModel` | Open case of a game | The card with the plays and their hours, the total, the copies, the additions |
+| `ItemFacesViewModel` | Cans, cases of series, and cases of games on their shelves | What each item shows outside: title, status, rating, seasons, platform |
+| `RecordCatalogViewModel` | Card catalog of the films and of the games | The search, the card by hand with seasons or platforms, the correction of a card, the new item in the hand |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
 | `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
 | `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
@@ -1028,14 +1034,35 @@ Rules for the modules:
 - `KeptThingsViewModel` throws a thing away only after two calls of the room: `loosen`, then `tearOff`. When the kept things change between them, nothing is
   thrown away.
 - `UndoStore` only takes new books of the catalog back. All its changes go to the server at once.
+- `OpenItemViewModel` is the base of the three view models of an open film, series, and game: lines, the line without an end, private notes, crossed-out
+  lines, and statuses. Its rules are the ones of `OpenBookViewModel`, and all its texts are messages of the catalog. It never shows a text of the server.
+- An action that the user probably wants next is an offer in the state, for example `offersFinish` after the last episode. The view model never does it by
+  itself.
 - `OpenBookViewModel` crosses a line out, writes it again, and rubs it out. The first `rubOut` only sets `rubbingId`, and the second one for the same line
   deletes it. Each other action between the two clears `rubbingId`.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
   again by itself. When the user tries again, it first looks for the result of the last try.
 - `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
   size in the hand and on its board.
-- A view model returns a `Message`, and the web app writes its text, see [Texts and formats](#texts-and-formats). `ReaderCardViewModel` does it today. The other
-  view models still have sentences: `Messages.kt`, and the checks in `shared/domain`.
+- A view model returns a `Message`, and the web app writes its text, see [Texts and formats](#texts-and-formats). `ReaderCardViewModel` and the view models of
+  films, series, and games do it today. Most of the other view models still have sentences: `Messages.kt`, and the checks in `shared/domain`.
+
+### What the objects of films, series, and games get
+
+The functions are in `art-library-client`. Each `gateway` is the one of the room: `getRoomGateway(gateway, 'VIDEO')`.
+
+| Object | Function | State | Actions of its own |
+|---|---|---|---|
+| Open can (F6) | `createOpenFilmViewModel` | `OpenFilmView`: `item`, `card`, `statuses`, `media`, `venues` | `chooseVenue`, `setMedium` |
+| Open case of a series (F7) | `createOpenSeriesViewModel` | `OpenSeriesView`: also `seasons`, one `SeasonRowView` for each row | `openSeason`, `openSeries`, `pressEpisode`, `punchNext`, `unpunchLast`, `setEpisodes`, `watchAgain`, `chooseVenue`, `setMedium` |
+| Open case of a game (G1) | `createOpenGameViewModel` | `OpenGameView`: `total`, `mainCopy`, `copies`, `editions`, `additions`, `extents` | `chooseExtent`, `typeTime`, `openTotal` to `saveTotal`, `addCopy`, `chooseMainCopy`, `removeCopy` |
+| Items on the shelves | `createItemFacesViewModel` | `ItemFacesView`: `faceOf(itemId)` with `film`, `series`, or `game` | None |
+| Drawers of the card catalog | `createRecordCatalogViewModel` | `RecordCatalogView`: `cards`, `sourceNote`, `manual`, `inHand` | `chooseKind`, `type`, `choose`, `chooseCopy`, `placeOnShelf`, `openCard`, `saveManual`, and one for each field and row |
+| Signs of the platforms | `getGamePlatforms`, `getGameStores`, `gameCopy` | Code, title, group, and usual case | None |
+
+- The three open items share the actions of `OpenItemViewModel` in the same script, for example `pullOut`, `writeEntry`, `saveEntry`, `finishToday`,
+  `crossOut`, `writeAgain`, `rubOut`, and `setStatus`.
+- `BookView` still has a face for each item, so the room can change one kind at a time.
 
 ### Texts and formats
 

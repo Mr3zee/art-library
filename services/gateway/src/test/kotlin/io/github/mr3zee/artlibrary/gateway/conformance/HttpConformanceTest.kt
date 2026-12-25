@@ -25,10 +25,13 @@ import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePartKind
 import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -222,12 +225,16 @@ class HttpConformanceTest {
         for (wing in Wing.entries - Wing.BOOKS) {
             val library = same { library(wing).getLibrary() }
             assertTrue(library.records.isNotEmpty() && library.editions.isEmpty())
-            val record = if (wing == Wing.VIDEO) "series-12" else "game-50"
+            val record = if (wing == Wing.VIDEO) "series-10" else "game-50"
             val added = same { library(wing).addItem(record, ItemTarget(ItemPlace.OnShelf(library.shelves[0].id), 1)) }
             sameError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library(wing).addItem(record, ItemTarget(ItemPlace.Cart, 0)) }
             sameError(404, ApiErrorCode.NOT_FOUND) { library(wing).addItem("no", ItemTarget(ItemPlace.Cart, 0)) }
             sameError(404, ApiErrorCode.NOT_FOUND) { library(wing).addItem(if (wing == Wing.VIDEO) "game-50" else "film-40", ItemTarget(ItemPlace.Cart, 0)) }
             sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { library(wing).setFormat(added.itemId, BookFormat.PAPER) }
+            // A line of a season, with the facts of the kind.
+            val season = if (wing == Wing.VIDEO) 2 else null
+            val content = if (wing == Wing.VIDEO) ReadRequest("2020", venue = Venue.HOME) else ReadRequest("2020", extent = PlayExtent.STORY, minutes = 90)
+            same { library(wing).finishOpinion(added.itemId, FinishOpinionRequest(content), season) }
             same { library(wing).createShelf("New", 0) }
             same { library(wing).createCustomStatus(CustomStatusRequest("Mine", "#112233")) }
             same { library(wing).putInCrate(added.itemId, emptyList()) }
@@ -283,6 +290,9 @@ class HttpConformanceTest {
         same { this.library.crossOutRead(read.readId) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.crossOutRead(read.readId) }
         same { this.library.setOpinion(added.itemId, OpinionRequest(8, shown = Opinion(9, "Other"))) }
+        same { this.library.finishOpinion(added.itemId, FinishOpinionRequest(ReadRequest("2018", 8), shown = Opinion(8))) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(12)) }
+        same { this.library.finishOpinion(added.itemId, FinishOpinionRequest(ReadRequest("2019"), shown = Opinion(9, "Other"))) }
         same { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest("Text", shown = "Other")) }
         same { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest(null, shown = "Other")) }
         val lines = same { this.library.getLibrary() }.items.single { it.id == added.itemId }.crossedOut

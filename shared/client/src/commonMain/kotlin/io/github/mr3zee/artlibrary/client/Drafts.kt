@@ -6,12 +6,14 @@ import io.github.mr3zee.artlibrary.client.books.CoverState
 import io.github.mr3zee.artlibrary.client.books.ManualInput
 import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
+import io.github.mr3zee.artlibrary.client.items.CardDrafts
 import io.github.mr3zee.artlibrary.client.library.LabelDraft
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
 import io.github.mr3zee.artlibrary.client.library.StatusInput
+import io.github.mr3zee.artlibrary.client.records.RecordDrafts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +55,8 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal var bookProblem: Problem? = null
 
     private val labels = mutableMapOf<LibraryStore, LabelDrafts>()
+    private val cards = mutableMapOf<LibraryStore, CardDrafts>()
+    private val records = mutableMapOf<LibraryStore, RecordDrafts>()
 
     internal var catalogText = ""
 
@@ -72,6 +76,12 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     /** Each room has its own labels. A room doesn't have the shelves of another one, so it would forget the label of that room. */
     internal fun labelsOf(store: LibraryStore): LabelDrafts = labels.getOrPut(store, ::LabelDrafts)
 
+    /** The cards of the films, the series, and the games of one room. The books have [reads] and [notes]. */
+    internal fun cardsOf(store: LibraryStore): CardDrafts = cards.getOrPut(store, ::CardDrafts)
+
+    /** The catalog of one room with films and series, or with games. */
+    internal fun recordsOf(store: LibraryStore): RecordDrafts = records.getOrPut(store, ::RecordDrafts)
+
     internal fun touch() {
         mutableChanges.value++
     }
@@ -88,6 +98,8 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
         status = null
         bookProblem = null
         labels.values.forEach(LabelDrafts::clear)
+        cards.values.forEach(CardDrafts::clear)
+        records.values.forEach(RecordDrafts::clear)
         catalogText = ""
         listText = ""
         forgetManual()

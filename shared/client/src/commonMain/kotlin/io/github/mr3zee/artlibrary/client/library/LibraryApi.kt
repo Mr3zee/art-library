@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.CutStatus
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -128,6 +129,12 @@ interface LibraryApi {
      * [BuiltInStatus.FINISHED]. A read of one season doesn't change the status. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
      */
     suspend fun addRead(itemId: String, request: ReadRequest, season: Int? = null): AddReadResponse
+
+    /**
+     * Adds a read as [addRead], and takes the opinion of the same card away in the same step. The opinion leaves no crossed-out line, except when it
+     * isn't the one that the user saw. Fails with [ApiErrorCode.CROSSED_OUT_LIMIT] when the card has no space for that line.
+     */
+    suspend fun finishOpinion(itemId: String, request: FinishOpinionRequest, season: Int? = null): AddReadResponse
 
     /** Replaces all values. The status of the item stays, and so does the season of the read. */
     suspend fun updateRead(readId: String, request: UpdateReadRequest): LibraryChange
