@@ -127,13 +127,13 @@ test('the keyboard reaches each thing of the film room in the order of the roles
 
 test('the shelves of the film room have the names from the library of the films', async ({ page }) => {
   await openFilms(page, '')
-  const names = () => page.evaluate(() => window.room.engine.view?.shelves.map(({ name }) => name))
-  expect(await names()).toEqual(['Late shows', 'Long evenings'])
+  const labels = page.locator('[data-object^="label "]')
+  await expect(labels).toHaveText([/Label of the shelf Late shows/, /Label of the shelf Long evenings/])
   // A new name goes to the same library.
   await press(page, await labelOf(page, 'Late shows'))
   await page.getByRole('textbox').fill('After midnight')
   await page.keyboard.press('Enter')
-  await expect.poll(names).toEqual(['After midnight', 'Long evenings'])
+  await expect(labels).toHaveText([/Label of the shelf After midnight/, /Label of the shelf Long evenings/])
   await rest(page)
 })
 
