@@ -576,7 +576,7 @@ class RecordCatalogViewModel(
         val shown = next.copy(
             text = own.text,
             cards = if (own.text.isBlank()) library?.recordsOf(next).orEmpty() else next.cards.map { it.copy(owned = owned(it.record)) },
-            manual = own.manual?.toCard(own),
+            manual = own.manual?.let { input -> input.toCard(own, itemId = input.recordId?.let { library?.ownedItem(input.kind, it)?.itemId }) },
             // The new item is in the library a moment before the hand is empty.
             inHand = own.inHand?.let { if (it.isPlacing) it else it.copy(owned = owned(it.record)) },
             lastPlaced = own.lastPlaced,

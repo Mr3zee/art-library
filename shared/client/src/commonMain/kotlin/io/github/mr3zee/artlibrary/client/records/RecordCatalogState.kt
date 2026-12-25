@@ -93,6 +93,7 @@ data class RecordInHand(
  * The card that the user writes, corrects, or only reads.
  *
  * @property recordId the record of an open card from the room, or `null` for a new card
+ * @property itemId the item in the room with this record, or `null`
  * @property isReadOnly the record comes from an outside catalog
  * @property fields the fields of the kind in the order of [RecordField]
  * @property people the names that the app reads in the field [RecordField.PEOPLE], and [publishers] in the other one
@@ -101,6 +102,7 @@ data class RecordInHand(
 data class RecordCard(
     val kind: ItemKind,
     val recordId: String?,
+    val itemId: String?,
     val isReadOnly: Boolean,
     val fields: Map<RecordField, CardField>,
     val people: List<String>,
@@ -171,7 +173,7 @@ internal class RecordDrafts {
     }
 }
 
-internal fun RecordInput.toCard(drafts: RecordDrafts): RecordCard {
+internal fun RecordInput.toCard(drafts: RecordDrafts, itemId: String?): RecordCard {
     fun shown(key: Any, problem: Message?) = problem.takeIf { showsAll || key in checked }
     val fieldProblems = fieldProblems()
     val seasonProblems = seasonProblems()
@@ -180,6 +182,7 @@ internal fun RecordInput.toCard(drafts: RecordDrafts): RecordCard {
     return RecordCard(
         kind = kind,
         recordId = recordId,
+        itemId = itemId,
         isReadOnly = isReadOnly,
         fields = recordFieldsOf(kind).associateWith { CardField(texts[it].orEmpty(), shown(it, fieldProblems[it])) },
         people = names(RecordField.PEOPLE),

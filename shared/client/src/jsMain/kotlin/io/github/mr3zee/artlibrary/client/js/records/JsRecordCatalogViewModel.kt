@@ -276,6 +276,7 @@ class RecordInHandView internal constructor(hand: RecordInHand) {
 class RecordCardView internal constructor(card: RecordCard) {
     val kind: String = card.kind.name
     val recordId: String? = card.recordId
+    val itemId: String? = card.itemId
     val isReadOnly: Boolean = card.isReadOnly
     val fields: Array<RecordFieldView> = card.fields.map { (field, value) -> RecordFieldView(field.name, value) }.toTypedArray()
     val people: Array<String> = card.people.toTypedArray()

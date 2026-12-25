@@ -19,6 +19,10 @@ export function drawersOf(room: Pick<Room, 'bays' | 'bayWidth' | 'floor'>, token
   return room.bays.flatMap(({ left }) => Array.from({ length: count }, (_, index) => ({ x: left + index * (width + DRAWER_GAP), y, width, height })))
 }
 
+/** From the back of a drawer to the plane of its front. */
+export const DRAWER_DEPTH = 130
+/** The space for the new index cards and their guide, in front of the old ones. */
+export const NEW_CARDS_MM = 14
 /** The free space between the first index card of a drawer and its front, where a hand takes the cards out. */
 export const DRAWER_FREE_MM = 42
 

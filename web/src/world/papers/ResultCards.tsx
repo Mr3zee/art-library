@@ -1,8 +1,8 @@
-import type { CardCatalogView, CardCatalogViewModel } from 'art-library-client'
 import { useState } from 'react'
 import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
+import type { CatalogModel, CatalogState } from './catalogKind.ts'
 import { CardSheet } from './CardSheet3D.ts'
 import { CARD_Z, type CardPlace } from './catalogRect.ts'
 import { standIn, UNIT } from './standIn.ts'
@@ -17,16 +17,18 @@ const NO_CARDS: Cards = []
 interface ResultCardsProps {
   engine: Engine | null
   isOpen: boolean
-  view: CardCatalogView
-  model: CardCatalogViewModel
+  /** The name of the list for a screen reader. */
+  label: string
+  catalog: Pick<CatalogState, 'cards' | 'isBusy'>
+  model: Pick<CatalogModel, 'choose'>
   place: CardPlace
   drawer: number
   page: ResultPage
 }
 
-/** The cards of the found books. They stand behind the first card, and each one is a little higher than the one in front of it. */
-export function ResultCards({ engine, isOpen, view, model, place, drawer, page }: ResultCardsProps) {
-  const cards = useKept(isOpen ? view.cards : null) ?? NO_CARDS
+/** The found cards. They stand behind the first card, and each one is a little higher than the one in front of it. */
+export function ResultCards({ engine, isOpen, label, catalog, model, place, drawer, page }: ResultCardsProps) {
+  const cards = useKept(isOpen ? catalog.cards : null) ?? NO_CARDS
   const count = Math.min(PER_PAGE, cards.length)
   const { rect: card, tilt } = place
   const width = card.width - 6
@@ -39,19 +41,19 @@ export function ResultCards({ engine, isOpen, view, model, place, drawer, page }
   const { home, stands } = standIn(engine, drawer, { ...place, rect })
   return (
     <PaperLayer engine={engine} className="catalog-results" isOpen={isOpen} rect={rect} unit={UNIT} z={CARD_Z - 1.2} home={home} stands={stands} build={parts.build}>
-      <ol aria-label="Found books" key={page.first}>
+      <ol aria-label={label} key={page.first}>
         {cards.slice(page.first, page.first + PER_PAGE).map((each, index) => (
           <li key={page.first + index} style={{ height: STRIP }}>
             <button
               type="button"
-              disabled={view.isBusy}
+              disabled={catalog.isBusy}
               onClick={() => {
                 playSound('paper')
                 model.choose(page.first + index)
               }}
             >
               <b dir="auto">{each.title}</b>
-              <span dir="auto">{[each.authors.join(', '), each.publishYear, each.owned?.text].filter((part) => !!part).join(' · ')}</span>
+              <span dir="auto">{each.facts}</span>
             </button>
           </li>
         ))}

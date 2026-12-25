@@ -29,11 +29,6 @@
       "count": 1
     }
   },
-  "src/world/objects/CatalogDrawers.ts": {
-    "texts/catalog-only": {
-      "count": 1
-    }
-  },
   "src/world/objects/DusterObject.ts": {
     "texts/catalog-only": {
       "count": 7
@@ -71,7 +66,7 @@
   },
   "src/world/papers/FindSide.tsx": {
     "texts/catalog-only": {
-      "count": 17
+      "count": 6
     }
   },
   "src/world/papers/FormatStamp.tsx": {
@@ -79,19 +74,9 @@
       "count": 3
     }
   },
-  "src/world/papers/GuideCards.tsx": {
-    "texts/catalog-only": {
-      "count": 5
-    }
-  },
   "src/world/papers/HandSide.tsx": {
     "texts/catalog-only": {
-      "count": 25
-    }
-  },
-  "src/world/papers/IndexCard.tsx": {
-    "texts/catalog-only": {
-      "count": 1
+      "count": 12
     }
   },
   "src/world/papers/InkPad.tsx": {
@@ -117,16 +102,6 @@
   "src/world/papers/RatingStamp.ts": {
     "texts/catalog-only": {
       "count": 3
-    }
-  },
-  "src/world/papers/ResultCards.tsx": {
-    "texts/catalog-only": {
-      "count": 1
-    }
-  },
-  "src/world/papers/resultPages.ts": {
-    "texts/catalog-only": {
-      "count": 2
     }
   },
   "src/world/papers/useWholeLines.ts": {

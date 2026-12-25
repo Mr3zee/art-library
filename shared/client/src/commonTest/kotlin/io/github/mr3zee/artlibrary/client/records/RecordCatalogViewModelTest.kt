@@ -640,6 +640,7 @@ class RecordCatalogViewModelTest {
     fun aFailedCorrectionCanBeTriedAgain() = runTest {
         val room = room(ItemKind.FILM)
         room.model.openCard(room.itemOf("film-by-hand"))
+        assertEquals(room.itemOf("film-by-hand"), room.card.itemId)
         room.model.typeField(RecordField.TITLE, "Our Winter at Pebble Quay")
         room.api.reject("updateRecord", noConnection)
         room.model.saveManual()

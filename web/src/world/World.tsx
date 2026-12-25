@@ -1,8 +1,8 @@
-import { createCardCatalogViewModel, createSettingsViewModel, type BookView } from 'art-library-client'
+import { createCardCatalogViewModel, createRecordCatalogViewModel, createSettingsViewModel, type BookView } from 'art-library-client'
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
-import { gateway } from '../gateway.ts'
+import { gateway, shelfGatewayOf } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { chooseRegion } from '../texts/region.ts'
@@ -32,6 +32,7 @@ import { Page } from './Page.tsx'
 import type { PageHandle } from './usePages.ts'
 import { filmScript } from './films/filmScript.ts'
 import { CatalogCard } from './papers/CatalogCard.tsx'
+import { catalogOfBooks, catalogOfRecords, modelOfBooks, modelOfRecords } from './papers/catalogKind.ts'
 import { placeCard } from './papers/catalogRect.ts'
 import { CrateStrip } from './papers/CrateStrip.tsx'
 import { stripRect } from './papers/stripRect.ts'
@@ -99,6 +100,7 @@ const ROOM_SCRIPTS = new Map(ROOMS.map(({ id, wing, load }) => [id, createLateSc
 })]))
 
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
+const createRecords = (wing: string) => createRecordCatalogViewModel(shelfGatewayOf(wing), wing)
 
 /**
  * The room. It gives the state of the view models to the engine, and the inputs of the user to the view models. An object
@@ -112,7 +114,12 @@ export default function World() {
   const { bookcase: model, crate: crateModel, shelves: shelvesModel, oldShelves: oldShelvesModel } = modelsOf(wing)
   const { view: ownView, crateView } = useSameLibrary(description.id, useView(model), useView(crateModel))
   const shelves = useView(shelvesModel)
-  const [catalogView, catalogModel] = useViewModel(createCatalog)
+  // Both models are always there. The one whose drawers aren't in this room asks the server for nothing.
+  const [bookCatalog, bookCatalogModel] = useViewModel(createCatalog)
+  const [recordCatalog, recordCatalogModel] = useViewModel(createRecords, description.catalog.records ?? 'VIDEO')
+  const hasRecords = description.catalog.records !== null
+  const catalogState = useMemo(() => (hasRecords ? catalogOfRecords(recordCatalog) : catalogOfBooks(bookCatalog)), [hasRecords, recordCatalog, bookCatalog])
+  const catalogModel = useMemo(() => (hasRecords ? modelOfRecords(recordCatalogModel) : modelOfBooks(bookCatalogModel)), [hasRecords, recordCatalogModel, bookCatalogModel])
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
   const onEngine = useCallback((next: Engine | null) => {
@@ -156,7 +163,30 @@ export default function World() {
   // The browser computes the style of each book in the lists when they stop being active, so it waits until the book is open.
   const [isRoomInert, setIsRoomInert] = useState(false)
   if (isRoomInert !== (shown !== null && (isRoomInert || openBook.isReading || cratedBook.shown !== null))) setIsRoomInert(!isRoomInert)
-  const catalog = useCatalog({ engine, view: ownView, catalog: catalogView, model: catalogModel, announce }, focus)
+  // The measures are the same for all friends, so a visit never builds another one.
+  const { bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm } = ownView.shape
+  const shape = useMemo(() => ({ bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm }), [bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm])
+  const room = useMemo(() => description.layout(shape, tokens), [description, shape])
+
+  const isCrated = (itemId: string) => crateView.books.some(({ book }) => book.itemId === itemId)
+  /** Brings an item of the own room into the view, and gives it the focus. */
+  const showItem = (itemId: string) => {
+    if (isCrated(itemId)) {
+      engine?.revealCrate()
+      crate.raise(itemId)
+      focus.giveBack(`crate-book ${itemId}`)
+      return
+    }
+    engine?.reveal(itemId)
+    focus.focusBook(itemId)
+  }
+  const drawerCount = room.drawers.length
+  const catalog = useCatalog(
+    { engine, view: ownView, catalog: catalogState, model: catalogModel, description: description.catalog, count: drawerCount, hasCards: !hasRecords || filmPapers.phase === 'ready', announce },
+    { ...focus, showItem },
+  )
+  /** The item whose card comes out of its drawer as soon as the item is back on its board. */
+  const [correctedId, setCorrectedId] = useState<string | null>(null)
   const oldLabels = useOldLabels(oldShelvesModel, announce, focus.giveBack)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
@@ -214,20 +244,22 @@ export default function World() {
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const labelActions = useLabels(shelves, shelvesModel, announce)
-  const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem }, announce)
+  const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem, catalog: catalog.problem }, announce)
   useItemNews(openBook.card, isFilm ? FILM_WORDS : BOOK_WORDS, announce)
   /** @param isKey the Escape key closes one thing after the other */
-  const closeBook = (isKey = false) => {
-    if (page.current?.dismiss(isKey)) return
+  const closeBook = (isKey = false): boolean => {
+    if (page.current?.dismiss(isKey)) return false
     page.current?.paint()
     openBook.close()
     cratedBook.close()
+    return true
   }
-
-  // The measures are the same for all friends, so a visit never builds another one.
-  const { bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm } = ownView.shape
-  const shape = useMemo(() => ({ bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm }), [bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm])
-  const room = useMemo(() => description.layout(shape, tokens), [description, shape])
+  /** The open item goes back, and then its filled index card comes out of the drawer. */
+  const correct = (itemId: string) => {
+    if (!closeBook()) return
+    if (engine && hasScene) setCorrectedId(itemId)
+    else catalog.correct(itemId)
+  }
 
   const { way, isGoing, isMisplaced, neighbors } = useRooms({
     engine, description, hasScene: canDraw, setDescription, isSignedOut: isOut, announce, giveBack: focus.giveBack,
@@ -303,6 +335,11 @@ export default function World() {
           return
         }
       }
+      if (correctedId !== null) setCorrectedId(null)
+      if (correctedId === itemId && !isFriendRoom && !isOut) {
+        catalog.correct(itemId)
+        return
+      }
       // The mirror is active again after the next render. The user can already be in a label then.
       focus.giveBackToBook(itemId, focusAtClose.current)
     },
@@ -352,6 +389,7 @@ export default function World() {
     }
     catalog.close()
     oldLabels.close()
+    setCorrectedId(null)
     openBook.open(itemId)
   }
   const { isDusterInHand } = ownView
@@ -368,7 +406,6 @@ export default function World() {
       cratedBook.open(itemId)
     },
   })
-  const isCrated = (itemId: string) => crateView.books.some(({ book }) => book.itemId === itemId)
   const catalogLabelActions: LabelActions = {
     ...labelActions,
     edit: (shelfId) => {
@@ -395,6 +432,7 @@ export default function World() {
       ...catalog.drawerState,
       toggle: (index) => {
         oldLabels.close()
+        if (hasRecords) filmScript.load()
         catalog.drawerState.toggle(index)
       },
     },
@@ -664,6 +702,15 @@ export default function World() {
   if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
   const slipArea = (shown && hasScene && description.items.slipArea?.(screen.width, screen.height)) || null
   const cratedRecord = crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)
+  const catalogCards = {
+    engine: hasScene ? engine : null, catalog, state: catalogState, shelves, count: drawerCount, place: placeCard(framing, room, catalog.drawer, listTarget),
+    onShow: (itemId: string) => {
+      catalog.close()
+      showItem(itemId)
+      // A film comes to the reader, and Escape brings it back to its place.
+      if (hasRecords && !isCrated(itemId)) openOnly(itemId)
+    },
+  }
   /** All that the papers of an open film get, from a shelf or from the crate. */
   const filmProps = { ref: page, engine: hasScene ? engine : null, hasScene, screen, pixelRatio: settledRatio, isReading: openBook.isReading, isClosing, onClose: () => { closeBook() } }
   return (
@@ -730,6 +777,7 @@ export default function World() {
           card={openBook.shown.card}
           model={openBook.filmModel}
           papers={openBook.filmPapers}
+          onCorrect={correct}
         />
       )}
       {isFilm && filmPapers.phase === 'ready' && cratedBook.shown && !openBook.shown && (
@@ -752,6 +800,7 @@ export default function World() {
           spread={spread}
           pixelRatio={settledRatio}
           isReading={openBook.isReading}
+          onCorrect={correct}
           onClose={() => {
             page.current?.paint()
             openBook.close()
@@ -828,25 +877,8 @@ export default function World() {
         onGone={oldLabels.onGone}
         announce={announce}
       />
-      <CatalogCard
-        engine={hasScene ? engine : null}
-        catalog={catalog}
-        view={catalogView}
-        model={catalogModel}
-        shelves={shelves}
-        place={placeCard(framing, room, catalog.drawer, listTarget)}
-        onShowBook={(itemId) => {
-          catalog.close()
-          if (isCrated(itemId)) {
-            engine?.revealCrate()
-            crate.raise(itemId)
-            focus.giveBack(`crate-book ${itemId}`)
-            return
-          }
-          engine?.reveal(itemId)
-          focus.focusBook(itemId)
-        }}
-      />
+      {!hasRecords && <CatalogCard {...catalogCards} view={bookCatalog} model={bookCatalogModel} />}
+      {hasRecords && filmPapers.phase === 'ready' && <filmPapers.module.FilmCatalog {...catalogCards} view={recordCatalog} model={recordCatalogModel} />}
       <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} onClose={closeCrate} onStill={refresh} />
       <ProblemSlip
         engine={hasScene ? engine : null}

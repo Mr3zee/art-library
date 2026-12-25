@@ -1,5 +1,6 @@
 import { Box3, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
+import { t } from '../../texts/texts.ts'
 import type { DrawerSpace } from '../books/Actor.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -17,20 +18,30 @@ const SLIDE = { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 10
 /** The index card of a drawer stands behind the books that come out of it. */
 const CARD_MM = 8
 
-/** The thickness of the front of a drawer, with its frame. */
-const FRONT_MM = 13
-
-/** How the drawers of a room look. */
+/** How the drawers of a room look, and what they say. */
 export interface DrawerForm {
+  /** The thickness of the front of a drawer, with its frame. */
+  frontMm: number
   /** The parts of one drawer. The origin is the lower left corner of its front. */
   build: (place: DrawerPlace) => { wood: BufferGeometry; brass: BufferGeometry; paper: BufferGeometry | null; label: { x: number; y: number; width: number; height: number; z?: number } }
   front: (materials: Materials) => Material
   /** The color of each front, when they differ. The material is white then. */
   colorOf?: (index: number, count: number) => string
   textOf: (index: number, count: number) => string
+  /** The text for a screen reader. */
+  describe: (index: number, count: number) => string
+  /** The number of drawers on the page without the 3D scene. When all drawers do the same, one is enough. */
+  plain: number
 }
 
-const OAK: DrawerForm = { build: (place) => buildDrawer(place, tokens), front: ({ wood }) => wood, textOf: lettersOf }
+const OAK: DrawerForm = {
+  frontMm: 13,
+  build: (place) => buildDrawer(place, tokens),
+  front: ({ wood }) => wood,
+  textOf: lettersOf,
+  describe: (index) => t('catalog.drawer.spoken', { number: index + 1 }),
+  plain: 1,
+}
 
 /** The drawers of the card catalog. A drawer slides out with its index cards, and new books come out of it. */
 export class CatalogDrawers implements Body {
@@ -52,7 +63,7 @@ export class CatalogDrawers implements Body {
   private isBlank = false
   onMove: () => void = () => undefined
 
-  constructor({ materials, room, look, motor }: BodyParts, form: DrawerForm = OAK) {
+  constructor({ materials, room, look, motor }: BodyParts, form: DrawerForm) {
     this.motor = motor
     this.materials = materials
     this.form = form
@@ -151,7 +162,7 @@ export class CatalogDrawers implements Body {
   /** The free space of a drawer when it is open. */
   spaceOf(index: number): DrawerSpace {
     const { x, y, width, height } = this.places[index] ?? { x: 0, y: 0, width: 1, height: 1 }
-    return { x: x + width / 2, back: OPEN_MM - FRONT_MM - DRAWER_FREE_MM + CARD_MM, front: OPEN_MM - FRONT_MM - 1, width: width - 14, bottom: y + 4, top: y + height }
+    return { x: x + width / 2, back: OPEN_MM - this.form.frontMm - DRAWER_FREE_MM + CARD_MM, front: OPEN_MM - this.form.frontMm - 1, width: width - 14, bottom: y + 4, top: y + height }
   }
 
   private settle() {
@@ -188,17 +199,16 @@ export class CatalogDrawers implements Body {
   }
 }
 
-export const drawers = defineObject({
-  create: (parts) => new CatalogDrawers(parts),
+export const createDrawers = (form: DrawerForm) => defineObject({
+  create: (parts) => new CatalogDrawers(parts, form),
   update: (body, { catalog }) => {
     body.open(catalog.openDrawers)
   },
   describe: (body, { catalog }): ButtonItem[] =>
-    // Without the 3D scene, one drawer is enough.
-    (body?.hotspots ?? [null]).map((hotspot, index) => ({
+    (body?.hotspots ?? Array.from({ length: form.plain }, () => null)).map((hotspot, index, all) => ({
       role: 'button',
       name: `drawer-${String(index)}`,
-      label: `Card catalog, drawer ${String(index + 1)}: add a book`,
+      label: form.describe(index, all.length),
       isExpanded: catalog.cardDrawer === index,
       hotspot: () => hotspot,
       use: () => {
@@ -206,3 +216,5 @@ export const drawers = defineObject({
       },
     })),
 })
+
+export const drawers = createDrawers(OAK)

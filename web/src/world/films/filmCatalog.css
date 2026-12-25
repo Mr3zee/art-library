@@ -1,0 +1,71 @@
+/* The card of a series: the word with the number of seasons, and its other side with one line for each season. */
+.catalog-text .film-seasons-word {
+  grid-column: 5 / 10;
+  justify-self: start;
+}
+
+.film-seasons {
+  height: calc(var(--line) * 5);
+}
+
+.film-season-words {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--size-card-line) * 0.4);
+  height: var(--line);
+}
+
+.film-seasons ol {
+  height: calc(var(--line) * 4);
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.film-seasons li {
+  display: flex;
+  gap: calc(var(--size-card-line) * 0.364);
+  height: var(--line);
+  scroll-snap-align: start;
+}
+
+.film-seasons label {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--size-card-line) * 0.2);
+  min-width: 0;
+}
+
+.film-seasons label[data-field='NUMBER'] {
+  flex: 0 0 calc(var(--size-card-line) * 1.25);
+}
+
+.film-seasons label[data-field='NAME'] {
+  flex: 1;
+}
+
+.film-seasons label[data-field='EPISODES'] {
+  flex: 0 0 calc(var(--size-card-line) * 3);
+}
+
+.film-seasons label[data-field='YEAR'] {
+  flex: 0 0 calc(var(--size-card-line) * 3.5);
+}
+
+.film-seasons label span {
+  flex: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-card-line) * 0.56);
+}
+
+.film-seasons input {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(var(--size-card-line) * 0.864);
+}
