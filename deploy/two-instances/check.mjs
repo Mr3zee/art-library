@@ -106,7 +106,7 @@ async function addBook(instance, title, target, coverKey) {
 
 /** Adds a manual film, series, or game to the first shelf of its room. Returns the ID of the item. */
 async function addRecord(instance, wing, title, coverKey, details, copy) {
-  const record = await instance.api("POST", "/records/manual", { title, year: 1984, coverKey, details })
+  const { record } = await instance.api("POST", "/records/manual", { title, year: 1984, coverKey, details })
   const shelfId = (await instance.api("GET", `/library?wing=${wing}`)).shelves[0].id
   const added = { recordId: record.id, target: { place: { type: "SHELF", shelfId }, index: 100_000 }, edition: copy }
   return (await instance.api("POST", `/library/items?wing=${wing}`, added)).itemId
@@ -346,7 +346,7 @@ async function checkRooms(kim, ann, coverKey) {
   }
   assert.deepEqual([videos.room.wings, games.room.wings], [WINGS, WINGS])
   assert.deepEqual([...videos.items, ...games.items].map((it) => it.record.title), ["Film", "Series", "Game"])
-  assert.deepEqual(videos.items[1].seasons, [{ season: 1, episodes: 3 }])
+  assert.deepEqual(videos.items[1].seasons.map((it) => [it.season, it.episodes]), [[1, 3]])
   assert.equal(games.items[0].ownTotalMinutes, 90)
   const image = await a.api("GET", videos.items[0].record.cover.smallUrl, undefined, { raw: true })
   assert.match(image.headers["content-type"], /^image\//)
