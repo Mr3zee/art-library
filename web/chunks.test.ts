@@ -13,13 +13,13 @@ const FIRST: Limits = {
   index: [8.5, 4.1],
   design: [20.6, 6.4],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [352.3, 123],
+  World: [358, 124.8],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
-  parts: [111.2, 41.5],
+  parts: [113.1, 42.4],
   /** The objects that more than one room has. */
   things: [206.2, 69.2],
   /** The room that the reader sees first. */
-  bookRoom: [29.8, 11.7],
+  bookRoom: [34, 12.9],
   client: [1720, 476],
   three: [980, 255],
   react: [230, 71],

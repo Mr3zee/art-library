@@ -48,13 +48,17 @@ interface PagesOptions {
   pixelRatio: number
   isReading: boolean
   isClosing: boolean
+  /** An own part of the kind moves over the pages, for example the bookplate. The status card waits for it. */
+  isPartMoving?: boolean
+  /** Draws the picture of this part, when the room asks for the pictures of all pages. */
+  paintPart?: () => void
 }
 
 /**
  * The work of the pages of an open item, for each kind: the picture of their text for the 3D scene, the stamp and the rubber on them, the circle
  * of the Tab key, and what Escape closes first.
  */
-export function usePages({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing }: PagesOptions) {
+export function usePages({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, isPartMoving = false, paintPart }: PagesOptions) {
   const ink = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -75,8 +79,8 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
   /** The crossed-out line that shows its complete text. */
   const [openLine, setOpenLine] = useState<string | null>(null)
   const [noteState, setNoteState] = useState<NoteState>('in')
-  // The ribbon card comes when the note is back in its pocket.
-  const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in'
+  // The status card comes when the note is back in its pocket, and all parts lie on their pages.
+  const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in' && !isPartMoving
   if (canChoose && !isCardThere) setIsCardThere(true)
   const isCovered = hasScene && (isCardThere || isStampBusy || rubber.isBusy || noteState === 'moving')
   const isNoteCovered = hasScene && rubber.isBusy && !rubber.holdsPad
@@ -118,6 +122,7 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
     },
     paint: () => {
       paint()
+      paintPart?.()
       note.current?.paint()
     },
   }))

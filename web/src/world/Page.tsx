@@ -1,10 +1,11 @@
 import type { OpenBookViewModel } from 'art-library-client'
-import type { CSSProperties, Ref } from 'react'
+import { useRef, useState, type CSSProperties, type Ref } from 'react'
 import { RULE_SHARE } from './books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
 import type { Engine } from './Engine.ts'
+import { Bookplate, type PlateHandle } from './papers/Bookplate.tsx'
 import { FormatStamp } from './papers/FormatStamp.tsx'
 import type { CardState } from './papers/cardKind.ts'
 import { InkPad } from './papers/InkPad.tsx'
@@ -14,6 +15,7 @@ import { useRubbing } from './papers/useRubbing.ts'
 import { PrivateNote } from './papers/PrivateNote.tsx'
 import { RibbonCard } from './papers/RibbonCard.tsx'
 import { BOOK_STATUS_WORDS } from './papers/statusWords.ts'
+import { usePlatePlace } from './papers/usePlatePlace.ts'
 import { usePages, type PageHandle } from './usePages.ts'
 import { tokens } from '../design/design.ts'
 import { t } from '../texts/texts.ts'
@@ -40,10 +42,12 @@ interface PageProps {
  */
 export function Page({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, onClose }: PageProps) {
   const { item: book } = view
+  const plate = useRef<PlateHandle>(null)
+  const [isPlateTurning, setIsPlateTurning] = useState(false)
   const {
     refs: { ink, root, card, ribbon, note }, hasScene, isWhole, isNight, scale, paint, isWriting, isWritingNote, isChoosing, setIsChoosing, canChoose, closeCard,
     setIsCardThere, isStamping, setIsStamping, isRefused, setIsRefused, isStampBusy, rubber, isCovered, openLine, setOpenLine, closeLine, noteState, setNoteState, stamp, ratingStamp,
-  } = usePages({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing })
+  } = usePages({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, isPartMoving: isPlateTurning, paintPart: () => plate.current?.paint() })
   const { shelfOnlyReason } = view
   const askForStatus = () => {
     if (shelfOnlyReason) {
@@ -55,6 +59,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
     setIsChoosing(true)
   }
   const pages = pagesOf(book)
+  const [platePlace, titlePage] = usePlatePlace(pages, scale, isWhole)
   const at = ({ left, top, width, height }: Sheet): CSSProperties => ({ left: mm(left + pages.width), top: mm(top), width: mm(width), height: mm(height) })
   const place: CSSProperties = spread
     ? { left: spread.x - pages.width * spread.scale, top: spread.y, width: mm(pages.width * 2), height: mm(pages.height) }
@@ -86,6 +91,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
   const crossedOnCard = createCrossedLines(openLine, view.rubbingId, cardRubbing, setOpenLine)
   const crossedOnNote = createCrossedLines(openLine, view.rubbingId, noteRubbing, setOpenLine)
   const ribbonLeft = 0.6
+  const freePart = hasScene && noteState !== 'in' ? around(noteSheets(pages).open) : undefined
   return (
     <>
     <div
@@ -113,7 +119,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
           <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
             <span>Art Library</span>
           </div>
-          <div className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(noteSheets(pages).open) } : {}), ...(isWhole ? {} : { display: 'none' }) }}>
+          <div ref={titlePage} className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(freePart ? { clipPath: freePart } : {}), ...(isWhole ? {} : { display: 'none' }) }}>
             <header>
               <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
               <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
@@ -154,6 +160,21 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
           )}
         </div>
       </div>
+      <Bookplate
+        ref={plate}
+        engine={hasScene ? engine : null}
+        book={book}
+        pages={pages}
+        place={platePlace}
+        scale={scale}
+        pixelRatio={pixelRatio}
+        isNight={isNight}
+        isInert={isChoosing || isClosing || noteState !== 'in'}
+        isCovered={isCovered || isClosing}
+        clipPath={freePart}
+        onTurn={() => { model.setHidden(!book.isHidden) }}
+        onTurning={setIsPlateTurning}
+      />
       <PrivateNote
         ref={note}
         engine={hasScene ? engine : null}
@@ -165,7 +186,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
         pixelRatio={pixelRatio}
         canOpen={(isReading || !hasScene) && !isClosing}
         isClosing={isClosing}
-        isToolBusy={isStampBusy || !rubber.isAway}
+        isToolBusy={isStampBusy || isPlateTurning || !rubber.isAway}
         isRubberAway={rubber.isAway}
         crossed={crossedOnNote}
         isInert={isChoosing || isClosing}

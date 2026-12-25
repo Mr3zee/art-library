@@ -7,10 +7,12 @@ import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, formatName, statusName, surnames } from './books/text.ts'
 import type { Engine } from './Engine.ts'
 import { StillLines } from './papers/StillLines.tsx'
+import { Bookplate } from './papers/Bookplate.tsx'
 import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
 import { useWholeLines } from './papers/useWholeLines.ts'
 import { foldedLines, linesOfCard } from './papers/writing.ts'
 import { useVisibleLine } from './papers/useVisibleLine.ts'
+import { usePlatePlace } from './papers/usePlatePlace.ts'
 import { useNight } from './useNight.ts'
 import type { PageHandle } from './usePages.ts'
 import './page.css'
@@ -25,6 +27,8 @@ interface ReadOnlyPageProps {
   crossedOutNotes?: readonly CrossedOutLineView[]
   /** The words on the slip in the pocket, for example the name of the crate. */
   sign?: string
+  /** The own book of the reader has its bookplate, which can't turn here. */
+  hasPlate?: boolean
   /** The name for a screen reader. It says where the book is. */
   label: string
   cardLabel: string
@@ -44,7 +48,7 @@ const mm = (value: number) => `calc(var(--mm) * ${value.toFixed(3)})`
  * An open book that nobody can change: the same pages as `Page`, without a field, a stamp, or a ribbon to pull. It gets no view model that
  * changes a book, so no later change of `Page` can bring a control in here.
  */
-export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOutNotes = NO_LINES, sign, label, cardLabel, spread, pixelRatio, isReading, isClosing, onClose }: ReadOnlyPageProps) {
+export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOutNotes = NO_LINES, sign, hasPlate = false, label, cardLabel, spread, pixelRatio, isReading, isClosing, onClose }: ReadOnlyPageProps) {
   const root = useRef<HTMLDivElement>(null)
   const ink = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -134,9 +138,10 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
   }, [])
 
   const pages = pagesOf(book)
+  const [platePlace, titlePage] = usePlatePlace(pages, scale, true)
   const at = (sheet: Sheet): CSSProperties => ({ left: mm(sheet.left + pages.width), top: mm(sheet.top), width: mm(sheet.width), height: mm(sheet.height) })
   const place: CSSProperties = spread ? { left: left - pages.width * scale, top, width: mm(pages.width * 2), height: mm(pages.height) } : {}
-  const { open } = noteSheets(pages)
+  const freePart = hasScene && noteState !== 'in' ? around(noteSheets(pages).open) : undefined
   return (
     <div
       ref={root}
@@ -163,9 +168,10 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
           </div>
           {sign && <p className="page-sign" style={at({ ...signSheet(pages), height: NOTE_CORNER_MM })}>{sign}</p>}
           <div
+            ref={titlePage}
             className="page-title"
             inert={noteState !== 'in'}
-            style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(open) } : {}) }}
+            style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(freePart ? { clipPath: freePart } : {}) }}
           >
             <header>
               <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
@@ -182,6 +188,20 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
           </div>
         </div>
       </div>
+      {hasPlate && (
+        <Bookplate
+          engine={hasScene ? engine : null}
+          book={book}
+          pages={pages}
+          place={platePlace}
+          scale={scale}
+          pixelRatio={pixelRatio}
+          isNight={isNight}
+          isInert={isClosing}
+          isCovered={isCovered || isClosing}
+          clipPath={freePart}
+        />
+      )}
       {(privateNotes !== null || crossedOutNotes.length > 0) && (
         <PrivateNote
           ref={note}

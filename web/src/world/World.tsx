@@ -767,6 +767,7 @@ export default function World() {
           privateNotes={cratedRecord?.privateNotes ?? null}
           crossedOutNotes={cratedRecord?.crossedOutNotes ?? []}
           sign={t('crate.sign')}
+          hasPlate
           label={t('crate.open.spoken', { title: cratedBook.shown.title })}
           cardLabel={t('page.card.spoken')}
           isClosing={isClosing}

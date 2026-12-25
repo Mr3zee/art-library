@@ -2,6 +2,7 @@ import type { CameraRig } from '../CameraRig.ts'
 import type { InkUniforms } from '../materials/solidMaterial.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Motor } from '../springs.ts'
+import type { Bookplate3D } from './Bookplate3D.ts'
 import type { FoldedNote } from './FoldedNote.ts'
 import { InkPicture } from './InkPicture.ts'
 
@@ -14,6 +15,8 @@ export class PageText {
   private readonly rig: CameraRig
   private readonly motor: Motor
   private readonly note: FoldedNote
+  /** Only a book has it. */
+  private readonly plate: Bookplate3D | undefined
   private readonly ink: InkPicture
   /** The elements with the real text. */
   private layer: HTMLElement | null = null
@@ -22,11 +25,12 @@ export class PageText {
   /** The papers are at rest in front of the reader. */
   isReading = false
 
-  constructor(materials: Materials, rig: CameraRig, motor: Motor, note: FoldedNote) {
+  constructor(materials: Materials, rig: CameraRig, motor: Motor, note: FoldedNote, plate?: Bookplate3D) {
     this.materials = materials
     this.rig = rig
     this.motor = motor
     this.note = note
+    this.plate = plate
     this.ink = new InkPicture(materials.ink.uInk)
   }
 
@@ -66,11 +70,13 @@ export class PageText {
 
   /** Shows the text or its picture, right before a frame. @param ratio pixels of the canvas for one CSS pixel */
   show(ratio: number) {
-    const { note, materials, ink, layer, isReading } = this
+    const { note, plate, materials, ink, layer, isReading } = this
     this.showOne(materials.ink, ink, layer, !isReading || this.isCovered, isReading, ratio)
     // The open note lies over the pages, so only the rubber on it covers it.
     const isNotePicture = !isReading || note.isOnItsWay || (note.isOpen ? this.isNoteCovered : this.isCovered)
     this.showOne(materials.noteInk, note.ink, note.layer, isNotePicture, isReading && !note.isOnItsWay, ratio)
+    // The two prints of the bookplate have the same place.
+    if (plate) this.showOne(materials.plateInks[0], plate.inks[0], plate.layer, !isReading || this.isCovered || plate.isMoving, isReading && !plate.isMoving, ratio)
   }
 
   private showOne({ uInkShare, uInkPlace }: InkUniforms, { place }: InkPicture, layer: HTMLElement | null, isPicture: boolean, canRest: boolean, ratio: number) {
@@ -86,5 +92,6 @@ export class PageText {
   forget() {
     this.ink.forget()
     this.note.ink.forget()
+    this.plate?.forgetInk()
   }
 }

@@ -13,6 +13,7 @@ export interface Library {
     status?: { type: string; status?: string } | null
     reads: { id: string; date?: string | null; ratingQuarters?: number | null; review?: string | null }[]
     opinion?: { ratingQuarters?: number | null; review?: string | null } | null
+    hidden?: boolean
     privateNotes?: string | null; crossedOut?: { kind: string; text?: string | null }[]
   }[]
   /** The books in the crate. The server leaves an empty list out. */

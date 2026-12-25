@@ -34,7 +34,7 @@ export function newsOf(before: CardState, now: CardState, words: CardWords): str
   if (crossed) return crossed
   const status = words.statusOf(item)
   if (status !== words.statusOf(old)) return words.news.status(status)
-  return words.news.copy(old, item)
+  return words.news.other(old, item)
 }
 
 /** What happened to the crossed-out lines. The ID of a line changes when the user crosses it out, so the texts are compared. */

@@ -218,8 +218,8 @@ export interface CardWords {
     opinion: () => string
     note: () => string
     status: (status: string) => string
-    /** The format of a book, or the copies of a film. `null` when they are the same. */
-    copy: (before: BookView, now: BookView) => string | null
+    /** The format and the bookplate of a book, or the copies of a film. `null` when they are the same. */
+    other: (before: BookView, now: BookView) => string | null
   }
 }
 
@@ -235,7 +235,8 @@ export const BOOK_WORDS: CardWords = {
     opinion: () => t('book.news.opinion.spoken'),
     note: () => t('book.news.note.spoken'),
     status: (status) => (status ? t('book.news.status.spoken', { status }) : t('book.news.no-status.spoken')),
-    copy: (before, { format }) => {
+    other: (before, { format, isHidden }) => {
+      if (before.isHidden !== isHidden) return t(isHidden ? 'bookplate.news.hidden.spoken' : 'bookplate.news.shown.spoken')
       if (before.format === format) return null
       return format ? t('book.news.format.spoken', { format: formatName(format) }) : t('book.news.no-format.spoken')
     },
@@ -254,7 +255,7 @@ export const FILM_WORDS: CardWords = {
     opinion: () => t('film.news.opinion.spoken'),
     note: () => t('film.news.note.spoken'),
     status: (status) => (status ? t('film.news.status.spoken', { status }) : t('film.news.no-status.spoken')),
-    copy: (before, { media }) => {
+    other: (before, { media }) => {
       if (before.media.join() === media.join()) return null
       return media.length > 0 ? t('film.news.copy.spoken', { copies: formats().list(copyNames(media)) }) : t('film.news.no-copy.spoken')
     },

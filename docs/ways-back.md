@@ -44,7 +44,8 @@ These need no special way back.
 | Make a new shelf | None | "Take the shelf away" | – |
 | Add a book: by ISBN, by title, or by hand | Slip | Drag it to the right place, or into the crate. The announcement names its shelf. | Push it back into the drawer: two places for unwanted books |
 | Add a list of ISBNs | One slip for all | "Stop here" ends a list that runs. Each unwanted book goes into the crate, one by one. Later, in the delivery crate (P-095), it goes on the lid and stays on the packing list. | The whole list into the crate: a list is larger than the crate |
-| Change the status, change the format, or hide a book | None | Do the opposite on the ribbon, the stamp, or the bookplate | – |
+| Change the status, or change the format | None | Do the opposite on the ribbon or the stamp | – |
+| Hide a book from friends | None | Turn the bookplate over again, or press "Show again" on the page "Only for you" of the address book. The plate has no time limit. | A slip: the plate itself shows the state |
 | Copy a book of a friend | Slip (planned) | Until the bag is built: into the crate, as each new book. With the bag: take the copy out of it. The book is still at the friend. | The crate: it fills with books that were never at home |
 | Reader's card: name and password. Desk: sounds and motion. Card in the address book: what friends see. | None | Change it again | – |
 

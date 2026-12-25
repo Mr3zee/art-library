@@ -153,7 +153,9 @@ export interface ItemParts {
 }
 
 /** The item in front of the reader. A book opens, and another kind can have its own motion. */
-export type OpenItem = { [Name in keyof PulledBook]: PulledBook[Name] } & {
+export type OpenItem = { [Name in Exclude<keyof PulledBook, 'plate'>]: PulledBook[Name] } & {
+  /** The bookplate. Only a book has one. */
+  readonly plate?: PulledBook['plate']
   readonly group: Group
   /**
    * Things with the materials that nothing in the room shows before the first item is open. The engine compiles their shaders before the first

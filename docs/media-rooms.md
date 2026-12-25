@@ -981,7 +981,7 @@ HTML on the 3D papers, as in an open book.
 | Leader | The tape of the can becomes the leader | The tape stays on the rim, and the leader comes from the reel in the same color. The tape is a part of the can, and the closed can needs it at each moment of the way. |
 | Lines of the card | Showings only | The card has the forms and the inks of the library card, so both rooms have one way to write. The date, the place, and the review follow each other. |
 | Head of the card | "Correct the record" | Not there: the catalog drawers of the films don't exist yet. |
-| Hide from friends | A mark on the card | Not there: no room has it. |
+| Hide from friends | A mark on the card | Not built yet. See [The mark for friends on the open can](#the-mark-for-friends-on-the-open-can). |
 | Sounds | Tin on wood | The sounds of a book (D-F3-2) |
 | Can from the crate | – | Its card and its note can only be read (P-124). Its leader shows the status, and a press on it does nothing. |
 
@@ -1021,6 +1021,33 @@ A friend sees it and can't change it.
 - **F7, the series case, and G1, the games:** add the widths and the limits to `ItemPosition.kt`, and the marks of the front to `frontMarks.ts`. A series case with more than 9 seasons has no face-out.
 - `positionsOf` of the kind can be `null` for a position. The turn then goes to the next one.
 - `ROOMS` in `scale/positions.spec.ts` is the list of rooms for all tests of the positions. Add the room there.
+
+### The mark for friends on the open can
+
+This is the design for the next step of the film room. It isn't built. It is the bookplate of a book in the style of the inspection card (MF7), see
+[Built in step 8](friends-room.md#built-in-step-8).
+
+| Part | Design |
+|---|---|
+| Object | A paper label that hangs on the print inspection card, as a laboratory marks a print. It is a flat piece of card with a printed frame, and it isn't a button or a switch. |
+| Place | The upper right corner of the card, on the printed head. The private note is at the lower part, so the two never meet. The card of a whole series and the play record of a game use the same corner. |
+| Free space | The title and the other words of the head end before the label, also in the test language. The label never covers a word. |
+| Size | About 24% of the width of the card. Its words have at least 11 pixels in a window of 1150x650. |
+| Print | One side: "Friends see this film", with a lens and its light. The other side: "Only for me", with a shut can. The words are typewriter letters, as on the card. |
+| Paper | The paper of the bookplate, `color.paper.slip`, with the inks of the day and of the night |
+| Press, Enter, or Space | The label rises, turns over around its vertical middle line, and lies down. The motion is `platePose`, and it takes `motion.turn`. A second press turns it back on its way. |
+| Call | `OpenItemViewModel.setHidden` |
+| Refused change | It turns back, and the slip says why, with "Try again". |
+| Other papers | The status card, the open note, and a can that shuts wait until the label lies on its card. |
+| Trolley | The label is there and works, as on the cart of the books. |
+| Can from the crate | The label shows its side and can't turn (P-124). |
+| A friend's room | No label, no space for it, and no word in the mirror |
+| Tape and shelf | No sign (P-110) |
+| Screen reader | The name has the print and what a press does. After the turn, the room says the new print. |
+
+- `Bookplate3D` needs only a place, two pictures of the print, and a group to lie in. So the label can use it without a copy of the code.
+- The words of the bookplate say "book". The label needs its own messages for a film, and later for a series and a game.
+- A series is one item (Model 9). So only the card of the whole series has the label, and the card of a season has none.
 
 ### New and reused
 
