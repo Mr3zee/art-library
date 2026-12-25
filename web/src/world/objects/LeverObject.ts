@@ -18,6 +18,7 @@ import {
 import { tokens } from '../../design/design.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Materials } from '../materials/materials.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { planShelving } from '../sections.ts'
 import type { Travel } from '../Travel.ts'
@@ -184,6 +185,7 @@ export class LeverObject implements Body {
     this.group.add(...parts, this.number)
     this.group.traverse((object) => {
       object.castShadow = object !== this.number && !flat.has(object)
+      if (flat.has(object)) object.userData[SOLID] = true
       object.receiveShadow = true
     })
     this.hotspot = {

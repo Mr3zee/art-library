@@ -5,6 +5,7 @@ import { addScrew, facing } from '../../objects/parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
+import { SOLID } from '../../solids.ts'
 import { Spring, type Motor } from '../../springs.ts'
 import { paintOf } from './paints.ts'
 
@@ -63,6 +64,7 @@ class SpeakerObject implements Body {
     this.group.add(box, new Mesh(dark.build(), materials.rubber), new Mesh(brass.build(), materials.brass), this.slide, this.knob)
     this.group.traverse((object) => {
       object.receiveShadow = true
+      object.userData[SOLID] = true
     })
     // The small parts lie on this one, so nobody sees their shadows.
     box.castShadow = true
@@ -106,4 +108,4 @@ class SpeakerObject implements Body {
   }
 }
 
-export const speaker = defineObject({ ...bell, create: (parts) => new SpeakerObject(parts) })
+export const speaker = defineObject({ ...bell, isMover: true, create: (parts) => new SpeakerObject(parts) })

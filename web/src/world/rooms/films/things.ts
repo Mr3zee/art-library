@@ -11,6 +11,7 @@ import { labelSize } from '../../objects/labelForm.ts'
 import { addKnob, addScrew } from '../../objects/parts.ts'
 import { defineObject, type BodyParts } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
+import { SOLID } from '../../solids.ts'
 import { ORANGE, paintOf, PAINTS } from './paints.ts'
 
 /** A dome of enamel. */
@@ -68,6 +69,7 @@ class FilmCrate extends CrateObject {
     for (const [y, tall] of [[11, 5], [19, 2]] as const) stripes.block({ x: -width / 2 + 20, y, z: front + 0.02, width: width - 40, height: tall, depth: 0.5, bevel: 0.1, grain: 'x', seed: 2 })
     const paint = new Mesh(stripes.build(), paintOf(materials, 'orange'))
     mesh.receiveShadow = paint.receiveShadow = true
+    mesh.userData[SOLID] = true
     this.group.add(mesh, paint)
   }
 }

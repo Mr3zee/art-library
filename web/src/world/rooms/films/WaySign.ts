@@ -7,6 +7,7 @@ import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { TextSheet } from '../../objects/TextSheet.ts'
 import { turned } from '../../objects/turned.ts'
 import { behind } from '../../room.ts'
+import { SOLID } from '../../solids.ts'
 import { PAINTS, paintOf } from './paints.ts'
 
 const SIGN = { width: 122, height: 32 }
@@ -38,6 +39,7 @@ class WaySign implements Body {
     this.group.add(board, new Mesh(brass.build(), materials.brass), new Mesh(arrow.build(), paintOf(materials, 'ivory')))
     this.group.traverse((object) => {
       object.receiveShadow = true
+      object.userData[SOLID] = true
     })
     // The small parts lie on this one, so nobody sees their shadows.
     board.castShadow = true

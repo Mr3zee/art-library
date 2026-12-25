@@ -9,13 +9,14 @@ import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { TextSheet } from '../../objects/TextSheet.ts'
 import { turned } from '../../objects/turned.ts'
 import { behind } from '../../room.ts'
+import { SOLID } from '../../solids.ts'
 import { Spring, type Motor } from '../../springs.ts'
 import { paintOf, TAPE } from './paints.ts'
 
 const WIDTH = 82
 const LABEL = { width: 98, height: 16.6 }
-/** The front of the case, from the wall. */
-const FRONT = 44
+/** The front of the case, from the wall. The phone is flat, because the back post of the trolley is 62 mm in front of the wall. */
+const FRONT = 30
 /** The receiver rises this far from its forks when the phone rings. */
 const HOP_MM = 5
 
@@ -67,10 +68,10 @@ class PhoneObject implements Body {
 
     // The receiver lies across the top in the two forks.
     const receiver = new SolidBuilder()
-    const [y, z] = [50, FRONT + 20]
+    const [y, z] = [50, FRONT + 15]
     const handle = [[-47, -2, -3], [-34, 5, 0], [-16, 9, 1], [16, 9, 1], [34, 5, 0], [47, -2, -3]].map(([x = 0, dy = 0, dz = 0]) => new Vector3(x, y + dy, z + dz))
     receiver.add(new TubeGeometry(new CatmullRomCurve3(handle), 40, 8.4, 18), at(0, 0, 0))
-    for (const side of [-1, 1]) receiver.add(turned([[0, -14], [14.4, -14], [16.4, -12], [16, -5], [11, 3], [7, 7], [0, 8]], 36), at(side * 45, y - 2, z - 3))
+    for (const side of [-1, 1]) receiver.add(turned([[0, -14], [14.4, -14], [16.4, -12], [16, -5], [11, 3], [7, 7], [0, 8]], 36), at(side * 45, y - 2, z - 2).multiply(at(0, 0, 0).makeScale(1, 1, 0.72)))
 
     // The cord is a coil. It hangs from the receiver to the case.
     const coil = Array.from({ length: 421 }, (_, index) => {
@@ -87,6 +88,7 @@ class PhoneObject implements Body {
     this.group.add(plate, body, new Mesh(ivory.build(), paintOf(materials, 'ivory')), this.dial, this.receiver, new Mesh(cord.build(), materials.hand))
     this.group.traverse((object) => {
       object.receiveShadow = true
+      object.userData[SOLID] = true
     })
     // The small parts lie on these ones, so nobody sees their shadows.
     for (const object of [plate, body, ear]) object.castShadow = true
@@ -134,4 +136,4 @@ class PhoneObject implements Body {
   }
 }
 
-export const phone = defineObject({ ...deskBell, create: (parts) => new PhoneObject(parts) })
+export const phone = defineObject({ ...deskBell, isMover: true, create: (parts) => new PhoneObject(parts) })
