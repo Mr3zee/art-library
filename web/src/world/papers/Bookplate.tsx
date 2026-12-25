@@ -43,6 +43,9 @@ export function Bookplate({ ref, engine, book, pages, place, scale, pixelRatio, 
   const { itemId, isHidden } = book
   const layer = useRef<HTMLDivElement>(null)
   const sides = useRef<[HTMLElement | null, HTMLElement | null]>([null, null])
+  /** The 3D scene has the print with the mark of the focus or without it. It is `null` before the first picture. */
+  const paintedFocus = useRef<boolean | null>(null)
+  const hasFocus = () => layer.current?.querySelector(':focus-visible') != null
 
   const paint = () => {
     const [shown, hidden] = sides.current
@@ -52,6 +55,7 @@ export function Bookplate({ ref, engine, book, pages, place, scale, pixelRatio, 
     current.dataset['painting'] = ''
     engine.pulled.plate?.paintInk([shown, hidden], pixelRatio)
     delete current.dataset['painting']
+    paintedFocus.current = hasFocus()
   }
   const latest = useRef({ paint, onTurning })
   useLayoutEffect(() => {
@@ -84,7 +88,8 @@ export function Bookplate({ ref, engine, book, pages, place, scale, pixelRatio, 
     }
   }, [engine, place, scale, pixelRatio, isNight])
   useLayoutEffect(() => {
-    if (isCovered) latest.current.paint()
+    // The print doesn't change while something comes over the pages, so only the mark of the focus can be old.
+    if (isCovered && paintedFocus.current !== hasFocus()) latest.current.paint()
   }, [isCovered])
   useEffect(() => {
     if (side.current === isHidden) return
