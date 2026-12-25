@@ -32,8 +32,8 @@ export function StillLines({ lines, list, openLine, onToggle, folded, onUnfold, 
         <ol ref={list} data-rules data-clip aria-label={words.lines()}>
           {folded.size > 0 && (
             <li className="crossed-fold">
-              <button type="button" className="page-free" aria-label={t('book.crossed.fold.spoken', { count: folded.size })} onClick={onUnfold}>
-                {t('book.crossed.fold', { count: folded.size })}
+              <button type="button" className="page-free" aria-label={t('card.crossed.fold.spoken', { count: folded.size })} onClick={onUnfold}>
+                {t('card.crossed.fold', { count: folded.size })}
               </button>
             </li>
           )}

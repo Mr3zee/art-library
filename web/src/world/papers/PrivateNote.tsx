@@ -284,7 +284,7 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, openKey, onTogg
             draft.text && <p className="note-text" tabIndex={0} dir="auto">{draft.text}</p>
           )}
           {crossedNotes.length > 0 && (
-            <ol className="crossed-notes" aria-label={t('book.crossed.notes.spoken')}>
+            <ol className="crossed-notes" aria-label={t('card.crossed.notes.spoken')}>
               {crossedNotes.map((line) => !model || !crossed ? (
                 <StillCrossedLine key={line.key} read={line.read} isOpen={openKey === line.key} onToggle={() => { onToggle?.(line.key) }} />
               ) : (

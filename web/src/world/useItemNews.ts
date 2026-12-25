@@ -21,7 +21,7 @@ export function useItemNews(card: CardState | null, words: CardWords, announce: 
 export function newsOf(before: CardState, now: CardState, words: CardWords): string | null {
   const { item, entry, notesDraft, privateNotes, hasProblem } = now
   const old = before.item
-  if (now.rubbingId && now.rubbingId !== before.rubbingId) return t('book.crossed.news.first-press.spoken')
+  if (now.rubbingId && now.rubbingId !== before.rubbingId) return t('card.crossed.news.first-press.spoken')
   if (old.itemId !== item.itemId || hasProblem) return null
   if (before.entry?.isSaving && !entry) {
     if (before.entry.isOpinion) return item.opinion ? words.news.opinion() : null
@@ -43,12 +43,12 @@ function newsOfLines(before: CardState, now: CardState, words: CardWords): strin
   const fresh = lines.filter(({ isCrossed, content }) => isCrossed && count(lines, content, true) > count(old, content, true))[0]
   if (fresh) {
     return count(old, fresh.content, false) > count(lines, fresh.content, false)
-      ? t('book.crossed.news.crossed.spoken', { line: describeWriting(fresh, words) })
-      : t('book.crossed.news.other-device.spoken', { line: describeWriting(fresh, words) })
+      ? t('card.crossed.news.crossed.spoken', { line: describeWriting(fresh, words) })
+      : t('card.crossed.news.other-device.spoken', { line: describeWriting(fresh, words) })
   }
   const gone = old.filter(({ isCrossed, content }) => isCrossed && count(lines, content, true) < count(old, content, true))[0]
   if (!gone) return null
-  return count(lines, gone.content, false) > count(old, gone.content, false) ? t('book.crossed.news.again.spoken', { line: describeWriting(gone, words) }) : t('book.crossed.news.rubbed-out.spoken')
+  return count(lines, gone.content, false) > count(old, gone.content, false) ? t('card.crossed.news.again.spoken', { line: describeWriting(gone, words) }) : t('card.crossed.news.rubbed-out.spoken')
 }
 
 const linesOf = ({ item, privateNotes, crossedOutNotes }: CardState): Writing[] => [...linesOfCard(item, false), ...linesOfNote(privateNotes, crossedOutNotes)]

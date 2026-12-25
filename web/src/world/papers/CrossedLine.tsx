@@ -121,7 +121,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
           <button
             type="button"
             className="page-line-edit"
-            aria-label={t('book.crossed.line.spoken', { line: describeWriting(read, words) })}
+            aria-label={t('card.crossed.line.spoken', { line: describeWriting(read, words) })}
             aria-expanded={isOpen}
             aria-disabled={read.isSaving}
             onClick={isOff ? undefined : onToggle}
@@ -134,7 +134,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
               type="button"
               className="paper-word"
               data-quiet={isArmed}
-              aria-label={isArmed ? t('book.crossed.leave.spoken') : t('book.crossed.write-again.spoken')}
+              aria-label={isArmed ? t('card.crossed.leave.spoken') : t('card.crossed.write-again.spoken')}
               onClick={() => {
                 if (isArmed) onLeave()
                 else {
@@ -143,20 +143,20 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
                 }
               }}
             >
-              {isArmed ? t('book.crossed.leave') : t('book.crossed.write-again')}
+              {isArmed ? t('card.crossed.leave') : t('card.crossed.write-again')}
             </button>
             <button
               type="button"
               className="paper-word"
               data-quiet={!isArmed}
-              aria-label={isArmed ? t('book.crossed.rub-all.spoken') : t('book.crossed.rub-out.spoken')}
+              aria-label={isArmed ? t('card.crossed.rub-all.spoken') : t('card.crossed.rub-out.spoken')}
               onClick={(event) => {
                 if (isArmed && isRepeated(event)) return
                 if (isArmed) isRubbedOut.current = true
                 onRubOut()
               }}
             >
-              {isArmed ? t('book.crossed.rub-all') : t('book.crossed.rub-out')}
+              {isArmed ? t('card.crossed.rub-all') : t('card.crossed.rub-out')}
             </button>
           </div>
         )}
@@ -186,7 +186,7 @@ function CrossedInk({ ref, read: { kind, date, venue, rating, text }, isFull, is
       ) : (
         kind === 'read' && (
           <span className={date ? 'page-date' : 'page-undated'} data-first>
-            {date ? dateText(date, 'short') : t('book.crossed.undated')}
+            {date ? dateText(date, 'short') : t('card.crossed.undated')}
           </span>
         )
       )}

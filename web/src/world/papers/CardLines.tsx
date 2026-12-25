@@ -179,13 +179,13 @@ export function CardLines({ card: { item: book, entry, shelfOnlyReason, offersOp
               <button
                 type="button"
                 className="page-free"
-                aria-label={t('book.crossed.fold.spoken', { count: hidden.size })}
+                aria-label={t('card.crossed.fold.spoken', { count: hidden.size })}
                 onClick={() => {
                   setFolded(new Set())
                   follow([...hidden][0] ?? '')
                 }}
               >
-                {t('book.crossed.fold', { count: hidden.size })}
+                {t('card.crossed.fold', { count: hidden.size })}
               </button>
             </li>
           )}

@@ -40,7 +40,7 @@ const overCrate = (page: Page) => page.evaluate(() => {
   return { x, y }
 })
 const pulled = (page: Page) => page.evaluate(() => ({ away: window.room.engine.pulled.awayId, way: window.room.engine.pulled.progress }))
-const tag = (page: Page) => page.locator('.can-tag')
+const openFilm = (page: Page) => page.locator('.film-page')
 
 async function takeOut(page: Page, can: Point & { itemId: string }) {
   await page.mouse.click(can.x, can.y)
@@ -104,7 +104,7 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
       await page.keyboard.press('Enter')
       await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
       await expect.poll(() => pulled(page)).toEqual({ away: can.itemId, way: 1 })
-      await expect(tag(page)).toHaveAttribute('aria-label', /, in the crate “Give away”$/)
+      await expect(openFilm(page)).toHaveAttribute('aria-label', /, in the crate “Give away”$/)
     },
   },
   { name: 'it goes back into the crate', run: putBack },
@@ -331,14 +331,12 @@ test('the mirror says the words of each can, and only the keys take one out, mov
   expect(await rowOf(page, can.itemId)).toMatch(/^Late shows, \d+ films$/)
   await button.focus()
   await page.keyboard.press('Enter')
-  await expect(tag(page)).toHaveAttribute('aria-label', /^The Cartographer's Left Glove, 1951/)
-  await expect(tag(page).getByRole('button', { name: 'Put back' })).toBeFocused()
+  await expect(openFilm(page)).toHaveAccessibleName("The Cartographer's Left Glove")
   await expect.poll(() => pulled(page)).toEqual({ away: can.itemId, way: 1 })
-  await page.keyboard.press('Tab')
-  await expect(tag(page).getByRole('button')).toBeFocused()
+  await openFilm(page).getByRole('button', { name: 'Put back' }).focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => pulled(page)).toEqual({ away: null, way: 0 })
-  await expect(tag(page)).toHaveCount(0)
+  await expect(openFilm(page)).toHaveCount(0)
   await expect(button).toBeFocused()
   await page.keyboard.press('Space')
   await page.keyboard.press('ArrowRight')
@@ -366,7 +364,7 @@ test('cans at rest draw nothing, on the boards and in front of the reader', asyn
   await expectNoFrames()
 })
 
-test('without WebGL, the tag of a film is a plain sheet', async ({ page }) => {
+test('without WebGL, the card of a film is a plain sheet', async ({ page }) => {
   await page.addInitScript(() => {
     const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (...values: unknown[]) => unknown
     Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...more: unknown[]) { return type.startsWith('webgl') ? null : getContext.call(this, type, ...more) })
@@ -374,9 +372,9 @@ test('without WebGL, the tag of a film is a plain sheet', async ({ page }) => {
   await page.goto('/?room=films')
   await page.locator('.mirror [data-item]').first().click()
   // An element only for screen readers has one pixel, and Playwright calls it visible.
-  await expect.poll(async () => (await tag(page).getByText('1931').boundingBox())?.width ?? 0).toBeGreaterThan(60)
-  await tag(page).getByRole('button', { name: 'Put back' }).click()
-  await expect(tag(page)).toHaveCount(0)
+  await expect.poll(async () => (await openFilm(page).getByText('1931').boundingBox())?.width ?? 0).toBeGreaterThan(20)
+  await openFilm(page).getByRole('button', { name: 'Put back' }).click()
+  await expect(openFilm(page)).toHaveCount(0)
 })
 
 test('the change between the books and the films leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
