@@ -188,7 +188,6 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
         expect(await findPaleWords(page, name)).toEqual([])
         await words.last().click()
         await expect(slip(page)).toHaveCount(0)
-        await book.getByRole('button', { name: 'Leave it' }).click()
         await page.keyboard.press('Escape')
         await expect(page.getByRole('dialog', { name: 'Foundation' })).toHaveCount(0)
         await rest(page)

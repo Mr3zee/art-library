@@ -629,8 +629,9 @@ for (const { name, prepare, act, back } of actions) {
         objects: [...document.querySelectorAll('[data-object]')].map((each) => each.getAttribute('data-object')),
         motions: document.getAnimations().filter(({ playState }) => playState === 'running').length,
       }))
+    // The last stroke of a pen can still dry. A countdown takes longer.
+    await expect.poll(async () => (await read()).motions, { timeout: 3000 }).toBe(0)
     const seen = await read()
-    expect(seen.motions).toBe(0)
     await expect(slip(page)).toHaveCount(0)
     // An undo with a time limit would end in this time.
     await pass(page, 600_000)

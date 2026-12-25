@@ -39,7 +39,7 @@ export function useCatalog({ engine, view, catalog, model, announce }: Sources, 
   const [nextDrawer, setNextDrawer] = useState<number | null>(null)
   const [chosenKind, setKind] = useState<CardKind>('find')
   const [isTurned, setIsTurned] = useState(false)
-  /** A book is in the drawer or on its way out or in, so the drawer stays open. */
+  /** A book is in the drawer or on its way out, so the drawer stays open. */
   const [isInUse, setIsInUse] = useState(false)
   const [arrival, setArrival] = useState<Arrival | null>(null)
   /** The books of a list that ended. The room announces them when all of them left the drawer. */
