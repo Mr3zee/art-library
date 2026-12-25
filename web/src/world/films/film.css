@@ -7,8 +7,8 @@
   pointer-events: auto;
 }
 
-.film-card {
-  padding-inline: calc(var(--mm) * 6);
+.page .film-card {
+  padding: calc(var(--mm) * 3.5) calc(var(--mm) * 6) 0;
 }
 
 .page-card .film-head {
@@ -17,7 +17,7 @@
 }
 
 .film-head h2 {
-  margin: 0 0 calc(var(--mm) * 1.6);
+  margin: 0 0 calc(var(--mm) * 1);
   font: inherit;
   font-size: max(calc(var(--size-page-type) * 0.95), var(--least));
   letter-spacing: 0.06em;
@@ -46,7 +46,7 @@
 .film-box small {
   display: block;
   color: var(--color-ink-faded);
-  font-size: var(--least);
+  font-size: max(calc(var(--size-page-small) * 0.9), var(--least));
   line-height: 1.1;
 }
 
@@ -67,7 +67,11 @@
   display: flex;
   justify-content: space-between;
   min-height: calc(var(--mm) * 7);
-  margin-top: calc(var(--mm) * 2.6);
+  margin-top: calc(var(--mm) * 1.6);
+}
+
+.film-card .page-columns {
+  margin-top: calc(var(--mm) * 1);
 }
 
 /* A printed word is pale. The stamp of the user has a frame and the red ink. */

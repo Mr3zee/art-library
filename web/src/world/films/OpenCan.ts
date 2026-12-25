@@ -33,6 +33,8 @@ import { tapeOf, weightOf } from './canStyle.ts'
 
 /** The depth of the front of the open can and of the card. */
 const READING_Z = 250
+/** The back of the open can and the lid beside it are in front of the veil, which makes the room dark. */
+const TABLE_Z = 104
 /** The parts of the way: up out of the groove, out of the row, and then to the reader. A can of the crate goes up to its rim first. */
 const UP_WAY = 0.12
 const UP_WAY_OF_CRATE = 0.24
@@ -315,7 +317,7 @@ export class OpenCan implements OpenItem {
     const scale = (2 * plan.can.radius * this.unitAt(READING_Z)) / diameter
     const wide = mix(1, scale, turn)
     // A thick can is flatter there, which the reader can't see from the front.
-    const thick = mix(1, Math.min(scale, (READING_Z - BEFORE_CRATE_MM) / thickness), turn)
+    const thick = mix(1, Math.min(scale, (READING_Z - TABLE_Z) / thickness), turn)
     can.rotation.set(start.tip * (1 - turn), mix(start.yaw, -QUARTER, turn), start.lean * (1 - turn))
     const front = mix(start.z, Math.max(start.z, near + this.reach(1, 1)), out)
     // The can grows while it turns, and its back must not go into the shelf again.

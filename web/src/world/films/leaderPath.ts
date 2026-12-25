@@ -1,4 +1,4 @@
-import type { CanPlan } from './canPlan.ts'
+import { leaderTurn, type CanPlan } from './canPlan.ts'
 
 /** The film on the reel ends at this part of the radius of the can. The leader leaves it here. */
 export const WOUND = 0.66
@@ -29,10 +29,11 @@ const smooth = (from: number, to: number, value: number) => {
 }
 
 /** The complete way: straight down from the right side of the reel, over the lip, round a quarter of a circle, and to the left below the discs. */
-function wayOf({ can, leader }: CanPlan): Way {
+function wayOf(plan: CanPlan): Way {
+  const { can, leader } = plan
   const middle = leader.top + leader.height / 2
   const right = leader.left + leader.width
-  const turn = Math.max(can.radius * 0.1, leader.height * 0.62)
+  const turn = leaderTurn(plan)
   const start = { x: can.x + can.radius * WOUND, y: can.y }
   const end = { x: right + turn, y: middle - turn }
   const down = Math.hypot(end.x - start.x, end.y - start.y)

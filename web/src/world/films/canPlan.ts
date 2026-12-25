@@ -45,7 +45,7 @@ function planWide(width: number, height: number): CanPlan {
   // The card has the size of the pages of a book, but the discs keep the larger part of the window.
   const unit = Math.min((height * 0.74) / CARD.height, (width * 0.42) / CARD.width)
   const card = { left: width - edge - CARD.width * unit, top: (height - CARD.height * unit) * 0.4, width: CARD.width * unit, height: CARD.height * unit }
-  const strip = leaderHeight(height)
+  const strip = leaderHeight(width, height)
   const radius = Math.min((card.left - edge - 2 * GAP) / 4, (height * 0.86 - strip - 2 * GAP) / 2)
   // The discs, the gaps, and the card are one group in the middle of the window.
   const free = card.left - edge - 2 * GAP - 4 * radius
@@ -57,7 +57,7 @@ function planWide(width: number, height: number): CanPlan {
 }
 
 function planHigh(width: number, height: number): CanPlan {
-  const strip = leaderHeight(height)
+  const strip = leaderHeight(width, height)
   const edge = Math.max(8, width * 0.02)
   const radius = Math.min((width - 2 * edge - GAP) / 4, height * 0.14)
   const y = edge + radius
@@ -69,7 +69,11 @@ function planHigh(width: number, height: number): CanPlan {
   return { lid, can, leader, card: { left: (width - CARD.width * unit) / 2, top, width: CARD.width * unit, height: CARD.height * unit }, unit }
 }
 
-const leaderHeight = (height: number) => Math.max(LEADER, height * 0.07)
+/** In a narrow window, the strip is lower, so the words and a part of the countdown have a place on it. */
+const leaderHeight = (width: number, height: number) => Math.max(LEADER, Math.min(height * 0.07, width * 0.055))
+
+/** The radius of the curve between the way down from the reel and the flat strip. */
+export const leaderTurn = ({ can, leader }: CanPlan) => Math.max(can.radius * 0.1, leader.height * 0.62)
 
 /** The strip ends below the middle of the can, because it comes down at the right side of the reel. */
 function below(lid: Disc, can: Disc, height: number): Rect {

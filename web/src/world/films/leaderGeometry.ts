@@ -18,7 +18,7 @@ export class LeaderGeometry extends BufferGeometry {
     }
     this.setIndex(Array.from({ length: PIECES }, (_, index) => {
       const at = index * 2
-      return [at, at + 1, at + 3, at, at + 3, at + 2]
+      return [at, at + 3, at + 1, at, at + 2, at + 3]
     }).flat())
   }
 
@@ -41,8 +41,7 @@ export class LeaderGeometry extends BufferGeometry {
       }
       const along = this.along.copy(middles[Math.min(points.length - 1, index + 1)] ?? middle).sub(middles[Math.max(0, index - 1)] ?? middle)
       const { x, y, z } = along.cross(wide).normalize()
-      const sign = z < 0 ? -1 : 1
-      for (const side of [0, 1]) normal.setXYZ(index * 2 + side, x * sign, y * sign, z * sign)
+      for (const side of [0, 1]) normal.setXYZ(index * 2 + side, x, y, z)
     })
     for (const each of [position, normal, uv]) each.needsUpdate = true
   }
