@@ -1,12 +1,11 @@
-import type { OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
-import type { pagesOf, Sheet } from '../books/spread.ts'
+import type { Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
+import type { CardModel, CardState, NoteDraft } from './cardKind.ts'
 import type { CrossedLines } from './crossedLines.ts'
 import { CrossedLine, StillCrossedLine } from './CrossedLine.tsx'
 import { holdStill } from './holdStill.ts'
@@ -28,24 +27,19 @@ export interface NoteHandle {
   paint: () => void
 }
 
-/** The text on the open note. */
-export interface NoteDraft {
-  text: string
-  isSaving: boolean
-  problem?: string | null | undefined
-  remaining?: number | null | undefined
-}
-
 interface PrivateNoteProps {
   ref: Ref<NoteHandle>
   /** `null` without the 3D scene. */
   engine: Engine | null
-  view: { notesDraft?: NoteDraft | null | undefined; privateNotes?: OpenBookView['privateNotes']; crossedOutNotes: OpenBookView['crossedOutNotes'] }
+  view: Pick<CardState, 'notesDraft' | 'privateNotes' | 'crossedOutNotes'>
   /** `null` for a note that the user can only read. `onOpen` and `onFold` take its place. */
-  model: OpenBookViewModel | null
+  model: CardModel | null
   onOpen?: () => void
   onFold?: () => void
-  pages: ReturnType<typeof pagesOf>
+  /** The places of the note on the pages. */
+  sheets: { folded: Sheet; open: Sheet }
+  /** The height of the part of the folded note that the reader sees. */
+  corner: number
   at: (sheet: Sheet) => CSSProperties
   pixelRatio: number
   /** The note can be out now: the book lies open, and it doesn't go back. */
@@ -77,7 +71,7 @@ export type NoteState = 'in' | 'moving' | 'out'
  * pocket. The open note lies on the title page and is always ready for the pen. Friends never see it.
  * The notes that the user crossed out are below the text (P-125).
  */
-export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, openKey, onToggle, isInert, isCovered, onState }: PrivateNoteProps) {
+export function PrivateNote({ ref, engine, view, model, onOpen, onFold, sheets: { folded, open }, corner: cornerHeight, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, openKey, onToggle, isInert, isCovered, onState }: PrivateNoteProps) {
   const { notesDraft, privateNotes } = view
   const root = useRef<HTMLDivElement>(null)
   const corner = useRef<HTMLButtonElement>(null)
@@ -171,7 +165,6 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
   }
   useImperativeHandle(ref, () => ({ putBack, paint }))
 
-  const { folded, open } = noteSheets(pages)
   const isWritten = !!privateNotes
   const isSaving = notesDraft?.isSaving === true
   return (
@@ -185,7 +178,7 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
         aria-expanded={isUp}
         aria-disabled={isSaving}
         disabled={!model && !isWritten && view.crossedOutNotes.length === 0}
-        style={at({ ...folded, height: NOTE_CORNER_MM })}
+        style={at({ ...folded, height: cornerHeight })}
         onClick={() => {
           if (isSaving) return
           wantsFocus.current = true
@@ -227,7 +220,7 @@ interface NoteSheetProps {
   isOpen: boolean
   style: CSSProperties
   view: PrivateNoteProps['view']
-  model: OpenBookViewModel | null
+  model: CardModel | null
   crossed: CrossedLines | null
   openKey: string | null
   onToggle: ((key: string) => void) | undefined
@@ -240,10 +233,10 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, openKey, onTogg
   const rows = useRef<HTMLDivElement>(null)
   const { privateNotes, crossedOutNotes } = view
   const [shown, setShown] = useState({ privateNotes, crossedOutNotes })
-  const [notes, setNotes] = useState(() => firstLines(linesOfNote(privateNotes ?? null, crossedOutNotes)))
+  const [notes, setNotes] = useState(() => firstLines(linesOfNote(privateNotes, crossedOutNotes)))
   if (shown.privateNotes !== privateNotes || shown.crossedOutNotes !== crossedOutNotes) {
     setShown({ privateNotes, crossedOutNotes })
-    setNotes(nextLines(notes, linesOfNote(privateNotes ?? null, crossedOutNotes)))
+    setNotes(nextLines(notes, linesOfNote(privateNotes, crossedOutNotes)))
   }
   const crossedNotes = notes.filter(({ read }) => read.isCrossed)
   const lines = useWholeLines(rows, `${String(isOpen)} ${String(crossedNotes.length)}`)
@@ -291,7 +284,7 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, openKey, onTogg
             draft.text && <p className="note-text" tabIndex={0} dir="auto">{draft.text}</p>
           )}
           {crossedNotes.length > 0 && (
-            <ol className="crossed-notes" aria-label={t('book.crossed.notes.spoken')}>
+            <ol className="crossed-notes" aria-label={t('card.crossed.notes.spoken')}>
               {crossedNotes.map((line) => !model || !crossed ? (
                 <StillCrossedLine key={line.key} read={line.read} isOpen={openKey === line.key} onToggle={() => { onToggle?.(line.key) }} />
               ) : (
@@ -311,9 +304,9 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, openKey, onTogg
         </div>
       </div>
       <p id="note-remark" className="note-remark" data-problem={!!problem} aria-live="polite">
-        {problem ?? (remaining === null || remaining === undefined ? null : t('note.space-left', { count: remaining }))}
+        {problem ?? (remaining === null ? null : t('note.space-left', { count: remaining }))}
       </p>
-      {(lines.isAbove || lines.isBelow) && !problem && (remaining === null || remaining === undefined) && (
+      {(lines.isAbove || lines.isBelow) && !problem && remaining === null && (
         <button type="button" className="paper-word note-more" data-quiet onClick={lines.goOn}>
           {moreWords(lines)}
         </button>

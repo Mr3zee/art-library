@@ -5,6 +5,7 @@ import { playSound } from '../../sound/player.ts'
 import { useLatest } from '../../useLatest.ts'
 import { t } from '../../texts/texts.ts'
 import { dateText } from '../books/text.ts'
+import { useCardWords } from './cardKind.ts'
 import { NotFinished, Numbers } from './EntryForm.tsx'
 import { holdStill } from './holdStill.ts'
 import type { Line } from './lines.ts'
@@ -37,6 +38,7 @@ export interface CrossedLineProps {
  * the ink of the first words away and tells what the second one does.
  */
 export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isArmed, isHidden = false, rubbing, onToggle, onWriteAgain, onRubOut, onLeave, onLeaving, onCrossed, onGone }: CrossedLineProps) {
+  const words = useCardWords()
   const root = useRef<HTMLLIElement>(null)
   const ink = useRef<HTMLDivElement>(null)
   /** The second press sent the line to the rubber. Without it, another device removed the line. */
@@ -119,7 +121,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
           <button
             type="button"
             className="page-line-edit"
-            aria-label={t('book.crossed.line.spoken', { line: describeWriting(read) })}
+            aria-label={t('card.crossed.line.spoken', { line: describeWriting(read, words) })}
             aria-expanded={isOpen}
             aria-disabled={read.isSaving}
             onClick={isOff ? undefined : onToggle}
@@ -132,7 +134,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
               type="button"
               className="paper-word"
               data-quiet={isArmed}
-              aria-label={isArmed ? t('book.crossed.leave.spoken') : t('book.crossed.write-again.spoken')}
+              aria-label={isArmed ? t('card.crossed.leave.spoken') : t('card.crossed.write-again.spoken')}
               onClick={() => {
                 if (isArmed) onLeave()
                 else {
@@ -141,20 +143,20 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
                 }
               }}
             >
-              {isArmed ? t('book.crossed.leave') : t('book.crossed.write-again')}
+              {isArmed ? t('card.crossed.leave') : t('card.crossed.write-again')}
             </button>
             <button
               type="button"
               className="paper-word"
               data-quiet={!isArmed}
-              aria-label={isArmed ? t('book.crossed.rub-all.spoken') : t('book.crossed.rub-out.spoken')}
+              aria-label={isArmed ? t('card.crossed.rub-all.spoken') : t('card.crossed.rub-out.spoken')}
               onClick={(event) => {
                 if (isArmed && isRepeated(event)) return
                 if (isArmed) isRubbedOut.current = true
                 onRubOut()
               }}
             >
-              {isArmed ? t('book.crossed.rub-all') : t('book.crossed.rub-out')}
+              {isArmed ? t('card.crossed.rub-all') : t('card.crossed.rub-out')}
             </button>
           </div>
         )}
@@ -172,7 +174,7 @@ interface CrossedInkProps {
   isShort: boolean
 }
 
-function CrossedInk({ ref, read: { kind, date, rating, text }, isFull, isShort }: CrossedInkProps) {
+function CrossedInk({ ref, read: { kind, date, venue, rating, text }, isFull, isShort }: CrossedInkProps) {
   const words = kind === 'note' && text ? /^\S{1,18}/.exec(text)?.[0] : null
   const review = text && (words ? <><span data-first>{words}</span>{text.slice(words.length)}</> : text)
   return (
@@ -184,10 +186,11 @@ function CrossedInk({ ref, read: { kind, date, rating, text }, isFull, isShort }
       ) : (
         kind === 'read' && (
           <span className={date ? 'page-date' : 'page-undated'} data-first>
-            {date ? dateText(date, 'short') : t('book.crossed.undated')}
+            {date ? dateText(date, 'short') : t('card.crossed.undated')}
           </span>
         )
       )}
+      {venue && <span className="page-venue">{venue}</span>}
       {!isFull && (
         <span className="crossed-start" dir="auto" data-clip>
           {review}
@@ -209,11 +212,12 @@ interface StillCrossedLineProps {
 
 /** A crossed-out line in a book that nobody can change (P-124). A press shows its complete text, and nothing else. */
 export function StillCrossedLine({ read, isOpen, isHidden = false, onToggle }: StillCrossedLineProps) {
+  const words = useCardWords()
   return (
     <li className="crossed" data-crossed data-state="still" data-open={isOpen} data-folded={isHidden} aria-hidden={isHidden} inert={isHidden}>
       <div className="crossed-place">
         <div className="page-line">
-          <button type="button" className="page-line-edit" aria-label={t('crate.crossed.line.spoken', { line: describeWriting(read) })} aria-expanded={isOpen} onClick={onToggle} />
+          <button type="button" className="page-line-edit" aria-label={t('crate.crossed.line.spoken', { line: describeWriting(read, words) })} aria-expanded={isOpen} onClick={onToggle} />
           <CrossedInk read={read} isFull={isOpen} isShort />
         </div>
       </div>

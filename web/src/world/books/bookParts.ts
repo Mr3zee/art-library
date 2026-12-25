@@ -44,6 +44,7 @@ export const frontMarks: FrontMarks = {
     return [[thickness, height - ribbonLength(book), right], [thickness + 0.7, height + 0.6, right + FRONT_RIBBON_MM]]
   },
   sticker: (_, { depth }) => ({ y: 6.5, across: depth - FROM_EDGE_MM - FRONT_STICKER_MM }),
+  printed: stickerOf,
   printedAt: (book) => {
     const { bottom, height } = stickerOf(book)
     return book.heightMm - bottom - height

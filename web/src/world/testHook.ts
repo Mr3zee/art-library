@@ -1,7 +1,7 @@
 import { changeCrateElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
-import { gateway } from '../gateway.ts'
+import { gateway, shelfGatewayOf } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
 import type { Area } from './books/Actor.ts'
 import type { Position } from './books/itemKind.ts'
@@ -402,7 +402,7 @@ function createProbe(engine: Engine) {
     },
     /** The user changes the crate on another device, and then looks at this page again. See `changeCrateElsewhere`. */
     async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF', itemId: string | null = null, isSeen = true) {
-      await changeCrateElsewhere(gateway, event, itemId)
+      await changeCrateElsewhere(shelfGatewayOf(engine.description.wing), event, itemId)
       if (isSeen) document.dispatchEvent(new Event('visibilitychange'))
     },
     /** A friend of the demo ends the friendship. The next request says so. */

@@ -1,15 +1,13 @@
 import type { BookView } from 'art-library-client'
 import { Color } from 'three'
+import colors from '../../design/films.colors.json' with { type: 'json' }
 import { chance, ribbonColor } from '../books/bookStyle.ts'
 import { tapeNumber } from './canShader.ts'
 
 const color = new Color()
 
-/** The number of the tape for the shader. A film on the trolley has no status, so its can has no tape. */
-export function tapeOf(film: BookView): number {
-  const tape = ribbonColor(film, color)
-  return tape ? tapeNumber(tape) : 0
-}
+/** The number of the tape for the shader. A film on the trolley has no status, so the cloth of its tape has no dye (P-175). */
+export const tapeOf = (film: BookView): number => tapeNumber(ribbonColor(film, color) ?? color.set(colors.undyed))
 
 /** The thickest can is as heavy as a usual book. */
 const HEAVY_MM = 48

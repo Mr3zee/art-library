@@ -1,0 +1,147 @@
+/* The papers of an open film can. The layer is over the can and the card, but only its words and buttons take a press, so a press on the can puts it back. */
+.film-page[data-ready='true'] {
+  pointer-events: none;
+}
+
+.film-page[data-ready='true'] :is(.page-card, .film-leader) {
+  pointer-events: auto;
+}
+
+.page .film-card {
+  padding: calc(var(--mm) * 3.5) calc(var(--mm) * 6) 0;
+}
+
+.page-card .film-head {
+  display: block;
+  text-align: start;
+}
+
+.film-head h2 {
+  margin: 0 0 calc(var(--mm) * 1);
+  font: inherit;
+  font-size: max(calc(var(--size-page-type) * 0.95), var(--least));
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.film-boxes {
+  display: flex;
+}
+
+.film-box {
+  flex: 0 0 auto;
+  min-width: calc(var(--mm) * 17);
+  box-sizing: border-box;
+  padding: calc(var(--mm) * 0.5) calc(var(--mm) * 1.4);
+  border: calc(var(--mm) * 0.3) solid var(--color-ink-faded);
+  margin: 0 0 calc(var(--mm) * -0.3) calc(var(--mm) * -0.3);
+}
+
+.film-box[data-wide='true'] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.film-box small {
+  display: block;
+  color: var(--color-ink-faded);
+  font-size: max(calc(var(--size-page-small) * 0.9), var(--least));
+  line-height: 1.1;
+}
+
+.film-box span {
+  display: block;
+  overflow: hidden;
+  font-size: max(var(--size-page-type), var(--least));
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.film-box span[data-unknown='true'] {
+  color: var(--color-ink-pencil);
+}
+
+.film-copies {
+  display: flex;
+  justify-content: space-between;
+  min-height: calc(var(--mm) * 7);
+  margin-top: calc(var(--mm) * 1.6);
+}
+
+.film-card .page-columns {
+  margin-top: calc(var(--mm) * 1);
+}
+
+/* A printed word is pale. The stamp of the user has a frame and the red ink. */
+.film-stamp {
+  box-sizing: border-box;
+  height: calc(var(--mm) * 7);
+  padding: 0 calc(var(--mm) * 1.6);
+  border: calc(var(--mm) * 0.45) solid transparent;
+  border-radius: calc(var(--mm) * 0.8);
+  background: none;
+  color: var(--color-ink-faded);
+  font-family: var(--font-stamp);
+  font-size: max(min(var(--size-page-small), 5cqi), var(--least));
+  line-height: calc(var(--mm) * 6);
+  white-space: nowrap;
+}
+
+button.film-stamp {
+  cursor: pointer;
+}
+
+.film-stamp[data-set='true'] {
+  border-color: var(--color-ink-stamp);
+  color: var(--color-ink-stamp);
+}
+
+.film-venues {
+  gap: 0;
+}
+
+.page-venue {
+  align-self: center;
+  margin-inline-start: calc(var(--mm) * 2.5);
+  color: var(--color-ink-stamp);
+  font-family: var(--font-stamp);
+  font-size: max(min(var(--size-page-small), 5cqi), var(--least));
+  line-height: var(--line);
+  white-space: nowrap;
+}
+
+.film-page .page-foot {
+  gap: calc(var(--mm) * 5);
+  flex-wrap: wrap;
+  overflow: clip;
+}
+
+.film-page .page-foot > :first-child:not(:last-child) {
+  margin-inline-end: auto;
+}
+
+/* The words are on the strip of the 3D scene. */
+.film-leader {
+  position: absolute;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* Without the 3D scene, the card is a plain sheet. */
+.film-page[data-plain='true'] {
+  pointer-events: auto;
+}
+
+.film-page[data-plain='true'] :is(.page-card, .note-sheet) {
+  background: var(--color-paper-light);
+}
+
+.film-page[data-plain='true'] .film-leader {
+  background: var(--color-paper-light);
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+}

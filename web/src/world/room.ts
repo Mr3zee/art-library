@@ -77,7 +77,7 @@ const BESIDE_MM = 2600
 export const PICTURE_RAIL_MM = 18
 const NOTE_BESIDE_BELL_MM = 263
 
-export type Shape = Pick<ShapeView, 'bays' | 'boardMm' | 'visibleBoards' | 'spaceMm' | 'cartBoardMm'>
+export type Shape = Pick<ShapeView, 'bays' | 'boardMm' | 'visibleBoards' | 'spaceMm' | 'canSpaceMm' | 'cartBoardMm'>
 
 export function createRoom(shape: Shape, tokens: Tokens): Room {
   const plank = tokens['size.plank']

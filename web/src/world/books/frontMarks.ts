@@ -4,7 +4,7 @@ import { tokens } from '../../design/design.ts'
 import { ribbonColor } from './bookStyle.ts'
 import { createPlate } from './caseGeometry.ts'
 import type { ItemBox, ItemSize, PartOfItem, PartOfKind } from './itemKind.ts'
-import { stickerOf } from './paintSpine.ts'
+import type { Sticker } from './paintSpine.ts'
 
 /** The two marks of the user on the front of an item that shows it (P-162). The ones on its edge are out of the view then. */
 export interface FrontMarks {
@@ -12,6 +12,8 @@ export interface FrontMarks {
   cloth: (item: BookView, size: ItemSize) => ItemBox
   /** The left lower corner of the sticker with the rating: its height, and its distance from the edge with the title. */
   sticker: (item: BookView, size: ItemSize) => { y: number; across: number }
+  /** The sticker on the edge. The front shows the same print larger. */
+  printed: (item: BookView) => Pick<Sticker, 'width' | 'height'>
   /** The upper edge of the sticker on the print of the edge, from the upper end of the print. */
   printedAt: (item: BookView) => number
 }
@@ -24,7 +26,7 @@ const paper = new Color(tokens['color.paper.light'])
 /** The sticker on the front. */
 function stickerBox(item: BookView, size: ItemSize, marks: FrontMarks): ItemBox {
   const { y, across } = marks.sticker(item, size)
-  const { width, height } = stickerOf(item)
+  const { width, height } = marks.printed(item)
   return [[size.thickness, y, -across - FRONT_STICKER_MM], [size.thickness + STICKER_THICK_MM, y + (FRONT_STICKER_MM * height) / width, -across]]
 }
 
@@ -55,7 +57,7 @@ export function frontParts(marks: FrontMarks): readonly PartOfKind[] {
       materialOf: ({ sticker }) => sticker,
       shownOn: 'front',
       printOf: (item) => {
-        const { width, height } = stickerOf(item)
+        const { width, height } = marks.printed(item)
         return { x: (item.thicknessMm - width) / 2, y: marks.printedAt(item), width, height }
       },
       of: (item, size) => (item.shelfRating ? partIn(stickerBox(item, size, marks), paper) : null),

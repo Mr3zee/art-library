@@ -11,7 +11,7 @@ void test('the ring hangs between the bell and the crate, and it doesn’t touch
   for (const visibleBoards of [2, 3]) {
     // The spare holders hang low on the wall, or high above the books in the crate.
     for (const spareAboveFloor of [158, 349]) {
-      const { floor, spare, bell } = createRoom({ bays: 2, boardMm: 440, visibleBoards, spaceMm: 268, cartBoardMm: 186 }, tokens)
+      const { floor, spare, bell } = createRoom({ bays: 2, boardMm: 440, visibleBoards, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
       const holders = { ...spare, y: floor + spareAboveFloor }
       const { y } = ringPlace({ spare: holders, bell })
       const name = `${String(visibleBoards)} boards, the holders at ${String(spareAboveFloor)} mm`
@@ -23,7 +23,7 @@ void test('the ring hangs between the bell and the crate, and it doesn’t touch
 })
 
 void test('the tallest book of a full crate doesn’t cover the ring', () => {
-  const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoardMm: 186 }, tokens)
+  const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
   const { x, y } = ringPlace(room)
   // The books of the crate stand 61 mm in front of the shelves, 9 mm above the floor, and the tallest one has 262 mm.
   const top = room.floor + 9 + 262

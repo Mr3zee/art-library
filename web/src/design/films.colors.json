@@ -26,6 +26,7 @@
     "light": "#aea796",
     "dark": "#7d7768"
   },
+  "undyed": "#d9caa5",
   "band": {
     "paper": "#eadcba",
     "darkInk": "#2a1c12",

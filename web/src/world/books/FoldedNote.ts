@@ -4,22 +4,34 @@ import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { InkPicture } from './InkPicture.ts'
-import { NOTE_CORNER_MM, notePose, noteSheets } from './noteShape.ts'
+import { notePose } from './noteShape.ts'
 import type { Sheet } from './spread.ts'
 
 /** The note passes above the stamp, which is 62 mm high at the start of its fall. */
-const LIFT_MM = 68
+export const NOTE_LIFT_MM = 68
 /** The distance between two layers of the folded paper. In the pocket, the layers are pressed flat. */
 const LAYER = 0.25
 const LAYERS_SIDE = 5.2
 const PRESSED = 0.054
-/** The depth of the note between the card and the front of the pocket. */
-const POCKET_X = -0.5
-const PAGE_X = 1.1
 /** A book that goes back doesn't wait for a slow note. */
 const HURRIED = 0.55
 const TILE = 325
 const CREASE = 0.035
+
+/** Where the note is, in the coordinates of the thing that has it. */
+export interface NotePlaces {
+  /** The two sheets on the pages, for the text on them. */
+  folded: Sheet
+  open: Sheet
+  /** The middle panel of the folded note: its lower left corner. */
+  start: Matrix4
+  /** The same panel on the open sheet. */
+  end: Matrix4
+  /** The way out of the pocket. */
+  out: Vector3
+  /** The way to the reader, over the stamp. */
+  lift: Vector3
+}
 
 interface Hinges {
   side: Group
@@ -28,8 +40,7 @@ interface Hinges {
 }
 
 /**
- * The folded note of the reader. It is a part of the open book: it goes from the pocket on the cover to the page on the right,
- * and back. One spring gives its place and all its folds, so it can turn back at each point of its way.
+ * The folded note of the reader. It is a part of the open item: in a book, it goes from the pocket on the cover to the page on the right, and back. One spring gives its place and all its folds, so it can turn back at each point of its way.
  */
 export class FoldedNote {
   readonly group = new Group()
@@ -39,7 +50,8 @@ export class FoldedNote {
   private readonly owned: { dispose: () => void }[] = []
   private readonly start = { position: new Vector3(), turn: new Quaternion() }
   private readonly end = { position: new Vector3(), turn: new Quaternion() }
-  private depth = 0
+  private readonly out = new Vector3()
+  private readonly lift = new Vector3()
   private hinges: Hinges = { side: new Group(), upper: [], lower: [] }
   /** The only panel that is visible in the pocket. */
   private outer: Mesh | null = null
@@ -92,24 +104,17 @@ export class FoldedNote {
     return this.way.value
   }
 
-  /**
-   * Builds the note for a book.
-   *
-   * @param height the height of the book
-   * @param toCover the place of the pages of the block, seen from the open cover
-   * @param pageX the depth of the page on the right in the book
-   * @param fold the depth of the fold in the book
-   */
-  build(pages: Parameters<typeof noteSheets>[0], height: number, toCover: Matrix4, pageX: number, fold: number) {
+  /** Builds the note. While it is out, for example after a new size of the window, it stays where it is on its way. */
+  build({ folded, open, start, end, out, lift }: NotePlaces) {
+    const { value, target } = this.way
     this.clear()
-    const { folded, open } = noteSheets(pages)
     const { width, height: tall } = folded
     this.size = { width, height: tall }
-    this.depth = tall - NOTE_CORNER_MM
-    this.start.position.set(POCKET_X, height - folded.top - tall, folded.left)
-    this.start.turn.setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2)
-    const page = new Matrix4().makeRotationY(Math.PI / 2).setPosition(pageX + PAGE_X, height - open.top - 2 * tall, -fold - open.left)
-    page.premultiply(toCover).decompose(this.end.position, this.end.turn, new Vector3())
+    const scale = new Vector3()
+    start.decompose(this.start.position, this.start.turn, scale)
+    end.decompose(this.end.position, this.end.turn, scale)
+    this.out.copy(out)
+    this.lift.copy(lift)
 
     const face = (x: number, y: number, side: 'front' | 'back', ink: Sheet | null) => {
       const geometry = createFace(x, y, width, tall, side, ink)
@@ -139,8 +144,8 @@ export class FoldedNote {
     this.owned.push(under)
     this.shade = new Mesh(under, this.materials.shade)
     this.group.add(side, this.shade)
-    this.way.jump(0)
-    this.isMoving = false
+    this.way.jump(value)
+    if (target !== value) this.move(target)
     this.place()
   }
 
@@ -184,9 +189,9 @@ export class FoldedNote {
     const { rise, cross, lift, side, upper, lower } = notePose(value)
     const { position, quaternion } = group
     position.copy(this.start.position)
-    position.y += rise * this.depth
+    position.addScaledVector(this.out, rise)
     position.lerp(this.end.position, cross)
-    position.x -= lift * LIFT_MM
+    position.addScaledVector(this.lift, lift)
     quaternion.slerpQuaternions(this.start.turn, this.end.turn, cross)
     const loose = Math.min(1, lift * 3 + cross)
     group.scale.z = PRESSED + (1 - PRESSED) * loose

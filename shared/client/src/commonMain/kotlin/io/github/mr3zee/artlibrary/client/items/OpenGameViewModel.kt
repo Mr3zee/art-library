@@ -122,22 +122,33 @@ class OpenGameViewModel(
         // The draft already shows the problem of a text that isn't valid.
         val minutes = text?.let { parsePlayTime(it).valueOrNull() ?: return }
         if (minutes == item.ownTotalMinutes && store.state.value.current != null) return cancelTotal()
-        cards.totals[item.id] = input.copy(isSaving = true)
+        sendTotal(item.id, input, minutes)
+    }
+
+    private fun sendTotal(itemId: String, input: TotalInput, minutes: Int?) {
+        cards.totals[itemId] = input.copy(isSaving = true)
         show(problem = null)
         drafts.scope.launch {
             val problem = trySave(
-                preview = { it.withTotalMinutes(item.id, minutes) },
-                send = { setTotalMinutes(item.id, SetTotalMinutesRequest(minutes, shown = input.start)) },
-                isSaved = { library -> library.item(item.id)?.let { it.ownTotalMinutes == minutes } == true },
+                preview = { it.withTotalMinutes(itemId, minutes) },
+                send = { setTotalMinutes(itemId, SetTotalMinutesRequest(minutes, shown = input.start)) },
+                isSaved = { library -> library.item(itemId)?.let { it.ownTotalMinutes == minutes } == true },
             )
-            if (problem == null) cards.totals -= item.id
+            if (problem == null) cards.totals -= itemId
             else {
                 // The card shows the number of the other device now, so the next try can replace it.
-                val start = if (problem.kind == ProblemKind.NOT_FOUND) library()?.item(item.id)?.ownTotalMinutes else input.start
-                cards.totals[item.id] = input.copy(start = start)
+                val start = if (problem.kind == ProblemKind.NOT_FOUND) library()?.item(itemId)?.ownTotalMinutes else input.start
+                cards.totals[itemId] = input.copy(start = start)
             }
-            finish(problem)
+            finish(problem) { sendTotalAgain(itemId) }
         }
+    }
+
+    /** Saves the text of now: the user can have changed it after the failure. */
+    private fun sendTotalAgain(itemId: String) {
+        val now = cards.totals[itemId]?.takeIf { !it.isSaving } ?: return
+        val text = optionalText(now.text)
+        sendTotal(itemId, now, text?.let { parsePlayTime(it).valueOrNull() ?: return })
     }
 
     /** Adds a copy. The first one is the main copy. */

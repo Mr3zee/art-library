@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.items.OpenItemState
 import io.github.mr3zee.artlibrary.client.items.code
 import io.github.mr3zee.artlibrary.client.js.MessageProblemView
 import io.github.mr3zee.artlibrary.client.js.MessageView
+import io.github.mr3zee.artlibrary.client.js.library.BookView
 import io.github.mr3zee.artlibrary.client.js.library.OpinionView
 import io.github.mr3zee.artlibrary.client.js.library.RatingView
 import io.github.mr3zee.artlibrary.client.library.isUnsaved
@@ -41,12 +42,15 @@ abstract class OpenItemView internal constructor(state: OpenItemState<*>) {
     val statusLimitReason: MessageView? = state.statuses.limitReason?.let(::MessageView)
     val statusDraft: ItemStatusDraftView? = state.statuses.draft?.let(::ItemStatusDraftView)
     val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
+    val whyClosed: MessageView? = state.whyClosed?.let(::MessageView)
 }
 
 /** See `OpenItem` in `shared/client`. */
 @JsExport
 class ItemView internal constructor(item: OpenItem) {
     val itemId: String = item.itemId
+    val book: BookView = BookView(item.face)
     val record: RecordView? = item.record?.let(::RecordView)
     val rating: RatingView? = item.rating?.let(::RatingView)
     val isHidden: Boolean = item.isHidden

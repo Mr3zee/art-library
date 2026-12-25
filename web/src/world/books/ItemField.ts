@@ -1436,6 +1436,12 @@ export class ItemField {
     this.motor.start(this.step)
   }
 
+  /** The height of an item in its stack. The reader can have one of the items below, and the others lie on each other until it comes back. */
+  private levelWithout(actor: Actor, away: Actor | undefined): number {
+    const own = belowOf(actor.place)
+    return away !== undefined && isSameStack(away, actor) && belowOf(away.place) < own ? own - away.size.thickness : own
+  }
+
   /** While an item comes out of a stack or goes in, the ones above it are in the air. Then they lie on each other again. */
   private liftStacks() {
     const { stack } = this.kind
@@ -1449,9 +1455,7 @@ export class ItemField {
     for (const actor of lying) {
       if (actor.mode !== 'shelf' || actor.position !== 'lying' || actor === asked || actor.isAway) continue
       const own = belowOf(actor.place)
-      const isUnderAway = away !== undefined && away !== pulled && away !== asked && isSameStack(away, actor) && belowOf(away.place) < own
-      // The reader has one of the items below, so the others lie on each other until it comes back.
-      let level = isUnderAway ? own - away.size.thickness : own
+      let level = away === pulled || away === asked ? own : this.levelWithout(actor, away)
       for (const other of crossing) {
         const { thickness } = other.size
         const isComing = (other.mode === 'flight' && !other.isLeaving) || ((other === pulled || other === asked) && other.isAway)
@@ -1903,6 +1907,7 @@ export class ItemField {
 
   /** The books near the view, for the tests. */
   get visible() {
+    const away = this.awayId === null || this.pulled?.inRow ? undefined : this.actors.get(this.awayId)
     return [...this.actors.values()].map((actor) => ({
       place: actor.place,
       pose: actor.pose,
@@ -1914,7 +1919,7 @@ export class ItemField {
       isKept: actor.isKept,
       isAway: actor.isAway,
       position: actor.position,
-      foot: actor.rules.rise + belowOf(actor.place),
+      foot: actor.rules.rise + this.levelWithout(actor, away),
       marks: this.kind.marksOf(actor.place.book, actor.size, actor.position),
       isOut: actor.place.book.itemId === this.hoveredId || actor.hasFocus,
       hasRibbon: actor.hasCloth,

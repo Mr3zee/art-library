@@ -10,6 +10,12 @@ void test('breaks a title into lines of a similar length', () => {
   assert.deepEqual(breakLines('one two three four five six', 9, 2, measure), ['one two', 'three fo…'])
 })
 
+void test('ends a line between two Chinese or Japanese signs only on request, and never before a long mark', () => {
+  assert.deepEqual(breakLines('ノルウェーの森', 4, 2, measure), ['ノルウ…'])
+  assert.deepEqual(breakLines('ノルウェーの森', 4, 2, measure, true), ['ノルウ', 'ェーの森'])
+  assert.deepEqual(breakLines('雪国 Dune 夜', 5, 2, measure, true), ['雪国', 'Dune…'])
+})
+
 void test('never cuts a letter that has several characters', () => {
   assert.equal(shorten('👩‍🚀👩‍🚀👩‍🚀👩‍🚀', 7, measure), '👩‍🚀👩‍🚀…')
   assert.equal(shorten('Short', 5, measure), 'Short')

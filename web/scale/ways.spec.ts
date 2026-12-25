@@ -473,7 +473,7 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
     await look('the ribbons', '.ribbon-card')
     await card.locator('.ribbon-row .paper-word').first().click()
     await rest(page)
-    await card.getByRole('button', { name: 'Cut it off' }).click()
+    await card.locator('footer .paper-word').last().click()
     await rest(page)
     await card.locator('.ribbon-pick').first().click()
     await expect(card.locator('[data-cut]')).toHaveCount(1)

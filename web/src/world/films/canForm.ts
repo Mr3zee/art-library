@@ -1,16 +1,20 @@
-import type { ItemBox, ItemSize } from '../books/itemKind.ts'
+import type { ItemBox, ItemSize } from '../books/itemBox.ts'
 
 /** The rim of a can around its axis, in millimeters. Its band is a paper strip between the two lips. */
 export const LIP_MM = 1.6
+/** The lid is this thick: its lip, and nothing of the band. */
+export const SEAM_MM = 1.7
+/** The wall and the floor of an open can. */
+export const WALL_MM = 1.2
 /** The band goes this far up and down from the front of the can, as an angle in radians. */
 export const BAND_END = 1.02
 /** The cloth tape with the color of the status is at the upper end of the band. */
 export const TAPE = { angle: 1, half: 0.1 } as const
 /**
  * The places on the band, in millimeters along the rim. 0 is the front of the can, and a positive number is below it. The text and the picture stay
- * in 142 mm. `year` and `rating` are the middles of two squares, which turn on a can that lies on its side.
+ * in 163 mm. `year` and `rating` are the middles of two squares, which turn on a can that lies on its side.
  */
-export const BAND = { picture: { from: -83, to: -34 }, title: { from: -30, to: 40 }, rule: 41.8, year: 50.4, yearHalf: 7, rating: 65.4, ratingHalf: 7.4 } as const
+export const BAND = { picture: { from: -83, to: -54 }, title: { from: -51, to: 38 }, rule: 40, year: 48, yearHalf: 7.4, rating: 68, ratingHalf: 12.4 } as const
 /** The poster in the middle of the lid, in millimeters. */
 export const POSTER = { width: 96, height: 144 } as const
 
