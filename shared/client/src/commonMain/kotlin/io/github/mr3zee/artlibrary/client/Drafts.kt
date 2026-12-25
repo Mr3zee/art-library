@@ -52,9 +52,8 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal val notes = mutableMapOf<String, NotesInput>()
     internal val savingNotes = mutableSetOf<String>()
     internal var status: StatusInput? = null
-    internal var bookProblem: Problem? = null
 
-    private val labels = mutableMapOf<LibraryStore, LabelDrafts>()
+    private val rooms = mutableMapOf<LibraryStore, RoomDrafts>()
     private val cards = mutableMapOf<LibraryStore, CardDrafts>()
     private val records = mutableMapOf<LibraryStore, RecordDrafts>()
 
@@ -73,8 +72,11 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal var inHand: BookInHand? = null
     internal var lastPlaced: NewItem? = null
 
-    /** Each room has its own labels. A room doesn't have the shelves of another one, so it would forget the label of that room. */
-    internal fun labelsOf(store: LibraryStore): LabelDrafts = labels.getOrPut(store, ::LabelDrafts)
+    /**
+     * Each room has its own labels and its own problems. A room doesn't have the shelves of another one, so it would forget the label of that room, and
+     * it can't show what went wrong there.
+     */
+    internal fun ofRoom(store: LibraryStore): RoomDrafts = rooms.getOrPut(store, ::RoomDrafts)
 
     /** The cards of the films, the series, and the games of one room. The books have [reads] and [notes]. */
     internal fun cardsOf(store: LibraryStore): CardDrafts = cards.getOrPut(store, ::CardDrafts)
@@ -96,8 +98,7 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
         notes.clear()
         savingNotes.clear()
         status = null
-        bookProblem = null
-        labels.values.forEach(LabelDrafts::clear)
+        rooms.values.forEach(RoomDrafts::clear)
         cards.values.forEach(CardDrafts::clear)
         records.values.forEach(RecordDrafts::clear)
         catalogText = ""
@@ -120,16 +121,32 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     private fun newScope() = CoroutineScope(SupervisorJob() + dispatcher)
 }
 
-/** The label that the user writes on in one room. */
-internal class LabelDrafts {
+/** The label that the user writes on in one room, and the failed actions of this room. */
+internal class RoomDrafts {
     var label: LabelDraft? = null
     var labelAttempt: Attempt<String>? = null
     var shelvesProblem: Problem? = null
+        set(value) {
+            if (value != field) shelvesRetry = null
+            field = value
+        }
+
+    /** Does the action of [shelvesProblem] again. Without it, a second try makes no sense. */
+    var shelvesRetry: (() -> Unit)? = null
+    var bookProblem: Problem? = null
+        set(value) {
+            if (value != field) bookRetry = null
+            field = value
+        }
+
+    /** Does the action of [bookProblem] again. Without it, a second try makes no sense. */
+    var bookRetry: (() -> Unit)? = null
 
     fun clear() {
         label = null
         labelAttempt = null
         shelvesProblem = null
+        bookProblem = null
     }
 }
 

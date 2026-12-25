@@ -49,7 +49,7 @@ export type IsOpen = (actor: Actor, gate: Gate) => boolean
  * into it. `over`, `back`, and `fall` are the way into the crate, `lift` is the way out of it, and `plunge` is the fall through its trapdoor. `rise`, `forth`, and
  * `across` are the way from a drawer to the front of the gap, and `carry`, `above`, and `down` are the way back into it.
  */
-type LegName = 'lane' | 'front' | 'in' | 'over' | 'back' | 'fall' | 'lift' | 'away' | 'sink' | 'plunge' | 'rise' | 'forth' | 'across' | 'carry' | 'above' | 'down'
+type LegName = 'lane' | 'front' | 'in' | 'over' | 'back' | 'fall' | 'lift' | 'away' | 'sink' | 'plunge' | 'rise' | 'forth' | 'across'
 
 /** The parts of the way between a drawer and a board. */
 type Stage = 'drawer' | 'over' | 'lane' | 'row'
@@ -68,7 +68,7 @@ interface Leg {
   gate?: Gate
 }
 
-type FlightKind = 'move' | 'drop' | 'arrive' | 'leave' | 'give' | 'sink' | 'plunge' | 'emerge' | 'store'
+type FlightKind = 'move' | 'drop' | 'arrive' | 'leave' | 'give' | 'sink' | 'plunge' | 'emerge'
 
 interface Flight {
   kind: FlightKind
@@ -107,8 +107,6 @@ const CARRY_YAW = -80 * RADIANS
 const DRAWER_SIZE = 0.6
 /** The parts of `motion.emerge` for the way from a drawer to a board. */
 const OUT_OF_DRAWER = { rise: 0.2, forth: 0.18, across: 0.38, in: 0.24 }
-/** The way back is a little faster. */
-const BACK = 0.85
 /** A book this far over the edge of a drawer is out of it. */
 const OVER_MM = 14
 /** A book this far out of its row is on its way. A book under the pointer is less far out. */
@@ -136,7 +134,7 @@ const UP_SHARE = 0.35
 const DOWN_SHARE = 0.84
 /** A spring needs long for the last part of its way. */
 const NEARLY_UP_MM = 0.4
-const DRAWER_LEGS: ReadonlySet<LegName> = new Set(['rise', 'forth', 'across', 'carry', 'above', 'down'])
+const DRAWER_LEGS: ReadonlySet<LegName> = new Set(['rise', 'forth', 'across'])
 /** Above the upper edge of each window. */
 const ABOVE_ROOM_MM = 1300
 const LIFT_SECONDS = 0.26
@@ -482,26 +480,6 @@ export class Actor {
     this.start('emerge', this.wayOut('drawer'))
   }
 
-  /** The book goes back into a drawer. A book that is still on its way out turns around where it is. */
-  store(drawer: DrawerSpace, speed: number) {
-    const { stage } = this
-    this.drawer = drawer
-    this.speed = speed
-    const part = (name: LegName, share: number, gate?: Gate): Leg => ({ name, seconds: (share * BACK * tokens['motion.emerge']) / 1000 / speed, ...(gate ? { gate } : {}) })
-    this.start('store', [
-      ...(stage === 'row' || stage === 'lane' ? [...this.toLane(stage === 'row' ? 'column' : undefined), part('carry', OUT_OF_DRAWER.across, 'way')] : []),
-      ...(stage === 'drawer' ? [] : [part('above', OUT_OF_DRAWER.forth, 'drawer')]),
-      part('down', OUT_OF_DRAWER.rise),
-    ])
-  }
-
-  /** The library keeps the book after all, so it turns around. @returns `false` when it didn't leave its row yet */
-  comeBack(): boolean {
-    if (!this.isStored || (this.flight?.legs[0]?.name === 'lane' && !this.flight.from)) return false
-    this.start('emerge', this.wayOut(this.stage))
-    return true
-  }
-
   private wayOut(stage: Stage): Leg[] {
     const part = (name: keyof typeof OUT_OF_DRAWER, gate: Gate): Leg => ({ name, seconds: (OUT_OF_DRAWER[name] * tokens['motion.emerge']) / 1000 / this.speed, gate })
     return [
@@ -517,8 +495,8 @@ export class Actor {
     if (this.mode !== 'flight' || this.isRiding) return this.mode === 'shelf' ? 'row' : 'lane'
     const leg = this.flight?.legs[0]
     const hasStarted = this.flight?.from != null
-    if (leg?.name === 'rise' || leg?.name === 'down') return 'drawer'
-    if (leg?.name === 'forth' || (leg?.name === 'above' && hasStarted)) return 'over'
+    if (leg?.name === 'rise') return 'drawer'
+    if (leg?.name === 'forth') return 'over'
     return leg?.name === 'lane' || (leg?.name === 'in' && hasStarted) ? 'row' : 'lane'
   }
 
@@ -561,19 +539,9 @@ export class Actor {
     return this.isEmerging && (leg?.name === 'in' || (leg?.name === 'across' && this.flight?.from !== null))
   }
 
-  /** The book is on its way back into a drawer. */
-  get isStored(): boolean {
-    return this.flight?.kind === 'store'
-  }
-
-  /** The book goes back into a drawer, but a part of it is still in its row. */
-  get isInGap(): boolean {
-    return this.isStored && this.flight?.legs[0]?.name === 'lane'
-  }
-
   /** The book is in the air in front of the furniture. */
   get isCarried(): boolean {
-    return (this.isEmerging || this.isStored) && this.pose.z > 0
+    return this.isEmerging && this.pose.z > 0
   }
 
   /** The book didn't come up yet, so it is in the way of nothing. */
@@ -581,14 +549,9 @@ export class Actor {
     return this.isEmerging && this.flight?.legs[0]?.name === 'rise' && this.flight.from === null
   }
 
-  /** The drawer must be open for this book. */
-  get needsDrawer(): boolean {
-    return this.isStored || this.isAtDrawer
-  }
-
   /** The book is in a drawer or over it, and no other book can be there. */
   get isAtDrawer(): boolean {
-    return (this.isEmerging || this.isStored) && (this.stage === 'drawer' || this.stage === 'over')
+    return this.isEmerging && (this.stage === 'drawer' || this.stage === 'over')
   }
 
   /** A part of the book is lower than the edge of the drawer, so the bottom of the drawer cuts it. */
@@ -770,7 +733,7 @@ export class Actor {
     const leg = flight?.legs[0]
     if (!flight || !leg) return true
     if (leg.gate === 'column') return flight.from !== null
-    return !this.isAtDrawer || leg.name === 'above'
+    return !this.isAtDrawer
   }
 
   /** A given book is still on its way to the crate, in front of the shelves. */
@@ -819,7 +782,6 @@ export class Actor {
   /** Where the way of the book ends: the left end of its foot, seen from the front. */
   get end(): { x: number; y: number } {
     if (this.ride) return this.ride.to
-    if (this.isStored && this.drawer) return { x: this.drawer.x - this.turned[0] / 2, y: this.drawer.top + OVER_MM }
     return this.isGiven ? this.crate : this.goal
   }
 
@@ -860,7 +822,7 @@ export class Actor {
   }
 
   get isLeaving(): boolean {
-    return this.flight?.kind === 'leave' || this.isStored || this.isGiven
+    return this.flight?.kind === 'leave' || this.isGiven
   }
 
   /**
@@ -895,7 +857,7 @@ export class Actor {
       const state = this.stepFlight(seconds, floor, isOpen)
       const kind = this.flight?.kind
       if (state === 'over') {
-        if (kind === 'leave' || kind === 'sink' || kind === 'plunge' || kind === 'store') return 'gone'
+        if (kind === 'leave' || kind === 'sink' || kind === 'plunge') return 'gone'
         if (kind === 'give') {
           this.comeToRestInCrate()
           return 'given'
@@ -1096,15 +1058,10 @@ export class Actor {
         Object.assign(stop, goal, { z: this.laneZ, y: goal.y + this.fall })
         break
       case 'rise':
-      case 'above':
         if (drawer) Object.assign(stop, this.overDrawer(drawer))
         break
       case 'forth':
-      case 'carry':
         if (drawer) Object.assign(stop, this.beforeDrawer(drawer))
-        break
-      case 'down':
-        if (drawer) Object.assign(stop, this.inDrawer(drawer))
         break
     }
     mixPose(pose, from, stop, soft)

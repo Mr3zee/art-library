@@ -19,7 +19,6 @@ import io.github.mr3zee.artlibrary.client.friends.SharingStore
 import io.github.mr3zee.artlibrary.client.friends.VisitStore
 import io.github.mr3zee.artlibrary.client.isSessionEnd
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
-import io.github.mr3zee.artlibrary.client.library.UndoStore
 import io.github.mr3zee.artlibrary.client.library.WingAccess
 import io.github.mr3zee.artlibrary.client.library.WingsStore
 import io.github.mr3zee.artlibrary.domain.Wing
@@ -55,7 +54,7 @@ sealed interface SessionPhase {
 }
 
 /**
- * The session of one client, and everything that belongs to it: the library, the last removal, the drafts, the friends, and the visit.
+ * The session of one client, and everything that belongs to it: the libraries, the drafts, the friends, and the visit.
  *
  * All view models must use [api], because it finds the end of the session in the answer to any call. Then the library is
  * empty and the phase is [SessionPhase.SignedOut]. The [drafts] stay for the same account.
@@ -89,12 +88,11 @@ class SessionStore(
 
     /** The books, also for the parts of the app that only know books. */
     val library = library(Wing.BOOKS)
-    val undo = UndoStore(library, dispatcher)
     val drafts = Drafts(dispatcher)
     val friends = FriendsStore(api.friends)
     val sharing = SharingStore(api.sharing)
     val visit = VisitStore(api.visits, friends, dispatcher, clock)
-    val copies = CopyStore(api, visit, library, undo, dispatcher)
+    val copies = CopyStore(api, visit, library, dispatcher)
 
     fun library(wing: Wing): LibraryStore = libraries.getValue(wing)
 
@@ -174,7 +172,6 @@ class SessionStore(
         api.auth.logout()
         leave(SessionPhase.SignedOut())
         drafts.clear()
-        undo.forget()
     }
 
     internal suspend fun changeName(displayName: String) {
@@ -215,7 +212,6 @@ class SessionStore(
             clearLibraries()
             clearFriends()
             drafts.clear()
-            undo.forget()
         }
         val instance = state.value.instance?.copy(hasAccounts = true)
         mutableState.value = SessionState(SessionPhase.SignedIn(account), instance)

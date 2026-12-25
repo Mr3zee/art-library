@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PCFShadowMap } from 'three'
 import { tokens } from '../design/design.ts'
 import { Engine } from './Engine.ts'
@@ -32,8 +32,11 @@ interface StageProps extends EngineOwnerProps {
   isShown: boolean
 }
 
-/** The canvas of the room. It draws a frame only when the engine asks for one. */
-export function Stage({ engine, room, maxPixelRatio, isShown, ...owner }: StageProps) {
+/**
+ * The canvas of the room. It draws a frame only when the engine asks for one. Each render of the canvas draws one too, so the news of the page,
+ * for example the friends that it asks for each 5 minutes, must not render it.
+ */
+export const Stage = memo(function Stage({ engine, room, maxPixelRatio, isShown, ...owner }: StageProps) {
   useQuality(engine, maxPixelRatio)
   return (
     <Canvas
@@ -52,7 +55,7 @@ export function Stage({ engine, room, maxPixelRatio, isShown, ...owner }: StageP
       {engine && <Frames engine={engine} room={room} />}
     </Canvas>
   )
-}
+})
 
 /** Creates the engine for the renderer, and a new one after the graphics card lost its data. */
 function EngineOwner({ description, shape, isSlow, onEngine, onLost }: EngineOwnerProps) {

@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.friends.VisitPart
@@ -278,7 +279,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         for (id in hidden) hide(id)
         val withHidden = visit()
 
-        for (id in hidden) person("ann") { library.removeItem(id) }
+        for (id in hidden) person("ann") { library.deleteItem(id) }
         assertEquals(visit(), withHidden)
 
         val room = assertNotNull(withHidden.library)
@@ -704,7 +705,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         hide(bottom)
         assertEquals(all - "Bottom" + ("Middle" to VisitedPose.LYING), poses())
         val hidden = visit()
-        person("ann") { library.removeItem(bottom) }
+        person("ann") { library.deleteItem(bottom) }
         assertEquals(hidden, visit())
     }
 
@@ -750,7 +751,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(listOf("Travel diary", "Family recipes"), titles)
         assertEquals(setOf(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)), own.items.map { it.status }.toSet<StatusRef?>())
         // The shelf doesn't exist. The catalog has the edition, and the next try needs only the place.
-        person("bob") { library.removeItem(own.items.first().id) }
+        person("bob") { library.deleteItem(own.items.first().id) }
         val book = visited.first { it.edition.title == own.editions.single { edition -> edition.id == own.items.first().recordId }.title }
         person("bob") {
             val copy = WishlistCopy(books, library, visits)

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import { Api, invite, newReader } from './api.ts'
-import { enter, expectAtDesk, expectOpen, expectWelcome, handIn, item, ON_SHELF, openBook, openDrawer, slip, test, word } from './story.ts'
+import { announced, enter, expectAtDesk, expectOpen, expectWelcome, handIn, item, ON_SHELF, openBook, openDrawer, test, word } from './story.ts'
 
 /** The merge check can run only this one, see `tools/e2e.sh --smoke`. */
 test('a reader signs in, adds a book, rates it, and finds the rating after a reload', { tag: '@smoke' }, async ({ page }) => {
@@ -16,7 +16,7 @@ test('a reader signs in, adds a book, rates it, and finds the rating after a rel
   await page.keyboard.type('9780142410370')
   await word(page, ON_SHELF).click()
   await word(page, name).click()
-  await expect(slip(page)).toContainText('Matilda')
+  await expect(announced(page)).toContainText('Matilda')
   // The drawer closes with Escape.
   await page.keyboard.press('Escape')
   const book = await openBook(page, 'Matilda')

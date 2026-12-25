@@ -1,39 +1,21 @@
-import type { ShelvesView, ShelvesViewModel } from 'art-library-client'
+import type { ShelfLabelView, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect, useMemo, useState } from 'react'
 import { playSound } from '../sound/player.ts'
+import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import type { LabelActions } from './objects/RoomObject.ts'
-import { UNDO_MS, useSlipTime } from './slipTime.ts'
-
-/** The last move of a label by hand. */
-export interface ShelfMove {
-  number: number
-  shelfId: string
-  text: string
-  /** The position before the move. */
-  from: number
-  startedAtMillis: number
-  /** The slip lies still since this time, or `null`. */
-  restedAtMillis: number | null
-  windowMillis: number
-}
 
 /** The actions of the labels. A press on another label saves the open one first, so the next one waits for the server. */
-export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewModel) {
-  const [lastMove, setLastMove] = useState<Omit<ShelfMove, 'restedAtMillis' | 'windowMillis'> | null>(null)
-  const { restedAtMillis, slipRested } = useSlipTime(lastMove, () => {
-    setLastMove(null)
-  })
+export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewModel, announce: (text: string) => void): LabelActions {
   const [next, setNext] = useState<(() => void) | null>(null)
   const isSaving = draft?.isSaving === true
   const { run, move } = useLatest({
     move: (shelfId: string, index: number) => {
-      const from = labels.findIndex((label) => label.shelfId === shelfId)
-      if (from < 0 || from === index) return
+      const text = describeMove(labels, shelfId, index)
+      if (text === null) return
       playSound('label')
       model.moveShelf(shelfId, index)
-      const text = `The shelf ${labels[from]?.name ?? ''} has another place.`
-      setLastMove((before) => ({ number: (before?.number ?? 0) + 1, shelfId, text, from, startedAtMillis: Date.now() }))
+      announce(text)
     },
     run: (action: () => void) => {
       if (isSaving) setNext(() => action)
@@ -50,8 +32,8 @@ export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewMode
       cancelAnimationFrame(frame)
     }
   }, [isSaving, next])
-  const actions = useMemo(
-    (): LabelActions => ({
+  return useMemo(
+    () => ({
       edit: (shelfId) => {
         run(() => {
           playSound('label')
@@ -67,18 +49,20 @@ export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewMode
     }),
     [model, run, move],
   )
-  // The server refused the move, or the shelf is gone.
-  const isMoved = !!lastMove && labels.some(({ shelfId }) => shelfId === lastMove.shelfId) && labels[lastMove.from]?.shelfId !== lastMove.shelfId
-  return {
-    actions,
-    lastMove: isMoved ? { ...lastMove, restedAtMillis, windowMillis: UNDO_MS } : null,
-    slipRested,
-    undoMove: () => {
-      if (lastMove) model.moveShelf(lastMove.shelfId, lastMove.from)
-      setLastMove(null)
-    },
-    forgetMove: () => {
-      setLastMove(null)
-    },
-  }
+}
+
+/**
+ * Where a shelf goes and where it was, for a screen reader. The way back is the opposite move, so the old place is necessary.
+ *
+ * @param index the position without the moved shelf
+ * @returns `null` when the shelf stays at its place
+ */
+export function describeMove(labels: readonly Pick<ShelfLabelView, 'shelfId' | 'name'>[], shelfId: string, index: number): string | null {
+  const from = labels.findIndex((label) => label.shelfId === shelfId)
+  const name = labels[from]?.name
+  if (name === undefined || from === index) return null
+  const before = labels[from - 1]?.name
+  const after = labels.filter((label) => label.shelfId !== shelfId)[index - 1]?.name
+  if (after === undefined) return t('shelf.moved.to-start.spoken', { name, before: before ?? '' })
+  return before === undefined ? t('shelf.moved.from-start.spoken', { name, after }) : t('shelf.moved.spoken', { name, after, before })
 }

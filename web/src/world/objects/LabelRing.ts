@@ -135,6 +135,9 @@ export class LabelRing implements Body {
 
   /** @param labels the newest one first @param spare it has the picture with the names */
   setLabels(labels: readonly OldLabel[], spare: SpareText, isAway: boolean) {
+    // Each render of the room comes here, also when only the friends are new. The same labels draw no frame.
+    const isSame = keyOf(labels) === keyOf(this.labels)
+    if (isSame && this.spare === spare && this.isAway === isAway) return
     if (this.spare !== spare) {
       this.spare = spare
       spare.onPrint = () => {
@@ -282,6 +285,8 @@ export class LabelRing implements Body {
     })
   }
 }
+
+const keyOf = (labels: readonly OldLabel[]) => JSON.stringify(labels.map(({ id, name }) => [id, name]))
 
 export const oldLabels = defineObject({
   isMover: true,

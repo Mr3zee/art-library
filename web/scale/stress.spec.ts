@@ -62,10 +62,6 @@ function createPlayer(page: Page, books: number): Player {
       // The library can have the book already, and another action can take the card away.
       if (!isPlaced) await page.keyboard.press('Escape')
     },
-    takeNewBack: async () => {
-      const button = page.locator('.slip').getByRole('button', { name: /^Take (it|the list) back/ })
-      if (await button.isVisible()) await isThere(button.click({ timeout: PATIENCE }))
-    },
     ring: async () => {
       const bell = await object('desk-call')
       if (bell) await page.mouse.click(bell.x, bell.y)

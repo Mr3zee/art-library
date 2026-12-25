@@ -45,6 +45,10 @@ class CopyViewModel(
         store.dismissLast()
     }
 
+    fun dismissProblem() {
+        store.dismissProblem()
+    }
+
     private fun show() {
         val state = store.state.value
         val own = library.state.value.library?.items?.mapTo(mutableSetOf()) { it.id }

@@ -76,7 +76,7 @@
   line-height: 1.05;
 }
 
-.slip-text p[data-problem='true'] {
+.slip-text p[data-problem] {
   font-size: calc(var(--size-slip-text) * 0.86);
 }
 
@@ -105,38 +105,6 @@
   font-family: var(--font-typewriter);
   font-size: inherit;
   line-height: 1.2;
-}
-
-.slip-line {
-  flex: none;
-  width: 100%;
-  height: 0.7em;
-  overflow: visible;
-  animation: dry-up linear both;
-}
-
-.slip-line path {
-  fill: none;
-  stroke: var(--color-ink-pen);
-  stroke-width: 0.17em;
-  stroke-linecap: round;
-}
-
-@keyframes dry-up {
-  from {
-    clip-path: inset(-50% 0 -50% 0);
-  }
-
-  to {
-    clip-path: inset(-50% 100% -50% 0);
-  }
-}
-
-/* A calm version: the line gets shorter one time in a second. */
-[data-motion='reduced'] {
-  .slip-line {
-    animation-timing-function: steps(8);
-  }
 }
 
 .ribbon-card-text {

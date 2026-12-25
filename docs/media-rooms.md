@@ -891,7 +891,7 @@ What the next steps need:
 
 - **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`. The items are always movers: the check takes `boxesOf` and the part with `isStand` of their kind.
 - `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
-- **F5:** the removal of a film shelf has no undo slip, because `SessionStore.undo` knows only the books.
+- **F5:** the slip about a failed save shows the problem of the room in the view, and "Try again" works on the library of this room. A new room needs nothing for it.
 
 ### The row of rooms as built
 

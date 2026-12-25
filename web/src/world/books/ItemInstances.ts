@@ -129,7 +129,7 @@ export class ItemInstances {
     const { area } = actor.place
     // The furniture cuts only the items on its boards, and the ones that come from a hidden board or go there.
     const isCut = actor.mode === 'flight' && actor.isCut
-    const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && (!actor.isLeaving || actor.isInGap) && actor.pose.z < 20)
+    const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
     const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
     for (const { part: { traits }, rules, look, index } of actor.drawn) {
       if (rules.isCloth) traits.setXYZW(index, look.traits[0], actor.cloth.value, -Math.sin(actor.pose.tip), number)
