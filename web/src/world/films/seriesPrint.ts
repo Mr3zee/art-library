@@ -1,4 +1,4 @@
-import type { BookView, OpenSeriesView, SeasonRowView } from 'art-library-client'
+import type { BookView, SeasonRowView } from 'art-library-client'
 import { say, t } from '../../texts/texts.ts'
 import { dateText } from '../books/text.ts'
 import type { StripPrint, StripSeason } from './paintStrip.ts'
@@ -44,14 +44,13 @@ export function yearsOf(series: BookView, years: readonly (number | null | undef
 }
 
 /** All texts of the strip. @param current the index of the season whose can is out */
-export function printStrip({ item, seasons }: Pick<OpenSeriesView, 'item' | 'seasons'>, current: number): StripPrint {
-  const series = item?.book
+export function printStrip(series: BookView, seasons: readonly SeasonRowView[], current: number): StripPrint {
   const count = seasons.filter(({ number }) => number !== 0).length
-  const years = series ? yearsOf(series, seasons.map(({ year }) => year)) : ''
+  const years = yearsOf(series, seasons.map(({ year }) => year))
   return {
-    title: series?.title ?? '',
+    title: series.title,
     subtitle: [count > 0 ? t('series.seasons', { count }) : '', years].filter(Boolean).join(' · '),
-    hasReview: !!series && (series.reads.some(({ review }) => review) || !!series.opinion?.review),
+    hasReview: series.reads.some(({ review }) => review) || !!series.opinion?.review,
     seasons: seasons.map(stripSeason),
     current,
   }

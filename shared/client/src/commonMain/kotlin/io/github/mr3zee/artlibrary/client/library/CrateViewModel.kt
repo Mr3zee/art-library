@@ -4,9 +4,15 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.items.card
+import io.github.mr3zee.artlibrary.client.items.recordOf
+import io.github.mr3zee.artlibrary.client.items.row
+import io.github.mr3zee.artlibrary.client.items.seasonsWith
 import io.github.mr3zee.artlibrary.client.toProblem
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -198,7 +204,15 @@ class CrateViewModel(
             val origin = crated.from?.let { target ->
                 CrateOrigin(target, shelfName = next.shelves.find { it.id == (target.place as? ItemPlace.OnShelf)?.shelfId }?.name)
             }
-            CrateBook(checkNotNull(faces[crated.item.id]).folded, CrateSlot(crated.item.id, offsetMm = 0.0, thicknessMm = 0), origin, crated.item.privateNotes, crated.item.crossedOutNotes)
+            val item = crated.item
+            CrateBook(
+                face = checkNotNull(faces[item.id]).folded,
+                slot = CrateSlot(item.id, offsetMm = 0.0, thicknessMm = 0),
+                origin = origin,
+                privateNotes = item.privateNotes,
+                crossedOutNotes = item.crossedOutNotes,
+                seasons = next.cratedSeasons(item),
+            )
         }.toMutableList()
         // The server deleted the books, but the room can't let them fall before the state has the fall.
         val kept = if (isFalling) fallingBooksWithout(crated.map { it.face.itemId }) else emptyList()
@@ -207,6 +221,16 @@ class CrateViewModel(
         val layout = shape.arrange(crated.map { faceOf(it) })
         val books = crated.zip(layout.slots) { book, slot -> book.copy(face = faceOf(book).pressedTo(slot.thicknessMm), slot = slot) }
         mutableState.value = state.copy(books = books, isFull = layout.isFull, libraryNumber = stored.number)
+    }
+
+    private fun Library.cratedSeasons(item: LibraryItem): List<CratedSeason> {
+        if (item.kind != ItemKind.SERIES) return emptyList()
+        return item.seasonsWith(recordOf(item)).map { season ->
+            CratedSeason(
+                row = item.row(season, isOpen = false, isJustSeen = false).copy(offersFinish = false, offersWatchAgain = false),
+                card = item.card(season.number, rubbingId = null, entry = null, notesDraft = null, offersFinish = false),
+            )
+        }
     }
 
     /** The falling books of the state that the crate of the library doesn't have any more, with their old positions. */

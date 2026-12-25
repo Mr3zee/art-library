@@ -56,6 +56,8 @@ export interface StatusDraft {
  */
 export interface CardState {
   item: BookView
+  /** The complete item, with the lines of its own card. It differs from `item` while the card of a season is open. */
+  series: BookView
   /** The season of the card, or `null` for a card of the complete item. */
   season: number | null
   entry: CardEntry | null
@@ -93,6 +95,7 @@ export function cardOfBook(view: OpenBookView): CardState | null {
   if (!book) return null
   return {
     item: book,
+    series: book,
     season: null,
     entry: entry
       ? {
@@ -132,6 +135,7 @@ export function cardOfItem(view: OpenItemView): CardState | null {
   const { entry, notesDraft } = card
   return {
     item: withLinesOf(item.book, card),
+    series: item.book,
     season: card.season ?? null,
     entry: entry
       ? {
@@ -167,11 +171,11 @@ export function cardOfItem(view: OpenItemView): CardState | null {
 
 type ItemCard = NonNullable<OpenItemView['card']>
 
-const crossedLine = ({ id, kind, date, rating, text, venue, linesAbove, isSaving }: ItemCard['crossedOut'][number]) =>
+export const crossedLine = ({ id, kind, date, rating, text, venue, linesAbove, isSaving }: ItemCard['crossedOut'][number]) =>
   ({ id, kind, date, rating, text, venue, readsAbove: linesAbove, isSaving }) as CrossedOutLineView
 
 /** The face of a series has only the lines of the complete series. The papers of a season read the lines of its own card from the same place. */
-function withLinesOf(book: BookView, card: ItemCard): BookView {
+export function withLinesOf(book: BookView, card: ItemCard): BookView {
   if (card.season === null || card.season === undefined) return book
   const own = { reads: card.lines, opinion: card.opinion, crossedOut: card.crossedOut.map(crossedLine) }
   return Object.create(book, Object.fromEntries(Object.entries(own).map(([name, value]) => [name, { value, enumerable: true }]))) as BookView

@@ -1,4 +1,4 @@
-import { createCardCatalogViewModel, createSettingsViewModel, type BookView } from 'art-library-client'
+import { createCardCatalogViewModel, createSettingsViewModel, type BookView, type CratedSeasonView } from 'art-library-client'
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
@@ -82,6 +82,8 @@ import { useNameCard } from './visit/useNameCard.ts'
 import { useVisit } from './visit/useVisit.ts'
 import { useVisitManners } from './visit/useVisitManners.ts'
 import './world.css'
+
+const NO_SEASONS: readonly CratedSeasonView[] = []
 
 /** The room of a friend has no crate. */
 const NO_BOOKS: readonly PlacedInCrate[] = []
@@ -742,7 +744,17 @@ export default function World() {
           papers={openBook.filmPapers}
         />
       )}
-      {isFilm && filmPapers.phase === 'ready' && cratedBook.shown && !openBook.shown && (
+      {isFilm && filmPapers.phase === 'ready' && cratedBook.shown?.kind === 'SERIES' && !openBook.shown && (
+        <filmPapers.module.StillSeriesPage
+          key={cratedBook.shown.itemId}
+          {...filmProps}
+          series={cratedBook.shown}
+          seasons={cratedRecord?.seasons ?? NO_SEASONS}
+          privateNotes={cratedRecord?.privateNotes ?? null}
+          crossedOutNotes={cratedRecord?.crossedOutNotes ?? []}
+        />
+      )}
+      {isFilm && filmPapers.phase === 'ready' && cratedBook.shown && cratedBook.shown.kind !== 'SERIES' && !openBook.shown && (
         <filmPapers.module.StillFilmPage
           key={cratedBook.shown.itemId}
           {...filmProps}

@@ -1,5 +1,5 @@
-import type { OpenSeriesView, OpenSeriesViewModel, SeasonRowView } from 'art-library-client'
-import { useImperativeHandle, useRef, type Ref } from 'react'
+import type { BookView, OpenSeriesView, OpenSeriesViewModel, SeasonRowView } from 'art-library-client'
+import { useImperativeHandle, useRef } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { formats, say, t } from '../../texts/texts.ts'
 import type { Sheet } from '../books/spread.ts'
@@ -20,30 +20,19 @@ import { CopyStamps } from './FilmHead.tsx'
 import { atSeries, seriesLayer } from './filmLayer.ts'
 import { CARD_EPISODES, SERIES_FOOT, SERIES_NOTE } from './filmSheets.ts'
 import { filmStatus } from './filmText.ts'
-import { SERIES_CARD, type SeriesPlan } from './seriesPlan.ts'
+import { SERIES_CARD } from './seriesPlan.ts'
 import { Dial, Rings } from './SeriesStrip.tsx'
+import type { TableCard } from './SeriesTable.tsx'
 import { DIAL, ringsOf } from './stripPlan.ts'
 
-export interface SeriesCardHandle extends PageHandle {
-  /** Folds the note and draws the last picture, before the card goes back. @returns `false` when the text of the note isn't valid */
-  leave: () => boolean
-}
-
-interface SeriesCardPageProps {
-  ref: Ref<SeriesCardHandle>
+interface SeriesCardPageProps extends TableCard {
   engine: Engine | null
   view: OpenSeriesView
-  /** The season of the card, or `null` for the card of the complete series. */
-  row: SeasonRowView | null
   card: CardState
   model: OpenSeriesViewModel
   papers: CardModel
   hasScene: boolean
-  plan: SeriesPlan
   pixelRatio: number
-  isReading: boolean
-  isClosing: boolean
-  onClose: () => boolean
 }
 
 /** The inspection card of a season, or of the complete series: its lines, the private note, and what only one of them has. */
@@ -118,14 +107,8 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
               inert={isUnderNote}
               style={{ ...atSeries({ left: 0, top: 0, ...SERIES_CARD }), visibility: isUnderNote && hasScene && noteState === 'out' ? 'hidden' : undefined }}
             >
-              <header className="series-card-head">
-                <h2 dir="auto" data-clip>{title}</h2>
-                {row?.year && <small>{String(row.year)}</small>}
-                {row
-                  ? <span dir="auto" data-clip>{[row.name, series.title].filter(Boolean).join(' · ')}</span>
-                  : <span dir="auto" data-clip>{formats().list(series.authors)}</span>}
-              </header>
-              {row ? <Episodes row={row} model={model} unit={unit} canChange={!shelfOnlyReason} /> : (
+              <SeriesCardHead series={series} row={row} />
+              {row ? <Episodes row={row} model={shelfOnlyReason ? null : model} unit={unit} /> : (
                 <div className="series-facts">
                   <button ref={ribbon} type="button" className="series-status" aria-haspopup="dialog" aria-expanded={isChoosing} aria-label={status ? t('film.card.on-leader.spoken', { status }) : t('film.card.no-status.spoken')} onClick={askForStatus}>
                     {status || t('series.status.none')}
@@ -222,8 +205,19 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
   )
 }
 
-/** The rings of the season on its card. A punch here makes the same hole on the strip. */
-function Episodes({ row, model, unit, canChange }: { row: SeasonRowView; model: OpenSeriesViewModel; unit: number; canChange: boolean }) {
+/** The name of the season or of the series, and what belongs to it. */
+export function SeriesCardHead({ series, row }: { series: BookView; row: SeasonRowView | null }) {
+  return (
+    <header className="series-card-head">
+      <h2 dir="auto" data-clip>{row ? say(row.title) : series.title}</h2>
+      {row?.year && <small>{String(row.year)}</small>}
+      <span dir="auto" data-clip>{row ? [row.name, series.title].filter(Boolean).join(' · ') : formats().list(series.authors)}</span>
+    </header>
+  )
+}
+
+/** The rings of the season on its card. A punch here makes the same hole on the strip. @param model `null` when nobody can change them */
+export function Episodes({ row, model, unit }: { row: SeasonRowView; model: OpenSeriesViewModel | null; unit: number }) {
   const { left, top, width, height } = CARD_EPISODES
   const { rings: { count, seen, hasDial } } = row
   const { pitch, rings } = ringsOf({ width, height }, Math.max(count ?? 0, count === null || count === undefined ? seen + 1 : 0), false)
@@ -244,7 +238,7 @@ function Episodes({ row, model, unit, canChange }: { row: SeasonRowView; model: 
           ) : rings.map((ring, index) => <circle key={index} className="series-ring" data-state={index < seen ? 'seen' : index === seen ? 'next' : undefined} cx={ring.x} cy={ring.y} r={pitch * 0.36} />)}
         </svg>
         {hasDial && <span className="series-counter" style={{ left: mm(DIAL.middle + DIAL.radius + 3), lineHeight: mm(height) }}>{say(row.counter)}</span>}
-        {canChange && (hasDial
+        {model && (hasDial
           ? <Dial row={row} model={model} scale={unit} height={height} isInert={false} />
           : <Rings row={row} model={model} scale={unit} area={{ width, height }} isSingle={false} isInert={false} />)}
       </div>
