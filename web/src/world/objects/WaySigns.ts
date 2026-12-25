@@ -283,6 +283,6 @@ export const waySign = defineObject({
     SIDES.flatMap((side) => {
       const id = way.ways[side]
       if (id === null) return []
-      return [{ role: 'button' as const, name: `way-${side}`, label: t('way.spoken', { room: roomName(id) }), hotspot: () => body?.hotspotOf(side) ?? null, onFocus: () => { way.prepare(side) }, use: () => { way.go(side) } }]
+      return [{ role: 'button' as const, isWay: true, name: `way-${side}`, label: t('way.spoken', { room: roomName(id) }), hotspot: () => body?.hotspotOf(side) ?? null, onFocus: () => { way.prepare(side) }, use: () => { way.go(side) } }]
     }),
 })

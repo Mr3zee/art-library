@@ -45,7 +45,7 @@ export interface PointerActions {
   putBack: () => void
   /** The duster goes from the hand to a shelf, or back to its hook. */
   putDuster: (point: GrabPoint) => void
-  /** A finger went far enough over the wall, so the reader goes to the room beside this one. */
+  /** A finger went far enough over the free wall, the floor, or a sign, so the reader goes to the room beside this one. */
   go: (side: Side) => void
   /** The finger starts to move there. */
   prepare: (side: Side) => void
@@ -61,6 +61,8 @@ interface Press {
   target: Target | null
   /** `dragging` is a book in the hand, `panning` is a finger that moves the camera, `holding` is a grip, and `leaving` is a finger that pulls the next room in. */
   state: 'pressed' | 'scrolling' | 'panning' | 'dragging' | 'holding' | 'leaving'
+  /** The press started at a place where a finger can pull the next room in: the free wall, the floor, or a sign to a room. */
+  canLeave: boolean
   /** The furniture under the start of the press. */
   area: Area
   grip: Grip | null
@@ -266,6 +268,7 @@ export class PointerControl {
       lastY: this.y,
       target,
       state: 'pressed',
+      canLeave: target ? target.kind === 'item' && target.item.role === 'button' && target.item.isWay === true : this.engine.isFreeAt(this.x / this.width, this.y / this.height),
       area: this.areaAt(this.x),
       grip: null,
       startedAt: event.timeStamp,
@@ -324,7 +327,7 @@ export class PointerControl {
     if (press.isTouch) {
       const isSideways = Math.abs(this.x - press.startX) > Math.abs(this.y - press.startY)
       const side = this.x < press.startX ? 'right' : 'left'
-      if (isSideways && this.isAtEnd(side)) {
+      if (isSideways && press.canLeave && this.isAtEnd(side)) {
         press.state = 'leaving'
         this.actions.prepare(side)
         return

@@ -166,6 +166,8 @@ export interface ButtonItem extends PressItem {
   bookId?: string
   /** Space takes the item into the hand. */
   lift?: () => void
+  /** A finger that starts on this item can pull the next room in. */
+  isWay?: boolean
   /** The pointer can use the item while it holds the duster. */
   isForDuster?: boolean
 }

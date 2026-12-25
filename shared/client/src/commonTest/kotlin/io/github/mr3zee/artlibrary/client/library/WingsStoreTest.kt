@@ -39,11 +39,12 @@ class WingsStoreTest {
 
     // The session.
 
-    /** The first library doesn't wait for the wings, for the account, or for the instance. */
+    /** The library of the last room doesn't wait for the wings, for the account, or for the instance. */
     @Test
     fun theWingsAndTheFirstLibraryLoadAtTheSameTime() = runTest {
         val api = FaultyGateway(InMemoryGateway(openWings = all))
         val session = SessionStore(api, dispatcher())
+        session.expect(Wing.BOOKS)
         val load = api.stop("getLibrary")
         launch(dispatcher()) { session.library.load() }
         assertEquals(setOf("getWings", "getLibrary"), api.calls.toSet())
@@ -68,10 +69,25 @@ class WingsStoreTest {
         val api = FaultyGateway(newAccount())
         val session = SessionStore(api, dispatcher())
         session.library.load()
-        // The first answer can be from the time before the wing was open.
-        assertEquals(listOf("getLibrary", "getWings", "openWing", "getLibrary"), api.withoutChecks())
+        // The server answers 404 for a wing that isn't open.
+        assertEquals(listOf("getWings", "openWing", "getLibrary"), api.withoutChecks())
         assertEquals(Wings(listOf(Wing.BOOKS), listOf(Wing.VIDEO, Wing.GAMES)), session.wings.state.value.wings)
         assertEquals(1, session.library.state.value.library?.shelves?.size)
+    }
+
+    /** The device showed the books of another account last. */
+    @Test
+    fun theNextAccountDoesNotGetTheLastRoomOfTheDevice() = runTest {
+        val api = FaultyGateway(newAccount())
+        val session = SessionStore(api, dispatcher())
+        session.expect(Wing.BOOKS)
+        session.check()
+        session.library.load()
+        session.signOut()
+        api.calls.clear()
+        session.register(RegisterRequest("ben", "long password", "Ben"))
+        assertNotNull(session.library.state.value.library)
+        assertEquals(listOf("getWings", "openWing", "getLibrary"), api.withoutChecks().filter { it in setOf("getWings", "openWing", "getLibrary") })
     }
 
     /** The app never opens a second wing on its own. */
