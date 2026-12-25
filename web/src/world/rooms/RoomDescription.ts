@@ -4,7 +4,7 @@ import type { Tokens } from '../../design/schema.ts'
 import type { SoundName } from '../../sound/recipes.ts'
 import type { ShutterLook } from '../first/looks.ts'
 import type { ItemKind } from '../books/itemKind.ts'
-import type { Materials } from '../materials/materials.ts'
+import type { Materials, SharedMaterials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
 import type { PlacedInCrate } from '../objects/crateForm.ts'
 import type { CartPlan } from '../objects/plans.ts'
@@ -73,6 +73,17 @@ export interface PaintLook {
   isBrushed?: boolean
 }
 
+/** The light of the lamp in a room. */
+export interface LampLight {
+  color: string
+  /** The light on the fronts of the furniture. */
+  power: number
+  /** The way from the lamp's light to the furniture, in parts of the width of the room. A far light is more even. */
+  distance: number
+  /** The light that the walls and the ceiling give back. A white room gives back more of it. */
+  around: number
+}
+
 /** The names of the shelves: printed paper in a frame, or embossed tape. */
 export interface LabelLook {
   /** The holder with the middle of its back at the origin. It has the size of `labelSize`. */
@@ -91,7 +102,8 @@ export interface RoomLook {
   wall: { surface: SurfaceRecipe; color: string }
   /** The boards or the paint below it. */
   lowerWall: { surface: SurfaceRecipe; color: string }
-  floor: string
+  /** The tint of the wood of the desk, or a wood of its own. */
+  floor: string | WoodColors
   /** The wood of the furniture. A room with the wood of the desk needs no picture of its own. */
   wood: WoodColors | 'as the desk'
   lampShade: string
@@ -100,10 +112,14 @@ export interface RoomLook {
   cratePaint: string | null
   /** The cover of the address book. */
   bookCloth: string
-  /** The paints and the metals that only the things of this room have. The code of the room gives them their names. */
-  paints: Readonly<Record<string, PaintLook>>
+  /**
+   * The paints and the metals that only the things of this room have. The code of the room gives them their names. A function makes a material with
+   * a shader that only this room has. The engine releases it with the room.
+   */
+  paints: Readonly<Record<string, PaintLook | ((shared: SharedMaterials) => Material)>>
   /** The mark of the things that the hand uses. */
   hand: { color: string; metalness: number; roughness: number }
+  light: LampLight
   /** How strong the light around the furniture is with the lamp off. */
   nightLight: number
 }

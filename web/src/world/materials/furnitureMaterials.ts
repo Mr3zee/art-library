@@ -17,10 +17,12 @@ export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['ma
  * Creates the materials of the furniture and of the objects of one room, with the pictures that only this room has. They live as long as the
  * room stands. `finish` draws the pictures, when the shaders are ready.
  */
-export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens, look: RoomLook, { surfaces, recipes, floorEnd }: SharedMaterials, compiler: PatientCompiler) {
+export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens, look: RoomLook, shared: SharedMaterials, compiler: PatientCompiler) {
+  const { surfaces, recipes, floorEnd } = shared
   const baker = new Baker(renderer)
   const [upper, lower] = [bakeSurface(baker, look.wall.surface), bakeSurface(baker, look.lowerWall.surface)]
   const grain = look.wood === 'as the desk' ? surfaces.oak : bakeOak(baker, tokens, look.wood)
+  const boards = typeof look.floor === 'string' ? surfaces.oak : bakeOak(baker, tokens, look.floor)
   const feathers = createFeatherMaterials(baker, tokens)
   baker.compile(compiler)
   const shelves: Record<Area, ShelfUniforms> = {
@@ -89,7 +91,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
           { map: surfaces.oak.color, color: new Color(tokens['color.crate']).multiplyScalar(1.5), normalMap: surfaces.oak.normal, roughness: tokens['material.crate.roughness'] },
           { hasRoots: true, wear: tokens['texture.wear.strength'] },
         ),
-    paints: Object.fromEntries(Object.entries(look.paints).map(([name, each]) => [name, paint(each)])),
+    paints: Object.fromEntries(Object.entries(look.paints).map(([name, each]) => [name, typeof each === 'function' ? each(shared) : paint(each)])),
     shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
     wall: createSolidMaterial(
       { color: look.wall.color, roughness: tokens['material.wallpaper.roughness'], normalMap: upper.normal },
@@ -101,9 +103,9 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     ),
     floor: createSolidMaterial(
       {
-        map: surfaces.oak.color,
-        color: new Color(look.floor).multiplyScalar(1.6),
-        normalMap: surfaces.oak.normal,
+        map: boards.color,
+        color: typeof look.floor === 'string' ? new Color(look.floor).multiplyScalar(1.6) : 'white',
+        normalMap: boards.normal,
         roughness: tokens['material.floor.roughness'],
       },
       { hasRoots: true, wear: tokens['texture.wear.strength'], end: floorEnd },
@@ -129,7 +131,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
       emissive: tokens['color.light'],
     }),
     bulb: createPlainMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
-    halo: createHaloMaterial(tokens['color.light']),
+    halo: createHaloMaterial(look.light.color),
     brassRing: createPlainMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
     cord: createPlainMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
     felt: createPlainMaterial({

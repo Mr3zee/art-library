@@ -69,10 +69,9 @@ const INSIDE_AT_NIGHT = 0.3
 /** With less light of the lamp than this, the papers have the inks of the night. */
 const NIGHT_INKS = 0.25
 
-const LIGHT = new Color(tokens['color.light'])
 const ENAMEL = new Color(tokens['color.paper.light'])
 /** The picture of the lit room has the color of the light already, so only its change counts. */
-const WHITE_OF_LIGHT = new Color(1 / LIGHT.r, 1 / LIGHT.g, 1 / LIGHT.b)
+const WHITE_OF_LIGHT = (({ r, g, b }) => new Color(1 / r, 1 / g, 1 / b))(new Color(tokens['color.light']))
 
 /**
  * The pendant lamp and the light of the room. The room has two lights. The pale light of the night comes from the left and
@@ -107,6 +106,9 @@ export class LampObject implements Body {
   private readonly materials: Materials
   private readonly motor: Motor
   private readonly drop: number
+  /** The color of the hot wire. */
+  private readonly lit: Color
+  private readonly lightAround: number
   private readonly nightLight: number
   onMove: () => void = () => undefined
   private readonly listeners = new Set<() => void>()
@@ -115,6 +117,8 @@ export class LampObject implements Body {
   constructor({ materials, room, look, motor, lampBefore }: BodyParts, form: ShadeForm = CONE_SHADE) {
     this.materials = materials
     this.motor = motor
+    this.lit = new Color(look.light.color)
+    this.lightAround = look.light.around
     this.nightLight = look.nightLight
     if (lampBefore) {
       const { isOn, eye, heat } = lampBefore.light
@@ -124,13 +128,13 @@ export class LampObject implements Body {
     }
     const top = room.lamp.top
     this.drop = top - room.height + VISIBLE_MM - SHADE.height
-    this.key = lampBeam(room, tokens, top - this.drop - SHADE.height)
+    this.key = lampBeam(room, look.light, top - this.drop - SHADE.height)
     this.moon = moonBeam(room, tokens)
     for (const each of [this.key, this.moon]) {
       each.shadow.radius = tokens['light.shadow-softness']
       this.group.add(each, each.target)
     }
-    this.cone = new SpotLight(tokens['color.light'], 0, room.height * 1.6, CONE, 0.3, 2)
+    this.cone = new SpotLight(look.light.color, 0, room.height * 1.6, CONE, 0.3, 2)
     this.cone.position.set(0, -this.drop + BULB.y, 0)
     this.cone.target.position.set(0, -this.drop - room.height, 0)
     this.body.add(this.cone, this.cone.target)
@@ -299,7 +303,7 @@ export class LampObject implements Body {
     const { light } = filament
     // A cooler wire is more orange. The eye sees its glow for a longer time than the light on the furniture.
     const glow = light ** 0.6
-    warm.set(tokens['color.ember']).lerp(LIGHT, glow)
+    warm.set(tokens['color.ember']).lerp(this.lit, glow)
     materials.eye(eye)
     materials.night.uNight.value = eye
     materials.doorLight.set(warm, light, eye)
@@ -326,7 +330,7 @@ export class LampObject implements Body {
     const strength = halo.uniforms['uStrength']
     if (strength) strength.value = glow * tokens['light.halo']
     // The last frame of a change always has the right light.
-    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * tokens['light.environment']), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
+    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * this.lightAround), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
 
     const hasNightInks = light < NIGHT_INKS
     if (this.hasNightInks === hasNightInks) return
