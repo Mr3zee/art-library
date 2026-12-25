@@ -167,6 +167,13 @@ class PasswordLinkViewModelTest {
         assertEquals(PasswordLinkState(), model.state.value)
     }
 
+    /** Each call shows the state again. So a link that the object keeps without showing it is found too. */
+    private fun PasswordLinkViewModel.assertNoLink() {
+        assertNull(state.value.sheet)
+        markCopied()
+        assertNull(state.value.sheet)
+    }
+
     /** The server made the link, and its answer comes after the change of the reader. */
     @Test
     fun aLateLinkGoesToNobody() = keeperTest { room ->
@@ -177,7 +184,7 @@ class PasswordLinkViewModelTest {
         room.store.follow(null)
         gate.complete(Unit)
         assertNotNull(room.openLink("bob"))
-        assertEquals(PasswordLinkState(), model.state.value)
+        model.assertNoLink()
         room.store.follow(room.server.auth.me())
         assertNull(model.state.value.sheet)
     }
@@ -192,7 +199,7 @@ class PasswordLinkViewModelTest {
         assertNotNull(room.openLink("bob"))
         room.signOut()
         gate.complete(Unit)
-        assertEquals(PasswordLinkState(), model.state.value)
+        model.assertNoLink()
         room.signIn("ann")
         assertNull(model.state.value.sheet)
     }
@@ -210,7 +217,7 @@ class PasswordLinkViewModelTest {
         waiting.confirm()
         waiting.close()
         gate.complete(Unit)
-        assertNull(waiting.state.value.sheet)
+        waiting.assertNoLink()
     }
 
     @Test

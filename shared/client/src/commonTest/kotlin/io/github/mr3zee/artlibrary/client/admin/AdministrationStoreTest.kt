@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.session.SessionPhase
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -90,6 +91,23 @@ class AdministrationStoreTest {
         val calls = room.api.calls.size
         room.store.settings.refresh()
         assertEquals(calls, room.api.calls.size)
+    }
+
+    /** The data goes away with the 403. It doesn't wait for the answer about the role. */
+    @Test
+    fun aRefusedCallRemovesEverythingWithoutTheNewRole() = keeperTest { room ->
+        val states = fill(room)
+        room.setRole("ann", AccountRole.MEMBER)
+        room.api.reject("me", noConnection)
+        room.store.contacts.refresh()
+        assertEquals(empty, states())
+    }
+
+    @Test
+    fun withoutTheRoleNoCallStarts() = keeperTest { room ->
+        room.signOut()
+        room.signIn("bob")
+        assertEquals(Reply.Late, room.store.ask { error("A call started.") })
     }
 
     /** Another call of the app finds the new role first. */
