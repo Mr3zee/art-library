@@ -194,7 +194,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const pick = (option: StatusOptionView) => {
     if (cut) {
       playSound('strike')
-      model.removeStatus(cut.statusId ?? '', option.status ?? 'UNREAD')
+      model.removeStatus(cut.statusId ?? '', option.status ?? 'NOT_STARTED')
       return
     }
     if (option.statusId) model.setCustomStatus(option.statusId)
@@ -207,7 +207,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     if (option.bookCount > 0) setCut(option)
     else {
       playSound('strike')
-      model.removeStatus(option.statusId ?? '', 'UNREAD')
+      model.removeStatus(option.statusId ?? '', 'NOT_STARTED')
     }
   }
   const onKeyDown = (event: KeyboardEvent) => {
@@ -447,5 +447,5 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
 }
 
 function colorOf({ status, color }: StatusOptionView): string {
-  return color ?? tokens[`color.ribbon.${(status ?? 'UNREAD').toLowerCase()}` as 'color.ribbon.unread']
+  return color ?? tokens[`color.ribbon.${(status ?? 'NOT_STARTED').toLowerCase()}` as 'color.ribbon.not_started']
 }

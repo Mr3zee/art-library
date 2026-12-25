@@ -25,9 +25,12 @@ function closureOf(starts: readonly string[], modules: Modules, hasLate: boolean
 /**
  * Names the script `parts` for each module that a room shares with the engine or with a late script. Without it, the bundler puts most of them into the
  * script of the engine, and a room imports the engine. Firefox then holds the `load` event of the page until the engine is there too.
+ *
+ * The script `things` has the modules that more than one room needs, and the engine doesn't: most of the objects.
  */
 export function sharedParts() {
   let parts: Set<string> | null = null
+  let things = new Set<string>()
   const starts = new Set<string>()
   return {
     plugin: {
@@ -45,8 +48,10 @@ export function sharedParts() {
         const engine = closureOf([...starts].filter((each) => WORLD.test(each)), modules, true)
         const rooms = closureOf([...starts].filter((each) => ROOM.test(each)), modules, false)
         parts = new Set([...rooms].filter((each) => engine.has(each) && CODE.test(each)))
+        const each = [...starts].filter((start) => ROOM.test(start)).map((start) => closureOf([start], modules, false))
+        things = new Set([...rooms].filter((module) => CODE.test(module) && !engine.has(module) && each.filter((room) => room.has(module)).length > 1))
       }
-      return parts.has(id) ? 'parts' : null
+      return parts.has(id) ? 'parts' : things.has(id) ? 'things' : null
     },
   }
 }

@@ -6,6 +6,7 @@ notes and with 26 of the pictures.
 - Section 1 is for the stakeholder.
 - Section 2 is the matrix: each fact, and the object that shows and changes it.
 - Sections 3 to 6 are the gaps, the reverse check, the differences between the kinds, and the questions.
+- Section 7 says what step M4 of `docs/media-model.md` built for the gaps. P-162 answers the questions of section 6.
 
 ## 1. Summary for the stakeholder
 
@@ -277,3 +278,19 @@ Nothing in the model is a list of the own items by letter. Proposal: a drawer wi
 - It read 26 pictures, not all. The captions and the text of `docs/media-rooms.md` stand for the others.
 - It checked the web app only where a fact of a book had no object: hiding a book and changing an entry by hand. No code calls either of them from the room.
 - It didn't measure if the proposals fit on the cards at 11 px.
+
+## 7. What M4 built
+
+M4 built the tables, the calls of `library`, and the rules. The objects of the rooms come with the rooms.
+
+| Gap | In `library` |
+|---|---|
+| MF2 | The main edition is on the item: platform, case, store of a PC game, and the name and the code of an own platform. `AddItem` can set it. A game on the wishlist can have it too. |
+| MF3, MF4 | A line has a season, and each season can have several lines. `season_progress` has the rating and the review "So far". `private_notes` has the season in its key. |
+| MF8 | Nothing stores an open line. It is the status, the opinion, and the episodes of the item. No kind has a start date (P-162). |
+| MF9 | Minutes on each play, and an own total. The total on the card is the own one, or else the sum. |
+| MF10 | `holding`: 0 to 50 stamps, no copy twice. No shop and no day of purchase. |
+| MF11 | Not built: a cover of a season belongs to `catalog`. Only the part of the cover (P-141) is on the item. |
+| MF13 | One number for each season. The call has the new number and the number that the user saw, so it punches one ring, punches several, takes a punch back, and starts the season again with 0. The status stays, also with the last punch. |
+| MF19 | `face_out` on the item. The status and the rating don't change. |
+| MF24 | The server refuses the move to the cart with the reason: a line, a rating, or a review, also of a season, an episode seen, or an own total. Copies, the parts of the cover, notes, and crossed-out lines go along. |

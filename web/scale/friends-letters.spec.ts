@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import type { Mesh } from 'three'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { announced, expectStill, lift, objectOf, pointOf, press, rest, test } from './room.ts'
@@ -421,10 +422,43 @@ test('a friend\'s room has no letters', async ({ page }) => {
   await openHome(page)
   await visit(page, 'kim', 'Kim')
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
-  expect(await page.evaluate(() => window.room.engine.objects.letters.group.parent)).toBeNull()
+  expect(await page.evaluate(() => window.room.engine.objects.letters?.group.parent)).toBeNull()
   await goHome(page)
   await expect(page.locator('[data-object="letters"]')).toHaveCount(1)
   expect(await rack(page)).toHaveLength(SHOWN)
+})
+
+test('a room without the rack for letters says nothing about them', async ({ page }) => {
+  await page.goto('/?room=films&friends=1&each=0&letters=3')
+  await page.waitForFunction(() => 'room' in window)
+  await rest(page)
+  const topOfRack = () => page.evaluate(() => {
+    let top = -Infinity
+    window.room.engine.objects.friendsRack.group.traverse((object) => {
+      const { geometry } = object as Partial<Mesh>
+      geometry?.computeBoundingBox()
+      top = Math.max(top, geometry?.boundingBox?.max.y ?? -Infinity)
+    })
+    return top - window.room.engine.room.bookcase.top
+  })
+  expect(await page.evaluate(() => window.room.engine.objects.letters)).toBeUndefined()
+  await expect(page.locator('[data-object="address-book"]')).toHaveCount(1)
+  await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
+  // A chute would be 560 mm high.
+  expect(await topOfRack()).toBeLessThan(60)
+  await page.evaluate(() => {
+    const said: string[] = []
+    Object.assign(window, { said })
+    new MutationObserver(() => { said.push(document.querySelector('.world')?.textContent ?? '') }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    window.room.requestFromMany(5)
+    window.room.askForLetters()
+  })
+  // The address book opens with the friends of this answer, so the letters are known then.
+  await press(page, 'address-book')
+  await rest(page)
+  expect((await page.evaluate(() => Reflect.get(window, 'said') as string[])).filter((text) => text.includes('A letter came.'))).toEqual([])
+  await openHome(page, `${QUIET}&letters=3`)
+  expect(await topOfRack()).toBeGreaterThan(500)
 })
 
 test('nothing of a letter stays after the end of the session', async ({ page }) => {

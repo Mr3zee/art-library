@@ -1,8 +1,13 @@
 package io.github.mr3zee.artlibrary.library.collection
 
 import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.GameCopy
+import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -21,13 +26,17 @@ data class OldPlace(val place: Place, val index: Int)
 
 /**
  * @property recordId the ID in the catalog: of an edition for a book
- * @property reads the newest read is first
+ * @property experiences the newest experience is first. A series has the ones of its seasons here too.
  * @property hidden no friend sees the item
  * @property opinion always `null` for an item on the cart
  * @property privateNotes only the owner gets them
- * @property crossedOut only the owner gets them. The reads are in the order of the card, and the opinions and the notes follow.
+ * @property crossedOut only the owner gets them. The experiences are in the order of the card, and the opinions and the notes follow.
  * @property cratedFrom `null` for an item that isn't in the crate, and after the delete of its shelf
- * @property stackId `null`: the item stands. Items beside each other with the same value lie in one stack.
+ * @property stackId `null`: the item stands, or it is face-out. Items beside each other with the same value lie in one stack.
+ * @property edition only for a game: the edition whose case is on the shelf
+ * @property holdings the copies of a film or of a series, and the ones of a game beside [edition]. Only the owner gets them.
+ * @property seasons only for a series: the seasons with a value, in the order of their numbers
+ * @property totalMinutes only for a game: the total that the user wrote. `null`: the total is the sum of the plays.
  */
 data class Item(
     val id: Uuid,
@@ -36,7 +45,7 @@ data class Item(
     val place: Place,
     val status: ItemStatus?,
     val format: BookFormat?,
-    val reads: List<Read>,
+    val experiences: List<Experience>,
     val addedAt: Instant,
     val hidden: Boolean,
     val opinion: Opinion? = null,
@@ -44,30 +53,64 @@ data class Item(
     val cratedFrom: OldPlace? = null,
     val crossedOut: List<CrossedOutLine> = emptyList(),
     val stackId: Uuid? = null,
-)
+    val faceOut: Boolean = false,
+    val edition: GameCopy? = null,
+    val holdings: List<Holding> = emptyList(),
+    val seasons: List<SeasonProgress> = emptyList(),
+    val totalMinutes: Int? = null,
+    val standingCrop: CoverCrop? = null,
+    val lyingCrop: CoverCrop? = null,
+) {
+    /** @param number `null` for the complete work */
+    fun opinionOf(number: Int?): Opinion? = if (number == null) opinion else season(number)?.opinion
+
+    /** @param number `null` for the complete work */
+    fun privateNotesOf(number: Int?): String? = if (number == null) privateNotes else season(number)?.privateNotes
+
+    fun episodesSeen(number: Int): Int = season(number)?.episodes ?: 0
+
+    private fun season(number: Int) = seasons.find { it.season == number }
+}
+
+/**
+ * @property season 0 is the specials
+ * @property episodes how many the user saw
+ * @property opinion "So far": the rating and the review of a season that isn't finished
+ * @property privateNotes only the owner gets them
+ */
+data class SeasonProgress(val season: Int, val episodes: Int = 0, val opinion: Opinion? = null, val privateNotes: String? = null)
 
 /** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */
 data class Opinion(val ratingQuarters: Int?, val review: String?)
 
-/** @property date `null` when the user doesn't know it */
-data class Read(val id: Uuid, val date: String?, val ratingQuarters: Int?, val review: String?)
+/**
+ * One complete time through a work: a read, a watch, or a play.
+ *
+ * @property season only for a series. `null`: the complete work. It never changes.
+ */
+data class Experience(val id: Uuid, val season: Int?, val values: ExperienceValues)
 
-enum class CrossedOutKind { READ, OPINION, NOTES }
+enum class CrossedOutKind { EXPERIENCE, OPINION, NOTES }
 
 /**
  * A line that the user crossed out, or a text that a save replaced and that the user never saw (P-125). It never changes: each crossing makes a new
- * [id]. It isn't a read, an opinion, or a note, so no rule counts it.
+ * [id]. It isn't an experience, an opinion, or a note, so no rule counts it.
  *
+ * @property season `null`: a line of the complete work
  * @property text the review or the notes
- * @property readsAbove the number of the reads of the item above this line on the card. 0 for an opinion and for notes.
+ * @property experiencesAbove the number of the experiences of the same card above this line. 0 for an opinion and for notes.
  */
 data class CrossedOutLine(
     val id: Uuid,
     val kind: CrossedOutKind,
+    val season: Int? = null,
     val date: String? = null,
     val ratingQuarters: Int? = null,
     val text: String? = null,
-    val readsAbove: Int = 0,
+    val venue: Venue? = null,
+    val extent: PlayExtent? = null,
+    val minutes: Int? = null,
+    val experiencesAbove: Int = 0,
 )
 
 /** @property handOrder the order that the user made by hand, after a tidy-up. Empty: the present order is the one of the user. */
@@ -139,7 +182,7 @@ sealed interface TargetPlace {
 /** @property pose `null`: an item keeps how it stands or lies, and a new item stands */
 data class Target(val place: TargetPlace, val index: Int, val pose: Pose? = null)
 
-/** How the user puts an item on a shelf. */
+/** How the user puts an item on a shelf. The item stores it as a stack or as `faceOut`, and never as both. */
 sealed interface Pose {
     data object Standing : Pose
 
@@ -148,9 +191,25 @@ sealed interface Pose {
 
     /** @property itemId a lying item directly before or after the place. It isn't checked. */
     data class InStackOf(val itemId: String) : Pose
+
+    /** The front cover is to the reader. */
+    data object FaceOut : Pose
 }
 
-data class ReadValues(val date: String?, val ratingQuarters: Int?, val review: String?)
+/**
+ * @property date the day of the end. `null` when the user doesn't know it.
+ * @property venue only for a film and for a series
+ * @property extent only for a game
+ * @property minutes the time of this play. Only for a game.
+ */
+data class ExperienceValues(
+    val date: String?,
+    val ratingQuarters: Int?,
+    val review: String?,
+    val venue: Venue? = null,
+    val extent: PlayExtent? = null,
+    val minutes: Int? = null,
+)
 
 /** Without a rating and a review, the item has no opinion. */
 data class OpinionValues(val ratingQuarters: Int?, val review: String?)

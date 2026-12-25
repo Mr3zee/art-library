@@ -10,14 +10,21 @@ import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.CutStatus
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
+import io.github.mr3zee.artlibrary.api.library.shownMinutes
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.library.with
@@ -55,20 +62,24 @@ interface LibraryApi {
     suspend fun loadLibrary(known: String?): TaggedLibrary?
 
     /**
-     * Adds a stored edition, or a record of the catalog. On a shelf, the item gets the status [BuiltInStatus.UNREAD]. One that
+     * Adds a stored edition, or a record of the catalog. On a shelf, the item gets the status [BuiltInStatus.NOT_STARTED]. One that
      * the account has, also in the crate, fails with [ApiErrorCode.ALREADY_IN_LIBRARY].
      *
      * @param recordId the ID of the edition
+     * @param edition only for a game: the copy whose case is on the shelf
      */
-    suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse
+    suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy? = null): AddItemResponse
 
     /**
-     * Moves an item. From the cart to a shelf, the status becomes [BuiltInStatus.UNREAD]. From a shelf to
-     * the cart, the item loses its status. An item with reads or an opinion can't move to the cart
-     * ([ApiErrorCode.ITEM_HAS_READS]).
+     * Moves an item. From the cart to a shelf, the status becomes [BuiltInStatus.NOT_STARTED]. From a shelf to
+     * the cart, the item loses its status. An item with reads, an opinion, episodes that the user saw, or an own total of the hours can't move
+     * to the cart ([ApiErrorCode.ITEM_HAS_READS]).
      *
      * The move also takes an item out of the crate. With [CratedBook.from] as the target, it returns to its old place. The item keeps its
-     * status on a shelf, and it gets [BuiltInStatus.UNREAD] without one.
+     * status on a shelf, and it gets [BuiltInStatus.NOT_STARTED] without one.
+     *
+     * [ItemTarget.pose] turns the item: it stands, it lies, or its front cover is to the reader. When the item of a stack isn't beside the target any
+     * more, the call fails with [ApiErrorCode.SHELF_CHANGED].
      */
     suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange
 
@@ -104,19 +115,21 @@ interface LibraryApi {
     /**
      * Sets the rating and the review of a book that the user didn't finish. Without both, it crosses the opinion out. The reads and
      * the status stay. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
+     *
+     * @param season the card of one season of a series. `null`: the card of the item. The same for [setPrivateNotes] and [addRead].
      */
-    suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange
+    suspend fun setOpinion(itemId: String, request: OpinionRequest, season: Int? = null): LibraryChange
 
     /** Sets the notes that only the owner gets, also for an item on the cart. A blank text or `null` crosses them out. */
-    suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange
+    suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest, season: Int? = null): LibraryChange
 
     /**
-     * Adds a read. The status [BuiltInStatus.UNREAD] or [BuiltInStatus.READING] becomes
-     * [BuiltInStatus.READ]. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
+     * Adds a read. The status [BuiltInStatus.NOT_STARTED] or [BuiltInStatus.IN_PROGRESS] becomes
+     * [BuiltInStatus.FINISHED]. A read of one season doesn't change the status. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
      */
-    suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse
+    suspend fun addRead(itemId: String, request: ReadRequest, season: Int? = null): AddReadResponse
 
-    /** Replaces the date, the rating, and the review. The status of the item stays. */
+    /** Replaces all values. The status of the item stays, and so does the season of the read. */
     suspend fun updateRead(readId: String, request: UpdateReadRequest): LibraryChange
 
     /**
@@ -133,6 +146,23 @@ interface LibraryApi {
 
     /** Deletes a crossed-out line for good. */
     suspend fun rubOutLine(lineId: String): LibraryChange
+
+    /**
+     * Punches episodes of a season, or takes punches back. The status stays, also with the last episode. [ApiErrorCode.ITEM_CHANGED] means that
+     * the server has another number than the one that the user saw. The same code for [setTotalMinutes] and [setCopies].
+     *
+     * The server doesn't know how many episodes a season has, so the client compares the number with the record.
+     */
+    suspend fun setEpisodesSeen(itemId: String, season: Int, request: SetEpisodesRequest): LibraryChange
+
+    /** Writes the total of the hours of a game. See [LibraryItem.shownMinutes]. */
+    suspend fun setTotalMinutes(itemId: String, request: SetTotalMinutesRequest): LibraryChange
+
+    /** Replaces the copy on the shelf and the stamps, also for an item on the cart. */
+    suspend fun setCopies(itemId: String, request: SetCopiesRequest): LibraryChange
+
+    /** Sets the parts of the cover that a standing and a lying item show, also for an item on the cart. */
+    suspend fun setCoverCrops(itemId: String, request: SetCoverCropsRequest): LibraryChange
 
     /** @param index the position in the bookcase, with the rules of [ItemTarget.index] */
     suspend fun createShelf(name: String, index: Int): CreateShelfResponse

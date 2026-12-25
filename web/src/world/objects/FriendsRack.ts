@@ -53,7 +53,8 @@ export class FriendsRack implements Body {
   readonly hotspot: Hotspot
   onMove: () => void = () => undefined
 
-  constructor({ materials, room }: BodyParts) {
+  /** @param hasChute letters come down into this rack */
+  constructor({ materials, room }: BodyParts, hasChute: boolean) {
     const { left, right, book, letters } = planRack(room)
     const { top } = room.bookcase
     const brass = new SolidBuilder()
@@ -71,7 +72,7 @@ export class FriendsRack implements Body {
       bar(x, top + HEIGHT.post - WIRE, BACK_Z + WIRE, WIRE, WIRE, DEPTH)
       bar(x, top + HEIGHT.front, front, WIRE, HEIGHT.post - HEIGHT.front, WIRE)
     }
-    addChute(brass, top, letters)
+    if (hasChute) addChute(brass, top, letters)
     const mesh = new Mesh(brass.build(), materials.brass)
     mesh.receiveShadow = true
     // The shadow of so thin a wire isn't visible, and it would cost a draw call in each picture of the shadows.
@@ -106,8 +107,8 @@ function addChute(brass: SolidBuilder, top: number, { left, right, front }: { le
   }
 }
 
-export const friendsRack = defineObject({
-  create: (parts) => new FriendsRack(parts),
+const rack = (hasChute: boolean) => defineObject({
+  create: (parts) => new FriendsRack(parts, hasChute),
   describe: (body, { addressBook }) => [
     {
       role: 'button',
@@ -119,3 +120,7 @@ export const friendsRack = defineObject({
     },
   ],
 })
+
+export const friendsRack = rack(false)
+/** For a room with the role `letters`. */
+export const letterRack = rack(true)

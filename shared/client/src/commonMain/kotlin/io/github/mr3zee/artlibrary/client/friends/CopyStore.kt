@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -189,12 +190,12 @@ class CopyStore(
 
 /** Sends a new book through the store, so that the store has it with the correct revision. */
 private class StoredLibraryApi(private val api: LibraryApi, private val store: LibraryStore) : LibraryApi by api {
-    override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse {
+    override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?): AddItemResponse {
         var response: AddItemResponse? = null
         var failure: GatewayException? = null
         val result = store.change(preview = { it }) {
             try {
-                addItem(recordId, target).also { response = it }.change
+                api.addItem(recordId, target, edition).also { response = it }.change
             } catch (e: GatewayException) {
                 failure = e
                 throw e

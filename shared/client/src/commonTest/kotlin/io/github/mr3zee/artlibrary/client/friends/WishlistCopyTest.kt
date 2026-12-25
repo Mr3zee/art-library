@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.books.BooksApi
@@ -208,7 +209,7 @@ class WishlistCopyTest {
     @Test
     fun repeatsOnlyTheStepForTheCart() = runTest {
         val broken = object : LibraryApi by gateway.library {
-            override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse = throw unavailable
+            override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?): AddItemResponse = throw unavailable
         }
         val failed = assertIs<CopyResult.NotPlaced>(copy(visited, library = broken))
         val copy = WishlistCopy(gateway.books, gateway.library, NoVisits)

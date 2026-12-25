@@ -118,7 +118,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
     },
     onGone: letters.onGone,
     onWay: (value: number) => {
-      engine?.objects.letters.bringNear(value)
+      engine?.objects.letters?.bringNear(value)
     },
     finish: () => {
       if (answer === 'accept') {
@@ -172,7 +172,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
     playSound('tear')
     const depth = depthOf(rect)
     envelope.tear((half) => {
-      engine.objects.letters.bringNear(Math.max(0, 1 - half.y / depth))
+      engine.objects.letters?.bringNear(Math.max(0, 1 - half.y / depth))
       engine.changeShadows()
     }, () => {
       latest.onGone()
@@ -236,7 +236,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
       parts: envelope.parts,
       dispose: () => {
         envelope.dispose()
-        engine.objects.letters.bringNear(0)
+        engine.objects.letters?.bringNear(0)
         engine.objects.addressBook.setCovered([])
       },
       onWay: (value: number) => { latest.onWay(value) },
@@ -330,7 +330,9 @@ const cornersOf = ({ left, top, width, height }: Rect) => outlineOf([{ x: left, 
 
 /** The place of the envelope of the rack on the window. A high sheet lies back until it looks as high as this envelope. */
 function rackPose(scene: Engine, id: string, { width, height }: Rect): ScreenPose {
-  const place = scene.objects.letters.placeOf(id)
+  const place = scene.objects.letters?.placeOf(id)
+  // `useLetters` opens no letter in a room without the rack.
+  if (!place) throw new Error('This room has no rack with letters.')
   const left = scene.project(place.x - ENVELOPE.width / 2, place.y, place.z)
   const right = scene.project(place.x + ENVELOPE.width / 2, place.y, place.z)
   const edge = 2 * MARGIN * UNIT

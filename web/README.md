@@ -24,6 +24,7 @@ Other parameters start the demo at the front desk:
 | `?signedOut=1` | The front desk without a session. The hint on the card has the demo account. |
 | `?firstRun=1` | A new library without accounts |
 | `?bar=slats` | The light between the slats of the shutter shows the progress of the load. Without it, a knob on the rail does. |
+| `?room=films` | The page starts in the room of the films. It is closed for the readers, and its shelves are empty. With `&books=2000`, it has many shelves. |
 | `?hold=3000` | The load takes at least 3 seconds: a third for the scripts, and the rest for the library. |
 | `?http=1` | No demo data: the page asks its own server, as a real build does. |
 | `?signedOut=1&registration=INVITE` | A library that needs an invite code. `CLOSED` accepts no new readers. |
@@ -37,6 +38,7 @@ Other parameters start the demo at the front desk:
 | `pnpm site:shoot` | Takes the pictures of the documentation website again, and says which ones changed: `site/images`. With names, it takes only these: `pnpm site:shoot rating cart`. |
 | `pnpm test:quick` | The most important tests of the room in one browser, Firefox by default. With names of specs, it runs all tests of these specs: `pnpm test:quick papers editing`. `--browser=webkit` selects another browser. |
 | `pnpm test:merge` | All tests of the room in Firefox, and in WebKit and Chromium the ones that depend on the browser engine, see `scale/engines.ts`. `tools/verify.sh` runs it after a merge. |
+| `pnpm test:names` | Checks that each title in `scale/engines.ts` and `scale/notInCi.ts` is the start of a test. It starts no browser. `tools/verify.sh --only web` runs it. |
 | `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
 | `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI doesn't run it. In a pull request, the CI runs only a part of `pnpm test:scale`: the tests without the tag `@nightly`, in Chromium. |
 | `pnpm test:repeat <spec> -g <title>` | The same tests 10 times, or `--times <n>`. It prints how often each test passed. Use it for a new test and for a test that failed one time. |

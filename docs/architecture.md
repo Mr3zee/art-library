@@ -530,8 +530,8 @@ All these routes need a session.
 | `PUT /library/wings/{wing}` | | `Wings`. The new wing is the last room. For an open wing, nothing changes. | 404 `NOT_FOUND` |
 | `PUT /library/wings` | `ReorderWingsRequest`: each open wing exactly once | `Wings` | 409 `WINGS_CHANGED` |
 | `GET /library?wing={wing}` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | 404 `NOT_FOUND` |
-| `POST /library/items?wing={wing}` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY` |
-| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
+| `POST /library/items?wing={wing}` | `AddItemRequest`. A game can have its main edition, and a target on a shelf can have a pose. | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY`, 409 `SHELF_CHANGED` (the stack of the pose) |
+| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. `target.pose` lets the item stand, starts a stack, joins a stack, or turns the front cover to the reader. Without a pose, the item keeps it. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS`, 409 `SHELF_CHANGED` (the stack of the pose) |
 | `POST /library/crate/items` | `PutInCrateRequest`: the item, and all items that the client knows in the crate | `LibraryChange` | 404 `NOT_FOUND`, 409 `CRATE_CHANGED`, 429 `CRATE_FULL` |
 | `POST /library/crate/empty` | `EmptyCrateRequest`: at least one item of the crate. It is deleted for good. | `LibraryChange` | 409 `CRATE_CHANGED` |
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
@@ -541,6 +541,13 @@ All these routes need a session.
 | `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text crosses the notes out. `shown` is the text that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `UpdateReadRequest`: the new values, and the values that the user saw in `shown` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
+| `POST /library/items/{itemId}/seasons/{season}/reads` | `ReadRequest`: a line on the card of one season of a series. 0 is the specials. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, also for another kind |
+| `PUT /library/items/{itemId}/seasons/{season}/opinion` | `OpinionRequest`: "So far", the rating and the review of a season that isn't finished | `LibraryChange` | As above, and 429 `CROSSED_OUT_LIMIT` |
+| `PUT /library/items/{itemId}/seasons/{season}/private-notes` | `PrivateNotesRequest` | `LibraryChange` | As above, and 429 `CROSSED_OUT_LIMIT` |
+| `PUT /library/items/{itemId}/seasons/{season}/episodes` | `SetEpisodesRequest`: the number of episodes seen, and the number that the user saw before | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 409 `ITEM_CHANGED` |
+| `PUT /library/items/{itemId}/total-minutes` | `SetTotalMinutesRequest`: the own total of a game, or `null` for the sum of the plays | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 409 `ITEM_CHANGED` |
+| `PUT /library/items/{itemId}/copies` | `SetCopiesRequest`: the main edition of a game, and the other copies | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate, or a copy of another kind), 409 `ITEM_CHANGED` |
+| `PUT /library/items/{itemId}/cover-crops` | `SetCoverCropsRequest`: the part of the cover for a standing and for a lying item | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `POST /library/reads/{readId}/cross-out` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/crossed-out/{lineId}/restore` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate, and for a read or an opinion also the cart) |
 | `DELETE /library/crossed-out/{lineId}` | | `LibraryChange`. The line is deleted for good. | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
@@ -791,18 +798,19 @@ for shelves:
 | Add an item to a shelf | Unread |
 | Add an item to the cart | None |
 | Move from the cart to a shelf | Unread |
-| Move from a shelf to the cart | None. Rejected when the item has a read or an opinion (T-041, T-103). |
+| Move from a shelf to the cart | None. Rejected when the item has a read or an opinion (T-041, T-103), also of one season, an episode seen, or an own total of the hours. |
 | Move between shelves or inside a list | No change |
 | Put an item into the crate | No change. An item from the cart still has none. |
 | Move from the crate to a shelf | No change. An item without a status gets unread. |
 | Move from the crate to the cart | None. Rejected as from a shelf. |
 | Add a read when the status is unread or reading | Read |
+| Add a line of one season, or punch an episode | No change |
 | Add a read when the status is another one | No change |
 | Change a read, cross it out, or write it again | No change |
 | Set, change, cross out, or write again the opinion or the private notes | No change |
 | Delete a custom status | The built-in status that the user selects |
 
-The format stays in all these actions.
+The format, the copies, and the position (standing, in a stack, or face-out) stay in all these actions.
 
 ### The crate
 
@@ -1125,12 +1133,14 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `wing_state` | The wings that an account opened: account, wing, position in the order of the rooms, revision, sharing counter, shared with friends or not. An empty value for "shared" means that the owner has no answer yet. |
 | `shelf` | Account, wing, name, position in the bookcase |
 | `custom_status` | Account, wing, name, color, order of creation |
-| `item` | Account, wing, kind, ID of the record in the catalog, shelf, position, ID of its stack or null when it stands, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion |
+| `item` | Account, wing, kind, ID of the record in the catalog, shelf, position, ID of its stack or null when it stands, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion, face-out or not, the main edition and the own total of the minutes of a game, the part of the cover for each position |
 | `old_shelf`, `old_shelf_item` | The labels of the deleted shelves that had books: account, wing, name, position, order of deletion. The items that come back, with their old positions. |
 | `cut_status`, `cut_status_item` | The deleted own statuses: account, wing, name, color, order of creation, order of deletion. The items that get the status back. |
-| `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
-| `private_notes` | Item, text. The row goes away with its item. |
-| `crossed_out_line` | Item, kind (read, opinion, or notes), the values, the order of the read, the order of the crossings. A row never changes. It goes away with its item. |
+| `experience` | A read, a showing, or a play. Item and its kind, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation. Series: season. Film and series: venue. Game: extent and minutes. |
+| `season_progress` | Item, season, episodes seen, rating and review of a season that isn't finished |
+| `holding` | A copy that the user owns: item, order of the stamps, medium, or platform with case and store |
+| `private_notes` | Item, season or null, text. The row goes away with its item. |
+| `crossed_out_line` | Item, kind (experience, opinion, or notes), the season of the card, the values, the order of the experience, the order of the crossings. A row never changes. It goes away with its item. |
 
 - A wing is a room of the library: books, films and series, or games. It has its own shelves, cart, crate, statuses, revision, and sharing counter. An
   instance has only the books by default. See [Films, series, and video games](media-model.md).
@@ -1142,6 +1152,8 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 - `old_shelf` and `cut_status` with their lists of items, and `item.hand_position`, are for the owner only ([Ways back](ways-back.md#4-the-other-ways-back)). No query for a friend reads
   them. An old shelf isn't a row of `shelf`, and a cut status isn't a row of `custom_status`, so no other query needs a condition.
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
+- `season_progress`, `holding`, the lines of one season, and the new columns of `item` and `experience` are for the owner only until step M6 of
+  [Films, series, and video games](media-model.md). `experiencesForFriends` in `VisibleItems.kt` is the condition for the lines.
 - An item on a shelf or on the cart can have private notes. Only the calls of the owner read `private_notes`. The filter for friends doesn't use
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
@@ -1221,6 +1233,7 @@ The files are in `web/src/design`:
 | File | Holds |
 |---|---|
 | `warm-study.design.json` | The default design: a name and a value for each token |
+| `films.colors.json` | The colors that only the room of the films has |
 | `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
 | `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
 | `contrast.ts` | The contrast of two colors, for the validation and for the spines |
@@ -1317,7 +1330,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 A room is a value:
 
 - `RoomDescription` has everything that differs between two rooms: the wall, the furniture, the objects and what holds them, the color for the hand,
-  the sounds, the light of the night, the differences in the room of a friend, and the budgets. The first one is `rooms/books/bookRoom.ts`.
+  the sounds, the light of the night, the differences in the room of a friend, and the budgets. The rooms are `rooms/books/bookRoom.ts` and `rooms/films/filmRoom.ts`.
 - One engine draws each description. It never asks which room it draws, and `rooms/rooms.test.ts` checks that. A new difference is a new member
   of `RoomDescription`.
 - The materials have three sets. `materials.ts` has the shared ones, `furnitureMaterials.ts` the ones of the furniture and its objects, and
@@ -1325,6 +1338,8 @@ A room is a value:
 - All rooms have the same shaders with other values. So a new room compiles only the shaders that draw the
   pictures of its wall.
 - `items` in the description names the kind of the items (`books/itemKind.ts`). Today, all kinds have the type of the books.
+- `library` gives the part of the reader's library that stands in the room. The room of the films has empty shelves.
+- An entry of `rooms.ts` with `isOpen: false` is a closed room. No script loads it for a reader. Only the tests (`window.room.enterRoom`) and the demo (`?room=films`) go there.
 - The front desk isn't in a description, because the reader takes it from room to room.
 - A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
   with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
@@ -1348,8 +1363,9 @@ Scripts:
 | `index`, `design` | The entry, the shutter, and the design tokens | First |
 | `World`, `three`, `react`, `client`, `texts` | The engine, the papers, the desk, and what they need | Together with the entry |
 | `parts` | The modules that a room shares with the engine or with a late script (`scripts/sharedParts.ts`) | Together with the entry |
-| `bookRoom` | The first room: its furniture, its objects, and its items | Together with the entry |
-| Each further room (none today) | Its own furniture and objects | One after the other, while the first room is at rest after the lift (`useLateScripts.ts`) |
+| `things` | The objects that more than one room has (`scripts/sharedParts.ts`) | Together with the entry |
+| `bookRoom` | What only the first room has: its furniture and its description | Together with the entry |
+| `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
@@ -1410,6 +1426,11 @@ First picture (P-102):
 
 - `web/firstPicture.ts` puts a wooden shutter into `index.html`: HTML and a `<style>` element, without a script and without
   `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
+- Each room has its own shutter (P-164). `first/looks.ts` has the shutter of each room ID, because the page needs it before the script of the room.
+  `headless/rooms.test.ts` compares this list with the descriptions. Only the demo has the curtain of the films today: `/first-bar.js` puts the room of the address on
+  `<html>`, and the style sheet chooses. A real page has no such script and no curtain.
+- The curtain (`web/firstCurtain.ts`, `first/curtain.ts`) has 12 folds. Each one has a part of the hem and a lamp that `--first-progress` lights. In the lift, both sides
+  of a fold follow the same curve as its neighbors, so the hem has no step. Only `transform` changes. With reduced motion, the curtain goes up as one plain piece.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   when one of them ends, and with each part of the shaders that is ready. It never goes back. With reduced motion, it moves only
   when a wait ends.
@@ -1584,7 +1605,8 @@ Address book:
 
 Letters:
 
-- The letters are a role of a room (`letters` in `objects/roles.ts`), so another room can show them as another object. `useLetters` has the logic for all rooms.
+- The letters are a role of a room (`letters` in `objects/roles.ts`), so another room can show them as another object. The film room has no such role: its rack has no chute, and the letters wait in the
+  room of the books. `useLetters` has the logic for all rooms.
 - `FriendsRack` of the book room also builds the chute, in the same mesh as the rack. `Letters` has the envelopes. While they stand still, all of them are one mesh. So a room with
   letters needs one more draw call than a room without them, for any number of letters.
 - `useLetters` keeps the order in the rack and the phase of the letter in the hand. The order changes only while no letter is in the hand.

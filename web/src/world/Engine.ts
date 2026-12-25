@@ -145,6 +145,8 @@ export class Engine {
   private readonly pointer = new Vector2()
   private readonly touchPoint = new Vector3()
   private view: BookcaseView | null = null
+  /** The library with the things of all rooms. */
+  private whole: BookcaseView | null = null
   /** The next states of the library. They wait until the motions before them end. */
   private readonly next: Change[] = []
   /** The drawer of the new books and of the books that go back. A change of the library keeps it while it waits. */
@@ -381,9 +383,11 @@ export class Engine {
     addressBook.view = () => this.rig.view
     addressBook.project = (x, y, z) => this.project(x, y, z)
     // The way of the book goes through the lanes of the other books and through the place of the cards.
-    addressBook.canLeave = letters.canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
+    const canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
+    addressBook.canLeave = canLeave
+    if (letters) letters.canLeave = canLeave
     // After a sign-out, the letters go also while the reader is at the desk.
-    letters.isCalm = () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest))
+    if (letters) letters.isCalm = () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest))
     deskBell.neighbor = {
       text: () => ({ ...addressBook.labelText, text: t('friends.book.cover'), size: 17, font: 'font.print', lines: 2 }),
       onPrint: (rect) => {
@@ -511,7 +515,7 @@ export class Engine {
     if (this.inspect) this.inspect(time, (part) => { this.move(part, frameMs) })
     else this.move(time, frameMs)
     this.wasMoving = this.motor.isMoving
-    if (!this.wasMoving) this.objects.letters.settle()
+    if (!this.wasMoving) this.objects.letters?.settle()
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
     this.covers.wait(this.wasMoving && !this.motor.isHurried)
@@ -519,7 +523,7 @@ export class Engine {
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
     this.isInFrame = false
-    const dim = Math.max(this.pulled.progress, this.objects.addressBook.progress, this.objects.letters.nearness) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
+    const dim = Math.max(this.pulled.progress, this.objects.addressBook.progress, this.objects.letters?.nearness ?? 0) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
@@ -675,7 +679,7 @@ export class Engine {
       this.isStale = true
       this.field.sinkAll()
       // A book in the hand goes to its place first.
-      if (this.view?.heldItemId) this.arrange(Object.create(this.view, { heldItemId: { value: null } }) as BookcaseView)
+      if (this.whole?.heldItemId) this.arrange(Object.create(this.whole, { heldItemId: { value: null } }) as BookcaseView)
       // A case without shelves gets the empty boards from below.
       if (!this.view) this.absence.jump(this.isEmpty ? 1 : 2)
       this.showEmptyShelves(false)
@@ -721,7 +725,7 @@ export class Engine {
   private forgetReader() {
     if (!this.isStale) return
     this.isStale = false
-    this.view = null
+    this.view = this.whole = null
     this.next.length = 0
     this.detours.clear()
     this.standing.plan = { sections: [], ends: [], rows: 0 }
@@ -811,7 +815,7 @@ export class Engine {
     this.density = density
     this.fontCount ||= countFonts()
     this.print()
-    if (this.view) this.arrange(this.view)
+    if (this.whole) this.arrange(this.whole)
   }
 
   /** Draws the texts of the objects. */
@@ -875,7 +879,7 @@ export class Engine {
   }
 
   private replaceRoom(old: StandingRoom, next: StandingRoom) {
-    const { travels, rig, root, veil, view, items } = this
+    const { travels, rig, root, veil, whole, items } = this
     this.linesAhead.stop()
     this.leftAt.set(old.description.id, { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: rig.targetX })
     this.hover(null)
@@ -894,7 +898,7 @@ export class Engine {
     this.lightWell()
     if (this.density > 0) this.print()
     this.field.changeLibrary(false)
-    if (view) this.arrange(view)
+    if (whole) this.arrange(whole)
     this.field.reveal()
     if (this.framing) this.frame(this.framing)
     const place = this.leftAt.get(next.description.id)
@@ -919,7 +923,7 @@ export class Engine {
     if (guest.number === number) return
     if (isFriend && !guest.isFriend) this.home = { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: this.rig.targetX }
     this.guest = { isFriend, number }
-    this.view = null
+    this.view = this.whole = null
     this.standing.plan = { sections: [], ends: [], rows: 0 }
     // A change of the last library that still waits belongs to nobody now.
     this.next.length = 0
@@ -953,12 +957,15 @@ export class Engine {
   }
 
   /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
-  arrange(view: BookcaseView, crate: readonly PlacedInCrate[] = this.crate) {
-    this.crate = crate
+  arrange(whole: BookcaseView, wholeCrate: readonly PlacedInCrate[] = this.crate) {
+    this.crate = wholeCrate
     if (this.isGoing) {
-      this.newLibrary = view
+      this.newLibrary = whole
       return
     }
+    this.whole = whole
+    const view = this.description.library(whole)
+    const crate = this.description.crated(wholeCrate)
     this.newLibrary = null
     if (this.absence.target > 0) this.forgetReader()
     this.view = view

@@ -79,7 +79,7 @@ class BookFlowTest {
         library = library.after(read.change)
         library = library.after(ann.library.addRead(odyssey, ReadRequest("2024", 35)).change)
         library = library.after(ann.library.setOpinion(matilda, OpinionRequest(40, "Not finished.")))
-        assertEquals(StatusRef.BuiltIn(BuiltInStatus.READ), library.items.single { it.id == fox }.status)
+        assertEquals(StatusRef.BuiltIn(BuiltInStatus.FINISHED), library.items.single { it.id == fox }.status)
 
         for ((sort, order) in listOf(
             ShelfSort.TITLE to listOf(fox, matilda, odyssey),

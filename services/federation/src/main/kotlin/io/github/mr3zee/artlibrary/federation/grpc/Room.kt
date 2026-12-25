@@ -312,11 +312,13 @@ private fun ItemStatus.toShared(): SharedStatus? = when (val kind = kind) {
 }
 
 private fun BuiltInStatus.toShared(): SharedBuiltInStatus = when (this) {
-    BuiltInStatus.UNREAD -> SharedBuiltInStatus.UNREAD
-    BuiltInStatus.READING -> SharedBuiltInStatus.READING
-    BuiltInStatus.READ -> SharedBuiltInStatus.READ
+    BuiltInStatus.NOT_STARTED -> SharedBuiltInStatus.UNREAD
+    BuiltInStatus.IN_PROGRESS -> SharedBuiltInStatus.READING
+    BuiltInStatus.FINISHED -> SharedBuiltInStatus.READ
     BuiltInStatus.POSTPONED -> SharedBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> SharedBuiltInStatus.DROPPED
+    // Friends don't get the wings of films and games yet, so the contract has no value for these two.
+    BuiltInStatus.WAITING, BuiltInStatus.ENDLESS,
     BuiltInStatus.UNSPECIFIED, is BuiltInStatus.UNRECOGNIZED -> SharedBuiltInStatus.UNSPECIFIED
 }
 

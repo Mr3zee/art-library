@@ -37,7 +37,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'It measures the contrast and the size of the words.',
     tests: [
-      'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
+      'all words of the film room are readable', 'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
       'the address book stands in its rack, and its word is readable', 'all words of the address book are readable', 'all words of the letters are readable',
       'all words of the empty card and of the calling cards are readable',
     ],

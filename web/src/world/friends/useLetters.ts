@@ -39,13 +39,15 @@ interface LetterParts {
   isAway: boolean
   /** The open book, the cards, and the labels go back first. */
   clearRoom: () => void
+  /** The room has the role `letters`. In another room, the letters wait and nothing says that they came. */
+  hasRack: boolean
   /** Gives the focus to an object in the render that closes the letter. */
   giveBack: (name: string) => void
   announce: (text: string) => void
 }
 
 /** The letters of the room: their order in the rack, and the one in the hand. */
-export function useLetters({ engine, book, isAway, clearRoom, giveBack, announce }: LetterParts) {
+export function useLetters({ engine, hasRack, book, isAway, clearRoom, giveBack, announce }: LetterParts) {
   const [view, model] = useViewModel(createLetters)
   const [order, setOrder] = useState<readonly string[]>([])
   const [held, setHeld] = useState<HeldLetter | null>(null)
@@ -70,7 +72,7 @@ export function useLetters({ engine, book, isAway, clearRoom, giveBack, announce
     const now = new Set(key === '' ? [] : key.split('\n'))
     if (isKnown) hadLetters.current = now
     // The number of the letters is no news (P-048).
-    if (before && [...now].some((id) => !before.has(id))) announce(t('friends.letters.came.spoken'))
+    if (hasRack && before && [...now].some((id) => !before.has(id))) announce(t('friends.letters.came.spoken'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, isKnown])
 
@@ -145,7 +147,7 @@ export function useLetters({ engine, book, isAway, clearRoom, giveBack, announce
     },
     open: () => {
       const letter = view.letters.find(({ id }) => id === order[0])
-      if (held || !letter || isAway) return
+      if (held || !letter || isAway || !hasRack) return
       clearRoom()
       setIsLost(false)
       bookScript.load()

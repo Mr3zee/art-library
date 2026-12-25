@@ -105,10 +105,12 @@ export async function readWords(page: Page): Promise<Word[]> {
 /**
  * The contrast of a paper whose words are a part of the 3D scene. The paper is the usual color of its pixels, and the ink is the darkest part
  * of them. The edge of a thin letter is paler than its ink, so the real contrast is a little better. Use it with two pixels for each CSS pixel.
+ *
+ * @param isTape the letters are lighter than the ground
  */
-export async function readSheet(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+export async function readSheet(page: Page, clip: { x: number; y: number; width: number; height: number }, isTape = false) {
   const image = (await page.screenshot({ clip })).toString('base64')
-  return page.evaluate(async (image) => {
+  return page.evaluate(async ([image, isTape]) => {
     const picture = new Image()
     picture.src = `data:image/png;base64,${image}`
     await picture.decode()
@@ -119,7 +121,7 @@ export async function readSheet(page: Page, clip: { x: number; y: number; width:
     const { data } = context.getImageData(0, 0, picture.width, picture.height)
     const linear = (value = 0) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
     const tones = Array.from({ length: data.length / 4 }, (_, at) => 0.2126 * linear(data[at * 4]) + 0.7152 * linear(data[at * 4 + 1]) + 0.0722 * linear(data[at * 4 + 2])).sort((a, b) => a - b)
-    const [ink = 0, paper = 0] = [tones[Math.floor(tones.length * 0.01)], tones[Math.floor(tones.length / 2)]]
-    return { contrast: (paper + 0.05) / (ink + 0.05), paper }
-  }, image)
+    const [ink = 0, paper = 0] = [tones[Math.floor(tones.length * (isTape ? 0.99 : 0.01))], tones[Math.floor(tones.length / 2)]]
+    return { contrast: (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05), paper }
+  }, [image, isTape] as const)
 }

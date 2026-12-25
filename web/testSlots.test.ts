@@ -385,6 +385,7 @@ void test('an empty directory counts as a missing one, and a process of a test n
 
 void test('Playwright starts only with slots, and with no more workers than slots', () => {
   assert.throws(() => grantedSlots([], {}), /has no test slots/)
+  assert.equal(grantedSlots(['node', 'playwright', 'test', '--list'], {}), 1)
   assert.equal(grantedSlots(['node', 'playwright', 'test'], { TEST_SLOTS_GRANTED: '3' }), 3)
   assert.equal(grantedSlots(['node', 'playwright', 'test', '--workers=3'], { TEST_SLOTS_GRANTED: '3' }), 3)
   for (const option of [['--workers=8'], ['--workers', '8'], ['-j', '8'], ['-j8'], ['--workers=50%']]) assert.throws(() => grantedSlots(['node', 'playwright', 'test', ...option], { TEST_SLOTS_GRANTED: '3' }), /can't have/)

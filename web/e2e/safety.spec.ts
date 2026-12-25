@@ -44,7 +44,7 @@ test('the server refuses a change that another site sends, and the room sends wh
   await book.getByRole('button', { name: /^Status/ }).click()
   await page.getByRole('button', { name: 'Reading', exact: true }).click()
   expect((await (await change).allHeaders())['content-type']).toBe('application/json')
-  await expect.poll(async () => (await api.itemOf('The Lighthouse')).status).toMatchObject({ status: 'READING' })
+  await expect.poll(async () => (await api.itemOf('The Lighthouse')).status).toMatchObject({ status: 'IN_PROGRESS' })
   const url = new URL((await change).url()).pathname
   const data = { status: { type: 'BUILT_IN', status: 'DROPPED' } }
   for (const site of ['cross-site', 'same-site']) {
@@ -53,7 +53,7 @@ test('the server refuses a change that another site sends, and the room sends wh
   // A form of another site can't send this type without a question of the browser to the server, and the server never agrees.
   expect((await api.context.put(url, { headers: { 'Content-Type': 'text/plain' }, data: JSON.stringify(data) })).status()).toBe(415)
   expect((await api.context.fetch(url, { method: 'OPTIONS', headers: { Origin: 'https://example.org', 'Access-Control-Request-Method': 'PUT' } })).headers()['access-control-allow-origin']).toBeUndefined()
-  expect((await api.itemOf('The Lighthouse')).status).toMatchObject({ status: 'READING' })
+  expect((await api.itemOf('The Lighthouse')).status).toMatchObject({ status: 'IN_PROGRESS' })
 })
 
 test('a form on another site can\'t sign the reader out', { tag: ENGINE }, async ({ page, api, troubles }) => {

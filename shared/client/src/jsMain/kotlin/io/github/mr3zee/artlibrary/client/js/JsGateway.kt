@@ -27,10 +27,21 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @JsExport
 @JsName("Gateway")
-class JsGateway internal constructor(internal val api: GatewayApi) {
-    internal val session = SessionStore(api)
-    internal val library get() = session.library
+class JsGateway internal constructor(
+    internal val api: GatewayApi,
+    internal val session: SessionStore = SessionStore(api),
+    wing: Wing = Wing.BOOKS,
+) {
+    internal val library = session.library(wing)
 }
+
+/**
+ * The gateway for the view models of another room: they have the library of this room. The session is the same one.
+ *
+ * @param wing `BOOKS`, `VIDEO`, or `GAMES`
+ */
+@JsExport
+fun getRoomGateway(gateway: JsGateway, wing: String): JsGateway = JsGateway(gateway.api, gateway.session, Wing.valueOf(wing))
 
 /** Returns the gateway on the origin of the page. Each call returns the same client. */
 @JsExport

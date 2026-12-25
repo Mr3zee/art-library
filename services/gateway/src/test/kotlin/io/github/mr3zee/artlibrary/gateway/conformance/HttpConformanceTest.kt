@@ -46,6 +46,7 @@ import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.PasswordLink
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -251,7 +252,7 @@ class HttpConformanceTest {
         sameError(404, ApiErrorCode.EDITION_NOT_FOUND) { this.library.addItem("no", ItemTarget(ItemPlace.Cart, 0)) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.addItem(edition.id, ItemTarget(ItemPlace.OnShelf("no"), 0)) }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) {
-            this.library.setStatus(added.itemId, StatusRef.BuiltIn(BuiltInStatus.READ))
+            this.library.setStatus(added.itemId, StatusRef.BuiltIn(BuiltInStatus.FINISHED))
         }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.addRead(added.itemId, ReadRequest("2015")) }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.setOpinion(added.itemId, OpinionRequest(16)) }
@@ -261,7 +262,7 @@ class HttpConformanceTest {
         sameError(400, ApiErrorCode.BAD_REQUEST) { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest("a".repeat(10_001))) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.setPrivateNotes("a/b", PrivateNotesRequest("Text")) }
         sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(withReads, ItemTarget(ItemPlace.Cart, 0)) }
-        for (status in BuiltInStatus.entries) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
+        for (status in builtInStatusesOf(ItemKind.BOOK)) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
         for (format in BookFormat.entries + null) same { this.library.setFormat(added.itemId, format) }
 
         same { this.library.setOpinion(added.itemId, OpinionRequest(35, " Line 1\nLine 2 ✓ ")) }
@@ -476,7 +477,7 @@ class HttpConformanceTest {
             { library.deleteShelf("no") },
             { library.createCustomStatus(CustomStatusRequest("", "")) },
             { library.updateCustomStatus("no", CustomStatusRequest("", "")) },
-            { library.deleteCustomStatus("no", BuiltInStatus.READ) },
+            { library.deleteCustomStatus("no", BuiltInStatus.FINISHED) },
             { library.restoreShelfOrder("no") },
             { library.restoreShelf("no", null, emptyList()) },
             { library.deleteOldShelf("no", emptyList()) },

@@ -28,6 +28,20 @@ import { turned } from './turned.ts'
 
 const SHADE = { radius: 60, height: 42 }
 const LAMP_Z = 24
+
+/** The outlines of a shade as points of [radius, height]. All shades have the same rim, because the light comes out of it. */
+export interface ShadeForm {
+  /** From the fitting down. */
+  outside: readonly (readonly [number, number])[]
+  /** From the rim up. */
+  inside: readonly (readonly [number, number])[]
+}
+
+const CONE_SHADE: ShadeForm = {
+  outside: [[12, 0], [15.6, -1.6], [19, -5.4], [25, -9.4], [34, -14], [43.6, -20.6], [51.4, -28.6], [56.6, -36.4]],
+  inside: [[55, -37.4], [49.8, -29.8], [42.2, -22], [33, -15.6], [24, -11], [10, -8]],
+}
+
 const CORD_MM = 34
 /** The part of the lamp that is always below the upper edge of the furniture view. */
 const VISIBLE_MM = 74
@@ -97,7 +111,8 @@ export class LampObject implements Body {
   onMove: () => void = () => undefined
   private readonly listeners = new Set<() => void>()
 
-  constructor({ materials, room, look, motor, lampBefore }: BodyParts) {
+  /** @param form the outline of the shade, from its fitting to its rim */
+  constructor({ materials, room, look, motor, lampBefore }: BodyParts, form: ShadeForm = CONE_SHADE) {
     this.materials = materials
     this.motor = motor
     this.nightLight = look.nightLight
@@ -121,7 +136,7 @@ export class LampObject implements Body {
     this.body.add(this.cone, this.cone.target)
     this.group.add(this.body)
 
-    this.build(room)
+    this.build(room, form)
     const y = top - this.drop
     this.hotspot = {
       order: 2,
@@ -130,13 +145,13 @@ export class LampObject implements Body {
     this.apply()
   }
 
-  private build(room: Room) {
+  private build(room: Room, { outside, inside }: ShadeForm) {
     const { materials, body, drop } = this
     const { radius, height } = SHADE
     body.position.set(room.lamp.x, room.lamp.top, LAMP_Z)
     const shape = (profile: readonly (readonly [number, number])[]) => turned([...profile].reverse(), 96).translate(0, -drop, 0)
     const shade = new Mesh(
-        shape([[12, 0], [15.6, -1.6], [19, -5.4], [25, -9.4], [34, -14], [43.6, -20.6], [51.4, -28.6], [56.6, -36.4], [radius, -height]]),
+        shape([...outside, [radius, -height]]),
         materials.enamel,
       )
     // At night, the shade has a shadow on the wall.
@@ -148,7 +163,7 @@ export class LampObject implements Body {
         shape([[radius - 0.4, -height + 0.6], [radius + 1.5, -height - 0.3], [radius + 2.2, -height - 1.5], [radius + 1.5, -height - 2.7], [radius - 0.6, -height - 3]]),
         materials.enamelRim,
       ),
-      new Mesh(shape([[radius - 0.4, -height - 2.4], [55, -37.4], [49.8, -29.8], [42.2, -22], [33, -15.6], [24, -11], [10, -8]]), materials.enamelInside),
+      new Mesh(shape([[radius - 0.4, -height - 2.4], ...inside]), materials.enamelInside),
       new Mesh(new SphereGeometry(BULB.radius, 32, 22).applyMatrix4(at(0, -drop + BULB.y, 0)), materials.bulb),
     )
     const brass = new SolidBuilder()
