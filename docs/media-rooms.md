@@ -744,7 +744,8 @@ A screen reader says the place after each move, for example "Picture: 34% from t
 - The rooms stand in a row. Between two rooms are the extension of the first, an oak column, and the extension of the second.
 - **Two cabinets are never in the view together.** From cabinet to cabinet are 1,434 mm, and a window of 16:9 shows 1,411 mm.
 - **In the middle of the move** you see both extensions and the column. They fill 1,030 of 1,411 mm. The rest is the wishlist cart of the first room and the first 170 mm of the next cabinet.
-- To start the move: press a sign, swipe sideways over the wall or the floor, or press Shift and the left or right arrow key.
+- To start the move: press a sign, swipe sideways over the free wall, the floor, or a sign, or press Shift and the left or right arrow key. A finger that starts on
+  the bookcase, the cart, the crate, a paper, or another thing never leads to the next room: it scrolls, or it drags the thing after a long press.
 
 | Extension | The one thing in it |
 |---|---|
@@ -905,7 +906,7 @@ picture is the same as before F8, pixel by pixel. The demo has both rooms. `?win
 | Column | One piece of oak | Each room owns one half in its own wood, with a fine joint in the middle. So the three woods never need each other's pictures. |
 | Two signs on the column | Yes | They show the way, but nobody can press them. At rest, no view shows the column. |
 | Sign on the wall | Yes | Its arrow has a lamp, which is on when the next room is ready. |
-| Start of the move | A press, a swipe, Shift with an arrow key | A swipe needs 60 px. In a narrow window, it first goes to the last bay. |
+| Start of the move | A press, a swipe, Shift with an arrow key | A swipe needs 60 px, and it starts on the free wall, the floor, or a sign. In a narrow window, it first goes to the last bay. |
 | The reader can't leave now | Not in the design | The sign comes near and turns, and its back has the reason. |
 | Duration | Not in the design | 1.9 s (`motion.way`), and 30% less when the reader goes on within 8 s. |
 | Reduced motion | The view changes without the move | Yes, with a short fade |

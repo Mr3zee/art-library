@@ -83,7 +83,8 @@ room=$(request GET "$api/friends/$(echo "$friends" | jq --raw-output '.friends[0
 expect "$(echo "$room" | jq --raw-output '.items[0].edition.title')" 'Smoke test'
 
 page=$(request GET "$url/")
-script=$(echo "$page" | sed -n 's/.*<script[^>]* src="\([^"]*\)".*/\1/p')
-[ -n "$script" ] || { echo 'The page has no script.' >&2; exit 1; }
-request GET "$url$script" > /dev/null
+# Each script and each style sheet that the page names. The browser asks for all of them.
+files=$(echo "$page" | grep -Eo '(src|href)="/[^"]*"' | cut -d '"' -f 2)
+[ "$(echo "$files" | grep -c '\.js$')" -ge 2 ] || { echo "The page has no scripts: $files" >&2; exit 1; }
+for file in $files; do request GET "$url$file" > /dev/null; done
 echo 'The instance works.'

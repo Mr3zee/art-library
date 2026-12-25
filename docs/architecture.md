@@ -1024,7 +1024,8 @@ Rules for the modules:
   the library or creates an object first checks that the cookie still has the same account.
 - Each wing has its own `LibraryStore`: one queue of changes, one revision, and one tag. So a slow change of a film doesn't block a book, and no view model
   needs a wing as a parameter. `SessionStore.library(wing)` returns the store, and `GatewayApi.library(wing)` the calls of one wing.
-- `WingsStore` has the wings of the account in the order of the rooms. It loads at the same time as the first library. When the account doesn't have the wing of
+- `WingsStore` has the wings of the account in the order of the rooms. It loads at the same time as the library of the last room of the device
+  (`SessionStore.expect`). Without a last room, the library waits for the wings: a new account has none, and the server answers 404 for a wing that isn't open. When the account doesn't have the wing of
   this library, the store stays empty, and this isn't a failure. The server doesn't know the last room of a device (P-164): `SettingsStore` has it.
 - The app has no choice of the first room yet. `FIRST_WING_UNTIL_THE_READER_CHOOSES` in `SessionStore` opens the books for an account without a wing.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.

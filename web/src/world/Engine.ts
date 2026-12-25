@@ -1389,6 +1389,15 @@ export class Engine {
     return this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) !== null
   }
 
+  /** A point of the wall or of the floor without the bookcase, the cart, or the crate. `pick` finds the things with an action. */
+  isFreeAt(x: number, y: number): boolean {
+    const { bookcase, cart, floor } = this.room
+    const front = this.pointAt(x, y, 0)
+    const isIn = (left: number, right: number, top: number) => front.x >= left && front.x <= right && front.y >= floor && front.y <= top
+    if (isIn(bookcase.left, bookcase.right, bookcase.top) || isIn(cart.left, cart.right, this.cart.top)) return false
+    return this.guest.isFriend || this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) === null
+  }
+
   private limitTravels(plan = this.plan, cart = this.cart) {
     const { room } = this
     this.travels.bookcase.setLimit(room.row, plan.rows - room.visibleRows)
