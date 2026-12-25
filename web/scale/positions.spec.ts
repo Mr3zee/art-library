@@ -30,7 +30,7 @@ const itemsOf = (page: Page) => page.evaluate(() => {
     .map(({ place, position, front }) => {
       const { left, right, bottom, top } = front
       const [low, high] = [engine.project(left, bottom, 0), engine.project(right, top, 0)]
-      return { itemId: place.book.itemId, title: place.book.title, row: place.row, board: place.board, x: place.x, position, stack: place.stack?.id ?? null, below: place.stack?.below ?? 0, left: low.x, right: high.x, top: high.y, bottom: low.y }
+      return { itemId: place.book.itemId, title: place.book.title, isCase: place.book.case != null, row: place.row, board: place.board, x: place.x, position, stack: place.stack?.id ?? null, below: place.stack?.below ?? 0, left: low.x, right: high.x, top: high.y, bottom: low.y }
     })
     .filter(({ top, bottom }) => top > openings.bookcase.top - 4 && bottom < openings.bookcase.bottom + 4)
     .sort((a, b) => a.board - b.board || a.x - b.x || a.below - b.below)
@@ -45,28 +45,29 @@ const find = async (page: Page, itemId: string): Promise<Item> => {
 const positionOf = async (page: Page, itemId: string): Promise<Position> => (await find(page, itemId)).position
 const mirrored = (page: Page, itemId: string) => page.locator(`.mirror [data-item="${itemId}"]`)
 
-/** What a test wants of a board: the millimeters that are free at its right end, and the number of its items. */
-interface Wanted { free: [number, number]; items: number; position?: Position }
+/** What a test wants of a board: the millimeters that are free at its right end, and the number of its items. The travel case of a series never lies. */
+interface Wanted { free: [number, number]; items: number; position?: Position; hasCases?: boolean }
 /** Space for a stack and for an item that shows its front. A can is much thicker than most books. */
 const WIDE: Record<RoomName, Wanted> = { books: { free: [300, Infinity], items: 5 }, films: { free: [325, Infinity], items: 3 } }
 const FULL: Wanted = { free: [0, 60], items: 5 }
 
 /** Goes to a board that fits, wherever it is in the library. @returns its items from the left to the right */
 async function seek(page: Page, wanted: Wanted): Promise<Item[]> {
-  const found = await page.evaluate(({ free: [least, most], items, position }) => {
+  const found = await page.evaluate(({ free: [least, most], items, position, hasCases }) => {
     const { field, room, travels } = window.room.engine
-    const boards = new Map<string, { board: number; ids: string[]; right: number; end: number; positions: string[] }>()
+    const boards = new Map<string, { board: number; ids: string[]; right: number; end: number; positions: string[]; cases: number }>()
     for (const place of field.places) {
       if (place.area !== 'bookcase') continue
       const end = room.bays.find(({ left, right }) => place.x >= left - 1 && place.x < right)?.right ?? 0
       const key = `${String(place.board)} ${String(end)}`
-      const board = boards.get(key) ?? { board: place.board, ids: [], right: 0, end, positions: [] }
+      const board = boards.get(key) ?? { board: place.board, ids: [], right: 0, end, positions: [], cases: 0 }
       board.ids.push(place.book.itemId)
       board.positions.push(place.position ?? 'standing')
+      if (place.book.case) board.cases++
       board.right = Math.max(board.right, field.spaceOf(place).right)
       boards.set(key, board)
     }
-    const board = [...boards.values()].find(({ ids, right, end, positions }) => ids.length >= items && end - right >= least && end - right <= most && (!position || positions.includes(position)))
+    const board = [...boards.values()].find(({ ids, right, end, positions, cases }) => (hasCases !== false || cases === 0) && ids.length >= items && end - right >= least && end - right <= most && (!position || positions.includes(position)))
     if (!board) return null
     const { row, visibleRows } = room
     const now = Math.round(travels.bookcase.position / row)
@@ -169,7 +170,7 @@ for (const room of ROOMS) test(`an item without space keeps its position, and th
 
 for (const room of ROOMS) test(`lying items make a stack, and the largest stack takes no more: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page, room)
-  const items = await seek(page, { free: [190, Infinity], items: 7 })
+  const items = await seek(page, { free: [190, Infinity], items: 7, hasCases: false })
   for (const [index, { itemId }] of items.entries()) {
     await expectSolid(page, `item ${String(index + 1)} lies down`, () => turn(page, itemId))
   }
@@ -191,7 +192,7 @@ for (const room of ROOMS) test(`lying items make a stack, and the largest stack 
       const now = await itemsOf(page)
       const stack = now.filter(({ stack }) => stack === stacks[0])
       const top = stack.at(-1)
-      const next = now.filter(({ board, position }) => board !== top?.board && position === 'standing').at(-1)
+      const next = now.filter(({ board, position, isCase }) => board !== top?.board && position === 'standing' && !isCase).at(-1)
       if (!top || !next) throw new Error('There is no can for the top of the stack.')
       isFull = await heightOf([...stack, next].map(({ itemId }) => itemId)) > most
       await expectSolid(page, isFull ? 'a can finds a full stack' : 'a can goes on top of the stack', () => drag(page, next.itemId, { x: (top.left + top.right) / 2, y: top.top + 4 }))
