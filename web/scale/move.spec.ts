@@ -212,8 +212,8 @@ for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844
 
 test('the picture of the way is complete, also when the shadows come only every third frame', async ({ page }) => {
   await openRoom(page)
-  // The quality control sets the same value on a computer without a graphics card.
-  await page.evaluate(() => { Object.assign(window.room.engine, { shadowEvery: 3 }) })
+  // As on a computer without a graphics card. The quality control sets the value again on the way, so this one stays.
+  await page.evaluate(() => { Object.defineProperty(window.room.engine, 'shadowEvery', { get: () => 3, set: () => undefined }) })
   await watchWay(page, true)
   for (const [side, id] of [['right', 'films'], ['left', 'books']] as const) {
     await page.keyboard.press(keyOf[side])
