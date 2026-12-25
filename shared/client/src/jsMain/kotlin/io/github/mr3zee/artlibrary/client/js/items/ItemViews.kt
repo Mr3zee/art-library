@@ -43,6 +43,7 @@ abstract class OpenItemView internal constructor(state: OpenItemState<*>) {
     val statusDraft: ItemStatusDraftView? = state.statuses.draft?.let(::ItemStatusDraftView)
     val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
     val canTryAgain: Boolean = state.canTryAgain
+    val whyClosed: MessageView? = state.whyClosed?.let(::MessageView)
 }
 
 /** See `OpenItem` in `shared/client`. */

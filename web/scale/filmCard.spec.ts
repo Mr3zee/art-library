@@ -277,6 +277,24 @@ test('a failed save of a showing comes on the slip, and "Try again" saves it', a
   expect((await onServer(page, itemId)).lines).toEqual([expect.objectContaining({ date: '2022' })])
 })
 
+test('another device puts the open film into the crate: the can closes, the slip says why, and the text is there again', async ({ page }) => {
+  await openRoom(page)
+  const { itemId, x, y } = await openCan(page)
+  await button(page, 'Write a line').click()
+  await cardOf(page).getByRole('textbox', { name: 'Review' }).fill('Too late')
+  await page.evaluate((id) => window.room.changeElsewhere('PUT', id), itemId)
+  await expect(slip(page)).toContainText('Another device put the film in the crate. Your text is kept.')
+  await expect(slip(page).getByRole('button')).toHaveText(['Put away'])
+  await expect(cardOf(page)).toHaveCount(0)
+  await rest(page)
+  await slip(page).getByRole('button', { name: 'Put away' }).click()
+  await expect(slip(page)).toHaveCount(0)
+  await page.evaluate((id) => window.room.changeElsewhere('TAKE_BACK', id), itemId)
+  await rest(page)
+  await page.mouse.click(x, y)
+  await expect(cardOf(page).getByRole('textbox', { name: 'Review' })).toHaveValue('Too late')
+})
+
 test('the reader can\'t leave the film room while a can is open, and the sign says why', async ({ page }) => {
   await openRoom(page)
   await openCan(page)

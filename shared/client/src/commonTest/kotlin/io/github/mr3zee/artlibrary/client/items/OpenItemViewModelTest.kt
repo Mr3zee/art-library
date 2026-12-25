@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.items
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
@@ -10,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.library.toRequest
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
@@ -45,6 +47,12 @@ class OpenItemViewModelTest {
             model.typeReview(review)
         }
 
+        fun pullOut() {
+            model.pullOut(room.itemId)
+            if (season != null) (model as OpenSeriesViewModel).openSeason(season)
+        }
+
+        suspend fun crateIds() = room.other.getLibrary().crate.map { it.item.id }
         suspend fun reads() = room.saved().reads.filter { it.season == season }
         suspend fun opinion() = room.saved().run { if (season == null) opinion else seasons.find { it.season == season }?.opinion }
         suspend fun notes() = room.saved().run { if (season == null) privateNotes else seasons.find { it.season == season }?.privateNotes }
@@ -309,6 +317,62 @@ class OpenItemViewModelTest {
             assertEquals(room.kind, face.kind)
             if (season == null) assertEquals(listOf<Int?>(35), face.reads.map { it.ratingQuarters })
             gate.complete(Unit)
+        }
+    }
+
+    /** The text waits on the card, and it is there again after the item left the crate. */
+    @Test
+    fun anItemThatAnotherDeviceCratedClosesAndSaysWhy() = runTest {
+        eachCard {
+            val word = room.kind.name.lowercase()
+            val from = room.saved().place
+            // The room hears of it from a failed save, or when the user comes back to the page.
+            for (isSaving in listOf(true, false)) {
+                write("2015", review = "Too late")
+                room.other.putInCrate(room.itemId, crateIds())
+                if (isSaving) model.saveEntry() else room.store.refresh()
+                assertNull(state.item)
+                assertEquals("client.$word.crated-with-text", state.whyClosed?.id)
+                assertFalse(state.canTryAgain)
+                model.dismissProblem()
+                assertNull(state.problem)
+                assertNull(state.whyClosed)
+
+                room.other.moveItem(room.itemId, ItemTarget(from, 0))
+                room.store.refresh()
+                pullOut()
+                assertNull(state.problem)
+                assertEquals("Too late", entry?.review)
+                model.cancelEntry()
+            }
+            room.other.putInCrate(room.itemId, crateIds())
+            room.store.refresh()
+            assertEquals("client.$word.crated-elsewhere", state.whyClosed?.id)
+        }
+    }
+
+    @Test
+    fun anItemThatAnotherDeviceGaveAwayClosesAndSaysWhy() = runTest {
+        for (isSaving in listOf(true, false)) eachCard {
+            write("2015", review = "Too late")
+            room.other.deleteItem(room.itemId)
+            if (isSaving) model.saveEntry() else room.store.refresh()
+            assertNull(state.item)
+            assertEquals("client.${room.kind.name.lowercase()}.given-away-elsewhere", state.whyClosed?.id)
+            assertFalse(state.canTryAgain)
+        }
+    }
+
+    /** The library of the next user doesn't have the open item either, and that is no news about the item. */
+    @Test
+    fun theItemOfAnotherUserClosesWithoutAReason() = runTest {
+        eachCard {
+            room.drafts.clear()
+            room.other.deleteItem(room.itemId)
+            room.store.refresh()
+            assertNull(state.item)
+            assertNull(state.problem)
+            assertNull(state.whyClosed)
         }
     }
 

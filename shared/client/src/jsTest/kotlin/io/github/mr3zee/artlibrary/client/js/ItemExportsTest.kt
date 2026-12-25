@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.items.OpenFilmViewModel
 import io.github.mr3zee.artlibrary.client.js.items.JsOpenFilmViewModel
 import io.github.mr3zee.artlibrary.client.js.items.createJsItemFacesViewModel
@@ -79,6 +80,9 @@ class ItemExportsTest {
         model.tryAgain()
         val saved = model.waitFor { "VHS" in it.media && it.problem == null }
         assertEquals(false, saved.canTryAgain)
+        films.api.library(Wing.VIDEO).deleteItem(itemId)
+        store.refresh()
+        assertEquals("client.film.given-away-elsewhere", model.waitFor { it.item == null }.whyClosed?.id)
         model.close()
     }
 

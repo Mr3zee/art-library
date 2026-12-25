@@ -1,10 +1,12 @@
 package io.github.mr3zee.artlibrary.client.items
 
+import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.MessageProblem
 import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
 import io.github.mr3zee.artlibrary.client.library.StatusInput
+import io.github.mr3zee.artlibrary.client.library.writePlayTime
 
 /** @property season the card in the can of one season, or `null` for the card of the item */
 internal data class CardKey(val itemId: String, val season: Int?)
@@ -36,6 +38,9 @@ internal class CardDrafts {
     /** Does the action of [problem] again. Without it, a second try makes no sense. */
     var retry: (() -> Unit)? = null
 
+    /** The reason why the open item went away without an action of this user. */
+    var whyClosed: Message? = null
+
     fun forget(key: ReadKey) {
         lines -= key
         if (openLines[key.card] == key) openLines -= key.card
@@ -51,8 +56,17 @@ internal class CardDrafts {
         totals.clear()
         lastPunched = null
         problem = null
+        whyClosed = null
     }
+
+    /** One of the cards of the item has a text that isn't saved. */
+    fun hasText(itemId: String): Boolean =
+        openLines.any { (card, line) -> card.itemId == itemId && !lines.getValue(line).isUntouched } ||
+            notes.any { (card, input) -> card.itemId == itemId && !input.isUntouched } ||
+            totals[itemId]?.isUntouched == false
 }
 
 /** @property start the own total that the user saw at the start of the change */
-internal data class TotalInput(val text: String, val start: Int?, val isSaving: Boolean = false)
+internal data class TotalInput(val text: String, val start: Int?, val isSaving: Boolean = false) {
+    val isUntouched: Boolean get() = text == start?.let(::writePlayTime).orEmpty()
+}

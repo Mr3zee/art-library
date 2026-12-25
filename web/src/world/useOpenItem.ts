@@ -48,19 +48,22 @@ export function useOpenItem(engine: Engine | null, wing: string, opensAs: ItemKi
   useEffect(() => {
     if (isLost) filmModel.putBack()
   }, [isLost, filmModel])
-  const { problem } = isFilm ? filmView : bookView
+  const { whyClosed, canTryAgain } = isFilm ? filmView : bookView
+  const problem = isFilm ? filmView.problem && say(filmView.problem.message) : bookView.problem?.text
+  // The item is gone, so nothing can work again.
+  const text = whyClosed ? say(whyClosed) : problem
   return {
     /** The open item, or `null` when it goes back or none is open. */
     card,
-    /** The film or the book has this problem until the reader answers it. */
+    /** What the slip says about the film or the book until the reader answers it. */
     problem: lostId !== null && isFilm
       ? { text: t('film.papers.lost'), canTryAgain: true, tryAgain: () => { open(lostId) }, leave: () => { setLostId(null) } }
-      : problem && {
-        text: 'message' in problem ? say(problem.message) : problem.text,
-        canTryAgain: isFilm ? filmView.canTryAgain : bookView.canTryAgain,
+      : text ? {
+        text,
+        canTryAgain: !whyClosed && canTryAgain,
         tryAgain: () => { model.tryAgain() },
         leave: () => { model.dismissProblem() },
-      },
+      } : null,
     bookModel,
     filmModel,
     filmPapers,

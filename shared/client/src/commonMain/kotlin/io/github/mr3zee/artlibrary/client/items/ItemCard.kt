@@ -54,6 +54,8 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property card the open card. A series also has a card for each season.
  * @property parts what only this kind has, or `null` when nothing is open
  * @property canTryAgain [OpenItemViewModel.tryAgain] can do the failed action again
+ * @property whyClosed the reason why the open item closed without an action of this user, until the next item or [OpenItemViewModel.dismissProblem].
+ *   It says more than a [problem] of the same moment.
  */
 data class OpenItemState<out Parts : Any>(
     val item: OpenItem? = null,
@@ -62,6 +64,7 @@ data class OpenItemState<out Parts : Any>(
     val parts: Parts? = null,
     val problem: MessageProblem? = null,
     val canTryAgain: Boolean = false,
+    val whyClosed: Message? = null,
 )
 
 /**

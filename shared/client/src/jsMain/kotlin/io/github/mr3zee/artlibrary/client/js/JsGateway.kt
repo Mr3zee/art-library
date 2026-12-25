@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class JsGateway internal constructor(
     internal val api: GatewayApi,
     internal val session: SessionStore = SessionStore(api),
-    wing: Wing = Wing.BOOKS,
+    internal val wing: Wing = Wing.BOOKS,
 ) {
     internal val library = session.library(wing)
 }
@@ -130,7 +130,7 @@ fun failNextLookup(gateway: JsGateway) {
 }
 
 /**
- * The user changes the crate on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it.
+ * The user changes the crate of the room of [gateway] on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it.
  *
  * @param event `PUT` and `TAKE_BACK` need the ID of a book. `EMPTY` lets all books fall, and `DELETE_SHELF` deletes the shelf of a book in
  *   the crate together with the books on it.
@@ -138,7 +138,7 @@ fun failNextLookup(gateway: JsGateway) {
 @OptIn(DelicateCoroutinesApi::class)
 @JsExport
 fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Promise<Unit> = GlobalScope.promise {
-    val api = checkNotNull((gateway.api as? InMemoryGateway)?.library) { "Only the demo has another device." }
+    val api = checkNotNull((gateway.api as? InMemoryGateway)?.library(gateway.wing)) { "Only the demo has another device." }
     val library = api.getLibrary()
     val crated = library.crate.map { it.item.id }
     when (event) {

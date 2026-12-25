@@ -30,6 +30,7 @@ import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
 import io.github.mr3zee.artlibrary.client.library.StatusInput
+import io.github.mr3zee.artlibrary.client.library.cratedBook
 import io.github.mr3zee.artlibrary.client.library.freeStatusColor
 import io.github.mr3zee.artlibrary.client.library.hasStatusLimit
 import io.github.mr3zee.artlibrary.client.library.isUnsaved
@@ -97,6 +98,9 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
 ) : ViewModel<OpenItemState<Parts>>(OpenItemState(), dispatcher) {
     private var itemId: String? = null
 
+    /** The user who took the item out, see [Drafts.owner]. */
+    private var owner = drafts.owner
+
     /** The season of the open card, or `null` for the card of the item. */
     internal var openSeason: Int? = null
 
@@ -112,13 +116,15 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
     internal open fun offersFinish(library: Library, item: LibraryItem, card: CardKey): Boolean = item.opinionOf(card.season) != null
 
     override fun onFirstSubscribe() {
-        // The card closes when another device deletes the item.
+        // The card closes when another device puts the item into the crate or gives it away, see [whyGone].
         scope.launch { store.state.collect { show() } }
         scope.launch { drafts.changes.collect { show() } }
     }
 
     fun pullOut(itemId: String) {
         this.itemId = itemId
+        owner = drafts.owner
+        cards.whyClosed = null
         openCard(season = null)
     }
 
@@ -141,6 +147,10 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
     }
 
     fun dismissProblem() {
+        // Below the reason can be an older failure that the user can still try again.
+        val isAboutClosing = cards.whyClosed != null
+        cards.whyClosed = null
+        if (isAboutClosing && cards.retry != null) return show()
         show(problem = null)
     }
 
@@ -835,10 +845,11 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
         val library = library()
         val item = openItem()
         if (item == null || library == null) {
+            if (library != null) whyGone(library)?.let { cards.whyClosed = it }
             itemId = null
             openSeason = null
             rubbingId = null
-            mutableState.value = OpenItemState(problem = cards.problem, canTryAgain = cards.retry != null)
+            mutableState.value = OpenItemState(problem = cards.problem, canTryAgain = cards.retry != null, whyClosed = cards.whyClosed)
             return
         }
         val card = CardKey(item.id, openSeason)
@@ -857,7 +868,18 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             parts = partsOf(library, item),
             problem = cards.problem,
             canTryAgain = cards.retry != null,
+            whyClosed = cards.whyClosed,
         )
+    }
+
+    /** The reason why the open item isn't in the new [library], or `null` without an open item and for the library of another user. */
+    private fun whyGone(library: Library): Message? {
+        val gone = itemId?.takeIf { owner == drafts.owner } ?: return null
+        return when {
+            library.cratedBook(gone) == null -> givenAwayElsewhere(kind)
+            cards.hasText(gone) -> cratedWithText(kind)
+            else -> cratedElsewhere(kind)
+        }
     }
 
     /** Ends the drafts with an unknown result when the loaded library has them. */
