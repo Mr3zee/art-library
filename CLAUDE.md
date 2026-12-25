@@ -217,6 +217,7 @@ The disk is small: remove your images after each smoke test.
 
 - A failure of the merge tier is a real failure, also on a busy machine. Don't run it again to get another result: find the cause.
 - A new room test runs in the merge tier in Firefox. When it depends on the browser engine, add its title to `web/scale/engines.ts`.
+- `web/scale/engines.ts` and `web/scale/notInCi.ts` name tests by the start of their titles. The part `web` of `tools/verify.sh` checks both lists with `pnpm test:names`.
 
 ### Tests that measure
 
