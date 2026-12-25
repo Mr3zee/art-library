@@ -32,7 +32,12 @@ import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.api.records.OwnPlatform
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.library.BookSlot
+import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
+import io.github.mr3zee.artlibrary.client.library.ItemPosition
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePlatform
@@ -44,9 +49,14 @@ import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.wingOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
 
 /** The card of a film, a series, and a game: showings, plays, seasons, episodes, hours, copies, and the position of the item. */
 abstract class CardApiSuite : GatewaySuite() {
@@ -302,6 +312,40 @@ abstract class CardApiSuite : GatewaySuite() {
         assertError(409, ApiErrorCode.SHELF_CHANGED) {
             api.addItem(gateway.newRecord(kind), ItemTarget(shelf, 2, ItemPose.StackOf(first)))
         }
+    }
+
+    /** The way of the room: its view model turns the item, and the view model of the next visit shows it as it was. */
+    @Test
+    fun aTurnInTheRoomComesBackAfterAReload() = test {
+        for (kind in listOf(ItemKind.BOOK, ItemKind.FILM)) {
+            for (position in listOf(ItemPosition.LYING, ItemPosition.FACE_OUT, ItemPosition.STANDING)) {
+                val turned = visit(kind) { model ->
+                    model.turn(id(kind))
+                    waitUntil { item(kind).run { (stackId != null) == (position == ItemPosition.LYING) && faceOut == (position == ItemPosition.FACE_OUT) } }
+                    slot(kind, model)
+                }
+                assertEquals(position, turned.position)
+                assertEquals(turned, visit(kind) { slot(kind, it) })
+            }
+        }
+    }
+
+    private suspend fun <T> Room.visit(kind: ItemKind, block: suspend (BookcaseViewModel) -> T): T =
+        BookcaseViewModel(LibraryStore(calls(kind)), Dispatchers.Unconfined).use { model ->
+            model.subscribe {}
+            model.state.first { it.loading == Loading.Done }
+            block(model)
+        }
+
+    private fun Room.slot(kind: ItemKind, model: BookcaseViewModel): BookSlot =
+        model.state.value.shelves.flatMap { it.books }.single { it.face.itemId == id(kind) }.slot
+
+    private suspend fun waitUntil(isTrue: suspend () -> Boolean) {
+        repeat(250) {
+            if (isTrue()) return
+            delay(20.milliseconds)
+        }
+        fail("The change wasn't saved.")
     }
 
     @Test

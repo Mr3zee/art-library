@@ -12,7 +12,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemKind, ItemSize } from './itemKind.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
-import { belowOf, frontOf, positionOf, refusalOf, spaceOf, type Refusal, type Wish } from './positions.ts'
+import { belowOf, frontOf, positionOf, spaceOf } from './positions.ts'
 import { hasGap, moveRow, stayers, type RowBook, type Sides } from './rowSpace.ts'
 import { BEFORE_CRATE_MM, FRONT_MM, planShuffle, reachBeside, type Mover } from './shuffle.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
@@ -51,6 +51,8 @@ const COVER_PAINT_MS = 30
 /** So many books come out of a drawer or go back at the usual speed. With more of them, the same motion plays faster. */
 const CALM_BOOKS = 10
 const MOST_SPEED = 3
+/** An item that has no space to turn starts to the front with this speed, in millimeters for each second. */
+const REFUSED_TURN_SPEED = 260
 /** The boards above and below the view whose texts are planned at rest. */
 const AHEAD_BOARDS = 12
 /** More than the width of the room. */
@@ -1086,10 +1088,10 @@ export class ItemField {
   private mount() {
     this.covers.nextSet()
     // The shutter waits for the pictures of the visible boards, so they load before the others.
-    for (const { place } of this.actors.values()) if (this.boards.isInView(place)) this.covers.request(place.book)
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place)) this.covers.request(place.book, false, positionOf(place) === 'face-out')
     for (const actor of this.actors.values()) {
       const { book } = actor.place
-      this.covers.request(book)
+      this.covers.request(book, false, actor.position === 'face-out')
       // A book that comes into the view with a known cover or text has it at once.
       this.dress(actor)
       if (actor.text.isAtRest) actor.text.jump(this.atlas.find(book)?.isPainted ? 1 : 0)
@@ -1144,7 +1146,7 @@ export class ItemField {
 
   /** A book on a visible board still waits for its picture from the network. */
   get isWaitingForCovers(): boolean {
-    for (const { place } of this.actors.values()) if (this.boards.isInView(place) && this.covers.isLoading(place.book)) return true
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place) && this.covers.isLoading(place.book, positionOf(place) === 'face-out')) return true
     return false
   }
 
@@ -1228,21 +1230,24 @@ export class ItemField {
   private dress(actor: Actor) {
     const { place: { book }, position, picture } = actor
     // The reader sees this front from now on, so it has its picture, or its drawn title when the picture isn't there yet.
-    if (position === 'face-out' && picture === null) {
-      this.covers.paintNow(book)
+    const isFront = position === 'face-out'
+    if (isFront && !this.covers.isPicture(picture) && !this.covers.isLarge(picture)) {
+      this.covers.paintNow(book, true)
       this.plain.delete(book.itemId)
-      this.covers.drawTitle(book)
+      this.covers.drawTitle(book, true)
     }
-    actor.picture = this.plain.has(book.itemId) ? this.covers.titleOf(book) : this.covers.coverOf(book)
+    const next = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
+    // The sharper picture of a front that the reader sees can come at rest.
+    if (isFront && picture !== null && next !== picture && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) this.motor.redraw()
+    actor.picture = next
   }
 
   /** Notes the books that the reader sees without their pictures. Behind the shutter, the reader sees none. */
   private notePlainBooks() {
     if (this.motor.isHurried) return
     for (const actor of this.actors.values()) {
-      const { itemId, smallCoverUrl } = actor.place.book
-      if (actor.picture !== null && actor.picture === smallCoverUrl) continue
-      if (actor.mode !== 'shelf' || actor.isAway || this.boards.isInView(actor.place)) this.plain.add(itemId)
+      if (this.covers.isPicture(actor.picture)) continue
+      if (actor.mode !== 'shelf' || actor.isAway || this.boards.isInView(actor.place)) this.plain.add(actor.place.book.itemId)
     }
   }
 
@@ -1501,17 +1506,23 @@ export class ItemField {
   private rowOf(place: Pick<Place, 'area' | 'board'>): { book: RowBook & { owner: Actor | null }; placeX: number }[] {
     const row: { book: RowBook & { owner: Actor | null }; placeX: number }[] = []
     const floor = this.floorOf(place)
-    const stacks = new Set<string>()
+    const stacks = new Map<string, RowBook>()
     for (const actor of this.actors.values()) {
       if (actor.isAway) continue
       if (actor.mode === 'shelf' ? actor.place.area === place.area && actor.place.board === place.board : isInBoard(actor, floor)) {
-        // A stack is one block in its row, and all its items move with it.
         const { stack } = actor.place
-        if (stack && actor.stance === 'lying' && stacks.size === stacks.add(stack.id).size) continue
-        const book = actor.rowBook
-        // A book that falls the last millimeters onto its board reaches higher until then.
-        if (actor.mode !== 'shelf') book.height += Math.max(0, actor.pose.y - floor)
-        row.push({ book: { ...book, owner: actor }, placeX: actor.mode === 'shelf' ? actor.place.x : book.x })
+        const block = stack && actor.stance === 'lying' ? stacks.get(stack.id) : undefined
+        const book: RowBook & { owner: Actor | null } = { ...actor.rowBook, owner: actor }
+        // An item in a stack is over the board, and so is a book that falls the last millimeters onto it.
+        if (actor.mode !== 'shelf' || actor.stance === 'lying') book.height += Math.max(0, actor.pose.y - floor)
+        if (block) {
+          // A stack is one block in its row, as wide as its widest item, and all its items move with it.
+          block.thickness = Math.max(block.thickness, book.thickness)
+          block.height = Math.max(block.height, book.height)
+          continue
+        }
+        if (stack && actor.stance === 'lying') stacks.set(stack.id, book)
+        row.push({ book, placeX: actor.mode === 'shelf' ? actor.place.x : book.x })
       }
     }
     const inRow = this.pulled?.inRow
@@ -1719,6 +1730,16 @@ export class ItemField {
     this.wake(held)
   }
 
+  /** The item wants to turn, and its board has no space. It comes out a little and goes back. */
+  refuseTurn(itemId: string) {
+    const actor = this.actors.get(itemId)
+    if (actor?.mode !== 'shelf') return
+    // A thing in a groove can only go up, as under the pointer.
+    if (actor.rules.hover.up > 0) actor.level.push(REFUSED_TURN_SPEED / 3)
+    else actor.pull.push(REFUSED_TURN_SPEED)
+    this.wake(actor)
+  }
+
   /** The reader has the book, so its place is empty. */
   setAway(itemId: string | null) {
     const before = this.awayId === null ? undefined : this.actors.get(this.awayId)
@@ -1737,7 +1758,7 @@ export class ItemField {
       this.covers.paintNow(book)
       this.plain.delete(book.itemId)
       this.dress(actor)
-      if (actor.picture === null || actor.picture !== book.smallCoverUrl) this.plain.add(book.itemId)
+      if (!this.covers.isPicture(actor.picture)) this.plain.add(book.itemId)
       this.instances.writePictures(actor)
       this.instances.uploadPictures()
       this.wake(actor)
@@ -1856,14 +1877,6 @@ export class ItemField {
     return this.kind.sizeOf(item)
   }
 
-  /** Whether this part of a board has space for an item in a position. @returns `null` when it fits */
-  refusalOf(wish: Wish, { area, board, x }: Pick<Place, 'area' | 'board' | 'x'>): Refusal | null {
-    const sides = this.boards.sides[area].find(({ right }) => x < right)
-    if (!sides) return { because: 'position', missingMm: 0 }
-    const row = this.boards.on(area, board, board).filter((place) => place.x >= sides.left - 1 && place.x < sides.right)
-    return refusalOf(this.kind, row, sides, this.row - tokens['size.plank'], wish)
-  }
-
   /** The nearest book on a board that a ray hits. */
   pick(ray: Ray): Place | null {
     let nearest = Infinity
@@ -1906,7 +1919,8 @@ export class ItemField {
       isOut: actor.place.book.itemId === this.hoveredId || actor.hasFocus,
       hasRibbon: actor.hasCloth,
       hasCover: actor.picture !== null && this.covers.cell(actor.picture) !== null,
-      hasPicture: actor.picture !== null && actor.picture === actor.place.book.smallCoverUrl,
+      hasPicture: this.covers.isPicture(actor.picture),
+      isSharp: this.covers.isLarge(actor.picture),
       isPictureReady: !!actor.place.book.smallCoverUrl && this.covers.cell(actor.place.book.smallCoverUrl) !== null,
       hasText: this.atlas.find(actor.place.book)?.isPainted === true,
       ...this.instances.drawnOf(actor),

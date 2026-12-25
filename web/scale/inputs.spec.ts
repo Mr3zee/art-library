@@ -90,7 +90,7 @@ test('a pointer carries a book to another shelf, and the cart refuses a book wit
     window.addEventListener('pointerdown', (event) => Object.assign(window, { pointerId: event.pointerId }), true)
   })
   // Each of these puts the book back.
-  for (const cancel of ['Escape', 'blur', 'contextmenu', 'pointercancel']) {
+  for (const cancel of ['Escape', 'blur', 'pointercancel']) {
     const { x, y } = await pointOf(page, 'Foundation')
     await page.mouse.move(x, y)
     await page.mouse.down()

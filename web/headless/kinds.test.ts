@@ -143,21 +143,6 @@ void test('cans in any order of changes never touch, and come to rest at their p
   await room.close()
 })
 
-void test('a board refuses a can without space', async () => {
-  const { room, put } = await createRoom()
-  const { field } = room.engine
-  const [a = '', b = '', c = ''] = rowOf(room)
-  put({ [b]: { position: 'face-out' }, [c]: { position: 'face-out' } })
-  await room.rest()
-  const { place } = one(room, a)
-  const book = place.book
-  const answer = field.refusalOf({ book, position: 'face-out' }, place)
-  assert.equal(answer?.because, 'width')
-  assert.ok(answer.missingMm > 0 && answer.missingMm < 190, String(answer.missingMm))
-  assert.equal(field.refusalOf({ book, position: 'standing' }, place), null)
-  await room.close()
-})
-
 void test('each part of a kind has the triangles of its description, and only one part of an item has the pictures', () => {
   for (const { name, parts } of [books, createCans(() => undefined)]) {
     for (const part of parts) assert.equal((part.createGeometry().getIndex()?.count ?? 0) / 3, part.triangles, `${name}: ${part.name}`)

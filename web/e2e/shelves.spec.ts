@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { enter, expectOpen, object, press, row, test } from './story.ts'
+import { enter, expectOpen, item, object, press, row, test } from './story.ts'
 
 const label = (page: Page, name: string) => page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` })
 const field = (page: Page) => page.getByRole('textbox', { name: 'Name of the shelf' })
@@ -65,4 +65,26 @@ test('the feather duster sorts a shelf for good', async ({ page, api }) => {
   await page.keyboard.press('ArrowUp')
   await press(menu.getByRole('menuitem', { name: /^As it was/ }))
   await expect.poll(async () => (await api.places())[name]).toEqual(['Cedar', 'Alder', 'Birch'])
+})
+
+test('a turned book is still turned after a reload', async ({ page, api }) => {
+  const name = (await api.library()).shelves[0]?.name ?? ''
+  for (const title of ['Alder', 'Birch', 'Cedar']) await api.addBook(title, name)
+  await enter(page)
+  const saved = async (title: string) => {
+    const { stackId, faceOut } = await api.itemOf(title)
+    return faceOut ? 'face-out' : stackId ? 'lying' : 'standing'
+  }
+  await press(item(page, 'Alder'), 'r')
+  await expect.poll(() => saved('Alder')).toBe('lying')
+  await press(item(page, 'Birch'), 'r')
+  await expect.poll(async () => (await api.itemOf('Birch')).stackId).toBe((await api.itemOf('Alder')).stackId)
+  await press(item(page, 'Cedar'), 'r')
+  await press(item(page, 'Cedar'), 'r')
+  await expect.poll(() => saved('Cedar')).toBe('face-out')
+  await page.reload()
+  await expectOpen(page)
+  await expect(item(page, 'Alder')).toContainText(', lying, at the bottom')
+  await expect(item(page, 'Birch')).toContainText(', lying, second from the bottom')
+  await expect(item(page, 'Cedar')).toContainText(', with its front to the room')
 })

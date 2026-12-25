@@ -1,8 +1,9 @@
-import type { BookView } from 'art-library-client'
+import { getCanStandMm, getStackRules, type BookView } from 'art-library-client'
 import { Color, type IUniform, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { formats, t } from '../../texts/texts.ts'
 import { createItems } from '../books/createItems.ts'
+import { frontMarksOf, frontParts, type FrontMarks } from '../books/frontMarks.ts'
 import type { ItemBox, ItemKind, PartOfKind } from '../books/itemKind.ts'
 import { clearSpine, stickerOf } from '../books/paintSpine.ts'
 import { ratingText, statusName } from '../books/text.ts'
@@ -20,6 +21,15 @@ function cansOf({ can }: ItemMaterials): CanMaterials {
   return can
 }
 
+const stackRules = getStackRules()
+
+/** The tape hangs from the upper end of the lid, and the sticker is on its right lower part, inside of the round edge. */
+const frontMarks: FrontMarks = {
+  cloth: (_, { thickness, height }) => [[thickness, height - 34, -height / 2 - 7], [thickness + 0.6, height - 1, -height / 2 + 7]],
+  sticker: (_, { height }) => ({ y: height * 0.17, across: height * 0.715 }),
+  printedAt: (film) => film.heightMm / 2 + BAND.rating - stickerOf(film).height / 2,
+}
+
 const parts: readonly PartOfKind[] = [
   {
     name: 'can',
@@ -35,11 +45,13 @@ const parts: readonly PartOfKind[] = [
     triangles: 60,
     materialOf: (materials) => cansOf(materials).shelf,
     isStand: true,
+    shownOn: 'front',
     of: (_, { thickness }) => {
       const [[left, bottom, back], [right, top, front]] = STAND
       return { size: [thickness + right - left, top - bottom, front - back], offset: [left, bottom, front], traits: [0, 0, 0] }
     },
   },
+  ...frontParts(frontMarks),
 ]
 
 /** The film cans: one diameter, and three thicknesses for short, usual, and long films. The client gives the size (`canLook` in `shared/client`). */
@@ -53,18 +65,19 @@ export const films: ItemKind = {
     // The rim is 3 mm down in the groove, so the can goes up before it comes out.
     standing: { widthOf: ({ thickness }) => thickness, rise: -3, back: 0, lift: 7, hover: { isTipping: false, out: 0, up: 4 } },
     lying: { widthOf: ({ height }) => height, rise: 0, back: 0, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
-    'face-out': { widthOf: () => 190, rise: 7, back: 7, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
+    'face-out': { widthOf: getCanStandMm, rise: 7, back: 7, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
   },
-  stack: { most: 8, air: 6 },
+  stack: { most: stackRules.most, air: stackRules.airMm },
   canLean: false,
   parts,
   boxesOf: canBoxes,
   marksOf: (film, size, position) => {
-    const sticker = film.shelfRating && position !== 'face-out' ? stickerOf(film) : null
+    if (position === 'face-out') return frontMarksOf(film, size, frontMarks)
+    const sticker = film.shelfRating ? stickerOf(film) : null
     const angleOf = (down: number) => -down / (size.height / 2)
     const tape: ItemBox = rimBox(size, TAPE.angle - TAPE.half, TAPE.angle + TAPE.half, [0, size.thickness])
     return {
-      status: film.ribbon && position !== 'face-out' ? tape : null,
+      status: film.ribbon ? tape : null,
       rating: sticker && rimBox(size, angleOf(BAND.rating + sticker.height / 2), angleOf(BAND.rating - sticker.height / 2), [(size.thickness - sticker.width) / 2, (size.thickness + sticker.width) / 2]),
     }
   },

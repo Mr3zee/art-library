@@ -5,17 +5,22 @@ package io.github.mr3zee.artlibrary.client.js.library
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.BookLocation
 import io.github.mr3zee.artlibrary.client.library.BookRow
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.BookcaseState
 import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
+import io.github.mr3zee.artlibrary.client.library.CAN_STAND_MM
 import io.github.mr3zee.artlibrary.client.library.CarryDirection
 import io.github.mr3zee.artlibrary.client.library.Duster
 import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.client.library.MOST_IN_STACK
 import io.github.mr3zee.artlibrary.client.library.Notice
 import io.github.mr3zee.artlibrary.client.library.PlacedBook
+import io.github.mr3zee.artlibrary.client.library.RefusedTurn
+import io.github.mr3zee.artlibrary.client.library.STACK_AIR_MM
 import io.github.mr3zee.artlibrary.client.library.TidyUp
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import io.github.mr3zee.artlibrary.domain.TextOrder
@@ -23,7 +28,7 @@ import io.github.mr3zee.artlibrary.domain.TextOrder
 @JsExport
 @JsName("createBookcaseViewModel")
 fun createJsBookcaseViewModel(gateway: JsGateway, compare: ((String, String) -> Int)? = null): JsBookcaseViewModel =
-    JsBookcaseViewModel(BookcaseViewModel(gateway.library, textOrder = compare?.let { TextOrder(it) } ?: TextOrder.LATIN))
+    JsBookcaseViewModel(BookcaseViewModel(gateway.library, textOrder = compare?.let { TextOrder(it) } ?: TextOrder.LATIN, drafts = gateway.session.drafts))
 
 /** The ID of the cart in [RowView.id] and in [JsBookcaseViewModel.carryOver]. */
 @JsExport
@@ -74,6 +79,11 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
         model.putBack()
     }
 
+    /** Turns a book to its next position: standing, lying, face-out, and standing again. See [BookcaseView.refusedTurn]. */
+    fun turn(itemId: String) {
+        model.turn(itemId)
+    }
+
     fun takeDuster() {
         model.takeDuster()
     }
@@ -96,6 +106,15 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
         model.restoreOrder()
     }
 
+    /** Does the turn again that [BookcaseView.problem] is about. */
+    fun tryAgain() {
+        model.tryAgain()
+    }
+
+    fun dismissProblem() {
+        model.dismissProblem()
+    }
+
     fun dismissNotice() {
         model.dismissNotice()
     }
@@ -110,6 +129,9 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
  * @property isDusterInHand the user took the duster from the hook
  * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
+ * @property refusedTurn the last turn that had no space, until the next action with a book, or `null`
+ * @property problem the reason why the last turn wasn't saved, or `null`
+ * @property canTryAgain `tryAgain` can do this turn again
  * @property dustedShelfId the shelf that the duster is over, or `null`
  * @property libraryNumber a [CrateView] with the same number shows the same library
  */
@@ -127,6 +149,9 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val dustedShelfId: String? = (state.duster as? Duster.OverShelf)?.shelfId
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
     val lastPlaced: BookLocationView? = state.lastPlaced?.let(::BookLocationView)
+    val refusedTurn: RefusedTurnView? = state.refusedTurn?.let(::RefusedTurnView)
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
     val notice: NoticeView? = state.notice?.let(::NoticeView)
     val libraryNumber: Int = state.libraryNumber
 }
@@ -156,16 +181,39 @@ class RowView internal constructor(row: BookRow, val books: Array<PlacedBookView
     val hasHandOrder: Boolean = row.hasHandOrder
 }
 
+/** The numbers of a stack for the item kinds of the room. */
+@JsExport
+class StackRulesView internal constructor() {
+    /** The largest number of items in one stack. */
+    val most: Int = MOST_IN_STACK
+
+    /** The space over a stack that stays free. */
+    val airMm: Int = STACK_AIR_MM
+}
+
+@JsExport
+fun getStackRules(): StackRulesView = StackRulesView()
+
+/** The length of the board for a film can that shows its lid. */
+@JsExport
+fun getCanStandMm(): Int = CAN_STAND_MM
+
 /**
  * @property board the number of the board in the row, from 0 at the top
  * @property offsetMm from the left end of the board to the left edge of the foot of the book
  * @property leanDegrees more than 0 when the book leans to the left
+ * @property position `STANDING`, `LYING`, or `FACE_OUT`
+ * @property stackId the lowest item of the stack that a lying book is in, also when it lies alone. `null` for the other positions.
+ * @property belowMm the height of the items below a lying book
  */
 @JsExport
 class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView) {
     val board: Int = placed.slot.board
     val offsetMm: Double = placed.slot.offsetMm
     val leanDegrees: Double = placed.slot.leanDegrees
+    val position: String = placed.slot.position.name
+    val stackId: String? = placed.slot.stackId
+    val belowMm: Int = placed.slot.belowMm
 }
 
 /**
@@ -181,6 +229,23 @@ class BookLocationView internal constructor(location: BookLocation) {
     val board: Int = location.board
     val index: Int = location.index
     val number: Int = location.number
+}
+
+/**
+ * A book kept its position, because its board has too little free space.
+ *
+ * @property position `STANDING`, `LYING`, or `FACE_OUT`: the position that the book didn't get
+ * @property board the number of the board in the shelf, from 0 at the top
+ * @property number is different for each refusal
+ */
+@JsExport
+class RefusedTurnView internal constructor(turn: RefusedTurn) {
+    val itemId: String = turn.itemId
+    val shelfId: String = turn.shelfId
+    val board: Int = turn.board
+    val position: String = turn.position.name
+    val missingMm: Int = turn.missingMm
+    val number: Int = turn.number
 }
 
 /**

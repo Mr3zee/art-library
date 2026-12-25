@@ -66,8 +66,15 @@ export interface PartOfKind {
   readonly hasPictures?: true
   /** The part is a cloth that hangs down and swings with the item. */
   readonly isCloth?: true
-  /** The part is there only while the item shows its front. It unfolds while the item turns. */
+  /**
+   * A part for `front` is there only while the item shows its front, and it unfolds while the item turns. One for `edge` is out of sight then,
+   * so it goes away.
+   */
+  readonly shownOn?: 'front' | 'edge'
+  /** The item stands on this part while it shows its front. */
   readonly isStand?: true
+  /** The part shows this place of the print on the edge, in millimeters from its left upper corner. */
+  readonly printOf?: (item: BookView) => { x: number; y: number; width: number; height: number }
   /** @returns `null` when the item doesn't have the part */
   readonly of: (item: BookView, size: ItemSize) => PartOfItem | null
 }

@@ -1,53 +1,13 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
+import { compareFrames, result, tooLarge } from './keptPicture.ts'
 import { MOTIONS } from './motions.ts'
-import { BOOKS, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, open, openBook, paintHidden, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, labelOf, NIGHTLY, open, openBook, paintHidden, press, rest, restTexts, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
  * new picture of the same moment. A larger difference than `MOST_DIFFERENT` is a part of the room that shows something old.
  */
-
-interface Difference {
-  frame: number
-  count: number
-  most: number
-  place: { left: number; bottom: number; right: number; top: number }
-}
-
-/**
- * Compares each frame that the room draws, or only some of them.
- *
- * @param hasLateShadows the shadows come only in each third frame, as on a computer without a graphics card. It compares only these frames
- */
-const compareFrames = (page: Page, every = 1, hasLateShadows = false) =>
-  page.evaluate(({ every, hasLateShadows }) => {
-    const { engine } = window.room
-    const log = { frames: 0, checked: 0, differences: [] as Difference[] }
-    Object.assign(window, { comparison: log })
-    if (hasLateShadows) Object.assign(engine, { shadowEvery: 3 })
-    const draw = engine.draw.bind(engine)
-    engine.draw = () => {
-      draw()
-      if (++log.frames % every !== 0 || (hasLateShadows && engine.picture.keepsShadows)) return
-      log.checked++
-      const { count, most, place } = engine.comparePicture()
-      if (count > 0) log.differences.push({ frame: log.frames, count, most, place })
-    }
-  }, { every, hasLateShadows })
-
-const result = async (page: Page) => {
-  const found = await page.evaluate(() => {
-    const log = Reflect.get(window, 'comparison') as { frames: number; checked: number; differences: Difference[] }
-    const { checked, differences } = log
-    Object.assign(log, { frames: 0, checked: 0, differences: [] })
-    return { checked, differences }
-  })
-  logDifference({ count: Math.max(0, ...found.differences.map(({ count }) => count)), most: Math.max(0, ...found.differences.map(({ most }) => most)) })
-  return found
-}
-
-const tooLarge = ({ count, most }: Difference) => most > MOST_DIFFERENT || count > MOST_VALUES
 
 /** The difference of the picture on the screen now from a new one. */
 const differenceNow = (page: Page) =>

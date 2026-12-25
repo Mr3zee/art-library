@@ -1,7 +1,6 @@
-import type { BookView } from 'art-library-client'
+import type { BookView, PlacedBookView } from 'art-library-client'
 import type { ItemBox, ItemKind, ItemSize, Position, PositionOfKind } from './itemKind.ts'
 import type { Pose } from './pose.ts'
-import type { Sides } from './rowSpace.ts'
 
 const RADIANS = Math.PI / 180
 const QUARTER = Math.PI / 2
@@ -15,6 +14,21 @@ export interface Unit {
   position?: Position
   /** The stack of a lying item, and the height of the items below it. */
   stack?: { id: string; below: number }
+}
+
+const POSITIONS = new Map<string, Position>([['STANDING', 'standing'], ['LYING', 'lying'], ['FACE_OUT', 'face-out']])
+
+/** The position of an item in the layout of the client. */
+export function placedPosition({ position }: Pick<PlacedBookView, 'position'>): Position {
+  const own = POSITIONS.get(position)
+  if (!own) throw new Error(`The room doesn't know the position "${position}".`)
+  return own
+}
+
+/** How the layout of the client puts an item on its board. */
+export function unitOf(placed: PlacedBookView): Omit<Unit, 'x'> {
+  const { book, stackId, belowMm } = placed
+  return { book, position: placedPosition(placed), ...(stackId != null && { stack: { id: stackId, below: belowMm } }) }
 }
 
 export const positionOf = ({ position = 'standing' }: Pick<Unit, 'position'>): Position => position
@@ -97,49 +111,6 @@ export function spaceOf(kind: ItemKind, unit: Omit<Unit, 'x'>): { width: number;
   const rules = rulesOf(kind, position)
   const size = kind.sizeOf(unit.book)
   return { width: rules.widthOf(size), height: rules.rise + (position === 'lying' ? belowOf(unit) + size.thickness : size.height) }
-}
-
-/** Why an item can't have a position. The room then puts it back, and a label shows the missing millimeters. */
-export interface Refusal {
-  because: 'position' | 'width' | 'height' | 'count'
-  /** 0 when more space doesn't help. */
-  missingMm: number
-}
-
-export interface Wish {
-  book: BookView
-  position: Position
-  /** The item goes on this stack. Without it, it takes its own space on the board. */
-  stackId?: string
-}
-
-/**
- * Whether a part of a board has space for an item in a position. The other items can slide, so only the sum of the widths counts. An item that
- * is on this board already doesn't count two times.
- *
- * @param row the items on this part of the board
- * @param space the height between two boards
- * @returns `null` when the item fits
- */
-export function refusalOf(kind: ItemKind, row: readonly Unit[], { left, right }: Sides, space: number, { book, position, stackId }: Wish): Refusal | null {
-  const rules = kind.positions[position]
-  if (!rules || (position === 'lying' && !kind.stack)) return { because: 'position', missingMm: 0 }
-  const size = kind.sizeOf(book)
-  const others = row.filter((each) => each.book.itemId !== book.itemId)
-  const stack = stackId === undefined ? [] : others.filter((each) => each.stack?.id === stackId)
-  if (kind.stack && stack.length >= kind.stack.most) return { because: 'count', missingMm: 0 }
-  // The items above the new one go up while it comes in.
-  const air = stack.length > 0 ? (kind.stack?.air ?? 0) : rules.lift
-  const height = rules.rise + (position === 'lying' ? stack.reduce((sum, each) => sum + kind.sizeOf(each.book).thickness, size.thickness) : size.height) + air
-  if (height > space) return { because: 'height', missingMm: Math.ceil(height - space) }
-  if (stack.length > 0) return null
-  const seen = new Set<string>()
-  const used = others.reduce((sum, each) => {
-    if (each.stack && seen.size === seen.add(each.stack.id).size) return sum
-    return sum + rulesOf(kind, positionOf(each)).widthOf(kind.sizeOf(each.book))
-  }, 0)
-  const missing = used + rules.widthOf(size) - (right - left)
-  return missing > 0 ? { because: 'width', missingMm: Math.ceil(missing) } : null
 }
 
 /** One box for an item without round sides. */

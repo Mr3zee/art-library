@@ -1,3 +1,4 @@
+import type { BookView } from 'art-library-client'
 import { Color, Group, InstancedBufferAttribute, InstancedMesh, type BufferGeometry, type Ray } from 'three'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -7,7 +8,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemBox, ItemKind, PartOfItem, PartOfKind } from './itemKind.ts'
 import { setReach } from '../picture/reach.ts'
 import type { BookUniforms } from '../materials/bookMaterial.ts'
-import { writePose, type Pose } from './pose.ts'
+import { smooth, writePose, type Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
 const CAPACITY = 1024
@@ -50,6 +51,8 @@ class Part {
   }
 
   upload(...attributes: (InstancedBufferAttribute | null)[]) {
+    // For the graphics card, an empty range is the complete buffer.
+    if (this.mesh.count === 0) return
     for (const attribute of attributes) {
       if (!attribute) continue
       attribute.clearUpdateRanges()
@@ -85,7 +88,7 @@ export class ItemInstances {
     this.atlas = atlas
     this.covers = covers
     this.parts = kind.parts.map((rules) => {
-      const part = new Part(rules.createGeometry(), rules.materialOf(materials), materials.bookShadow, rules.hasPictures === true, materials.book)
+      const part = new Part(rules.createGeometry(), rules.materialOf(materials), materials.bookShadow, rules.hasPictures === true || rules.printOf !== undefined, materials.book)
       this.group.add(part.mesh)
       return { rules, part }
     })
@@ -113,7 +116,7 @@ export class ItemInstances {
     const { book } = actor.place
     this.count++
     actor.drawn = this.parts.flatMap(({ rules, part }): DrawnPart[] => {
-      const look = rules.of(book, actor.size)
+      const look = rules.shownOn === 'front' && !actor.hasFront ? null : rules.of(book, actor.size)
       if (!look) return []
       const index = part.add()
       part.sizes.setXYZ(index, ...look.size)
@@ -139,12 +142,13 @@ export class ItemInstances {
   /** The places of the text and of the cover in their textures. */
   writePictures(actor: Actor) {
     const { book } = actor.place
-    this.covers.request(book)
+    this.covers.request(book, false, actor.position === 'face-out')
     // A new item gets its numbers with the next `fill`.
     if (actor.drawn.length === 0) return
     const { part, index } = bodyOf(actor)
     const text = this.atlas.find(book)
     if (text) part.rects.setXYZW(index, ...text.rect)
+    for (const each of actor.drawn) if (text && each.rules.printOf) each.part.covers.setXYZW(each.index, ...this.printOf(book, each.rules.printOf(book), text.rect))
     const cover = actor.picture === null ? null : this.covers.cell(actor.picture)
     if (cover) part.covers.setXYZW(index, ...cover.rect)
     this.writeShares(actor)
@@ -154,20 +158,27 @@ export class ItemInstances {
     if (actor.drawn.length === 0) return
     const { part, index } = bodyOf(actor)
     const hasText = this.atlas.find(actor.place.book)?.isPainted === true
-    const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : actor.picture === actor.place.book.smallCoverUrl ? 2 : 1
+    const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : this.covers.isPicture(actor.picture) ? 2 : 1
     part.shares.setXY(index, front, hasText ? actor.text.value : 0)
+    for (const each of actor.drawn) if (each.rules.printOf) each.part.shares.setXY(each.index, hasText ? 1 : 0, 0)
+  }
+
+  /** The part of a cell of the texts that has one place of the print. */
+  private printOf(book: BookView, { x, y, width, height }: { x: number; y: number; width: number; height: number }, [left, top, cellWidth, cellHeight]: readonly [number, number, number, number]) {
+    const whole = this.kind.edge.sizeOf(book)
+    return [left + (x / whole.width) * cellWidth, top + (y / whole.height) * cellHeight, (width / whole.width) * cellWidth, (height / whole.height) * cellHeight] as const
   }
 
   writeMatrices(actor: Actor) {
     const { pose, isAway } = actor
     for (const { part, rules, look, index } of actor.drawn) {
-      const shown = isAway ? 0 : rules.isStand ? standShown(pose) : 1
+      const shown = isAway ? 0 : !rules.shownOn || !actor.hasFront ? 1 : rules.shownOn === 'front' ? frontShown(pose) : 1 - frontShown(pose)
       writePose(part.mesh.instanceMatrix.array, index, pose, shown, ...look.offset)
     }
   }
 
   uploadPictures() {
-    for (const { part, rules } of this.parts) if (rules.hasPictures) part.upload(part.rects, part.covers, part.shares)
+    for (const { part, rules } of this.parts) if (rules.hasPictures || rules.printOf) part.upload(part.rects, part.covers, part.shares)
   }
 
   uploadTraits() {
@@ -201,7 +212,7 @@ export class ItemInstances {
   /** The stand of an item that shows its front or turns, with the size that it has now. */
   private standOf(actor: Actor): { matrix: number[]; box: ItemBox } | null {
     const drawn = actor.drawn.find(({ rules }) => rules.isStand)
-    if (!drawn || standShown(actor.pose) === 0) return null
+    if (!drawn || frontShown(actor.pose) === 0) return null
     const { part: { mesh }, look: { size: [width, height, depth] }, index } = drawn
     return { matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)), box: [[0, 0, -depth], [width, height, 0]] }
   }
@@ -288,5 +299,5 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
   })
 }
 
-/** How much of the stand is there: it unfolds while the item turns its front to the reader. */
-const standShown = ({ yaw }: Pick<Pose, 'yaw'>) => Math.max(0, Math.sin(-yaw))
+/** How much of the stand and of the marks on the front is there: they unfold while the item turns its front to the reader. */
+const frontShown = ({ yaw }: Pick<Pose, 'yaw'>) => smooth(0.5, 1, Math.sin(-yaw))
