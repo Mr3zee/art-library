@@ -39,14 +39,14 @@ class SharingMigrationTest {
         execute(config, sql)
 
         ServiceDatabase.open("library", config).use { database ->
-            val sharing = Sharing(database)
+            val sharing = Sharing(database, BOOKS_ONLY)
             val switches = SharingSwitches(showRatings = true, showDates = true, showReviews = true, showWishlist = true)
             assertEquals(SharingSettings(switches, isReviewed = false, reviewCount = 0, hasFriendsLetter = true), sharing.settings("$account"))
             val snapshot = sharing.sharedOutline("$account", Wing.BOOKS)
             assertEquals(0, snapshot.sharingCounter)
             assertEquals(1, snapshot.content.cartItemCount)
             assertEquals(listOf(item), sharing.sharedItems("$account", Wing.BOOKS, null, null).content?.items?.map { it.id })
-            val library = Libraries(database, Clock.System).get("$account", Wing.BOOKS)
+            val library = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY).get("$account", Wing.BOOKS)
             assertEquals(7, library.revision)
             assertEquals(listOf(false), library.items.map { it.hidden })
 
@@ -58,7 +58,7 @@ class SharingMigrationTest {
                 assertFalse(sharing.settings("$account").hasFriendsLetter)
             }
             assertEquals(counter, sharing.counter("$account", Wing.BOOKS))
-            assertEquals(7, Libraries(database, Clock.System).get("$account", Wing.BOOKS).revision)
+            assertEquals(7, Libraries(database, Clock.System, instanceWings = BOOKS_ONLY).get("$account", Wing.BOOKS).revision)
             val new = Uuid.random()
             execute(config, "INSERT INTO account (id, user_name, display_name, password_hash, role, created_at) VALUES ('$new', 'bob', 'B', 'x', 'MEMBER', now())")
             assertFalse(sharing.settings("$new").hasFriendsLetter)

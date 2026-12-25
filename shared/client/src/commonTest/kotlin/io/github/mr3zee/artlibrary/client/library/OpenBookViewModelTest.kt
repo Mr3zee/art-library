@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable

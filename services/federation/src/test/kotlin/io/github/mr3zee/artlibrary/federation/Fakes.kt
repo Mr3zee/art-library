@@ -264,6 +264,9 @@ class FakeLibrary {
     @Volatile
     var hasAccounts = true
 
+    @Volatile
+    var wingsOfInstance: List<Wing> = listOf(Wing.BOOKS)
+
     private val counterCalls = AtomicInteger()
     private val itemCalls = AtomicInteger()
 
@@ -309,7 +312,10 @@ class FakeLibrary {
     val accountService = object : AccountService by unused() {
         override suspend fun getInstanceInfo(message: GetInstanceInfoRequest): GetInstanceInfoResponse {
             val answer = this@FakeLibrary.hasAccounts
-            return GetInstanceInfoResponse { hasAccounts = answer }
+            return GetInstanceInfoResponse {
+                hasAccounts = answer
+                wings = this@FakeLibrary.wingsOfInstance
+            }
         }
 
         override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse {

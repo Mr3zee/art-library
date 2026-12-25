@@ -71,13 +71,16 @@ sealed interface ChangeResult {
 }
 
 /**
- * The library that all view models of one client share. It follows the rules of [LibraryApi]: it sends the
+ * One wing of the library, which all view models of one client share. Each wing has its own store, because the server gives each one its own revision,
+ * tag, and changes: a change of one wing must not wait for another one. It follows the rules of [LibraryApi]: it sends the
  * changes one at a time, and it loads the library again after a gap in the revisions and after an unknown
  * result.
  *
  * All code runs on the main thread, as in a view model.
+ *
+ * @param beforeLoad runs before each load. Its [GatewayException] is a failure of the load.
  */
-class LibraryStore(private val api: LibraryApi) : RoomSource {
+class LibraryStore(private val api: LibraryApi, private val beforeLoad: suspend () -> Unit = {}) : RoomSource {
     private class Pending(val preview: (Library) -> Library)
 
     private val mutableState = MutableStateFlow(StoredLibrary())
@@ -256,6 +259,8 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
     /** Makes [saved] the current library of the server. Returns false without a change when the session ended during the load. */
     private suspend fun fetch(): Boolean {
         val session = session
+        beforeLoad()
+        if (session != this.session) return false
         val loaded = api.loadLibrary(tag)
         if (session != this.session) return false
         if (loaded != null) {

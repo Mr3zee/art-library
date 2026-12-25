@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
+import io.github.mr3zee.artlibrary.domain.Wing
 
 internal class MemoryFriendsApi(
     private val state: MemoryState,
@@ -207,16 +208,18 @@ internal class MemorySharingApi(
     }
 
     override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange = call {
-        val session = state.session()
+        val account = state.session()
+        val session = account.wings.find { wing -> (wing.library.items + wing.library.crate.map { it.item }).any { it.id == itemId } }
+            ?: notFound("This book isn't in your library.")
         val item = session.library.item(itemId)
         item.checkNotInCrate()
-        session.apply(LibraryChange(revision = 0, items = listOf(item.copy(hidden = hidden))))
+        session.apply(MemoryChange(items = listOf(item.copy(hidden = hidden))))
     }
 
     private fun settings(account: MemoryAccount) = SharingSettings(
         switches = friends.switches[account.account.id] ?: SharingSwitches.DEFAULT,
         reviewed = account.account.id in friends.switches,
-        reviewCount = account.library.items.filter { !it.hidden }.sumOf { item ->
+        reviewCount = account.wings.filter { it.isShared }.flatMap { it.library.items }.filter { !it.hidden }.sumOf { item ->
             item.reads.count { it.review != null } + if (item.opinion?.review != null) 1 else 0
         },
         friendsLetter = account.account.id in friends.friendsLetters,
@@ -226,7 +229,9 @@ internal class MemorySharingApi(
 /** Returns the library of [owner] as each friend sees it. "Hidden data" in `docs/federation.md` has the rules. */
 internal fun MemoryState.visibleLibrary(owner: MemoryAccount, friends: MemoryFriends): VisitedLibrary {
     val switches = friends.switches[owner.account.id] ?: SharingSwitches.DEFAULT
-    return owner.library.visible(owner.account.displayName, switches) { editions[it]?.edition }
+    // A visit shows only the books.
+    val books = owner.wings.find { it.wing == Wing.BOOKS && it.isShared } ?: return VisitedLibrary(owner.account.displayName, emptyList(), null, emptyList(), emptyList())
+    return books.library.visible(owner.account.displayName, switches) { editions[it]?.edition }
 }
 
 /** An item without an edition in the catalog is absent everywhere, as a hidden item. */

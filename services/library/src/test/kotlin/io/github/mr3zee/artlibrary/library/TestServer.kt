@@ -5,7 +5,6 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.AttemptLimit
@@ -49,6 +48,9 @@ import kotlinx.rpc.withService
 
 const val PASSWORD = "correct horse"
 
+/** The wings of an instance without a setting. */
+val BOOKS_ONLY = setOf(Wing.BOOKS)
+
 val NO_LIMITS = AttemptLimit(Int.MAX_VALUE, 1.minutes).let { AttemptLimits(it, it, SourceLimit(it, it), SourceLimit(it, it)) }
 
 /** A library service with an empty database, and a gRPC client for it. */
@@ -62,7 +64,7 @@ class TestServer(
     passwordLinkLimits: AttemptLimits = limits,
     maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
-    releasedWings: Set<Wing> = OPEN_WINGS,
+    instanceWings: Set<Wing> = BOOKS_ONLY,
 ) : AutoCloseable {
     val database = TestPostgres.createDatabase("library")
     private val server = startLibrary(
@@ -74,7 +76,7 @@ class TestServer(
             passwordLinkLimits = passwordLinkLimits,
             maxCrateItems = maxCrateItems,
             maxCrossedOutLines = maxCrossedOutLines,
-            releasedWings = releasedWings,
+            instanceWings = instanceWings,
         ),
         telemetry,
         clock,
@@ -87,7 +89,11 @@ class TestServer(
     val library = client.withService<LibraryService>()
     val sharing = client.withService<SharingService>()
 
+    /** Creates an account with the room of the books, as the app does. */
     suspend fun register(name: String, code: String? = null, password: String = PASSWORD, from: String? = null): RegisterResponse =
+        registerWithoutWing(name, code, password, from).also { AccountCalls(library, it.account.id).openWing() }
+
+    suspend fun registerWithoutWing(name: String, code: String? = null, password: String = PASSWORD, from: String? = null): RegisterResponse =
         accounts.register(RegisterRequest {
             userName = name
             this.password = password

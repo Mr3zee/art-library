@@ -30,7 +30,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
 data class TaggedLibrary(val library: Library, val tag: String?)
 
 /**
- * The library of the signed-in account.
+ * One wing of the signed-in account.
  *
  * Each function that changes the library returns a [LibraryChange]. Apply it to the last state with
  * [Library.with].
@@ -55,7 +55,7 @@ interface LibraryApi {
     suspend fun loadLibrary(known: String?): TaggedLibrary?
 
     /**
-     * Adds a stored edition. On a shelf, the item gets the status [BuiltInStatus.UNREAD]. An edition that
+     * Adds a stored edition, or a record of the catalog. On a shelf, the item gets the status [BuiltInStatus.UNREAD]. One that
      * the account has, also in the crate, fails with [ApiErrorCode.ALREADY_IN_LIBRARY].
      *
      * @param recordId the ID of the edition

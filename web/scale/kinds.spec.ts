@@ -67,6 +67,12 @@ async function openCans(page: Page): Promise<string[]> {
   return ids
 }
 
+/** What the scene holds on the graphics card. */
+const heldOf = (page: Page) => page.evaluate(() => {
+  const { memory, programs } = window.room.engine.renderer.info
+  return { geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 }
+})
+
 const stateOf = (page: Page) => page.evaluate(() => {
   const { awayId, progress } = window.room.engine.pulled
   return { awayId, isOut: progress > 0.99 }
@@ -137,6 +143,7 @@ test('the shaders of a second kind are ready before its first motion, and it sta
   }
   expect(await madePrograms(page)).toBe(programs)
   const stats = await page.evaluate(() => window.room.stats)
+  expect.soft((await heldOf(page)).programs, 'programs').toBeLessThanOrEqual(budgets.programs)
   for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], key).toBeLessThanOrEqual(budgets[key])
   await rest(page)
   const frames = await page.evaluate(() => window.room.frames)
@@ -148,19 +155,15 @@ test('the books come back after a room with another kind, and nothing of it stay
   await open(page)
   await restTexts(page)
   const booksOf = () => page.evaluate(() => window.room.books.map(({ itemId, x, y, z }) => [itemId, ...[x, y, z].map((each) => each.toFixed(1))].join(' ')).sort())
-  const heldOf = () => page.evaluate(() => {
-    const { memory, programs } = window.room.engine.renderer.info
-    return { geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 }
-  })
   const books = await booksOf()
   await enter(page, 'cans')
   await put(page, mixed(await rowOf(page)))
   await settle(page)
   await enter(page, 'books')
-  const first = await heldOf()
+  const first = await heldOf(page)
   expect(await booksOf()).toEqual(books)
   expect(await findProblems(page)).toEqual([])
   await enter(page, 'cans')
   await enter(page, 'books')
-  expect(await heldOf(), 'Each change leaves something on the graphics card.').toEqual(first)
+  expect(await heldOf(page), 'Each change leaves something on the graphics card.').toEqual(first)
 })

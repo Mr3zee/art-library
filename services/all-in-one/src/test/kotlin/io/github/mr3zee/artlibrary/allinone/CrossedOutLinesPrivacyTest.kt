@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.library
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,7 +72,7 @@ class CrossedOutLinesPrivacyTest {
         assertEquals(3, own.count { LINE_MARKER in it.text.orEmpty() })
         val line = own.first().id
         val paths = listOf(
-            "/instance", "/me", "/library", "/library/sharing", "/friends", "/friends/$friend/library", "/library/items/$item", "/library/crossed-out/$line",
+            "/instance", "/me", "/library?wing=BOOKS", "/library/sharing", "/friends", "/friends/$friend/library", "/library/items/$item", "/library/crossed-out/$line",
             "/books/search?query=$LINE_MARKER", "/admin/federation", "/admin/federation/accounts", "/admin/accounts",
         )
         for (name in listOf("ann", "bob", "dan", null)) RawBrowser(this).use { browser ->

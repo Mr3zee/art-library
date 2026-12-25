@@ -363,8 +363,10 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 
 | Route | Change |
 |---|---|
-| `GET /api/v1/library?wing=video` | Without `wing`, the answer has the books. Each wing has its own tag and its own 304 (T-145). |
-| `/api/v1/library/items/...` and other routes with an ID | None |
+| `GET /api/v1/library/wings`, `PUT /api/v1/library/wings/{wing}`, `PUT /api/v1/library/wings` | M3: new. The wings of the account in their order, open one, and set the order. |
+| `GET /api/v1/library?wing=VIDEO` | M3: each wing has its own tag and its own 304 (T-145). Without `wing`, the answer is 404, because no old client exists (T-148). |
+| `POST /api/v1/library/items`, `/shelves`, `/statuses` | M3: `?wing=`, as for the library |
+| `/api/v1/library/items/...` and other routes with an ID | None. The change names its wing. |
 | `/api/v1/records/...` | New, beside `/books`: search, find by ID, entry by hand, own platforms. One family of routes, because the three kinds have the same calls and rules. |
 | `GET /api/v1/friends/.../library?wing=video` | As for the own library |
 | `/api/v1/covers/...` | None |
@@ -373,13 +375,14 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 
 ### A wing is off until its room exists
 
-- `shared/domain` has the constant `OPEN_WINGS`. It starts with `BOOKS`.
-- `GatewayConfig.openWings` replaces the constant in tests of the routes for films, series, and games. M3 replaces it.
-- `library` rejects each call for a wing that the release doesn't have, and `OpenWing` too. `gateway` answers for a closed wing as for an unknown one.
-- The tests of `library` open more wings with `LibraryConfig.releasedWings`. No setting of an instance does it yet. The setting `LIBRARY_OPEN_WINGS` comes with the step
-  that first needs a running instance with a second wing. `library` then reads it, and the other services ask `library`.
-- A new account opens the wing of `firstWingOfNewAccount()` in `AccountWings.kt`. M12 changes this function.
-- `federation` announces the feature of a wing only when the wing is open.
+- The setting `LIBRARY_OPEN_WINGS` has the wings of an instance. The default is `books`, and `books` must be in the list. M3 replaced the constant `OPEN_WINGS`
+  and the switches of the tests with it.
+- Only `library` reads the setting. `GetInstanceInfo` tells the wings to the other services. `gateway` asks for each request about records. `federation` asks
+  at its start and then every minute.
+- `library` answers each call for a wing that the instance doesn't have as for a wing that the account didn't open, and `OpenWing` too. `gateway` has the same
+  answer for a name that doesn't exist.
+- A new account has no wing (P-163). The web app opens the books: `FIRST_WING_UNTIL_THE_READER_CHOOSES` in `SessionStore`. Step F10 replaces it.
+- `federation` announces the feature of a wing only when the instance has the wing.
 
 ## 7. The client
 
@@ -387,7 +390,8 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 
 | Today | After |
 |---|---|
-| `LibraryStore` | General. One for each wing. `SessionStore` owns them and loads a wing when its room opens. |
+| `LibraryStore` | Built in M3: one for each wing, `SessionStore.library(wing)`. The app loads a wing when its room opens. |
+| – | `WingsStore` and `WingsViewModel`, built in M3: the wings in their order, open, and reorder |
 | `BookcaseViewModel` | General. Only `BookFace` is about books. It becomes one of several faces. |
 | `ShelvesViewModel`, `CrateViewModel` | General. No new logic. |
 | `OpenBookViewModel` (799 lines) | Split: a general card (experiences, opinion, note, status, hidden) and a part for each kind (format, holdings, seasons, progress) |
@@ -403,10 +407,10 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 
 ### Gateways and demo data
 
-- `InMemoryGateway` gets the wings, the new facts, and the same checks as the database.
-- `SeedFilms` and `SeedGames` stand beside `SeedBooks`. They use invented titles and drawn covers, because the repository has no assets from the internet.
+- `InMemoryGateway` has the wings and their checks since M3. M4 adds the new facts.
+- `SeedWings.kt` has a few films, series, and games since M3. M8 makes the complete demo rooms. They use invented titles and drawn covers, because the repository has no assets from the internet.
 - `RandomOwner` and `SeedGenerator` make items of all kinds. One size is 2,000 items for each wing.
-- `createInMemoryGateway` gets the open wings as an option. The default stays books.
+- `createInMemoryGateway` has the open wings as its last parameter, `openWings`. The default is the books.
 
 ### Rename plan
 
@@ -599,6 +603,16 @@ Read in this order. Each file has one question.
 
 A friend doesn't get `stack_id` yet. M6 adds it to the visible columns and to the hash of an item.
 
+### Reading guide for the security review of M3
+
+| # | File | Question |
+|---|---|---|
+| 1 | L `LibraryConfig.kt`: `parseWings` | Does a wrong value stop the service, so that no wing opens by mistake? |
+| 2 | L `collection/AccountWings.kt`: `all`, `open`, `wingNotOpen` | Do a wing that the instance doesn't have and one that the account didn't open take the same path? |
+| 3 | G `library/LibraryRoutes.kt`: `ApplicationCall.wing`, `wingRoutes`, `POST /items` in `itemRoutes` | Does each route without an ID of an entity ask for the wing? The library takes the wing from the kind, so only the gateway compares the kind of the record with the wing of the request. |
+| 4 | F `grpc/InstanceWings.kt`, complete (about 70 lines) | Does the service show only the books until `library` answers? |
+| 5 | `WingsApiSuite`, and `anUnknownWingIsAsOneThatIsNotOpen` in `LibraryRoutesTest` | The tests have the names of the rules. The suite runs on both gateways. |
+
 ### Limits and time
 
 - The limits for a page and for a visit (T-107 to T-110) stay, and they apply to one wing.
@@ -625,7 +639,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M0 | Federation contract: wing, use of the features in the request, reserved numbers, the reader drops unknown kinds. **Before the first release with federation.** **Done.** | – | M |
 | M1 | Neutral types in `shared/domain` and `shared/api`, without aliases (T-148), `wingOf`, `OPEN_WINGS`. **Done.** | – | M, not S: the names are in 60 files |
 | M2 | Library V14: wings, kinds, counters for each wing, the order of the rooms (P-151), standing or lying (P-140). All items are books. Measure the load. **Done.** | M1, V10 to V13 of `docs/ways-back.md` | L |
-| M3 | `gateway`, `LibraryStore`, and `InMemoryGateway` for each wing, with its own tag | M2 | M |
+| M3 | `gateway`, `LibraryStore`, and `InMemoryGateway` for each wing, with its own tag, and the setting `LIBRARY_OPEN_WINGS`. **Done.** | M2 | M |
 | M4 | Library V15 and V16: experiences, side tables, status names | M2 | L |
 | M5a | Catalog tables, split of `BookSource`, entry by hand for films, series, and games. **Done.** | M1 | M |
 | M5b | Adapter for films and series. It waits (P-144). | M5a, choice of the source | M |
@@ -658,7 +672,7 @@ M2, M4, and M8 change files that many branches use. They need a time without oth
 | Test | What it shows |
 |---|---|
 | A new database with V14 to V16 | It comes up correctly. No test has rows of an earlier shape (T-148). |
-| Suites for both gateways | Each suite about items runs one time for each kind. A closed wing rejects adds. |
+| Suites for both gateways | `LibraryApiSuite` runs for the books and for films and series. `WingsApiSuite` has the rules between wings: a closed wing, tags, and other accounts. |
 | `SharedLibraryPropertyTest` with all kinds | Hidden items, a closed wing, and unknown kinds don't change the bytes of an answer |
 | `TwoInstancesTest` with open wings on one side only | After the first release, instances of different versions exist: old reader and new owner, new reader and old owner |
 | `RemoteRoomTest` with bytes written by hand | A kind that this release doesn't know. Built in M0. |

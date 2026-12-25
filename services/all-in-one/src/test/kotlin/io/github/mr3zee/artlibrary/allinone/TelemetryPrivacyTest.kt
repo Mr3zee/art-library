@@ -73,6 +73,7 @@ class TelemetryPrivacyTest {
         fun register(name: String, display: String, invite: String? = null) {
             val code = invite?.let { ""","inviteCode":"$it"""" }.orEmpty()
             send("POST", "/api/v1/auth/register", """{"userName":"$name","password":"$SECRET","displayName":"$display"$code}""")
+            send("PUT", "/api/v1/library/wings/BOOKS")
             secrets += "user name $name" to name
             secrets += "display name $display" to display
             val token = cookie.substringAfter('=')
@@ -123,11 +124,11 @@ class TelemetryPrivacyTest {
         secrets += "shelf name" to "Canaryshelf"
         secrets += "status name" to "Canarystatus"
         val manual = ann.send("POST", "/api/v1/books/manual", """{"title":"Canarytitle","authors":["Canaryauthor"]}""").also(::mark).text("edition", "id")
-        val shelf = ann.send("GET", "/api/v1/library").also(::mark).text("shelves", "0", "id")
-        ann.send("POST", "/api/v1/library/shelves", """{"name":"Canaryshelf","index":1}""").also(::mark)
-        ann.send("POST", "/api/v1/library/statuses", """{"name":"Canarystatus","color":"#102030"}""").also(::mark)
+        val shelf = ann.send("GET", "/api/v1/library?wing=BOOKS").also(::mark).text("shelves", "0", "id")
+        ann.send("POST", "/api/v1/library/shelves?wing=BOOKS", """{"name":"Canaryshelf","index":1}""").also(::mark)
+        ann.send("POST", "/api/v1/library/statuses?wing=BOOKS", """{"name":"Canarystatus","color":"#102030"}""").also(::mark)
         val item = ann.send(
-            "POST", "/api/v1/library/items",
+            "POST", "/api/v1/library/items?wing=BOOKS",
             """{"recordId":"$matilda","target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""",
         ).also(::mark).text("itemId")
         secrets += "review" to "Canaryreview"
@@ -136,7 +137,7 @@ class TelemetryPrivacyTest {
         ann.send("PUT", "/api/v1/library/items/$item/opinion", """{"ratingQuarters":28,"review":"Canaryopinion"}""").also(::mark)
         secrets += "private notes" to PRIVATE_MARKER
         val wish = ann.send(
-            "POST", "/api/v1/library/items",
+            "POST", "/api/v1/library/items?wing=BOOKS",
             """{"recordId":"$manual","target":{"place":{"type":"CART"},"index":0}}""",
         ).also(::mark).text("itemId")
         for (id in listOf(item, wish)) ann.send("PUT", "/api/v1/library/items/$id/private-notes", """{"text":"$PRIVATE_MARKER"}""")
@@ -154,14 +155,14 @@ class TelemetryPrivacyTest {
         ann.send("DELETE", "/api/v1/library/crossed-out/${lines[1]}").also(::mark)
         ann.send("DELETE", "/api/v1/library/crossed-out/${lines[1]}", expected = 404..404)
         for (text in listOf("null", "\"$PRIVATE_MARKER\"")) ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":$text}""")
-        ann.send("GET", "/api/v1/library").also(::mark)
+        ann.send("GET", "/api/v1/library?wing=BOOKS").also(::mark)
 
         // Both books go into the crate. One returns, and the other one falls.
         ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$item","expectedCrateIds":[]}""").also(::mark)
         ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$wish","expectedCrateIds":[]}""", expected = 409..409)
         ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$wish","expectedCrateIds":["$item"]}""").also(::mark)
         ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER"}""", expected = 409..409)
-        ann.send("GET", "/api/v1/library").also(::mark)
+        ann.send("GET", "/api/v1/library?wing=BOOKS").also(::mark)
         ann.send("POST", "/api/v1/library/crate/empty", """{"itemIds":["$wish"]}""").also(::mark)
         ann.send("POST", "/api/v1/library/crate/empty", """{"itemIds":["$wish"]}""", expected = 409..409)
         ann.send("PUT", "/api/v1/library/items/$item/place", """{"target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""")
@@ -190,7 +191,7 @@ class TelemetryPrivacyTest {
         secrets += "unknown path" to "canarypath"
         secrets += "query" to "canaryquery"
         return listOf(
-            "GET" to "/api/v1/library", "GET" to "/api/v1/books/lookup?isbn=$MATILDA_ISBN", "GET" to "/api/v1/books/search?query=$SEARCH",
+            "GET" to "/api/v1/library?wing=BOOKS", "GET" to "/api/v1/books/lookup?isbn=$MATILDA_ISBN", "GET" to "/api/v1/books/search?query=$SEARCH",
             "GET" to "/api/v1/covers/$key?size=small", "DELETE" to "/api/v1/library/items/$item",
             "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/library?page=$page",
             "GET" to "/api/v1/friends/$friend/items/$item/cover",
