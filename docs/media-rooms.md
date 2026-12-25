@@ -829,7 +829,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
 | F6 | The open can: lid, reel, leader, inspection card | M | F3 |
 | F7 | The travel case, the cans with stickers, the punch card | M | F6 |
-| F8 | The extensions, the column, the signs, the move | M | F2 |
+| F8 (done) | The extensions, the column, the signs, the move | M | F2 |
 | F9 | The light table | M | F6 |
 | F10 | The keys at the first sign-in, and the models on the desk | M | F2, F8 |
 | G1 | The games: plastic cases, "Other", the open case, then cardboard | L | F1, F5 |
@@ -838,9 +838,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 What F2 gives to the next steps, all in `web/src/world`:
 
 - **F4** added the folder `rooms/films`, see [The film room as built](#the-film-room-as-built).
-- **F8** gets `extensions` in the description, the list `ROOMS`, and `Engine.enterRoom`. During the move, two rooms are in the view. The engine holds
-  one `StandingRoom` today, and each room brings the three lights of its lamp. F8 must hold two with one set of lights: another number of
-  lights would compile all shaders again.
+- **F8** used `extensions`, the list `ROOMS`, and `Engine.enterRoom`, see [The row of rooms as built](#the-row-of-rooms-as-built).
 
 What F1 gives to the next steps. The description is `ItemKind` in `web/src/world/books/itemKind.ts`, and [Architecture](architecture.md) explains it. A
 round can that only the tests have (`web/scale/cans`) goes through all of it: it stands in a groove, lies in a stack, and shows its front.
@@ -860,7 +858,7 @@ Two results of the tests with the can:
 
 ### The film room as built
 
-The room is in `web/src/world/rooms/films`. It is closed: only the tests (`window.room.enterRoom('films')`) and the demo with `?room=films` open it. The
+The room is in `web/src/world/rooms/films`. A reader with the wing `VIDEO` has it. The demo starts there with `?room=films`. The
 shelves, their labels, the crate, and the item in front of the reader have the library of the wing `VIDEO` (`getRoomGateway`), so the demo has the shelves "Late shows" and "Long evenings".
 With `?room=films&books=2000`, the room has 2,000 films with invented titles.
 
@@ -877,7 +875,7 @@ With `?room=films&books=2000`, the room has 2,000 films with invented titles.
 | Trolley | Yes | The wheels have a radius of 16 mm and not 25 mm, because the lower board is too near to the floor. A rail is only behind the things. |
 | Crate | Steel corners, orange stripes | It is the crate of the book room with its ring and the trapdoor in the floor. It takes the cans, and the books in the crate stay in their own room. Its words still say "book" (D-F3-3). |
 | Spare label | Orange tape in the holder of the shelf labels | The design has an ivory plate. With the same holder, the label looks like the one that the reader gets. |
-| Sign to the books | Yes | It has no use before F8, so a press does nothing. |
+| Sign to the books | Yes | Since F8 it is 102 mm wide and not 122 mm, because both rooms have the same sign. |
 | Address book, rack | The ones of the book room, with orange cloth | None |
 | Vase, list finder | Not built | The vase has no use. The list finder comes with the catalog of the films. |
 | Letters of the shelf labels | 12.8 mm, the design has 14.3 mm | The paper of a label is 15 mm high, and the letters need free space. |
@@ -890,10 +888,35 @@ What the next steps need:
 
 - **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`. The items are always movers: the check takes `boxesOf` and the part with `isStand` of their kind.
 - `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
-- **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room, and `onlyItems` leaves its items out. The removal of a
-  film shelf has no undo slip, because `SessionStore.undo` knows only the books. F5 also sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
-  page isn't possible with the policy of the gateway, so the choice needs a small file before the first paint, or the server.
-- **F8** gives the sign a use, and fills `extensions`.
+- **F5:** the removal of a film shelf has no undo slip, because `SessionStore.undo` knows only the books.
+
+### The row of rooms as built
+
+The rooms of an account stand in its order (`session.wings`), limited to the rooms that the app has. An instance that opens only the books has one room, and its
+picture is the same as before F8, pixel by pixel. The demo has both rooms. `?wings=BOOKS` and `?wings=VIDEO` have only one.
+
+| Part | As designed | Departure, and why |
+|---|---|---|
+| Extension of 456 mm at each side, column of 118 mm | Yes | It is there only between two rooms. The far ends stay a plain wall. |
+| Reading chair with a small table and a book | Yes | No reading lamp: another light would change all shaders. The lamp of the room reaches the chair. |
+| Projector on a table, with two reels | Yes | Nothing on it moves. |
+| Column | One piece of oak | Each room owns one half in its own wood, with a fine joint in the middle. So the three woods never need each other's pictures. |
+| Two signs on the column | Yes | They show the way, but nobody can press them. At rest, no view shows the column. |
+| Sign on the wall | Yes | Its arrow has a lamp, which is on when the next room is ready. |
+| Start of the move | A press, a swipe, Shift with an arrow key | A swipe needs 60 px. In a narrow window, it first goes to the last bay. |
+| The reader can't leave now | Not in the design | The sign comes near and turns, and its back has the reason. |
+| Duration | Not in the design | 1.9 s (`motion.way`), and 30% less when the reader goes on within 8 s. |
+| Reduced motion | The view changes without the move | Yes, with a short fade |
+| The next room is late | The camera goes slower over the extensions | The motion starts when the room is complete. It never waits in the middle. |
+| Very wide windows | Not in the design | From about 3:1, the camera at rest stands nearer to the far end, so the view ends at the column. |
+
+What the next steps need:
+
+- **F10:** the choice of the first room deletes `FIRST_WING_UNTIL_THE_READER_CHOOSES`. After `wings.open`, the new room is in the row at once, because `useRooms` follows
+  `session.wings`. A model on the desk can call the same `go` as a sign, but only for a neighbor: `Engine.goTo` knows one step. For a room two steps away, use `enterRoom` behind
+  a cover, or two moves.
+- **G2:** an entry in `rooms.ts` and in `first/looks.ts`, a name for the signs (`NAMES` in `WaySigns.ts` and `way.sign.…`), and a thing for `extensions`. The film room then has a neighbor at each side, and
+  `extensions` has the projector for both. The games need another thing there, or the same one twice.
 
 ### The film can as built
 
@@ -922,11 +945,11 @@ The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds
 
 | Value | Measured | Bound |
 |---|---|---|
-| Draw calls at rest | 142 | 145 |
-| Draw calls in a motion | 146 with a can, 187 when the lamp goes on | 195 |
-| Triangles in a motion | 302,014 with a can, 426,234 when the lamp goes on | 605,000 |
-| Textures at rest | 42, the same as with empty shelves | 44 |
-| Textures with a can in front of the reader | 44: its lid and its tag | 44 |
+| Draw calls at rest | 142, and 10 more with the projector and the sign | 160 |
+| Draw calls in a motion | 146 with a can, 187 when the lamp goes on, both without the projector | 215 |
+| Triangles in a motion | 302,014 with a can, 426,234 when the lamp goes on, both without the projector | 800,000 |
+| Textures at rest | 42, the same as with empty shelves | 46 |
+| Textures with a can in front of the reader | 44: its lid and its tag | 46 |
 | Shaders that compile in a motion | 0 | 0 |
 | Bytes in one frame, buffers and textures | 105 kB, 238 kB | No bound |
 

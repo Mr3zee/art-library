@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.books.ManualInput
 import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
 import io.github.mr3zee.artlibrary.client.library.LabelDraft
+import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
@@ -51,9 +52,7 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal var status: StatusInput? = null
     internal var bookProblem: Problem? = null
 
-    internal var label: LabelDraft? = null
-    internal var labelAttempt: Attempt<String>? = null
-    internal var shelvesProblem: Problem? = null
+    private val labels = mutableMapOf<LibraryStore, LabelDrafts>()
 
     internal var catalogText = ""
 
@@ -70,6 +69,9 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal var inHand: BookInHand? = null
     internal var lastPlaced: NewItem? = null
 
+    /** Each room has its own labels. A room doesn't have the shelves of another one, so it would forget the label of that room. */
+    internal fun labelsOf(store: LibraryStore): LabelDrafts = labels.getOrPut(store, ::LabelDrafts)
+
     internal fun touch() {
         mutableChanges.value++
     }
@@ -85,9 +87,7 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
         savingNotes.clear()
         status = null
         bookProblem = null
-        label = null
-        labelAttempt = null
-        shelvesProblem = null
+        labels.values.forEach(LabelDrafts::clear)
         catalogText = ""
         listText = ""
         forgetManual()
@@ -106,6 +106,19 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     }
 
     private fun newScope() = CoroutineScope(SupervisorJob() + dispatcher)
+}
+
+/** The label that the user writes on in one room. */
+internal class LabelDrafts {
+    var label: LabelDraft? = null
+    var labelAttempt: Attempt<String>? = null
+    var shelvesProblem: Problem? = null
+
+    fun clear() {
+        label = null
+        labelAttempt = null
+        shelvesProblem = null
+    }
 }
 
 /**

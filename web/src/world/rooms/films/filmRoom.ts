@@ -8,16 +8,17 @@ import { oldLabels } from '../../objects/LabelRing.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
+import { waySign } from '../../objects/WaySigns.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
 import { cartLever, lever } from './lever.ts'
 import { HAND_TAPE, ORANGE, PAINTS, TAPE } from './paints.ts'
 import { phone } from './PhoneObject.ts'
+import { projector } from './projector.ts'
 import { speaker } from './SpeakerObject.ts'
 import { arches, plaster } from './surfaces.ts'
 import { buildTapeHolder, crate, drawers, duster, lamp } from './things.ts'
-import { waySign } from './WaySign.ts'
 
 /** The room of the films and the series, of about 1970: a sand wall with large arches, walnut, brass, and orange for the hand. */
 export const room: RoomDescription = {
@@ -69,6 +70,6 @@ export const room: RoomDescription = {
     hidden: ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },
-  extensions: { left: null, right: null },
-  budgets: { lights: 4, textures: 44, textBytes: 70_000_000, programs: 40, drawCalls: 195, triangles: 605_000 },
+  extensions: { left: projector, right: projector },
+  budgets: { lights: 4, textures: 46, textBytes: 70_000_000, programs: 40, drawCalls: 215, triangles: 800_000 },
 }

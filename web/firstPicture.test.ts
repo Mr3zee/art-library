@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { build } from 'vite'
+import { ROOM_SCRIPT } from './firstPicture.ts'
 import { pagePolicy } from './scale/csp.ts'
 
 /** The page of a build for the gateway. */
@@ -23,24 +25,43 @@ void test('the page of a build obeys the policy of the gateway', async () => {
   assert.deepEqual(tags.filter((tag) => /\s(style|on[a-z]+)=/.test(tag)), [])
   // Each script is a file of the build, and there is no other one.
   const scripts = tags.filter((tag) => tag.startsWith('<script'))
-  assert.equal(scripts.length, 1)
-  assert.match(scripts[0] ?? '', / src="\/assets\/[^"]+\.js"/)
+  assert.equal(scripts.length, 2)
+  for (const script of scripts) assert.match(script, / src="\/assets\/[^"]+\.js"/)
+  // The browser runs this one before it sees the shutter. A module waits for the end of the page.
+  const first = scripts.find((script) => !script.includes('type="module"')) ?? ''
+  assert.match(first, /first-room-/)
+  assert.doesNotMatch(first, /async|defer/)
+  assert.ok(page.indexOf(first) < page.indexOf('id="first"'))
   assert.match(page, /<script[^>]*><\/script>/)
-  for (const [, address = ''] of page.matchAll(/url\(([^)]+)\)/g)) assert.match(address, /^(data:image\/webp;base64,|#)/)
+  for (const [, address = ''] of page.matchAll(/url\(([^)]+)\)/g)) assert.match(address, /^(data:image\/webp;base64,|"data:image\/svg\+xml,|#)/)
   assert.doesNotMatch(page, /javascript:|https?:/)
-  assert.ok(page.length < 19_000, `The page has ${String(page.length)} bytes.`)
+  assert.ok(page.length < 25_500, `The page has ${String(page.length)} bytes.`)
 })
 
 void test('only a page with demo data has the choice between the signs of progress', async () => {
-  assert.doesNotMatch(await buildPage('http'), /slats'|first-bar/)
-  assert.match(await buildPage('demo'), /first-bar\.js/)
+  assert.doesNotMatch(await buildPage('http'), /slats'/)
+  assert.match(await buildPage('demo'), /slats'/)
 })
 
-void test('only a page with demo data has the shutter of a closed room', async () => {
-  assert.doesNotMatch(await buildPage('http'), /data-room|first-curtain|first-fold/)
-  const page = await buildPage('demo')
-  assert.match(page, /html\[data-room='films'\]/)
-  assert.equal(page.match(/class="first-lamp"/g)?.length, 12)
-  // The policy of the gateway allows no `style` attribute, so each fold gets its number from the style sheet.
-  assert.doesNotMatch(page, /<i[^>]*\sstyle=/)
+void test('each page has the shutters of all rooms', async () => {
+  for (const gateway of ['http', 'demo']) {
+    const page = await buildPage(gateway)
+    assert.match(page, /html\[data-room='films'\]/)
+    assert.equal(page.match(/class="first-lamp"/g)?.length, 12)
+    // The policy of the gateway allows no `style` attribute, so each fold gets its number from the style sheet.
+    assert.doesNotMatch(page, /<i[^>]*\sstyle=/)
+  }
+})
+
+/** Runs the first script with a value in the storage. Returns the ID on the page. */
+function roomAfter(getItem: (key: string) => string | null): string | undefined {
+  const dataset: { room?: string } = {}
+  runInNewContext(ROOM_SCRIPT, { localStorage: { getItem }, document: { documentElement: { dataset } } })
+  return dataset.room
+}
+
+void test('the first script puts only the ID of a known room on the page', () => {
+  assert.equal(roomAfter((key) => (key === 'art-library.room' ? 'films' : null)), 'films')
+  for (const value of [null, '', 'attic', 'films"]', '<b>']) assert.equal(roomAfter(() => value), undefined)
+  assert.equal(roomAfter(() => { throw new Error('The user blocks the data of the site.') }), undefined)
 })

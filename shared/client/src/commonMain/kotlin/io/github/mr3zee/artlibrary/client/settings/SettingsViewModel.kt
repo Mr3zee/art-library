@@ -34,4 +34,9 @@ class SettingsViewModel(
     fun setRegion(region: String?) {
         store.setRegion(region)
     }
+
+    /** The next start of the app on this device shows this room. */
+    fun setRoom(room: String) {
+        store.setRoom(room)
+    }
 }

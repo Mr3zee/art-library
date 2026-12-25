@@ -18,6 +18,7 @@ Usage: node scale/load.ts [options]
   --slow N         Chromium runs the scripts N times slower. The stand-in for an average computer has 4.
   --software       Chromium without a graphics card.
   --books N        The default is 2000.
+  --more OPTIONS   More options of the demo, for example wings=BOOKS, see src/gateway.ts.
   --steps          Prints each long call of the graphics card and the time of each shader.
 
 A cold visit has a new profile and shaders that no browser has seen before: each one gets a number of its own. The system
@@ -27,7 +28,7 @@ the same profile and the same numbers.`
 const { values } = parseArgs({
   options: {
     url: { type: 'string' }, browser: { type: 'string', default: 'firefox' }, runs: { type: 'string', default: '1' }, slow: { type: 'string', default: '1' }, software: { type: 'boolean', default: false },
-    books: { type: 'string', default: '2000' }, steps: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
+    books: { type: 'string', default: '2000' }, more: { type: 'string', default: '' }, steps: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
   },
 })
 
@@ -50,7 +51,7 @@ async function visit(profile: string, url: string, salt: number): Promise<LoadRe
     await context.addInitScript(installLoadRecorder, salt)
     const page = await context.newPage()
     if (Number(values.slow) > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(values.slow) })
-    await page.goto(`${url}/?books=${values.books}`)
+    await page.goto(`${url}/?books=${values.books}${values.more && `&${values.more}`}`)
     return await waitForLift(page)
   } finally {
     await context.close()

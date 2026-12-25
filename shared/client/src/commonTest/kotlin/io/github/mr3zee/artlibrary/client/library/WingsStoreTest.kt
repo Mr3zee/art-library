@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.client.FaultyGateway
@@ -38,14 +39,16 @@ class WingsStoreTest {
 
     // The session.
 
-    /** The first view needs only the wings, and it doesn't wait for a library. */
+    /** The first library doesn't wait for the wings, for the account, or for the instance. */
     @Test
-    fun theWingsAreOneSmallCallBeforeTheFirstLibrary() = runTest {
+    fun theWingsAndTheFirstLibraryLoadAtTheSameTime() = runTest {
         val api = FaultyGateway(InMemoryGateway(openWings = all))
         val session = SessionStore(api, dispatcher())
         val load = api.stop("getLibrary")
+        launch(dispatcher()) { session.library.load() }
+        assertEquals(setOf("getWings", "getLibrary"), api.calls.toSet())
         session.check()
-        assertEquals(listOf("getWings", "getLibrary"), api.withoutChecks())
+        assertEquals(1, api.count("me"))
         assertEquals(Wing.entries, session.wings.state.value.wings?.opened)
         assertNull(session.library.state.value.library)
         load.complete(Unit)
@@ -64,8 +67,9 @@ class WingsStoreTest {
     fun aNewAccountGetsTheBooks() = runTest {
         val api = FaultyGateway(newAccount())
         val session = SessionStore(api, dispatcher())
-        session.check()
-        assertEquals(listOf("getWings", "openWing", "getLibrary"), api.withoutChecks())
+        session.library.load()
+        // The first answer can be from the time before the wing was open.
+        assertEquals(listOf("getLibrary", "getWings", "openWing", "getLibrary"), api.withoutChecks())
         assertEquals(Wings(listOf(Wing.BOOKS), listOf(Wing.VIDEO, Wing.GAMES)), session.wings.state.value.wings)
         assertEquals(1, session.library.state.value.library?.shelves?.size)
     }
@@ -76,9 +80,13 @@ class WingsStoreTest {
         val server = newAccount()
         server.wings.openWing(Wing.GAMES)
         val session = SessionStore(FaultyGateway(server), dispatcher())
-        session.check()
+        session.library.load()
         assertEquals(listOf(Wing.GAMES), server.wings.getWings().opened)
-        assertIs<Loading.Failed>(session.library.state.value.loading)
+        // Without the wing, the room of the books has nothing to load, and it shows no failure.
+        assertEquals(StoredLibrary(), session.library.state.value)
+        session.wings.open(Wing.BOOKS)
+        session.library.load()
+        assertNotNull(session.library.state.value.library)
     }
 
     @Test
@@ -86,9 +94,8 @@ class WingsStoreTest {
         val api = FaultyGateway(newAccount())
         api.reject("openWing", noConnection)
         val session = SessionStore(api, dispatcher())
-        session.check()
+        session.library.load()
         assertIs<Loading.Failed>(session.library.state.value.loading)
-        assertEquals(0, api.count("getLibrary"))
         session.library.load()
         assertNotNull(session.library.state.value.library)
     }
@@ -107,6 +114,18 @@ class WingsStoreTest {
         refresh.join()
         assertEquals(StoredWings(), session.wings.state.value)
         assertNull(session.library(Wing.VIDEO).state.value.library)
+    }
+
+    /** After a sign-in, each room that the app has gets the library of the new account, and the other rooms load nothing. */
+    @Test
+    fun aSignInLoadsTheRoomsInUse() = runTest {
+        val api = FaultyGateway(InMemoryGateway(openWings = all, signedIn = false))
+        val session = SessionStore(api, dispatcher())
+        session.library(Wing.VIDEO).load()
+        assertIs<Loading.Failed>(session.library(Wing.VIDEO).state.value.loading)
+        session.signIn(LoginRequest(InMemoryGateway.DEMO_USER_NAME, InMemoryGateway.DEMO_PASSWORD))
+        assertNotNull(session.library(Wing.VIDEO).state.value.library)
+        assertNull(session.library.state.value.library)
     }
 
     @Test

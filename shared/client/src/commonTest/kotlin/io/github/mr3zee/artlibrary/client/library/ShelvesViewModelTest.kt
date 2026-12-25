@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -90,6 +91,21 @@ class ShelvesViewModelTest {
         room.model.editLabel("unknown")
         assertNull(room.state.draft)
         assertEquals(0, api.count("renameShelf"))
+    }
+
+    @Test
+    fun theLabelOfARoomDoesNotDependOnAnotherRoom() = runTest {
+        val server = InMemoryGateway(openWings = setOf(Wing.BOOKS, Wing.VIDEO))
+        val books = Room(this, LibraryStore(server.library)).apply { store.load() }
+        val films = Room(this, LibraryStore(server.library(Wing.VIDEO)), books.drafts)
+        books.model.editLabel(books.id(1))
+        films.store.load()
+        books.drafts.touch()
+        assertEquals("Classics", books.state.draft?.text)
+        assertNull(films.state.draft)
+        assertNull(films.state.problem)
+        books.model.cancelLabel()
+        assertNull(books.state.draft)
     }
 
     @Test

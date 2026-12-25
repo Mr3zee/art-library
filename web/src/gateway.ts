@@ -1,6 +1,5 @@
 import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, requestFromMany, turnContactOff, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
-import { askedRoom } from './world/first/askedRoom.ts'
 
 const DEMO_DELAY_MS = 120
 
@@ -25,7 +24,8 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
  *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two own books from them.
  * - `?letters=20` has requests of 20 more people, at most 100 with all others.
- * - `?room=films` starts in the room of the films. It isn't open for the readers yet. See `world/rooms/rooms.ts`.
+ * - `?room=films` starts in the room of the films. Without it, the page starts in the last room of this browser.
+ * - `?wings=BOOKS` has only the room of the books, as an instance without other open wings, and `?wings=VIDEO` only the one of the films.
  * - `?delay=1500` makes each answer slower, in milliseconds. So the sliding door shows the load of a large library.
  * - `?http=1` asks the server of the page, and has no demo data. A test gives the answers.
  */
@@ -49,7 +49,7 @@ function createDemoGateway(): Gateway {
     !hasFriends || count > 0 ? 'NONE' : wanted === 'switches' ? 'EACH_SWITCH' : 'EACH_STATE',
     count,
     crated === 'full' ? ALL_THAT_FIT : Math.max(0, Math.floor(Number(crated)) || 0),
-    [...new Set(['BOOKS', shelfWing])],
+    (address.get('wings') ?? 'BOOKS,VIDEO').split(','),
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('hidden')) hideSomeBooks(demo)
@@ -59,10 +59,7 @@ function createDemoGateway(): Gateway {
   return demo
 }
 
-/** The wing whose shelves the first room has. */
-const shelfWing = askedRoom === 'films' ? 'VIDEO' : 'BOOKS'
-
 export const gateway: Gateway = isDemo ? createDemoGateway() : getHttpGateway()
 
-/** For the view models of the shelves, the labels, the crate, and the item in front of the reader. */
-export const shelfGateway: Gateway = getRoomGateway(gateway, shelfWing)
+/** For the view models of the shelves, the labels, the crate, and the item in front of the reader in one room. */
+export const shelfGatewayOf = (wing: string): Gateway => getRoomGateway(gateway, wing)

@@ -1,3 +1,4 @@
+import colors from '../../../design/books.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { books } from '../../books/books.ts'
 import { onlyItems } from '../../books/emptyShelves.ts'
@@ -16,9 +17,11 @@ import { cartLever, lever } from '../../objects/LeverObject.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
+import { waySign } from '../../objects/WaySigns.ts'
 import { createRoom } from '../../room.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { furniture } from './furniture.ts'
+import { readingChair } from './readingChair.ts'
 import { paint, wallpaper } from './surfaces.ts'
 
 /** The room of the books: old wallpaper over painted boards, oak, and brass. */
@@ -37,13 +40,18 @@ export const room: RoomDescription = {
     label: { holder: buildHolder, metal: 'brass', letters: tokens['size.label-text'] * 1.12, tape: null, spareTape: null },
     cratePaint: null,
     bookCloth: tokens['color.ribbon.dropped'],
-    paints: {},
+    // The things of the reading corner.
+    paints: {
+      leather: { color: colors.leather, metalness: 0, roughness: 0.42 },
+      cover: { color: colors.cover, metalness: 0, roughness: 0.85 },
+      pages: { color: colors.pages, metalness: 0, roughness: 0.95 },
+    },
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
     nightLight: tokens['light.night'],
   },
   shutter: 'slats',
   furniture,
-  objects: { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters },
+  objects: { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack: letterRack, addressBook, letters, waySign },
   fixings: {
     lever: 'cabinet',
     cartLever: 'cart',
@@ -62,13 +70,14 @@ export const room: RoomDescription = {
     friendsRack: 'cabinet',
     addressBook: 'cabinet',
     letters: 'cabinet',
+    waySign: 'wall',
   },
   sounds: { row: 'ratchet', stop: 'stop' },
   visit: {
     colors: { wall: tokens['color.wall.friend'], lowerWall: tokens['color.wall.friend-dark'] },
-    hidden: ['deskBell', 'friendsRack', 'addressBook', 'letters', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'],
+    hidden: ['deskBell', 'friendsRack', 'addressBook', 'letters', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },
-  extensions: { left: null, right: null },
-  budgets: { lights: 4, textures: 40, textBytes: 70_000_000, programs: 40, drawCalls: 195, triangles: 760_000 },
+  extensions: { left: readingChair, right: readingChair },
+  budgets: { lights: 4, textures: 42, textBytes: 70_000_000, programs: 40, drawCalls: 210, triangles: 860_000 },
 }

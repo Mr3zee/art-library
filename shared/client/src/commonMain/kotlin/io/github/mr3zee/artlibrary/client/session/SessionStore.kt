@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.client.friends.VisitStore
 import io.github.mr3zee.artlibrary.client.isSessionEnd
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.UndoStore
+import io.github.mr3zee.artlibrary.client.library.WingAccess
 import io.github.mr3zee.artlibrary.client.library.WingsStore
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CoroutineDispatcher
@@ -80,10 +81,10 @@ class SessionStore(
     /** The rooms of the account. */
     val wings = WingsStore(api.wings)
     private val libraries = Wing.entries.associateWith { wing ->
-        LibraryStore(api.library(wing), beforeLoad = { if (wing == FIRST_WING_UNTIL_THE_READER_CHOOSES) openFirstWing() })
+        LibraryStore(api.library(wing), access = { accessTo(wing) })
     }
 
-    /** The books. The app has no other room yet. */
+    /** The books, also for the parts of the app that only know books. */
     val library = library(Wing.BOOKS)
     val undo = UndoStore(library, dispatcher)
     val drafts = Drafts(dispatcher)
@@ -94,9 +95,14 @@ class SessionStore(
 
     fun library(wing: Wing): LibraryStore = libraries.getValue(wing)
 
-    /** A new account has no wing. This code opens the first one before the first load, so the room never shows an error for a new account. */
-    private suspend fun openFirstWing() {
-        if (wings.loaded()?.opened?.isEmpty() == true) wings.open(FIRST_WING_UNTIL_THE_READER_CHOOSES)?.let { throw it }
+    /** A new account has no wing. This code opens the first one during the first load, so the room never shows an error for a new account. */
+    private suspend fun accessTo(wing: Wing): WingAccess {
+        val opened = wings.loaded()?.opened ?: return WingAccess.CLOSED
+        if (opened.isEmpty() && wing == FIRST_WING_UNTIL_THE_READER_CHOOSES) {
+            wings.open(wing)?.let { throw it }
+            return WingAccess.OPENED_NOW
+        }
+        return if (wing in opened) WingAccess.OPEN else WingAccess.CLOSED
     }
 
     /** Finds the phase. Throws a [GatewayException] when the gateway doesn't answer. */
@@ -210,7 +216,10 @@ class SessionStore(
             wings.clear()
             clearFriends()
         }
-        scope.launch { if (mustReload) library.refresh() else library.load() }
+        // A reader without books has another room. Before the first view model, nobody knows the room, and most readers have books.
+        for (library in libraries.values.filter { it.isUsed }.ifEmpty { listOf(library) }) {
+            scope.launch { if (mustReload) library.refresh() else library.load() }
+        }
         scope.launch { friends.loadIfUsed() }
         scope.launch { sharing.loadIfUsed() }
     }

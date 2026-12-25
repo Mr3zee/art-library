@@ -7,12 +7,12 @@ const ONE_TIME_KEYS = new Set(['Enter', ' ', 'm'])
 /**
  * The keys that work in the whole room. The focus is on the body when the element with the focus goes away.
  *
- * @param onKey returns `true` when the key did something
+ * @param onKey gets `isShifted` only outside of a text field, where Shift with an arrow key marks the text. It returns `true` when the key did something
  */
-export function useKeys(onKey: (key: string) => boolean) {
+export function useKeys(onKey: (key: string, isShifted: boolean) => boolean) {
   const { onKeyDown } = useLatest({
     onKeyDown: (event: KeyboardEvent) => {
-      if (!event.defaultPrevented && !hasModifier(event) && onKey(event.key)) event.preventDefault()
+      if (!event.defaultPrevented && !hasModifier(event) && onKey(event.key, event.shiftKey && !isText(event.target))) event.preventDefault()
     },
   })
   useEffect(() => {

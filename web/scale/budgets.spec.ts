@@ -33,7 +33,7 @@ const budgetsOf = async (page: Page) => ({ ...FRAME_BUDGETS, ...(await page.eval
  * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
  * that changed, so a slow graphics card has less work, see `Picture.ts`.
  */
-const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'crated book out', 'crated book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
+const WHOLE_PICTURE = new Set(['to the films', 'back to the books', 'tidy up', 'book out', 'book back', 'crated book out', 'crated book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
 /** Nothing with a shadow moves, so the pictures of the shadows stay. */
 const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
 
@@ -57,7 +57,9 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
   for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room at rest goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
-    const { frames, beforeAnswer } = await record(page, () => motion.start(page), rest)
+    const { frames: all, beforeAnswer } = await record(page, () => motion.start(page), rest)
+    // Before a way, the camera stands still.
+    const frames = all.slice(Math.max(0, all.findIndex(({ way }) => way > 0)))
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     expect(frames.length, `The motion "${motion.name}" drew no frames.`).toBeGreaterThan(0)
     for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])

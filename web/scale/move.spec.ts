@@ -1,0 +1,339 @@
+import { expect, type Page } from '@playwright/test'
+import type { Side } from '../src/world/ways.ts'
+import { countGraphics, countPrograms, readHeld } from './recorder.ts'
+import { logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { visit } from './visits.ts'
+
+/** Opens the small library, which has books and films. */
+async function openRoom(page: Page, options = '') {
+  await page.goto(`/${options && `?${options}`}`)
+  await page.waitForFunction(() => 'room' in window, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  await restTexts(page)
+  await rest(page)
+}
+
+const roomOf = (page: Page) => page.evaluate(() => window.room.engine.description.id)
+
+/** Waits until the reader is in this room and nothing moves. */
+async function arrive(page: Page, id: string) {
+  await page.waitForFunction((id) => {
+    const { engine, isSettled } = window.room
+    return engine.description.id === id && engine.rig.wayTime === null && isSettled
+  }, id, { timeout: START_LIMIT })
+  await rest(page)
+  await restTexts(page)
+  await rest(page)
+}
+
+const signOf = (page: Page, side: Side) => page.locator(`[data-object="way-${side}"]`)
+const keyOf = { left: 'Shift+ArrowLeft', right: 'Shift+ArrowRight' } as const
+const said = (page: Page) => page.locator('.world > [aria-live]')
+
+interface Frame {
+  time: number
+  cabinets: number
+  isChecked: boolean
+  count: number
+  most: number
+  calls: number
+  triangles: number
+  programs: number
+}
+
+/** Looks at each frame of the ways from now on. The comparison with a complete new picture needs time, so it isn't in each test. */
+const watchWay = (page: Page, isCompared: boolean) => page.evaluate((isCompared) => {
+  const { engine } = window.room
+  const frames: Frame[] = []
+  Object.assign(window, { wayFrames: frames })
+  const draw = engine.draw.bind(engine)
+  engine.draw = () => {
+    draw()
+    const { rig, room, renderer: { info } } = engine
+    if (rig.wayTime === null) return
+    const { calls, triangles } = info.render
+    // The cabinet of the room that leaves is at the other side of the two extensions and the column.
+    const old = Reflect.get(engine.picture, 'beside') as { children: { position: { x: number } }[] } | null
+    const edge = (x: number, z: number) => engine.project(x, room.height / 2, z).x
+    const isInView = (origin: number, left: number, right: number) => {
+      const edges = [0, -262].flatMap((z) => [edge(origin + left, z), edge(origin + right, z)])
+      return Math.max(...edges) > 0 && Math.min(...edges) < window.innerWidth
+    }
+    const origin = old?.children[0]?.position.x ?? NaN
+    // All rooms have a cabinet of about the same size.
+    const cabinets = [0, origin].filter((x) => isInView(x, room.bookcase.left, room.bookcase.right)).length
+    // A comparison draws the complete picture, so it would hide a mistake in a frame that leaves out the shadows.
+    const isChecked = isCompared && !engine.picture.keepsShadows
+    const { count, most } = isChecked ? engine.comparePicture() : { count: 0, most: 0 }
+    frames.push({ time: rig.wayTime, cabinets, isChecked, count, most: count === 0 ? 0 : most, calls, triangles, programs: (Reflect.get(window, 'programCounter') as { programs: number } | undefined)?.programs ?? 0 })
+  }
+}, isCompared)
+async function framesOf(page: Page) {
+  const frames = await page.evaluate(() => (Reflect.get(window, 'wayFrames') as Frame[]).splice(0))
+  logDifference({ count: Math.max(0, ...frames.map(({ count }) => count)), most: Math.max(0, ...frames.map(({ most }) => most)) })
+  return frames
+}
+/** The kept picture isn't the same as a new one. */
+const isDifferent = ({ count, most }: Frame) => most > MOST_DIFFERENT || count > MOST_VALUES
+
+/** Nothing in the room moves or changes, so it draws no frames. */
+async function expectStill(page: Page) {
+  const frames = await page.evaluate(() => window.room.frames)
+  await page.waitForTimeout(1500)
+  expect(await page.evaluate(() => window.room.frames), 'A room at rest draws nothing.').toBe(frames)
+}
+
+test('the sign on the wall and the keys lead to the next room and back', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await openRoom(page)
+  const books = await page.evaluate(() => window.room.books.map(({ itemId }) => itemId).sort())
+  expect(books.length).toBeGreaterThan(20)
+  await watchWay(page, false)
+
+  await press(page, 'way-right')
+  await arrive(page, 'films')
+  const frames = await framesOf(page)
+  expect(frames.length, 'The camera goes the whole way.').toBeGreaterThan(8)
+  expect(frames.map(({ time }) => time)).toEqual(frames.map(({ time }) => time).sort((a, b) => a - b))
+  await expect(said(page)).toHaveText('You are in the room Films.')
+  // The shelves, the labels, and the buttons belong to the films.
+  expect(await page.locator('[data-object^="label "]').allTextContents()).toEqual(expect.arrayContaining([expect.stringContaining('Late shows')]))
+  for (const id of books.slice(0, 5)) await expect(page.locator(`[data-item="${id}"]`)).toHaveCount(0)
+  await expect(signOf(page, 'right')).toHaveCount(0)
+  await expectStill(page)
+
+  await signOf(page, 'left').focus()
+  await page.keyboard.press('Enter')
+  await arrive(page, 'books')
+  await expect(signOf(page, 'right'), 'The focus is on the sign that leads back.').toBeFocused()
+  expect(await page.evaluate(() => window.room.books.map(({ itemId }) => itemId).sort())).toEqual(books)
+
+  await page.keyboard.press(keyOf.right)
+  await arrive(page, 'films')
+  // There is no room at this side.
+  await page.keyboard.press(keyOf.right)
+  await rest(page)
+  expect(await roomOf(page)).toBe('films')
+  expect(errors).toEqual([])
+})
+
+test('a finger that moves over the wall pulls the next room in', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  const swipe = (way: number) => page.evaluate((way) => {
+    const world = document.querySelector('.world')
+    const send = (type: string, x: number) => world?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: 30 }))
+    send('pointerdown', 600)
+    for (let step = 1; step <= 5; step++) send('pointermove', 600 + (way * step) / 5)
+    send('pointerup', 600 + way)
+  }, way)
+  await swipe(40)
+  await rest(page)
+  expect(await roomOf(page)).toBe('books')
+  await swipe(-160)
+  await arrive(page, 'films')
+  await swipe(160)
+  await arrive(page, 'books')
+})
+
+for (const { name, reason, start, end } of [
+  {
+    name: 'a book is open', reason: 'Put the paper away first.',
+    start: async (page: Page) => {
+      await page.locator('.mirror [data-item]').nth(3).focus()
+      await page.keyboard.press('Enter')
+      await expect(page.locator('.page')).toHaveAttribute('data-ready', 'true')
+    },
+    end: (page: Page) => page.keyboard.press('Escape'),
+  },
+  {
+    name: 'a book is in the hand', reason: 'Put down what you hold first.',
+    start: async (page: Page) => {
+      await page.locator('.mirror [data-item]').nth(3).focus()
+      await page.keyboard.press(' ')
+    },
+    end: (page: Page) => page.keyboard.press('Escape'),
+  },
+  {
+    name: 'the floor of the crate is open', reason: 'The floor is open. Wait until it shuts.', options: 'crate=4',
+    start: (page: Page) => press(page, 'crate-ring'),
+    end: (page: Page) => page.keyboard.press('Escape'),
+  },
+] as { name: string; reason: string; start: (page: Page) => Promise<void>; end: (page: Page) => Promise<void> }[]) {
+  test(`the reader stays while ${name}, and the sign says why`, async ({ page }) => {
+    await openRoom(page, 'crate=4')
+    await start(page)
+    await rest(page)
+    await page.keyboard.press(keyOf.right)
+    await expect(said(page)).toHaveText(reason)
+    // The sign turns and shows its back.
+    await page.waitForFunction(() => Math.abs((Reflect.get(window.room.engine.objects.waySign, 'signs') as { board: { rotation: { x: number } } }[])[0]?.board.rotation.x ?? 0) > 3)
+    expect(await roomOf(page)).toBe('books')
+    await end(page)
+    await rest(page)
+    await page.keyboard.press(keyOf.right)
+    await arrive(page, 'films')
+  })
+}
+
+test('the reader stays during a visit to a friend, and the room of the friend has no sign', async ({ page }) => {
+  await openRoom(page, 'friends=1')
+  await visit(page, 'mila', 'Mila Stern')
+  await rest(page)
+  await expect(signOf(page, 'right')).toHaveCount(0)
+  await page.keyboard.press(keyOf.right)
+  await expect(said(page)).toHaveText('You are a guest here. Go home first.')
+  expect(await roomOf(page)).toBe('books')
+})
+
+for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844]] as const) {
+  test.describe(`${String(width)}x${String(height)}`, () => {
+    test.use({ viewport: { width, height } })
+    test(`the frames of the way are complete, with one cabinet at most and without a new shader, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
+      await page.addInitScript(countPrograms)
+      await openRoom(page)
+      await watchWay(page, true)
+      for (const [side, id] of [['right', 'films'], ['left', 'books']] as const) {
+        await page.keyboard.press(keyOf[side])
+        await arrive(page, id)
+        const frames = await framesOf(page)
+        expect(frames.length).toBeGreaterThan(4)
+        expect(frames.filter(({ cabinets }) => cabinets > 1), 'Two cabinets are never in the view together.').toEqual([])
+        expect(frames.filter(isDifferent), 'The kept picture is the same as a new one.').toEqual([])
+        expect(new Set(frames.map(({ programs }) => programs)).size, 'No shader compiles in the motion.').toBe(1)
+        // One room has 220 calls at rest. The extensions and the column are 25 more.
+        expect(Math.max(...frames.map(({ calls }) => calls))).toBeLessThanOrEqual(245)
+        expect(await page.evaluate(() => window.room.engine.comparePicture().count), 'The picture after the way').toBe(0)
+      }
+    })
+  })
+}
+
+test('the picture of the way is complete, also when the shadows come only every third frame', async ({ page }) => {
+  await openRoom(page)
+  // As on a computer without a graphics card. The quality control sets the value again on the way, so this one stays.
+  await page.evaluate(() => { Object.defineProperty(window.room.engine, 'shadowEvery', { get: () => 3, set: () => undefined }) })
+  await watchWay(page, true)
+  for (const [side, id] of [['right', 'films'], ['left', 'books']] as const) {
+    await page.keyboard.press(keyOf[side])
+    await arrive(page, id)
+    const frames = await framesOf(page)
+    expect(frames.filter(({ isChecked }) => isChecked).length).toBeGreaterThan(2)
+    expect(frames.filter(({ isChecked }) => !isChecked).length).toBeGreaterThan(4)
+    expect(frames.filter(isDifferent), `on the way to ${id}`).toEqual([])
+    expect(await page.evaluate(() => window.room.engine.comparePicture().count), 'The picture after the way').toBe(0)
+  }
+})
+
+test('the way starts with the picture that the reader saw before', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  for (const [side, id] of [['right', 'films'], ['left', 'books']] as const) {
+    // The old room is in another scene now. Its lights must look the same there.
+    await page.evaluate(() => {
+      const { picture, rig } = window.room.engine
+      const before = picture.read()
+      const go = rig.go.bind(rig)
+      rig.go = (...values) => {
+        rig.go = go
+        const start = picture.read()
+        Object.assign(window, { changedShare: start.filter((value, index) => Math.abs(value - (before[index] ?? 0)) > 12).length / start.length })
+        go(...values)
+      }
+    })
+    await page.keyboard.press(keyOf[side])
+    await arrive(page, id)
+    // Only the lamp of the sign is another one.
+    expect(await page.evaluate(() => Reflect.get(window, 'changedShare') as number), `on the way to ${id}`).toBeLessThan(0.002)
+  }
+})
+
+test('nothing goes through another thing on the way between two rooms', async ({ page }) => {
+  await openRoom(page, 'crate=4')
+  await page.evaluate(() => { window.room.watchCollisions() })
+  await press(page, 'way-right')
+  await arrive(page, 'films')
+  await page.keyboard.press(keyOf.left)
+  await arrive(page, 'books')
+  // The sign comes near and turns while the next room can't come.
+  await press(page, 'crate-ring')
+  await rest(page)
+  await page.keyboard.press(keyOf.right)
+  await rest(page)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  expect(await page.evaluate(() => window.room.stopCollisions()?.collisions)).toEqual([])
+})
+
+test('ten ways between two rooms leave nothing behind', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(countGraphics)
+  await openRoom(page)
+  const there = async () => {
+    await page.keyboard.press(keyOf.right)
+    await arrive(page, 'films')
+    await page.keyboard.press(keyOf.left)
+    await arrive(page, 'books')
+  }
+  await there()
+  const first = await readHeld(page)
+  for (let count = 0; count < 4; count++) await there()
+  expect(await readHeld(page)).toEqual(first)
+  await expectStill(page)
+})
+
+test('the page starts in the last room of the browser, with its shutter from the first paint', async ({ page }) => {
+  await openRoom(page)
+  await page.keyboard.press(keyOf.right)
+  await arrive(page, 'films')
+  // Without the scripts of the app, the page has only its first picture.
+  await page.route('**/*', (route) => (/\/(assets\/first-room-[^/]*\.js)?(\?.*)?$/.test(route.request().url().replace(/^https?:\/\/[^/]+/, '')) ? route.continue() : route.abort()))
+  await page.reload()
+  const shown = () => page.evaluate(() => ['.first-curtain', '.first-band'].map((name) => getComputedStyle(document.querySelector(name) ?? document.body).display !== 'none'))
+  expect(await shown()).toEqual([true, false])
+  await page.unroute('**/*')
+  await openRoom(page)
+  expect(await roomOf(page)).toBe('films')
+  await page.keyboard.press(keyOf.left)
+  await arrive(page, 'books')
+  await page.reload()
+  await openRoom(page)
+  expect(await roomOf(page)).toBe('books')
+})
+
+test('a stored room that the account doesn\'t have gives way to the first one behind the shutter', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('isOld')) localStorage.setItem('art-library.room', 'films'); sessionStorage.setItem('isOld', 'yes') })
+  await page.addInitScript(() => {
+    const seen = { rooms: new Set<string>() }
+    Object.assign(window, { seenOpen: seen })
+    const look = () => {
+      if ('room' in window && document.getElementById('first')?.dataset['phase'] !== 'load') seen.rooms.add(window.room.engine.description.id)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await openRoom(page, 'wings=BOOKS')
+  expect(await roomOf(page)).toBe('books')
+  expect(await page.evaluate(() => [...(Reflect.get(window, 'seenOpen') as { rooms: Set<string> }).rooms]), 'The reader never sees the other room.').toEqual(['books'])
+  expect(await page.evaluate(() => localStorage.getItem('art-library.room'))).toBe('books')
+})
+
+test('a reader with films and without books starts in the room of the films', async ({ page }) => {
+  await openRoom(page, 'wings=VIDEO')
+  expect(await roomOf(page)).toBe('films')
+  expect(await page.locator('[data-object^="label "]').count()).toBeGreaterThan(1)
+  await expect(page.locator('[data-object^="way-"]')).toHaveCount(0)
+})
+
+test('a room without a neighbor has a plain wall and no sign', async ({ page }) => {
+  await openRoom(page, 'wings=BOOKS')
+  await expect(page.locator('[data-object^="way-"]')).toHaveCount(0)
+  const beside = await page.evaluate(() => {
+    const { engine } = window.room
+    const names = engine.root.children.flatMap(({ children }) => children.map(({ name }) => name))
+    return { signs: engine.objects.waySign.group.children.length, things: names.filter((name) => ['column', 'chair', 'projector'].includes(name)) }
+  })
+  expect(beside).toEqual({ signs: 0, things: [] })
+  await page.keyboard.press(keyOf.right)
+  await rest(page)
+  expect(await roomOf(page)).toBe('books')
+})

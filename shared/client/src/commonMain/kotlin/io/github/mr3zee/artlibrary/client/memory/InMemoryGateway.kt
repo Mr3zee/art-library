@@ -170,6 +170,7 @@ class InMemoryGateway(
             state.fillCrate(Wing.BOOKS, cratedBooks)
             state.addDemoWings(state.accounts.getValue(DEMO_USER_NAME), openWings, generatedBooks)
             if (Wing.VIDEO in openWings) state.fillCrate(Wing.VIDEO, cratedBooks)
+            if (Wing.BOOKS !in openWings) state.accounts.getValue(DEMO_USER_NAME).leaveOut(Wing.BOOKS)
             if (demoFriends != DemoFriends.NONE) addDemoFriends()
             if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()
             addManyFriends(friendCount)

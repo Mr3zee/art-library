@@ -6,6 +6,9 @@ import { rowsOf, type Step } from './library.ts'
 import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
 const NO_ROWS: readonly RowView[] = []
+/** Shift with an arrow key leads to the next room, wherever the focus is. */
+const isForRoom = ({ key, shiftKey }: Pick<KeyboardEvent, 'key' | 'shiftKey'>) => shiftKey && (key === 'ArrowLeft' || key === 'ArrowRight')
+
 const STEPS: Record<string, Step> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'home', End: 'end' }
 
 /** A type and not an interface, because `useLatest` takes any record of functions. */
@@ -168,6 +171,7 @@ function Slider({ item, ...focus }: { item: SliderItem; onFocus: (event: FocusEv
       data-object={item.name}
       {...focus}
       onKeyDown={(event) => {
+        if (isForRoom(event)) return
         const next = steps[event.key]
         if (next === undefined) return
         item.set(Math.max(0, Math.min(last, next)))
@@ -185,6 +189,7 @@ function Menu({ menu, onFocusItem }: { menu: MenuItem; onFocusItem: (name: strin
     root.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [])
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isForRoom(event)) return
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
     if (step) {
       const items = [...(root.current?.querySelectorAll('button') ?? [])]
@@ -241,6 +246,7 @@ function Group({ group, onFocusItem }: { group: GroupItem; onFocusItem: (name: s
               }}
               onClick={item.useWithKeys ?? item.use}
               onKeyDown={(event) => {
+                if (isForRoom(event)) return
                 const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: items.length - 1 }[event.key]
                 if (event.key === ' ' && item.lift) item.lift()
                 else if (next !== undefined) event.currentTarget.closest('ul')?.querySelectorAll('button')[next]?.focus({ preventScroll: true })
@@ -324,6 +330,7 @@ const Book = memo(function Book({ placed: { book }, position, count, isTabStop, 
           actions.onOpen(itemId)
         }}
         onKeyDown={(event) => {
+          if (isForRoom(event)) return
           const step = STEPS[event.key]
           if (event.key === ' ' || event.key === 'm') actions.onLift(itemId)
           else if (event.key === 'Enter') actions.onOpen(itemId)

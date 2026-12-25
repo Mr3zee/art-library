@@ -22,6 +22,8 @@ export interface FrameRecord {
   programs: number
   /** The pixels for one CSS pixel, see `quality.ts`. */
   ratio: number
+  /** The part of the way to another room that is over, from 0 to 1. */
+  way: number
 }
 
 export interface Recording {
@@ -190,12 +192,19 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
         beforeAnswer = { commits: hook.commits - atInput.commits, layoutReads: layoutReads - atInput.layoutReads }
       }
       if (start === 0) return
-      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio() })
+      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio(), way: engine.rig.wayTime ?? 0 })
       last = engine.motor.isMoving ? time : null
       commits = hook.commits
       bufferBytes = textureBytes = programs = 0
       start = 0
       readQueries()
+    }
+    const { rig } = engine
+    const go = rig.go.bind(rig)
+    // The next room gets its pictures and its forms before the camera moves.
+    rig.go = (...values: Parameters<typeof go>) => {
+      bufferBytes = textureBytes = programs = 0
+      go(...values)
     }
     for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, (event) => {
       if (input !== null) return
@@ -233,3 +242,31 @@ export async function record(page: Page, action: () => Promise<void>, rest: (pag
 }
 
 export const percentile = (values: readonly number[], share: number) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * share))] ?? 0
+
+/** Counts what the page holds on the graphics card. three.js knows only the things that it made itself. */
+export function countGraphics() {
+  const held = { textures: 0, buffers: 0, programs: 0, framebuffers: 0 }
+  Object.assign(window, { held })
+  const { prototype } = WebGL2RenderingContext
+  for (const [key, name] of Object.entries({ textures: 'Texture', buffers: 'Buffer', programs: 'Program', framebuffers: 'Framebuffer' }) as [keyof typeof held, string][]) {
+    const [create, remove] = [`create${name}`, `delete${name}`]
+    const [make, drop] = [create, remove].map((method) => Reflect.get(prototype, method) as (this: unknown, ...args: unknown[]) => unknown) as [() => unknown, (each: unknown) => unknown]
+    const alive = new WeakSet()
+    Reflect.set(prototype, create, function (this: unknown) {
+      held[key]++
+      const made = make.call(this) as object
+      alive.add(made)
+      return made
+    })
+    Reflect.set(prototype, remove, function (this: unknown, each: object | null) {
+      if (each && alive.delete(each)) held[key]--
+      return drop.call(this, each)
+    })
+  }
+}
+
+export const readHeld = (page: Page) =>
+  page.evaluate(() => {
+    const { memory, programs } = window.room.engine.renderer.info
+    return { ...(Reflect.get(window, 'held') as Record<'textures' | 'buffers' | 'programs' | 'framebuffers', number>), geometriesOfScene: memory.geometries, texturesOfScene: memory.textures, programsOfScene: programs?.length ?? 0 }
+  })

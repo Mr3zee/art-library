@@ -11,9 +11,10 @@ import type { LampObject } from './LampObject.ts'
 import type { Letters } from './Letters.ts'
 import type { LeverObject } from './LeverObject.ts'
 import type { CartSign, PinnedNote } from './PaperSigns.ts'
-import type { Body, Public, RoomObject } from './RoomObject.ts'
+import type { Public, RoomObject } from './RoomObject.ts'
 import type { CabinetDoors, ShelfLabels } from './ShelfFittings.ts'
 import type { SpareLabel } from './SpareLabel.ts'
+import type { WaySigns } from './WaySigns.ts'
 
 /** What each object of a room can do, whatever it looks like: the lever can be a handle or a loop of film, and the bell can be a phone. */
 interface RoleBodies {
@@ -41,8 +42,8 @@ interface RoleBodies {
   addressBook: Public<AddressBook>
   /** The letters that wait for the reader. A room without this role has no letters, and they wait in the room that has it. */
   letters?: Public<Letters>
-  /** The way to the next room. */
-  waySign?: Body
+  /** The ways to the rooms beside this one. */
+  waySign: Public<WaySigns>
 }
 
 export type Role = keyof RoleBodies

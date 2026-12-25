@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import { curtain, curtainStyles } from './firstCurtain.ts'
 import type { Tokens } from './src/design/schema.ts'
 import { parseDesign } from './src/design/validate.ts'
+import { SHUTTERS } from './src/world/first/looks.ts'
 import { STAGES } from './src/world/first/progress.ts'
 import { ABOVE, BANDS, placeCloth } from './src/world/first/roll.ts'
 
@@ -13,24 +15,41 @@ export const SLATS = { count: 6, width: 1300, height: 34, pixels: { width: 720, 
 const LIMIT_S = 20
 
 /**
+ * The only script before the first paint (P-164). It tells the style sheet which room this browser showed last, so the page has the shutter of this room at
+ * once. It is a file, because the policy of the gateway allows no script in the page. It reads one value, and it puts only the ID of a known room
+ * on the page. `SettingsStore` of `shared/client` writes the value.
+ */
+export const ROOM_SCRIPT = `let room = null
+try {
+  room = localStorage.getItem('art-library.room')
+} catch {
+  // The user blocks the data of the site.
+}
+if (${JSON.stringify(Object.keys(SHUTTERS))}.includes(room)) document.documentElement.dataset.room = room
+`
+
+/**
  * The choices of a page with demo data:
  * - `?bar=slats`: the light between the slats shows the progress, and not the knob on the rail.
- * - `?room=films`: the page starts with this room and its shutter.
+ * - `?room=films`: the page starts with this room and its shutter, and not with the last room of the browser.
  */
-const CHOICE = 'first-bar.js'
 const CHOICE_SCRIPT = `const asked = new URLSearchParams(location.search)
 if (asked.get('bar') === 'slats') document.documentElement.dataset.bar = 'slats'
-if (/^\\w+$/.test(asked.get('room') ?? '')) document.documentElement.dataset.room = asked.get('room')`
+if (/^\\w+$/.test(asked.get('room') ?? '')) document.documentElement.dataset.room = asked.get('room')
+`
 
 /**
  * The first picture of the page (P-102): a shutter of oak slats with a sign of progress. It is there with the first paint,
- * before the scripts. It is only HTML and CSS without a script and without `style` attributes, because the policy of the
- * gateway allows no others. `src/world/first/shutter.ts` moves it.
+ * before the app. It is only HTML and CSS without `style` attributes, because the policy of the gateway allows none.
+ * `src/world/first/shutter.ts` moves it.
  */
 export function firstPicture(): Plugin {
   // The values go into the HTML of the page, so only a valid design is safe.
   const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('src/design/warm-study.design.json', import.meta.url), 'utf8')))
   let isDemo = false
+  const script = () => (isDemo ? ROOM_SCRIPT + CHOICE_SCRIPT : ROOM_SCRIPT)
+  // The name changes with the content, so a browser can keep the file as long as the other ones.
+  const address = () => `assets/first-room-${createHash('sha256').update(script()).digest('hex').slice(0, 8)}.js`
   return {
     name: 'first-picture',
     configResolved: (config) => {
@@ -39,25 +58,26 @@ export function firstPicture(): Plugin {
     },
     transformIndexHtml: {
       order: 'post',
-      handler: (html) => html.replace('<!-- first-picture -->', () => `${isDemo ? `<script src="/${CHOICE}"></script>` : ''}${drawShutter(tokens, isDemo)}`),
+      handler: (html) => html.replace('<!-- first-picture -->', () => `<script src="/${address()}"></script>${drawShutter(tokens, isDemo)}`),
     },
     generateBundle() {
-      if (isDemo) this.emitFile({ type: 'asset', fileName: CHOICE, source: CHOICE_SCRIPT })
+      this.emitFile({ type: 'asset', fileName: address(), source: script() })
     },
     configureServer: (server) => {
-      server.middlewares.use(`/${CHOICE}`, (_, response) => {
+      server.middlewares.use(`/${address()}`, (_, response) => {
         response.setHeader('Content-Type', 'text/javascript')
-        response.end(CHOICE_SCRIPT)
+        response.end(script())
       })
     },
   }
 }
 
+/** @param hasChoice the page knows both signs of progress */
 export function drawShutter(tokens: Tokens, hasChoice: boolean): string {
   const slats = '<i class="first-slats"><i class="first-leaks"><i></i></i></i>'
   const things = `${plate()}<i class="first-rail"><i class="first-gauge"><i class="first-run"><i class="first-slot"><i class="first-fill"></i></i><i class="first-knob"></i></i></i>${pull()}</i>`
   const bands = BANDS.map((_, index) => `<i class="first-band"><i class="first-cloth">${slats}${index === 0 ? things : ''}</i></i>`).join('')
-  return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE + curtainStyles(tokens) : '')).replace(/\s*\n\s*/g, '')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${hasChoice ? curtain() : ''}${note()}</div>`
+  return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE : '') + curtainStyles(tokens)).replace(/\s*\n\s*/g, '')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${curtain()}${note()}</div>`
 }
 
 const px = (value: number) => `${String(value)}px`
