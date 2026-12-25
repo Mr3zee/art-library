@@ -1,109 +1,201 @@
 import { expect, type Page } from '@playwright/test'
-import { labelOf, moveShelf, NIGHTLY, objectOf, open, press, slip, slowFrames, test } from './room.ts'
+import { crossedLine, crossOut, writeAgain } from './card.ts'
+import { findPaleWords, turnLampOff } from './contrast.ts'
+import { announced, expectStill, failMove, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, rest, slip, test } from './room.ts'
+import { expectSolid } from './watch.ts'
+import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
-// These tests measure the time of a slip, and the fast clock would hide the slow frames.
-test.use({ clock: 'real' })
+/** The slip of paper says why the room couldn't save something. It is the only one, and it has no time limit (docs/ways-back.md). */
 
-/** One frame of a computer without a graphics card. The way of a slip then takes some seconds. */
-const FRAME_MS = 300
-const WINDOW_MS = 8000
+const word = (page: Page, name: string) => slip(page).getByRole('button', { name, exact: true })
+const shelves = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+const failNext = (page: Page) => page.evaluate(() => { window.room.failNextChange() })
+const TEN_MINUTES = 600_000
 
-interface Seen {
-  /** The slip is there, and then it lies still. */
-  came: number
-  rested: number
-  /** The user can't press it anymore. */
-  ended: number
-  /** The part of the line of ink that was dry when the slip came to rest. */
-  dryAtRest: number
-  /** The same in the last frame before the end, and the time of this frame. */
-  dryAtEnd: number
-  looked: number
-}
-
-/** Writes down the life of the next slip. */
-const watchSlip = (page: Page) =>
-  page.evaluate(() => {
-    const seen: Partial<Seen> = {}
-    Object.assign(window, { seen })
-    const look = () => {
-      const paper = document.querySelector<HTMLElement>('.slip:not([inert])')
-      const ink = paper?.querySelector('.slip-line')?.getAnimations()[0]
-      const dry = ink?.effect?.getComputedTiming().progress ?? 0
-      if (paper) seen.came ??= performance.now()
-      if (paper?.dataset['still'] === 'true' && seen.rested === undefined) Object.assign(seen, { rested: performance.now(), dryAtRest: dry })
-      if (paper && seen.rested !== undefined) Object.assign(seen, { looked: performance.now(), dryAtEnd: dry })
-      if (!paper && seen.came !== undefined) seen.ended = performance.now()
-      if (seen.ended === undefined) requestAnimationFrame(look)
-    }
-    look()
-  })
-
-/** The dry part of the line of ink, from 0 to 1. */
-const dry = (page: Page) => page.locator('.slip-line').evaluate((line) => line.getAnimations()[0]?.effect?.getComputedTiming().progress ?? 0)
-
-const MATILDA = '9780142410370'
-
-/** What the user does for each slip, and the words on it. `useSlipTime` has its time. */
-const slips: { name: string; text: string; isSmall?: true; act: (page: Page) => Promise<void> }[] = [
+/** Each kind of change whose failure comes on the slip. `prepare` ends before the change that fails. */
+const failures: { name: string; prepare?: (page: Page) => Promise<void>; act: (page: Page) => Promise<void>; isSaved: (page: Page) => Promise<boolean> }[] = [
   {
-    name: 'a new book', text: 'On the wishlist cart: Matilda', isSmall: true,
-    act: async (page) => {
-      await press(page, 'drawer-2')
-      await page.getByLabel('ISBN, title, or author').fill(MATILDA)
-      await expect(page.locator('.catalog-card').getByRole('heading', { name: 'Matilda' })).toBeVisible()
-      await watchSlip(page)
-      await page.locator('.catalog-card:not([inert])').getByRole('button', { name: /on the (wishlist )?cart/i }).click()
-    },
-  },
-  {
-    name: 'a list', text: 'On the wishlist cart: 1 new book.',
-    act: async (page) => {
-      await press(page, 'drawer-2')
-      await page.getByRole('button', { name: /a list/i }).first().click()
-      await page.locator('.catalog-card:not([inert]) textarea').fill(MATILDA)
-      await watchSlip(page)
-      await page.locator('.catalog-card:not([inert])').getByRole('button', { name: /on the (wishlist )?cart/i }).click()
-    },
-  },
-  {
-    name: 'a moved shelf', text: 'The shelf Classics has another place.',
+    name: 'the move of a shelf',
     act: async (page) => {
       const [from, to] = [await objectOf(page, await labelOf(page, 'Classics')), await objectOf(page, await labelOf(page, 'Other worlds'))]
       await page.mouse.move(from.x, from.y)
       await page.mouse.down()
       await page.mouse.move(to.x, to.y, { steps: 6 })
-      await watchSlip(page)
       await page.mouse.up()
     },
+    isSaved: async (page) => (await shelves(page))[0] === 'Classics',
+  },
+  {
+    name: 'the removal of a shelf',
+    prepare: async (page) => {
+      await page.locator(`[data-object="${await labelOf(page, 'Ideas')}"]`).press('Enter')
+      await page.getByRole('button', { name: 'Take the shelf away' }).press('Enter')
+    },
+    act: (page) => page.locator('.targets').getByRole('button', { name: 'Classics' }).press('Enter'),
+    isSaved: async (page) => !(await shelves(page)).includes('Ideas'),
+  },
+  {
+    name: 'a ribbon',
+    prepare: async (page) => {
+      await openBook(page, 'Foundation')
+      await page.getByRole('button', { name: /^Status/ }).click()
+      await rest(page)
+    },
+    act: (page) => page.locator('.ribbon-card').getByRole('button', { name: 'Postponed', exact: true }).click(),
+    isSaved: async (page) => (await page.getByRole('button', { name: 'Status: Postponed' }).count()) === 1,
+  },
+  {
+    name: 'a line of the card',
+    prepare: async (page) => {
+      const book = await openBook(page, 'Foundation')
+      await book.getByRole('button', { name: 'Write a line' }).click()
+      await book.getByRole('textbox', { name: 'Date read' }).fill('May 2024')
+    },
+    act: (page) => page.getByRole('button', { name: 'Write it down' }).click(),
+    isSaved: async (page) => (await page.getByRole('button', { name: 'Change the line of May 2024' }).count()) === 1,
+  },
+  {
+    name: 'a crossed-out line',
+    prepare: async (page) => {
+      const book = await openBook(page, 'Foundation')
+      await crossOut(book, '2016')
+      await crossedLine(book).click()
+    },
+    act: (page) => writeAgain(page.getByRole('dialog', { name: 'Foundation' })).click(),
+    isSaved: async (page) => (await page.getByRole('button', { name: 'Change the line of 2016' }).count()) === 1,
+  },
+  {
+    name: 'the private note',
+    prepare: async (page) => {
+      const book = await openBook(page, 'Foundation')
+      await book.getByRole('button', { name: 'Private note', exact: true }).click()
+      await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+      await page.getByRole('textbox', { name: 'Private note' }).fill('Bob has it')
+    },
+    act: (page) => page.getByRole('button', { name: 'Fold it back' }).click(),
+    isSaved: async (page) => (await page.getByRole('button', { name: /^Open the private note/ }).count()) === 1,
   },
 ]
 
-for (const { name, text, isSmall, act } of slips) {
-  test(`the user has 8 seconds for the slip of ${name}, also on a slow computer`, isSmall ? {} : { tag: NIGHTLY }, async ({ page }) => {
+for (const [index, { name, prepare, act, isSaved }] of failures.entries()) {
+  test(`the slip about a failed save says why, and "Try again" saves it: ${name}`, index === 0 ? {} : { tag: NIGHTLY }, async ({ page }) => {
     await open(page, 0)
-    await slowFrames(page, FRAME_MS)
+    await prepare?.(page)
+    await failNext(page)
     await act(page)
-    await expect(slip(page)).toContainText(text)
-    await page.waitForFunction(() => (Reflect.get(window, 'seen') as Partial<Seen>).ended !== undefined)
-    const { came, rested, looked, ended, dryAtRest, dryAtEnd } = await page.evaluate(() => Reflect.get(window, 'seen') as Seen)
-    expect(rested - came, 'The way of the slip is slow in this test.').toBeGreaterThan(1000)
-    expect(ended - rested).toBeGreaterThan(WINDOW_MS - 500)
-    expect(ended - rested).toBeLessThan(WINDOW_MS + 4000)
-    expect(dryAtRest).toBeLessThan(0.05)
-    // The line dries as fast as the time goes, also when the last frame comes long before the end.
-    expect(Math.abs(dryAtEnd - (looked - rested) / WINDOW_MS)).toBeLessThan(0.1)
+    await expect(slip(page).locator('p')).toHaveText('The server has a problem.')
+    await expect(announced(page)).toHaveText('The server has a problem.')
+    await rest(page)
+    expect(await isSaved(page)).toBe(false)
+    // A second failure shows the slip again.
+    await failNext(page)
+    await word(page, 'Try again').click()
+    await rest(page)
+    await expect(word(page, 'Try again')).toBeVisible()
+    expect(await isSaved(page)).toBe(false)
+    await word(page, 'Try again').click()
+    await expect(slip(page)).toHaveCount(0)
+    await expect.poll(() => isSaved(page)).toBe(true)
   })
 }
 
-test('a new text on a slip that lies there already has its own 8 seconds', { tag: NIGHTLY }, async ({ page }) => {
+test('the slip about a failed save stays without a frame until the reader puts it away', async ({ page }) => {
   await open(page, 0)
-  await moveShelf(page, 'Classics', 'Other worlds')
-  await expect.poll(() => dry(page)).toBeGreaterThan(0.3)
-  await moveShelf(page, 'Classics', 'Other worlds')
-  const start = performance.now()
-  await expect.poll(() => dry(page)).toBeLessThan(0.3)
+  const before = await shelves(page)
+  await failMove(page, 'Classics', 'Other worlds')
+  await expectStill(page)
+  const frames = await page.evaluate(() => window.room.frames)
+  await pass(page, TEN_MINUTES)
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+  await word(page, 'Put away').click()
   await expect(slip(page)).toHaveCount(0)
-  expect(performance.now() - start).toBeGreaterThan(WINDOW_MS - 1000)
-  expect(performance.now() - start).toBeLessThan(WINDOW_MS + 6000)
+  expect(await shelves(page)).toEqual(before)
+  await expectStill(page)
 })
+
+test('the slip about a failed save goes away when the same action works without it', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  await book.getByRole('button', { name: 'Write a line' }).click()
+  await book.getByRole('textbox', { name: 'Date read' }).fill('May 2024')
+  await failNext(page)
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(slip(page)).toBeVisible()
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(book.getByRole('button', { name: 'Change the line of May 2024' })).toBeEnabled()
+  await expect(slip(page)).toHaveCount(0)
+})
+
+test('the slip about a failed save works with the keyboard alone', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const label = page.locator(`[data-object="${await labelOf(page, 'Classics')}"]`)
+  await label.press('Enter')
+  await failNext(page)
+  await page.getByRole('button', { name: 'Move the shelf one place earlier' }).press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await expect(slip(page).getByRole('group', { name: 'Slip about a problem' })).toHaveCount(1)
+  await expect(async () => {
+    await page.keyboard.press('Tab')
+    await expect(word(page, 'Try again')).toBeFocused({ timeout: 50 })
+  }).toPass()
+  await page.keyboard.press('Tab')
+  await expect(word(page, 'Put away')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(slip(page)).toHaveCount(0)
+  expect((await shelves(page))[0]).toBe('Classics')
+})
+
+test('the slip about a failed save comes and goes through nothing', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  await expectSolid(page, 'the slip comes', () => failMove(page, 'Classics', 'Other worlds'))
+  await expectSolid(page, 'the slip goes', async () => {
+    await word(page, 'Put away').click()
+    await expect(slip(page)).toHaveCount(0)
+  })
+})
+
+for (const [width, height] of [[1150, 650], [820, 600]] as const) {
+  test(`the slip about a failed save is readable by day, at night, and in the test language, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    for (const language of ['', '&language=test']) {
+      await page.goto(`/?crate=0${language}`)
+      await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+      await page.evaluate(() => document.fonts.ready)
+      await rest(page)
+      const look = async (time: string) => {
+        const name = `${time}${language}`
+        const book = await openBook(page, 'Foundation')
+        await book.getByRole('button', { name: /^Change the line of/ }).first().click()
+        await failNext(page)
+        await book.getByRole('button', { name: 'Cross out the line' }).click()
+        await expect(slip(page)).toHaveAttribute('data-still', 'true')
+        const words = slip(page).locator('button')
+        await expect(words).toHaveText(language ? [/^\[.*\]$/, /^\[.*\]$/] : ['Try again', 'Put away'])
+        const cut = await slip(page).evaluate((paper) => {
+          const area = paper.getBoundingClientRect()
+          return [...paper.querySelectorAll('button, p')].flatMap((each) => {
+            const { left, right, top, bottom } = each.getBoundingClientRect()
+            return left < area.left || right > area.right || top < area.top || bottom > area.bottom || each.scrollWidth > each.clientWidth + 1 ? [each.textContent] : []
+          })
+        })
+        expect(cut, name).toEqual([])
+        expect((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
+        expect(await findInkOnOtherPapers(page), name).toEqual([])
+        expect(await findPaleWords(page, name)).toEqual([])
+        await words.last().click()
+        await expect(slip(page)).toHaveCount(0)
+        await book.getByRole('button', { name: 'Leave it' }).click()
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog', { name: 'Foundation' })).toHaveCount(0)
+        await rest(page)
+      }
+      await look('by day')
+      await turnLampOff(page)
+      await look('at night')
+    }
+    await expect(item(page, 'Foundation')).toHaveCount(1)
+  })
+}

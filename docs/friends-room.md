@@ -77,7 +77,6 @@ The design uses these parts and doesn't replace them:
 | `DeskObject`, `planDesk` | The pattern for a thing in the place of the reader. The sliding door follows it. |
 | `Engine.setAway`, `Engine.arrange`, `BookField.forget` | The change of the books in the one bookcase |
 | The way of a book out of a drawer (`Actor.emerge`) | The way of a copy out of the bag |
-| The undo slip | "Take it back" for a copy |
 
 ### Places
 
@@ -374,7 +373,7 @@ A canvas bag with two handles and a paper tag: "For my wishlist". It is flat whe
 |---|---|---|
 | Drop a book into the bag, or press "A copy for me" on the slip in the pocket of the open book | The book goes down behind the front of the bag and waits there for the answer. It comes out and returns to its shelf. The copy stays, and its upper end is visible. | `WishlistCopy.copy` |
 | An answer takes more than 3 seconds | The book returns to its shelf. The copy rises from the bottom of the bag later. | The same call |
-| Take it back | The slip of paper beside the bag, 8 seconds, as for each new book | The undo of the own library |
+| Press a copy in the bag | The copy comes out of the bag and goes away. There is no time limit. The server refuses it when the copy isn't new anymore. | `CopyViewModel.takeBack` |
 | Go home with copies | The own room opens. The bag comes up in front of the reader. The books fly from it onto the cart, one by one, and the bag sinks. More than 10 books fly up to 3 times faster, as from a drawer. | None. The copies are on the cart of the server already. |
 
 | Result | The tag of the bag shows |
@@ -497,7 +496,7 @@ The services enforce these rules. The room must not break them. Each line is a c
 | 3. Letters | The chute, the envelopes, all kinds of letters, the time of the requests | `acceptLetter`, `declineLetter`, `confirmNewLock`, `cancelRequest`, `removeFriendsLetter`, `removePasswordLetter` | Each row of the table of letters. No number and no sound. `LOCK_CHANGED`. | 1 |
 | 4. Room of a friend. **Done.** | The view model of a visit, the read-only bookcase and book, the other wallpaper, the name card. A demo address opens the room directly, without the door. | `VisitApi.visit` | No action of the own room is possible. No private note in the DOM. A friend with 2,000 books. | Nothing |
 | 5. Sliding door. **Done** | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
-| 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the undo | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
+| 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the way out of the bag | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
 | 7. Early entry and large libraries | Entry through the gap, the limit of the lever, the number on its plate, cost with two libraries of 2,000 books | `VisitApi.firstPage`, `nextPage` | A library of 20,000 books with slow pages. The rows don't move when a page arrives. Memory after 20 visits. | 5 |
 | 8. Bookplate | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |
 | 9. Pages outside the room | `/admin`, `/password`, `/invite`, and the key in the desk drawer | `FederationAdminApi`, `AccountAdminApi`, `AuthApi.usePasswordLink` | Each outcome of the self-test, another role, no WebGL, no session, the code isn't in the address bar | Question 9 |

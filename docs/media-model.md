@@ -395,7 +395,6 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 | `ReadOnlyBookcaseViewModel`, `ReadOnlyBookViewModel`, `VisitViewModel` | General, with the same faces and parts |
 | `CopyViewModel`, `CopyStore`, `WishlistCopy` | General. Each kind has its own function that finds the public record. |
 | `SharingViewModel` | General. It gets one switch for each open wing. |
-| `UndoViewModel` | No change. `docs/ways-back.md` removes it. |
 | Friends, invites, letters, settings, reader's card | No change |
 | `BookLook`, `Isbn`, `BookTitles`, the spine code in `web` | Stay for books only |
 

@@ -65,10 +65,6 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     reason: 'It compares the pixels of the books and the furniture.',
     tests: ['no book of a hidden board is in front of the furniture'],
   },
-  {
-    reason: 'The slip goes away (P-117). Its time runs out before a slow computer has drawn enough frames for a click or for a measurement.',
-    tests: ['the slip puts a new book back into the drawer', 'the slip goes away before the desk comes, and its time', 'the user has 8 seconds for the slip'],
-  },
 ]
 
 export const NOT_IN_CI = GROUPS.flatMap(({ tests }) => tests)

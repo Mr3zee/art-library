@@ -33,6 +33,16 @@ It is in the crate. Press it, and then press "Put it back". See [Take a book bac
 
 If you emptied the crate, the book is gone. You can add it again, but its card is new. If the card was important, ask your administrator about a backup. A backup brings back the complete library of all readers, so this is only for a real loss.
 
+## A slip of paper says that something isn't saved {objects: Paper slip}
+
+The slip gives the reason, for example that your library doesn't answer. What you see in the room is then the last saved state. A text that you wrote stays on its paper.
+
+"Try again" does the same thing once more. "Put away" removes the slip. The slip waits for you, so take your time.
+
+## I moved a shelf or a book by mistake
+
+Drag it back. There is no hurry, because nothing gets lost when you move things.
+
 ## Something changed on my other device, and I don't see it here
 
 Pull the lamp cord two times. The lamp loads your library again.

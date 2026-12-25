@@ -27,8 +27,8 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     ],
   },
   {
-    reason: 'The engine runs the line of ink on a slip, and a slip has 8 seconds of its time.',
-    tests: ['the user has 8 seconds for the slip of a line of the library card'],
+    reason: 'The engine sets the letters of the slip about a problem, and decides where the focus goes after it.',
+    tests: ['the slip about a failed save'],
   },
   {
     reason: 'The engine reads files, stores the settings, writes dates in a language, plays the audio, and sends the requests.',

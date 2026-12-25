@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubOut, writeLine } from './card.ts'
-import { item, labelOf, moveShelf, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
+import { failMove, item, labelOf, NIGHTLY, open, openBook, press, rest, test } from './room.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -124,8 +124,7 @@ async function tour(page: Page, look: (name: string) => Promise<void>) {
   // A narrow window shows only a part of the bookcase.
   await page.evaluate(() => { window.room.engine.rig.goTo(0) })
   await rest(page)
-  await moveShelf(page, 'Other worlds', 'Ideas')
-  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await failMove(page, 'Other worlds', 'Ideas')
   await at('the slip')
 }
 

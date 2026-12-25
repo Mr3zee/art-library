@@ -1,14 +1,14 @@
 # Ways back without a time limit
 
-Status: steps 1 to 6 of [section 6](#6-build-steps) are built: a removed book lies in the crate until the user empties it, a crossed-out line stays on its card, and the old labels, the cut ribbons, and "As it was" bring back the rest. The document follows P-116 and P-117: the room has no undo with a time limit, and each
-action has its own way back in the world.
+Status: all steps of [section 6](#6-build-steps) are built. The bag of the friends isn't built, so a copy is a new book on the cart. The document follows P-116 and P-117: the room has no undo with a
+time limit, and each action has its own way back in the world.
 
 - Sections 1 and 2 are for the stakeholder.
 - Sections 3 to 7 are for the builders.
 
 ## 1. The idea
 
-Today a paper slip lies in the room for 8 seconds after some actions. It goes away. Three rules replace it:
+Before this design, a paper slip lay in the room for 8 seconds after some actions. Three rules replaced it:
 
 1. **Nothing is destroyed by one gesture.** A thing that the user removes first goes to a place where it waits, visible and without a time limit.
 2. **The final step is explicit.** It takes two deliberate motions: the first shows what will be lost, the second does it.
@@ -18,7 +18,9 @@ Three small losses have no waiting place: the name of a shelf, a text that the u
 
 ### Actions that remove something
 
-| Action | Today | Way back | Alternative, and the reason against it |
+"Before" is the state before this design.
+
+| Action | Before | Way back | Alternative, and the reason against it |
 |---|---|---|---|
 | Remove a book from a shelf or the cart | Slip | It waits in the crate. The trapdoor makes it final. | Decided (P-116) |
 | Cross out a line of the card: a read, or "Not finished" | Slip | The line stays on the card, crossed out. "Write it again" brings it back. "Rub it out", two times, is final. | A separate sheet in the pocket: the user must look for it |
@@ -35,15 +37,15 @@ Three small losses have no waiting place: the name of a shelf, a text that the u
 
 These need no special way back.
 
-| Action | Today | Way back | Alternative, and the reason against it |
+| Action | Before | Way back | Alternative, and the reason against it |
 |---|---|---|---|
 | Move a book to another shelf or place | None | Drag it back | A mark at the old place: the row closes there, so it has no space |
 | Move a shelf | Slip | Drag its label back, or "Earlier" and "Later" | A mark on the old holder: noise for a rare mistake |
 | Make a new shelf | None | "Take the shelf away" | – |
-| Add a book: by ISBN, by title, or by hand | Slip | Drag it to the right place, or into the crate | Push it back into the drawer: two places for unwanted books |
-| Add a list of ISBNs | One slip for all | "Stop here" ends a list that runs. Each unwanted book goes into the crate. Later, in the delivery crate (P-095), it goes on the lid and stays on the packing list. | The whole list into the crate: a list is larger than the crate |
+| Add a book: by ISBN, by title, or by hand | Slip | Drag it to the right place, or into the crate. The announcement names its shelf. | Push it back into the drawer: two places for unwanted books |
+| Add a list of ISBNs | One slip for all | "Stop here" ends a list that runs. Each unwanted book goes into the crate, one by one. Later, in the delivery crate (P-095), it goes on the lid and stays on the packing list. | The whole list into the crate: a list is larger than the crate |
 | Change the status, change the format, or hide a book | None | Do the opposite on the ribbon, the stamp, or the bookplate | – |
-| Copy a book of a friend | Slip (planned) | Take the copy out of the bag. The book is still at the friend. | The crate: it fills with books that were never at home |
+| Copy a book of a friend | Slip (planned) | Until the bag is built: into the crate, as each new book. With the bag: take the copy out of it. The book is still at the friend. | The crate: it fills with books that were never at home |
 | Reader's card: name and password. Desk: sounds and motion. Card in the address book: what friends see. | None | Change it again | – |
 
 ### Actions that are final already
@@ -56,8 +58,8 @@ These need no special way back.
 
 ### What else changes
 
-- The paper slip also shows problems, for example "The server doesn't answer". These papers stay, without a time limit and without "Take it back".
-- Control Z does nothing in the room any more. In a text field, it works as in each text field.
+- The paper slip shows only problems, for example "The server doesn't answer". It has no time limit. "Put away" removes it. "Try again" does the action again when the reason can pass.
+- Control Z does nothing in the room. In a text field, it works as in each text field.
 
 ## 2. Decisions for the stakeholder
 
@@ -261,7 +263,7 @@ Three existing constraints change in the same migration:
 | `PutInCrate(item_id, expected_crate_ids)` | `POST /api/v1/library/crate/items` | `FAILED_PRECONDITION` when the crate has other books than the client knows. Then the capacity of the client is right. The gateway answers 409 with the new code `CRATE_CHANGED`. |
 | `MoveItem`, as today | `PUT /api/v1/library/items/{id}/place` | It accepts an item in the crate. A book with a status keeps it. A book without one gets "Unread" on a shelf. The rule for the cart stays. |
 | `EmptyCrate(item_ids)` | `POST /api/v1/library/crate/empty` | It deletes exactly these items. One of them isn't in the crate: `FAILED_PRECONDITION`, and nothing is deleted. One book alone is a list with one ID. |
-| `RemoveItem` | `DELETE /api/v1/library/items/{id}` | Stays until step 7. After it, it accepts only an untouched book on the cart, for the bag of the friends. |
+| `RemoveItem` | `DELETE /api/v1/library/items/{id}` | It accepts only an untouched book on the cart, for the bag of the friends: no read, opinion, private note, or crossed-out line. A format or "hidden from friends" doesn't count. Another book: `FAILED_PRECONDITION`, and `ITEM_NOT_NEW` at the gateway. |
 
 - All other calls for a crated item fail with `FAILED_PRECONDITION`: status, format, opinion, note, hidden, and reads.
 - `DeleteShelf` with a target also changes `crated_from_shelf_id` to the target.
@@ -387,24 +389,28 @@ comes with the first label (P-038).
 
 ### New books, moved shelves, and copies
 
-- **New book:** the shelves travel to its place (P-118), and the room announces "On the shelf Poetry: Emma". There is no paper.
-- **List:** the card of the list keeps its lines with the place of each book until the user puts it away. Nothing blocks the next book.
-- **Moved shelf:** the announcement names the old neighbors: "Poetry is now after Travel. It was after History."
-- **Moved book:** the announcement names the old place: "Emma is on Poetry. It was on Travel, place 4." This replaces a mark for a keyboard user.
-- **Copy from a friend:** a press on a copy in the bag takes it out and calls `RemoveItem`. The server refuses this for a book with a read, an opinion, a note, a crossed-out line, or a place on a shelf.
+- **New book:** the shelves travel to its place (P-118), and the room announces "On the shelf Poetry: Emma" when the book is there. There is no paper.
+- **List:** the room announces "On the shelf Poetry: 24 new books." when the last book left the drawer. The card says how many books are in, and it keeps the lines without a book. It doesn't show the place of each book (`D-WB7-1`). Nothing blocks the next book.
+- **Moved shelf:** the announcement names the shelf before the old place: "Poetry is now after Travel. It was after History." The first place has its own words: "It was the first shelf." The words are the same for a drag and for "Earlier" and "Later".
+- **Moved book:** the announcement names the old place: "Emma is on Poetry, position 2 of 9. It was on Travel, position 4 of 7." This replaces a mark for a keyboard user.
+- **Copy from a friend:** a press on a copy in the bag will take it out and call `RemoveItem`. `CopyViewModel.takeBack` is ready for it. The server refuses the call for a book with a read, an opinion, a note, a crossed-out line, or a place on a shelf.
 
 ### Problems
 
-`UndoSlip` becomes `ProblemSlip`: the same paper at the same place, with the text and "Put away". It has no line of ink. `useSlip` keeps only the choice of the problem. The view models that
-hold a problem don't change, except `UndoViewModel`: the crate gets its own `CrateViewModel` with a problem.
+`ProblemSlip` is the paper of the old slip, with the reason, "Try again", and "Put away". `useProblem` chooses which problem it shows: first the one of the book, then the one of a shelf, then the one of the ring of old labels.
+
+- **No time limit.** The slip stays until the user answers it, or until the same action works. While the user is at the desk or with a friend, it waits below the window.
+- **"Try again"** is there when the reason can pass: no connection, no answer, a busy server, or an unknown result. The view model loads the library first and doesn't send a change that the server saved already. A refusal has only "Put away", because it would fail again.
+- **A torn label or ribbon** has no "Try again". Nothing brings it back, so each try needs its two steps.
+- **The other places for a problem** stay: the pinned note for a moved book, a tidy-up, and the crate; the card of the catalog; the label that the user types on; and the slip at the address book.
 
 ## 5. What gets removed
 
 | Area | Removed |
 |---|---|
-| `shared/client` | `UndoStore` with `takeBack`, `UndoState`, `UndoViewModel`, `JsUndoViewModel`. The held removals are gone already. |
-| `web/src/world` | `slipTime.ts`; `InkLine` and the undo part of `UndoSlip.tsx`; the undo part of `useSlip.ts`; `lastMove` in `useLabels.ts`; `added` and `takeBack` in `useCatalog.ts` |
-| Tests | `UndoViewModelTest`; `slips.spec.ts` with the 8 seconds; the parts "taken back" and "gone after the time" of `editing.spec.ts` and `note.spec.ts`; the undo cases of the other view model tests |
+| `shared/client` | `UndoStore` with `takeBack`, `UndoState`, `UndoViewModel`, `JsUndoViewModel` |
+| `web/src/world` | `slipTime.ts`; `UndoSlip.tsx` with its line of ink; `useSlip.ts`; `lastMove` in `useLabels.ts`; `added` and `takeBack` in `useCatalog.ts`; the motion of a book back into its drawer in `Engine`, `BookField`, and `Actor` |
+| Tests | `UndoViewModelTest`; the 8 seconds in `slips.spec.ts`, which now tests the slip about a problem; the undo cases of the other tests |
 | Decisions and debt | T-134 is out of date, the 8 seconds of P-063 and P-064 too, and the part of T-122 about the own 8 seconds. `D-B3-4` is done. The coordinator changes these rows. |
 | Other designs | `friends-room.md`: the slip beside the bag. `library-model-2.md`: "the undo slip brings it back". `import-sync.md`: "Undo" after a bulk action stays, on the packing list and without a time limit. |
 
@@ -412,7 +418,7 @@ hold a problem don't change, except `UndoViewModel`: the crate gets its own `Cra
 
 | Loss | Is the new way enough? |
 |---|---|
-| Control Z after a wrong drag | Yes for one book: Escape still cancels a drag that isn't finished, and the user knows the old place. It is weaker for a book from the middle of a long shelf: the exact position is only in the announcement. |
+| One press for a wrong move of a shelf | Yes: Escape cancels a drag that isn't finished, and the announcement has the old place. |
 | One press for a whole wrong list | No, until the delivery crate exists. The user carries the books into the crate, about 7 at a time. A list on a new, empty shelf makes this easier. |
 | A quick "oops" beside the hand | The way back is now at the object. It takes a little longer, but it never goes away. |
 | A card without old lines | The user rubs lines out by hand |
@@ -429,12 +435,11 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 | 4. Crossed-out lines. **Done.** | Card and note, the rubber, the text from another device. The slip for lines and notes ends here. | Migration for `crossed_out_line`, cross out, restore, delete, the field with the expected values | A friend never gets a crossed-out line. Two devices write one line. The order after a restore. | 1 | L |
 | 5. Old labels and cut ribbons. **Done.** | The ring, the foot of the ribbon card. The slip for shelves and statuses ends here. | Migration for `old_shelf`, the cut status, their calls | A book that the user moved stays. The full ring. The limit of the statuses. | 1. Parallel with 4 when the migrations have fixed numbers. | M |
 | 6. "As it was". **Done.** | The sixth tag of the duster | Migration for `hand_position`, `RestoreShelfOrder` | Two tidy-ups in a row. A move between them. | 1. Parallel with 4 and 5. | S |
-| 7. The slip goes away | New books, moved shelves, and copies without a slip. `ProblemSlip`. Section 5. The docs. | `RemoveItem` only for an untouched book on the cart | No timer in the room code. Each problem still has its paper. | 3, 4, 5, and the bag of the friends | M |
+| 7. The slip goes away. **Done.** | New books, moved shelves, and copies without a slip. `ProblemSlip`. Section 5. The docs. | `RemoveItem` only for an untouched book on the cart | No timer in the room code. Each problem still has its paper. | 3, 4, 5, and the bag of the friends | M |
 
 Step 8, the clean-up of the catalog after a fall, went away with P-128.
 
 - Steps 4 to 6 change `Libraries.kt`, `library.proto`, and `LibraryApi`. Give each one its migration number before the start, and merge them one after the other.
-- Until step 7, `UndoStore` works for the actions that didn't move yet. So each action always has the slip or its new way back.
 - Without questions 5, 6, or 7, the step or a part of it falls away. Then the action has no way back, and the slip still goes.
 
 ## 7. Risks

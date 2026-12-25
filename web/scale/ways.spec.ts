@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
+import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
+import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -485,5 +486,158 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
     await card.locator('[data-cut] .ribbon-pick').click()
     await card.locator('footer .paper-word').first().click()
     await look('a ribbon that goes away', '.ribbon-card')
+  })
+}
+
+const MATILDA = '9780142410370'
+const DRACULA = '9780141439846'
+const card = (page: Page) => page.locator('.catalog-card:not([inert])')
+const order = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => [each.getAttribute('aria-label'), ...[...each.querySelectorAll('[data-item]')].map((book) => book.getAttribute('data-item'))]))
+
+/** Removes a new book from the cart: there is no other way back for it. */
+async function giveAway(page: Page, title: string) {
+  await item(page, title).focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Delete')
+  await expect(announced(page)).toHaveText(`${title} is in the crate.`)
+  await rest(page)
+}
+
+/** Each action that can be wrong, and its way back (docs/ways-back.md, section 2). After `back`, the shelves and the cart are as before. */
+const actions: { name: string; prepare?: (page: Page) => Promise<void>; act: (page: Page) => Promise<void>; back: (page: Page) => Promise<void> }[] = [
+  {
+    name: 'a new book',
+    act: async (page) => {
+      await press(page, 'drawer-2')
+      await page.getByLabel('ISBN, title, or author').fill(MATILDA)
+      await card(page).getByRole('button', { name: 'On the wishlist cart' }).click()
+      await expect(announced(page)).toHaveText('On the wishlist cart: Matilda')
+    },
+    back: (page) => giveAway(page, 'Matilda'),
+  },
+  {
+    name: 'a list of new books',
+    act: async (page) => {
+      await press(page, 'drawer-2')
+      await page.getByRole('button', { name: 'A list' }).click()
+      await card(page).getByRole('textbox').fill([MATILDA, DRACULA].join('\n'))
+      await card(page).getByRole('button', { name: 'On the wishlist cart' }).click()
+      await expect(announced(page)).toHaveText('On the wishlist cart: 2 new books.')
+    },
+    back: async (page) => {
+      await giveAway(page, 'Matilda')
+      await giveAway(page, 'Dracula')
+    },
+  },
+  {
+    name: 'a moved book',
+    act: async (page) => {
+      await carry(page, 'Dune', ['ArrowRight'], 'Dune over')
+      await expect(announced(page)).toHaveText(/^Dune is on Other worlds, position 2 of 12\. It was on Other worlds, position 1 of 12\.$/)
+    },
+    back: (page) => carry(page, 'Dune', ['ArrowLeft'], 'Dune over'),
+  },
+  {
+    name: 'a shelf that the hand moved',
+    act: async (page) => {
+      await moveShelf(page, 'Classics', 'Other worlds')
+      await expect(announced(page)).toHaveText('Classics is now the first shelf. It was after Other worlds.')
+    },
+    back: async (page) => {
+      await moveShelf(page, 'Classics', 'Other worlds')
+      await expect(announced(page)).toHaveText('Classics is now after Other worlds. It was the first shelf.')
+    },
+  },
+  {
+    name: 'a shelf that the keyboard moved',
+    act: async (page) => {
+      await page.locator(`[data-object="${await labelOf(page, 'Ideas')}"]`).press('Enter')
+      await page.getByRole('button', { name: 'Move the shelf one place earlier' }).press('Enter')
+      await expect(announced(page)).toHaveText('Ideas is now after Other worlds. It was after Classics.')
+      await page.keyboard.press('Escape')
+    },
+    back: async (page) => {
+      await page.locator(`[data-object="${await labelOf(page, 'Ideas')}"]`).press('Enter')
+      await page.getByRole('button', { name: 'Move the shelf one place later' }).press('Enter')
+      await expect(announced(page)).toHaveText('Ideas is now after Classics. It was after Other worlds.')
+      await page.keyboard.press('Escape')
+    },
+  },
+  {
+    name: 'a tidy-up',
+    prepare: (page) => item(page, 'Dune').focus(),
+    act: (page) => dust(page, 'Title'),
+    back: (page) => dust(page, 'As it was'),
+  },
+  {
+    name: 'a removed shelf',
+    act: (page) => removeShelf(page, 'Ideas', 'Other worlds'),
+    back: async (page) => {
+      await openRing(page)
+      await word(page, 'Hang it up again').press('Enter')
+    },
+  },
+  {
+    name: 'a cut ribbon',
+    act: async (page) => {
+      const { card } = await openRibbons(page, 'Dune')
+      await card.getByRole('button', { name: 'Change the ribbon Lent out' }).click()
+      await card.getByRole('button', { name: 'Cut it off' }).click()
+      await card.getByRole('button', { name: 'Read', exact: true }).click()
+      await expect(card.getByRole('button', { name: /^Cut ribbon Lent out/ })).toHaveCount(1)
+    },
+    back: async (page) => {
+      await page.getByRole('button', { name: 'Sew the ribbon Lent out on again' }).click()
+      await expect(page.getByRole('button', { name: 'Change the ribbon Lent out' })).toHaveCount(1)
+    },
+  },
+  {
+    name: 'a crossed-out line',
+    act: async (page) => {
+      const book = await openBook(page, 'Foundation')
+      await crossOut(book, '2016')
+    },
+    back: async (page) => {
+      const book = page.getByRole('dialog', { name: 'Foundation' })
+      await crossedLine(book).click()
+      await writeAgain(book).click()
+      await expect(editOf(book, '2016')).toHaveCount(1)
+    },
+  },
+  {
+    name: 'a book in the crate',
+    act: (page) => giveAway(page, 'Dune'),
+    back: async (page) => {
+      await page.locator('[data-object^="crate-book "]').press('Enter')
+      await page.locator('.crate-strip').getByRole('button', { name: /^Put it back/ }).press('Enter')
+      await expect(page.locator('[data-object^="crate-book "]')).toHaveCount(0)
+    },
+  },
+]
+
+for (const { name, prepare, act, back } of actions) {
+  test(`nothing in the room has a time limit, and the way back works after a long time: ${name}`, { tag: NIGHTLY }, async ({ page }) => {
+    await open(page, 0)
+    await prepare?.(page)
+    const before = await order(page)
+    await act(page)
+    await rest(page)
+    /** The words on all papers, the objects, and the motions that the browser runs. */
+    const read = () =>
+      page.evaluate(() => ({
+        papers: [...document.querySelectorAll<HTMLElement>('.paper:not([inert]), .page:not([inert])')].map((each) => each.textContent),
+        objects: [...document.querySelectorAll('[data-object]')].map((each) => each.getAttribute('data-object')),
+        motions: document.getAnimations().filter(({ playState }) => playState === 'running').length,
+      }))
+    const seen = await read()
+    expect(seen.motions).toBe(0)
+    await expect(slip(page)).toHaveCount(0)
+    // An undo with a time limit would end in this time.
+    await pass(page, 600_000)
+    expect(await read()).toEqual(seen)
+    await back(page)
+    await rest(page)
+    await expect.poll(() => order(page)).toEqual(before)
+    await expect(slip(page)).toHaveCount(0)
   })
 }
