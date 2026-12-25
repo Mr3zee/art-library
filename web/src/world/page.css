@@ -963,8 +963,11 @@
 }
 
 .page-title h2 {
+  /* The lower ends of letters such as "y" and "p" go below the line. The box has space for them, and the words below it keep their place. */
+  --ends: 0.12em;
   max-height: calc(var(--mm) * 72);
-  margin: calc(var(--mm) * 4) 0;
+  margin: calc(var(--mm) * 4) 0 calc(var(--mm) * 4 - var(--ends));
+  padding-bottom: var(--ends);
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: var(--size-page-title);
