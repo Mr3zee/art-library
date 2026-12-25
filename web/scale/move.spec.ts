@@ -34,6 +34,7 @@ const said = (page: Page) => page.locator('.world > [aria-live]')
 interface Frame {
   time: number
   cabinets: number
+  isChecked: boolean
   count: number
   most: number
   calls: number
@@ -62,11 +63,19 @@ const watchWay = (page: Page, isCompared: boolean) => page.evaluate((isCompared)
     const origin = old?.children[0]?.position.x ?? NaN
     // All rooms have a cabinet of about the same size.
     const cabinets = [0, origin].filter((x) => isInView(x, room.bookcase.left, room.bookcase.right)).length
-    const { count, most } = isCompared ? engine.comparePicture() : { count: 0, most: 0 }
-    frames.push({ time: rig.wayTime, cabinets, count, most: count === 0 ? 0 : most, calls, triangles, programs: (Reflect.get(window, 'programCounter') as { programs: number } | undefined)?.programs ?? 0 })
+    // A comparison draws the complete picture, so it would hide a mistake in a frame that leaves out the shadows.
+    const isChecked = isCompared && !engine.picture.keepsShadows
+    const { count, most } = isChecked ? engine.comparePicture() : { count: 0, most: 0 }
+    frames.push({ time: rig.wayTime, cabinets, isChecked, count, most: count === 0 ? 0 : most, calls, triangles, programs: (Reflect.get(window, 'programCounter') as { programs: number } | undefined)?.programs ?? 0 })
   }
 }, isCompared)
-const framesOf = (page: Page) => page.evaluate(() => (Reflect.get(window, 'wayFrames') as Frame[]).splice(0))
+async function framesOf(page: Page) {
+  const frames = await page.evaluate(() => (Reflect.get(window, 'wayFrames') as Frame[]).splice(0))
+  logDifference({ count: Math.max(0, ...frames.map(({ count }) => count)), most: Math.max(0, ...frames.map(({ most }) => most)) })
+  return frames
+}
+/** The kept picture isn't the same as a new one. */
+const isDifferent = ({ count, most }: Frame) => most > MOST_DIFFERENT || count > MOST_VALUES
 
 /** Nothing in the room moves or changes, so it draws no frames. */
 async function expectStill(page: Page) {
@@ -191,8 +200,7 @@ for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844
         const frames = await framesOf(page)
         expect(frames.length).toBeGreaterThan(4)
         expect(frames.filter(({ cabinets }) => cabinets > 1), 'Two cabinets are never in the view together.').toEqual([])
-        logDifference({ count: Math.max(...frames.map(({ count }) => count)), most: Math.max(...frames.map(({ most }) => most)) })
-        expect(frames.filter(({ count, most }) => most > MOST_DIFFERENT || count > MOST_VALUES), 'The kept picture is the same as a new one.').toEqual([])
+        expect(frames.filter(isDifferent), 'The kept picture is the same as a new one.').toEqual([])
         expect(new Set(frames.map(({ programs }) => programs)).size, 'No shader compiles in the motion.').toBe(1)
         // One room has 220 calls at rest. The extensions and the column are 25 more.
         expect(Math.max(...frames.map(({ calls }) => calls))).toBeLessThanOrEqual(245)
@@ -201,6 +209,22 @@ for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844
     })
   })
 }
+
+test('the picture of the way is complete, also when the shadows come only every third frame', async ({ page }) => {
+  await openRoom(page)
+  // The quality control sets the same value on a computer without a graphics card.
+  await page.evaluate(() => { Object.assign(window.room.engine, { shadowEvery: 3 }) })
+  await watchWay(page, true)
+  for (const [side, id] of [['right', 'films'], ['left', 'books']] as const) {
+    await page.keyboard.press(keyOf[side])
+    await arrive(page, id)
+    const frames = await framesOf(page)
+    expect(frames.filter(({ isChecked }) => isChecked).length).toBeGreaterThan(2)
+    expect(frames.filter(({ isChecked }) => !isChecked).length).toBeGreaterThan(4)
+    expect(frames.filter(isDifferent), `on the way to ${id}`).toEqual([])
+    expect(await page.evaluate(() => window.room.engine.comparePicture().count), 'The picture after the way').toBe(0)
+  }
+})
 
 test('the way starts with the picture that the reader saw before', { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page)
