@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, test as current, type Locator, type Page } from '@playwright/test'
 import { SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
 import { within } from '../scripts/limits.ts'
 import type { RoomProbe } from '../src/world/testHook.ts'
@@ -119,6 +119,14 @@ export const restTexts = (page: Page) => page.waitForFunction(() => !window.room
  * sides of a spine, the filter of the graphics card reads a little of the text beside it in the texture, so a new text there changes a few values.
  */
 export const MOST_DIFFERENT = 2
+/** The most values that differ in one frame. */
+export const MOST_VALUES = 100
+
+/** With `DIFFERENCE_LOG=1`, a test says the difference that it found. */
+export function logDifference<Found extends { count: number; most: number }>(found: Found): Found {
+  if (process.env['DIFFERENCE_LOG']) console.log(`difference ${String(found.most)} in ${String(found.count)} values: ${current.info().title}`)
+  return found
+}
 
 /**
  * Gives each item that the reader doesn't see a red text and a red front. The room draws no frame, as after a pause of the reader.
@@ -168,7 +176,9 @@ export async function findProblems(page: Page) {
       if (!area || book.x < area.left - tolerance || book.x + book.thickness > area.right + tolerance) problems.push(`${id} leaves its board.`)
       const top = book.area === 'cart' ? engine.cart.top : engine.room.opening.top
       const floor = top - (book.board + 1) * row + plank + window.room.scroll[book.area]
-      if (Math.abs(book.y - floor) > tolerance) problems.push(`${id} doesn't stand on its board.`)
+      // A can stands in the groove of its board.
+      const rise = engine.field.kind.positions.standing?.rise ?? 0
+      if (Math.abs(book.y - floor - rise) > tolerance) problems.push(`${id} doesn't stand on its board.`)
       if (book.height > space) problems.push(`${id} is higher than its board.`)
       if (!book.hasText) problems.push(`${id} has no text.`)
       const opening = openings[book.area]

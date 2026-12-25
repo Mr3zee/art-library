@@ -45,6 +45,7 @@ function noItem(): never {
 /** The kind of a room whose items don't exist yet. It has no parts and no positions, so its description must keep the shelves empty. */
 export const noItems: ItemKind = {
   name: 'no items yet',
+  opensAs: 'pages',
   sizeOf: noItem,
   weightOf: noItem,
   restOf: noItem,
@@ -58,6 +59,7 @@ export const noItems: ItemKind = {
   front: { width: 128, height: 128, drawTitle: noItem },
   sounds: { lift: 'lift', land: 'thud', plunge: 'plunge' },
   describe: noItem,
+  describeRow: (name) => name ?? '',
   createMaterials: createItemMaterials,
   create: (parts) => createItems(noItems, parts, () => new NothingInHand(parts)),
 }

@@ -1,13 +1,12 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubAll, rubOut, writeLine } from './card.ts'
 import { MOTIONS } from './motions.ts'
-import { BOOKS, labelOf, MOST_DIFFERENT, NIGHTLY, open, openBook, paintHidden, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, open, openBook, paintHidden, press, rest, restTexts, test } from './room.ts'
 
 /**
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
  * new picture of the same moment. A larger difference than `MOST_DIFFERENT` is a part of the room that shows something old.
  */
-const MOST_VALUES = 100
 
 interface Difference {
   frame: number
@@ -37,13 +36,16 @@ const compareFrames = (page: Page, every = 1, hasLateShadows = false) =>
     }
   }, { every, hasLateShadows })
 
-const result = (page: Page) =>
-  page.evaluate(() => {
+const result = async (page: Page) => {
+  const found = await page.evaluate(() => {
     const log = Reflect.get(window, 'comparison') as { frames: number; checked: number; differences: Difference[] }
     const { checked, differences } = log
     Object.assign(log, { frames: 0, checked: 0, differences: [] })
     return { checked, differences }
   })
+  logDifference({ count: Math.max(0, ...found.differences.map(({ count }) => count)), most: Math.max(0, ...found.differences.map(({ most }) => most)) })
+  return found
+}
 
 const tooLarge = ({ count, most }: Difference) => most > MOST_DIFFERENT || count > MOST_VALUES
 

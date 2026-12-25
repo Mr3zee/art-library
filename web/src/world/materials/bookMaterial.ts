@@ -10,6 +10,7 @@ import {
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Binding } from '../books/caseGeometry.ts'
+import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
 import { setUniforms } from '../picture/reach.ts'
 import { shareShadow } from './shadows.ts'
 import { blank, shareSides } from './solidMaterial.ts'
@@ -157,7 +158,8 @@ const partVertexPars = /* glsl */ `
   varying vec4 vAtlas;
   varying vec4 vTraits;
   varying float vPart;
-  varying float vAcross;`
+  varying float vAcross;
+  varying vec4 vCan;`
 
 const partVertex = /* glsl */ `
   vInBook = inBook;
@@ -169,7 +171,10 @@ const partVertex = /* glsl */ `
   vPart = part.x;
   vAcross = anchor.x;
   vNormalMapUv = vec2(0.0);
-  if (uKind == ${String(COVER)}) {
+  vCan = vec4(0.0);
+  if (uKind == ${String(CAN_KIND)}) {
+${canVertex}
+  } else if (uKind == ${String(COVER)}) {
     // On the spine, the texture goes along the curve.
     vec2 onSurface = part.x < 0.5 ? vec2(part.z * bookSize.x, inBook.y) : vec2(-inBook.z, inBook.y);
     vNormalMapUv = onSurface / uTile + vec2(fract(traits.x * 7.31), fract(traits.x * 3.17)) + part.x * 0.37;
@@ -208,6 +213,7 @@ const partFragmentPars = /* glsl */ `
   varying vec4 vCover;
   varying vec2 vShares;
   varying float vAcross;
+  varying vec4 vCan;
   vec3 toLinear(vec3 color) {
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
   }`
@@ -220,7 +226,9 @@ const partColor = /* glsl */ `
   float foil = 0.0;
   float print = 0.0;
   vec2 dent = vec2(0.0);
-  if (uKind == ${String(COVER)}) {
+  if (uKind == ${String(CAN_KIND)}) {
+${canColor}
+  } else if (uKind == ${String(COVER)}) {
     diffuseColor.rgb *= vColor.rgb;
     // The edges of a used book are pale and rough.
     float toEnd = min(vInBook.y, vBookSize.y - vInBook.y);
@@ -247,7 +255,7 @@ const partColor = /* glsl */ `
     if (vPart > 0.5 && vPart < 1.5 && vShares.x > 0.0) {
       vec2 onCover = clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0);
       vec4 image = texture2D(uCover, vCover.xy + onCover * vCover.zw);
-      print = image.a * vShares.x;
+      print = image.a * min(1.0, vShares.x);
       vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
       diffuseColor.rgb = mix(diffuseColor.rgb, color, print);
@@ -312,7 +320,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           roughnessFactor = mix(roughnessFactor, uInkRoughness, letter);
           roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
           roughnessFactor = mix(roughnessFactor, uPrint, print * (1.0 - foil));
-        }`,
+        } else if (uKind == ${String(CAN_KIND)}) roughnessFactor = mix(roughness, uFoil.y, foil) * (0.7 + 0.3 * detail.g);`,
       )
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = foil * uFoil.x;')
       .replace(
@@ -341,16 +349,18 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
         if (uKind == ${String(COVER)} && vFocus > 0.5) {
           float toEdge = min(min(vInBook.x, vBookSize.x - vInBook.x), min(vInBook.y, vBookSize.y - vInBook.y));
           totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) + 0.05 : 0.12);
+        } else if (uKind == ${String(CAN_KIND)} && vFocus > 0.5) {
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : 0.12);
         }`,
       )
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `
         if (uKind != ${String(RIBBON)}) {
-          bool isCover = uKind == ${String(COVER)};
+          bool isCover = uKind == ${String(COVER)} || uKind == ${String(CAN_KIND)};
           float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vInBook, uSpace, isCover ? step(0.5, vPart) : 0.35);
           // The curve of the spine turns into the gap between two books.
-          if (isCover && vPart < 0.5) {
+          if (uKind == ${String(COVER)} && vPart < 0.5) {
             float side = abs(vInBook.x / vBookSize.x * 2.0 - 1.0);
             occlusion *= 1.0 - 0.5 * smoothstep(0.62, 1.0, side);
           }
@@ -371,7 +381,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
  * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
  * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
  * the cart, and 2 is free space; 4 more means that the book has the focus, and 8 more that it flies to a hidden board). `coverRect` is the
- * picture on the front cover, and `shares` says how much of the cover and of the text is visible.
+ * picture on the front cover, and `shares` has the front (0 is none, 1 is a drawn title, and 2 is a real picture) and the visible part of the text.
  *
  * The book in front of the reader has its own `cover`, but the same program, so opening a book compiles nothing.
  */
@@ -413,6 +423,22 @@ export function createCoverMaterial(
     uCover,
   }
   sharePartShader(material, COVER, uniforms, own)
+  return material
+}
+
+/**
+ * A film can of tin. The color of an instance is the color of the paper band. In `traits`, X is the variation, and Z is the color of the tape as one
+ * number (`tapeNumber`), because all attributes are in use.
+ */
+export function createCanMaterial(surface: Surface, uniforms: BookUniforms, tins: { light: string; dark: string }, uCover: IUniform<Texture | null>): MeshPhysicalMaterial {
+  const material = new MeshPhysicalMaterial({ roughness: 0.66, metalness: 0, normalMap: surface.normal, shadowSide: DoubleSide })
+  sharePartShader(material, CAN_KIND, uniforms, {
+    uDetail: { value: surface.detail },
+    uTile: { value: [surface.tile.width, surface.tile.height] },
+    uFoil: { value: [0.85, 0.42] },
+    uBand: { value: [new Color(tins.light), new Color(tins.dark)] },
+    uCover,
+  })
   return material
 }
 

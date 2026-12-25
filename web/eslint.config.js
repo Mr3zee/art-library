@@ -8,7 +8,7 @@ import { texts } from './scripts/lintTexts.js'
 
 export default defineConfig([
   // A spike is a measurement, and no product file imports it.
-  globalIgnores(['dist', '**/*.gen.ts', 'spikes']),
+  globalIgnores(['dist', '**/*.gen.ts']),
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

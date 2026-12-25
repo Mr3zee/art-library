@@ -1,0 +1,397 @@
+import { expect, type Page } from '@playwright/test'
+import { readSheet, turnLampOff } from './contrast.ts'
+import { installRecorder, record } from './recorder.ts'
+import { findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { expectSolid } from './watch.ts'
+
+/** The film cans in their room. Only the demo has its address, see `src/world/rooms/rooms.ts`. */
+async function openFilms(page: Page, options = 'books=2000') {
+  await page.goto(`/?room=films&${options}`)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  await restTexts(page)
+}
+
+function groupBy<T>(values: readonly T[], keyOf: (value: T) => string): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const value of values) groups.set(keyOf(value), [...(groups.get(keyOf(value)) ?? []), value])
+  return [...groups.values()]
+}
+
+interface Point { x: number; y: number }
+/** The cans that stand on the boards of the view, from the left to the right. */
+const cansOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.books
+  .filter((can) => can.area === area && can.mode === 'shelf' && can.top > window.room.openings[area].top - 4 && can.bottom < window.room.openings[area].bottom + 4)
+  .sort((a, b) => a.board - b.board || a.x - b.x)
+  .map(({ itemId, title, row, board, thickness, left, right, top, bottom }) => ({ isFresh: window.room.engine.field.bookOf(itemId)?.reads.length === 0 && !window.room.engine.field.bookOf(itemId)?.opinion, itemId, title, row, board, thickness, x: (left + right) / 2, y: (top + bottom) / 2 })), area)
+type Can = Awaited<ReturnType<typeof cansOf>>[number]
+const canOf = async (page: Page, index: number, area?: 'cart') => {
+  const can = (await cansOf(page, area)).at(index)
+  if (!can) throw new Error('There is no can.')
+  return can
+}
+const inCrate = (page: Page) => page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate').map(({ itemId, title, left, right, top }) => ({ itemId, title, x: (left + right) / 2, y: top + 14 })))
+const mirrored = (page: Page, itemId: string) => page.locator(`.mirror [data-item="${itemId}"]`)
+const rowOf = (page: Page, itemId: string) => mirrored(page, itemId).evaluate((element) => element.closest('section')?.getAttribute('aria-label') ?? '')
+const overCrate = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  const { x, y } = engine.project(engine.room.crate.x, engine.room.floor + 150, 0)
+  return { x, y }
+})
+const pulled = (page: Page) => page.evaluate(() => ({ away: window.room.engine.pulled.awayId, way: window.room.engine.pulled.progress }))
+const tag = (page: Page) => page.locator('.can-tag')
+
+async function takeOut(page: Page, can: Point & { itemId: string }) {
+  await page.mouse.click(can.x, can.y)
+  await expect.poll(() => pulled(page), 'The can never comes to the reader.').toEqual({ away: can.itemId, way: 1 })
+  await rest(page)
+}
+async function putBack(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect.poll(() => pulled(page), 'The can never goes back.').toEqual({ away: null, way: 0 })
+  await rest(page)
+}
+async function carry(page: Page, can: Point, to: Point) {
+  await lift(page, can)
+  await page.mouse.move(to.x, to.y, { steps: 14 })
+  await page.mouse.up()
+}
+
+/** All ways of a can, in an order that works. Each one ends at rest. */
+const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
+  { name: 'a can comes to the reader', run: async (page) => { await takeOut(page, await canOf(page, 4)) } },
+  { name: 'the can goes back', run: putBack },
+  { name: 'the can at the end of a row comes out', run: async (page) => { await takeOut(page, await canOf(page, -1)) } },
+  { name: 'it goes back to the end', run: putBack },
+  {
+    name: 'a can goes to another shelf',
+    run: async (page) => {
+      const can = await canOf(page, 3)
+      const goal = (await cansOf(page)).findLast(({ row }) => row !== can.row)
+      if (!goal) throw new Error('There is one shelf only.')
+      await carry(page, can, goal)
+      await expect.poll(() => rowOf(page, can.itemId)).toBe(await rowOf(page, goal.itemId))
+    },
+  },
+  {
+    name: 'a can goes to the trolley',
+    run: async (page) => {
+      // Only a film without a line on its card can go to the wishlist.
+      const can = (await cansOf(page)).find(({ isFresh }) => isFresh)
+      if (!can) throw new Error('Each film has a line on its card.')
+      const goal = await canOf(page, 1, 'cart')
+      await carry(page, can, goal)
+      await expect.poll(() => rowOf(page, can.itemId)).toMatch(/^Wishlist trolley/)
+    },
+  },
+  { name: 'a can of the trolley comes to the reader', run: async (page) => { await takeOut(page, await canOf(page, 2, 'cart')) } },
+  { name: 'it goes back to the trolley', run: putBack },
+  {
+    name: 'a can goes into the crate',
+    run: async (page) => {
+      const can = await canOf(page, 6)
+      await carry(page, can, await overCrate(page))
+      await expect.poll(async () => (await inCrate(page)).map(({ itemId }) => itemId)).toContain(can.itemId)
+    },
+  },
+  {
+    name: 'the can looks at the reader from the crate',
+    run: async (page) => {
+      const [can] = await inCrate(page)
+      if (!can) throw new Error('The crate is empty.')
+      await page.locator(`[data-object="crate-book ${can.itemId}"]`).focus()
+      await page.keyboard.press('Enter')
+      await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+      await expect.poll(() => pulled(page)).toEqual({ away: can.itemId, way: 1 })
+      await expect(tag(page)).toHaveAttribute('aria-label', /, in the crate “Give away”$/)
+    },
+  },
+  { name: 'it goes back into the crate', run: putBack },
+  {
+    name: 'the can comes back from the crate',
+    run: async (page) => {
+      const [can] = await inCrate(page)
+      if (!can) throw new Error('The crate is empty.')
+      await page.locator(`[data-object="crate-book ${can.itemId}"]`).press('Enter')
+      await page.locator('.crate-strip').getByRole('button', { name: /^Put it back on / }).click()
+      await expect.poll(() => inCrate(page)).toEqual([])
+    },
+  },
+  { name: 'the lever moves the rows', run: (page) => press(page, 'lever') },
+]
+
+test('the cans stand in the groove of their boards, and their thickness fills the rows', async ({ page }) => {
+  await openFilms(page)
+  await expectSolid(page, 'the cans at rest', () => press(page, 'lamp'))
+  const cans = await page.evaluate(() => {
+    const { field } = window.room.engine
+    return field.visible.filter(({ mode }) => mode === 'shelf').map(({ place, pose }) => {
+      const { thickness, height, depth } = field.kind.sizeOf(place.book)
+      return { row: `${place.area} ${String(place.board)}`, minutes: place.book.runtimeMinutes, x: place.x, thickness, height, middle: pose.z - depth / 2, foot: pose.y - field.floorOf(place), lean: pose.lean }
+    })
+  })
+  expect(cans.length).toBeGreaterThan(40)
+  for (const { minutes, thickness, height, middle, foot, lean } of cans) {
+    expect(thickness).toBe(minutes === null || minutes === undefined ? 22 : minutes < 90 ? 19 : minutes <= 135 ? 22 : 27)
+    expect(height).toBe(184)
+    expect(foot).toBeCloseTo(-3, 1)
+    expect(Math.abs(middle + 98)).toBeLessThan(0.7)
+    expect(lean).toBe(0)
+  }
+  expect(new Set(cans.map(({ thickness }) => thickness)).size).toBe(3)
+  // The next can stands directly beside each one. A gap is only at the frame between two bays.
+  for (const row of groupBy(cans, ({ row }) => row)) {
+    const gaps = row.sort((a, b) => a.x - b.x).slice(1).map((can, index) => can.x - (row[index]?.x ?? 0) - (row[index]?.thickness ?? 0))
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
+    expect(gaps.filter((gap) => gap > 2).length).toBeLessThanOrEqual(1)
+  }
+  expect(await findProblems(page)).toEqual([])
+})
+
+test('no can goes through another thing on its ways', { tag: NIGHTLY }, async ({ page }) => {
+  await openFilms(page, '')
+  for (const { name, run } of MOTIONS) await expectSolid(page, name, () => run(page))
+})
+
+test('each frame of a can on its ways is a part of the complete picture', { tag: NIGHTLY }, async ({ page }) => {
+  await openFilms(page, '')
+  await page.evaluate(() => {
+    const { engine } = window.room
+    const log: { count: number; most: number }[] = []
+    Object.assign(window, { pictures: log })
+    const draw = engine.draw.bind(engine)
+    engine.draw = () => {
+      draw()
+      const { count, most } = engine.comparePicture()
+      log.push({ count, most })
+    }
+  })
+  for (const { name, run } of MOTIONS) {
+    await run(page)
+    await rest(page)
+    await restTexts(page)
+    const log = await page.evaluate(() => (Reflect.get(window, 'pictures') as { count: number; most: number }[]).splice(0))
+    logDifference({ count: Math.max(0, ...log.map(({ count }) => count)), most: Math.max(0, ...log.map(({ most }) => most)) })
+    expect(log.length, name).toBeGreaterThan(3)
+    expect.soft(log.filter(({ count, most }) => most > MOST_DIFFERENT || count > MOST_VALUES), name).toEqual([])
+  }
+})
+
+test('the cans of a large library keep the budgets of their room in each motion, and no shader compiles', { tag: NIGHTLY }, async ({ page }) => {
+  await openFilms(page)
+  await installRecorder(page)
+  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  for (const { name, run } of MOTIONS) {
+    const { frames } = await record(page, () => run(page), rest)
+    const most = (key: 'drawCalls' | 'triangles' | 'programs' | 'bufferBytes' | 'textureBytes') => Math.max(...frames.map((frame) => frame[key]))
+    if (process.env['BUDGET_LOG']) console.log(name, Object.fromEntries((['drawCalls', 'triangles', 'programs', 'bufferBytes', 'textureBytes'] as const).map((key) => [key, most(key)])), await page.evaluate(() => window.room.stats.textures))
+    expect.soft(most('programs'), `${name}: a shader compiles.`).toBe(0)
+    for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    expect.soft(await page.evaluate(() => window.room.stats.textures), `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
+  }
+})
+
+test('the tape of a can has the color of the status', { tag: NIGHTLY }, async ({ page }) => {
+  await openFilms(page)
+  const cans = await page.evaluate(() => {
+    const { engine } = window.room
+    const { drawingBufferHeight: height, drawingBufferWidth: width } = engine.renderer.getContext()
+    const picture = engine.takePicture(true)
+    return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase').flatMap(({ place, pose }) => {
+      const { thickness, height: diameter } = engine.field.kind.sizeOf(place.book)
+      // The middle of the tape, 1 radian up the rim.
+      const [up, back] = [Math.sin(1), Math.cos(1)].map((share) => (share * diameter) / 2) as [number, number]
+      const { x, y } = engine.project(pose.x + thickness / 2, pose.y + diameter / 2 + up, pose.z - diameter / 2 + back)
+      if (y < window.room.openings.bookcase.top || y > window.room.openings.bookcase.bottom) return []
+      const [r = 0, g = 0, b = 0] = picture.read(Math.round((x / innerWidth) * width), Math.round(height - (y / innerHeight) * height), 1, 1)
+      const [red, green, blue] = [r, g, b].map((value) => (value / 255) ** 2.2 + 0.0005) as [number, number, number]
+      const sum = red + green + blue
+      return [{ status: place.book.ribbon ? [place.book.ribbon.status, place.book.ribbon.name].join(' ') : 'none', color: [red / sum, green / sum] as [number, number] }]
+    })
+  })
+  const groups = groupBy(cans, ({ status }) => status).filter((group) => group.length > 2)
+  expect(groups.length, 'The test needs some statuses.').toBeGreaterThan(2)
+  const middles = groups.map((group) => ([0, 1] as const).map((axis) => group.map(({ color }) => color[axis]).sort((a, b) => a - b)[Math.floor(group.length / 2)] ?? 0))
+  for (const [index, group] of groups.entries()) {
+    for (const { status, color } of group) {
+      const far = middles.map(([x = 0, y = 0]) => Math.hypot(color[0] - x, color[1] - y))
+      expect.soft(far.indexOf(Math.min(...far)), `A can with the status ${status} has the tape of another one.`).toBe(index)
+    }
+  }
+})
+
+test('the sticker of a can has its rating, and only a rated can has one', async ({ page }) => {
+  await openFilms(page)
+  const cans = await page.evaluate(() => window.room.engine.field.visible.map(({ place: { book }, position }) => {
+    const { kind } = window.room.engine.field
+    const { rating, status } = kind.marksOf(book, kind.sizeOf(book), position)
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('There is no canvas.')
+    ;[canvas.width, canvas.height] = [book.thicknessMm * 4, book.heightMm * 4]
+    context.scale(4, 4)
+    kind.edge.paint(context, book)
+    // The square of the sticker, from 58 to 73 mm below the middle.
+    const { data } = context.getImageData(4, (92 + 58) * 4, canvas.width - 8, 15 * 4)
+    return { isRated: book.shelfRating !== null && book.shelfRating !== undefined, hasMark: rating !== null, hasStatus: status !== null, isRibbon: Boolean(book.ribbon), ink: data.filter((value, index) => index % 4 === 3 && value > 128).length }
+  }))
+  expect(cans.filter(({ isRated }) => isRated).length).toBeGreaterThan(5)
+  for (const { isRated, hasMark, hasStatus, isRibbon, ink } of cans) {
+    expect(hasMark).toBe(isRated)
+    expect(hasStatus).toBe(isRibbon)
+    expect(ink > 1000, `rated: ${String(isRated)}, ${String(ink)} pixels`).toBe(isRated)
+  }
+})
+
+for (const language of ['', '&language=test']) {
+  test.describe(`with "${language}"`, () => {
+    test.use({ deviceScaleFactor: 2 })
+    test(`the titles on the cans are readable by day and at night, with "${language}"`, { tag: NIGHTLY }, async ({ page }) => {
+      await openFilms(page, language)
+      await page.mouse.move(3, 3)
+      const clips = await page.evaluate(() => {
+        const { engine } = window.room
+        return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase').map(({ place: { book }, pose }) => {
+          const [start, end] = [25, -30].map((up) => engine.project(pose.x + 2.6, pose.y + book.heightMm / 2 + up, pose.z))
+          const right = engine.project(pose.x + book.thicknessMm - 2.6, 0, pose.z)
+          return { title: book.title, x: start?.x ?? 0, y: start?.y ?? 0, width: right.x - (start?.x ?? 0), height: (end?.y ?? 0) - (start?.y ?? 0) }
+        })
+      })
+      expect(clips.length).toBeGreaterThan(10)
+      for (const time of ['day', 'night'] as const) {
+        if (time === 'night') await turnLampOff(page)
+        await rest(page)
+        for (const { title, ...clip } of clips) {
+          // The bold letters cover about one half of the paper, so its color isn't the usual one. The product goes from the darkest to the brightest part.
+          const contrast = (await readSheet(page, clip)).contrast * (await readSheet(page, clip, true)).contrast
+          if (process.env['BUDGET_LOG']) console.log(time, title, contrast.toFixed(2))
+          expect.soft(contrast, `${time}: ${title}`).toBeGreaterThan(time === 'day' ? 4.5 : 1.45)
+        }
+      }
+    })
+  })
+}
+
+test('a short title on a usual can has letters of 11 pixels, and no title has smaller ones than a thin book', async ({ page }) => {
+  await openFilms(page)
+  const sizes = await page.evaluate(() => {
+    const { engine } = window.room
+    const { scale } = engine.project(0, 0, 0)
+    const { kind } = engine.field
+    return engine.field.visible.filter(({ place }) => place.area === 'bookcase').map(({ place: { book } }) => {
+      const drawn: number[] = []
+      const context = document.createElement('canvas').getContext('2d')
+      if (!context) throw new Error('There is no canvas.')
+      const write = context.fillText.bind(context)
+      // The title is the first text, and the canvas scales its font of 100 px.
+      context.fillText = (text, x, y) => { drawn.push(Math.hypot(context.getTransform().a, context.getTransform().b) * 100); write(text, x, y) }
+      kind.edge.paint(context, book)
+      return { title: book.title, thickness: book.thicknessMm, millimeters: drawn[0] ?? 0, pixels: (drawn[0] ?? 0) * scale }
+    })
+  })
+  const short = sizes.filter(({ title, thickness }) => thickness >= 22 && /^[A-Z ]{3,8}$/i.test(title))
+  expect(short.length, 'The test needs a short title.').toBeGreaterThan(0)
+  for (const { title, pixels } of short) expect.soft(pixels, title).toBeGreaterThanOrEqual(10.95)
+  for (const { title, millimeters } of sizes) expect.soft(millimeters, title).toBeGreaterThanOrEqual(6.59)
+})
+
+test('the mirror says the words of each can, and only the keys take one out, move it, and put it back', async ({ page }) => {
+  await openFilms(page, '')
+  const can = await canOf(page, 4)
+  const button = mirrored(page, can.itemId)
+  await expect(button).toHaveText(/^The Cartographer's Left Glove, 1951, by .+, 101 minutes, Not watched$/)
+  expect(await rowOf(page, can.itemId)).toMatch(/^Late shows, \d+ films$/)
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(tag(page)).toHaveAttribute('aria-label', /^The Cartographer's Left Glove, 1951/)
+  await expect(tag(page).getByRole('button', { name: 'Put back' })).toBeFocused()
+  await expect.poll(() => pulled(page)).toEqual({ away: can.itemId, way: 1 })
+  await page.keyboard.press('Tab')
+  await expect(tag(page).getByRole('button')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => pulled(page)).toEqual({ away: null, way: 0 })
+  await expect(tag(page)).toHaveCount(0)
+  await expect(button).toBeFocused()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Space')
+  await rest(page)
+  const after = await cansOf(page)
+  expect(after.findIndex(({ itemId }) => itemId === can.itemId)).toBe(5)
+  await button.focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await inCrate(page)).map(({ itemId }) => itemId)).toEqual([can.itemId])
+})
+
+test('cans at rest draw nothing, on the boards and in front of the reader', async ({ page }) => {
+  await openFilms(page, '')
+  const expectNoFrames = async () => {
+    await page.mouse.move(3, 3)
+    await rest(page)
+    const frames = await page.evaluate(() => window.room.frames)
+    await page.waitForTimeout(1500)
+    expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+  }
+  await expectNoFrames()
+  await takeOut(page, await canOf(page, 4))
+  await expectNoFrames()
+})
+
+test('without WebGL, the tag of a film is a plain sheet', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (...values: unknown[]) => unknown
+    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...more: unknown[]) { return type.startsWith('webgl') ? null : getContext.call(this, type, ...more) })
+  })
+  await page.goto('/?room=films')
+  await page.locator('.mirror [data-item]').first().click()
+  // An element only for screen readers has one pixel, and Playwright calls it visible.
+  await expect.poll(async () => (await tag(page).getByText('1931').boundingBox())?.width ?? 0).toBeGreaterThan(60)
+  await tag(page).getByRole('button', { name: 'Put back' }).click()
+  await expect(tag(page)).toHaveCount(0)
+})
+
+test('the change between the books and the films leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
+  await openFilms(page)
+  const held = () => page.evaluate(() => {
+    const { memory, programs } = window.room.engine.renderer.info
+    return { geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 }
+  })
+  const enter = async (id: string) => {
+    await page.evaluate((id) => window.room.enterRoom(id), id)
+    await rest(page)
+    await restTexts(page)
+    await rest(page)
+    const { stats, budgets } = await page.evaluate(() => {
+      window.room.engine.takePicture()
+      return { stats: window.room.stats, budgets: window.room.engine.description.budgets }
+    })
+    for (const key of ['lights', 'textures', 'textBytes', 'drawCalls', 'triangles'] as const) expect.soft(stats[key], `${id}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    // The view models have the library of the films, and a film must not stand there as a book.
+    if (id === 'books') {
+      expect(await page.evaluate(() => window.room.books.length)).toBe(0)
+      return
+    }
+    // The can in front of the reader has its own forms and pictures.
+    await takeOut(page, await canOf(page, 4))
+    await putBack(page)
+  }
+  await enter('books')
+  await enter('films')
+  const first = await held()
+  await enter('books')
+  await enter('films')
+  expect(await held()).toEqual(first)
+})
+
+const areEqual = (a: Can[], b: Can[]) => { expect(a.map(({ itemId }) => itemId)).toEqual(b.map(({ itemId }) => itemId)) }
+test('a can that goes back stands at its old place, also when the reader changes their mind on the way', async ({ page }) => {
+  await openFilms(page, '')
+  const before = await cansOf(page)
+  const can = await canOf(page, 4)
+  await page.mouse.click(can.x, can.y)
+  await expect.poll(async () => (await pulled(page)).way).toBeGreaterThan(0.3)
+  await putBack(page)
+  areEqual(await cansOf(page), before)
+})

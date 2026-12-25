@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { InstancedMesh, Mesh, Object3D } from 'three'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
-import { labelOf, NIGHTLY, objectOf, open, pass, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { labelOf, logDifference, NIGHTLY, objectOf, open, pass, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** Any object of the scene. Only a mesh has a shape and a material. */
@@ -18,15 +18,12 @@ async function openFilms(page: Page, options = 'books=2000') {
 
 const roomOf = (page: Page) => page.evaluate(() => window.room.engine.description.id)
 /** The largest difference between the picture on the screen and a complete new one, from 0 to 255. */
-const difference = (page: Page) => page.evaluate(() => {
-  const { count, most } = window.room.engine.comparePicture()
-  return count === 0 ? 0 : most
-})
+const difference = async (page: Page) => logDifference(await page.evaluate(() => window.room.engine.comparePicture())).most
 
 /** The most that the room costs at rest. The room of the books has 130. */
 const DRAW_CALLS_AT_REST = 145
 
-/** All motions that this room has while its shelves are empty, in an order that works. */
+/** The motions of the things of this room, in an order that works. `films.spec.ts` has the ones of the cans. */
 const MOTIONS: { name: string; start: (page: Page) => Promise<void> }[] = [
   { name: 'the lever', start: (page) => press(page, 'lever') },
   { name: 'the wheel over the cabinet', start: async (page) => { await page.mouse.move(400, 300); for (let count = 0; count < 6; count++) await page.mouse.wheel(0, 120) } },
@@ -89,13 +86,13 @@ test('the film room draws no frames at rest', async ({ page }) => {
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
 })
 
-test('the lever moves the empty boards of the film room, and its film and its pointer go with them', async ({ page }) => {
+test('the lever moves the boards of the film room with their cans, and its film and its pointer go with them', async ({ page }) => {
   await openFilms(page)
   const read = () => page.evaluate(() => {
     const { engine, scroll, books } = window.room
     const parts: number[] = []
     engine.objects.lever.group.traverse(({ position }) => parts.push(Math.round(position.y * 100) / 100))
-    return { place: scroll.bookcase / scroll.row, parts, books: books.length }
+    return { place: scroll.bookcase / scroll.row, parts, can: books.find(({ mode, area }) => mode === 'shelf' && area === 'bookcase')?.y ?? 0, row: scroll.row }
   })
   const before = await read()
   await press(page, 'lever')
@@ -104,21 +101,21 @@ test('the lever moves the empty boards of the film room, and its film and its po
   expect(after.place).toBeGreaterThan(before.place)
   // The pointer goes down from the upper end of its scale.
   expect(after.parts).not.toEqual(before.parts)
-  expect(before.books).toBe(0)
+  expect((after.can - before.can) / before.row).toBeCloseTo(after.place - before.place, 3)
 })
 
 test('the keyboard reaches each thing of the film room in the order of the roles', async ({ page, browserName }) => {
   await openFilms(page, '')
   const names: string[] = []
   await page.locator('[data-object="lever"]').focus()
-  for (let count = 0; count < 11; count++) {
+  for (let count = 0; count < 13; count++) {
     names.push(await page.evaluate(() => document.activeElement?.getAttribute('data-object')?.replace(/^label .*/, 'label') ?? ''))
     // Safari goes to a button only with the Option key.
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   }
-  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'desk-call', 'address-book'])
-  // The drawers, the crate, and the sign have no use yet, so they don't promise one.
-  await expect(page.locator('[data-object^="drawer"], [data-object="crate"], [data-object="way-sign"]')).toHaveCount(0)
+  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'crate-ring', 'desk-call', 'address-book'])
+  // The drawers and the sign have no use yet, so they don't promise one.
+  await expect(page.locator('[data-object^="drawer"], [data-object="way-sign"]')).toHaveCount(0)
   await page.locator('[data-object="lamp"]').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => page.evaluate(() => window.room.isLampOn)).toBe(false)

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { countPrograms } from './recorder.ts'
-import { BOOKS, findProblems, MOST_DIFFERENT, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, findProblems, logDifference, MOST_DIFFERENT, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
 /** Counts what the page holds on the graphics card. three.js knows only the things that it made itself. */
 function countGraphics() {
@@ -51,10 +51,7 @@ const booksOf = (page: Page) => page.evaluate(() => window.room.books.map(({ ite
 /** See `MOST_DIFFERENT`. After a jump of the shelves over many rows, more hidden texts come at rest. In six jumps, the largest difference was 4 of 255. */
 const MOST_AFTER_JUMP = 4
 /** The largest difference between the picture on the screen and a complete new one. */
-const difference = (page: Page) => page.evaluate(() => {
-  const { count, most } = window.room.engine.comparePicture()
-  return count === 0 ? 0 : most
-})
+const difference = async (page: Page) => logDifference(await page.evaluate(() => window.room.engine.comparePicture())).most
 
 test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
   const errors: string[] = []

@@ -2,7 +2,7 @@ import { Mesh } from 'three'
 import { tokens } from '../../../design/design.ts'
 import { t } from '../../../texts/texts.ts'
 import { CatalogDrawers, type DrawerForm } from '../../objects/CatalogDrawers.ts'
-import { CrateObject } from '../../objects/CrateObject.ts'
+import { crate as woodenCrate, CrateObject } from '../../objects/CrateObject.ts'
 import { CRATE } from '../../objects/crateForm.ts'
 import { lettersOf } from '../../objects/drawerLetters.ts'
 import { duster as featherDuster, DusterObject } from '../../objects/DusterObject.ts'
@@ -74,8 +74,7 @@ class FilmCrate extends CrateObject {
   }
 }
 
-/** Only the object: it takes films when the room has them. */
-export const crate = defineObject({ create: (parts) => new FilmCrate(parts) })
+export const crate = defineObject({ ...woodenCrate, create: (parts) => new FilmCrate(parts) })
 
 /** A flat holder of chrome with two screws. The tape lies on it. */
 export function buildTapeHolder() {

@@ -1,7 +1,7 @@
 import { loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
 import { copiesFor, measureCard } from './graphicsCard.ts'
-import { MOTIONS } from './motions.ts'
+import { FILM_MOTIONS, MOTIONS } from './motions.ts'
 import { countCommits, installRecorder, percentile, record, slowGraphics } from './recorder.ts'
 import { rest } from './room.ts'
 import { launch, prepare } from './silent.ts'
@@ -20,7 +20,8 @@ Usage: pnpm frames [options]
                    30, and the one for Iris Xe has 7. The script measures the card first, so the number of drawings fits its speed now.
   --size WxH       The size of the window. The default is 1440x900.
   --density N      The pixels for one CSS pixel. The default is 2.
-  --books N        The default is 2000.
+  --books N        The default is 2000. In the room of the films, it is the number of films.
+  --room NAME      books or films. The default is books.
   --only TEXTS     Only the motions whose names have one of these texts, with commas between them. The motions before them run too, but the
                    table doesn't show them.
   --json           Prints all frames.
@@ -31,7 +32,7 @@ Without a window, Chromium and WebKit draw at most 60 frames in a second, and Fi
 const { values } = parseArgs({
   options: {
     url: { type: 'string' }, browser: { type: 'string', default: 'chromium' }, software: { type: 'boolean', default: false }, slow: { type: 'string', default: '1' }, graphics: { type: 'string', default: '1' }, size: { type: 'string', default: '1440x900' },
-    density: { type: 'string', default: '2' }, books: { type: 'string', default: '2000' }, only: { type: 'string', default: '' }, json: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
+    density: { type: 'string', default: '2' }, books: { type: 'string', default: '2000' }, room: { type: 'string', default: 'books' }, only: { type: 'string', default: '' }, json: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
   },
 })
 
@@ -39,6 +40,8 @@ async function main() {
   const { software: isSoftware } = values
   const name = ENGINES.find((each) => each === values.browser)
   if (!name) throw new Error(`--browser is one of ${ENGINES.join(', ')}.`)
+  const motions = { books: MOTIONS, films: FILM_MOTIONS }[values.room]
+  if (!motions) throw new Error('--room is books or films.')
   const slow = Number(values.slow)
   const [width = 1440, height = 900] = values.size.split('x').map(Number)
   const server = values.url === undefined ? await serveRoom() : { url: values.url, stop: () => undefined }
@@ -57,7 +60,7 @@ async function main() {
     page.setDefaultTimeout(isSoftware ? 180_000 : 60_000)
     if (slow > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
     const start = performance.now()
-    await page.goto(`${server.url}/?books=${values.books}`)
+    await page.goto(`${server.url}/?room=${values.room}&books=${values.books}`)
     await page.waitForFunction(() => document.documentElement.dataset['opened'] !== undefined || ('room' in window && !document.getElementById('first')))
     console.log(`load ${loadavg()[0]?.toFixed(1) ?? ''} | ${name}${isSoftware ? ' software' : ''} | ${values.size} x${values.density} | script ${values.slow}x, graphics ${values.graphics}x slower | the shutter was gone after ${((performance.now() - start) / 1000).toFixed(2)} s`)
     await rest(page)
@@ -66,8 +69,8 @@ async function main() {
     const all: Record<string, unknown> = {}
     const texts = values.only.split(',')
     const isWanted = ({ name }: { name: string }) => texts.some((text) => name.includes(text))
-    const ends = MOTIONS.findLastIndex(isWanted)
-    for (const motion of MOTIONS.slice(0, ends + 1)) {
+    const ends = motions.findLastIndex(isWanted)
+    for (const motion of motions.slice(0, ends + 1)) {
       await motion.prepare?.(page)
       const { frames, graphics, inputDelay } = await record(page, () => motion.start(page), rest)
       if (!isWanted(motion)) continue

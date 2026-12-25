@@ -824,7 +824,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 |---|---|---|---|
 | F1 (done) | The item is general: size, faces, painter, positions, and motions come from a description of the kind. Books look the same as before. | L | – |
 | F2 (done) | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
-| F3 | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
+| F3 (done, closed) | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
 | F4 (done, closed) | Wall, cabinet, and functional objects of the film room | M | F2 |
 | F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
 | F6 | The open can: lid, reel, leader, inspection card | M | F3 |
@@ -847,7 +847,7 @@ round can that only the tests have (`web/scale/cans`) goes through all of it: it
 
 | Step | Is there | Is missing |
 |---|---|---|
-| F3, the film can on the shelf | A solid that isn't a box, the lift out of the groove, boxes inside of a round shape, the textures for the edge and the front, the marks on the edge and on the lid, shaders that are ready before the first frame | The final shape and look, the band and its painter, the crop, the size of a film from its record, and the crate for cans (D-F1-1) |
+| F3, the film can on the shelf (done) | A solid that isn't a box, the lift out of the groove, boxes inside of a round shape, the textures for the edge and the front, the marks on the edge and on the lid, shaders that are ready before the first frame | The final shape and look, the band and its painter, the crop, the size of a film from its record, and the crate for cans (D-F1-1) |
 | F5, standing, lying, and face-out | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the refusal with the missing millimeters | The positions in the layout and in the views of the client, because only the API and the stores have them (D-F1-2), the control that turns an item, the label with the missing millimeters, the separators, and the sticker on the front of a book (D-F1-3) |
 | F6, the open can | `create` of a kind can bring its own thing in front of the reader (`OpenItem`), and `later` names its shaders for `Engine.compile` | The lid, the reel, and the card. The members of `OpenItem` still have the names of the book. |
 | G1, the games | The same as for F3. Each case is a part, as each binding of a book is one | The cases, their painter, and the open case |
@@ -855,14 +855,14 @@ round can that only the tests have (`web/scale/cans`) goes through all of it: it
 Two results of the tests with the can:
 
 - A can with 8 parts at its back has visible corners when it shows its front. The number of 156 triangles in `media-speed.md` is only for cans that
-  stand or lie. F3 needs a finer lid, for example 32 parts around the complete circle.
+  stand or lie. The film can has 40 parts around the complete circle, 24 at its front and 16 at its back, and still 156 triangles.
 - The boxes of a round shape must be inside of it. One box around the can touches the sides of the groove.
 
 ### The film room as built
 
-The room is in `web/src/world/rooms/films`. It is closed: only the tests (`window.room.enterRoom('films')`) and the demo with `?room=films` open it. Its
-shelves are empty until F3. The shelves, their labels, and the crate have the library of the wing `VIDEO` (`getRoomGateway`), so the demo has the shelves "Late shows" and "Long evenings".
-With `?room=films&books=2000`, the room has the shelves of the large library of books: the tests need many rows for the lever.
+The room is in `web/src/world/rooms/films`. It is closed: only the tests (`window.room.enterRoom('films')`) and the demo with `?room=films` open it. The
+shelves, their labels, the crate, and the item in front of the reader have the library of the wing `VIDEO` (`getRoomGateway`), so the demo has the shelves "Late shows" and "Long evenings".
+With `?room=films&books=2000`, the room has 2,000 films with invented titles.
 
 | Part | As designed | Departure, and why |
 |---|---|---|
@@ -875,7 +875,7 @@ With `?room=films&books=2000`, the room has the shelves of the large library of 
 | Phone | Yes, but flatter | It calls the front desk, as the bell of the book room. The back post of the trolley is 62 mm in front of the wall, so the phone ends 55 mm in front of it. |
 | Switch for the sounds | Not in the design | A small loudspeaker on the cabinet. Its knob turns, and a slide closes its openings. |
 | Trolley | Yes | The wheels have a radius of 16 mm and not 25 mm, because the lower board is too near to the floor. A rail is only behind the things. |
-| Crate | Steel corners, orange stripes | It is the crate of the book room with its ring and the trapdoor in the floor, but it stays empty, and the ring has no use until the films come. The books in the crate stay in their own room. |
+| Crate | Steel corners, orange stripes | It is the crate of the book room with its ring and the trapdoor in the floor. It takes the cans, and the books in the crate stay in their own room. Its words still say "book" (D-F3-3). |
 | Spare label | Orange tape in the holder of the shelf labels | The design has an ivory plate. With the same holder, the label looks like the one that the reader gets. |
 | Sign to the books | Yes | It has no use before F8, so a press does nothing. |
 | Address book, rack | The ones of the book room, with orange cloth | None |
@@ -889,11 +889,52 @@ seams (`skewY`), so the hem is one soft arch. The board above the curtain goes u
 What the next steps need:
 
 - **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`. The items are always movers: the check takes `boxesOf` and the part with `isStand` of their kind.
-- **F3** replaces `library: withoutItems` and `items: noItems` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
-- **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room. The removal of a
+- `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
+- **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room, and `onlyItems` leaves its items out. The removal of a
   film shelf has no undo slip, because `SessionStore.undo` knows only the books. F5 also sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
   page isn't possible with the policy of the gateway, so the choice needs a small file before the first paint, or the server.
 - **F8** gives the sign a use, and fills `extensions`.
+
+### The film can as built
+
+The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architecture.md) explains how it draws.
+
+| Value | Film can |
+|---|---|
+| Size | Diameter 184 mm. Thickness 19 mm below 90 minutes, 22 mm to 135 minutes and without a known length, 27 mm above |
+| Triangles | 156 on a board, 1,724 in front of the reader |
+| Place | The foot is 3 mm down in the groove. A can goes up 7 mm before it comes out. |
+| Positions | Standing, lying (184 mm wide, at most 8 in a stack), and face-out (190 mm wide). The layout of the client uses only the first one until F5. |
+
+| Part | As designed | Departure, and why |
+|---|---|---|
+| Rim, lips, two tones of tin | Yes | The light makes the lips, and they add no triangles. |
+| Tape in the color of the status | Yes | A film on the trolley has no status, so its can has no tape. |
+| Part of the poster on the band | Yes | The shader cuts it out of the picture of the cover. The design has a picture from the server for it. So the band needs no second download, and a late picture changes no can on a shelf (P-119). |
+| Title | Largest letters that fit, in one to three lines | The band has 70 mm for the title. In a window of 1150 × 650, only a short title on a can of 22 mm has letters of 11 px. The other ones are smaller, as on a thin book, and the tag shows them. |
+| Year, rating | Yes | In the same window, the year has 5 px. The tag and the words for a screen reader have it too. |
+| Band of a lying can | Yes | The atlas has one picture for both layouts. The shader turns the squares of the year and the rating, and it cuts another part of the poster. |
+| Can in front of the reader | Lid with the poster | The can doesn't open before F6. A paper tag with the title and the year comes down behind it. |
+| Series | – | Each one is a plain can of 19 mm until F7. |
+
+The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds are in `budgets` of `filmRoom.ts`, and `scale/films.spec.ts` and
+`scale/filmRoom.spec.ts` check them:
+
+| Value | Measured | Bound |
+|---|---|---|
+| Draw calls at rest | 142 | 145 |
+| Draw calls in a motion | 146 with a can, 187 when the lamp goes on | 195 |
+| Triangles in a motion | 302,014 with a can, 426,234 when the lamp goes on | 605,000 |
+| Textures at rest | 42, the same as with empty shelves | 44 |
+| Textures with a can in front of the reader | 44: its lid and its tag | 44 |
+| Shaders that compile in a motion | 0 | 0 |
+| Bytes in one frame, buffers and textures | 105 kB, 238 kB | No bound |
+
+What the next steps find:
+
+- **F5:** the three positions of the can are ready, and `scale/kinds.spec.ts` checks them with the real can. `canLean` is `false`, because the separators don't exist yet.
+- **F6:** `PulledCan` is the thing in front of the reader. `opensAs: 'tag'` in the kind chooses `CanTag` in place of the pages. The open can needs a third value, or the pages.
+- **F7:** `canLook` in `shared/client` gives the size of a series, and `ItemKind.isInCan` says which items have a can.
 
 ### New and reused
 
