@@ -110,6 +110,9 @@ export function plan(waiting, free, budget, now = currentTime()) {
 
 const turnOf = ({ priority, asked }) => (priority === HEAVY_LOCK ? asked : asked + TURN_MS)
 
+/** The fewest slots that a run needs now. After a wait of `later.after` milliseconds, it takes `later.least` instead of more. */
+export const leastNow = (least, later, waited) => (later && waited >= later.after ? Math.min(least, later.least) : least)
+
 /** The runs that have slots. The entry that blocks the scripts of an older version during a quiet window isn't one of them. */
 const holdersOf = (db, scope) => db.prepare('SELECT * FROM runs WHERE scope = ? AND granted > 0 AND id NOT IN (SELECT blocker FROM quiet_window) ORDER BY since').all(scope)
 
@@ -156,13 +159,15 @@ function describeHolders(db, scope) {
 /**
  * Waits for slots and takes them. The slots go back with `release`, or when this process ends.
  *
- * @param {{ want?: number, least?: number, name: string, timeout?: number, isShared?: boolean, say?: (line: string) => void }} options
+ * @param {{ want?: number, least?: number, later?: { least: number, after: number }, name: string, timeout?: number, isShared?: boolean, say?: (line: string) => void }} options
+ *   `later`: a smaller `least` after a wait of `after` milliseconds, so that a full machine doesn't stop the run for long.
  *   `isShared`: the processes with `env` divide the slots, and each one asks for its own. Without it, one command uses all slots.
+ * @returns `count`, the slots, `waited`, the milliseconds before the start, and `least`, the fewest slots that the run needed at its start.
  */
-export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIMEOUT_S, isShared = false, say = (line) => { console.error(line) } }) {
+export async function acquire({ want = 1, least = 1, later = null, name, timeout = DEFAULT_TIMEOUT_S, isShared = false, say = (line) => { console.error(line) } }) {
   // A command inside a run that has slots already.
   const inherited = Number(process.env.TEST_SLOTS_GRANTED ?? 0)
-  if (inherited > 0) return { count: Math.min(want, inherited), env: {}, setChild: () => {}, release: () => {} }
+  if (inherited > 0) return { count: Math.min(want, inherited), waited: 0, least, env: {}, setChild: () => {}, release: () => {} }
 
   const db = await openState()
   clean(db)
@@ -191,13 +196,14 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
   let inWindow = 0
   let wasOpen = false
   let last = start
+  let needed = Math.min(least, want)
   for (;;) {
     const count = grant(db, id)
     if (count > 0) {
       const env = isShared ? { TEST_SLOTS_SCOPE: String(id) } : { TEST_SLOTS_GRANTED: String(count) }
       const setChild = (pid) => { db.prepare('UPDATE runs SET child = ?, child_started = ? WHERE id = ?').run(pid, startOf(pid), id) }
       if (nextLine > start) say(`Got ${String(count)} test ${count === 1 ? 'slot' : 'slots'} after ${String(Math.round((currentTime() - start) / 1000))} s.`)
-      return { count, env, setChild, release }
+      return { count, waited: currentTime() - start, least: needed, env, setChild, release }
     }
     const { scope } = db.prepare('SELECT scope FROM runs WHERE id = ?').get(id)
     // The time of a quiet window is no wait for other tests, so it costs no run its place.
@@ -206,6 +212,13 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
     if (isOpen || wasOpen) inWindow += now - last
     wasOpen = isOpen
     last = now
+    // The row has the number, because the other runs plan with it too.
+    const fewest = leastNow(needed, later, last - start - inWindow)
+    if (fewest < needed) {
+      needed = fewest
+      change(db, () => db.prepare('UPDATE runs SET least = ? WHERE id = ?').run(needed, id))
+      continue
+    }
     if (last - start - inWindow >= timeout * 1000) {
       const holders = describeHolders(db, scope)
       release()

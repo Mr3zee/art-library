@@ -6,9 +6,11 @@ import { test } from 'node:test'
 import { grantedSlots } from './scripts/slots.ts'
 import { budget, checkout, LIMIT_MS, MINUTE, outside, root, tool, until } from './testMachine.ts'
 
+interface Later { least: number; after: number }
 interface Waiting { id: number; name: string; place: string; priority: number; want: number; least: number; asked: number }
-const { plan, isMainCheckout } = await import(tool) as {
+const { plan, leastNow, isMainCheckout } = await import(tool) as {
   plan: (waiting: Waiting[], free: number, budget: number, now: number) => { row: Waiting; count: number; keeper: Waiting | null }[]
+  leastNow: (least: number, later: Later | null, waited: number) => number
   isMainCheckout: (place: string) => boolean
 }
 
@@ -161,8 +163,8 @@ void test('a worktree refuses the complete merge check and the complete run as i
   }
 })
 
-void test('the merge check takes slots for its parts only when the room is one of them', () => {
-  const { directory: state } = budget(9)
+void test('the merge check takes slots for its parts only when the room is one of them, and it names the slowest specs of the room', async () => {
+  const { directory: state, start, names, setValue } = budget(9)
   const [, copy = ''] = checkout(false)
   const directory = join(copy, '../..')
   const verify = join(directory, 'tools/verify.mjs')
@@ -170,6 +172,7 @@ void test('the merge check takes slots for its parts only when the room is one o
   copyFileSync(join(root, 'tools/verify.mjs'), verify)
   writeFileSync(space, '#!/bin/sh\n', { mode: 0o755 })
   for (const name of ['services', 'shared']) mkdirSync(join(directory, name))
+  const pnpm = join(directory, 'pnpm')
   try {
     // The commands of the parts are missing here, so each part fails at once.
     const slotsOf = (only: string) => {
@@ -180,22 +183,54 @@ void test('the merge check takes slots for its parts only when the room is one o
     assert.equal(slotsOf('ids,site,web'), null)
     assert.equal(slotsOf('gradle,web'), null)
     assert.equal(slotsOf('web,room'), '6')
+
+    mkdirSync(join(directory, 'web'))
+    writeFileSync(pnpm, `#!/bin/sh
+cat <<'END'
+4 tests, 3 at the same time
+  ✓    1 [firefox] › scale/desk.spec.ts:7:1 › the bell (rings) (30.0s)
+  ✓    2 [webkit] › scale/desk.spec.ts:7:1 › the bell (rings) (1.2m)
+  ✘    3 [firefox] › scale/friends-letters.spec.ts:9:3 › at night › a letter (2.0m)
+  -    4 [firefox] › scale/desk.spec.ts:9:1 › a test that did not run
+  ✓    5 [chromium] › scale/lamp.spec.ts:9:1 › the lamp (600ms)
+END
+`, { mode: 0o755 })
+    const env = { ...outside(), TEST_SLOTS_DIR: state, PATH: `${directory}:${process.env['PATH'] ?? ''}` }
+    const { stdout } = spawnSync(process.execPath, [verify, '--only', 'room'], { env, encoding: 'utf8', timeout: LIMIT_MS })
+    assert.match(stdout, /^ +waited 0:\d\d for 6 slots; 3\.7 min of tests, 3 at the same time\. Slowest specs, in minutes: friends-letters 2\.0, desk 1\.7, lamp 0\.0$/m)
+
+    // 4 of the 6 slots are free, and nobody gives the others back.
+    const holder = start('holder', ['--slots', '5'])
+    await until('the holder starts', () => holder.granted === 5)
+    const late = spawn(process.execPath, [verify, '--only', 'room'], { env: { ...env, TEST_SLOTS_POLL_MS: '50' }, stdio: ['ignore', 'pipe', 'inherit'] })
+    let output = ''
+    late.stdout.setEncoding('utf8').on('data', (text: string) => { output += text })
+    const closed = new Promise((resolve) => { late.once('close', resolve) })
+    await until('the check waits', () => names().includes('tools/verify.sh') && output.includes('needs 6, 4 free'))
+    setValue('clock', 15 * MINUTE)
+    await closed
+    assert.match(output, /^ +waited 15:\d\d for 6 slots, then started with 4; 3\.7 min of tests/m)
+    holder.end()
+    await holder.closed
   } finally {
     const logs = join(directory, 'build/verify')
     for (const name of existsSync(logs) ? readdirSync(logs) : []) {
       for (const file of readdirSync(join(logs, name))) unlinkSync(join(logs, name, file))
       rmdirSync(join(logs, name))
     }
-    for (const file of [verify, space]) unlinkSync(file)
-    for (const name of ['build/verify', 'build', 'services', 'shared']) if (existsSync(join(directory, name))) rmdirSync(join(directory, name))
+    for (const file of [verify, space, pnpm]) if (existsSync(file)) unlinkSync(file)
+    for (const name of ['build/verify', 'build', 'services', 'shared', 'web']) if (existsSync(join(directory, name))) rmdirSync(join(directory, name))
   }
 })
 
-interface Job { name: string; at: number; want: number; least: number; minutes: number; priority?: number }
+interface Job { name: string; at: number; want: number; least: number; minutes: number; priority?: number; later?: Later }
+/** The room part of tools/verify.mjs on 10 slots. */
+const VERIFY = { want: 7, least: 7, later: { least: 4, after: 15 * MINUTE } }
 /** Plays a queue with the policy, one minute after the other. The longest wait is in minutes. */
 function play(jobs: Job[], count: number) {
   const runs = jobs.map((job, id) => ({ ...job, id, place: 'tree', priority: job.priority ?? 0, asked: job.at * MINUTE, granted: 0, start: Infinity, end: Infinity }))
   for (let now = 0; runs.some(({ end }) => end > now); now += MINUTE) {
+    for (const run of runs) run.least = leastNow(run.least, run.later ?? null, now - run.asked)
     const waiting = runs.filter(({ granted, asked }) => granted === 0 && asked <= now).sort((one, other) => other.priority - one.priority || one.id - other.id)
     const free = count - runs.filter(({ start, end }) => start <= now && now < end).reduce((sum, { granted }) => sum + granted, 0)
     const decisions = plan(waiting, free, count, now)
@@ -210,13 +245,34 @@ function play(jobs: Job[], count: number) {
     }
     assert.ok(now < 1000 * MINUTE, 'the queue never ends')
   }
-  return Object.fromEntries(runs.map(({ name, start, asked }) => [name, (start - asked) / MINUTE]))
+  return { waits: Object.fromEntries(runs.map(({ name, start, asked }) => [name, (start - asked) / MINUTE])), granted: Object.fromEntries(runs.map(({ name, granted }) => [name, granted])) }
 }
+
+void test('the merge check waits for its 7 slots, and after 15 minutes it starts with 4 or more', () => {
+  const check = { ...VERIFY, name: 'check', at: 0, priority: 1, minutes: 30 }
+  const played = (jobs: Job[]) => {
+    const { waits, granted } = play([...jobs, check], 10)
+    return [waits['check'], granted['check']]
+  }
+  const other = { name: 'other', at: 0, priority: 2 }
+  assert.deepEqual(played([{ ...other, want: 3, least: 3, minutes: 60 }]), [0, 7])
+  // 4 slots are free at once, but the other run ends in time.
+  assert.deepEqual(played([{ ...other, want: 6, least: 6, minutes: 8 }]), [8, 7])
+  assert.deepEqual(played([{ ...other, want: 6, least: 6, minutes: 14 }]), [14, 7])
+  // The 7 slots never get free.
+  assert.deepEqual(played([{ ...other, want: 6, least: 6, minutes: 300 }]), [15, 4])
+  assert.deepEqual(played([{ ...other, want: 5, least: 5, minutes: 300 }]), [15, 5])
+  // Fewer than 4 are free after 15 minutes: it takes the first 4.
+  assert.deepEqual(played([{ ...other, want: 4, least: 4, minutes: 300 }, { ...other, name: 'third', want: 4, least: 4, minutes: 20 }]), [20, 6])
+  // Small runs that come later don't take the slots away from it.
+  const small = Array.from({ length: 40 }, (_, index) => ({ name: `small ${String(index)}`, at: index, want: 1, least: 1, minutes: 5 }))
+  assert.deepEqual(played([{ ...other, want: 5, least: 5, minutes: 300 }, ...small]), [15, 5])
+})
 
 void test('the queue of 2026-12-24, with 12 slots, has no idle slots and no long wait', () => {
   // The requests of the queue from 17:25 on. The lengths are estimates.
-  const waits = play([
-    { name: 'first verify', at: 0, want: 8, least: 4, minutes: 25 },
+  const { waits } = play([
+    { name: 'first verify', at: 0, ...VERIFY, want: 8, minutes: 25 },
     { name: 'headless rounds', at: 0, want: 1, least: 1, minutes: 60 },
     { name: 'as in the CI', at: 0, want: 2, least: 2, minutes: 60 },
     { name: ':services:library:test', at: 0, want: 4, least: 1, minutes: 6 },
@@ -225,9 +281,9 @@ void test('the queue of 2026-12-24, with 12 slots, has no idle slots and no long
     { name: 'quick ways', at: 17, want: 6, least: 3, minutes: 5 },
     { name: 'repeat budgets', at: 19, want: 1, least: 1, minutes: 5 },
     { name: 'unit tests', at: 24, want: 4, least: 1, minutes: 2 },
-    { name: 'second verify', at: 24, want: 8, least: 4, minutes: 35 },
+    { name: 'second verify', at: 24, ...VERIFY, want: 8, minutes: 35 },
     { name: 'repeat papers', at: 28, want: 1, least: 1, minutes: 5 },
-    { name: 'third verify', at: 29, want: 8, least: 4, minutes: 35 },
+    { name: 'third verify', at: 29, ...VERIFY, want: 8, minutes: 35 },
     { name: 'quick crate', at: 33, want: 6, least: 3, minutes: 5 },
     { name: 'quick picture', at: 38, want: 6, least: 3, minutes: 10 },
     { name: 'library again', at: 42, want: 4, least: 1, minutes: 6 },
@@ -241,9 +297,9 @@ void test('small runs never starve a large one', () => {
   const small = Array.from({ length: 60 }, (_, index) => ({ name: `small ${String(index)}`, at: index, want: 1, least: 1, minutes: 5 }))
   const large = { name: 'large', at: 6, want: 4, least: 4, minutes: 5 }
   // After 10 minutes, it waits for the end of the runs that work then.
-  assert.ok((play([...small.slice(0, 6), large, ...small.slice(6)], 5)['large'] ?? Infinity) <= 15)
+  assert.ok((play([...small.slice(0, 6), large, ...small.slice(6)], 5).waits['large'] ?? Infinity) <= 15)
   // The run with the lock waits only for them.
-  assert.ok((play([...small.slice(0, 6), { ...large, priority: 2 }, ...small.slice(6)], 5)['large'] ?? Infinity) <= 5)
+  assert.ok((play([...small.slice(0, 6), { ...large, priority: 2 }, ...small.slice(6)], 5).waits['large'] ?? Infinity) <= 5)
 })
 
 void test('a run whose process is gone loses its slots, also when another process has its ID', async () => {
