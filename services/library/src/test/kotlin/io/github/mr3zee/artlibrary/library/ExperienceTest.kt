@@ -332,6 +332,35 @@ class ExperienceTest {
         assertEquals(listOf(1), videos.item(series).crossedOut.filter { it.season == 2 }.map { it.experiencesAbove })
     }
 
+    @Test
+    fun aFinishedOpinionBecomesALineInOneStep() = test {
+        val series = videos.add(ItemKind.SERIES)
+        for (season in listOf(null, 1)) {
+            videos.change { setOpinion(series, opinion(20, "So far"), ofSeason = season) }
+            videos.calls.finishOpinion(series, content("2025", 20, "So far"), opinion(20, "So far"), season).also { with(videos) { it.change.applied() } }
+            assertEquals(null, videos.item(series).opinionOf(season))
+            assertEquals(emptyList(), videos.item(series).crossedOut)
+        }
+        assertEquals(2, videos.item(series).experiences.size)
+        assertEquals(BuiltInStatus.FINISHED, videos.status(series))
+        // Without an opinion, it is only a new line.
+        videos.calls.finishOpinion(series, content("2026"), seen = null).also { with(videos) { it.change.applied() } }
+        assertEquals(3, videos.item(series).experiences.size)
+
+        // Another device wrote another opinion. It stays on the card as a crossed-out line, and a full card stops the call.
+        repeat(MAX_LINES) { videos.change { setOpinion(series, opinion(30, "Other $it"), seen = null) } }
+        val film = videos.add(ItemKind.FILM)
+        videos.change { setOpinion(film, opinion(30, "Other")) }
+        videos.calls.finishOpinion(film, content("2025", 20, "Mine"), opinion(20, "Mine")).also { with(videos) { it.change.applied() } }
+        assertEquals(listOf("Other"), videos.item(film).crossedOut.map { it.text })
+        repeat(MAX_LINES - 1) { videos.change { crossOutRead(videos.line(film, content("2020"))) } }
+        videos.change { setOpinion(film, opinion(30, "Third")) }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { videos.calls.finishOpinion(film, content("2026"), opinion(8, "Mine")) }
+        // The opinion that the user saw needs no space.
+        videos.calls.finishOpinion(film, content("2026"), opinion(30, "Third")).also { with(videos) { it.change.applied() } }
+        assertEquals(MAX_LINES, videos.item(film).crossedOut.size)
+    }
+
     // Hours.
 
     @Test

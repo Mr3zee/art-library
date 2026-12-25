@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
@@ -159,7 +160,11 @@ import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
+import io.github.mr3zee.artlibrary.gateway.library.toApi
+import io.github.mr3zee.artlibrary.gateway.library.toProto
+import io.github.mr3zee.artlibrary.gateway.library.toUncheckedProto
 import io.github.mr3zee.artlibrary.library.v1.Experience
+import io.github.mr3zee.artlibrary.library.v1.SeasonProgress
 import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
@@ -464,8 +469,11 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             api.setFormat(message.itemId, format)
         }.let { SetFormatResponse { change = it } }
 
-        override suspend fun setOpinion(message: SetOpinionRequest) =
-            change(message.accountId) { api.setOpinion(message.itemId, message.opinion.toApi().copy(shown = message.shown.takeIf { message.presence.hasShown }?.toApi()?.toOpinion())) }.let { SetOpinionResponse { change = it } }
+        override suspend fun setOpinion(message: SetOpinionRequest) = change(message.accountId) {
+            val opinion = message.opinion.toApi()
+            val shown = if (message.presence.hasShown) message.shown.toApi() else null
+            api.setOpinion(message.itemId, OpinionRequest(opinion.ratingQuarters, opinion.review, shown), message.season.takeIf { message.presence.hasSeason })
+        }.let { SetOpinionResponse { change = it } }
 
         override suspend fun setPrivateNotes(message: SetPrivateNotesRequest) = change(message.accountId) {
             api.setPrivateNotes(
@@ -476,10 +484,11 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun addExperience(message: AddExperienceRequest) = call {
             checkAccount(message.accountId)
+            val season = message.season.takeIf { message.presence.hasSeason }
             val result = if (message.endsOpinion) {
-                val seen = message.shownOpinion.takeIf { message.presence.hasShownOpinion }?.toApi()?.toOpinion()
-                api.finishOpinion(message.itemId, FinishOpinionRequest(message.content.toApi(), seen))
-            } else api.addRead(message.itemId, message.content.toApi())
+                val seen = if (message.presence.hasShownOpinion) message.shownOpinion.toApi() else null
+                api.finishOpinion(message.itemId, FinishOpinionRequest(message.content.toApi(), seen), season)
+            } else api.addRead(message.itemId, message.content.toApi(), season)
             AddExperienceResponse {
                 experienceId = result.readId
                 change = result.change.toProto()
@@ -830,11 +839,8 @@ private fun LibraryItem.toProto(): Item {
         experiences = api.reads.map { read ->
             Experience {
                 id = read.id
-                content = ExperienceContent {
-                    read.date?.let { date = it }
-                    read.ratingQuarters?.let { ratingQuarters = it }
-                    read.review?.let { review = it }
-                }
+                read.season?.let { season = it }
+                content = ReadRequest(read.date, read.ratingQuarters, read.review, read.venue, read.extent, read.minutes).toUncheckedProto()
             }
         }
         crossedOut = api.crossedOut.map { line ->
@@ -849,22 +855,42 @@ private fun LibraryItem.toProto(): Item {
                 line.ratingQuarters?.let { ratingQuarters = it }
                 line.text?.let { text = it }
                 experiencesAbove = line.readsAbove
+                line.season?.let { season = it }
+                val facts = ReadRequest(venue = line.venue, extent = line.extent).toUncheckedProto()
+                if (facts.presence.hasVenue) venue = facts.venue
+                if (facts.presence.hasExtent) extent = facts.extent
+                line.minutes?.let { minutes = it }
             }
         }
         addedAt = api.addedAt.toTimestamp()
         api.privateNotes?.let { privateNotes = it }
-        api.opinion?.let { value ->
-            opinion = Opinion {
-                value.ratingQuarters?.let { ratingQuarters = it }
-                value.review?.let { review = it }
+        api.opinion?.let { opinion = it.toProto() }
+        val copies = Copies(api.edition, api.holdings).toUncheckedProto()
+        if (copies.presence.hasEdition) edition = copies.edition
+        holdings = copies.holdings
+        seasons = api.seasons.map { progress ->
+            SeasonProgress {
+                season = progress.season
+                episodes = progress.episodes
+                progress.opinion?.let { opinion = it.toProto() }
+                progress.privateNotes?.let { privateNotes = it }
             }
         }
+        api.ownTotalMinutes?.let { totalMinutes = it }
+        api.stackId?.let { stackId = it }
+        faceOut = api.faceOut
+        api.standingCrop?.let { standingCrop = it.toProto() }
+        api.lyingCrop?.let { lyingCrop = it.toProto() }
     }
 }
 
-private fun Opinion.toApi() = OpinionRequest(ratingQuarters.takeIf { presence.hasRatingQuarters }, review.takeIf { presence.hasReview })
-
-private fun OpinionRequest.toOpinion() = ApiOpinion(ratingQuarters, review)
+private fun ApiOpinion.toProto(): Opinion {
+    val api = this
+    return Opinion {
+        api.ratingQuarters?.let { ratingQuarters = it }
+        api.review?.let { review = it }
+    }
+}
 
 private fun Target.toApi() = ItemTarget(
     place = when (val kind = place.kind) {
@@ -883,7 +909,14 @@ private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {
 }
 
 private fun ExperienceContent.toApi() =
-    ReadRequest(date.takeIf { presence.hasDate }, ratingQuarters.takeIf { presence.hasRatingQuarters }, review.takeIf { presence.hasReview })
+    ReadRequest(
+        date.takeIf { presence.hasDate },
+        ratingQuarters.takeIf { presence.hasRatingQuarters },
+        review.takeIf { presence.hasReview },
+        if (presence.hasVenue) venue.toApi() else null,
+        if (presence.hasExtent) extent.toApi() else null,
+        minutes.takeIf { presence.hasMinutes },
+    )
 
 private fun BookEdition.toProto(): Edition {
     val api = this

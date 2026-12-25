@@ -133,7 +133,7 @@ The code gets neutral names. The numbers in the messages stay.
 - An own status belongs to a wing. When the user cuts it, only a status of all kinds of the wing can replace it: `builtInStatusesOf(wing)`. So `WAITING` can't
   replace an own status of the video wing, because a film can have the own status too.
 - `WAITING` and `ENDLESS` stay after a new experience.
-- The words of this table aren't in the code yet, except the ones of a book. The catalog of the texts rejects a text without a use, so M8 adds them with the ribbon card.
+- The words are in the catalog of the texts, for example `client.game.status.dropped`. Only the words of a book are still in `Messages.kt`.
 
 ### The shape of the tables
 
@@ -464,7 +464,7 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 ### Gateways and demo data
 
 - `InMemoryGateway` has the wings and their checks since M3. M4 adds the new facts.
-- `SeedWings.kt` has a few films, series, and games since M3. M8 makes the complete demo rooms. They use invented titles and drawn covers, because the repository has no assets from the internet.
+- `SeedWings.kt` has the shelves of the two demo rooms, and `SeedCards.kt` has what is on the cards: seasons in each state, plays with hours, copies, and crossed-out lines. The titles are invented and the covers are drawn, because the repository has no assets from the internet.
 - `RandomOwner` and `SeedGenerator` make items of all kinds. One size is 2,000 items for each wing.
 - `createInMemoryGateway` has the open wings as its last parameter, `openWings`. The default is the books.
 
@@ -492,7 +492,7 @@ The order that disturbs other work least:
 3. M2 renamed `edition_id` of an item in `library.proto` and in the database. M4 renamed `Read` and `ReadContent` in `library.proto`.
 4. M4 renamed the values of `BuiltInStatus` in one commit with the migration V15, because the database stores the names. `SharedBuiltInStatus` between
    instances keeps the old names until M7.
-5. M8 renames and splits `OpenBookViewModel`, together with its JS export and `web`.
+5. M8 didn't rename `OpenBookViewModel`. It keeps its texts and its JS export, and `OpenItemViewModel` is a new class for the other kinds (D-M8-1).
 
 | Risk | Answer |
 |---|---|
@@ -823,7 +823,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M5c | Adapter for games. It waits (P-144). | M5a, choice of the source | M |
 | M6 | Sharing for each wing: filter, `SharedWings.kt`, the switch for the progress, closing a wing for friends. **Done.** The card "What friends see" (MF16) is web work and comes later. | M0, M4 | M |
 | M7 | Visit for each wing in `gateway` and the client, `record` for each kind, the facts of M6 in `VisitedItem`, tests with mixed versions | M5a, M6 | L |
-| M8 | Split of the open book and the card catalog, faces, demo data | M3, M4 | L |
+| M8 | View models of an open film, series, and game, the card catalog for them, faces, demo data. **Done.** The objects of the rooms come with F6, F7, and G1. | M3, M4 | L |
 | M9 | Copy of a friend's film or game | M5b, M5c, M7, M8 | S |
 | M10 | Export of all wings | M4, M5a | M |
 | M11 | Import and sync for films and games. Only the abstract interface comes first (P-144). | `sync` for books, M5b, M5c | Sizes in `docs/media-services.md` |

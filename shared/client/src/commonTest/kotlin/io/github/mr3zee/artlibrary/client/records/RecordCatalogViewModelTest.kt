@@ -101,6 +101,10 @@ class RecordCatalogViewModelTest {
             assertTrue(room.state.offersManual)
             room.search("a".repeat(BookLimits.SEARCH_QUERY_MAX_LENGTH + 1))
             assertEquals("client.item.text-too-long", room.state.textProblem?.id)
+            // The limit of new cards has other words.
+            room.api.reject("searchRecords", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))
+            room.search(text)
+            assertEquals("client.problem.pause", room.state.problem?.message?.id)
             room.api.reject("searchRecords", noConnection)
             room.search(text)
             assertEquals(ProblemKind.NO_CONNECTION, room.state.problem?.kind)

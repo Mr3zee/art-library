@@ -143,7 +143,7 @@ class RecordCatalogViewModel(
                 if (found.records.isEmpty()) fail(MessageProblem(ProblemKind.NOT_FOUND, nothingFound(kind)))
             } catch (e: GatewayException) {
                 currentCoroutineContext().ensureActive()
-                fail(e.toCatalogProblem())
+                fail(e.toMessageProblem())
             }
             update { it.copy(isBusy = false) }
         }
@@ -488,7 +488,7 @@ class RecordCatalogViewModel(
 
     /** The answer to the last try was lost, so the server can have the card. A second one would show up twice in each search. */
     private suspend fun findSaved(kind: ItemKind, request: ManualRecordRequest): MediaRecord? =
-        records.search(kind, request.title.take(BookLimits.SEARCH_QUERY_MAX_LENGTH), request.year).records.find { it.manual && it.toRequest() == request }
+        records.search(kind, request.title.take(BookLimits.SEARCH_QUERY_MAX_LENGTH), request.year, BookLimits.SEARCH_MAX_RESULTS).records.find { it.manual && it.toRequest() == request }
 
     private inline fun changeManual(kind: ItemKind? = null, change: (RecordInput) -> RecordInput) {
         val input = editableManual() ?: return
@@ -557,6 +557,7 @@ private fun MediaRecord.toRequest() = ManualRecordRequest(title, originalTitle, 
 private fun MediaRecord.newFace(copy: GameCopy?) =
     faceOf(LibraryItem(id, kind, recordId = id, place = ItemPlace.Cart, addedAt = Instant.DISTANT_PAST, edition = copy), this, cloth = null)
 
+/** For the card by hand. */
 private fun GatewayException.toCatalogProblem(): MessageProblem = when (error?.code) {
     ApiErrorCode.TOO_MANY_REQUESTS -> MessageProblem(ProblemKind.TOO_MANY_REQUESTS, ClientMessages.catalogTooManyCards())
     ApiErrorCode.PLATFORM_CODE_USED -> MessageProblem(ProblemKind.REJECTED, ClientMessages.catalogPlatformCodeUsed())

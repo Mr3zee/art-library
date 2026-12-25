@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -297,6 +298,26 @@ class CrateViewModelTest {
         model.put(shelfItems().first())
         assertEquals(ClientMessages.crateFull(), model.state.value.notice?.message)
         assertEquals(emptyList(), api.changes)
+    }
+
+    @Test
+    fun theCrateOfAnotherRoomHasTheWordsOfItsKind() = runTest {
+        val server = InMemoryGateway(openWings = Wing.entries.toSet())
+        for ((wing, words) in mapOf(
+            Wing.VIDEO to setOf(ClientMessages.crateFullCans(), ClientMessages.crateNoSpaceCan()),
+            Wing.GAMES to setOf(ClientMessages.crateFullGames(), ClientMessages.crateNoSpaceGame()),
+        )) {
+            val room = LibraryStore(server.library(wing))
+            val found = listOf(5.0, 21.0).map { innerMm ->
+                val model = CrateViewModel(room, UnconfinedTestDispatcher(testScheduler), CrateShape(innerMm)).apply { subscribe {} }
+                room.load()
+                val library = room.state.value.library!!
+                val thickest = library.items.maxBy { library.bookFace(it.id, BookcaseShape())!!.look.thicknessMm }
+                model.put(thickest.id)
+                model.state.value.notice?.message.also { model.close() }
+            }
+            assertEquals(words, found.toSet())
+        }
     }
 
     /** The other device used the space that the user saw. */

@@ -413,6 +413,25 @@ class OpenItemViewModelTest {
         }
     }
 
+    /** `ItemWordsTest` checks the texts of these messages. */
+    @Test
+    fun eachKindUsesOnlyItsMessages() = runTest {
+        for (onCart in listOf(false, true)) eachCard(onCart) {
+            val names = mutableSetOf<String>()
+            fun look() = Regex("client\\.[a-z.-]+").findAll(model.state.value.toString()).forEach { names += it.value }
+            for (action in listOf<() -> Unit>(
+                {}, { write("no date") }, model::finishField, model::saveEntry, model::cancelEntry, model::writeOpinion, model::cancelEntry,
+                { model.finishToday("2026") }, { model.stampRating(99) }, { model.crossOut("no") }, model::writeStatus, model::saveStatus, model::openNotes,
+            )) {
+                action()
+                look()
+            }
+            val own = "client.${room.kind.name.lowercase()}."
+            assertTrue(names.any { it.startsWith(own) })
+            assertEquals(emptyList(), names.filterNot { it.startsWith(own) || it.startsWith("client.item.") || it.startsWith("client.problem.") })
+        }
+    }
+
     @Test
     fun aFilmHasAPlaceForEachShowingAndStamps() = runTest {
         val room = ItemRoom(this, ItemKind.FILM)
