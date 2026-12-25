@@ -131,6 +131,8 @@ export class OpenCan implements OpenItem {
     this.base = createSingle(createOpenCan(), own.hand, parts)
     this.lid = createSingle(createLid(), own.hand, parts)
     this.tail = createSingle(createTail(), materials.ribbon, parts)
+    // The strips on the card have the usual shadow, and not the one of a book.
+    this.tail.mesh.customDepthMaterial = undefined
     this.lidHolder.add(this.lid.mesh)
     const piece = (geometry: BufferGeometry, material: Material, castsShadow = true) => {
       const mesh = new Mesh(geometry, material)
