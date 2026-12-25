@@ -7,7 +7,7 @@ const row = (id: string, ...boards: [string, number][][]) => ({
   id,
   name: id,
   boards: Math.max(1, boards.length),
-  books: boards.flatMap((books, board) => books.map(([itemId, offsetMm]) => ({ board, offsetMm, leanDegrees: 0, book: { itemId } }))),
+  books: boards.flatMap((books, board) => books.map(([itemId, offsetMm]) => ({ board, offsetMm, leanDegrees: 0, book: { itemId, caseNumber: 0 } }))),
 })
 const view = (shelves: ReturnType<typeof row>[], cart = row('cart')) => ({ shelves, cart }) as unknown as BookcaseView
 

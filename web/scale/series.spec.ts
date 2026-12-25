@@ -1,0 +1,227 @@
+import { expect, type Page } from '@playwright/test'
+import type { BookcaseView, BookView } from 'art-library-client'
+import { installRecorder, record } from './recorder.ts'
+import { announced, findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { expectSolid } from './watch.ts'
+
+/** The travel cases of the series in the room of the films. */
+async function openRoom(page: Page, options = '') {
+  await page.goto(`/?room=films&${options}`)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  await restTexts(page)
+}
+
+/** The cases that the reader sees, from the left to the right. A long series has more than one. */
+const casesOf = (page: Page) => page.evaluate(() => {
+  const { engine } = window.room
+  return engine.field.visible
+    .filter(({ place }) => place.book.case)
+    .map(({ place, mode, position, front, size }) => {
+      const [low, high] = [engine.project(front.left, front.bottom, 0), engine.project(front.right, front.top, 0)]
+      const { itemId, ownerId, title, caseNumber, case: own } = place.book
+      return { itemId, ownerId, title, caseNumber, area: place.area, row: place.row, board: place.board, mode, position, size: { thickness: size[0], height: size[1], depth: size[2] }, left: front.left, right: front.right, cans: own?.cans.length ?? 0, seasons: own?.seasons ?? 0, isFolded: own?.isFolded ?? false, x: (low.x + high.x) / 2, y: (low.y + high.y) / 2 }
+    })
+    .sort((a, b) => a.board - b.board || a.left - b.left)
+})
+type Case = Awaited<ReturnType<typeof casesOf>>[number]
+
+/** Goes to the board of a series and gives its first case. */
+async function caseWith(page: Page, seasons: number, area = 'bookcase'): Promise<Case> {
+  await page.evaluate(({ seasons, area }) => {
+    const { field, room, travels } = window.room.engine
+    const place = field.places.find((each) => each.area === area && each.book.case?.seasons === seasons)
+    if (!place) throw new Error(`There is no series with ${String(seasons)} seasons.`)
+    if (place.area !== 'bookcase') return
+    const now = Math.round(travels.bookcase.position / room.row)
+    if (place.board < now || place.board >= now + room.visibleRows) travels.bookcase.stepBy(place.board - now)
+  }, { seasons, area })
+  await rest(page)
+  await restTexts(page)
+  const found = (await casesOf(page)).find((each) => each.seasons === seasons && each.area === area && each.mode === 'shelf')
+  if (!found) throw new Error(`The case with ${String(seasons)} seasons isn't in the view.`)
+  return found
+}
+const mirrored = (page: Page, itemId: string) => page.locator(`.mirror [data-item="${itemId}"]`)
+const rowOf = (page: Page, itemId: string) => mirrored(page, itemId).evaluate((element) => element.closest('section')?.getAttribute('aria-label') ?? '')
+
+test('a series stands on the shelf in a case that is as wide as its seasons need', async ({ page }) => {
+  await openRoom(page)
+  for (const [seasons, width] of [[1, 31], [5, 109], [10, 206], [20, 400], [40, 400]] as const) {
+    const own = await caseWith(page, seasons)
+    expect(own.size, String(seasons)).toEqual({ thickness: width, height: 200, depth: 186 })
+    expect(own.position).toBe('standing')
+    expect(own.right - own.left).toBeCloseTo(width, 0)
+    await expectSolid(page, `${String(seasons)} seasons at rest`, () => press(page, 'lamp'))
+  }
+  expect(await findProblems(page)).toEqual([])
+})
+
+test('the two cases of a long series stand in their order, and they are one item for the reader', async ({ page }) => {
+  await openRoom(page)
+  const first = await caseWith(page, 40)
+  const places = await page.evaluate((ownerId) => window.room.engine.field.places.filter(({ book }) => book.ownerId === ownerId).map(({ book, board, row }) => ({ caseNumber: book.caseNumber, board, row, from: book.case?.firstSeason, to: book.case?.lastSeason })), first.ownerId)
+  expect(places.map(({ caseNumber, from, to }) => [caseNumber, from, to])).toEqual([[0, 1, 20], [1, 21, 40]])
+  expect(places[1]?.board).toBeGreaterThanOrEqual(places[0]?.board ?? Infinity)
+  await expect(mirrored(page, first.ownerId)).toHaveCount(1)
+  await expect(mirrored(page, `${first.ownerId}/2`)).toHaveCount(0)
+  await expect(mirrored(page, first.ownerId)).toHaveText(/, 40 seasons, 2 travel cases/)
+})
+
+test('the front of a case has the title, the seasons, and the year in letters of 11 pixels', async ({ page }) => {
+  await openRoom(page, 'books=2000')
+  const fronts = await page.evaluate(() => {
+    const { engine } = window.room
+    const { kind } = engine.field
+    const { shelves, cart } = Reflect.get(engine, 'whole') as BookcaseView
+    const context = document.createElement('canvas').getContext('2d')
+    if (!context) throw new Error('There is no canvas.')
+    let drawn: { text: string; size: number }[] = []
+    context.fillText = (text) => {
+      const { c, d } = context.getTransform()
+      drawn.push({ text, size: Math.hypot(c, d) * Number.parseFloat(/([\d.]+)px/.exec(context.font)?.[1] ?? '0') })
+    }
+    const paint = (book: BookView) => {
+      drawn = []
+      kind.edge.paint(context, book)
+      const { scale } = engine.project(0, 0, kind.restOf(book))
+      return { title: book.title, seasons: book.case?.seasons ?? 0, year: book.year ?? null, hasRating: Boolean(book.shelfRating), texts: drawn.map(({ text, size }) => ({ text, pixels: size * scale })) }
+    }
+    return [...shelves.flatMap((shelf) => shelf.books), ...cart.books].filter(({ book }) => book.case).map(({ book }) => paint(book))
+  })
+  expect(fronts.length).toBeGreaterThan(150)
+  const smallest = Math.min(...fronts.flatMap(({ texts }) => texts.map(({ pixels }) => pixels)))
+  if (process.env['BUDGET_LOG']) console.log(`the smallest letters of ${String(fronts.length)} cases have ${smallest.toFixed(2)} px, and ${String(fronts.filter(({ texts }) => texts.some(({ text }) => text.endsWith('…'))).length)} titles are cut`)
+  expect(smallest).toBeGreaterThan(10.95)
+  for (const { title, year, hasRating, texts } of fronts) {
+    expect.soft(texts.length, title).toBeGreaterThan(1)
+    if (year !== null) expect.soft(texts.map(({ text }) => text), title).toContain(String(year))
+    expect.soft(texts.filter(({ text }) => /^\d+([.,]\d+)?$/.test(text)).length >= Number(year !== null) + Number(hasRating), title).toBe(true)
+  }
+})
+
+test('the strap of a case has the color of the status', async ({ page }) => {
+  await openRoom(page)
+  const straps = await page.evaluate(() => {
+    const { field } = window.room.engine
+    return field.places.filter(({ book }) => book.case).map(({ book, area }) => {
+      const size = field.kind.sizeOf(book)
+      const parts = field.kind.parts.map((part) => part.of(book, size)).filter((part) => part !== null)
+      return { area, status: book.ribbon?.status ?? book.ribbon?.name ?? null, colors: parts.map(({ traits }) => traits[2]), marks: field.kind.marksOf(book, size, 'standing').status !== null }
+    })
+  })
+  const byStatus = new Map<string, Set<number>>()
+  for (const { area, status, colors, marks } of straps) {
+    expect(colors.length, 'A case is one part.').toBe(1)
+    expect(marks).toBe(true)
+    // Only a series on the trolley has no status, and its strap has no dye (P-175).
+    expect(status === null).toBe(area === 'cart')
+    byStatus.set(status ?? 'none', (byStatus.get(status ?? 'none') ?? new Set()).add(colors[0] ?? 0))
+  }
+  expect(byStatus.size).toBeGreaterThan(4)
+  for (const [status, colors] of byStatus) expect(colors.size, status).toBe(1)
+  expect(new Set([...byStatus.values()].map(([color]) => color)).size, 'Two statuses have one color.').toBe(byStatus.size)
+})
+
+test('a case of up to 9 seasons turns to its front, and a longer one says why it stays', async ({ page }) => {
+  await openRoom(page)
+  const small = await caseWith(page, 3)
+  await expectSolid(page, 'the case turns', async () => {
+    await mirrored(page, small.itemId).focus()
+    await page.keyboard.press('t')
+  })
+  const turned = (await casesOf(page)).find(({ itemId }) => itemId === small.itemId)
+  expect(turned?.position).toBe('face-out')
+  const long = await caseWith(page, 20)
+  await mirrored(page, long.itemId).focus()
+  await page.keyboard.press('t')
+  await expect(announced(page)).toHaveText(`${long.title} can’t show its front. The case is too deep for the board.`)
+  await rest(page)
+  expect((await caseWith(page, 20)).position).toBe('standing')
+})
+
+/** All ways of a case that the reader doesn't open. */
+const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
+  {
+    name: 'a case goes along its shelf with the keys',
+    run: async (page) => {
+      const own = await caseWith(page, 5)
+      await mirrored(page, own.itemId).focus()
+      for (const key of ['Space', 'ArrowLeft', 'ArrowLeft', 'Space']) await page.keyboard.press(key)
+    },
+  },
+  {
+    name: 'a case goes to another shelf in the hand',
+    run: async (page) => {
+      const own = await caseWith(page, 3)
+      const goal = await page.evaluate((row) => {
+        const { engine } = window.room
+        const can = engine.field.visible.find(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase' && place.row !== row)
+        if (!can) throw new Error('There is one shelf only.')
+        const { x, y } = engine.project(can.front.right, (can.front.top + can.front.bottom) / 2, 0)
+        return { x, y, row: can.place.row }
+      }, own.row)
+      await lift(page, own)
+      await page.mouse.move(goal.x, goal.y, { steps: 14 })
+      await page.mouse.up()
+      await expect.poll(async () => (await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.row).toBe(goal.row)
+    },
+  },
+  {
+    name: 'a wide case folds on its way to the crate',
+    run: async (page) => {
+      const own = await caseWith(page, 10)
+      await mirrored(page, own.itemId).focus()
+      await page.keyboard.press('Space')
+      await page.keyboard.press('Delete')
+      await expect.poll(async () => (await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.mode).toBe('crate')
+      await rest(page)
+      expect((await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.size.thickness).toBe(109)
+    },
+  },
+  {
+    name: 'it comes back and is wide again',
+    run: async (page) => {
+      const own = (await casesOf(page)).find(({ mode }) => mode === 'crate')
+      if (!own) throw new Error('The crate has no case.')
+      await page.locator(`[data-object="crate-book ${own.itemId}"]`).press('Enter')
+      await page.locator('.crate-strip').getByRole('button', { name: /^Put it back on / }).click()
+      await expect.poll(async () => (await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.mode).toBe('shelf')
+      await rest(page)
+      expect((await casesOf(page)).find(({ itemId }) => itemId === own.itemId)?.size.thickness).toBe(206)
+    },
+  },
+  {
+    name: 'both cases of a long series go to another place',
+    run: async (page) => {
+      const own = await caseWith(page, 40)
+      const row = await rowOf(page, own.ownerId)
+      await mirrored(page, own.ownerId).focus()
+      for (const key of ['Space', 'ArrowLeft', 'Space']) await page.keyboard.press(key)
+      await rest(page)
+      expect(await rowOf(page, own.ownerId)).toBe(row)
+      const places = await page.evaluate((ownerId) => window.room.engine.field.places.filter(({ book }) => book.ownerId === ownerId).map(({ book, row }) => [book.caseNumber, row]), own.ownerId)
+      expect(places).toEqual([[0, own.row], [1, own.row]])
+    },
+  },
+]
+
+test('no case goes through another thing on its ways', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  for (const { name, run } of MOTIONS) await expectSolid(page, name, () => run(page))
+})
+
+test('the cases of a large library keep the budgets of the room, and no shader compiles', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page, 'books=2000')
+  await installRecorder(page)
+  const budgets = await page.evaluate(() => window.room.engine.description.budgets)
+  for (const { name, run } of MOTIONS.slice(0, 2)) {
+    const { frames } = await record(page, () => run(page), rest)
+    const most = (key: 'drawCalls' | 'triangles' | 'programs') => Math.max(...frames.map((frame) => frame[key]))
+    if (process.env['BUDGET_LOG']) console.log(name, most('drawCalls'), most('triangles'), await page.evaluate(() => window.room.stats.textures))
+    expect.soft(most('programs'), `${name}: a shader compiles.`).toBe(0)
+    for (const key of ['drawCalls', 'triangles'] as const) expect.soft(most(key), `${name}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    expect.soft(await page.evaluate(() => window.room.stats.textures), `${name}: textures`).toBeLessThanOrEqual(budgets.textures)
+  }
+})
