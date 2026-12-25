@@ -68,7 +68,8 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
   const series = hasScene ? engine?.pulled.series : undefined
   const all = seasons.length
   const shape = useMemo(() => shapeOf(all, current), [all, current])
-  const isCardWanted = wanted !== null && !isClosing
+  /** The card on the table is the one that the reader wants. Another one goes back first. */
+  const isCardWanted = wanted !== null && !isClosing && (shown === null || shown === wanted)
   const plan = planSeries(screen.width, screen.height, shape, isCardWanted || shown !== null)
   if (isCardWanted && shown === null) setShown(wanted)
   if (!isCardWanted && shown !== null && still.isTableFree && still.card === null) setShown(null)
@@ -143,7 +144,9 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
         model={model}
         onRow={takeOut}
         onOpenCan={() => { openCard('season') }}
-        onHead={() => { if (wanted === 'series') closeCard(); else if (wanted === null) openCard('series') }}
+        onHead={() => {
+          if (wanted === null || closeCard()) { if (wanted !== 'series') openCard('series') }
+        }}
         onFinish={(index) => {
           if (index !== current) setOut(index)
           const row = seasons[index]

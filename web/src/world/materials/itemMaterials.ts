@@ -27,6 +27,9 @@ export interface CanMaterials {
   season: MeshPhysicalMaterial
   seasonHand: MeshPhysicalMaterial
   seasonPrint: IUniform<Texture | null>
+  /** The travel case in front of the reader. Its texts can be in another texture than the ones on the boards. */
+  caseHand: MeshPhysicalMaterial
+  casePrint: IUniform<Texture | null>
   /** The strip with the episodes, and its back. */
   strip: SolidMaterial
   stripBack: SolidMaterial

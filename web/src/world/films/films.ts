@@ -168,12 +168,15 @@ export const films: ItemKind = {
     const create = (picture: IUniform<Texture | null>, uniforms = materials.book) => createCanMaterial(shared.surfaces.brass, uniforms, colors.tin, picture)
     const seasonPrint: IUniform<Texture | null> = { value: null }
     const ofSeasons = { ...materials.book, uAtlas: seasonPrint }
+    const casePrint: IUniform<Texture | null> = { value: null }
+    const createCase = (uniforms = materials.book) => createTravelCaseMaterial(shared.surfaces.leather, uniforms, colors.case, materials.covers)
     const { paper, leather, cloth } = shared.surfaces
     // The things in the can share the shader of all solid things, so an opening compiles nothing.
     const own = {
       shelf: create(materials.covers),
       hand: create(poster),
-      case: createTravelCaseMaterial(shared.surfaces.leather, materials.book, colors.case, materials.covers),
+      case: createCase(),
+      caseHand: createCase({ ...materials.book, uAtlas: casePrint }),
       season: create(poster, ofSeasons),
       seasonHand: create(poster, ofSeasons),
       strip: createSolidMaterial({ roughness: design['material.paper.roughness'], normalMap: paper.normal, side: FrontSide }, { detail: paper.detail, tile: paper.tile, isTinted: false, hasPictures: true, night: shared.night }),
@@ -188,7 +191,7 @@ export const films: ItemKind = {
       clip: createPlainMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'] }),
     }
     return {
-      materials: { ...materials, can: { ...own, poster, seasonPrint } },
+      materials: { ...materials, can: { ...own, poster, seasonPrint, casePrint } },
       dispose: () => {
         dispose()
         disposeMaterials(own)

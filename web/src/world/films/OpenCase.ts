@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -19,6 +19,7 @@ import { CaseTags } from './caseTags.ts'
 import { cardLift, solidPiece, type HandCan } from './HandCan.ts'
 import { openCanPose } from './openCanPose.ts'
 import { bandColors, drawLabel } from './paintBand.ts'
+import { paintCase } from './paintCase.ts'
 import { StripPicture, type StripPrint } from './paintStrip.ts'
 import { canLabel, firstOut } from './seriesPrint.ts'
 import { t } from '../../texts/texts.ts'
@@ -27,7 +28,7 @@ import { CAN_IN_CASE, CANS_OF_CASE, cansInCase, caseOfCan, LID_FRONT_MM, planBet
 import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
 import { farthestRun, planStrip, rowPlace, runTo, STRIP_HEIGHT, STRIP_PLACE, type StripPlan } from './stripPlan.ts'
-import { TRAY, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
+import { panelSize, TRAY, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
 import { createFrontWall, createOpenCase, createTravelCase } from './travelCaseGeometry.ts'
 
 /** The depth of the strip and of the cards. */
@@ -46,6 +47,7 @@ const TIP = { width: 6, height: 11, air: 3.5 } as const
 /** The loose end of the strap comes out behind the lid. */
 const STRAP_END = { width: 26, height: 13, out: 15, top: 24 } as const
 const MOST_PIXELS = 7
+const PRINT_PIXELS = 3
 /** A card without space beside the strip lies in front of the lid of the can, which is on the case then. */
 const CARD_OVER_LID_MM = 9
 /** On the reel, the card is smaller, so its corners stay in the can. */
@@ -152,6 +154,8 @@ export class OpenCase implements OpenItem {
   private picture: StripPicture | null = null
   private pictureKey = ''
   private item: BookView | null = null
+  /** The print of a case that was folded on its board. */
+  private print: CanvasTexture | null = null
   private size: ItemSize = { thickness: 0, height: 0, depth: 0 }
   /** The width on the board, where a wide case can be folded. */
   private folded = 0
@@ -177,8 +181,8 @@ export class OpenCase implements OpenItem {
     this.covers = covers
     this.field = field
     this.hand = hand
-    this.body = createSingle(createOpenCase(), own.case, parts)
-    this.walls = [createSingle(createFrontWall(false), own.case, parts), createSingle(createFrontWall(true), own.case, parts)]
+    this.body = createSingle(createOpenCase(), own.caseHand, parts)
+    this.walls = [createSingle(createFrontWall(false), own.caseHand, parts), createSingle(createFrontWall(true), own.caseHand, parts)]
     this.closed = [createSingle(createTravelCase(false), own.case, parts), createSingle(createTravelCase(true), own.case, parts)]
     this.tags = new CaseTags(own.tag)
     this.beside.add(this.closed[0].mesh, this.closed[1].mesh, this.tags.meshes[1])
@@ -346,6 +350,12 @@ export class OpenCase implements OpenItem {
     }
     this.isOpen = true
     this.isLanding = this.isEntering = false
+    // The papers of a crated series are there before the case starts.
+    const { shown } = this
+    if (shown && !this.table.visible) {
+      this.shown = null
+      this.show(shown)
+    }
     this.parts.motor.start(this.step)
   }
 
@@ -608,6 +618,7 @@ export class OpenCase implements OpenItem {
     if (this.cases.length > 1) this.placeOther(plan, out, turn, scale, front, near)
     box.updateMatrixWorld()
     const fall = springs.wall.value
+    this.cans.mesh.visible = this.shown !== null && fall > 0
     wall.position.copy(box.position)
     wall.rotation.set(box.rotation.x + clamp(fall) * Math.PI, box.rotation.y, box.rotation.z, 'YZX')
     wall.scale.set(wide, wide, mix(deep, wide, Math.min(1, fall * 4)))
@@ -823,7 +834,7 @@ export class OpenCase implements OpenItem {
 
   private buildCans(item: BookView, { cans }: SeriesShown) {
     this.cans.build(item, this.inActive(cans), Math.min(MOST_PIXELS, this.planNow(0).scale * Math.min(2, window.devicePixelRatio)), true)
-    this.cans.mesh.visible = this.table.visible = true
+    this.table.visible = true
     this.buildHand(item)
   }
 
@@ -848,6 +859,20 @@ export class OpenCase implements OpenItem {
     return picture?.front ?? 0
   }
 
+  /** The texts on the front. A folded case has no print for its real width, so it gets one here, before it unfolds. @returns the place in the texture */
+  private printOf(item: BookView): readonly number[] | null {
+    const { materials: { casePrint }, parts, folded, active } = this
+    const width = this.widthOf(active)
+    if (folded === width) {
+      casePrint.value = parts.materials.book.uAtlas.value
+      const text = this.atlas.find(this.home(item))
+      return text?.isPainted ? text.rect : null
+    }
+    this.print ??= paintWhole(item, width, this.cases[active]?.cans ?? 1)
+    casePrint.value = this.print
+    return [0, 1, 1, -1]
+  }
+
   private inActive(cans: readonly CanPrint[]): readonly CanPrint[] {
     return cans.slice(this.active * CANS_OF_CASE, (this.active + 1) * CANS_OF_CASE)
   }
@@ -866,13 +891,13 @@ export class OpenCase implements OpenItem {
 
   private writeCase(item: BookView) {
     const { size: { thickness, height, depth }, body, walls, materials } = this
-    const text = this.atlas.find(this.home(item))
+    const text = this.printOf(item)
     const paper = new Color(bandColors(item).paper)
     const isWide = (this.cases[this.active]?.cans ?? 0) >= TWO_BUCKLES_FROM
     walls[0].mesh.visible = !isWide
     walls[1].mesh.visible = isWide
     const tape = tapeOf(item)
-    for (const part of [body, ...walls]) part.write([thickness, height, depth], [item.variation / 10_000, 0, tape, FREE], paper, text?.isPainted ? text.rect : null, this.dress(part, this.home(item).itemId))
+    for (const part of [body, ...walls]) part.write([thickness, height, depth], [item.variation / 10_000, 0, tape, FREE], paper, text, this.dress(part, this.home(item).itemId))
     const [red, green, blue] = [Math.floor(tape / 65536), Math.floor(tape / 256) % 256, tape % 256].map((value) => (value / 255) ** 2) as [number, number, number]
     materials.strap.color.setRGB(red, green, blue)
   }
@@ -904,6 +929,8 @@ export class OpenCase implements OpenItem {
     this.picture?.dispose()
     this.picture = null
     this.pictureKey = ''
+    this.print?.dispose()
+    this.print = this.materials.casePrint.value = null
   }
 
   /** The size of one CSS pixel in the room at this depth. */
@@ -936,6 +963,22 @@ export class OpenCase implements OpenItem {
       mesh.dispose()
     }
   }
+}
+
+/** The print of an unfolded case, for the front that the reader sees before it opens. */
+function paintWhole(item: BookView, width: number, cans: number): CanvasTexture {
+  const own = item.case
+  const view = Object.create(item, { thicknessMm: { value: width }, ...(own && { case: { value: Object.create(own, { cans: { value: own.cans.slice(0, cans) } }) as typeof own } }) }) as BookView
+  const canvas = document.createElement('canvas')
+  const { width: across, height } = panelSize(width)
+  canvas.width = Math.ceil(across * PRINT_PIXELS)
+  canvas.height = Math.ceil(height * PRINT_PIXELS)
+  const context = canvas.getContext('2d')
+  context?.scale(PRINT_PIXELS, PRINT_PIXELS)
+  if (context) paintCase(context, view)
+  const texture = new CanvasTexture(canvas)
+  texture.premultiplyAlpha = true
+  return texture
 }
 
 /** A flat arrow that points to a row. @param side 1 for the one at the left, which points to the right */
