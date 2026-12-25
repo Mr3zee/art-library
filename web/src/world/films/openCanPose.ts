@@ -27,7 +27,7 @@ export function openCanPose(value: number): OpenCanPose {
     // The card stays below the edge of the can until the lid is away.
     rise: smooth(0.4, 0.58, value),
     across: smooth(0.52, 0.86, value),
-    leader: smooth(0.64, 0.97, value) + settle((value - 0.88) / 0.12),
+    leader: smooth(0.58, 0.97, value) + settle((value - 0.88) / 0.12),
   }
 }
 

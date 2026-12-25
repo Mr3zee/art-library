@@ -52,8 +52,8 @@ const LIFT_MM = 16
 /** The front of the reel is this far below the edge of the open can, and the card lies on it. */
 const REEL_MM = 4.4
 const CARD_MM = 3
-/** The card passes above the lip of the can, in millimeters of the can. */
-const CARD_LIFT_MM = 10
+/** The card passes above the lip of the can, and in a high window above the film that comes out below it. In millimeters of the can. */
+const CARD_LIFT_MM = 26
 /** The strip of the leader hangs this far below the edge of the can, in parts of its thickness. */
 const FLAT_SHARE = 0.25
 
@@ -376,7 +376,7 @@ export class OpenCan implements OpenItem {
     const end = this.toRoom(left + width / 2, top + height / 2, READING_Z, this.middle)
     card.position.lerpVectors(start, end, across)
     // It is above the lip of the can until it is beside it.
-    card.position.z += rise * CARD_LIFT_MM * thick * (1 - smooth(0.7, 1, across))
+    card.position.z += rise * CARD_LIFT_MM * thick * (1 - smooth(0.84, 1, across))
     card.scale.setScalar(plan.unit * this.unitAt(READING_Z) * mix(cardOnReel(plan), 1, across))
     this.shade.visible = rise > 0
     this.placeNote(plan)

@@ -192,3 +192,32 @@ test('the reel turns by the length of the film that comes off it, in each frame'
   const radius = (first.out - last.out) / (last.turn - first.turn)
   for (const { turn, out } of frames) expect(Math.abs((first.out - out) - (turn - first.turn) * radius)).toBeLessThan(first.out * 0.01)
 })
+
+for (const [width, height] of [[390, 844], [768, 1024], [1150, 650]] as const) {
+  test(`the card passes above the leader, ${String(width)}x${String(height)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await openCan(page, false)
+    /** The smallest distance from the card to a point of the film behind it, in millimeters of the card, at each step of the opening. */
+    const { least, count } = await page.evaluate(() => {
+      const can = window.room.engine.pulled as unknown as Can & { cover: { jump: (value: number) => void }; place: () => void; group: Mesh; card: Mesh }
+      let [least, count] = [Infinity, 0]
+      for (let step = 50; step <= 100; step++) {
+        can.cover.jump(step / 100)
+        can.place()
+        can.group.updateMatrixWorld(true)
+        if (!can.leader.visible) continue
+        const { attributes: { position }, index, drawRange } = can.leader.geometry
+        const intoCard = can.card.matrixWorld.clone().invert()
+        for (let at = 0; at < drawRange.count; at += 3) {
+          const point = can.axis.clone().fromArray(position?.array ?? [], (index?.getX(at) ?? 0) * 3).applyMatrix4(intoCard)
+          if (Math.abs(point.x) > 64 || Math.abs(point.y) > 91) continue
+          least = Math.min(least, -point.z)
+          count++
+        }
+      }
+      return { least, count }
+    })
+    expect(count).toBeGreaterThan(100)
+    expect(least).toBeGreaterThan(0.5)
+  })
+}

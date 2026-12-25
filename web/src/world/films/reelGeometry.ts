@@ -8,9 +8,9 @@ const FLANGE_MM = FLANGE.thickness
 /** Enough sides that the edge of the reel is round in front of the reader. */
 const FACES = 128
 /** The turns of the film that the reader sees as single lines. Real film has more of them than the screen has pixels. */
-const TURNS = 68
+const TURNS = 104
 /** The edges of the turns look a little to the middle and a little away from it, so the light makes two long wedges on them, as on a record. */
-const ROUND = 0.42
+const ROUND = 0.34
 /** The depth of the wound film behind its front, in millimeters. */
 const DEEP = 20
 /** The front flange of the reel. Its axis is Z, and its front is at Z = 0. */
@@ -58,7 +58,7 @@ export function createWoundFilm(radius: number): BufferGeometry {
     const share = 0.12 + ((WOUND - 0.12) * turn) / TURNS
     // Tight and loose turns follow each other without a pattern.
     const loose = Math.sin(turn * 2.4) * 0.5 + Math.sin(turn * 0.61 + 1) * 0.3 + Math.sin(turn * 7.1) * 0.2
-    const next = ring(share, 0, (turn % 2 ? ROUND : -ROUND) * (0.7 + 0.3 * loose), 0.72 + 0.26 * loose)
+    const next = ring(share, 0, (turn % 2 ? ROUND : -ROUND) * (0.6 + 0.4 * loose), 0.7 + 0.3 * loose)
     if (last !== null) join(last, next)
     last = next
   }
