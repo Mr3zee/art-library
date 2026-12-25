@@ -79,7 +79,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
 
     fun arrange(place: ItemPlace, ids: List<String>, heldId: String? = null): List<BookSlot> {
         val books = ids.mapNotNull { faces[it] }.map {
-            StandingBook(it.itemId, it.look.thicknessMm, it.look.heightMm, canLean = it.itemId != heldId, it.look.variation)
+            StandingBook(it.itemId, it.look.thicknessMm, it.look.heightMm, canLean = it.canLean && it.itemId != heldId, it.look.variation)
         }
         return arrangeOnBoards(books, widthOf(place))
     }

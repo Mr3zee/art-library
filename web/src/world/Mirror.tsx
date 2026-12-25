@@ -1,6 +1,5 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
-import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import type { ItemKind } from './books/itemKind.ts'
 import { rowsOf, type Step } from './library.ts'
@@ -36,6 +35,7 @@ interface MirrorProps extends BookActions {
   owner?: { name: string; address: string; status: string | null } | null
   /** The text of an item for a screen reader. */
   describe: ItemKind['describe']
+  describeRow: ItemKind['describeRow']
   onFocusItem: (name: string | null) => void
   /** Something is in front of the room when this mirror is new. So its books come in parts, and no frame gets long. */
   isCovered: boolean
@@ -107,7 +107,7 @@ export function Mirror(props: MirrorProps) {
           <Row
             key={row.id}
             row={row}
-            label={row === view.cart ? t('shelf.cart.spoken', { count: row.books.length }) : t('shelf.row.spoken', { name: row.name, count: row.books.length })}
+            label={props.describeRow(row === view.cart ? null : row.name, row.books.length)}
             tabStop={tabStops[row.id] ?? null}
             awayId={props.awayId}
             ownerName={owner?.name ?? null}

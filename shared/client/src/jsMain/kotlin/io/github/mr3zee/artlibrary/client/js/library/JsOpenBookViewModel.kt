@@ -25,7 +25,7 @@ import io.github.mr3zee.artlibrary.domain.toWords
 @JsName("createOpenBookViewModel")
 fun createJsOpenBookViewModel(gateway: JsGateway, dateOrder: String, writeDate: ((String) -> String)? = null): JsOpenBookViewModel =
     JsOpenBookViewModel(
-        gateway.session.run { OpenBookViewModel(library, drafts, DateOrder.valueOf(dateOrder), api.sharing, writeDate = writerOf(writeDate)) },
+        gateway.session.run { OpenBookViewModel(gateway.library, drafts, DateOrder.valueOf(dateOrder), api.sharing, writeDate = writerOf(writeDate)) },
     )
 
 /** The written dates of the web app. Its function gets and returns a text: `2015-03-14` becomes `March 14, 2015`. */

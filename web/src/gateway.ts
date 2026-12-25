@@ -15,7 +15,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
 
 /**
  * The address changes the demo data:
- * - `?books=2000` creates a large library with difficult books.
+ * - `?books=2000` creates a large library with difficult books. The room of the films gets the same number of films.
  * - `?crate=5` starts with 5 books in the crate, and `?crate=full` with as many as fit.
  * - `?signedOut=1` starts at the front desk, without a session.
  * - `?firstRun=1` is a library without accounts.
@@ -59,13 +59,10 @@ function createDemoGateway(): Gateway {
   return demo
 }
 
-/**
- * The wing whose shelves the first room has. With `?books=2000`, the room of the films has the shelves of the large library of books, because the tests
- * need more shelves than the few ones of the films.
- */
-const shelfWing = askedRoom === 'films' && !new URLSearchParams(window.location.search).has('books') ? 'VIDEO' : 'BOOKS'
+/** The wing whose shelves the first room has. */
+const shelfWing = askedRoom === 'films' ? 'VIDEO' : 'BOOKS'
 
 export const gateway: Gateway = isDemo ? createDemoGateway() : getHttpGateway()
 
-/** For the view models of the shelves, the labels, and the crate. */
+/** For the view models of the shelves, the labels, the crate, and the item in front of the reader. */
 export const shelfGateway: Gateway = getRoomGateway(gateway, shelfWing)
