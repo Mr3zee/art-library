@@ -252,34 +252,37 @@ test('in the test language, the print of the bookplate stays in its frame', asyn
   }
 })
 
-test('no print of the title page touches the bookplate, also with the open stamps and the reason for no ribbon', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page, 0)
-  // The books beside "The Martian" never come to rest while it is open (D-FR8-1).
-  const titles = (await page.evaluate(() => window.room.books.map(({ title }) => title))).filter((title) => title !== 'The Martian')
-  expect(titles.length).toBeGreaterThan(20)
-  for (const title of titles) {
-    const book = await openWithKeys(page, title)
-    const topOfPlate = await plate(page).evaluate((element) => element.getBoundingClientRect().top)
-    const expectFree = async (name: string) => {
-      const over = await book.evaluate((page) => {
-        const own = page.querySelector('.bookplate')?.getBoundingClientRect() ?? new DOMRect()
-        return [...page.querySelectorAll<HTMLElement>('.page-title :is(p, h2, button)')].filter((each) => {
-          const { top, bottom, width } = each.getBoundingClientRect()
-          return width > 0 && Math.min(bottom, own.bottom) - Math.max(top, own.top) > 0.5
-        }).map((each) => each.textContent)
-      })
-      expect.soft(over, `${title}, ${name}`).toEqual([])
-      expect.soft(await plate(page).evaluate((element) => element.getBoundingClientRect().top), `${title}, ${name}`).toBeCloseTo(topOfPlate, 1)
+test.describe('with reduced motion, because the test opens each book of the demo', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } })
+  test('no print of the title page touches the bookplate, also with the open stamps and the reason for no ribbon', { tag: NIGHTLY }, async ({ page }) => {
+    await open(page, 0)
+    // The books beside "The Martian" never come to rest while it is open (D-FR8-1).
+    const titles = (await page.evaluate(() => window.room.books.map(({ title }) => title))).filter((title) => title !== 'The Martian')
+    expect(titles.length).toBeGreaterThan(20)
+    for (const title of titles) {
+      const book = await openWithKeys(page, title)
+      const topOfPlate = await plate(page).evaluate((element) => element.getBoundingClientRect().top)
+      const expectFree = async (name: string) => {
+        const over = await book.evaluate((page) => {
+          const own = page.querySelector('.bookplate')?.getBoundingClientRect() ?? new DOMRect()
+          return [...page.querySelectorAll<HTMLElement>('.page-title :is(p, h2, button)')].filter((each) => {
+            const { top, bottom, width } = each.getBoundingClientRect()
+            return width > 0 && Math.min(bottom, own.bottom) - Math.max(top, own.top) > 0.5
+          }).map((each) => each.textContent)
+        })
+        expect.soft(over, `${title}, ${name}`).toEqual([])
+        expect.soft(await plate(page).evaluate((element) => element.getBoundingClientRect().top), `${title}, ${name}`).toBeCloseTo(topOfPlate, 1)
+      }
+      await expectFree('at rest')
+      const hint = book.getByRole('button', { name: 'No ribbon yet' })
+      if (await hint.count() > 0) await hint.click()
+      await book.getByRole('group', { name: 'Format' }).getByRole('button').first().click()
+      await expect(book.locator('.page-format')).toHaveAttribute('data-open', 'true')
+      await expectFree('with the stamps')
+      await page.keyboard.press('Escape')
+      await closeBook(page, book)
     }
-    await expectFree('at rest')
-    const hint = book.getByRole('button', { name: 'No ribbon yet' })
-    if (await hint.count() > 0) await hint.click()
-    await book.getByRole('group', { name: 'Format' }).getByRole('button').first().click()
-    await expect(book.locator('.page-format')).toHaveAttribute('data-open', 'true')
-    await expectFree('with the stamps')
-    await page.keyboard.press('Escape')
-    await closeBook(page, book)
-  }
+  })
 })
 
 test('the bookplate goes through nothing while it turns, with the stamp, the private note, and a book that goes back', async ({ page }) => {
