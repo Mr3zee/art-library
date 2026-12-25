@@ -49,6 +49,7 @@ class SharingServiceTest {
         account = newAccount()
         calls = AccountCalls(server.library, account)
         sharing = SharingCalls(server.sharing, account)
+        sharing.confirm()
         shelf = calls.get().shelves.single().id
         block()
         checkFilter()
@@ -338,17 +339,16 @@ class SharingServiceTest {
 
     // The private notes.
 
-    /** The notes are on each kind of item. All 16 combinations of the switches give the same bytes as without notes. */
+    /** The notes are on each kind of item. All 32 combinations of the switches give the same bytes as without notes. */
     @Test
     fun privateNotesLeaveNoTrace() = test {
         val items = listOf(add(review = "Good"), calls.addItem(shelf(shelf), 0).itemId, wish(), add(), wish())
         calls.setOpinion(items[1], opinion(16, "Slow"))
         for (hidden in items.takeLast(2)) sharing.setHidden(hidden)
-        val allSwitches = List(16) { bits -> switches(bits and 1 == 0, bits and 2 == 0, bits and 4 == 0, bits and 8 == 0) }
-        suspend fun answers() = allSwitches.map { sharing.setSwitches(it); sharing.answers() }
+        suspend fun answers() = ALL_SWITCHES.map { sharing.setSwitches(it); sharing.answers() }
 
         val without = answers()
-        assertEquals(allSwitches.size, without.distinct().size)
+        assertEquals(ALL_SWITCHES.size, without.distinct().size)
         val marker = "Canarynotes"
         for ((index, item) in items.withIndex()) calls.setPrivateNotes(item, "$marker $index ${"ж".repeat(1_000)}")
         assertEquals(items.size, calls.get().items.count { marker in it.privateNotes })
@@ -384,9 +384,8 @@ class SharingServiceTest {
     }
 
     /**
-     * A query for friends can't return what the package doesn't know. `Item` and `Libraries` have the notes and the crossed-out lines too (P-125).
-     *
-     * Step M6 of `docs/media-model.md` shows some facts of films, series, and games to friends, behind the switches. It removes them from this test.
+     * A query for friends can't return what the package doesn't know. `Item` and `Libraries` have the notes and the crossed-out lines too (P-125), so the
+     * package can use only three small types of `library.collection`.
      */
     @Test
     fun filterForFriendsDoesNotKnowWhatOnlyTheOwnerSees() {
@@ -395,15 +394,16 @@ class SharingServiceTest {
         assertTrue("VisibleItems.kt" in sources, "$sources")
         for ((name, text) in sources) {
             assertFalse(Regex("private_?notes|crossed_?out", RegexOption.IGNORE_CASE) in text, name)
-            assertFalse(Regex("HoldingTable|SeasonProgressTable|\\b(season_progress|holding)\\b") in text, name)
-            assertFalse(Regex("Table\\.(venue|extent|minutes|totalMinutes|edition|faceOut|stackId|standingCrop|lyingCrop)\\b") in text, name)
-            // The season is only a condition.
-            assertEquals(if (name == "VisibleItems.kt") 1 else 0, Regex("Table\\.season\\b").findAll(text).count(), name)
+            assertFalse(Regex("OldShelf|CutStatus|handPosition|addedAt|cratedFrom") in text, name)
+            // Only the poses need the stacks. No answer has the ID of one.
+            if (name !in setOf("VisiblePoses.kt", "VisibleItems.kt")) assertFalse("stackId" in text, name)
             // A query with all columns can return each of them.
-            assertFalse(Regex("(ItemTable|ExperienceTable|[iI]temsOnShelves)\\s*\\.selectAll") in text, name)
-            val imports = text.lines().filter { it.startsWith("import io.github.mr3zee.artlibrary.library.") }.map { it.substringAfter("library.") }
-            assertFalse("*" in imports, name)
-            assertEquals(emptyList(), imports.filter { it.startsWith("collection.") } - "collection.CustomStatus", name)
+            assertFalse(Regex("(ItemTable|ExperienceTable|HoldingTable|SeasonProgressTable|[iI]temsOnShelves)\\s*\\.selectAll") in text, name)
+            val imports = text.lines().filter { it.startsWith("import ") }.map { it.removePrefix("import ") }
+            assertFalse(imports.any { "*" in it || " as " in it }, name)
+            val prefix = "io.github.mr3zee.artlibrary.library.collection."
+            val ofCollection = imports.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
+            assertEquals(emptyList(), ofCollection - setOf("AccountWings", "CustomStatus", "WingState"), name)
         }
     }
 
@@ -438,7 +438,8 @@ class SharingServiceTest {
     @Test
     fun counterIncreasesWithEachChangeOfTheSharedPart() = test {
         var counter = sharing.counter()
-        assertEquals(0, counter)
+        // 0 is the answer for a wing that friends don't see.
+        assertTrue(counter > 0)
         suspend fun <T> raises(name: String, change: suspend () -> T): T = change().also {
             assertEquals(++counter, sharing.counter(), name)
         }
@@ -468,6 +469,7 @@ class SharingServiceTest {
             "setHidden" to { sharing.setHidden(item) },
             "setHidden with the same value" to { sharing.setHidden(item) },
             "setSwitches" to { sharing.setSwitches(switches()) },
+            "setWingShared with the same value" to { sharing.setShared(true) },
             "updateProfile" to { rename("Name") },
             "removeItem" to { calls.removeItem(item) },
         )
@@ -551,6 +553,10 @@ class SharingServiceTest {
 
     @Test
     fun switchesStartOnAndUnreviewed() = test {
+        account = newAccount()
+        calls = AccountCalls(server.library, account)
+        sharing = SharingCalls(server.sharing, account)
+        shelf = calls.get().shelves.single().id
         val item = add(review = "Good")
         calls.addRead(item, content("2025", review = "Better"))
         add()
@@ -616,10 +622,11 @@ class SharingServiceTest {
             )
             assertEquals(1, calls.map { notFound(it) }.distinct().size)
         }
-        for (id in listOf(account, "x")) assertStatus(GrpcStatusCode.INVALID_ARGUMENT) {
+        val unreviewed = newAccount()
+        for (id in listOf(unreviewed, "x")) assertStatus(GrpcStatusCode.INVALID_ARGUMENT) {
             server.sharing.updateSharingSettings(UpdateSharingSettingsRequest { accountId = id })
         }
-        assertFalse(sharing.settings().reviewedByOwner)
+        assertFalse(SharingCalls(server.sharing, unreviewed).settings().reviewedByOwner)
     }
 
     @Test
@@ -716,7 +723,8 @@ class SharingServiceTest {
     @Test
     fun databaseRejectsBrokenInvariants() = test {
         val statements = listOf(
-            "UPDATE account SET show_dates = false WHERE id = '$account'",
+            // The owner who never saved the switches has all of them on.
+            "UPDATE account SET show_dates = false WHERE id = '${newAccount()}'",
             "UPDATE wing_state SET sharing_counter = -1 WHERE account_id = '$account'",
             "UPDATE item SET hidden = NULL WHERE account_id = '$account'",
         )

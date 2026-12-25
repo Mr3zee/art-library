@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.allinone
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -26,6 +27,9 @@ const val PASSWORD = "correct horse"
 /** Registers a reader and opens the room of the books, as the app does. */
 suspend fun GatewayApi.register(userName: String, inviteCode: String? = null) =
     auth.register(RegisterRequest(userName, PASSWORD, userName, inviteCode)).also { wings.openWing(Wing.BOOKS) }
+
+/** The reader confirms the card "What friends see" with all switches on. Before it, friends see no room, so a test about a visit needs it. */
+suspend fun GatewayApi.confirmWhatFriendsSee() = sharing.setSwitches(SharingSwitches.DEFAULT)
 
 fun Library.after(change: LibraryChange): Library = assertIs<ApplyResult.Applied>(with(change)).library
 

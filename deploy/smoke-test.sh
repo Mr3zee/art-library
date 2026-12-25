@@ -57,7 +57,11 @@ library=$(request GET "$api/library?wing=BOOKS")
 expect "$(echo "$library" | jq --raw-output '.shelves[0].itemIds[0]')" "$id"
 expect "$(echo "$library" | jq --raw-output '.editions[0].title')" 'Smoke test'
 
-# The first account invites a friend, who uses the link and visits the library.
+# The first account confirms what friends see. Before it, a friend sees no room.
+switches='{"showRatings": true, "showDates": true, "showReviews": true, "showWishlist": true, "showProgress": true}'
+request PUT "$api/library/sharing" "$switches" > /dev/null
+
+# It then invites a friend, who uses the link and visits the library.
 code=$(request POST "$api/auth/invites" | jq --raw-output .code)
 link=$(request POST "$api/friends/invites" | jq --raw-output .link)
 

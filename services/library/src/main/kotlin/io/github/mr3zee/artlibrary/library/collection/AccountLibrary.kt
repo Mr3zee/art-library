@@ -3,11 +3,9 @@ package io.github.mr3zee.artlibrary.library.collection
 import io.github.mr3zee.artlibrary.domain.Copies
 import io.github.mr3zee.artlibrary.domain.CoverCrop
 import io.github.mr3zee.artlibrary.domain.GameCopy
-import io.github.mr3zee.artlibrary.domain.GameEdition
 import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
-import io.github.mr3zee.artlibrary.domain.OwnPlatform
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.CrossedOutLineTable
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
@@ -27,6 +25,7 @@ import io.github.mr3zee.artlibrary.library.WingTable
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.parseId
+import io.github.mr3zee.artlibrary.library.toCrop
 import io.github.mr3zee.artlibrary.library.toKotlin
 import io.github.mr3zee.artlibrary.library.toSql
 import kotlin.uuid.Uuid
@@ -135,9 +134,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     private fun holdingsOf(ids: List<Uuid>): Map<Uuid, List<Holding>> = if (ids.isEmpty()) emptyMap() else HoldingTable.selectAll()
         .where { HoldingTable.itemId eq anyFrom(ids) }
         .orderBy(HoldingTable.position)
-        .groupBy({ it[HoldingTable.itemId] }) { row ->
-            row[HoldingTable.medium]?.let(Holding::Video) ?: Holding.Game(checkNotNull(row.toGameCopy(HoldingTable.game)))
-        }
+        .groupBy({ it[HoldingTable.itemId] }) { HoldingTable.holdingOf(it) }
 
     /** Without a series, it needs no query. */
     private fun progressOf(ids: List<Uuid>): Map<Uuid, List<SeasonProgress>> = if (ids.isEmpty()) emptyMap() else SeasonProgressTable.selectAll()
@@ -583,17 +580,11 @@ private fun ResultRow.toItem(experiences: List<Experience>, privateNotes: String
     cratedFrom = this[ItemTable.cratedFromPosition]?.let { index -> oldPlace()?.let { OldPlace(it, index) } },
     stackId = this[ItemTable.stackId],
     faceOut = this[ItemTable.faceOut],
-    edition = toGameCopy(ItemTable.edition),
+    edition = ItemTable.edition.copyOf(this),
     totalMinutes = getOrNull(ItemTable.totalMinutes),
     standingCrop = this[ItemTable.standingCrop]?.toCrop(),
     lyingCrop = this[ItemTable.lyingCrop]?.toCrop(),
 )
-
-/** Returns `null` for a row without a copy. */
-private fun ResultRow.toGameCopy(columns: GameCopyColumns): GameCopy? = getOrNull(columns.platform)?.let { platform ->
-    val own = this[columns.ownCode]?.let { OwnPlatform(checkNotNull(this[columns.ownName]), it) }
-    GameCopy(GameEdition(platform, checkNotNull(this[columns.case]), own), this[columns.store])
-}
 
 private fun UpdateBuilder<*>.setGameCopy(columns: GameCopyColumns, copy: GameCopy?) {
     this[columns.platform] = copy?.edition?.platform
@@ -602,8 +593,6 @@ private fun UpdateBuilder<*>.setGameCopy(columns: GameCopyColumns, copy: GameCop
     this[columns.ownName] = copy?.edition?.ownPlatform?.name
     this[columns.ownCode] = copy?.edition?.ownPlatform?.code
 }
-
-private fun List<Short>.toCrop() = CoverCrop(left = this[0].toInt(), top = this[1].toInt(), height = this[2].toInt())
 
 internal fun CoverCrop.toSql(): List<Short> = listOf(left.toShort(), top.toShort(), height.toShort())
 

@@ -24,7 +24,7 @@ class LibraryLoadTest {
             val account = server.register("ann").account.id
             server.execute(library(account))
             val calls = AccountCalls(server.library, account)
-            val sharing = SharingCalls(server.sharing, account)
+            val sharing = SharingCalls(server.sharing, account).also { it.confirm() }
             val library = calls.get()
             assertEquals(listOf(2_000, 4_000, 11), listOf(library.items.size, library.items.sumOf { it.experiences.size }, library.shelves.size))
             assertEquals(2_000, sharing.outline().outline.itemHashes.size / 16)

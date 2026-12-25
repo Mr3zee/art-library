@@ -282,7 +282,7 @@ A printed form with four boxes: ratings, dates, reviews, and the wishlist. The u
 
 - `getSharing` gives the values. Each tick sends all four values with `setSwitches`.
 - When `reviewed` is false, this card comes first: before the first request, the first acceptance, and the first invite link. It has the number of
-  reviews from `reviewCount`. A push with the ticks as they are also calls `setSwitches`.
+  reviews from `reviewCount`. A push with the ticks as they are also calls `setSwitches`. Until then, the server shows no room to a friend.
 - The printed text under the boxes has these facts:
   - The switches are the same for all friends.
   - Friends always see the names of the shelves, also of a shelf with only hidden books.

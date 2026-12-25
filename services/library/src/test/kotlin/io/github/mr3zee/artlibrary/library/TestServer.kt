@@ -12,7 +12,6 @@ import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.account.SourceLimit
-import io.github.mr3zee.artlibrary.library.grpc.toCore
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
@@ -23,7 +22,6 @@ import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.RequestSource
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
-import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.sql.DriverManager
@@ -118,6 +116,9 @@ class TestServer(
         connect { it.createStatement().use { statement -> statement.execute(sql) } }
     }
 
+    /** Returns the number of changed rows. */
+    fun update(sql: String): Int = connect { it.createStatement().use { statement -> statement.executeUpdate(sql) } }
+
     /** Runs [block] while another transaction, which ran [sql], is open. */
     suspend fun duringTransaction(sql: String, block: suspend () -> Unit) {
         DriverManager.getConnection(database.jdbcUrl, database.user, database.password).use { connection ->
@@ -147,10 +148,6 @@ class TestServer(
             statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(read(rows)) } }
         }
     }
-
-    /** Saves the answer to "Can your friends see this room?". Step M6 of `docs/media-model.md` adds the call. */
-    fun share(account: String, wing: ProtoWing, isShared: Boolean?) =
-        execute("UPDATE wing_state SET is_shared = $isShared WHERE account_id = '$account' AND wing = '${wing.toCore()}'")
 
     fun count(table: String): Int = select("SELECT count(*) FROM $table") { it.getInt(1) }.single()
 

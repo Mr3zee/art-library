@@ -18,9 +18,9 @@ import org.jetbrains.exposed.v1.jdbc.update
 /**
  * A wing that an account opened.
  *
- * @property isShared the owner's answer to "Can your friends see this room?" (P-146). `null`: nobody asked yet. Only `true` shows the wing.
+ * @property isShared `false`: the owner closed the wing for friends
  */
-data class WingState(val wing: Wing, val revision: Long, val sharingCounter: Long, val isShared: Boolean?)
+data class WingState(val wing: Wing, val revision: Long, val sharingCounter: Long, val isShared: Boolean)
 
 /**
  * @property opened in the order of the rooms
@@ -45,25 +45,28 @@ internal class AccountWings(private val accountId: Uuid, private val ofInstance:
         return WingsOfAccount(opened, Wing.entries.filter { it in ofInstance } - opened.map { it.wing }.toSet())
     }
 
-    /**
-     * Does nothing when the wing is open.
-     *
-     * Friends see the books without a question when they are the first room. Each other room waits for the answer of the owner.
-     */
+    /** Does nothing when the wing is open. Friends see each new wing at once (P-163). */
     fun open(wing: Wing) {
         if (wing !in ofInstance) wingNotOpen()
         val stored = stored()
         if (stored.any { it.wing == wing }) return
-        insert(wing, position = stored.size, isShared = if (stored.isEmpty() && wing == Wing.BOOKS) true else null)
+        insert(wing, position = stored.size)
+        raiseSharingCounters()
+    }
+
+    /** Shows the wing to friends, or closes it for them. */
+    fun setShared(wing: Wing, isShared: Boolean) {
+        opened(wing)
+        WingStateTable.update({ isOwn(wing) }) { it[WingStateTable.isShared] = isShared }
+        raiseSharingCounters()
     }
 
     /** The cart and the crate need no row: they are the items of the wing that have no shelf. */
-    private fun insert(wing: Wing, position: Int, isShared: Boolean?) {
+    private fun insert(wing: Wing, position: Int) {
         WingStateTable.insert {
             it[accountId] = this@AccountWings.accountId
             it[WingStateTable.wing] = wing
             it[WingStateTable.position] = position
-            it[WingStateTable.isShared] = isShared
         }
         ShelfTable.insert {
             it[id] = Uuid.random()
@@ -85,7 +88,7 @@ internal class AccountWings(private val accountId: Uuid, private val ofInstance:
         raiseSharingCounters()
     }
 
-    /** For a change that friends can see in each wing. */
+    /** For a change that friends can see in each wing. The list of the shared wings is in the answer for each wing. */
     fun raiseSharingCounters() {
         WingStateTable.update({ WingStateTable.accountId eq accountId }) { it[sharingCounter] = sharingCounter + 1L }
     }

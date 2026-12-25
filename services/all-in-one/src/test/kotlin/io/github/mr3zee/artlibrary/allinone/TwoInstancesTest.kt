@@ -12,9 +12,12 @@ import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
+import io.github.mr3zee.artlibrary.api.friends.VisitedPose
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.stripes
@@ -25,6 +28,7 @@ import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.domain.InviteLink
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.federation.TestInternet
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
@@ -73,15 +77,17 @@ class TwoInstancesTest {
     private suspend fun GatewayClient.waitFor(isDone: (Friends) -> Boolean) =
         withTimeout(40.seconds) { while (!isDone(friends.getFriends())) delay(100.milliseconds) }
 
-    /** Kim is on another instance than Ann, and they are friends. */
+    /** Kim is on another instance than Ann, and they are friends. [isReviewed]: Kim confirmed "What friends see". */
     private fun test(
         telemetry: OpenTelemetry = OpenTelemetry.noop(),
+        isReviewed: Boolean = true,
         block: suspend (own: RealStack, other: RealStack, ann: GatewayClient, kim: GatewayClient) -> Unit,
     ) = Instance("a.example", telemetry).use { a ->
         Instance("b.example", telemetry).use { b ->
             runBlocking {
                 val ann = a.stack.client().also { it.register("ann") }
                 val kim = b.stack.client().also { it.register("kim") }
+                if (isReviewed) kim.confirmWhatFriendsSee()
                 val link = assertNotNull(InviteLink.parse(kim.friends.createInvite().link, ownDomain = "a.example").valueOrNull())
                 ann.friends.sendRequest(link.address.toString(), InviteTicket(link.code, link.keyId))
                 for (client in listOf(ann, kim)) client.waitFor { it.friends.singleOrNull()?.condition == FriendCondition.OPEN }
@@ -162,6 +168,53 @@ class TwoInstancesTest {
         assertEquals(library.items.map { it.id }, library.shelves.single().itemIds)
         assertEquals("Review 49999", library.items.last().reads.single().review)
         assertNull(ann.visits.visit(friend, visit.version).library)
+    }
+
+    /** A closed room is empty for a friend on another instance, and a change in it leaves no trace. A stack closes the gap of a hidden book. */
+    @Test
+    fun aClosedRoomAndAHiddenBookOfAStack() = test { _, _, ann, kim ->
+        val shelf = ItemPlace.OnShelf(kim.library.getLibrary().shelves.first().id)
+        suspend fun add(title: String, index: Int, pose: ItemPose) =
+            kim.library.addItem(kim.books.createManual(ManualBookRequest(title)).id, ItemTarget(shelf, index, pose)).itemId
+        val bottom = add("Bottom", 0, ItemPose.NewStack)
+        val middle = add("Middle", 1, ItemPose.StackOf(bottom))
+        add("Top", 2, ItemPose.StackOf(middle))
+        val friend = ann.friends.getFriends().friends.single().id
+        suspend fun poses() = ann.visits.visit(friend).library?.items?.map { it.edition.title to it.pose }
+        val (lying, above) = VisitedPose.LYING to VisitedPose.ON_ITEM_BEFORE
+        assertEquals(listOf("Bottom" to lying, "Middle" to above, "Top" to above), poses())
+        kim.sharing.setHidden(bottom, true)
+        assertEquals(listOf("Middle" to lying, "Top" to above), poses())
+
+        val open = ann.visits.visit(friend)
+        kim.sharing.setWingShared(Wing.BOOKS, false)
+        val closed = ann.visits.visit(friend, open.version)
+        val room = assertNotNull(closed.library)
+        assertEquals("" to emptyList<Any>(), room.shelves.joinToString() to room.items + room.customStatuses)
+        assertNull(room.cart)
+        kim.library.setPrivateNotes(middle, PrivateNotesRequest("Notes"))
+        kim.library.createShelf("Secret", 0)
+        assertNull(ann.visits.visit(friend, closed.version).library)
+        kim.library.deleteShelf(kim.library.getLibrary().shelves.first().id)
+        kim.sharing.setWingShared(Wing.BOOKS, true)
+        assertEquals(open, ann.visits.visit(friend))
+    }
+
+    /** A friendship can start before Kim confirms "What friends see", but Ann then gets the answer of a closed room (P-163). */
+    @Test
+    fun aFriendSeesNoRoomBeforeTheOwnerConfirmsTheCard() = test(isReviewed = false) { _, _, ann, kim ->
+        val shelf = ItemPlace.OnShelf(kim.library.getLibrary().shelves.first().id)
+        val book = kim.library.addItem(kim.books.createManual(ManualBookRequest("Secret")).id, ItemTarget(shelf, 0)).itemId
+        val friend = ann.friends.getFriends().friends.single().id
+        val unreviewed = ann.visits.visit(friend)
+        assertEquals(0, assertNotNull(unreviewed.library).run { items.size + shelves.size })
+        assertError(404, ApiErrorCode.NOT_FOUND) { ann.visits.copyCover(friend, book) }
+
+        kim.confirmWhatFriendsSee()
+        // Ann has the version of the closed room. The confirmation makes it old.
+        assertEquals(listOf("Secret"), ann.visits.visit(friend, unreviewed.version).library?.items?.map { it.edition.title })
+        kim.sharing.setWingShared(Wing.BOOKS, false)
+        assertEquals(unreviewed, ann.visits.visit(friend))
     }
 
     private suspend fun visit(own: RealStack, ann: GatewayClient, kim: GatewayClient) {

@@ -17,8 +17,10 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
+import io.github.mr3zee.artlibrary.api.friends.VisitedPose
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
+import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -201,6 +203,12 @@ internal class MemorySharingApi(
         settings(session)
     }
 
+    override suspend fun setWingShared(wing: Wing, isShared: Boolean): SharingSettings = call {
+        val session = state.session()
+        session.wing(wing).isShared = isShared
+        settings(session)
+    }
+
     override suspend fun removeFriendsLetter(): SharingSettings = call {
         val session = state.session()
         friends.friendsLetters -= session.account.id
@@ -218,9 +226,10 @@ internal class MemorySharingApi(
 
     private fun settings(account: MemoryAccount) = SharingSettings(
         switches = friends.switches[account.account.id] ?: SharingSwitches.DEFAULT,
-        reviewed = account.account.id in friends.switches,
+        reviewed = friends.isReviewed(account.account.id),
+        wings = account.wings.map { WingSharing(it.wing, it.isShared) },
         reviewCount = account.wings.filter { it.isShared }.flatMap { it.library.items }.filter { !it.hidden }.sumOf { item ->
-            item.reads.count { it.review != null } + if (item.opinion?.review != null) 1 else 0
+            item.reads.count { it.review != null } + (item.seasons.map { it.opinion } + item.opinion).count { it?.review != null }
         },
         friendsLetter = account.account.id in friends.friendsLetters,
     )
@@ -229,8 +238,9 @@ internal class MemorySharingApi(
 /** Returns the library of [owner] as each friend sees it. "Hidden data" in `docs/federation.md` has the rules. */
 internal fun MemoryState.visibleLibrary(owner: MemoryAccount, friends: MemoryFriends): VisitedLibrary {
     val switches = friends.switches[owner.account.id] ?: SharingSwitches.DEFAULT
-    // A visit shows only the books.
-    val books = owner.wings.find { it.wing == Wing.BOOKS && it.isShared } ?: return VisitedLibrary(owner.account.displayName, emptyList(), null, emptyList(), emptyList())
+    // Until the owner confirmed "What friends see", friends see no room. After it, they see each shared one. A visit shows only the books.
+    val shownWings = if (friends.isReviewed(owner.account.id)) owner.wings.filter { it.isShared } else emptyList()
+    val books = shownWings.find { it.wing == Wing.BOOKS } ?: return VisitedLibrary(owner.account.displayName, emptyList(), null, emptyList(), emptyList())
     return books.library.visible(owner.account.displayName, switches) { editions[it]?.edition }
 }
 
@@ -246,9 +256,22 @@ internal fun Library.visible(
     val visibleShelves = shelves.map { shelf -> shelf.copy(itemIds = shelf.itemIds.filter(visibleItems::containsKey)) }
     val visibleCart = if (switches.showWishlist) cart.filter(visibleItems::containsKey) else null
     // The order of the visible lists. The order of the stored items can show that the owner moved a hidden book.
-    val shown = (visibleShelves.flatMap { it.itemIds } + visibleCart.orEmpty()).map(visibleItems::getValue)
+    val shown = (visibleShelves.map { it.itemIds } + listOf(visibleCart.orEmpty())).flatMap { ids ->
+        val list = ids.map(::item)
+        ids.zip(list.poses()) { id, pose -> visibleItems.getValue(id).copy(pose = pose) }
+    }
     val usedStatuses = shown.mapNotNull { (it.status as? StatusRef.Custom)?.statusId }.toSet()
     return VisitedLibrary(ownerName, visibleShelves, visibleCart, shown, customStatuses.filter { it.id in usedStatuses })
+}
+
+/** The poses of the visible items of one list. A friend gets no ID of a stack. */
+private fun List<LibraryItem>.poses(): List<VisitedPose> = mapIndexed { index, item ->
+    when {
+        item.faceOut -> VisitedPose.FACE_OUT
+        item.stackId == null -> VisitedPose.STANDING
+        item.stackId == getOrNull(index - 1)?.stackId -> VisitedPose.ON_ITEM_BEFORE
+        else -> VisitedPose.LYING
+    }
 }
 
 private fun LibraryItem.toVisited(edition: BookEdition, switches: SharingSwitches) = VisitedItem(
@@ -268,6 +291,8 @@ private fun LibraryItem.toVisited(edition: BookEdition, switches: SharingSwitche
         ratingQuarters = opinion?.ratingQuarters.takeIf { switches.showRatings },
         review = opinion?.review.takeIf { switches.showReviews },
     ).takeIf { it != VisitedOpinion() },
+    standingCrop = standingCrop,
+    lyingCrop = lyingCrop,
 )
 
 internal fun BookEdition.toVisited() = VisitedEdition(

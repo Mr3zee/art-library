@@ -263,6 +263,10 @@ test('friends see what the card "What friends see" says', async ({ page }) => {
   await openAt(page, 'friends=switches')
   await openBook(page)
   const seen = () => page.evaluate(() => window.room.seenByFriends)
+  // Friends see nothing before the reader confirms the card.
+  expect((await seen())?.titles).toEqual([])
+  await book(page).getByRole('button', { name: 'It is right', exact: true }).click()
+  await expect.poll(async () => (await seen())?.titles.length).toBeGreaterThan(0)
   for (const [label, key] of [['Your ratings', 'hasRatings'], ['The dates of your reads', 'hasDates'], ['Your reviews', 'hasReviews'], ['Your wishlist', 'hasWishlist']] as const) {
     const box = book(page).getByRole('switch', { name: label })
     await expect(box).toHaveAttribute('aria-checked', 'true')
@@ -279,6 +283,8 @@ test('a hidden book is in the list, and friends see it again after a press', asy
   await openHome(page, 'hidden=1')
   const titles = async () => (await page.evaluate(() => window.room.seenByFriends))?.titles ?? []
   await openBook(page)
+  await book(page).getByRole('button', { name: 'It is right', exact: true }).click()
+  await expect.poll(async () => (await titles()).length).toBeGreaterThan(0)
   await page.keyboard.press('Home')
   await rest(page)
   await page.keyboard.press('ArrowRight')

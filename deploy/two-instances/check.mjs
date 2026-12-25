@@ -241,6 +241,9 @@ async function instances() {
   await addBook(b, "With a cover", { type: "SHELF", shelfId }, cover.key)
   for (let index = 1; index < BOOKS; index++) await addBook(b, `Book ${index}`, { type: "SHELF", shelfId })
 
+  // Friends see no room before the user confirmed the card "What friends see".
+  await b.api("PUT", "/library/sharing", { showRatings: true, showDates: true, showReviews: true, showWishlist: true, showProgress: true })
+
   say("A request by address, and a letter that the other user accepts.")
   await a.api("POST", "/friends/requests", { address: b.address })
   const letter = await waitFor("letter", async () => (await b.api("GET", "/friends")).letters[0])

@@ -76,12 +76,38 @@ message SharedItem
   4 optional SharedBookFormat format
   5 repeated SharedRead reads
   6 optional SharedOpinion opinion
+  10 SharedPose pose
+  11 optional SharedGameCopy main_copy
+  12 repeated SharedCopy copies
+  13 repeated SharedSeason seasons
+  14 optional int32 total_minutes
+  15 optional SharedCoverCrop standing_crop
+  16 optional SharedCoverCrop lying_crop
   7 reserved
   8 reserved
   9 reserved
   reserved film
   reserved series
   reserved game
+message SharedCopy
+  1 oneof kind SharedVideoMedium video
+  2 oneof kind SharedGameCopy game
+message SharedGameCopy
+  1 string platform
+  2 string case_family
+  3 optional string store
+  4 optional SharedOwnPlatform own_platform
+message SharedOwnPlatform
+  1 string name
+  2 string code
+message SharedSeason
+  1 int32 season
+  2 int32 episodes
+  3 optional SharedOpinion opinion
+message SharedCoverCrop
+  1 int32 left
+  2 int32 top
+  3 int32 height
 message SharedOpinion
   1 optional int32 rating_quarters
   2 optional string review
@@ -92,6 +118,10 @@ message SharedRead
   1 optional string date
   2 optional int32 rating_quarters
   3 optional string review
+  4 optional int32 season
+  5 optional SharedVenue venue
+  6 optional SharedPlayExtent extent
+  7 optional int32 minutes
 message SharedEdition
   1 optional SharedEditionKey source_key
   2 string title
@@ -131,6 +161,19 @@ enum Wing
   1 WING_BOOKS
   2 WING_VIDEO
   3 WING_GAMES
+enum SharedPose
+  0 SHARED_POSE_UNSPECIFIED
+  1 SHARED_POSE_STANDING
+  2 SHARED_POSE_FACE_OUT
+  3 SHARED_POSE_LYING
+  4 SHARED_POSE_ON_ITEM_BEFORE
+enum SharedVideoMedium
+  0 SHARED_VIDEO_MEDIUM_UNSPECIFIED
+  1 SHARED_VIDEO_MEDIUM_VHS
+  2 SHARED_VIDEO_MEDIUM_DVD
+  3 SHARED_VIDEO_MEDIUM_BLU_RAY
+  4 SHARED_VIDEO_MEDIUM_UHD_BLU_RAY
+  5 SHARED_VIDEO_MEDIUM_DIGITAL
 enum SharedBuiltInStatus
   0 SHARED_BUILT_IN_STATUS_UNSPECIFIED
   1 SHARED_BUILT_IN_STATUS_UNREAD
@@ -138,11 +181,22 @@ enum SharedBuiltInStatus
   3 SHARED_BUILT_IN_STATUS_READ
   4 SHARED_BUILT_IN_STATUS_POSTPONED
   5 SHARED_BUILT_IN_STATUS_DROPPED
+  6 SHARED_BUILT_IN_STATUS_WAITING
+  7 SHARED_BUILT_IN_STATUS_ENDLESS
 enum SharedBookFormat
   0 SHARED_BOOK_FORMAT_UNSPECIFIED
   1 SHARED_BOOK_FORMAT_PAPER
   2 SHARED_BOOK_FORMAT_EBOOK
   3 SHARED_BOOK_FORMAT_AUDIOBOOK
+enum SharedVenue
+  0 SHARED_VENUE_UNSPECIFIED
+  1 SHARED_VENUE_CINEMA
+  2 SHARED_VENUE_HOME
+  3 SHARED_VENUE_ELSEWHERE
+enum SharedPlayExtent
+  0 SHARED_PLAY_EXTENT_UNSPECIFIED
+  1 SHARED_PLAY_EXTENT_STORY
+  2 SHARED_PLAY_EXTENT_EVERYTHING
 enum SharedEditionSource
   0 SHARED_EDITION_SOURCE_UNSPECIFIED
   1 SHARED_EDITION_SOURCE_OPEN_LIBRARY

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
@@ -11,13 +12,18 @@ import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
+import io.github.mr3zee.artlibrary.api.friends.VisitedPose
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
+import io.github.mr3zee.artlibrary.api.friends.WingSharing
+import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -28,6 +34,7 @@ import io.github.mr3zee.artlibrary.client.friends.VisitStep
 import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,9 +49,10 @@ import kotlin.time.Clock
 
 /** What a friend sees, with a friendship on one instance: the visit, hidden books, the switches, and the copy. */
 abstract class VisitApiSuite : FriendsSuite() {
-    /** Ann owns the library, and Bob visits it. Cat isn't a friend. */
-    private fun test(block: suspend () -> Unit) = run {
+    /** Ann owns the library, and Bob visits it. Cat isn't a friend. [isReviewed]: Ann confirmed "What friends see". */
+    private fun test(isReviewed: Boolean = true, block: suspend () -> Unit) = run {
         register("ann", "bob", "cat")
+        if (isReviewed) switches(SharingSwitches.DEFAULT)
         befriend("ann", "bob")
         block()
     }
@@ -423,11 +431,11 @@ abstract class VisitApiSuite : FriendsSuite() {
     // The switches.
 
     @Test
-    fun switchesStartOnAndUnreviewed() = test {
+    fun switchesStartOnAndUnreviewed() = test(isReviewed = false) {
         add("A", review = "Good")
         hide(add("B", review = "Hidden"))
         val start = person("ann") { sharing.getSharing() }
-        assertEquals(SharingSettings(SharingSwitches.DEFAULT, reviewed = false, reviewCount = 1), start)
+        assertEquals(SharingSettings(SharingSwitches.DEFAULT, reviewed = false, listOf(WingSharing(Wing.BOOKS, isShared = true)), reviewCount = 1), start)
 
         val revision = person("ann") { library.getLibrary() }.revision
         val saved = switches(SharingSwitches.DEFAULT)
@@ -592,6 +600,112 @@ abstract class VisitApiSuite : FriendsSuite() {
         // No review exists, so the friend can't see the change.
         switches(SharingSwitches.DEFAULT.copy(showReviews = false))
         assertEquals(VisitResponse(version), visit(version))
+        // The books have no progress.
+        switches(SharingSwitches.DEFAULT.copy(showProgress = false))
+        assertEquals(VisitResponse(version), visit(version))
+    }
+
+    // The rooms that friends see.
+
+    /** Bob gets the same answer for a closed room and for a room that the owner never opened. */
+    @Test
+    fun aClosedRoomIsAsOneThatIsNotOpened() = test {
+        val book = add("A", review = "Good")
+        add("Wish", isOnCart = true)
+        person("ann") { wings.openWing(Wing.GAMES) }
+        val open = visit()
+        person("cat") { auth.register(RegisterRequest("dan", "correct horse", "ANN")) }
+        person("dan") {
+            sharing.setSwitches(SharingSwitches.DEFAULT)
+            wings.openWing(Wing.GAMES)
+        }
+        befriend("dan", "bob")
+        val dan = friend("bob", "dan").id
+
+        val closedSettings = person("ann") { sharing.setWingShared(Wing.BOOKS, false) }
+        assertEquals(0, closedSettings.reviewCount)
+        val closed = visit()
+        assertEquals(person("bob") { visits.visit(dan) }, closed)
+        assertEquals(closed, visit(open.version))
+        assertEquals(emptyList(), closed.library?.shelves)
+        assertEquals(emptyList(), closed.library?.items)
+        val ann = friend("bob", "ann").id
+        val noCover = assertFailsWith<GatewayException> { person("bob") { visits.copyCover(ann, book) } }
+        val unknown = assertFailsWith<GatewayException> { person("bob") { visits.copyCover(ann, "unknown") } }
+        assertEquals(unknown.status to unknown.error, noCover.status to noCover.error)
+
+        // A change in the closed room leaves no trace.
+        add("B", review = "Bad")
+        assertEquals(closed, visit())
+        assertEquals(VisitResponse(closed.version), visit(closed.version))
+
+        val opened = person("ann") { sharing.setWingShared(Wing.BOOKS, true) }
+        assertEquals(2, opened.reviewCount)
+        assertEquals(listOf("A", "B", "Wish"), room().items.map { it.edition.title })
+    }
+
+    /** The server has this rule, and not only the app: until Ann confirms "What friends see", Bob gets the answer of a closed room (P-163). */
+    @Test
+    fun showsNoRoomBeforeTheOwnerConfirmsTheCard() = test(isReviewed = false) {
+        val book = add("A", review = "Good")
+        add("Wish", isOnCart = true)
+        val ann = friend("bob", "ann").id
+        val unreviewed = visit()
+        assertEquals(0, assertNotNull(unreviewed.library).run { items.size + shelves.size })
+        assertNull(unreviewed.library?.cart)
+        val noCover = assertFailsWith<GatewayException> { person("bob") { visits.copyCover(ann, book) } }
+        val unknown = assertFailsWith<GatewayException> { person("bob") { visits.copyCover(ann, "unknown") } }
+        assertEquals(unknown.status to unknown.error, noCover.status to noCover.error)
+        // The answer of a call about one room isn't a confirmation.
+        for (isShared in listOf(false, true)) {
+            assertFalse(person("ann") { sharing.setWingShared(Wing.BOOKS, isShared) }.reviewed)
+            assertEquals(unreviewed, visit())
+        }
+
+        switches(SharingSwitches.DEFAULT.copy(showReviews = false))
+        val opened = assertNotNull(visit(unreviewed.version).library)
+        assertEquals(listOf("A", "Wish"), opened.items.map { it.edition.title })
+        assertNull(opened.items.first().reads.single().review)
+        person("ann") { sharing.setWingShared(Wing.BOOKS, false) }
+        assertEquals(unreviewed, visit())
+    }
+
+    // The positions.
+
+    /** A stack without its hidden item looks as a stack that never had it. */
+    @Test
+    fun showsThePositionsAndNoHiddenItemOfAStack() = test {
+        val items = listOf("Bottom", "Middle", "Top", "Beside", "Front", "Spine").map { add(it) }
+        val (bottom, middle, top, beside, front) = items
+        val shelf = ItemPlace.OnShelf(person("ann") { library.getLibrary() }.shelves.first().id)
+        person("ann") {
+            library.moveItem(bottom, ItemTarget(shelf, 0, ItemPose.NewStack))
+            library.moveItem(middle, ItemTarget(shelf, 1, ItemPose.StackOf(bottom)))
+            library.moveItem(top, ItemTarget(shelf, 2, ItemPose.StackOf(middle)))
+            library.moveItem(beside, ItemTarget(shelf, 3, ItemPose.NewStack))
+            library.moveItem(front, ItemTarget(shelf, 4, ItemPose.FaceOut))
+            library.setCoverCrops(front, SetCoverCropsRequest(standing = CoverCrop(10, 20, 30), lying = null))
+            library.setCoverCrops(top, SetCoverCropsRequest(standing = null, lying = CoverCrop(1, 2, 3)))
+        }
+        suspend fun poses() = room().items.associate { it.edition.title to it.pose }
+        val all = mapOf(
+            "Bottom" to VisitedPose.LYING, "Middle" to VisitedPose.ON_ITEM_BEFORE, "Top" to VisitedPose.ON_ITEM_BEFORE,
+            "Beside" to VisitedPose.LYING, "Front" to VisitedPose.FACE_OUT, "Spine" to VisitedPose.STANDING,
+        )
+        assertEquals(all, poses())
+        val crops = room().items.associate { it.edition.title to (it.standingCrop to it.lyingCrop) }
+        assertEquals(CoverCrop(10, 20, 30) to null, crops["Front"])
+        assertEquals(null to CoverCrop(1, 2, 3), crops["Top"])
+        assertEquals(null to null, crops["Bottom"])
+
+        hide(middle)
+        assertEquals(all - "Middle", poses())
+        hide(middle, hidden = false)
+        hide(bottom)
+        assertEquals(all - "Bottom" + ("Middle" to VisitedPose.LYING), poses())
+        val hidden = visit()
+        person("ann") { library.removeItem(bottom) }
+        assertEquals(hidden, visit())
     }
 
     // The copy to the own wishlist.

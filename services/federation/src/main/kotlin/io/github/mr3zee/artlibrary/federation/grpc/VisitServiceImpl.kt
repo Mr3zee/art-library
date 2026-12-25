@@ -96,7 +96,7 @@ internal class VisitServiceImpl(
         val visit = listOf("own user", message.accountId, "${friend.recordId}", "${friend.ownerId}")
         val token = message.pageToken()
         val place = token?.let { tokens.open(it, visit)?.let(PagePlace::parse) ?: return VisitResult.Closed(RoomClosedReason.CHANGED) }
-        val owner = OwnLibraries.Owner(friend.ownerId, friend.ownerName, AskedWing.ownBooks(libraries.wings.open))
+        val owner = OwnLibraries.Owner(friend.ownerId, friend.ownerName, AskedWing.ownBooks())
         return memory.reserve(message.accountId) {
             val read = if (place != null) libraries.nextPage(owner, place) else libraries.firstPage(owner, message.knownVersion())
             val current = when (read) {

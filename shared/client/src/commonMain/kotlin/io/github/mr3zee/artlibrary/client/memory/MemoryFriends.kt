@@ -106,6 +106,9 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
     /** The switches of the accounts that saved them. */
     val switches = mutableMapOf<String, SharingSwitches>()
 
+    /** The user confirmed the card "What friends see". */
+    fun isReviewed(accountId: String): Boolean = accountId in switches
+
     /** The accounts with the letter that friends exist now. A new account has none. */
     val friendsLetters = mutableSetOf<String>()
 

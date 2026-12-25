@@ -29,17 +29,17 @@ import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.close
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.IOException
 
 class GatewayHttpTest {
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
@@ -297,6 +297,7 @@ class GatewayHttpTest {
             "addBlock" to { it.friends.addBlock(BlockTarget.Domain("b.example")) },
             "removeBlock" to { it.friends.removeBlock("i") },
             "setSwitches" to { it.sharing.setSwitches(SharingSwitches.DEFAULT) },
+            "setWingShared" to { it.sharing.setWingShared(Wing.GAMES, false) },
             "setHidden" to { it.sharing.setHidden("i", true) },
         )
         suspend fun failure(engine: MockEngine, call: suspend (GatewayClient) -> Any) =
@@ -332,8 +333,8 @@ class GatewayHttpTest {
                     """{"key":"k","coverUrl":"u","width":1,"height":1,"dominantColors":["#112233"]}"""
 
                 request.url.encodedPath.endsWith("/hidden") -> """{"wing":"BOOKS","revision":1}"""
-                request.url.encodedPath.endsWith("/sharing") || request.url.encodedPath.endsWith("/letter") ->
-                    """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true},"reviewed":true,"reviewCount":0}"""
+                "/library/sharing" in request.url.encodedPath || request.url.encodedPath.endsWith("/letter") ->
+                    """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true,"showProgress":true},"reviewed":true,"wings":[],"reviewCount":0}"""
 
                 else -> """{"ownAddress":"ann","otherInstancesAllowed":false}"""
             }
@@ -362,6 +363,7 @@ class GatewayHttpTest {
         gateway.visits.copyCover("a/b", "c/d")
         gateway.sharing.getSharing()
         gateway.sharing.setSwitches(SharingSwitches.DEFAULT)
+        gateway.sharing.setWingShared(Wing.GAMES, false)
         gateway.sharing.setHidden("a/b", true)
         gateway.sharing.removeFriendsLetter()
 
@@ -378,7 +380,8 @@ class GatewayHttpTest {
                 "GET friends/a%2Fb/library ", "GET friends/f/library?version=v%2B%2F%3D ",
                 "GET friends/a%2Fb/library?page=p%2B%2F%3D ", "POST friends/a%2Fb/items/c%2Fd/cover/copy ",
                 "GET library/sharing ",
-                """PUT library/sharing {"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true}""",
+                """PUT library/sharing {"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true,"showProgress":true}""",
+                """PUT library/sharing/wings/GAMES {"shared":false}""",
                 """PUT library/items/a%2Fb/hidden {"hidden":true}""", "DELETE library/sharing/letter ",
             ),
             engine.requestHistory.map {

@@ -669,6 +669,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `RecordCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `PUT /library/sharing/wings/{wing}` | `SetWingSharedRequest` | `SharingSettings` | `404` with the code `NOT_FOUND` |
 | `DELETE /library/sharing/letter` | | `SharingSettings` | |
 | `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 
@@ -1006,7 +1007,7 @@ Rules for the modules:
 | `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
 | `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
 | `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
-| `SharingViewModel` | Card "What friends see" | The four switches, and the hidden books |
+| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. The card shows four boxes until its web step. |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
 | `ReadOnlyBookViewModel` | Open book of a friend, or of the own crate | The book |
@@ -1130,7 +1131,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `password_link` | The open link for a new password of an account: hash of the code, expiry. The use, a change of the password, and "off" delete it. |
 | `account_deletion` | The deleted accounts whose data in the other services isn't gone yet: ID, user name |
 | `reserved_user_name` | The hashes of the user names of deleted accounts |
-| `wing_state` | The wings that an account opened: account, wing, position in the order of the rooms, revision, sharing counter, shared with friends or not. An empty value for "shared" means that the owner has no answer yet. |
+| `wing_state` | The wings that an account opened: account, wing, position in the order of the rooms, revision, sharing counter, shared with friends or not. A new wing is shared (P-163). |
 | `shelf` | Account, wing, name, position in the bookcase |
 | `custom_status` | Account, wing, name, color, order of creation |
 | `item` | Account, wing, kind, ID of the record in the catalog, shelf, position, ID of its stack or null when it stands, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion, face-out or not, the main edition and the own total of the minutes of a game, the part of the cover for each position |
@@ -1152,14 +1153,14 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 - `old_shelf` and `cut_status` with their lists of items, and `item.hand_position`, are for the owner only ([Ways back](ways-back.md#4-the-other-ways-back)). No query for a friend reads
   them. An old shelf isn't a row of `shelf`, and a cut status isn't a row of `custom_status`, so no other query needs a condition.
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
-- `season_progress`, `holding`, the lines of one season, and the new columns of `item` and `experience` are for the owner only until step M6 of
-  [Films, series, and video games](media-model.md). `experiencesForFriends` in `VisibleItems.kt` is the condition for the lines.
+- `VisibleFacts.kt` in `library.sharing` has one rule for each column of `item`, `experience`, `season_progress`, and `holding`: always visible, visible with a
+  switch, or never. A column without a rule stops a visit. See [What a friend gets](federation.md#what-a-friend-gets).
 - An item on a shelf or on the cart can have private notes. Only the calls of the owner read `private_notes`. The filter for friends doesn't use
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
 - Only the calls of the owner read `crossed_out_line`. The package `library.sharing` must not name this table, and `SharingServiceTest` checks it.
 - An account has at most one item for each kind and record. The record of a book is its edition.
-- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter of a wing increases with each change of
+- The sharing switches are on until the owner saves them (P-042, P-043). Friends see no wing before that. The sharing counter of a wing increases with each change of
   the wing, of the switches, of the display name, and of the order of the rooms, but not with a change of the private notes or when the user rubs a crossed-out line out, empties the crate, throws an old label away, or throws a cut
   status away. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,

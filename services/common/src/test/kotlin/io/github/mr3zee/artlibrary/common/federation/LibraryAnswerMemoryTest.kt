@@ -6,6 +6,7 @@ import com.sun.management.ThreadMXBean
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
@@ -14,6 +15,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
+import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
@@ -31,13 +33,17 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, the field 5 of it a read, and the field 6 the opinion. */
+/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, the field 5 of it a read, the field 6 the opinion, and the fields 11 to 16 the facts of films, series, and games. */
 class LibraryAnswerMemoryTest {
-    private fun field(number: Int, content: ByteArray): ByteArray {
-        val size = generateSequence(content.size) { it ushr 7 }.takeWhile { it > 0 }.toList().ifEmpty { listOf(0) }
-        val length = size.mapIndexed { index, part -> (part and 0x7F or if (index < size.lastIndex) 0x80 else 0).toByte() }.toByteArray()
-        return byteArrayOf((number shl 3 or 2).toByte()) + length + content
+    private fun number(value: Int): ByteArray {
+        val parts = generateSequence(value) { it ushr 7 }.takeWhile { it > 0 }.toList().ifEmpty { listOf(0) }
+        return parts.mapIndexed { index, part -> (part and 0x7F or if (index < parts.lastIndex) 0x80 else 0).toByte() }.toByteArray()
     }
+
+    private fun field(number: Int, content: ByteArray): ByteArray = number(number shl 3 or 2) + number(content.size) + content
+
+    /** The fields of a message with the value 1. */
+    private fun ones(vararg fields: Int): ByteArray = fields.map { number(it shl 3) + byteArrayOf(1) }.reduce(ByteArray::plus)
 
     private fun repeated(count: Int, bytes: ByteArray) = ByteArray(count * bytes.size) { bytes[it % bytes.size] }
 
@@ -64,6 +70,7 @@ class LibraryAnswerMemoryTest {
         fun items(item: ByteArray, count: Int = 5_000) = field(2, repeated(count, field(1, item)))
         fun edition(content: ByteArray) = items(field(2, content))
         val x = "x".encodeToByteArray()
+        val gameCopy = field(1, x) + field(2, x) + field(3, x) + field(4, field(1, x) + field(2, x))
         return mapOf(
             "item" to items(empty),
             "item with an edition" to edition(empty),
@@ -76,9 +83,29 @@ class LibraryAnswerMemoryTest {
             "colors" to items(field(2, field(13, repeated(5_000, field(3, empty)))), count = 1),
             "read" to items(repeated(5_000, field(5, empty)), count = 1),
             "one read in each item" to items(field(5, empty)),
-            "read with all values" to items(repeated(5_000, field(5, field(1, x) + byteArrayOf(0x10, 1) + field(3, x))), count = 1),
+            "read with all values" to items(repeated(5_000, field(5, field(1, x) + ones(2, 4, 5, 6, 7) + field(3, x))), count = 1),
             "one opinion in each item" to items(field(6, empty)),
             "opinion with all values" to items(field(6, byteArrayOf(0x08, 1) + field(2, x))),
+            "main copy in each item" to items(field(11, empty)),
+            "main copy with an own platform" to items(field(11, field(4, empty))),
+            "main copy with all values" to items(field(11, gameCopy)),
+            "empty copies" to items(repeated(5_000, field(12, empty)), count = 1),
+            "copies of games" to items(repeated(5_000, field(12, field(2, empty))), count = 1),
+            "copies with an own platform" to items(repeated(5_000, field(12, field(2, field(4, empty)))), count = 1),
+            "copies with all values" to items(repeated(5_000, field(12, field(2, gameCopy))), count = 1),
+            "copies of films" to items(repeated(5_000, field(12, ones(1))), count = 1),
+            "one copy in each item" to items(field(12, empty)),
+            "seasons" to items(repeated(5_000, field(13, empty)), count = 1),
+            "seasons with an opinion" to items(repeated(5_000, field(13, field(3, empty))), count = 1),
+            "seasons with all values" to items(repeated(5_000, field(13, ones(1, 2) + field(3, ones(1) + field(2, x)))), count = 1),
+            "one season in each item" to items(field(13, empty)),
+            "one part of the cover in each item" to items(field(15, empty)),
+            "parts of the cover" to items(field(15, empty) + field(16, empty)),
+            "parts of the cover with all values" to items(field(15, ones(1, 2, 3)) + field(16, ones(1, 2, 3))),
+            "item with all values" to items(
+                field(1, x) + field(2, empty) + field(3, empty) + ones(4, 10, 14) + field(5, empty) + field(6, empty) + field(11, gameCopy) +
+                    field(12, empty) + field(13, empty) + field(15, empty) + field(16, empty),
+            ),
             // The parser joins them.
             "opinions of one item" to items(repeated(5_000, field(6, field(2, x))), count = 1),
             "more reads" to field(2, field(2, repeated(5_000, field(2, empty)))),
@@ -116,7 +143,7 @@ class LibraryAnswerMemoryTest {
         assertTrue(factors.values.max() > 0.5, "$factors")
     }
 
-    /** With a lower limit, a friend can't visit this library. The sender puts at most 384 KiB of items into one page. */
+    /** With a lower limit, a friend can't visit this library. The sender puts at most 384 KiB of items into one page. Only books are here (D-M6-4). */
     @Test
     fun theLargestHonestPageFitsIntoTheLimit() {
         fun name(length: Int) = "\uD83D\uDCDA".repeat(length)
@@ -144,6 +171,9 @@ class LibraryAnswerMemoryTest {
                 })
                 reads = List(5) { SharedRead { date = "2020-01-01"; ratingQuarters = 20 } }
                 opinion = SharedOpinion { ratingQuarters = 20 }
+                pose = SharedPose.ON_ITEM_BEFORE
+                standingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
+                lyingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
             }
         }
         val messages = listOf(

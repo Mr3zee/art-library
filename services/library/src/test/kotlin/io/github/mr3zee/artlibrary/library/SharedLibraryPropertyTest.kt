@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.domain.Wing as Wings
+import io.github.mr3zee.artlibrary.library.grpc.toCore
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
@@ -17,6 +18,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
+import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import org.junit.jupiter.api.AfterAll
@@ -45,10 +47,16 @@ class SharedLibraryPropertyTest {
         val calls = AccountCalls(server.library, account, wing)
         if (wing != Wing.BOOKS) {
             calls.openWing()
-            server.share(account, wing, true)
+            // A friend who visits the other wing gets nothing of the books, and no name of their room.
+            SharingCalls(server.sharing, account).setShared(false)
         }
-        return Owner(calls, SharingCalls(server.sharing, account, wing), Random(seed))
+        // Without it, friends see nothing, and each comparison of two answers here compares two closed wings.
+        sharing(account, wing).confirm()
+        return Owner(calls, sharing(account, wing), Random(seed))
     }
+
+    private val allWings = listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)
+    private fun sharing(account: String, wing: Wing) = SharingCalls(server.sharing, account, wing)
 
     @OptIn(ExperimentalRpcApi::class)
     private fun GetSharedOutlineResponse.hash(): ByteString {
@@ -151,7 +159,7 @@ class SharedLibraryPropertyTest {
     @Test
     fun answerWithCrossedOutLinesEqualsAnswerAfterTheirDelete() = runBlocking {
         val rubbedOut = mutableMapOf<CrossedOutKind, Int>()
-        for (seed in 1..25) with(owner("lines", seed)) {
+        for (seed in 1..35) with(owner("lines", seed)) {
             repeat(60) { actions.act() }
             for (item in calls.get().itemsInOrder()) {
                 for (read in item.experiences) if (random.nextBoolean()) calls.crossOutRead(read.id)
@@ -241,39 +249,116 @@ class SharedLibraryPropertyTest {
     }
 
     /**
-     * Until step M6 of `docs/media-model.md`, friends get none of the facts that came with films, series, and games. The answers are the same bytes after all
-     * of them are gone.
+     * For each switch: when it is off, the answers for a friend are the same bytes with the facts of the switch and after all of them are gone. The SQL has
+     * the facts a second time, so it finds a column that `VisibleFacts` forgets.
      */
     @Test
-    fun answerDoesNotShowTheFactsOfFilmsSeriesAndGames() = runBlocking {
-        var removed = 0
-        for (seed in (1..45).filter { it % 3 != 0 }) with(owner("media", seed)) {
-            repeat(80) { actions.act() }
-            sharing.setSwitches(switches())
-            val before = sharing.answers()
-            for (item in calls.get().items) {
-                val id = item.id
-                for (experience in item.experiences) {
-                    if (experience.presence.hasSeason) server.execute("DELETE FROM experience WHERE id = '${experience.id}'")
-                    server.execute("UPDATE experience SET venue = NULL, extent = NULL, minutes = NULL WHERE id = '${experience.id}'")
-                    removed++
-                }
-                server.execute("DELETE FROM season_progress WHERE item_id = '$id'; DELETE FROM holding WHERE item_id = '$id'")
-                server.execute(
-                    "UPDATE item SET face_out = false, stack_id = NULL, edition_platform = NULL, edition_case = NULL, edition_store = NULL, " +
-                        "total_minutes = NULL, standing_crop = NULL WHERE id = '$id'",
-                )
-            }
-            assertEquals(before, sharing.answers(), "seed $seed")
+    fun answerWithASwitchOffEqualsAnswerWithoutItsFacts() = runBlocking {
+        fun ofItem(column: String) = "UPDATE item SET $column = NULL WHERE id = '%s' AND $column IS NOT NULL"
+        fun ofLines(column: String) = "UPDATE experience SET $column = NULL WHERE item_id = '%s' AND $column IS NOT NULL"
+        fun ofSeasons(column: String) = "UPDATE season_progress SET $column = NULL WHERE item_id = '%s' AND $column IS NOT NULL"
+        // The order of the lines comes from their dates and stays visible, so only a line that is alone loses its date.
+        val dateOfOneLine = ofLines("date") + " AND 1 = (SELECT count(*) FROM experience e WHERE e.item_id = '%1\$s')"
+        val factsOfSwitches = mapOf(
+            switches(ratings = false) to listOf(ofItem("opinion_rating_quarters"), ofLines("rating_quarters"), ofSeasons("opinion_rating_quarters")),
+            switches(reviews = false) to listOf(ofItem("opinion_review"), ofLines("review"), ofSeasons("opinion_review")),
+            switches(dates = false) to listOf(ofLines("venue"), dateOfOneLine),
+            switches(progress = false) to
+                listOf(ofItem("total_minutes"), ofLines("extent"), ofLines("minutes"), "DELETE FROM season_progress WHERE item_id = '%s'"),
+            switches(wishlist = false) to listOf("DELETE FROM item WHERE id = '%s' AND shelf_id IS NULL AND NOT crated"),
+        )
+        val removed = mutableMapOf<String, Int>()
+        for ((index, entry) in factsOfSwitches.entries.withIndex()) for (seed in 1..9) with(owner("facts$index-", seed)) {
+            val (switches, facts) = entry
+            repeat(90) { actions.act() }
+            sharing.setSwitches(switches)
+            val before = sharing.answersForFriends()
+            for (item in calls.get().items) for (fact in facts) removed.merge(fact, server.update(fact.format(item.id)), Int::plus)
+            assertEquals(before, sharing.answersForFriends(), "switch $index, seed $seed")
         }
-        assertTrue(removed > 50, "$removed")
+        assertTrue(removed.values.all { it > 0 }, "$removed")
+    }
+
+    /** What the owner of several wings closed for friends is the same as what they never opened, also in the list of the wings. */
+    @Test
+    fun answerWithClosedWingsEqualsAnswerWithoutThem() = runBlocking {
+        val seen = mutableSetOf<Pair<Int, Int>>()
+        for (seed in 1..24) {
+            val random = Random(seed)
+            val account = server.registerWithoutWing("closed$seed").account.id
+            val opened = allWings.shuffled(random).take(seed % 3 + 1)
+            for (wing in opened) AccountCalls(server.library, account, wing).openWing()
+            val closed = opened.filter { random.nextBoolean() }
+            for (wing in closed) sharing(account, wing).setShared(false)
+            sharing(account, Wing.BOOKS).confirm()
+            for (wing in opened) RandomOwner(random, AccountCalls(server.library, account, wing), sharing(account, wing)).let { owner -> repeat(40) { owner.act() } }
+
+            val before = allWings.associateWith { sharing(account, it).answersForFriends() }
+            val switches = sharing(account, Wing.BOOKS).settings().switches
+            for (wing in opened - closed.toSet()) {
+                val expected = AccountCalls(server.library, account, wing).get().visible("Name", switches, sharedWings = opened - closed.toSet())
+                assertEquals(expected, sharing(account, wing).visit().library, "seed $seed, $wing")
+            }
+            for (wing in closed) for (item in AccountCalls(server.library, account, wing).get().items) {
+                assertStatus(GrpcStatusCode.NOT_FOUND) { sharing(account, wing).record(item.id) }
+            }
+            // One answer for all wings that friends don't see.
+            assertEquals(if (opened.size - closed.size == allWings.size) 0 else 1, (allWings - opened.toSet() + closed).map(before::getValue).distinct().size, "seed $seed")
+            for (wing in closed) for (table in listOf("item", "custom_status", "shelf", "wing_state")) {
+                server.execute("DELETE FROM $table WHERE account_id = '$account' AND wing = '${wing.toCore()}'")
+            }
+            assertEquals(before, allWings.associateWith { sharing(account, it).answersForFriends() }, "seed $seed")
+            seen += opened.size to closed.size
+        }
+        assertTrue(seen.size >= 7, "$seen")
+    }
+
+    /**
+     * After each random change: as long as the owner never saved the switches, each wing has the answer of an owner who closed all wings. From the first
+     * save on, friends see the opened wings. The random owner saves the switches at a random time.
+     */
+    @Test
+    fun answerBeforeTheFirstReviewEqualsAnswerOfClosedWings() = runBlocking {
+        suspend fun answers(account: String) = allWings.associateWith { wing -> with(sharing(account, wing)) { answersForFriends() to counter() } }
+        val closedOwner = server.registerWithoutWing("allclosed").account.id
+        for (wing in allWings) {
+            AccountCalls(server.library, closedOwner, wing).openWing()
+            sharing(closedOwner, wing).setShared(false)
+        }
+        sharing(closedOwner, Wing.BOOKS).confirm()
+        val closed = answers(closedOwner)
+
+        var unreviewed = 0
+        var reviewed = 0
+        for (seed in 1..24) {
+            val random = Random(seed)
+            val account = server.registerWithoutWing("unreviewed$seed").account.id
+            val opened = allWings.shuffled(random).take(seed % 3 + 1)
+            for (wing in opened) AccountCalls(server.library, account, wing).openWing()
+            val owners = opened.map { RandomOwner(random, AccountCalls(server.library, account, it), sharing(account, it)) }
+            repeat(30) { step ->
+                owners.random(random).act()
+                val message = "seed $seed, step $step"
+                val settings = sharing(account, Wing.BOOKS).settings()
+                if (settings.reviewedByOwner) {
+                    val wing = opened.random(random)
+                    val expected = AccountCalls(server.library, account, wing).get().visible("Name", settings.switches, sharedWings = opened)
+                    assertEquals(expected, sharing(account, wing).visit().library, message)
+                    reviewed++
+                } else {
+                    assertEquals(closed, answers(account), message)
+                    unreviewed++
+                }
+            }
+        }
+        assertTrue(unreviewed > 100 && reviewed > 100, "$unreviewed, $reviewed")
     }
 
     @Test
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
         val onlyForOwner = listOf("private notes", "season notes", "empty", "rub out", "write notes again", "throw away")
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
-        for (seed in 1..14) with(owner("version", seed)) {
+        for (seed in 1..22) with(owner("version", seed)) {
             val seen = mutableMapOf<ByteString, SharedLibrary>()
             var before = sharing.visit()
             var revision = calls.get().revision
@@ -301,12 +386,12 @@ class SharedLibraryPropertyTest {
             assertEquals(seen.size, seen.values.toSet().size)
         }
         println("Changes by the action and by \"the friend sees no difference\": ${counts.toSortedMap(compareBy { "$it" })}")
-        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back", "cross out", "write again", "hang up", "sew", "tidy up")) {
+        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back", "cross out", "write again", "hang up", "sew", "tidy up", "media")) {
             assertTrue(action to false in counts, action)
         }
-        // No friend sees the private notes, a book in the crate, a crossed-out line, an old shelf, a cut status, or a new fact of a film, a series, or
-        // a game, so this change never has another version.
-        for (action in onlyForOwner + "media") assertTrue(action to true in counts && action to false !in counts, action)
-        for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
+        // No friend sees the private notes, a book in the crate, a crossed-out line, an old shelf, or a cut status, so this change never has another
+        // version.
+        for (action in onlyForOwner) assertTrue(action to true in counts && action to false !in counts, action)
+        for (action in listOf("move", "hide", "switch", "remove", "read", "opinion", "media")) assertTrue(action to true in counts, action)
     }
 }

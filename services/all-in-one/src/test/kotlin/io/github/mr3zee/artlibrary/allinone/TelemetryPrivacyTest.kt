@@ -167,6 +167,9 @@ class TelemetryPrivacyTest {
         ann.send("POST", "/api/v1/library/crate/empty", """{"itemIds":["$wish"]}""", expected = 409..409)
         ann.send("PUT", "/api/v1/library/items/$item/place", """{"target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""")
 
+        // Without it, the friend gets a closed room, and the calls below read nothing.
+        val allOn = """{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true,"showProgress":true}"""
+        ann.send("PUT", "/api/v1/library/sharing", allOn).also(::mark)
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")
         val code = link.substringAfter("code=")
         secrets += "friend invite" to code

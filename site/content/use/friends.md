@@ -94,6 +94,8 @@ Any other press puts the card back. Your friend isn't told. A blocked address st
 
 The first page has the card "What friends see" with four boxes: your ratings, the dates of your reads, your reviews, and your wishlist. A press on a box counts at once and for all friends.
 
+Before the first friend, the app asks you if this card is right. Until you answer, your friends see an empty library.
+
 When you hide books, the next page has a list of them. There you can show a book to your friends again.
 
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
