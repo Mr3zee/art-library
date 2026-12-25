@@ -1,9 +1,11 @@
 package io.github.mr3zee.artlibrary.client
 
+import io.github.mr3zee.artlibrary.api.export.statusWord
 import io.github.mr3zee.artlibrary.client.items.nameOf
 import io.github.mr3zee.artlibrary.client.items.wordsOf
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,6 +49,15 @@ class ItemWordsTest {
         }
         assertEquals("Finished", texts[nameOf(ItemKind.GAME, BuiltInStatus.FINISHED).id])
         assertEquals(emptyMap(), texts.filterValues { it.has("so far", "completed", "abandoned") })
+    }
+
+    /** The CSV files of an export have the words of the room. */
+    @Test
+    fun anExportHasTheSameStatusWords() {
+        for (kind in ItemKind.entries) for (status in builtInStatusesOf(kind)) {
+            val shown = if (kind == ItemKind.BOOK) Messages.nameOf(status) else texts[nameOf(kind, status).id]
+            assertEquals(shown, statusWord(kind, status), "$kind $status")
+        }
     }
 
     @Test
