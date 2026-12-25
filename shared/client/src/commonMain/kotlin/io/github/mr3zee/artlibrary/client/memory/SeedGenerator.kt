@@ -15,6 +15,8 @@ import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.ManualRecord
+import io.github.mr3zee.artlibrary.domain.RecordDetails
 import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
@@ -28,44 +30,57 @@ internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
     val account = createAccount(InMemoryGateway.DEMO_USER_NAME, InMemoryGateway.DEMO_PASSWORD, "Demo Reader")
     val books = openWing(account, Wing.BOOKS)
     if (signIn) signedIn = account
-
-    val statuses = List(LibraryLimits.MAX_CUSTOM_STATUSES) { number ->
-        CustomStatus("status-$number", "Status ${number + 1}", hexColor(Random(number)))
-    }
-    val items = mutableListOf<LibraryItem>()
-    fun add(place: ItemPlace, script: Script): String {
-        val number = items.size
-        val random = Random(number)
+    addGeneratedItems(books, ItemKind.BOOK, bookCount) { number, script, random ->
         // The catalog doesn't have some editions.
-        val editionId = "edition-generated-$number"
-        if (number % 47 != 46) store(generatedEdition(editionId, number, script, random))
-        val reads = if (place == ItemPlace.Cart) emptyList() else generatedReads(random)
-        items += LibraryItem(
-            id = nextId("item"),
-            kind = ItemKind.BOOK,
-            recordId = editionId,
-            place = place,
-            status = if (place == ItemPlace.Cart) null else generatedStatus(random, statuses, reads.isNotEmpty()),
-            format = BookFormat.entries.getOrNull(random.nextInt(BookFormat.entries.size + 2)),
-            reads = reads.map { it.copy(id = nextId("read")) }.onEach { books.readNumbers[it.id] = nextNumber() },
-            addedAt = Instant.parse("2020-01-10T18:00:00Z") + number.hours,
-        )
-        return items.last().id
+        "edition-generated-$number".also { if (number % 47 != 46) store(generatedEdition(it, number, script, random)) }
     }
-
-    val shelves = generatedShelves(bookCount).map { seed ->
-        val id = nextId("shelf")
-        val script = seed.script
-        Shelf(id, seed.name, List(seed.size) { add(ItemPlace.OnShelf(id), script ?: Script.entries[it % 9 % Script.entries.size]) })
-    }
-    val cart = List(bookCount * 3 / 40) { add(ItemPlace.Cart, Script.entries[it % Script.entries.size]) }
     repeat(GENERATED_SOURCE_BOOKS) { number ->
         val isbn = generatedIsbn(number)
         val key = "OL${GENERATED_KEY + number}M"
         sourceEditions += generatedEdition("edition-$isbn", number, Script.LATIN, Random(-1 - number))
             .copy(isbn13 = isbn, source = BookSource.OPEN_LIBRARY, sourceKey = key)
     }
-    books.apply(
+}
+
+/** Opens the wing of the films with as many difficult films on its shelves as [addGeneratedAccount] has books. */
+internal fun MemoryState.addGeneratedFilms(account: MemoryAccount, filmCount: Int) {
+    addGeneratedItems(openWing(account, Wing.VIDEO), ItemKind.FILM, filmCount) { number, script, random ->
+        // The catalog doesn't have some films.
+        "film-generated-$number".also { if (number % 47 != 46) records[it] = generatedFilm(it, number, script, random) }
+    }
+}
+
+/** @param addRecord stores the edition or the film with this number, and returns its ID */
+private fun MemoryState.addGeneratedItems(wing: MemoryWing, kind: ItemKind, count: Int, addRecord: (Int, Script, Random) -> String) {
+    val statuses = List(LibraryLimits.MAX_CUSTOM_STATUSES) { number ->
+        CustomStatus("${if (kind == ItemKind.BOOK) "" else "film-"}status-$number", "Status ${number + 1}", hexColor(Random(number)))
+    }
+    val items = mutableListOf<LibraryItem>()
+    fun add(place: ItemPlace, script: Script): String {
+        val number = items.size
+        val random = Random(number)
+        val recordId = addRecord(number, script, random)
+        val reads = if (place == ItemPlace.Cart) emptyList() else generatedReads(random)
+        items += LibraryItem(
+            id = nextId("item"),
+            kind = kind,
+            recordId = recordId,
+            place = place,
+            status = if (place == ItemPlace.Cart) null else generatedStatus(random, kind, statuses, reads.isNotEmpty()),
+            format = if (kind == ItemKind.BOOK) BookFormat.entries.getOrNull(random.nextInt(BookFormat.entries.size + 2)) else null,
+            reads = reads.map { it.copy(id = nextId("read")) }.onEach { wing.readNumbers[it.id] = nextNumber() },
+            addedAt = Instant.parse("2020-01-10T18:00:00Z") + number.hours,
+        )
+        return items.last().id
+    }
+
+    val shelves = generatedShelves(count).map { seed ->
+        val id = nextId("shelf")
+        val script = seed.script
+        Shelf(id, seed.name, List(seed.size) { add(ItemPlace.OnShelf(id), script ?: Script.entries[it % 9 % Script.entries.size]) })
+    }
+    val cart = List(count * 3 / 40) { add(ItemPlace.Cart, Script.entries[it % Script.entries.size]) }
+    wing.apply(
         MemoryChange(
             items = items,
             shelves = shelves,
@@ -137,22 +152,8 @@ private val names: Map<Script, List<String>> = mapOf(
 )
 
 private fun generatedEdition(id: String, number: Int, script: Script, random: Random): BookEdition {
-    val vocabulary = words.getValue(script).random(random)
-    val wordCount = when (number % 10) {
-        0 -> 1
-        1 -> random.nextInt(14, 26)
-        else -> random.nextInt(2, 7)
-    }
-    val title = when (number % 97) {
-        13 -> "K"
-        14 -> "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft"
-        else -> List(wordCount) { vocabulary.random(random) }.joinToString(if (script == Script.CJK) "" else " ")
-    }
-    val authorCount = when (number % 23) {
-        5 -> 0
-        6 -> 12
-        else -> random.nextInt(1, 4)
-    }
+    val title = generatedTitle(number, script, random)
+    val authorCount = generatedNameCount(number, random)
     val pages = when (number % 19) {
         3 -> 20
         4 -> 1_500
@@ -170,7 +171,7 @@ private fun generatedEdition(id: String, number: Int, script: Script, random: Ra
         id = id,
         title = title,
         subtitle = "A novel in several parts".takeIf { number % 7 == 0 },
-        authors = List(authorCount) { names.getValue(script).random(random) }.let { if (authorCount < 12) it.distinct() else it },
+        authors = generatedNames(authorCount, script, random),
         publisher = "Generated Press".takeIf { number % 5 != 0 },
         publishDate = (1900 + random.nextInt(126)).toString().takeIf { number % 6 != 0 },
         pageCount = pages,
@@ -180,6 +181,46 @@ private fun generatedEdition(id: String, number: Int, script: Script, random: Ra
         sourceKey = id,
     )
 }
+
+/** Films of each thickness of a can. */
+private fun generatedFilm(id: String, number: Int, script: Script, random: Random): StoredRecord {
+    val title = generatedTitle(number, script, random)
+    val directorCount = generatedNameCount(number, random)
+    val minutes = when (number % 19) {
+        3 -> 7
+        4 -> 566
+        5 -> null
+        else -> random.nextInt(70, 170)
+    }
+    val year = (1900 + random.nextInt(126)).takeIf { number % 6 != 0 }
+    val colors = List(random.nextInt(1, 4)) { hexColor(random) }
+    val data = ManualRecord(title, year = year, details = RecordDetails.Film(generatedNames(directorCount, script, random), minutes))
+    val cover = if (number % 3 == 0) null else RecordCover("cover-$id", generatedCoverUrl(colors), 400, 600, colors)
+    return StoredRecord(id, data, cover, createdBy = null, createdAt = Instant.DISTANT_PAST)
+}
+
+private fun generatedTitle(number: Int, script: Script, random: Random): String {
+    val vocabulary = words.getValue(script).random(random)
+    val wordCount = when (number % 10) {
+        0 -> 1
+        1 -> random.nextInt(14, 26)
+        else -> random.nextInt(2, 7)
+    }
+    return when (number % 97) {
+        13 -> "K"
+        14 -> "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft"
+        else -> List(wordCount) { vocabulary.random(random) }.joinToString(if (script == Script.CJK) "" else " ")
+    }
+}
+
+private fun generatedNameCount(number: Int, random: Random): Int = when (number % 23) {
+    5 -> 0
+    6 -> 12
+    else -> random.nextInt(1, 4)
+}
+
+private fun generatedNames(count: Int, script: Script, random: Random): List<String> =
+    List(count) { names.getValue(script).random(random) }.let { if (count < 12) it.distinct() else it }
 
 /** An image without a request to a server. */
 internal fun generatedCoverUrl(colors: List<String>): String {
@@ -201,10 +242,10 @@ private fun generatedReads(random: Random): List<Experience> {
     }
 }
 
-private fun generatedStatus(random: Random, custom: List<CustomStatus>, hasReads: Boolean): StatusRef = when {
+private fun generatedStatus(random: Random, kind: ItemKind, custom: List<CustomStatus>, hasReads: Boolean): StatusRef = when {
     random.nextInt(4) == 0 -> StatusRef.Custom(custom.random(random).id)
     hasReads -> StatusRef.BuiltIn(BuiltInStatus.FINISHED)
-    else -> StatusRef.BuiltIn(builtInStatusesOf(ItemKind.BOOK).filter { it != BuiltInStatus.FINISHED }.random(random))
+    else -> StatusRef.BuiltIn(builtInStatusesOf(kind).filter { it != BuiltInStatus.FINISHED }.random(random))
 }
 
 /** One of the [bookColors], a little lighter, darker, or warmer, because no two printings have the same ink. */

@@ -30,9 +30,16 @@ private val demoWings = mapOf(
     ),
 )
 
-/** Opens the wings after the books, with items from the invented records. The wing of the books changes nothing here. */
-internal fun MemoryState.addDemoWings(account: MemoryAccount, wings: Set<Wing>) {
-    for ((wing, demo) in demoWings) if (wing in wings) addDemoWing(openWing(account, wing), demo)
+/**
+ * Opens the wings after the books, with items from the invented records. The wing of the books changes nothing here.
+ *
+ * @param generatedFilms more than 0 puts this number of generated films into the wing of the films in place of the invented ones
+ */
+internal fun MemoryState.addDemoWings(account: MemoryAccount, wings: Set<Wing>, generatedFilms: Int) {
+    for ((wing, demo) in demoWings) {
+        if (wing !in wings) continue
+        if (wing == Wing.VIDEO && generatedFilms > 0) addGeneratedFilms(account, generatedFilms) else addDemoWing(openWing(account, wing), demo)
+    }
 }
 
 private fun MemoryState.addDemoWing(wing: MemoryWing, demo: DemoWing) {

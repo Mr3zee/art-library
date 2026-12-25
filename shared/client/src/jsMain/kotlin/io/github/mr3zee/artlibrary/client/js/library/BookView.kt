@@ -13,9 +13,12 @@ import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
 /**
- * A book. The lengths are in millimeters and the colors are `#rrggbb`.
+ * A book, or a film can. The lengths are in millimeters and the colors are `#rrggbb`.
  *
- * @property isPlaceholder the catalog doesn't have the edition of the book
+ * @property isPlaceholder the catalog doesn't have the edition of the book, or the film
+ * @property authors the directors of a film
+ * @property year the year of a film, or `null`. A book has [publishDate].
+ * @property runtimeMinutes the length of a film, or `null`
  * @property coverUrl the large image of the cover. [smallCoverUrl] and [mediumCoverUrl] have the smaller ones. All three
  * are `null` for a book without a cover.
  * @property binding `CLOTH`, `PAPER`, or `LEATHER`
@@ -33,16 +36,18 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 @JsExport
 class BookView internal constructor(internal val face: BookFace) {
     val itemId: String = face.itemId
-    val isPlaceholder: Boolean = face.edition == null
+    val isPlaceholder: Boolean = face.edition == null && face.record == null
     val title: String = face.title
     val subtitle: String? = face.edition?.subtitle
     val authors: Array<String> = face.authors.toTypedArray()
     val publisher: String? = face.edition?.publisher
     val publishDate: String? = face.edition?.publishDate
     val pageCount: Int? = face.edition?.pageCount
-    val coverUrl: String? = face.edition?.cover?.coverUrl
-    val smallCoverUrl: String? = face.edition?.cover?.smallUrl
-    val mediumCoverUrl: String? = face.edition?.cover?.mediumUrl
+    val year: Int? = face.record?.year
+    val runtimeMinutes: Int? = face.runtimeMinutes
+    val coverUrl: String? = face.cover?.coverUrl
+    val smallCoverUrl: String? = face.cover?.smallUrl
+    val mediumCoverUrl: String? = face.cover?.mediumUrl
     val thicknessMm: Int = face.look.thicknessMm
     val heightMm: Int = face.look.heightMm
     val widthMm: Int = face.look.widthMm
