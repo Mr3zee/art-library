@@ -343,8 +343,8 @@ test('after each motion, the room draws no frames', { tag: NIGHTLY }, async ({ p
   }
 })
 
-for (const [name, options] of [['', ''], [', with stacks and fronts on the boards', '&turned=1']] as const) {
-  test(`each demo book, opened, leaves the room at rest${name}`, async ({ page }) => {
+for (const [name, options, details] of [['', '', {}], [', with stacks and fronts on the boards', '&turned=1', { tag: NIGHTLY }]] as const) {
+  test(`each demo book, opened, leaves the room at rest${name}`, details, async ({ page }) => {
     test.slow()
     await page.goto(`/?crate=0${options}`)
     await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
