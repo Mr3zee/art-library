@@ -14,6 +14,7 @@ import { CARD, planCan } from './canPlan.ts'
 import { CopyStamps, FilmHead } from './FilmHead.tsx'
 import { at, filmLayer } from './filmLayer.ts'
 import { FILM_FOOT, filmNote } from './filmSheets.ts'
+import { filmStatus } from './filmText.ts'
 import '../page.css'
 import './film.css'
 
@@ -48,6 +49,7 @@ export function StillFilmPage({ ref, engine, film, privateNotes, crossedOutNotes
   const long = useWholeLines(list, `${film.itemId} ${openLine ?? ''} ${String(folded.size)}`)
   useVisibleLine(list, '.crossed[data-open="true"]', openLine ?? '')
   const toggle = (id: string) => { setOpenLine(openLine === id ? null : id) }
+  const status = filmStatus(film)
   const plan = planCan(screen.width, screen.height)
   const sheets = filmNote(plan)
   const isCovered = hasScene && noteState === 'moving'
@@ -123,6 +125,7 @@ export function StillFilmPage({ ref, engine, film, privateNotes, crossedOutNotes
               style={{ ...at({ left: 0, top: 0, width: CARD.width, height: FILM_FOOT.top }), visibility: isUnderNote && hasScene && noteState === 'out' ? 'hidden' : undefined }}
             >
               <FilmHead film={film}>{film.media.length > 0 && <CopyStamps media={film.media} onStamp={null} />}</FilmHead>
+              {status && <p className="visually-hidden">{t('film.card.on-leader.spoken', { status })}</p>}
               <StillLines lines={lines} list={list} openLine={openLine} onToggle={toggle} folded={folded} onUnfold={() => { setFolded(new Set()) }} long={long} hasShortRating />
             </div>
           </div>

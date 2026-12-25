@@ -193,7 +193,7 @@ export function FilmPage({ ref, engine, view, card: state, model, papers, hasSce
         isOpen={canChoose}
         view={state}
         model={papers}
-        rect={onWindow({ left: CARD.width * 0.05, top: CARD.height * 0.03, width: CARD.width * 0.9, height: CARD.height * 0.94 })}
+        rect={onWindow({ left: CARD.width * 0.03, top: 1.5, width: CARD.width * 0.94, height: CARD.height - 5 })}
         unit={unit}
         onClose={closeCard}
         onGone={() => { setIsCardThere(false) }}

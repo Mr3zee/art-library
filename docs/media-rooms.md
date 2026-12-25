@@ -830,7 +830,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | F3 (done, closed) | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
 | F4 (done, closed) | Wall, cabinet, and functional objects of the film room | M | F2 |
 | F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
-| F6 | The open can: lid, reel, leader, inspection card | M | F3 |
+| F6 (done, closed) | The open can: lid, reel, leader, inspection card | M | F3 |
 | F7 | The travel case, the cans with stickers, the punch card | M | F6 |
 | F8 (done) | The extensions, the column, the signs, the move | M | F2 |
 | F9 | The light table | M | F6 |
@@ -850,7 +850,7 @@ round can that only the tests have (`web/scale/cans`) goes through all of it: it
 |---|---|---|
 | F3, the film can on the shelf (done) | A solid that isn't a box, the lift out of the groove, boxes inside of a round shape, the textures for the edge and the front, the marks on the edge and on the lid, shaders that are ready before the first frame | The final shape and look, the band and its painter, the crop, the size of a film from its record, and the crate for cans (D-F1-1) |
 | F5, standing, lying, and face-out | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the refusal with the missing millimeters | The positions in the layout and in the views of the client, because only the API and the stores have them (D-F1-2), the control that turns an item, the label with the missing millimeters, the separators, and the sticker on the front of a book (D-F1-3) |
-| F6, the open can | `create` of a kind can bring its own thing in front of the reader (`OpenItem`), and `later` names its shaders for `Engine.compile` | The lid, the reel, and the card. The members of `OpenItem` still have the names of the book. |
+| F6, the open can (done) | `create` of a kind can bring its own thing in front of the reader (`OpenItem`), and `later` names its shaders for `Engine.compile` | Nothing. The members of `OpenItem` still have the names of the book. |
 | G1, the games | The same as for F3. Each case is a part, as each binding of a book is one | The cases, their painter, and the open case |
 
 Two results of the tests with the can:
@@ -927,21 +927,21 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 
 | Value | Film can |
 |---|---|
-| Size | Diameter 184 mm. Thickness 19 mm below 90 minutes, 22 mm to 135 minutes and without a known length, 27 mm above |
-| Triangles | 156 on a board, 1,724 in front of the reader |
+| Size | Diameter 184 mm. Thickness 28 mm below 90 minutes, 33 mm to 135 minutes and without a known length, 40 mm above: 1.5 times the first sizes, so that the titles are readable (P-172). A series keeps 19 mm. |
+| Triangles | 156 on a board. The open can has a finer mesh for the can and one for its lid, 2,788 for the front of the reel, and 3,072 for the film on it. |
 | Place | The foot is 3 mm down in the groove. A can goes up 7 mm before it comes out. |
 | Positions | Standing, lying (184 mm wide, at most 8 in a stack), and face-out (190 mm wide). The layout of the client uses only the first one until F5. |
 
 | Part | As designed | Departure, and why |
 |---|---|---|
 | Rim, lips, two tones of tin | Yes | The light makes the lips, and they add no triangles. |
-| Tape in the color of the status | Yes | A film on the trolley has no status, so its can has no tape. |
+| Tape in the color of the status | Yes | A film on the trolley has no status, so the cloth of its tape has no dye (P-175). |
 | Part of the poster on the band | Yes | The shader cuts it out of the picture of the cover. The design has a picture from the server for it. So the band needs no second download, and a late picture changes no can on a shelf (P-119). |
-| Title | Largest letters that fit, in one to three lines | The band has 70 mm for the title. In a window of 1150 × 650, only a short title on a can of 22 mm has letters of 11 px. The other ones are smaller, as on a thin book, and the tag shows them. |
-| Year, rating | Yes | In the same window, the year has 5 px. The tag and the words for a screen reader have it too. |
+| Title | Largest letters that fit, in one to three lines | The band has 89 mm for the title. One line comes first, then two lines, and three only for a title that has no space in two. In a window of 1150 × 650, 1,014 of the 2,150 films of the demo have one line, 926 have two, and 210 have three. The smallest letters have 7 px. 584 very long titles end with dots, and the open can shows them. |
+| Year, rating | Yes | In the same window, both have 11 px. Only the year on a can of 28 mm has 9.8 px, because its band is narrower than four larger digits. |
 | Band of a lying can | Yes | The atlas has one picture for both layouts. The shader turns the squares of the year and the rating, and it cuts another part of the poster. |
-| Can in front of the reader | Lid with the poster | The can doesn't open before F6. A paper tag with the title and the year comes down behind it. |
-| Series | – | Each one is a plain can of 19 mm until F7. |
+| Can in front of the reader | It opens | See [The open can as built](#the-open-can-as-built). |
+| Series | – | Each one is a plain can of 19 mm until F7. A press on it does nothing. |
 
 The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds are in `budgets` of `filmRoom.ts`, and `scale/films.spec.ts` and
 `scale/filmRoom.spec.ts` check them:
@@ -949,18 +949,46 @@ The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds
 | Value | Measured | Bound |
 |---|---|---|
 | Draw calls at rest | 142, and 10 more with the projector and the sign | 160 |
-| Draw calls in a motion | 146 with a can, 187 when the lamp goes on, both without the projector | 215 |
-| Triangles in a motion | 302,014 with a can, 426,234 when the lamp goes on, both without the projector | 800,000 |
-| Textures at rest | 42, the same as with empty shelves | 46 |
-| Textures with a can in front of the reader | 44: its lid and its tag | 46 |
+| Draw calls in a motion | 178 with an open can, 187 when the lamp goes on without the projector | 215 |
+| Triangles in a motion | 377,686 with an open can, 426,234 when the lamp goes on without the projector | 800,000 |
+| Textures at rest | 42, the same as with empty shelves. After the first line, 43: the stamp keeps its picture. | 48 |
+| Textures with an open can | 46: the poster, the leader, and the words of the card and of the note. With the ink pad or after it, 47. | 48 |
 | Shaders that compile in a motion | 0 | 0 |
-| Bytes in one frame, buffers and textures | 105 kB, 238 kB | No bound |
+| Bytes in one frame, buffers and textures | 352 kB in the first frame of the first can, then 123 kB. 2.6 MB when the picture of the words goes to the graphics card. | No bound |
 
 What the next steps find:
 
 - **F5:** the three positions of the can are ready, and `scale/kinds.spec.ts` checks them with the real can. `canLean` is `false`, because the separators don't exist yet.
-- **F6:** `PulledCan` is the thing in front of the reader. `opensAs: 'tag'` in the kind chooses `CanTag` in place of the pages. The open can needs a third value, or the pages.
-- **F7:** `canLook` in `shared/client` gives the size of a series, and `ItemKind.isInCan` says which items have a can.
+- **F7:** `canLook` in `shared/client` gives the size of a series, and `ItemKind.isInCan` says which items have a can. `canOpen` in `films.ts` keeps a series on its board.
+
+### The open can as built
+
+A press on a can or Enter opens it. `OpenCan` is the thing, `openCanPose.ts` has its stages, and `canPlan.ts` has the places in each window. The words are
+HTML on the 3D papers, as in an open book.
+
+| Part | What the reader does with it |
+|---|---|
+| Lid | It lies beside the can with the complete poster. |
+| Reel | Nothing. The leader comes from it. |
+| Leader | Its head has the color of the status, the word, and the rating. A press brings the card with the statuses. On the trolley, it has no dye and no word, and a press says why. |
+| Print inspection card, printed head | The title, the director, the year, and the minutes. Nobody can change them here. |
+| Copy stamps on the card | A press on a pale word stamps a copy that the reader owns, or takes the stamp away. |
+| Lines of the card | A showing with its date, its place, its rating, and a review. "Not finished" and "Watched today" are at the foot. A crossed-out line works as in a book. |
+| Private note | It is under a brass clip. In a wide window, it opens over the can, and in a high one over the card. |
+
+| Part | As designed | Departure, and why |
+|---|---|---|
+| Leader | The tape of the can becomes the leader | The tape stays on the rim, and the leader comes from the reel in the same color. The tape is a part of the can, and the closed can needs it at each moment of the way. |
+| Lines of the card | Showings only | The card has the forms and the inks of the library card, so both rooms have one way to write. The date, the place, and the review follow each other. |
+| Head of the card | "Correct the record" | Not there: the catalog drawers of the films don't exist yet. |
+| Hide from friends | A mark on the card | Not there: no room has it. |
+| Sounds | Tin on wood | The sounds of a book (D-F3-2) |
+| Can from the crate | – | Its card and its note can only be read (P-124). Its leader shows the status, and a press on it does nothing. |
+
+- **Closing:** a press beside the papers, "Put back", or Escape. Escape first puts away the status card, a stamp, an open line, the note, or the form, one after the other. A line that isn't ready waits in its can.
+- **Late script:** `filmPapers` has the card. It loads after the lift, or with the first press on a can. When it doesn't come, the can goes back, and the slip says so with "Try again".
+- **F7** can use the card, `CardLines`, the note, and the status card. It needs a card for each season, and the punch card. `useOpenItem` needs a third view model, and `opensAs` a third value.
+- **The catalog drawers** need a press on the head of the card. `FilmHead.tsx` has it as plain print.
 
 ### New and reused
 

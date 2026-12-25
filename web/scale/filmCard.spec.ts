@@ -251,7 +251,8 @@ test('the keyboard alone opens a can, writes a showing, and puts the can back', 
   await page.keyboard.press('Enter')
   await page.keyboard.type('2023')
   await page.keyboard.press('Control+Enter')
-  await expect(button(page, 'Change the line of 2023')).toBeFocused()
+  await expect(button(page, 'Change the line of 2023')).toBeEnabled()
+  await expect(button(page, 'Write a line')).toBeFocused()
   await button(page, 'Put back').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => pulled(page)).toEqual({ away: null, way: 0, lid: 0 })
@@ -439,18 +440,19 @@ test('ten openings leave nothing behind', { tag: NIGHTLY }, async ({ page }) => 
   expect(await held()).toEqual(first)
 })
 
-const WORD_CONTRAST = { day: 4.5, night: 1.45 }
+/** The status on the leader has bold letters of 21 pixels, and WCAG asks for 3 there. At night, the 3D things of the room are dark. */
+const LEADER_CONTRAST = { day: 3, night: 1.45 }
 for (const language of ['en', 'test']) {
   test(`all words of the open can are readable by day and at night, language ${language}`, { tag: NIGHTLY }, async ({ page }) => {
     await openRoom(page, language === 'test' ? 'language=test' : '')
-    const page_ = cardOf(page)
+    const card = cardOf(page)
     const check = async (name: string) => {
       await rest(page)
       const sizes = await readSizes(page)
       if (process.env['BUDGET_LOG']) console.log(language, name, 'smallest', sizes.sort((a, b) => a.size - b.size)[0])
       expect.soft(sizes.filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
       expect.soft(await findInkOnOtherPapers(page), name).toEqual([])
-      expect.soft(await cutWords(page_), `${name}: a word is cut`).toEqual([])
+      expect.soft(await cutWords(card), `${name}: a word is cut`).toEqual([])
       expect.soft(await findPaleWords(page, name)).toEqual([])
     }
     for (const time of ['day', 'night'] as const) {
@@ -461,12 +463,12 @@ for (const language of ['en', 'test']) {
       const clip = { x: (box?.x ?? 0) + 14, y: (box?.y ?? 0) + 10, width: 70, height: (box?.height ?? 0) - 20 }
       const contrast = Math.max((await readSheet(page, clip)).contrast, (await readSheet(page, clip, true)).contrast)
       if (process.env['BUDGET_LOG']) console.log(time, 'leader', contrast.toFixed(2))
-      expect.soft(contrast, `${time}: the leader`).toBeGreaterThan(WORD_CONTRAST[time])
-      await page_.locator('.page-lines button').first().click()
+      expect.soft(contrast, `${time}: the leader`).toBeGreaterThan(LEADER_CONTRAST[time])
+      await card.locator('.page-lines button').first().click()
       await check(`${time}, form`)
       await page.keyboard.press('Escape')
       await rest(page)
-      await page_.locator('.note-corner').click()
+      await card.locator('.note-corner').click()
       await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
       await check(`${time}, note`)
       await page.keyboard.press('Escape')

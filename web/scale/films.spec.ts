@@ -293,7 +293,7 @@ for (const language of ['', '&language=test']) {
   })
 }
 
-test('a short title, the year, and the rating of a can have letters of 11 pixels, and no title has smaller ones than 7', async ({ page }) => {
+test('a short title and the rating of a can have letters of 11 pixels, the year has almost the same ones, and no title has smaller ones than 7', async ({ page }) => {
   await openFilms(page)
   const sizes = await page.evaluate(() => {
     const { engine } = window.room
@@ -309,17 +309,18 @@ test('a short title, the year, and the rating of a can have letters of 11 pixels
       kind.edge.paint(context, book)
       // The year and the rating are the last texts.
       const others = Number(book.year !== null && book.year !== undefined) + Number(Boolean(book.shelfRating))
-      return { title: book.title, year: book.year, lines: drawn.length - others, pixels: (drawn[0] ?? 0) * scale, others: (others ? drawn.slice(-others) : []).map((size) => size * scale) }
+      return { title: book.title, isThin: book.thicknessMm < 30, lines: drawn.length - others, pixels: (drawn[0] ?? 0) * scale, others: (others ? drawn.slice(-others) : []).map((size) => size * scale) }
     })
   })
   const short = sizes.filter(({ title }) => /^[A-Z ]{3,8}$/i.test(title))
   expect(short.length, 'The test needs a short title.').toBeGreaterThan(0)
   for (const { title, pixels, lines } of short) expect.soft({ isLarge: pixels >= 10.95, lines }, title).toEqual({ isLarge: true, lines: 1 })
-  for (const { title, pixels, lines, others } of sizes) {
+  for (const { title, pixels, lines, others, isThin } of sizes) {
     expect.soft(pixels, title).toBeGreaterThanOrEqual(7)
     // Three lines are only for a title that has no space in two.
     if (lines === 3) expect.soft(title.length, title).toBeGreaterThan(20)
-    for (const other of others) expect.soft(other, `the year or the rating of ${title}`).toBeGreaterThanOrEqual(10.95)
+    // Four digits of 11 px are wider than the band of a short film.
+    for (const other of others) expect.soft(other, `the year or the rating of ${title}`).toBeGreaterThanOrEqual(isThin ? 9.7 : 10.95)
   }
 })
 

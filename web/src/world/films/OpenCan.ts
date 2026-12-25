@@ -4,6 +4,7 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
+import { createTail } from '../books/caseGeometry.ts'
 import { CoverPicture } from '../books/coverPicture.ts'
 import { FoldedNote, NOTE_LIFT_MM } from '../books/FoldedNote.ts'
 import type { ItemField } from '../books/ItemField.ts'
@@ -69,6 +70,7 @@ const mix = (from: number, to: number, share: number) => from + (to - from) * sh
 export class OpenCan implements OpenItem {
   readonly group = new Group()
   readonly note: FoldedNote
+  /** Also a strip as on the card with the statuses: no thing on the boards of this room has its shader. */
   readonly later: readonly Mesh[]
   onRead: OpenItem['onRead'] = () => undefined
   onReturned: OpenItem['onReturned'] = () => undefined
@@ -85,6 +87,7 @@ export class OpenCan implements OpenItem {
   private readonly lidHolder = new Group()
   private readonly base: Single
   private readonly lid: Single
+  private readonly tail: Single
   private readonly reel = new Group()
   private readonly card = new Group()
   private readonly sheet: Mesh
@@ -127,6 +130,7 @@ export class OpenCan implements OpenItem {
     this.text = new PageText(materials, rig, motor, this.note)
     this.base = createSingle(createOpenCan(), own.hand, parts)
     this.lid = createSingle(createLid(), own.hand, parts)
+    this.tail = createSingle(createTail(), materials.ribbon, parts)
     this.lidHolder.add(this.lid.mesh)
     const piece = (geometry: BufferGeometry, material: Material, castsShadow = true) => {
       const mesh = new Mesh(geometry, material)
@@ -151,7 +155,7 @@ export class OpenCan implements OpenItem {
     this.can.rotation.order = 'YZX'
     this.group.add(this.can, this.card, this.leader)
     this.group.visible = false
-    this.later = [this.base.mesh, this.lid.mesh, film, flange, this.sheet, this.shade, this.clip, this.leader]
+    this.later = [this.base.mesh, this.lid.mesh, film, flange, this.sheet, this.shade, this.clip, this.leader, this.tail.mesh]
   }
 
   get progress(): number {
@@ -476,7 +480,7 @@ export class OpenCan implements OpenItem {
     this.clear()
     this.text.forget()
     for (const each of this.own) each.dispose()
-    for (const { mesh } of [this.base, this.lid]) {
+    for (const { mesh } of [this.base, this.lid, this.tail]) {
       mesh.geometry.dispose()
       mesh.dispose()
     }

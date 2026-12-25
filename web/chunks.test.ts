@@ -24,7 +24,7 @@ const FIRST: Limits = {
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [39.1, 10.7],
+  texts: [44.7, 11.7],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
@@ -34,7 +34,9 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [52.8, 17.2],
   /** Only a reader with films loads it. */
-  filmRoom: [42.7, 17.5],
+  filmRoom: [52.6, 21.2],
+  /** The papers of an open film can. They load after the shutter is gone, or with the first press on a can. */
+  filmPapers: [8.6, 3.5],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']
