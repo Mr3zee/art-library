@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
-import { announced, expectReady, expectStill, findProblems, item, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
+import { announced, expectReady, expectStill, findProblems, item, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, open, openBook, openWithoutScene, press, rest, slip, test } from './room.ts'
 import { goTo, heading, openHome } from './visits.ts'
 import { expectSolid } from './watch.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
@@ -272,8 +272,7 @@ test.describe('with reduced motion, because the test opens each book of the demo
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
   test('no print of the title page touches the bookplate, also with the open stamps and the reason for no ribbon', { tag: NIGHTLY }, async ({ page }) => {
     await open(page, 0)
-    // The books beside "The Martian" never come to rest while it is open (D-FR8-1).
-    const titles = (await page.evaluate(() => window.room.books.map(({ title }) => title))).filter((title) => title !== 'The Martian')
+    const titles = await page.evaluate(() => window.room.books.map(({ title }) => title))
     expect(titles.length).toBeGreaterThan(20)
     for (const title of titles) {
       const book = await openWithKeys(page, title)
@@ -423,7 +422,7 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
   test.describe(`at ${String(width)}x${String(height)}`, () => {
     test.use({ viewport: { width, height } })
 
-    test(`no control of the open book lies under the bookplate, ${String(width)}x${String(height)}`, async ({ page }) => {
+    test(`no control of the open book lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {
       await open(page, 0)
       const shapes = new Set<string | null>()
       for (const title of ['Neuromancer', 'Hyperion', 'Hitchhiker']) {
@@ -433,6 +432,18 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
         await book.locator('.page-format').getByRole('button').first().click()
         await rest(page)
         await expectFreeControls(page, `${title}, with the stamps`, /^Bookplate/, /^E-book/)
+        await page.keyboard.press('Escape')
+        await rest(page)
+        await book.getByRole('button', { name: 'Write a line' }).click()
+        await rest(page)
+        await expectFreeControls(page, `${title}, with a new line`, /^Bookplate/, /^Write it down/)
+        await page.keyboard.press('Escape')
+        await rest(page)
+        await book.locator('.note-corner').click()
+        await rest(page)
+        await expect(book.locator('.note-sheet textarea')).toBeVisible()
+        // The open note lies on the title page, so no input reaches the plate below it.
+        await expectFreeControls(page, `${title}, with the private note`, /^Fold it back/)
         await page.keyboard.press('Escape')
         await rest(page)
         await closeBook(page, book)
@@ -453,19 +464,32 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
       }
     })
 
-    test(`without WebGL, no control of the open book lies under the bookplate, ${String(width)}x${String(height)}`, async ({ page }) => {
-      await page.addInitScript(() => {
-        const original = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
-        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...values: unknown[]) {
-          return values[0] === 'webgl2' ? null : original.apply(this, values)
-        } as typeof HTMLCanvasElement.prototype.getContext
-      })
-      await page.goto('/')
+    test(`without WebGL, no control of the open book lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openWithoutScene(page)
+      /** Without the scene, only the CSS moves the papers. */
+      const settle = () => expect.poll(() => page.evaluate(() => document.getAnimations().filter(({ playState }) => playState === 'running').length)).toBe(0)
       for (const title of ['Neuromancer', 'Hyperion', 'Hitchhiker']) {
         await item(page, title).click()
         const book = page.getByRole('dialog', { name: title })
         await expect(plate(page)).toBeVisible()
         await expectFreeControls(page, `${title}, at rest`, /^Bookplate/, /[Pp]rivate note/, /^Put back/, /^Status|^No ribbon yet/)
+        await book.getByRole('button', { name: 'Write a line' }).click()
+        // The form comes a moment after the press, and then it opens.
+        await expect(book.locator('.entry')).toBeVisible()
+        await settle()
+        await expectFreeControls(page, `${title}, with a new line`, /^Bookplate/, /^Write it down/, /^Put back/)
+        await page.keyboard.press('Escape')
+        await expect(book.locator('.entry')).toHaveCount(0)
+        await book.locator('.note-corner').click()
+        const note = book.locator('.note-sheet textarea')
+        await expect(note).toBeVisible()
+        await settle()
+        await expectFreeControls(page, `${title}, with the private note`, /^Bookplate/, /^Fold it back/, /^Put back/)
+        await note.click()
+        await note.fill('Only for my eyes')
+        await expect(note).toHaveValue('Only for my eyes')
+        await page.keyboard.press('Escape')
+        await expect(note).toHaveCount(0)
         await plate(page).click()
         await expect(plate(page)).toHaveAccessibleName(HIDDEN)
         await expect(print(page)).toHaveText('Only for me')
@@ -477,6 +501,12 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
       await page.getByRole('button', { name: 'Open it' }).click()
       await expect(page.getByRole('img', { name: /^Bookplate: “Only for me”/ })).toBeVisible()
       await expectFreeControls(page, 'Neuromancer, in the crate', /^Bookplate/, /^Put back/)
+      await page.locator('.note-corner').click()
+      await expect(page.locator('.note-sheet')).toBeVisible()
+      await settle()
+      await expectFreeControls(page, 'Neuromancer, in the crate, with the private note', /^Put back/)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.note-sheet')).toHaveCount(0)
       await page.locator('.page').getByRole('button', { name: 'Put back' }).click()
       await expect(page.locator('.page')).toHaveCount(0)
     })
