@@ -603,6 +603,16 @@ Read in this order. Each file has one question.
 
 A friend doesn't get `stack_id` yet. M6 adds it to the visible columns and to the hash of an item.
 
+### Reading guide for the security review of M3
+
+| # | File | Question |
+|---|---|---|
+| 1 | L `LibraryConfig.kt`: `parseWings` | Does a wrong value stop the service, so that no wing opens by mistake? |
+| 2 | L `collection/AccountWings.kt`: `all`, `open`, `wingNotOpen` | Do a wing that the instance doesn't have and one that the account didn't open take the same path? |
+| 3 | G `library/LibraryRoutes.kt`: `ApplicationCall.wing`, `wingRoutes`, `POST /items` in `itemRoutes` | Does each route without an ID of an entity ask for the wing? The library takes the wing from the kind, so only the gateway compares the kind of the record with the wing of the request. |
+| 4 | F `grpc/InstanceWings.kt`, complete (about 70 lines) | Does the service show only the books until `library` answers? |
+| 5 | `WingsApiSuite`, and `anUnknownWingIsAsOneThatIsNotOpen` in `LibraryRoutesTest` | The tests have the names of the rules. The suite runs on both gateways. |
+
 ### Limits and time
 
 - The limits for a page and for a visit (T-107 to T-110) stay, and they apply to one wing.
