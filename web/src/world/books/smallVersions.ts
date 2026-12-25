@@ -1,4 +1,4 @@
-import { WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
+import type { Texture, WebGLRenderer } from 'three'
 
 /** The smallest version of an atlas has a quarter of its width and of its height. */
 const LAST = 2
@@ -22,16 +22,14 @@ export const INSET_PX = WHOLE_PX / 2
  *
  * Each atlas of items needs this, and `MIXED_PX` between its pictures or cells with `WHOLE_PX` and `INSET_PX`. An `ItemKind` with its own atlas
  * calls `keepItemsApart` of the shared materials. three.js has no setting for the smallest version.
+ *
+ * @param atlas a texture with its picture, or the one of a target after `initRenderTarget`
  */
-export function limitVersions(renderer: WebGLRenderer, atlas: WebGLRenderTarget | Texture) {
-  const isTarget = atlas instanceof WebGLRenderTarget
-  if (isTarget) renderer.initRenderTarget(atlas)
-  else renderer.initTexture(atlas)
-  const { properties, state } = renderer
-  const { __webglTexture: own } = properties.get(isTarget ? atlas.texture : atlas) as { __webglTexture?: WebGLTexture }
-  if (!own) throw new Error('The atlas has no picture yet, so the graphics card has no texture for it.')
+export function limitVersions(renderer: WebGLRenderer, atlas: Texture) {
+  renderer.initTexture(atlas)
+  const { __webglTexture } = renderer.properties.get(atlas) as { __webglTexture?: WebGLTexture }
+  if (!__webglTexture) throw new Error('The atlas has no picture.')
   const gl = renderer.getContext() as WebGL2RenderingContext
-  state.bindTexture(gl.TEXTURE_2D, own)
+  renderer.state.bindTexture(gl.TEXTURE_2D, __webglTexture)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, LAST)
-  state.unbindTexture()
 }

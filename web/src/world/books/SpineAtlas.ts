@@ -121,7 +121,8 @@ export class SpineAtlas {
     this.target.texture.anisotropy = 4
     // The filter mixes a letter with its transparent surroundings, so the colors must have the opacity in them.
     this.target.texture.premultiplyAlpha = true
-    limitVersions(this.renderer, this.target)
+    this.renderer.initRenderTarget(this.target)
+    limitVersions(this.renderer, this.target.texture)
     this.clear(this.target)
     this.strips = Array.from({ length: Math.floor(height / stripHeight) }, () => [])
     this.canvas.width = Math.max(DESK_PX, Math.ceil(this.face.widest * fit) + GUTTER)

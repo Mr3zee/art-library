@@ -77,7 +77,8 @@ export class CoverShelf {
       generateMipmaps: true,
     })
     this.target.texture.anisotropy = 4
-    limitVersions(renderer, this.target)
+    renderer.initRenderTarget(this.target)
+    limitVersions(renderer, this.target.texture)
   }
 
   get texture(): Texture {

@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshBasicMaterial, Vector2, Vector4, type IUniform, type Texture, type WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { Color, DoubleSide, MeshBasicMaterial, Vector2, Vector4, type IUniform, type Texture, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import { limitVersions } from '../books/smallVersions.ts'
 import { Baker } from './bake.ts'
@@ -187,7 +187,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     setNearness,
     floorEnd,
     /** Each atlas with the pictures of many items needs this, see `limitVersions`. */
-    keepItemsApart: (atlas: WebGLRenderTarget | Texture) => { limitVersions(renderer, atlas) },
+    keepItemsApart: (atlas: Texture) => { limitVersions(renderer, atlas) },
     finish: () => {
       baker.finish()
       environment.finish()
