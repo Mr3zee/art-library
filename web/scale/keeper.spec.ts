@@ -140,8 +140,11 @@ test('the key leads along the desk to the keeper’s side, and back to the card'
   await expect(card(page)).not.toBeInViewport()
   await expect(page.locator('[data-object="desk-slot"], [data-object="desk-drawer"]')).toHaveCount(0)
   await expectStill(page)
+  await watchDesk(page)
   await press(page, 'keeper-key')
   await rest(page)
+  // No card is up on the way back, so only the hand with the key holds the desk.
+  expect((await stopDesk(page)).find(({ walk }) => walk > -900)?.keeper?.lift).toBeGreaterThan(0.5)
   expect(await walkOf(page)).toBe(0)
   expect(await page.evaluate(() => window.room.engine.rig.view.x)).toBeCloseTo(before, 3)
   await expect(group(page)).toHaveCount(0)

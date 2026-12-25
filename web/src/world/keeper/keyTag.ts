@@ -1,18 +1,18 @@
-/** What the tag of the brass key needs to know. */
-export interface KeyFacts {
-  /** Another library has another key for this one, so it refuses ours. */
+export type KeyTag = 'KEY_REFUSED' | 'NO_KEY_COPY' | 'PROXY_PROBLEM' | 'NOTHING'
+
+/** What the brass key shows: the shape of `BrassKeyView` of the client. */
+export interface BrassKeyFacts {
+  /** The known instances refuse the key of this library. */
   isKeyRefused: boolean
   /** Nobody confirmed a copy of the key. */
   isCopyMissing: boolean
-  /** The proxy in front of this library hides its callers. */
-  hasProxyProblem: boolean
+  /** The state of the proxy in front of this library. */
+  proxy: 'NO_PROBLEM' | 'NOT_TRUSTED' | 'CLIENT_NOT_NAMED' | 'UNKNOWN'
 }
 
-export type KeyTag = 'KEY_REFUSED' | 'NO_KEY_COPY' | 'PROXY_PROBLEM' | 'NOTHING'
-
 /** The tag names one cause only: the first one in this order. */
-export function tagOf({ isKeyRefused, isCopyMissing, hasProxyProblem }: KeyFacts): KeyTag {
+export function tagOf({ isKeyRefused, isCopyMissing, proxy }: BrassKeyFacts): KeyTag {
   if (isKeyRefused) return 'KEY_REFUSED'
   if (isCopyMissing) return 'NO_KEY_COPY'
-  return hasProxyProblem ? 'PROXY_PROBLEM' : 'NOTHING'
+  return proxy === 'NOT_TRUSTED' || proxy === 'CLIENT_NOT_NAMED' ? 'PROXY_PROBLEM' : 'NOTHING'
 }

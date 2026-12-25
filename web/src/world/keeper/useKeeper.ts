@@ -9,7 +9,7 @@ import type { RoomItem } from '../objects/RoomObject.ts'
 import type { DeskControls } from '../useDesk.ts'
 import { keeperStops } from './keeperPlan.ts'
 import { keeperScript } from './keeperScript.ts'
-import { tagOf, type KeyFacts } from './keyTag.ts'
+import { tagOf, type BrassKeyFacts } from './keyTag.ts'
 
 /** What the room does with the keeper's side. */
 export interface KeeperControls {
@@ -70,7 +70,7 @@ export function useKeeper({ engine, desk, letters, framing }: {
 }
 
 /** The letter about the key of this library has two of the facts. No answer of the server that the room reads has the state of the proxy. */
-function factsOf(letters: readonly LetterView[]): KeyFacts {
+function factsOf(letters: readonly LetterView[]): BrassKeyFacts {
   const letter = letters.find(({ kind }) => kind === 'INSTANCE_KEY')
-  return { isKeyRefused: letter?.isKeyRejected ?? false, isCopyMissing: letter?.isBackupMissing ?? false, hasProxyProblem: false }
+  return { isKeyRefused: letter?.isKeyRejected ?? false, isCopyMissing: letter?.isBackupMissing ?? false, proxy: 'UNKNOWN' }
 }
