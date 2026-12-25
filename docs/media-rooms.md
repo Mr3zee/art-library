@@ -856,7 +856,7 @@ shelves are empty until F3. The shelves keep the names from the library of the r
 | Lever: crank, film, scale, counter, bracket | Yes | The film goes through two slots into the side of the cabinet. |
 | Drawers | Seven pale ones and an orange one, "+ New film" | Closed. A press does nothing, and the keyboard doesn't stop at them, because the cards of the films don't exist yet. |
 | Lamp, duster | Yes | The forms are parameters of the objects of the book room. |
-| Phone | Yes | It calls the front desk, as the bell of the book room. |
+| Phone | Yes, but flatter | It calls the front desk, as the bell of the book room. The back post of the trolley is 62 mm in front of the wall, so the phone ends 55 mm in front of it. |
 | Switch for the sounds | Not in the design | A small loudspeaker on the cabinet. Its knob turns, and a slide closes its openings. |
 | Trolley | Yes | The wheels have a radius of 16 mm and not 25 mm, because the lower board is too near to the floor. A rail is only behind the things. |
 | Crate | Steel corners, orange stripes | It is the crate of the book room with its ring and the trapdoor in the floor, but it stays empty, and the ring has no use until the films come. The books in the crate stay in their own room. |
@@ -872,7 +872,8 @@ seams (`skewY`), so the hem is one soft arch. The board above the curtain goes u
 
 What the next steps need:
 
-- **F3** replaces `library: withoutItems` and `items` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep.
+- **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`.
+- **F3** replaces `library: withoutItems` and `items` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
 - **F5** sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
   page isn't possible with the policy of the gateway, so the choice needs a small file before the first paint, or the server.
 - **F8** gives the sign a use, and fills `extensions`.
