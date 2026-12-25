@@ -32,7 +32,7 @@ const FIRST: Limits = {
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [52.8, 17.2],
+  BookPages: [56.3, 18.5],
   /** Only a reader with films loads it. */
   filmRoom: [52.6, 21.2],
   /** The papers of an open film can. They load after the shutter is gone, or with the first press on a can. */

@@ -20,6 +20,11 @@
   pointer-events: auto;
 }
 
+/* The room never shows this card. `BookPages` reads if the page has space for it. */
+.book-measure {
+  visibility: hidden;
+}
+
 /* Without the 3D scene, the pages are plain sheets, one after the other. */
 .address-book[data-plain='true'] .book-side {
   position: relative;
@@ -268,15 +273,62 @@
 }
 
 .ink-box path {
+  /* The empty part begins before the line does, because a round end would leave a dot. */
   stroke: var(--color-ink-pen);
-  stroke-width: 2.4;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.1;
   stroke-linecap: round;
+  stroke-width: 2.4;
+  transition: stroke-dashoffset var(--motion-write) ease-in-out;
+}
+
+.ink-box[aria-checked='true'] path {
+  stroke-dashoffset: 0;
 }
 
 .sharing-facts {
   padding-top: 0.5em;
   color: var(--color-ink-faded);
   font-size: 0.9em;
+}
+
+.book-page .sharing-rooms {
+  margin-top: 0.7em;
+}
+
+.sharing-question {
+  padding-top: 0.4em;
+}
+
+/* On a small page with the words about a library without contact, the card needs all of the page. */
+.book-page > p + .sharing[data-part='facts'] :is(.sharing-question, .sharing-question p) {
+  margin: 0;
+  padding-top: 0;
+}
+
+/* The ink of an answered question goes in the direction of the writing. */
+.sharing-question[data-dry='true'] {
+  animation: question-dries var(--motion-write) ease-in-out both;
+}
+
+@keyframes question-dries {
+  from {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+
+  to {
+    clip-path: inset(-20% 0 -20% 100%);
+  }
+}
+
+[data-motion='reduced'] {
+  .ink-box path {
+    transition: none;
+  }
+
+  .sharing-question[data-dry='true'] {
+    animation-duration: calc(var(--motion-write) * 0);
+  }
 }
 
 .friend-card-text {
@@ -495,6 +547,16 @@
   grid-template-columns: repeat(auto-fit, minmax(10em, 1fr));
   gap: 0 1em;
   padding-top: 0.4em;
+}
+
+.letter-boxes > p {
+  padding-top: 0.6em;
+}
+
+/* With five boxes, the word stands beside the last one. */
+.letter-boxes > :nth-child(6) {
+  align-self: center;
+  padding-top: 0;
 }
 
 /* The name of the reader on the line under the letter. */

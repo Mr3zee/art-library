@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
-import { announced, expectStill, lift, objectOf, pointOf, press, rest, test } from './room.ts'
+import { announced, expectStill, lift, logDifference, MOST_DIFFERENT, objectOf, pointOf, press, rest, slip, test } from './room.ts'
 import { doorAt, heading, isHome, openHome, refused } from './visits.ts'
 import { LEAST_SIZE, readSizes } from './words.ts'
 
@@ -267,7 +267,7 @@ test('friends see what the card "What friends see" says', async ({ page }) => {
   expect((await seen())?.titles).toEqual([])
   await book(page).getByRole('button', { name: 'It is right', exact: true }).click()
   await expect.poll(async () => (await seen())?.titles.length).toBeGreaterThan(0)
-  for (const [label, key] of [['Your ratings', 'hasRatings'], ['The dates of your reads', 'hasDates'], ['Your reviews', 'hasReviews'], ['Your wishlist', 'hasWishlist']] as const) {
+  for (const [label, key] of [['Your ratings', 'hasRatings'], ['Your dates, and where you saw a film', 'hasDates'], ['Your reviews', 'hasReviews'], ['Your wishlist', 'hasWishlist']] as const) {
     const box = book(page).getByRole('switch', { name: label })
     await expect(box).toHaveAttribute('aria-checked', 'true')
     expect((await seen())?.[key], label).toBe(true)
@@ -562,7 +562,7 @@ test('a card with an address becomes a pencil card with its two days', async ({ 
   await page.keyboard.press('Enter')
   await rest(page)
   await expect(taken(page).locator('.friend-address')).toHaveText('ben@b.example')
-  await expect(taken(page).getByRole('switch')).toHaveCount(4)
+  await expect(taken(page).getByRole('switch')).toHaveCount(5)
   expect(await requests(page)).not.toContain('ben@b.example')
   await sendCard(page, 'ben@b.example')
   expect(await requests(page)).toContain('ben@b.example')
@@ -1181,4 +1181,291 @@ test('when the script doesn\'t load, the book goes back and a slip gives the rea
   await rest(page)
   await expect(slip).toHaveCount(0)
   await expect(book(page).getByRole('heading', { name: 'What friends see' })).toHaveCount(1)
+})
+
+const box = (page: Page, name: string) => book(page).getByRole('switch', { name, exact: true })
+const BOOKS_ROOM = 'Books: friends see this room'
+const FILMS_ROOM = 'Films: friends see this room'
+const PROGRESS = 'Your progress: episodes seen'
+const stored = (page: Page) => page.evaluate(() => window.room.readSharing())
+const question = (page: Page) => book(page).locator('.sharing-question')
+const confirm = async (page: Page) => {
+  await book(page).getByRole('button', { name: 'It is right', exact: true }).click()
+  await expect(question(page)).toHaveCount(0)
+}
+/** The boxes on a paper, in their order, with their state. */
+const readBoxes = (page: Page, paper: string) => page.locator(`${paper} [role="switch"]:not([data-box="BOOKS"], [data-box="VIDEO"], [data-box="GAMES"])`).evaluateAll((boxes) => boxes.map((each) => `${each.textContent} ${String(each.ariaChecked)}`))
+
+test('a reader with only books has four boxes and one room, and no word about another kind', async ({ page }) => {
+  await openHome(page, 'wings=BOOKS')
+  await openBook(page)
+  await confirm(page)
+  const card = book(page).locator('.sharing')
+  await expect(card.getByRole('switch')).toHaveText(['Your ratings', 'The dates of your reads', 'Your reviews', 'Your wishlist', BOOKS_ROOM])
+  await expect(card.locator('p').first()).toHaveText('The same for all friends. They always see the names of your shelves, and never your private notes. They can copy the text and the cover of a book. What they saw already can’t be taken back.')
+  await expect(card).toContainText('Your room')
+  await expect(card).not.toContainText(/film|progress|rooms/i)
+})
+
+test('the fifth box sets its switch on the server, and each line closes and opens its room', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  const titles = async () => (await page.evaluate(() => window.room.seenByFriends))?.titles.length ?? 0
+  // Closing and opening a room isn't the confirmation.
+  await box(page, FILMS_ROOM).click()
+  await expect.poll(() => stored(page)).toEqual({ isConfirmed: false, hasProgress: true, openRooms: ['BOOKS'] })
+  await expect(question(page)).toBeVisible()
+  await confirm(page)
+  await box(page, PROGRESS).click()
+  await expect.poll(() => stored(page)).toEqual({ isConfirmed: true, hasProgress: false, openRooms: ['BOOKS'] })
+  expect(await titles()).toBeGreaterThan(0)
+  await box(page, BOOKS_ROOM).click()
+  await expect.poll(() => stored(page)).toEqual({ isConfirmed: true, hasProgress: false, openRooms: [] })
+  expect(await titles()).toBe(0)
+  await box(page, FILMS_ROOM).click()
+  await box(page, BOOKS_ROOM).click()
+  await box(page, PROGRESS).click()
+  await expect.poll(() => stored(page)).toEqual({ isConfirmed: true, hasProgress: true, openRooms: ['BOOKS', 'VIDEO'] })
+  expect(await titles()).toBeGreaterThan(0)
+})
+
+test('friends of a reader who never confirmed the card see empty rooms, and the book opens at the card and says it', async ({ page }) => {
+  for (const [query, says] of [['', 'Your friends see empty rooms until'], ['&wings=BOOKS', 'Your friends see an empty room until']] as const) {
+    await openHome(page, `each=0${query}`)
+    await openBook(page)
+    await expect(question(page)).toContainText(says)
+    await expect(question(page)).toContainText(`change one of the first ${query ? '4' : '5'} boxes. From then on, they see what has a tick.`)
+    expect((await page.evaluate(() => window.room.seenByFriends))?.titles).toEqual([])
+    await confirm(page)
+    await expect(announced(page)).toHaveText('Friends see now what has a tick.')
+    // The answered question moved no other word.
+    await expect(book(page).locator('.sharing')).not.toContainText('until you press')
+  }
+})
+
+test('without a friend, the card says that a friend sees nothing before the confirmation', async ({ page }) => {
+  await openAt(page, 'friends=0')
+  await openBook(page)
+  for (let count = 0; count < 3 && !(await question(page).isVisible()); count++) {
+    await page.keyboard.press('ArrowRight')
+    await rest(page)
+  }
+  await expect(question(page)).toContainText('Friends see nothing of your library until you press “It is right” or change one of the first 5 boxes.')
+  // A box for the facts is a confirmation too, as the card says.
+  await box(page, 'Your ratings').click()
+  await expect(question(page)).toHaveCount(0)
+  expect((await stored(page)).isConfirmed).toBe(true)
+})
+
+for (const [wings, count, seen] of [['BOOKS', 4, 'your books'], ['BOOKS,VIDEO', 5, 'your rooms'], ['BOOKS,VIDEO,GAMES', 5, 'your rooms']] as const) {
+  test(`the card, the back of the empty card, the calling card, and a letter have the same boxes: ${wings}`, async ({ page }) => {
+    await page.goto(`/?friends=1&wings=${wings}`)
+    await page.waitForFunction(() => 'room' in window)
+    await page.evaluate(() => document.fonts.ready)
+    await rest(page)
+    await press(page, 'letters')
+    await expect(page.locator('.letter-text:not([inert]) [role="switch"]')).toHaveCount(count)
+    const letter = await readBoxes(page, '.letter-text')
+    await expect(page.locator('.letter-text')).toContainText(`sees ${seen}, and what has a tick here for all your friends:`)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await openBook(page)
+    expect(await readBoxes(page, '.book-side:not([inert])')).toEqual(letter)
+    await toPocket(page)
+    await pocket(page).getByRole('button', { name: 'Take a calling card' }).click()
+    await rest(page)
+    expect(await readBoxes(page, '.friend-card')).toEqual(letter)
+    await expect(taken(page)).toContainText(`this person sees ${seen}, and what has a tick here for all your friends:`)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await write(page, 'ben@b.example')
+    expect(await readBoxes(page, '.friend-card')).toEqual(letter)
+    await expect(taken(page)).toContainText(`they see ${seen}, and what has a tick here for all your friends:`)
+  })
+}
+
+test('the papers for a new friend name only the open rooms', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await box(page, FILMS_ROOM).click()
+  await write(page, 'ben@b.example')
+  await expect(taken(page)).toContainText('they see your open rooms, and what has a tick here')
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await page.keyboard.press('ArrowLeft')
+  await rest(page)
+  await box(page, BOOKS_ROOM).click()
+  await write(page, 'ben@b.example')
+  await expect(taken(page)).toContainText('they see nothing while all your rooms are closed')
+})
+
+test('a refused tick goes back with its motion, and the slip says why', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await page.evaluate(() => {
+    const motions: string[] = []
+    Object.assign(window, { motions })
+    document.addEventListener('transitionrun', ({ target, propertyName }) => {
+      if (target instanceof Element && propertyName === 'stroke-dashoffset') motions.push(target.closest('[data-box]')?.getAttribute('data-box') ?? '')
+    })
+    window.room.failNextChange()
+  })
+  await box(page, FILMS_ROOM).click()
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await expect(slip(page)).toContainText('confirm the change')
+  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'true')
+  expect(await page.evaluate(() => Reflect.get(window, 'motions') as string[])).toEqual(['VIDEO', 'VIDEO'])
+  expect((await stored(page)).openRooms).toEqual(['BOOKS', 'VIDEO'])
+  // The words of the pages have a hole where the slip is.
+  const seenThrough = await page.evaluate(() => {
+    const under = document.querySelector('.slip')?.getBoundingClientRect()
+    if (!under) return ['no slip']
+    const words = [...document.querySelectorAll('.book-side:not([inert]) button')].filter((word) => {
+      const { left, right, top, bottom } = word.getBoundingClientRect()
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2]
+      return x > under.left && x < under.right && y > under.top && y < under.bottom
+    })
+    return words.map((word) => {
+      const { left, right, top, bottom } = word.getBoundingClientRect()
+      return `${word.textContent} ${document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(word) ? 'over the slip' : 'cut'}`
+    })
+  })
+  expect(seenThrough.length).toBeGreaterThan(0)
+  expect(seenThrough.filter((word) => !word.endsWith(' cut'))).toEqual([])
+  await slip(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
+  await expect(slip(page)).toHaveCount(0)
+  expect((await stored(page)).openRooms).toEqual(['BOOKS'])
+  // Without the slip, the hole is gone.
+  expect(await book(page).locator('.book-side[data-side="right"]').evaluate((side) => (side as HTMLElement).style.clipPath)).toBe('')
+})
+
+test('a room that another device closed shows its state after the next change', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await page.evaluate(() => window.room.shareRoomElsewhere('VIDEO', false))
+  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'true')
+  await box(page, BOOKS_ROOM).click()
+  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
+  expect((await stored(page)).openRooms).toEqual([])
+})
+
+test('the keyboard ticks each box of the card and confirms it', async ({ page, browserName }) => {
+  await openHome(page)
+  await page.locator('[data-object="address-book"]').focus()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.room.addressBook.isStill)
+  await rest(page)
+  const next = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
+  const words = () => page.evaluate(() => document.activeElement?.textContent ?? '')
+  for (let count = 0; count < 12 && (await words()) !== 'Your ratings'; count++) await page.keyboard.press(next)
+  const found: string[] = []
+  for (let count = 0; count < 8; count++) {
+    found.push(await words())
+    await page.keyboard.press(next)
+  }
+  expect(found).toEqual(['Your ratings', 'Your dates, and where you saw a film', 'Your reviews', 'Your wishlist', PROGRESS, BOOKS_ROOM, FILMS_ROOM, 'It is right'])
+  await box(page, FILMS_ROOM).focus()
+  await page.keyboard.press('Space')
+  await expect(box(page, FILMS_ROOM)).toHaveAttribute('aria-checked', 'false')
+  await page.keyboard.press(next)
+  await page.keyboard.press('Enter')
+  await expect(question(page)).toHaveCount(0)
+  // The word that had the focus is gone.
+  await expect(box(page, 'Your ratings')).toBeFocused()
+  expect(await stored(page)).toEqual({ isConfirmed: true, hasProgress: true, openRooms: ['BOOKS'] })
+})
+
+for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
+  test(`five boxes and three rooms have a place on the pages, ${String(width)}x${String(height)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    for (const query of ['', '&language=test', '&language=test&contact=off']) {
+      await openHome(page, `wings=BOOKS,VIDEO,GAMES${query}`)
+      await page.locator('[data-object="address-book"]').focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => window.room.addressBook.isStill)
+      await rest(page)
+      // The question is on the page where the book opens. WebKit rounds the edge of the page by a tenth of a pixel.
+      await expect(question(page)).toBeInViewport({ ratio: 0.999 })
+      const boxes = new Set<string>()
+      for (let count = 0; count < 2; count++) {
+        const found = await page.evaluate(() => [...document.querySelectorAll('.book-side:not([inert]) .book-page')].filter((each) => each.querySelector('.sharing')).map((each) => ({ rest: each.scrollHeight - each.clientHeight, wide: each.scrollWidth - each.clientWidth, boxes: [...each.querySelectorAll('[data-box]')].map((one) => one.getAttribute('data-box') ?? '') })))
+        for (const { rest, wide, boxes: names } of found) {
+          expect.soft(rest, `the height, ${query}`).toBeLessThanOrEqual(0)
+          expect.soft(wide, `the width, ${query}`).toBeLessThanOrEqual(0)
+          for (const name of names) boxes.add(name)
+        }
+        await page.keyboard.press('ArrowRight')
+        await rest(page)
+      }
+      expect.soft([...boxes]).toEqual(['ratings', 'dates', 'reviews', 'wishlist', 'progress', 'BOOKS', 'VIDEO', 'GAMES'])
+    }
+  })
+}
+
+for (const light of ['day', 'night'] as const) {
+  test(`all words of three rooms and of a refused tick are readable by ${light}`, async ({ page }) => {
+    await openHome(page, 'wings=BOOKS,VIDEO,GAMES')
+    if (light === 'night') await turnLampOff(page)
+    await openBook(page)
+    const look = async (name: string) => {
+      expect.soft((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
+      expect.soft(await findPaleWords(page, name)).toEqual([])
+    }
+    await look('the first page')
+    await page.keyboard.press('ArrowRight')
+    await rest(page)
+    await look('the next pages')
+    await page.keyboard.press('ArrowLeft')
+    await rest(page)
+    await page.evaluate(() => { window.room.failNextChange() })
+    await box(page, 'Your ratings').click()
+    await expect(slip(page)).toHaveAttribute('data-still', 'true')
+    await rest(page)
+    await look('the slip')
+  })
+}
+
+test('a tick and the end of the question draw no frame of the room, and the kept picture stays right', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await moveAway(page)
+  await expectStill(page)
+  const frames = await page.evaluate(() => window.room.frames)
+  await box(page, FILMS_ROOM).press('Space')
+  await confirm(page)
+  await expect.poll(() => stored(page)).toMatchObject({ isConfirmed: true, openRooms: ['BOOKS'] })
+  await expectStill(page)
+  expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+  const difference = async () => logDifference(await page.evaluate(() => {
+    const { engine } = window.room
+    engine.draw()
+    return engine.comparePicture()
+  })).most
+  expect(await difference()).toBeLessThanOrEqual(MOST_DIFFERENT)
+  // The slip draws itself, and its way back leaves nothing.
+  await page.evaluate(() => { window.room.failNextChange() })
+  await box(page, BOOKS_ROOM).click()
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await expectStill(page)
+  expect(await difference()).toBeLessThanOrEqual(MOST_DIFFERENT)
+  await slip(page).getByRole('button', { name: 'Put away' }).click()
+  await expect(slip(page)).toHaveCount(0)
+  await expectStill(page)
+  expect(await difference()).toBeLessThanOrEqual(MOST_DIFFERENT)
+})
+
+test.describe('with reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } })
+  test('the address book opens, the answered question goes away at once, and the book goes back', async ({ page }) => {
+    await openHome(page)
+    await openBook(page)
+    await confirm(page)
+    await expect(box(page, 'Your ratings')).toBeVisible()
+    expect((await stored(page)).isConfirmed).toBe(true)
+    await page.keyboard.press('Escape')
+    await rest(page)
+    await expect(book(page)).toHaveCount(0)
+    expect((await inRack(page)).isHome).toBe(true)
+  })
 })

@@ -35,8 +35,15 @@ internal class MemoryAccount(var account: Account, var password: String, created
 
     val createdAt: Instant = createdAt.withoutNanos()
 
-    /** The next change of a library fails as if the server had a problem. */
+    /** The next change of a library, or of what friends see, fails as if the server had a problem. */
     var failsNextChange = false
+
+    /** Each change calls it first. */
+    fun failIfAsked() {
+        if (!failsNextChange) return
+        failsNextChange = false
+        throw GatewayException("The server has a problem.", status = 503)
+    }
 
     /** The answer is the same for a wing that the instance doesn't have. */
     fun wing(wing: Wing): MemoryWing = wings.find { it.wing == wing } ?: notFound("This doesn't exist.")
@@ -97,10 +104,7 @@ internal class MemoryWing(private val account: MemoryAccount, library: Library) 
      * @param kept the things that can come back after the change. The change gets what is new in them.
      */
     fun apply(change: MemoryChange, kept: KeptThings = this.kept): LibraryChange {
-        if (account.failsNextChange) {
-            account.failsNextChange = false
-            throw GatewayException("The server has a problem.", status = 503)
-        }
+        account.failIfAsked()
         for (status in change.customStatuses.orEmpty()) {
             if (status.id !in statusNumbers) statusNumbers[status.id] = statusNumbers.size
         }

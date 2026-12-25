@@ -3,7 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { setNear, type SharedMaterials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { smooth } from '../books/pose.ts'
-import { cutOut, type Placement, type Point } from './cutOut.ts'
+import { cutOut, outlineOf, type Placement, type Point } from './cutOut.ts'
 import type { Rect } from './rect.ts'
 
 /** Where the middle of a paper is on the window, in CSS pixels. */
@@ -315,6 +315,17 @@ export class Paper {
     const { x, y, scaleX, scaleY } = this.at
     const [width, height] = [rect.width * scaleX, rect.height * scaleY]
     return [{ left: x - width / 2, top: y - height / 2, width, height }, ...(this.way.target === 1 ? [rect] : [])]
+  }
+
+  /** The edge of the paper on the window, now. */
+  get outline(): Point[] {
+    const { rect } = this.spec
+    const { x, y, angle, scaleX, scaleY } = this.at
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+    return outlineOf([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([across = 0, down = 0]) => {
+      const [dx, dy] = [(across * rect.width * scaleX) / 2, (down * rect.height * scaleY) / 2]
+      return { x: x + dx * cos - dy * sin, y: y + dx * sin + dy * cos }
+    }))
   }
 
   /** The paper stands in the room, and isn't in the hand of the reader. */
