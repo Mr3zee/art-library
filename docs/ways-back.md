@@ -409,7 +409,7 @@ comes with the first label (P-038).
 | Area | Removed |
 |---|---|
 | `shared/client` | `UndoStore` with `takeBack`, `UndoState`, `UndoViewModel`, `JsUndoViewModel` |
-| `web/src/world` | `slipTime.ts`; `UndoSlip.tsx` with its line of ink; `useSlip.ts`; `lastMove` in `useLabels.ts`; `added` and `takeBack` in `useCatalog.ts`; the motion of a book back into its drawer in `Engine`, `BookField`, and `Actor` |
+| `web/src/world` | `slipTime.ts`; `UndoSlip.tsx` with its line of ink; `useSlip.ts`; `lastMove` in `useLabels.ts`; `added` and `takeBack` in `useCatalog.ts`; the motion of a book back into its drawer in `Engine`, `ItemField`, and `Actor` |
 | Tests | `UndoViewModelTest`; the 8 seconds in `slips.spec.ts`, which now tests the slip about a problem; the undo cases of the other tests |
 | Decisions and debt | T-134 is out of date, the 8 seconds of P-063 and P-064 too, and the part of T-122 about the own 8 seconds. `D-B3-4` is done. The coordinator changes these rows. |
 | Other designs | `friends-room.md`: the slip beside the bag. `library-model-2.md`: "the undo slip brings it back". `import-sync.md`: "Undo" after a bulk action stays, on the packing list and without a time limit. |
