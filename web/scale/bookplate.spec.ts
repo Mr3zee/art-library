@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { comparePictures } from './comparePictures.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
 import { announced, expectReady, expectStill, findProblems, item, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
@@ -187,24 +188,10 @@ for (const [place, position] of [['spine', 'standing'], ['front cover', 'face-ou
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
   await page.mouse.move(3, 3)
   await rest(page)
-  const [many, most] = await page.evaluate(async (pictures) => {
-    const [first, second] = await Promise.all(pictures.map(async (source) => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${source}`
-      await image.decode()
-      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
-      const context = canvas.getContext('2d')
-      if (!context) throw new Error('There is no canvas.')
-      context.drawImage(image, 0, 0)
-      return context.getImageData(0, 0, canvas.width, canvas.height).data
-    }))
-    const differences = first && second ? Array.from(first, (value, index) => Math.abs(value - (second[index] ?? 0))) : []
-    return [differences.length > 0 ? differences.reduce((count, value) => count + Number(value > 0), 0) : -1, differences.reduce((highest, value) => Math.max(highest, value), 0)] as const
-  }, [before, await page.screenshot()].map((picture) => picture.toString('base64')))
+  const { count: many, most } = await comparePictures(page, before, await page.screenshot())
   if (position === 'standing') expect(many).toBe(0)
   else {
     // Each change of a front-facing book, also back to "shown", rounds some pixels at the edge of its front by 1 of 255.
-    expect(many).toBeGreaterThanOrEqual(0)
     expect(many).toBeLessThanOrEqual(MOST_VALUES)
     expect(most).toBeLessThanOrEqual(MOST_DIFFERENT)
   }

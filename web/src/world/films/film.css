@@ -70,6 +70,10 @@
   font-family: var(--font-typewriter);
 }
 
+.film-page .plate-side {
+  padding: calc(var(--mm) * 3);
+}
+
 .film-page .plate-print {
   font-size: max(var(--size-page-small), var(--least));
   font-weight: 400;

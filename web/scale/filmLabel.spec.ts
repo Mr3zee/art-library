@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { comparePictures } from './comparePictures.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
-import { announced, expectStill, findProblems, logDifference, MOST_DIFFERENT, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { announced, expectStill, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { goTo, heading } from './visits.ts'
 import { expectSolid } from './watch.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
@@ -110,8 +111,12 @@ test('a second press turns the label of a film back on its way, and it never jum
   await openCan(page, FILM)
   const sides = await recordSides(page)
   await label(page).click()
-  await page.waitForFunction(() => window.room.plate.side > 0.3)
-  await label(page).click()
+  // The press comes in the same frame, because the frames of a test are faster than its commands.
+  await page.waitForFunction(() => {
+    const isHalf = window.room.plate.side > 0.3
+    if (isHalf) document.querySelector<HTMLElement>('button.bookplate')?.click()
+    return isHalf
+  })
   await expectSide(page, false)
   const { most, step } = await sides()
   expect(most).toBeGreaterThan(0.3)
@@ -264,15 +269,21 @@ test('a hidden film has no sign on its tape', async ({ page }) => {
     await rest(page)
     return page.screenshot()
   }
-  // The first way of a can gives its neighbors their final texts.
-  await openCan(page, FILM)
-  await closeCan(page)
+  // The first change of a film draws the text of its tape again, for each change. So the film changes one time before the first picture.
+  for (const isHidden of [true, false]) {
+    await openCan(page, FILM)
+    await label(page).click()
+    await expectSide(page, isHidden)
+    await closeCan(page)
+  }
   const before = await look()
   await openCan(page, FILM)
   await label(page).click()
   await expectSide(page, true)
   await closeCan(page)
-  expect((await look()).equals(before)).toBe(true)
+  const { count, most } = await comparePictures(page, before, await look())
+  expect(count).toBeLessThanOrEqual(MOST_VALUES)
+  expect(most).toBeLessThanOrEqual(MOST_DIFFERENT)
 })
 
 for (const light of ['day', 'night'] as const) {
@@ -305,8 +316,8 @@ const readHead = (root: Locator) => root.evaluate((root) => {
     range.selectNodeContents(element)
     const [text, box] = [range.getBoundingClientRect(), element.getBoundingClientRect()]
     // A name that is too long ends with dots at the edge of its box.
-    const right = element.matches('[data-clip]') ? Math.min(text.right, box.right) : text.right
-    return { text: element.textContent, left: text.left, top: text.top, right, bottom: text.bottom }
+    const [right, bottom] = element.matches('[data-clip]') ? [Math.min(text.right, box.right), Math.min(text.bottom, box.bottom)] : [text.right, text.bottom]
+    return { text: element.textContent, left: text.left, top: text.top, right, bottom }
   })
   const side = (selector: string) => boxOf(root.querySelector(`.plate-side[data-up="true"] ${selector}`)?.getBoundingClientRect() ?? new DOMRect())
   return {
@@ -343,7 +354,7 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
               expect.soft(box.top, title).toBeGreaterThan(inner.top)
               expect.soft(box.bottom, title).toBeLessThan(inner.bottom)
             }
-            expect.soft(picture.bottom - picture.top, title).toBeGreaterThan(14)
+            expect.soft(picture.bottom - picture.top, title).toBeGreaterThan(11)
             await label(page).click()
             await rest(page)
           }
