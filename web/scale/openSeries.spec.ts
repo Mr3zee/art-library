@@ -3,7 +3,7 @@ import type { BookcaseView } from 'art-library-client'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
 import { installRecorder, record } from './recorder.ts'
-import { announced, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { announced, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, pass, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -168,6 +168,29 @@ test('a press on a ring punches it, a later one punches all up to it, and the la
   await cardOf(page).getByRole('button', { name: 'Watch again' }).click()
   await expect.poll(() => onServer(page, 0)).toBe(0)
   await expect(cardOf(page).locator('.page-line')).toHaveCount(1)
+})
+
+test('each demo series, opened, leaves the room at rest, also with its can open', async ({ page }) => {
+  test.slow()
+  await openRoom(page)
+  const expectRest = async (name: string) => {
+    await rest(page).catch((error: unknown) => { throw new Error(name, { cause: error }) })
+    const frames = await page.evaluate(() => window.room.frames)
+    await pass(page, 300)
+    expect(await page.evaluate(() => window.room.frames), `frames with ${name}`).toBe(frames)
+  }
+  const series = await page.evaluate(() => window.room.engine.field.places.flatMap(({ book }) => (book.case && book.caseNumber === 0 ? [{ id: book.ownerId, title: book.title }] : [])))
+  expect(series.length).toBeGreaterThan(8)
+  for (const { id, title } of series) {
+    await place(page, id).focus()
+    await page.keyboard.press('Enter')
+    await expect(table(page)).toHaveAttribute('data-ready', 'true', { timeout: START_LIMIT })
+    await expectRest(`"${title}"`)
+    await openCan(page)
+    await expectRest(`a can of "${title}"`)
+    await closeCard(page)
+    await closeSeries(page)
+  }
 })
 
 test('the dots on the front of the case follow the punches', async ({ page }) => {

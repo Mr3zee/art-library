@@ -1,5 +1,6 @@
 import type { BookView } from 'art-library-client'
 import { Group, Matrix4, Mesh, PlaneGeometry, TorusGeometry, Vector3, type BufferGeometry, type Color, type Material } from 'three'
+import { Bookplate3D } from '../books/Bookplate3D.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import { CoverPicture } from '../books/coverPicture.ts'
 import { FoldedNote, NOTE_LIFT_MM } from '../books/FoldedNote.ts'
@@ -55,6 +56,8 @@ export class HandCan {
   readonly card = new Group()
   readonly reel = new Group()
   readonly note: FoldedNote
+  /** The label for friends on the card of a film. The card of a season has none, so nobody starts it there. */
+  readonly plate: Bookplate3D
   readonly text: PageText
   readonly later: readonly Mesh[]
   private readonly materials: CanMaterials
@@ -79,7 +82,10 @@ export class HandCan {
     this.covers = covers
     const { materials, motor, rig } = parts
     this.note = new FoldedNote(materials, motor)
-    this.text = new PageText(materials, rig, motor, this.note)
+    this.plate = new Bookplate3D(materials, motor)
+    // The page of a book looks along X, and the card looks to the reader.
+    this.plate.group.rotation.y = -QUARTER
+    this.text = new PageText(materials, rig, motor, this.note, this.plate)
     this.base = createSingle(createOpenCan(), own.hand, parts)
     this.lid = createSingle(createLid(), own.hand, parts)
     this.lidHolder.add(this.lid.mesh)
@@ -90,7 +96,7 @@ export class HandCan {
     this.sheet = solidPiece(createSheet({ left: 0, top: 0, width: 1, height: 1 }, 'none'), materials.card)
     this.shade = solidPiece(new PlaneGeometry(1, 1), materials.shade, false)
     this.clip = solidPiece(new TorusGeometry(2.6, 0.5, 6, 20).scale(1, 2.2, 1).translate(0, 0, 1.4), own.clip)
-    this.card.add(this.shade, this.sheet, this.clip, this.note.group)
+    this.card.add(this.shade, this.sheet, this.plate.group, this.clip, this.note.group)
     this.can.add(this.base.mesh, this.lidHolder, this.reel)
     this.can.rotation.order = 'YZX'
     this.later = [this.base.mesh, this.lid.mesh, film, flange, this.sheet, this.shade, this.clip]
@@ -125,7 +131,7 @@ export class HandCan {
     this.cardSize = card
     this.sheet.geometry.dispose()
     this.sheet.geometry = createSheet({ left: 0, top: 0, ...card }, 'none')
-    this.sheet.position.set(-card.width / 2, -card.height / 2, 0)
+    for (const part of [this.sheet, this.plate.group]) part.position.set(-card.width / 2, -card.height / 2, 0)
     this.shade.geometry.dispose()
     this.shade.geometry = new PlaneGeometry(card.width + 8, card.height + 8).translate(1, -1.6, -0.5)
   }
@@ -204,6 +210,7 @@ export class HandCan {
   clear() {
     this.item = null
     this.note.clear()
+    this.plate.clear()
     this.notePlaces = ''
     this.materials.poster.value = null
     this.picture?.dispose()

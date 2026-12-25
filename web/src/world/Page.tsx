@@ -6,6 +6,8 @@ import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
 import type { Engine } from './Engine.ts'
 import { Bookplate, type PlateHandle } from './papers/Bookplate.tsx'
+import { partAround } from './papers/partAround.ts'
+import { BOOK_PRINT } from './papers/platePrint.ts'
 import { FormatStamp } from './papers/FormatStamp.tsx'
 import type { CardState } from './papers/cardKind.ts'
 import { InkPad } from './papers/InkPad.tsx'
@@ -93,7 +95,7 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
   const crossedOnCard = createCrossedLines(openLine, view.rubbingId, cardRubbing, setOpenLine)
   const crossedOnNote = createCrossedLines(openLine, view.rubbingId, noteRubbing, setOpenLine)
   const ribbonLeft = 0.6
-  const freePart = hasScene && noteState !== 'in' ? around(noteSheets(pages).open) : undefined
+  const freePart = hasScene && noteState !== 'in' ? partAround(noteSheets(pages).open) : undefined
   return (
     <>
     <div
@@ -170,8 +172,9 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
       <Bookplate
         ref={plate}
         engine={hasScene ? engine : null}
-        book={book}
-        pages={pages}
+        item={book}
+        print={BOOK_PRINT}
+        page={pages}
         place={platePlace}
         scale={scale}
         pixelRatio={pixelRatio}
@@ -234,12 +237,6 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
 
 /** CSS pixels for one millimeter without the 3D scene. */
 const PLAIN_SCALE = 2
-
-/** The page without the part under the private note, because the text is over the 3D scene. */
-function around({ left, top, width, height }: Sheet): string {
-  const [x1, y1, x2, y2] = [left, top, left + width, top + height].map(mm)
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]].map((each) => each.join(' ')).join(', ')}, 0 0)`
-}
 
 const mm = (value: number) => `calc(var(--mm) * ${value.toFixed(3)})`
 

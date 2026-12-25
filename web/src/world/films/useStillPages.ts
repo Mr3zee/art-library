@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import type { Engine } from '../Engine.ts'
+import type { PlateHandle } from '../papers/Bookplate.tsx'
 import type { NoteHandle, NoteState } from '../papers/PrivateNote.tsx'
 import { useVisibleLine } from '../papers/useVisibleLine.ts'
 import { useWholeLines } from '../papers/useWholeLines.ts'
@@ -27,6 +28,8 @@ export function useStillPages({ ref, engine, item, hasScene, place, pixelRatio }
   const ink = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
+  /** Only the card of a film has a label for friends. */
+  const label = useRef<PlateHandle>(null)
   const note = useRef<NoteHandle>(null)
   const isNight = useNight(engine)
   const lines = linesOfCard(item, false)
@@ -55,6 +58,7 @@ export function useStillPages({ ref, engine, item, hasScene, place, pixelRatio }
     },
     paint: () => {
       paint()
+      label.current?.paint()
       note.current?.paint()
     },
   }))
@@ -93,5 +97,5 @@ export function useStillPages({ ref, engine, item, hasScene, place, pixelRatio }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
   }, [])
-  return { refs: { root, ink, card, list, note }, isNight, lines, folded, setFolded, openLine, isNoteOut, setIsNoteOut, noteState, setNoteState, long, toggle, isCovered, paint }
+  return { refs: { root, ink, card, list, label, note }, isNight, lines, folded, setFolded, openLine, isNoteOut, setIsNoteOut, noteState, setNoteState, long, toggle, isCovered, paint }
 }

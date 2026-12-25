@@ -239,7 +239,7 @@ export interface CardWords {
     opinion: () => string
     note: () => string
     status: (status: string) => string
-    /** The format and the bookplate of a book, or the copies of a film. `null` when they are the same. */
+    /** The side of the plate or the label for friends, and the format of a book or the copies of a film. `null` when they are the same. */
     other: (before: BookView, now: BookView) => string | null
   }
 }
@@ -264,6 +264,12 @@ export const BOOK_WORDS: CardWords = {
   },
 }
 
+/** The words for other copies of a film or of a series. */
+function copiesNews(before: BookView, { media }: BookView): string | null {
+  if (before.media.join() === media.join()) return null
+  return media.length > 0 ? t('film.news.copy.spoken', { copies: formats().list(copyNames(media)) }) : t('film.news.no-copy.spoken')
+}
+
 export const FILM_WORDS: CardWords = {
   lines: () => t('film.card.lines.spoken'),
   noLines: () => t('film.card.empty.spoken'),
@@ -276,9 +282,9 @@ export const FILM_WORDS: CardWords = {
     opinion: () => t('film.news.opinion.spoken'),
     note: () => t('film.news.note.spoken'),
     status: (status) => (status ? t('film.news.status.spoken', { status }) : t('film.news.no-status.spoken')),
-    other: (before, { media }) => {
-      if (before.media.join() === media.join()) return null
-      return media.length > 0 ? t('film.news.copy.spoken', { copies: formats().list(copyNames(media)) }) : t('film.news.no-copy.spoken')
+    other: (before, now) => {
+      if (before.isHidden !== now.isHidden) return t(now.isHidden ? 'film.label.news.hidden.spoken' : 'film.label.news.shown.spoken')
+      return copiesNews(before, now)
     },
   },
 }
@@ -294,5 +300,7 @@ export const SERIES_WORDS: CardWords = {
   news: {
     ...FILM_WORDS.news,
     status: (status) => (status ? t('series.news.status.spoken', { status }) : t('series.news.no-status.spoken')),
+    // Its card has no label for friends, so a change of the side has no words.
+    other: copiesNews,
   },
 }

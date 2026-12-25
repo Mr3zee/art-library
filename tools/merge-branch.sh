@@ -2,8 +2,8 @@
 # Merges a branch into the current branch without a commit, repairs the debt list, and checks the IDs.
 # The coordinator commits afterward.
 #
-# The debt list merges with `merge=union`. When the branch changed a row, the union keeps the changed row and the
-# old row. This script removes the old one: the row that the current branch had before the merge.
+# The debt list merges with `merge=union`. When one side changed a row, the union keeps the changed row and the
+# old row. This script removes the old one: the row that both sides had at their common ancestor.
 set -euo pipefail
 
 if [ "$#" -ne 1 ] || [ "$1" = "--help" ]; then
@@ -43,7 +43,8 @@ import subprocess
 import sys
 
 path = sys.argv[1]
-before = set(subprocess.run(["git", "show", f"HEAD:{path}"], capture_output=True, text=True).stdout.split("\n"))
+base = subprocess.run(["git", "merge-base", "HEAD", "MERGE_HEAD"], capture_output=True, text=True).stdout.strip()
+before = set(subprocess.run(["git", "show", f"{base}:{path}"], capture_output=True, text=True).stdout.split("\n"))
 lines = open(path).read().split("\n")
 row = re.compile(r"^\| (D-[A-Z0-9]+-\d+|D-\d+) \|")
 places = {}
@@ -58,9 +59,9 @@ for name, numbers in places.items():
     old = [number for number in numbers if lines[number] in before]
     if len(old) == len(numbers) - 1:
         drop += old
-        print(f"{name}: removed the row from before the merge.")
+        print(f"{name}: removed the row of the common ancestor.")
     else:
-        print(f"{name}: {len(numbers)} rows, and the script can't tell which is old. Repair it by hand.")
+        print(f"{name}: {len(numbers)} rows, and the script can't tell which is old: both sides changed the row, or added it. Repair it by hand.")
 for number in sorted(drop, reverse=True):
     del lines[number]
 if drop:

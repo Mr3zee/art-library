@@ -266,7 +266,7 @@ export class OpenCase implements OpenItem {
   }
 
   /** The note is under its clip again. */
-  onNoteBack() {
+  onPartBack() {
     if (this.isWaitingForNote) this.close()
     else if (this.item) this.parts.motor.start(this.step)
   }

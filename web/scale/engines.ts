@@ -55,6 +55,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['the print of the bookplate is readable', 'in the test language, the print of the bookplate', 'the keyboard turns the bookplate', 'no control of the open book lies under', 'without WebGL, no control of the open book'],
   },
   {
+    reason: 'The engine sets the print and the place of the label on the card of a film, and decides where the focus stays.',
+    tests: ['the print of the label of a film is readable', 'no word of the card runs under the label', 'the keyboard turns the label of a film', 'without WebGL, the label of a film'],
+  },
+  {
     reason: 'The words of a letter have a clip path while its envelope opens, and the engine decides where the focus goes.',
     tests: ['all words of the letters', 'in the test language, no word of the letters', 'the keyboard opens a letter', 'an accepted request becomes a card', 'only the second pull declines', 'nothing goes through another thing while letters', 'an open letter draws no frames', 'a refused tick on a letter'],
   },

@@ -48,7 +48,7 @@ interface PagesOptions {
   pixelRatio: number
   isReading: boolean
   isClosing: boolean
-  /** An own part of the kind moves over the pages, for example the bookplate. The status card waits for it. */
+  /** An own part of the kind moves over the pages, for example the bookplate or the label. The status card waits for it. */
   isPartMoving?: boolean
   /** The reader asked for the status before the pages were there, so the status card comes with them. */
   startsChoosing?: boolean

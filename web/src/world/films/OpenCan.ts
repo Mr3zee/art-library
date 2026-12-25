@@ -71,8 +71,8 @@ export class OpenCan implements OpenItem {
   private size: ItemSize = { thickness: 0, height: 0, depth: 0 }
   private isCrated = false
   private isOpen = false
-  /** The can waits until the private note is in its place again. */
-  private isWaitingForNote = false
+  /** The can waits until the private note is in its place again, and the label lies on the card. */
+  private isWaiting = false
   /** The can is on the last part of its way back, straight into its gap. */
   private isEntering = false
   private isLanding = false
@@ -100,9 +100,13 @@ export class OpenCan implements OpenItem {
     return this.hand.note
   }
 
-  /** The note is under its clip again. */
-  onNoteBack() {
-    if (this.isWaitingForNote) this.close()
+  get plate() {
+    return this.hand.plate
+  }
+
+  /** The note is under its clip again, or the label lies on the card. */
+  onPartBack() {
+    if (this.isWaiting) this.close()
   }
 
   get progress(): number {
@@ -136,7 +140,7 @@ export class OpenCan implements OpenItem {
   }
 
   open(item: BookView) {
-    this.isWaitingForNote = false
+    this.isWaiting = false
     if (this.item?.itemId !== item.itemId) {
       if (this.item) this.clear()
       this.build(item)
@@ -167,9 +171,10 @@ export class OpenCan implements OpenItem {
 
   close() {
     if (!this.item || !this.isOpen) return
-    this.isWaitingForNote = this.note.isAway
-    if (this.isWaitingForNote) {
-      this.note.putBack(true)
+    this.isWaiting = this.note.isAway || this.plate.isMoving
+    if (this.isWaiting) {
+      if (this.note.isAway) this.note.putBack(true)
+      if (this.plate.isMoving) this.plate.hurry()
       return
     }
     this.isOpen = false
@@ -333,6 +338,7 @@ export class OpenCan implements OpenItem {
     const plan = planCan(window.innerWidth, window.innerHeight)
     const pixels = Math.min(MOST_PIXELS, ((2 * plan.can.radius) / size.height) * Math.min(2, window.devicePixelRatio))
     hand.build(item, { size, card: CARD, poster: { ...POSTER, drawTitle: drawLabel }, pixels, material: materials.hand })
+    hand.plate.start(item.itemId, CARD.height)
     this.group.add(hand.can, hand.card)
     this.writeTape(item)
     this.print = new LeaderPicture(leaderLength(plan), plan.leader.height * Math.min(2, window.devicePixelRatio))
@@ -355,7 +361,7 @@ export class OpenCan implements OpenItem {
     this.covers.hold(null)
     this.item = null
     this.setReading(false)
-    this.isWaitingForNote = false
+    this.isWaiting = false
     this.hand.clear()
     this.group.visible = false
     this.materials.leader.map = blank

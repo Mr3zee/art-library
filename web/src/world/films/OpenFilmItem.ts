@@ -26,8 +26,8 @@ export class OpenFilmItem implements OpenItem {
     this.now = this.can
     this.later = [...this.can.later, ...this.case.later]
     this.group.add(this.can.group, this.case.group)
-    this.hand.note.onChange = () => { this.now.onChange() }
-    this.hand.note.onBack = () => { this.now.onNoteBack() }
+    this.hand.note.onChange = this.hand.plate.onChange = () => { this.now.onChange() }
+    this.hand.note.onBack = this.hand.plate.onRest = () => { this.now.onPartBack() }
   }
 
   get series() {
@@ -47,6 +47,7 @@ export class OpenFilmItem implements OpenItem {
   }
 
   get note() { return this.hand.note }
+  get plate() { return this.hand.plate }
   get progress() { return this.now.progress }
   get awayId() { return this.now.awayId }
   get openAngle() { return this.now.openAngle }

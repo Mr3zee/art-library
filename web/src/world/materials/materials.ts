@@ -46,7 +46,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
   const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkTone: { value: 1 }, uInkSize: { value: [1, 1] } }
   /** The private note has its own picture: while it is folded, it covers another part of the pages than its text. */
   const noteInk: InkUniforms = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() } }
-  /** The two sides of the bookplate. Their pictures are as large as the plate. */
+  /** The two sides of the bookplate or of the label for friends. Their pictures are as large as the plate. */
   const plateInk = { ...ink, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkSize: { value: [1, 1] as [number, number] } }
   const plateInks: readonly [InkUniforms, InkUniforms] = [{ ...plateInk, uInk: { value: null } }, { ...plateInk, uInk: { value: null } }]
   const plateOf = (print: InkUniforms) => createSolidMaterial(
@@ -167,7 +167,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
       { color: tokens['color.paper.note'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: noteInk, night },
     ),
-    /** The bookplate: the side for friends, and the side of a hidden book. */
+    /** The bookplate or the label: the side for friends, and the side of a hidden item. */
     plateShown: plateOf(plateInks[0]),
     plateHidden: plateOf(plateInks[1]),
     shade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'] * 0.42),
