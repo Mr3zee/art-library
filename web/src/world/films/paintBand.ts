@@ -8,8 +8,8 @@ import { BAND, LIP_MM } from './canForm.ts'
 
 /** One of so many cans has a pale band. The others are dark, so a full cabinet stays calm. */
 const PALE = { of: 7, count: 2 }
-/** The largest brightness of a dark band, from 0 to 255. The pale ink has a contrast of more than 7 on it. */
-const DARKEST_INK_GROUND = 78
+/** The largest brightness of a dark band, from 0 to 255. With a brighter one, the title in the dark corner of the cabinet is too pale at night. */
+const DARKEST_INK_GROUND = 64
 
 /** The colors of the paper band. Without a poster, the color comes from the ID of the film, as for a book. */
 export function bandColors(film: BookView): { paper: string; ink: string } {
