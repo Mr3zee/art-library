@@ -21,14 +21,22 @@ import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
 import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.GetRecordsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetRecordsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.Record
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
+import io.github.mr3zee.artlibrary.catalog.v1.Series
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BookFormat as ApiBookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus as ApiBuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind as DomainItemKind
+import io.github.mr3zee.artlibrary.domain.Wing as DomainWing
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
@@ -76,11 +84,16 @@ import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.ListWingsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListWingsResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.OpenWingRequest
+import io.github.mr3zee.artlibrary.library.v1.OpenWingResponse
+import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
@@ -93,6 +106,8 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusResponse
@@ -126,6 +141,7 @@ import io.ktor.client.request.put
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -142,7 +158,12 @@ import kotlinx.coroutines.delay
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 
-private val smallChange = LibraryChange { revision = 5 }
+private val smallChange = LibraryChange {
+    wing = Wing.BOOKS
+    revision = 5
+}
+
+private fun openedWing(opened: Wing) = OpenedWing { wing = opened }
 
 /** Records each request and returns [result]. */
 private class FakeLibrary(private val result: LibraryChange = smallChange) : LibraryService by unused() {
@@ -160,6 +181,30 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
     }
 
     override suspend fun getLibrary(message: GetLibraryRequest) = record(message).let { library }
+
+    private val opened = listOf(openedWing(Wing.VIDEO), openedWing(Wing.BOOKS))
+    private val openable = listOf(Wing.GAMES)
+
+    override suspend fun listWings(message: ListWingsRequest) = record(message).let {
+        ListWingsResponse {
+            wings = opened
+            openableWings = openable
+        }
+    }
+
+    override suspend fun openWing(message: OpenWingRequest) = record(message).let {
+        OpenWingResponse {
+            wings = opened
+            openableWings = openable
+        }
+    }
+
+    override suspend fun reorderWings(message: ReorderWingsRequest) = record(message).let {
+        ReorderWingsResponse {
+            wings = opened
+            openableWings = openable
+        }
+    }
 
     override suspend fun addItem(message: AddItemRequest) = record(message).let {
         ProtoAddItemResponse {
@@ -258,6 +303,8 @@ private class Change(
     val created: Boolean = false,
 )
 
+private const val GET_BOOKS = "GET ?wing=BOOKS"
+private const val ADD_TO_BOOKS = "POST /items?wing=BOOKS"
 private const val ADD_ITEM = """{"recordId":"e","target":{"place":{"type":"SHELF","shelfId":"s"},"index":2}}"""
 
 private val notFound = GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND)
@@ -280,7 +327,7 @@ class LibraryRoutesTest {
 
     private val changes = listOf(
         Change(
-            "POST /items",
+            "POST /items?wing=BOOKS",
             ADD_ITEM,
             AddItemRequest {
                 accountId = ACCOUNT_ID
@@ -502,7 +549,7 @@ class LibraryRoutesTest {
             mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
         ),
         Change(
-            "POST /shelves",
+            "POST /shelves?wing=BOOKS",
             """{"name":" Poems ","index":1}""",
             CreateShelfRequest {
                 accountId = ACCOUNT_ID
@@ -609,7 +656,7 @@ class LibraryRoutesTest {
             mapOf(GrpcStatusCode.ABORTED to (409 to ApiErrorCode.OLD_SHELVES_CHANGED)),
         ),
         Change(
-            "POST /statuses",
+            "POST /statuses?wing=BOOKS",
             """{"name":" Lent ","color":"#AABBCC"}""",
             CreateCustomStatusRequest {
                 accountId = ACCOUNT_ID
@@ -678,7 +725,7 @@ class LibraryRoutesTest {
             val response = client.send(change.request, change.body)
             assertEquals(if (change.created) HttpStatusCode.Created else HttpStatusCode.OK, response.status, change.request)
             assertEquals(listOf(change.expected), library.requests, change.request)
-            if (!change.created) assertEquals(ApiLibraryChange(revision = 5), response.read(), change.request)
+            if (!change.created) assertEquals(ApiLibraryChange(DomainWing.BOOKS, revision = 5), response.read(), change.request)
         }
         // Only the new item needs the catalog.
         assertEquals(listOf(listOf("e")), catalog.requests)
@@ -686,8 +733,8 @@ class LibraryRoutesTest {
 
     @Test
     fun returnsIdsOfNewEntities() = testGateway(catalog, library) {
-        val change = ApiLibraryChange(revision = 5)
-        suspend fun post(path: String) = changes.first { it.request == "POST $path" }.let { client.send(it.request, it.body) }
+        val change = ApiLibraryChange(DomainWing.BOOKS, revision = 5)
+        suspend fun post(path: String) = changes.first { it.request.substringBefore('?') == "POST $path" }.let { client.send(it.request, it.body) }
 
         assertEquals(AddItemResponse("new", change.copy(editions = listOf(edition("e")))), post("/items").read())
         assertEquals(AddReadResponse("new", change), post("/items/i/reads").read())
@@ -705,9 +752,9 @@ class LibraryRoutesTest {
     @Test
     fun checksValues() = testGateway {
         val requests = listOf(
-            "POST /items" to ADD_ITEM.replace("2}", "-1}"),
-            "POST /items" to """{"recordId":"e"}""",
-            "POST /items" to ADD_ITEM.replace("SHELF", "BOX"),
+            ADD_TO_BOOKS to ADD_ITEM.replace("2}", "-1}"),
+            ADD_TO_BOOKS to """{"recordId":"e"}""",
+            ADD_TO_BOOKS to ADD_ITEM.replace("SHELF", "BOX"),
             "PUT /items/i/place" to """{"target":{"place":{"type":"CART"},"index":-1}}""",
             "PUT /items/i/status" to """{"status":{"type":"BUILT_IN","status":"NEW"}}""",
             "PUT /items/i/status" to """{"status":null}""",
@@ -727,16 +774,16 @@ class LibraryRoutesTest {
             "POST /items/i/reads" to """{"date":"2015","ratingQuarters":8.75}""",
             "PUT /reads/r" to """{"date":"2015","ratingQuarters":-4}""",
             "PUT /reads/r" to """{"date":"2015","review":"${"a".repeat(10_001)}"}""",
-            "POST /items" to ADD_ITEM.replace("SHELF", "CRATE"),
+            ADD_TO_BOOKS to ADD_ITEM.replace("SHELF", "CRATE"),
             "PUT /items/i/place" to """{"target":{"place":{"type":"CRATE"},"index":0}}""",
             "POST /crate/items" to """{"itemId":"i"}""",
             "POST /crate/empty" to """{"itemIds":[]}""",
-            "POST /shelves" to """{"name":" ","index":0}""",
-            "POST /shelves" to """{"name":"a","index":-1}""",
+            "POST /shelves?wing=BOOKS" to """{"name":" ","index":0}""",
+            "POST /shelves?wing=BOOKS" to """{"name":"a","index":-1}""",
             "PUT /shelves/s/name" to """{"name":"${"a".repeat(61)}"}""",
             "PUT /shelves/s/index" to """{"index":-1}""",
             "PUT /shelves/s/items" to """{"itemIds":[null]}""",
-            "POST /statuses" to """{"name":"a","color":"red"}""",
+            "POST /statuses?wing=BOOKS" to """{"name":"a","color":"red"}""",
             "PUT /statuses/c" to """{"name":"","color":"#aabbcc"}""",
             "POST /statuses/c/cut" to """{"expectedCutStatusIds":[]}""",
             "POST /statuses/c/cut" to """{"replacement":"read","expectedCutStatusIds":[]}""",
@@ -754,11 +801,11 @@ class LibraryRoutesTest {
 
     @Test
     fun checksEditionBeforeLibrary() = testGateway(catalog) {
-        client.send("POST /items", ADD_ITEM.replace("\"e\"", "\"missing\""))
+        client.send(ADD_TO_BOOKS, ADD_ITEM.replace("\"e\"", "\"missing\""))
             .assertError(HttpStatusCode.NotFound, ApiErrorCode.EDITION_NOT_FOUND)
 
         catalog.failure = GrpcStatusCode.UNAVAILABLE
-        client.send("POST /items", ADD_ITEM)
+        client.send(ADD_TO_BOOKS, ADD_ITEM)
             .assertError(HttpStatusCode.ServiceUnavailable, ApiErrorCode.SERVICE_UNAVAILABLE)
     }
 
@@ -771,7 +818,7 @@ class LibraryRoutesTest {
                 delay(1.seconds).let { super.resolveSession(message) }
         }
         testGateway(catalog, library, slowSessions, limits = limits) {
-            client.send("POST /items", ADD_ITEM)
+            client.send(ADD_TO_BOOKS, ADD_ITEM)
                 .assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
         }
         assertEquals(emptyList(), catalog.requests)
@@ -786,7 +833,7 @@ class LibraryRoutesTest {
                 delay(200.milliseconds).let { catalog.getEditions(message) }
         }
         testGateway(slowCatalog, library, sessions, limits = limits) {
-            client.send("POST /items", ADD_ITEM)
+            client.send(ADD_TO_BOOKS, ADD_ITEM)
                 .assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
         }
         assertEquals(emptyList(), library.requests)
@@ -795,6 +842,7 @@ class LibraryRoutesTest {
     @Test
     fun convertsAllPartsOfChange() {
         val full = LibraryChange {
+            wing = Wing.BOOKS
             revision = 9
             items = listOf(fullItem, cartItem)
             removedItemIds = listOf("old")
@@ -813,6 +861,7 @@ class LibraryRoutesTest {
         testGateway(library = FakeLibrary(full)) {
             assertEquals(
                 ApiLibraryChange(
+                    DomainWing.BOOKS,
                     revision = 9,
                     items = listOf(apiFullItem, apiCartItem),
                     removedItemIds = listOf("old"),
@@ -827,8 +876,11 @@ class LibraryRoutesTest {
             )
         }
         // An empty crate is a change too.
-        testGateway(library = FakeLibrary(LibraryChange { crate = Crate {} })) {
-            assertEquals(ApiLibraryChange(revision = 0, crate = emptyList()), client.send("DELETE /items/old").read())
+        testGateway(library = FakeLibrary(LibraryChange {
+            wing = Wing.BOOKS
+            crate = Crate {}
+        })) {
+            assertEquals(ApiLibraryChange(DomainWing.BOOKS, revision = 0, crate = emptyList()), client.send("DELETE /items/old").read())
         }
     }
 
@@ -851,6 +903,7 @@ class LibraryRoutesTest {
         }
         assertEquals(
             Library(
+                wing = DomainWing.BOOKS,
                 shelves = listOf(ApiShelf("s", "S", listOf("i"))),
                 cart = listOf("j"),
                 items = listOf(apiFullItem, apiCartItem),
@@ -861,10 +914,116 @@ class LibraryRoutesTest {
                 accountId = "owner",
                 crate = apiCrate,
             ),
-            client.send("GET ").read<Library>().run { copy(editions = editions.sortedBy { it.id }) },
+            client.send(GET_BOOKS).read<Library>().run { copy(editions = editions.sortedBy { it.id }) },
         )
         val request = library.requests.single() as GetLibraryRequest
         assertEquals(ACCOUNT_ID to Wing.BOOKS, request.accountId to request.wing)
+    }
+
+    // Wings.
+
+    @Test
+    fun sendsTheWingsToTheLibrary() = testGateway(library = library) {
+        val requests = listOf(
+            Triple("GET /wings", null, ListWingsRequest { accountId = ACCOUNT_ID }),
+            Triple(
+                "PUT /wings/GAMES",
+                null,
+                OpenWingRequest {
+                    accountId = ACCOUNT_ID
+                    wing = Wing.GAMES
+                },
+            ),
+            Triple(
+                "PUT /wings",
+                """{"wings":["VIDEO","BOOKS"]}""",
+                ReorderWingsRequest {
+                    accountId = ACCOUNT_ID
+                    wings = listOf(Wing.VIDEO, Wing.BOOKS)
+                },
+            ),
+        )
+        for ((request, body, expected) in requests) {
+            library.requests.clear()
+            val answer = client.send(request, body)
+            assertEquals(Wings(listOf(DomainWing.VIDEO, DomainWing.BOOKS), listOf(DomainWing.GAMES)), answer.read(), request)
+            assertEquals(listOf<Any>(expected), library.requests, request)
+        }
+        assertErrors(mapOf(conflict(ApiErrorCode.WINGS_CHANGED)), { library.failure = it }) { client.send("PUT /wings", """{"wings":[]}""") }
+    }
+
+    @Test
+    fun readsTheNamesOfTheNewOrder() = testGateway {
+        for (body in listOf("{}", """{"wings":["books"]}""", """{"wings":[null]}""", """{"wings":"BOOKS"}""")) {
+            client.send("PUT /wings", body).assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        }
+    }
+
+    /** `WingsApiSuite` checks that the library has the same text for a wing that isn't open. */
+    @Test
+    fun anUnknownWingIsAsOneThatIsNotOpen() = testGateway {
+        val body = """{"code":"NOT_FOUND","message":"This doesn't exist."}"""
+        val answers = listOf("", "?wing=", "?wing=books", "?wing=MUSIC", "?wing=UNSPECIFIED", "?room=BOOKS").flatMap { wing ->
+            listOf(
+                client.send("GET $wing"),
+                client.send("POST /items$wing", ADD_ITEM),
+                client.send("POST /shelves$wing", """{"name":"S","index":0}"""),
+                client.send("POST /statuses$wing", """{"name":"a","color":"#aabbcc"}"""),
+            )
+        } + client.send("PUT /wings/books") + client.send("PUT /wings/MUSIC")
+        assertEquals(setOf(HttpStatusCode.NotFound to body), answers.map { it.status to it.bodyAsText() }.toSet())
+    }
+
+    @Test
+    fun usesTheWingOfTheRequest() {
+        val records = object : RecordService by unused() {
+            override suspend fun getRecords(message: GetRecordsRequest) = GetRecordsResponse {
+                records = message.ids.filter { it != "missing" }.map { recordId ->
+                    Record {
+                        id = recordId
+                        title = "T"
+                        details = Record.Details.Series(Series {})
+                    }
+                }
+            }
+        }
+        testGateway(library = library, records = records) {
+            library.library = GetLibraryResponse {
+                cart = Cart { itemIds = listOf("a", "b") }
+                customStatuses = CustomStatuses {}
+                items = listOf("a" to "e", "b" to "missing").map { (item, record) ->
+                    Item {
+                        id = item
+                        kind = ItemKind.SERIES
+                        recordId = record
+                        place = Place { kind = Place.Kind.Cart(OnCart {}) }
+                        addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
+                    }
+                }
+            }
+            val answer = client.send("GET ?wing=VIDEO").read<Library>()
+            assertEquals(listOf(DomainItemKind.SERIES, DomainItemKind.SERIES), answer.items.map { it.kind })
+            // The catalog doesn't have the record of the second item.
+            assertEquals(listOf("e") to emptyList(), answer.records.map { it.id } to answer.editions)
+
+            client.send("POST /items?wing=VIDEO", ADD_ITEM)
+            client.send("POST /shelves?wing=VIDEO", """{"name":"S","index":0}""")
+            client.send("POST /statuses?wing=GAMES", """{"name":"a","color":"#aabbcc"}""")
+            // A record of another wing, and one that doesn't exist.
+            for (request in listOf("POST /items?wing=GAMES" to ADD_ITEM, "POST /items?wing=VIDEO" to ADD_ITEM.replace("\"e\"", "\"missing\""))) {
+                client.send(request.first, request.second).assertError(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND)
+            }
+        }
+        val sent = library.requests.map {
+            when (it) {
+                is GetLibraryRequest -> it.wing
+                is AddItemRequest -> it.kind
+                is CreateShelfRequest -> it.wing
+                is CreateCustomStatusRequest -> it.wing
+                else -> it
+            }
+        }
+        assertEquals(listOf(Wing.VIDEO, ItemKind.SERIES, Wing.VIDEO, Wing.GAMES), sent)
     }
 
     @Test
@@ -875,6 +1034,7 @@ class LibraryRoutesTest {
             items = List(1_101) { number ->
                 Item {
                     id = "$number"
+                    kind = ItemKind.BOOK
                     // Two items have the same edition.
                     recordId = "${number % 1_100}"
                     place = Place { kind = Place.Kind.Cart(OnCart {}) }
@@ -882,14 +1042,14 @@ class LibraryRoutesTest {
                 }
             }
         }
-        val editions = client.send("GET ").read<Library>().editions
+        val editions = client.send(GET_BOOKS).read<Library>().editions
         assertEquals(List(1_100) { "$it" }.sorted(), editions.map { it.id })
         assertEquals(listOf(100, 500, 500), catalog.requests.map { it.size }.sorted())
     }
 
     @Test
     fun reportsErrorsOfLibrary() = testGateway(catalog, library) {
-        assertErrors(emptyMap(), { library.failure = it }) { client.send("GET ") }
+        assertErrors(emptyMap(), { library.failure = it }) { client.send(GET_BOOKS) }
 
         library.failure = null
         library.library = GetLibraryResponse {
@@ -898,12 +1058,12 @@ class LibraryRoutesTest {
             items = listOf(cartItem)
         }
         catalog.failure = GrpcStatusCode.UNAVAILABLE
-        client.send("GET ").assertError(HttpStatusCode.ServiceUnavailable, ApiErrorCode.SERVICE_UNAVAILABLE)
+        client.send(GET_BOOKS).assertError(HttpStatusCode.ServiceUnavailable, ApiErrorCode.SERVICE_UNAVAILABLE)
     }
 
     @Test
     fun getsNoEditionsForEmptyLibrary() = testGateway(library = library) {
-        assertEquals(HttpStatusCode.OK, client.send("GET ").status)
+        assertEquals(HttpStatusCode.OK, client.send(GET_BOOKS).status)
     }
 
     @Test
@@ -930,6 +1090,7 @@ class LibraryRoutesTest {
         fun crated(place: Place.Kind?) = CratedItem {
             item = Item {
                 id = "k"
+                kind = ItemKind.BOOK
                 recordId = "crated"
                 this.place = Place { kind = Place.Kind.Crate(InCrate {}) }
                 privateNotes = "Mine"
@@ -945,11 +1106,12 @@ class LibraryRoutesTest {
         items = listOf(crated(Place.Kind.ShelfId("s")), crated(Place.Kind.Cart(OnCart {})), crated(null))
     }
     private val apiCrate = listOf(ItemTarget(ItemPlace.OnShelf("s"), 3), ItemTarget(ItemPlace.Cart, 3), null).map {
-        CratedBook(LibraryItem("k", "crated", ItemPlace.Crate, addedAt = addedAt, privateNotes = "Mine"), it)
+        CratedBook(LibraryItem("k", DomainItemKind.BOOK, "crated", ItemPlace.Crate, addedAt = addedAt, privateNotes = "Mine"), it)
     }
 
     private val fullItem = Item {
         id = "i"
+        kind = ItemKind.BOOK
         recordId = "e"
         place = Place { kind = Place.Kind.ShelfId("s") }
         status = ItemStatus { kind = ItemStatus.Kind.CustomStatusId("c") }
@@ -995,6 +1157,7 @@ class LibraryRoutesTest {
     }
     private val apiFullItem = LibraryItem(
         id = "i",
+        kind = DomainItemKind.BOOK,
         recordId = "e",
         place = ItemPlace.OnShelf("s"),
         status = StatusRef.Custom("c"),
@@ -1009,11 +1172,12 @@ class LibraryRoutesTest {
     )
     private val cartItem = Item {
         id = "j"
+        kind = ItemKind.BOOK
         recordId = "missing"
         place = Place { kind = Place.Kind.Cart(OnCart {}) }
         addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
     }
-    private val apiCartItem = LibraryItem("j", "missing", ItemPlace.Cart, addedAt = addedAt)
+    private val apiCartItem = LibraryItem("j", DomainItemKind.BOOK, "missing", ItemPlace.Cart, addedAt = addedAt)
     private val customStatus = CustomStatus {
         id = "c"
         name = "Lent"

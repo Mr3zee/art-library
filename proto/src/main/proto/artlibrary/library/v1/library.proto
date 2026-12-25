@@ -26,9 +26,11 @@ import "google/protobuf/timestamp.proto";
 //   counter. A call reads or changes one wing, and it never touches another one.
 // - A call with the ID of an entity finds the wing from the entity. The other calls have a `wing`, or the kind of the item. An unspecified or unknown
 //   value is INVALID_ARGUMENT: it doesn't mean the books.
-// - A call for a wing that the account didn't open is FAILED_PRECONDITION. The same holds for a wing that this release doesn't have.
+// - An instance has the wings of the setting LIBRARY_OPEN_WINGS. A wing that the instance doesn't have and a wing that the account didn't open are
+//   both NOT_FOUND, with the same description.
+// - A new account has no wing. The client opens the first one.
 // - Each kind belongs to one wing: a book to BOOKS, a film and a series to VIDEO, a game to GAMES. A call that brings an entity together with a shelf
-//   or a custom status of another wing is FAILED_PRECONDITION.
+//   or a custom status of another wing is NOT_FOUND, as for a shelf or a status that doesn't exist.
 //
 // Rules for the revision:
 // - The revision of a new wing is 0. Each successful call that returns a LibraryChange increases the one of its wing by
@@ -85,19 +87,18 @@ import "google/protobuf/timestamp.proto";
 // - A crossed-out line never changes. Each crossing makes a line with a new ID. So a client that sends an ID names exactly the text that it showed.
 // - An item has a maximum number of crossed-out lines. A call that needs one more is RESOURCE_EXHAUSTED and changes nothing.
 service LibraryService {
-  // Returns the wings that the account opened, in the order of the rooms. At least one.
+  // Returns the wings that the account opened, in the order of the rooms. A new account has none.
   //
   // Errors:
   // - NOT_FOUND: no account has the ID.
   rpc ListWings(ListWingsRequest) returns (ListWingsResponse);
 
-  // Opens a wing as the last one. It gets an empty cart, an empty crate, and its first shelf. Friends don't see it until the owner agrees. A second
-  // call changes nothing.
+  // Opens a wing as the last one. It gets an empty cart, an empty crate, and its first shelf. Friends don't see it until the owner agrees. One
+  // exception: friends see the books at once when they are the first wing of the account. A second call changes nothing.
   //
   // Errors:
   // - INVALID_ARGUMENT: the wing is unspecified or unknown.
-  // - NOT_FOUND: no account has the ID.
-  // - FAILED_PRECONDITION: this release doesn't have the wing.
+  // - NOT_FOUND: no account has the ID, or the instance doesn't have the wing.
   rpc OpenWing(OpenWingRequest) returns (OpenWingResponse);
 
   // Sets the order of the rooms. The revisions stay. The sharing counter of each wing increases, because a friend sees the rooms in this order.
@@ -112,8 +113,7 @@ service LibraryService {
   //
   // Errors:
   // - INVALID_ARGUMENT: the wing is unspecified or unknown.
-  // - NOT_FOUND: no account has the ID.
-  // - FAILED_PRECONDITION: the account didn't open the wing.
+  // - NOT_FOUND: no account has the ID, or the account didn't open the wing.
   rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
 
   // Adds a record of the catalog to the cart or to a shelf. The kind gives the wing. On a shelf, the item gets the status UNREAD.
@@ -125,9 +125,8 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the kind is unspecified or unknown, the target has no place, the target is the crate, the index is negative, the pose is empty
   //   or belongs to the cart, or `record_id` is not a UUID.
-  // - NOT_FOUND: no shelf of the account has the ID.
-  // - FAILED_PRECONDITION: the account didn't open the wing of the kind, the shelf is in another wing, or the pose names an item that doesn't lie
-  //   directly before or after the target.
+  // - NOT_FOUND: the account didn't open the wing of the kind, or no shelf of the account has the ID.
+  // - FAILED_PRECONDITION: the pose names an item that doesn't lie directly before or after the target.
   // - ALREADY_EXISTS: the account has an item with this record, in the library, on the cart, or in the crate. The description says when it is in the
   //   crate.
   rpc AddItem(AddItemRequest) returns (AddItemResponse);
@@ -146,8 +145,8 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the target has no place, the target is the crate, the index is negative, or the pose is empty or belongs to the cart.
   // - NOT_FOUND: no item or no shelf of the account has the ID.
-  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion. Crossed-out lines can go to the cart. Or the shelf is in
-  //   another wing, or the pose names an item that doesn't lie directly before or after the target.
+  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion. Crossed-out lines can go to the cart. Or the pose
+  //   names an item that doesn't lie directly before or after the target.
   rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
 
   // Sets the order of all items on a shelf. The tidy-up action uses it.
@@ -208,7 +207,7 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the status is missing or unspecified.
   // - NOT_FOUND: no item or no custom status of the account has the ID.
-  // - FAILED_PRECONDITION: the item is on the cart, or the custom status is in another wing.
+  // - FAILED_PRECONDITION: the item is on the cart.
   rpc SetStatus(SetStatusRequest) returns (SetStatusResponse);
 
   // Sets or deletes the format of a book. A book on the cart can have a format.
@@ -298,8 +297,7 @@ service LibraryService {
   //
   // Errors:
   // - INVALID_ARGUMENT: the name is not valid, the index is negative, or the wing is unspecified or unknown.
-  // - NOT_FOUND: no account has the ID.
-  // - FAILED_PRECONDITION: the account didn't open the wing.
+  // - NOT_FOUND: no account has the ID, or the account didn't open the wing.
   rpc CreateShelf(CreateShelfRequest) returns (CreateShelfResponse);
 
   // Changes: the shelf.
@@ -327,8 +325,7 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the target is the deleted shelf.
   // - NOT_FOUND: no shelf of the account has one of the two IDs.
-  // - FAILED_PRECONDITION: the shelf is the only shelf of its wing, the target is in another wing, or the shelf has items and the
-  //   request has no target.
+  // - FAILED_PRECONDITION: the shelf is the only shelf of its wing, or the shelf has items and the request has no target.
   // - ABORTED: the shelf has items, and the wing has other old shelves than `expected_old_shelf_ids`.
   // - RESOURCE_EXHAUSTED: the shelf has items, and the wing has 10 old shelves.
   rpc DeleteShelf(DeleteShelfRequest) returns (DeleteShelfResponse);
@@ -357,8 +354,7 @@ service LibraryService {
   //
   // Errors:
   // - INVALID_ARGUMENT: the name or the color is not valid, or the wing is unspecified or unknown.
-  // - NOT_FOUND: no account has the ID.
-  // - FAILED_PRECONDITION: the account didn't open the wing.
+  // - NOT_FOUND: no account has the ID, or the account didn't open the wing.
   // - RESOURCE_EXHAUSTED: the wing has 20 custom statuses.
   rpc CreateCustomStatus(CreateCustomStatusRequest) returns (CreateCustomStatusResponse);
 
@@ -678,6 +674,8 @@ message ListWingsRequest {
 
 message ListWingsResponse {
   repeated OpenedWing wings = 1;
+  // The wings that the instance has and the account didn't open, in the order of the enum.
+  repeated Wing openable_wings = 2;
 }
 
 message OpenWingRequest {
@@ -686,8 +684,9 @@ message OpenWingRequest {
 }
 
 message OpenWingResponse {
-  // As in ListWings, after the call.
+  // Both fields are as in ListWings, after the call.
   repeated OpenedWing wings = 1;
+  repeated Wing openable_wings = 2;
 }
 
 message ReorderWingsRequest {
@@ -697,8 +696,9 @@ message ReorderWingsRequest {
 }
 
 message ReorderWingsResponse {
-  // As in ListWings, after the call.
+  // Both fields are as in ListWings, after the call.
   repeated OpenedWing wings = 1;
+  repeated Wing openable_wings = 2;
 }
 
 message GetLibraryRequest {

@@ -6,7 +6,6 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
-import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
@@ -17,8 +16,8 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.WingsApi
 import io.github.mr3zee.artlibrary.client.records.RecordsApi
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -49,7 +48,7 @@ import kotlinx.coroutines.sync.withLock
  * the crate.
  * @param demoFriends the friends of the account of [MemorySeed.DEMO]. They need a [domain].
  * @param friendCount the number of more friends with a small library, at most 500 with all others
- * @param openWings the wings that [records] answers for. The records of [MemorySeed.DEMO] exist also for the other ones.
+ * @param openWings the wings that the instance has. The account of [MemorySeed.DEMO] opened them all. The records exist also for the other ones.
  */
 class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
@@ -63,14 +62,14 @@ class InMemoryGateway(
     demoFriends: DemoFriends = DemoFriends.NONE,
     friendCount: Int = 0,
     cratedBooks: Int = 0,
-    openWings: Set<Wing> = OPEN_WINGS,
+    val openWings: Set<Wing> = setOf(Wing.BOOKS),
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
     internal val memoryFriends = MemoryFriends(state, domain)
     private val calls = MemoryCalls(delay)
 
     override val auth: AuthApi = MemoryAuthApi(state, calls)
-    override val library: LibraryApi = MemoryLibraryApi(state, calls)
+    override val wings: WingsApi = MemoryWingsApi(state, calls, openWings)
     override val books: BooksApi = MemoryBooksApi(state, calls, batchDelay)
     override val records: RecordsApi = MemoryRecordsApi(state, calls, openWings)
     override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls) { isFriendsFailing }
@@ -78,6 +77,8 @@ class InMemoryGateway(
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
     override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls)
     override val accounts: AccountAdminApi = MemoryAccountAdminApi(state, memoryFriends, calls)
+
+    override fun library(wing: Wing): LibraryApi = MemoryLibraryApi(state, calls, wing)
 
     /** What happens on the other instances. */
     val otherInstances: SimulatedInstances get() = memoryFriends.instances
@@ -109,9 +110,9 @@ class InMemoryGateway(
 
     /** Hides the second book of the first shelf and the last one of the cart from friends. For tests of the UI. */
     fun hideSomeBooks() {
-        val account = state.session()
-        val ids = listOfNotNull(account.library.shelves.first().itemIds.getOrNull(1), account.library.cart.lastOrNull())
-        account.apply(LibraryChange(revision = 0, items = account.library.items.filter { it.id in ids }.map { it.copy(hidden = true) }))
+        val books = state.session().wing(Wing.BOOKS)
+        val ids = listOfNotNull(books.library.shelves.first().itemIds.getOrNull(1), books.library.cart.lastOrNull())
+        books.apply(MemoryChange(items = books.library.items.filter { it.id in ids }.map { it.copy(hidden = true) }))
     }
 
     /** The calls of [friends] fail with the HTTP status 503. For tests of the UI. */
@@ -141,6 +142,7 @@ class InMemoryGateway(
             state.addDemoRecords()
             if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
             state.fillCrate(cratedBooks)
+            state.addDemoWings(state.accounts.getValue(DEMO_USER_NAME), openWings)
             if (demoFriends != DemoFriends.NONE) addDemoFriends()
             if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()
             addManyFriends(friendCount)

@@ -13,7 +13,9 @@ import io.github.mr3zee.artlibrary.client.suite.LibraryApiSuite
 import io.github.mr3zee.artlibrary.client.suite.RecordsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
+import io.github.mr3zee.artlibrary.client.suite.WingsApiSuite
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.federation.TestInternet
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
@@ -30,8 +32,10 @@ import kotlinx.coroutines.runBlocking
 private class Stacks : AutoCloseable {
     private val stacks = mutableListOf<RealStack>()
 
-    fun newClient(mode: RegistrationMode, clock: TestClock, registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION): GatewayApi =
-        RealStack(mode, clock, registrationLimits = registrationLimits).also { stacks += it }.client()
+    fun newClient(
+        mode: RegistrationMode, clock: TestClock, registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION, wings: Set<Wing> = Wing.entries.toSet(),
+    ): GatewayApi =
+        RealStack(mode, clock, registrationLimits = registrationLimits, wings = wings).also { stacks += it }.client()
 
     override fun close() = closeAll(stacks)
 }
@@ -74,6 +78,28 @@ class RealLibraryApiTest : LibraryApiSuite() {
     private val stacks = Stacks()
 
     override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    override fun run(test: suspend () -> Unit) = runBlocking { test() }
+
+    @AfterTest
+    fun stop() = stacks.close()
+}
+
+/** The second wing. */
+class RealFilmsApiTest : LibraryApiSuite(Wing.VIDEO) {
+    private val stacks = Stacks()
+
+    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    override fun run(test: suspend () -> Unit) = runBlocking { test() }
+
+    @AfterTest
+    fun stop() = stacks.close()
+}
+
+class RealWingsApiTest : WingsApiSuite() {
+    private val stacks = Stacks()
+
+    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    override fun newGateway(wings: Set<Wing>) = stacks.newClient(RegistrationMode.OPEN, clock, wings = wings)
     override fun run(test: suspend () -> Unit) = runBlocking { test() }
 
     @AfterTest

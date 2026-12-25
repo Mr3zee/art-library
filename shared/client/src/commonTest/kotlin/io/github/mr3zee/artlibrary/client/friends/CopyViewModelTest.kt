@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.friends
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import kotlin.test.Test
 import kotlin.test.assertEquals

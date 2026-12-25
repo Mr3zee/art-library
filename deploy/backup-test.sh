@@ -120,7 +120,7 @@ sign_in() {
 state() {
   sign_in
   get "$api/admin/federation" | jq --raw-output '.key.id'
-  get "$api/library" | jq --compact-output '[.shelves, .items]'
+  get "$api/library?wing=BOOKS" | jq --compact-output '[.shelves, .items]'
 }
 key_command() {
   compose run --rm --no-deps -T "$keys" "$@"

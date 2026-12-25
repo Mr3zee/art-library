@@ -12,6 +12,3 @@ fun wingOf(kind: ItemKind): Wing = when (kind) {
     ItemKind.FILM, ItemKind.SERIES -> Wing.VIDEO
     ItemKind.GAME -> Wing.GAMES
 }
-
-/** The wings that this release has. For everybody outside, a closed wing is one that doesn't exist. */
-val OPEN_WINGS: Set<Wing> = setOf(Wing.BOOKS)

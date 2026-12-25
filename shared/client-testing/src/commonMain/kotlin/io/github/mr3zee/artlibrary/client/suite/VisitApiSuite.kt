@@ -26,6 +26,7 @@ import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.friends.VisitPart
 import io.github.mr3zee.artlibrary.client.friends.VisitStep
 import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import kotlin.io.encoding.Base64
 import kotlin.test.Test

@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.catalog.FOX_ISBN
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.stripes
+import io.github.mr3zee.artlibrary.client.library
 import java.awt.Color
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

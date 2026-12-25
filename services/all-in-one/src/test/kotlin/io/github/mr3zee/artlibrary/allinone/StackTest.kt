@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.common.PostgresServer
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -22,8 +23,9 @@ import kotlin.time.Duration.Companion.seconds
 
 const val PASSWORD = "correct horse"
 
+/** Registers a reader and opens the room of the books, as the app does. */
 suspend fun GatewayApi.register(userName: String, inviteCode: String? = null) =
-    auth.register(RegisterRequest(userName, PASSWORD, userName, inviteCode))
+    auth.register(RegisterRequest(userName, PASSWORD, userName, inviteCode)).also { wings.openWing(Wing.BOOKS) }
 
 fun Library.after(change: LibraryChange): Library = assertIs<ApplyResult.Applied>(with(change)).library
 

@@ -15,9 +15,12 @@ import io.github.mr3zee.artlibrary.client.friends.HttpVisitApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.HttpLibraryApi
+import io.github.mr3zee.artlibrary.client.library.HttpWingsApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.WingsApi
 import io.github.mr3zee.artlibrary.client.records.HttpRecordsApi
 import io.github.mr3zee.artlibrary.client.records.RecordsApi
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.ktor.client.engine.HttpClientEngine
 
 /**
@@ -31,7 +34,7 @@ class GatewayClient(baseUrl: String, engine: HttpClientEngine? = null) : Gateway
     private val http = GatewayHttp(baseUrl, engine)
 
     override val auth: AuthApi = HttpAuthApi(http)
-    override val library: LibraryApi = HttpLibraryApi(http)
+    override val wings: WingsApi = HttpWingsApi(http)
     override val books: BooksApi = HttpBooksApi(http)
     override val records: RecordsApi = HttpRecordsApi(http)
     override val friends: FriendsApi = HttpFriendsApi(http)
@@ -39,6 +42,8 @@ class GatewayClient(baseUrl: String, engine: HttpClientEngine? = null) : Gateway
     override val sharing: SharingApi = HttpSharingApi(http)
     override val federation: FederationAdminApi = HttpFederationAdminApi(http)
     override val accounts: AccountAdminApi = HttpAccountAdminApi(http)
+
+    override fun library(wing: Wing): LibraryApi = HttpLibraryApi(http, wing)
 
     override fun close() {
         http.close()

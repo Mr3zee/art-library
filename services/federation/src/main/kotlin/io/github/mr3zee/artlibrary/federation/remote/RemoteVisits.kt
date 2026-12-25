@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.federation.friends.FriendStore
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
 import io.github.mr3zee.artlibrary.federation.friends.VisitMark
 import io.github.mr3zee.artlibrary.federation.friends.isPausedByKey
+import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
 import io.github.mr3zee.artlibrary.federation.grpc.Places
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockAccounts
@@ -67,6 +68,7 @@ internal class RemoteVisits(
     private val database: ServiceDatabase,
     private val accounts: AccountDirectory,
     private val instance: Instance,
+    private val wings: InstanceWings,
     private val calls: InstanceCalls,
     private val clock: Clock,
     private val loadAfterFailure: suspend (FederationDomain) -> Unit,
@@ -115,7 +117,7 @@ internal class RemoteVisits(
                 readerUserName = reader
                 if (place != null) pageToken = place.token else knownVersion?.let { this.knownVersion = it }
                 wing = Wing.BOOKS
-                features = ownFeatures()
+                features = ownFeatures(wings.open)
             }
             calls.readSharedLibrary(friend.destination, request) { readRemotePage(it, request.wing, place, knownVersion, friend.owner.userName) }
         }

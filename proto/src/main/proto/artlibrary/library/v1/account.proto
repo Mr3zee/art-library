@@ -5,6 +5,7 @@ package artlibrary.library.v1;
 option java_package = "io.github.mr3zee.artlibrary.library.v1";
 
 import "google/protobuf/timestamp.proto";
+import "artlibrary/library/v1/library.proto";
 
 // Accounts, sessions, and invites.
 //
@@ -17,10 +18,10 @@ import "google/protobuf/timestamp.proto";
 //   don't block the other calls.
 // - `source` is the source of the request of the user. All requests without it count as one source.
 service AccountService {
-  // Returns the facts that the sign-in screen needs.
+  // Returns the facts that the sign-in screen needs, and the wings for the other services.
   rpc GetInstanceInfo(GetInstanceInfoRequest) returns (GetInstanceInfoResponse);
 
-  // Creates an account with one shelf and starts a session.
+  // Creates an account without a wing and starts a session. See `LibraryService.OpenWing`.
   //
   // The first account becomes the administrator. For it, the service ignores the registration mode and
   // the invite code. When two calls create the first account at the same time, only one account becomes
@@ -169,6 +170,9 @@ message GetInstanceInfoResponse {
   RegistrationMode registration_mode = 2;
   // False: the next registration creates the administrator.
   bool has_accounts = 3;
+  // The wings that the instance has: the setting LIBRARY_OPEN_WINGS. BOOKS is always one of them. The other services have no such setting, so they
+  // ask here.
+  repeated Wing wings = 4;
 }
 
 message RegisterRequest {

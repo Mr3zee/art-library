@@ -111,9 +111,9 @@ internal fun Application.gatewayModule(
             healthRoutes(backends)
             authRoutes(backends.accounts, cookie)
             withSession(backends.accounts, cookie) {
-                libraryRoutes(backends.library, backends.catalog, libraryAnswers)
+                libraryRoutes(backends.library, backends.catalog, backends.records, libraryAnswers)
                 booksRoutes(backends.catalog)
-                recordsRoutes(backends.records, config.openWings, recordRequests)
+                recordsRoutes(backends.records, backends.accounts, recordRequests)
                 coverRoutes(backends.catalog)
                 sharingRoutes(backends.sharing)
                 friendsRoutes(backends.friends, config.publicUrl)
