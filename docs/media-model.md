@@ -181,6 +181,19 @@ There were nine runs of each version in turns, on a machine with other heavy wor
 The medians of the runs differ by more than the two versions do, because of the other work. A test with both schemas in one process showed 0.3 ms
 more for the query of all items, which reads three more columns. The plans of the queries are the same.
 
+Step M4 measured the same load again. Its first version was 14% slower for `GetLibrary`: each book read nine columns that only a film, a series, or a
+game can fill, in 6,000 rows. Now the wing of the books doesn't read them (`notForBooks` in `Tables.kt`), and it makes no query for copies and
+seasons. Nine runs of each version in turns, on a machine with other heavy work:
+
+| Call | Queries | Fastest 10%, best run | Fastest 10%, middle run | Median, best run | Median, middle run |
+|---|---|---|---|---|---|
+| `GetLibrary` before | 12 | 19.0 ms | 19.7 ms | 20.1 ms | 21.0 ms |
+| `GetLibrary` after | 12 | 19.9 ms | 20.7 ms | 20.9 ms | 23.8 ms |
+| `GetSharedOutline` before | – | 13.4 ms | 13.9 ms | 14.2 ms | 14.7 ms |
+| `GetSharedOutline` after | – | 13.6 ms | 14.6 ms | 14.6 ms | 16.0 ms |
+
+`GetLibrary` is about 1 ms slower. The largest difference is in the median of the middle run, where the other work counts most.
+
 ## 4. The tables
 
 The library migrations V10 to V13 belong to `docs/ways-back.md`. The new ones start at V14.
@@ -405,7 +418,9 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 | `GET /api/v1/library/wings`, `PUT /api/v1/library/wings/{wing}`, `PUT /api/v1/library/wings` | M3: new. The wings of the account in their order, open one, and set the order. |
 | `GET /api/v1/library?wing=VIDEO` | M3: each wing has its own tag and its own 304 (T-145). Without `wing`, the answer is 404, because no old client exists (T-148). |
 | `POST /api/v1/library/items`, `/shelves`, `/statuses` | M3: `?wing=`, as for the library |
-| `/api/v1/library/items/...` and other routes with an ID | None. The change names its wing. |
+| `/api/v1/library/items/...` and other routes with an ID | M3: the change names its wing. M4: a target on a shelf has a pose (stands, starts a stack, joins a stack, face-out). |
+| `/api/v1/library/items/{itemId}/seasons/{season}/reads`, `/opinion`, `/private-notes`, `/episodes` | M4: new. The card of one season. |
+| `/api/v1/library/items/{itemId}/total-minutes`, `/copies`, `/cover-crops` | M4: new |
 | `/api/v1/records/...` | New, beside `/books`: search, find by ID, entry by hand, own platforms. One family of routes, because the three kinds have the same calls and rules. |
 | `GET /api/v1/friends/.../library?wing=video` | As for the own library |
 | `/api/v1/covers/...` | None |
@@ -655,6 +670,7 @@ M4 stores new facts, and friends get none of them. Read in this order. Each file
 | 5 | L `collection/Libraries.kt`: `setPrivateNotes`, `restoreLine` with `isOnlyForOwner` | Does the note of a season keep the sharing counter, as the note of an item does? |
 | 6 | F `grpc/Room.kt`: `BuiltInStatus.toShared` | "Waiting" and "No end" have no value in the contract yet, so a friend sees no ribbon. |
 | 7 | `filterForFriendsDoesNotKnowWhatOnlyTheOwnerSees` in `SharingServiceTest`, `answerDoesNotShowTheFactsOfFilmsSeriesAndGames` in `SharedLibraryPropertyTest` | The first test reads the code of `sharing/`. The second one compares the answers before and after the new facts, in all three wings. |
+| 8 | G `library/CardRoutes.kt` | Each route takes the account from the session, and only the ID of the item from the path. Does each call go to `LibraryService`, and none to `SharingService`? |
 
 ### Reading guide for the security review of M3
 
