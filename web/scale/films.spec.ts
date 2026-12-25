@@ -346,7 +346,8 @@ test('without WebGL, the tag of a film is a plain sheet', async ({ page }) => {
   })
   await page.goto('/?room=films')
   await page.locator('.mirror [data-item]').first().click()
-  await expect(tag(page).getByText('1931')).toBeVisible()
+  // An element only for screen readers has one pixel, and Playwright calls it visible.
+  await expect.poll(async () => (await tag(page).getByText('1931').boundingBox())?.width ?? 0).toBeGreaterThan(60)
   await tag(page).getByRole('button', { name: 'Put back' }).click()
   await expect(tag(page)).toHaveCount(0)
 })
@@ -367,6 +368,10 @@ test('the change between the books and the films leaves nothing behind', { tag: 
       return { stats: window.room.stats, budgets: window.room.engine.description.budgets }
     })
     for (const key of ['lights', 'textures', 'textBytes', 'drawCalls', 'triangles'] as const) expect.soft(stats[key], `${id}: ${key}`).toBeLessThanOrEqual(budgets[key])
+    if (id === 'books') return
+    // The can in front of the reader has its own forms and pictures.
+    await takeOut(page, await canOf(page, 4))
+    await putBack(page)
   }
   await enter('books')
   await enter('films')
