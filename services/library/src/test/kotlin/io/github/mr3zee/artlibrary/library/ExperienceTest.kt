@@ -420,7 +420,7 @@ class ExperienceTest {
         games.change { moveItem(first, games.shelf, 0, FACE_OUT) }
         assertEquals(true to false, games.item(first).let { it.faceOut to it.presence.hasStackId })
         // Nothing can lie on it.
-        conflict { games.calls.moveItem(second, games.shelf, 1, onStackOf(first)) }
+        assertStatus(GrpcStatusCode.ABORTED) { games.calls.moveItem(second, games.shelf, 1, onStackOf(first)) }
         // It keeps the position on each way without a pose.
         games.change { moveItem(first, games.shelf, 1) }
         games.change { putInCrate(first) }

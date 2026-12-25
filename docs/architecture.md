@@ -530,8 +530,8 @@ All these routes need a session.
 | `PUT /library/wings/{wing}` | | `Wings`. The new wing is the last room. For an open wing, nothing changes. | 404 `NOT_FOUND` |
 | `PUT /library/wings` | `ReorderWingsRequest`: each open wing exactly once | `Wings` | 409 `WINGS_CHANGED` |
 | `GET /library?wing={wing}` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | 404 `NOT_FOUND` |
-| `POST /library/items?wing={wing}` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY` |
-| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
+| `POST /library/items?wing={wing}` | `AddItemRequest`. A game can have its main edition, and a target on a shelf can have a pose. | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY`, 409 `SHELF_CHANGED` (the stack of the pose) |
+| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. `target.pose` lets the item stand, starts a stack, joins a stack, or turns the front cover to the reader. Without a pose, the item keeps it. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS`, 409 `SHELF_CHANGED` (the stack of the pose) |
 | `POST /library/crate/items` | `PutInCrateRequest`: the item, and all items that the client knows in the crate | `LibraryChange` | 404 `NOT_FOUND`, 409 `CRATE_CHANGED`, 429 `CRATE_FULL` |
 | `POST /library/crate/empty` | `EmptyCrateRequest`: at least one item of the crate. It is deleted for good. | `LibraryChange` | 409 `CRATE_CHANGED` |
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
@@ -541,7 +541,9 @@ All these routes need a session.
 | `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text crosses the notes out. `shown` is the text that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `UpdateReadRequest`: the new values, and the values that the user saw in `shown` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
-| `POST /library/items/{itemId}/seasons/{season}/reads`, `PUT .../opinion`, `PUT .../private-notes` | As the routes of the item, for the card of one season of a series. 0 is the specials. | As the routes of the item | 409 `ITEM_NOT_IN_LIBRARY` also for another kind |
+| `POST /library/items/{itemId}/seasons/{season}/reads` | `ReadRequest`: a line on the card of one season of a series. 0 is the specials. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, also for another kind |
+| `PUT /library/items/{itemId}/seasons/{season}/opinion` | `OpinionRequest`: "So far", the rating and the review of a season that isn't finished | `LibraryChange` | As above, and 429 `CROSSED_OUT_LIMIT` |
+| `PUT /library/items/{itemId}/seasons/{season}/private-notes` | `PrivateNotesRequest` | `LibraryChange` | As above, and 429 `CROSSED_OUT_LIMIT` |
 | `PUT /library/items/{itemId}/seasons/{season}/episodes` | `SetEpisodesRequest`: the number of episodes seen, and the number that the user saw before | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 409 `ITEM_CHANGED` |
 | `PUT /library/items/{itemId}/total-minutes` | `SetTotalMinutesRequest`: the own total of a game, or `null` for the sum of the plays | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 409 `ITEM_CHANGED` |
 | `PUT /library/items/{itemId}/copies` | `SetCopiesRequest`: the main edition of a game, and the other copies | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate, or a copy of another kind), 409 `ITEM_CHANGED` |

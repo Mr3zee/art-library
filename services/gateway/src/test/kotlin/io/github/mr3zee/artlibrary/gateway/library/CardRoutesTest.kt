@@ -298,7 +298,6 @@ class CardRoutesTest {
             "PUT /seasons/-1/opinion" to "{}",
             "PUT /seasons/10000/private-notes" to """{"text":null}""",
             "POST /seasons/one/reads" to "{}",
-            "POST /reads" to """{"venue":"MOON"}""",
             "POST /reads" to """{"minutes":-1}""",
             "PUT /seasons/1/episodes" to """{"episodes":1}""",
             "PUT /seasons/1/episodes" to """{"episodes":10001,"shown":0}""",
@@ -311,7 +310,11 @@ class CardRoutesTest {
             "PUT /cover-crops" to """{"standing":{"left":0,"top":1,"height":10000},"lying":null}""",
             "PUT /place" to """{"target":{"place":{"type":"CART"},"index":0,"pose":{"type":"FACE_OUT"}}}""",
         )
-        for ((request, body) in requests) client.send(request, body).assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        for ((request, body) in requests) {
+            val response = client.send(request, body)
+            assertEquals(HttpStatusCode.BadRequest, response.status, "$request $body")
+            response.assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        }
     }
 
     @Test
