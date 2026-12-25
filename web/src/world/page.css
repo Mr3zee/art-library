@@ -1060,8 +1060,11 @@
 .page[data-plain='true'] {
   inset: 5% auto auto 50%;
   translate: -50% 0;
+  box-sizing: border-box;
   width: min(92%, calc(var(--mm) * 260));
   max-height: 90%;
+  /* Safari shows its scrollbar over the sheet after each scroll, and no press reaches a control below it. */
+  padding-inline: 8px;
   overflow: auto;
   background: var(--color-paper-light);
 }
