@@ -152,3 +152,18 @@ export const MOTIONS: readonly Motion[] = [
   { name: 'to the films', prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) }, start: (page) => goToRoom(page, 'Shift+ArrowRight', 'films') },
   { name: 'back to the books', start: (page) => goToRoom(page, 'Shift+ArrowLeft', 'books') },
 ]
+
+/** The motions of the room of the films, with a large library. */
+export const FILM_MOTIONS: readonly Motion[] = [
+  ...MOTIONS.filter(({ name }) => ['lever', 'scroll'].includes(name)),
+  {
+    name: 'can out',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: async (page) => {
+      const { x, y } = await someBook(page)
+      await page.mouse.click(x, y)
+      await waitFor(page, '.can-tag')
+    },
+  },
+  { name: 'can back', start: async (page) => { await page.keyboard.press('Escape'); await waitFor(page, '.can-tag', false) } },
+]

@@ -21,6 +21,16 @@
   "black": "#1b1817",
   "white": "#ffffff",
   "sage": "#8d9a84",
+  "green": "#123528",
+  "tin": {
+    "light": "#aea796",
+    "dark": "#7d7768"
+  },
+  "band": {
+    "paper": "#eadcba",
+    "darkInk": "#2a1c12",
+    "paleInk": "#f7edd8"
+  },
   "tape": {
     "ground": "#171413",
     "ink": "#fbf5e6"

@@ -1,15 +1,15 @@
 import { createOpenBookViewModel, type OpenBookView } from 'art-library-client'
 import { useEffect, useState } from 'react'
-import { gateway } from '../gateway.ts'
+import { shelfGatewayOf } from '../gateway.ts'
 import { formats, writeDate } from '../texts/texts.ts'
 import { useViewModel } from '../useViewModel.ts'
 import type { Engine } from './Engine.ts'
 
-const create = () => createOpenBookViewModel(gateway, formats().dateOrder, writeDate)
+const create = (wing: string) => createOpenBookViewModel(shelfGatewayOf(wing), formats().dateOrder, writeDate)
 
 /** The book in front of the reader. It stays on the screen until it is back on its board. */
-export function useOpenBook(engine: Engine | null) {
-  const [view, model] = useViewModel(create)
+export function useOpenBook(engine: Engine | null, wing: string) {
+  const [view, model] = useViewModel(create, wing)
   const { book } = view
   /** The last state of the open book, with its unfinished line. */
   const [pulled, setPulled] = useState<OpenBookView | null>(null)

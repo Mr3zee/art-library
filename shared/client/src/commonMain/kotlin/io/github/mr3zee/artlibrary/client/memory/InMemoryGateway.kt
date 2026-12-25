@@ -43,9 +43,9 @@ import kotlinx.coroutines.sync.withLock
  * @param batchDelay the time that a batch of ISBNs needs for each book that isn't stored yet
  * @param generatedBooks more than 0 gives the account of [MemorySeed.DEMO] this number of generated books on
  * its shelves in place of the 40 books, and more books on the cart. The lookup then finds [GENERATED_SOURCE_BOOKS] more
- * books. For tests of the visuals.
+ * books. The wing of the films, when it is open, gets the same number of films. For tests of the visuals.
  * @param cratedBooks the number of books in the crate of the account of [MemorySeed.DEMO]. Not more books go in than fit, so a large number fills
- * the crate.
+ * the crate. The crate of the films gets the same number.
  * @param demoFriends the friends of the account of [MemorySeed.DEMO]. They need a [domain].
  * @param friendCount the number of more friends with a small library, at most 500 with all others
  * @param openWings the wings that the instance has. The account of [MemorySeed.DEMO] opened them all. The records exist also for the other ones.
@@ -167,8 +167,9 @@ class InMemoryGateway(
         if (seed == MemorySeed.DEMO) {
             state.addDemoRecords()
             if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
-            state.fillCrate(cratedBooks)
-            state.addDemoWings(state.accounts.getValue(DEMO_USER_NAME), openWings)
+            state.fillCrate(Wing.BOOKS, cratedBooks)
+            state.addDemoWings(state.accounts.getValue(DEMO_USER_NAME), openWings, generatedBooks)
+            if (Wing.VIDEO in openWings) state.fillCrate(Wing.VIDEO, cratedBooks)
             if (Wing.BOOKS !in openWings) state.accounts.getValue(DEMO_USER_NAME).leaveOut(Wing.BOOKS)
             if (demoFriends != DemoFriends.NONE) addDemoFriends()
             if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()

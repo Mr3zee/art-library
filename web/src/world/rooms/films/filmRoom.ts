@@ -1,6 +1,7 @@
 import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
-import { noItems } from '../../books/noItems.ts'
+import { onlyItems } from '../../books/emptyShelves.ts'
+import { films } from '../../films/films.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
@@ -9,7 +10,6 @@ import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
-import { withoutItems } from './emptyShelves.ts'
 import { furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
 import { cartLever, lever } from './lever.ts'
@@ -24,10 +24,8 @@ import { buildTapeHolder, crate, drawers, duster, lamp } from './things.ts'
 export const room: RoomDescription = {
   id: 'films',
   wing: 'VIDEO',
-  // The cans and the cases of the films come with their own kind of item. Until then, the shelves are empty.
-  items: noItems,
-  library: withoutItems,
-  crated: () => [],
+  items: films,
+  ...onlyItems(true),
   layout: layOutFilmRoom,
   look: {
     wall: { surface: arches, color: colors.wall },
@@ -73,5 +71,5 @@ export const room: RoomDescription = {
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },
   extensions: { left: projector, right: projector },
-  budgets: { lights: 4, textures: 44, textBytes: 70_000_000, programs: 40, drawCalls: 210, triangles: 500_000 },
+  budgets: { lights: 4, textures: 46, textBytes: 70_000_000, programs: 40, drawCalls: 215, triangles: 800_000 },
 }

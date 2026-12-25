@@ -61,6 +61,7 @@ export class CrateObject implements Body {
   private readonly material: MeshStandardMaterial
   private readonly motor: Motor
   private readonly room: Room
+  private readonly sizeOf: BodyParts['sizeOf']
   private sheet: TextSheet | null = null
   /** The two sides of the tag. Only one of them has the words of now. */
   private readonly papers: Mesh[] = []
@@ -94,8 +95,9 @@ export class CrateObject implements Body {
   isGapAtRest: () => boolean = () => true
   onMove: () => void = () => undefined
 
-  constructor({ materials, room, motor }: BodyParts) {
+  constructor({ materials, room, sizeOf, motor }: BodyParts) {
     this.motor = motor
+    this.sizeOf = sizeOf
     this.room = room
     this.material = materials.crateTag
     const width = tokens['size.crate-width']
@@ -300,8 +302,9 @@ export class CrateObject implements Body {
 
   /** The part of a book that looks out of the crate. */
   spotOf(book: BookView, pose: Pose): Hotspot {
-    const head = pose.x - book.heightMm * Math.sin(pose.lean)
-    return { order: 6, box: new Box3(new Vector3(pose.x, this.room.floor + tokens['size.crate-height'], pose.z - 4), new Vector3(head + book.thicknessMm, pose.y + book.heightMm, pose.z)) }
+    const { thickness, height } = this.sizeOf(book)
+    const head = pose.x - height * Math.sin(pose.lean)
+    return { order: 6, box: new Box3(new Vector3(pose.x, this.room.floor + tokens['size.crate-height'], pose.z - 4), new Vector3(head + thickness, pose.y + height, pose.z)) }
   }
 
   /** The hand pulls the ring. @param down from the start of the pull @returns the part of the first pull */
@@ -375,11 +378,12 @@ export class CrateObject implements Body {
 
   /** @param x the left end of the foot, from the middle of the crate */
   private poseAt(book: BookView, x: number): Pose {
-    const { thicknessMm: thickness } = book
+    const size = this.sizeOf(book)
+    const { thickness } = size
     return Object.assign(createPose(), {
       x: this.room.crate.x + x + thickness * (1 - Math.cos(LEAN)),
       y: this.room.floor + CRATE_BOTTOM_MM + 0.2 - thickness * Math.sin(LEAN),
-      z: BACK + DEPTH - BOARD - (isWide(book) ? 1 : POST + 1),
+      z: BACK + DEPTH - BOARD - (isWide(size) ? 1 : POST + 1),
       lean: LEAN,
     })
   }
@@ -391,7 +395,7 @@ export class CrateObject implements Body {
 
   /** Where the hand holds a book over the crate: the left end of its foot. */
   above(book: BookView): { x: number; y: number } {
-    return { x: this.room.crate.x - book.thicknessMm / 2, y: this.room.floor + tokens['size.crate-height'] + 26 }
+    return { x: this.room.crate.x - this.sizeOf(book).thickness / 2, y: this.room.floor + tokens['size.crate-height'] + 26 }
   }
 
   /** A book in the hand is over the crate. */

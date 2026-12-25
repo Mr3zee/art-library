@@ -232,8 +232,10 @@ export class SolidBuilder {
   /**
    * Pulls a profile of [z, y] points along X, for a molding. The points go from the bottom to the top at the front. The
    * light flows over a soft corner, and a sharp corner stays sharp.
+   *
+   * @param groove a hollow in the upper side: its front and its middle on Z, and its floor. The wood in front of it ends there for the collision check.
    */
-  molding(profile: readonly (readonly [number, number])[], left: number, right: number, seed: number) {
+  molding(profile: readonly (readonly [number, number])[], left: number, right: number, seed: number, groove?: { front: number; middle: number; floor: number }) {
     const facets = profile.slice(1).map(([z1, y1], index) => {
       const [z0, y0] = profile[index] ?? [0, 0]
       const length = Math.hypot(z1 - z0, y1 - y0) || 1
@@ -262,7 +264,8 @@ export class SolidBuilder {
       }
       along = next
       this.indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
-      this.closePart(start, back)
+      const isBeforeGroove = groove && Math.max(y0, y1) > groove.floor && Math.max(z0, z1) > groove.middle
+      this.closePart(start, isBeforeGroove ? Math.min(z0, z1, groove.front) : back)
     })
   }
 

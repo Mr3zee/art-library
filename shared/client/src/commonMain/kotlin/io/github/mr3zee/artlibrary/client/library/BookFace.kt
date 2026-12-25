@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
@@ -9,9 +10,12 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.records.MediaRecord
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
@@ -20,9 +24,11 @@ import io.github.mr3zee.artlibrary.domain.shelfRating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
 /**
- * A book as the room shows it.
+ * A book, or a film can, as the room shows it.
  *
- * @property edition `null` when the catalog doesn't have the edition. The room shows a plain book.
+ * @property edition `null` when the catalog doesn't have the edition. The room shows a plain book. Always `null` for a film.
+ * @property isCan the item is a film can and not a book
+ * @property record the film or the series, or `null` when the catalog doesn't have it. Always `null` for a book.
  * @property ribbon `null` for a book on the cart
  * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty in the room of a friend.
  * @property isHidden no friend sees the book. Always false in the room of a friend.
@@ -37,9 +43,26 @@ data class BookFace(
     val opinion: Opinion? = null,
     val isHidden: Boolean = false,
     val crossedOut: List<CrossedOutLine> = emptyList(),
+    val record: MediaRecord? = null,
+    val isCan: Boolean = false,
 ) {
-    val title: String get() = edition?.title ?: "Unknown book"
-    val authors: List<String> get() = edition?.authors.orEmpty()
+    val title: String get() = edition?.title ?: record?.title ?: "Unknown book"
+
+    /** The directors of a film, and the creators of a series. */
+    val authors: List<String>
+        get() = when (val details = record?.details) {
+            is RecordDetails.Film -> details.directors
+            is RecordDetails.Series -> details.creators
+            is RecordDetails.Game -> details.developers
+            null -> edition?.authors.orEmpty()
+        }
+    val cover: RecordCover? get() = edition?.cover ?: record?.cover
+
+    /** `null` for an unknown length, and for everything that isn't a film. */
+    val runtimeMinutes: Int? get() = (record?.details as? RecordDetails.Film)?.runtimeMinutes
+
+    /** A can stands straight in its groove. */
+    val canLean: Boolean get() = !isCan
     val latestRead: Experience? get() = reads.firstOrNull()
 
     /** The rating on the sticker, or `null` for a book without a sticker. */
@@ -70,12 +93,14 @@ internal class BookFaces private constructor(
         if (next == null) return BookFaces(shape)
         if (next === library) return this
         val editions = next.editions.associateBy { it.id }
+        val records = next.records.associateBy { it.id }
         val statuses = next.customStatuses.associateBy { it.id }
         val isSameContext = next.customStatuses == library?.customStatuses
         val nextFaces = next.items.associate { item ->
             val edition = editions[item.recordId]
-            val face = faces[item.id]?.takeIf { isSameContext && items[item.id] === item && it.edition == edition }
-            item.id to (face ?: item.toFace(edition, statuses, shape))
+            val record = records[item.recordId]
+            val face = faces[item.id]?.takeIf { isSameContext && items[item.id] === item && it.edition == edition && it.record == record }
+            item.id to (face ?: item.toFace(edition, record, statuses, shape))
         }
         return BookFaces(shape, next, next.items.associateBy { it.id }, nextFaces)
     }
@@ -84,7 +109,7 @@ internal class BookFaces private constructor(
 internal fun Library.bookFace(itemId: String, shape: BookcaseShape): BookFace? = item(itemId)?.let { bookFace(it, shape) }
 
 internal fun Library.bookFace(item: LibraryItem, shape: BookcaseShape): BookFace =
-    item.toFace(editions.find { it.id == item.recordId }, customStatuses.associateBy { it.id }, shape)
+    item.toFace(editions.find { it.id == item.recordId }, records.find { it.id == item.recordId }, customStatuses.associateBy { it.id }, shape)
 
 /** The face of a book that isn't in the library yet. It looks the same after the user puts it on a shelf. */
 internal fun BookEdition.newBookFace(shape: BookcaseShape) =
@@ -99,10 +124,10 @@ private fun lookOf(edition: BookEdition?, editionId: String, shape: BookcaseShap
     widthMm = edition?.widthMm,
 ).onABoard(shape)
 
-private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, CustomStatus>, shape: BookcaseShape) = BookFace(
+private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, statuses: Map<String, CustomStatus>, shape: BookcaseShape) = BookFace(
     itemId = id,
     edition = edition,
-    look = lookOf(edition, recordId, shape),
+    look = if (kind.isInCan) canLook(kind, record, recordId) else lookOf(edition, recordId, shape),
     ribbon = when (val status = status) {
         null -> null
         is StatusRef.BuiltIn -> Ribbon.BuiltIn(status.status)
@@ -115,7 +140,11 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
     opinion = opinion,
     isHidden = hidden,
     crossedOut = crossedOut.filter { it.kind != CrossedOutKind.NOTES },
+    record = record,
+    isCan = kind.isInCan,
 )
+
+private val ItemKind.isInCan: Boolean get() = this == ItemKind.FILM || this == ItemKind.SERIES
 
 /** Only the owner sees them, so [BookFace] doesn't have them. The last crossed-out one is first. */
 internal val LibraryItem.crossedOutNotes: List<CrossedOutLine> get() = crossedOut.filter { it.kind == CrossedOutKind.NOTES }

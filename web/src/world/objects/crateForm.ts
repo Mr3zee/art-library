@@ -1,5 +1,6 @@
 import { getCrateShape, type BookView } from 'art-library-client'
 import { tokens } from '../../design/design.ts'
+import type { ItemSize } from '../books/itemKind.ts'
 import type { Room } from '../room.ts'
 
 /**
@@ -11,7 +12,7 @@ export const CRATE = { back: -122, depth: 198, board: 5, post: 9 } as const
 /** The upper side of the bottom, from the floor of the room. */
 export const CRATE_BOTTOM_MM = 0.8 + 2 + CRATE.board
 
-/** The books lean a little to the right, on the side of the crate or on each other. */
+/** The items lean a little to the right, on the side of the crate or on each other. */
 export const LEAN = -0.045
 
 /** A book in the crate. The client decides where it stands, and whether one more book fits: `CrateShape` in `shared/client` has the measures of this crate. */
@@ -23,8 +24,8 @@ export interface PlacedInCrate {
 
 const { betweenPostsMm } = getCrateShape()
 
-/** The book is wider than the space between the posts at the corners, so it stands beside them. */
-export const isWide = ({ widthMm }: Pick<BookView, 'widthMm'>) => widthMm > betweenPostsMm
+/** The item is wider than the space between the posts at the corners, so it stands beside them. */
+export const isWide = ({ depth }: Pick<ItemSize, 'depth'>) => depth > betweenPostsMm
 
 /** The front of the crate with its tag, for the papers that must not cover it. */
 export function crateFront({ crate, floor }: Room) {

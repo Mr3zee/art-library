@@ -1,4 +1,4 @@
-import { Color, type IUniform, type Texture } from 'three'
+import { Color, type IUniform, type MeshPhysicalMaterial, type Texture } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Binding } from '../books/caseGeometry.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
@@ -6,6 +6,18 @@ import { disposeMaterials } from './furnitureMaterials.ts'
 import type { SharedMaterials } from './materials.ts'
 
 const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
+
+/** The materials of the film cans: on the boards, in front of the reader, and the paper tag. They differ only in their pictures. */
+export interface CanMaterials {
+  shelf: MeshPhysicalMaterial
+  hand: MeshPhysicalMaterial
+  tag: MeshPhysicalMaterial
+  /** The pictures of the last two. */
+  pictures: { hand: IUniform<Texture | null>; tag: IUniform<Texture | null> }
+}
+
+/** Only the room of the films has cans. */
+const noCans: CanMaterials | null = null as CanMaterials | null
 
 export type ItemMaterials = ReturnType<typeof createItemMaterials>['materials']
 
@@ -35,7 +47,7 @@ export function createItemMaterials({ surfaces }: SharedMaterials, tokens: Token
   const createOwnCover = (binding: Binding, cover: IUniform<Texture | null>) =>
     createCoverMaterial(binding, surfaces[SURFACE_OF[binding]], book, tokens, cover)
   return {
-    materials: { ...all, book, covers, createOwnCover },
+    materials: { ...all, book, covers, createOwnCover, can: noCans },
     dispose: () => {
       disposeMaterials(all)
     },

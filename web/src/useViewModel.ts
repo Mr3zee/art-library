@@ -7,22 +7,25 @@ type View<Model> = Model extends ViewModel<infer V> ? V : never
  * Creates a Kotlin view model for the lifetime of the component and renders the component again after
  * each change of the state. After React hides and shows the component again, the view model is a new
  * one, and its state is lost.
+ *
+ * @param room another value closes the view model, and the component gets the one of this room
  */
-export function useViewModel<Model extends ViewModel<unknown>>(
-  create: () => Model,
-): [View<Model>, Model] {
-  const [model, setModel] = useState(create)
-  const pendingClose = useRef<ReturnType<typeof setTimeout>>(undefined)
+export function useViewModel<Model extends ViewModel<unknown>>(create: (room: string) => Model, room = ''): [View<Model>, Model] {
+  const [held, setHeld] = useState(() => ({ room, model: create(room) }))
+  const pendingClose = useRef<{ model: Model; timer: ReturnType<typeof setTimeout> }>(undefined)
+  if (held.room !== room) setHeld({ room, model: create(room) })
+  const { model } = held
 
   useEffect(() => {
-    clearTimeout(pendingClose.current)
+    // React StrictMode runs the cleanup and then the effect again with the same view model.
+    if (pendingClose.current?.model === model) clearTimeout(pendingClose.current.timer)
     return () => {
-      // React StrictMode runs the cleanup and then the effect again with the same view model.
-      pendingClose.current = setTimeout(() => {
+      const timer = setTimeout(() => {
         model.close()
         // A hidden component can come back, and a closed view model can't start again.
-        setModel(create)
+        setHeld((now) => (now.model === model ? { room: now.room, model: create(now.room) } : now))
       })
+      pendingClose.current = { model, timer }
     }
   }, [model, create])
 

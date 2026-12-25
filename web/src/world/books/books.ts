@@ -1,3 +1,4 @@
+import { t } from '../../texts/texts.ts'
 import { createItemMaterials } from '../materials/itemMaterials.ts'
 import { bookParts, ribbonPlace, ribbonWidth } from './bookParts.ts'
 import { depthOf, drawnWidth, ribbonLength, weightOf } from './bookStyle.ts'
@@ -13,6 +14,7 @@ import { describeBook } from './text.ts'
 /** The books of the first room. The layout gives them only the position "standing" today. */
 export const books: ItemKind = {
   name: 'book',
+  opensAs: 'pages',
   sizeOf: (book) => ({ thickness: book.thicknessMm, height: book.heightMm, depth: drawnWidth(book) }),
   weightOf,
   restOf: depthOf,
@@ -47,6 +49,7 @@ export const books: ItemKind = {
   },
   front: { width: 112, height: 168, drawTitle },
   describe: describeBook,
+  describeRow: (name, count) => (name === null ? t('shelf.cart.spoken', { count }) : t('shelf.row.spoken', { name, count })),
   sounds: { lift: 'lift', land: 'thud', plunge: 'plunge' },
   createMaterials: createItemMaterials,
   create: (parts) => createItems(books, parts, ({ atlas, covers, field }) => new PulledBook(parts.materials, atlas, covers, field, parts.rig, parts.motor)),

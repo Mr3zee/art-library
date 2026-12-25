@@ -2,20 +2,26 @@ import type { BookView } from 'art-library-client'
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, type Texture } from 'three'
 import { drawCover } from './CoverShelf.ts'
 import { drawTitle } from './drawTitle.ts'
+import type { FrontFace } from './itemKind.ts'
 
-/** The picture on the front cover: the image of the edition, or a frame with the title and the author. */
+/** The picture on the front of an item: its image, or a frame with the title and the author. */
 export class CoverPicture {
   readonly texture: Texture
   private readonly canvas = document.createElement('canvas')
   private readonly book: BookView
+  private readonly drawTitle: FrontFace['drawTitle']
   /** The image that covers the title completely, or `null`. */
   image: HTMLImageElement | null = null
 
-  /** @param image the image of the edition, or `null` when it isn't there yet */
-  constructor(book: BookView, pixelsPerMm: number, image: HTMLImageElement | null) {
+  /**
+   * @param image the image, or `null` when it isn't there yet
+   * @param face the size of the picture in millimeters, and its drawing without an image. Without it, the picture covers the front of the book.
+   */
+  constructor(book: BookView, pixelsPerMm: number, image: HTMLImageElement | null, face: FrontFace = { width: book.widthMm, height: book.heightMm, drawTitle }) {
     this.book = book
-    this.canvas.width = Math.round(book.widthMm * pixelsPerMm)
-    this.canvas.height = Math.round(book.heightMm * pixelsPerMm)
+    this.drawTitle = face.drawTitle
+    this.canvas.width = Math.round(face.width * pixelsPerMm)
+    this.canvas.height = Math.round(face.height * pixelsPerMm)
     this.texture = new CanvasTexture(this.canvas)
     this.texture.premultiplyAlpha = true
     this.texture.minFilter = LinearMipmapLinearFilter
@@ -27,7 +33,7 @@ export class CoverPicture {
 
   private paintTitle() {
     const context = this.canvas.getContext('2d')
-    if (context) drawTitle(context, this.book, this.canvas.width, this.canvas.height)
+    if (context) this.drawTitle(context, this.book, this.canvas.width, this.canvas.height)
   }
 
   /** Draws the image in place of the title. */
