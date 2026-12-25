@@ -192,6 +192,33 @@ class CardRoutesTest {
             usual,
         ),
         CardChange(
+            "POST /seasons/2/opinion/finish",
+            """{"content":{"date":"2020","ratingQuarters":30},"shown":{"ratingQuarters":30}}""",
+            AddExperienceRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                season = 2
+                content = ExperienceContent {
+                    date = "2020"
+                    ratingQuarters = 30
+                }
+                endsOpinion = true
+                shownOpinion = Opinion { ratingQuarters = 30 }
+            },
+            fullCard,
+        ),
+        CardChange(
+            "POST /opinion/finish",
+            """{"content":{}}""",
+            AddExperienceRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                content = ExperienceContent {}
+                endsOpinion = true
+            },
+            fullCard,
+        ),
+        CardChange(
             "PUT /seasons/1/episodes",
             """{"episodes":5,"shown":4}""",
             SetEpisodesSeenRequest {
@@ -299,6 +326,8 @@ class CardRoutesTest {
             "PUT /seasons/10000/private-notes" to """{"text":null}""",
             "POST /seasons/one/reads" to "{}",
             "POST /reads" to """{"minutes":-1}""",
+            "POST /opinion/finish" to "{}",
+            "POST /opinion/finish" to """{"content":{"date":"tomorrow"}}""",
             "PUT /seasons/1/episodes" to """{"episodes":1}""",
             "PUT /seasons/1/episodes" to """{"episodes":10001,"shown":0}""",
             "PUT /total-minutes" to "{}",

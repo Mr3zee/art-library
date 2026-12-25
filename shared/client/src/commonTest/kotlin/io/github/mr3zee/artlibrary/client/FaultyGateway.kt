@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
@@ -151,6 +152,8 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
 
         override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?) =
             call("addRead") { api.addRead(itemId, request, season) }
+        override suspend fun finishOpinion(itemId: String, request: FinishOpinionRequest, season: Int?) =
+            call("finishOpinion") { api.finishOpinion(itemId, request, season) }
 
         override suspend fun setEpisodesSeen(itemId: String, season: Int, request: SetEpisodesRequest) =
             call("setEpisodesSeen") { api.setEpisodesSeen(itemId, season, request) }

@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.CutStatus as ApiCutStatus
@@ -475,7 +476,10 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun addExperience(message: AddExperienceRequest) = call {
             checkAccount(message.accountId)
-            val result = api.addRead(message.itemId, message.content.toApi())
+            val result = if (message.endsOpinion) {
+                val seen = message.shownOpinion.takeIf { message.presence.hasShownOpinion }?.toApi()?.toOpinion()
+                api.finishOpinion(message.itemId, FinishOpinionRequest(message.content.toApi(), seen))
+            } else api.addRead(message.itemId, message.content.toApi())
             AddExperienceResponse {
                 experienceId = result.readId
                 change = result.change.toProto()

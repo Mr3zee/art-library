@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
@@ -310,7 +311,22 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         session.apply(MemoryChange(items = listOf(item.copy(standingCrop = standing, lyingCrop = lying))))
     }
 
-    override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?): AddReadResponse = call {
+    override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?): AddReadResponse = add(itemId, request, season) { _, item -> item }
+
+    override suspend fun finishOpinion(itemId: String, request: FinishOpinionRequest, season: Int?): AddReadResponse =
+        add(itemId, request.content, season) { session, item ->
+            val opinion = item.opinionOf(season)
+            val kept = if (opinion != null && opinion != request.shown) session.crossOut(item, season, opinion) else item
+            kept.withOpinion(season, null)
+        }
+
+    /** @param change what else happens to the item in the same step */
+    private suspend fun add(
+        itemId: String,
+        request: ReadRequest,
+        season: Int?,
+        change: (MemoryWing, LibraryItem) -> LibraryItem,
+    ): AddReadResponse = call {
         val session = wingOfItem(itemId)
         checkSeason(season)
         val read = request.toRead(state.nextId("read"), season)
@@ -319,9 +335,10 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         item.checkHasSeason(season)
         item.checkHas(request)
 
+        val rest = change(session, item)
         session.readNumbers[read.id] = state.nextNumber()
         val status = if (season == null) item.status?.toDomain()?.afterNewExperience()?.toApi() else item.status
-        val changed = session.inCardOrder(item.copy(reads = item.reads + read, status = status))
+        val changed = session.inCardOrder(rest.copy(reads = rest.reads + read, status = status))
         val kept = if (changed.status == item.status) session.kept else session.kept.withoutCutStatusOf(itemId)
         AddReadResponse(read.id, session.apply(MemoryChange(items = listOf(changed)), kept))
     }

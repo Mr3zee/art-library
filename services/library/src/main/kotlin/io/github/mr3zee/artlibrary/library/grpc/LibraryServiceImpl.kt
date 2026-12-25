@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library.grpc
 
+import io.github.mr3zee.artlibrary.library.collection.EndedOpinion
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.collection.OpinionValues
 import io.github.mr3zee.artlibrary.library.collection.opinionOf
@@ -183,7 +184,9 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
 
     override suspend fun addExperience(message: AddExperienceRequest): AddExperienceResponse = answer {
         val season = if (message.presence.hasSeason) message.season else null
-        val created = libraries.addExperience(message.accountId, message.itemId, season, message.content.toCore())
+        val shown = if (message.presence.hasShownOpinion) message.shownOpinion.toCore().run { opinionOf(ratingQuarters, review) } else null
+        val ended = if (message.endsOpinion) EndedOpinion(shown) else null
+        val created = libraries.addExperience(message.accountId, message.itemId, season, message.content.toCore(), ended)
         AddExperienceResponse {
             experienceId = created.id.toString()
             change = created.change.toProto()
