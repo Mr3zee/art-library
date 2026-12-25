@@ -361,7 +361,7 @@ class LibraryRoutesTest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
             },
-            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_NEW)),
         ),
         Change(
             "POST /crate/items",

@@ -4,7 +4,7 @@ import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFaster } from './measure.ts'
-import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, pressSlip, rest, slip, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -73,8 +73,7 @@ test('the book comes out of the drawer also when the server answers after the ca
   })
   await word(page, CART).click()
   await expect(cards(page)).toHaveCount(0)
-  await expect(slip(page)).toHaveCount(0)
-  await expect(slip(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toContainText('On the wishlist cart: Matilda')
   await rest(page)
   await expect(page.locator('[data-object="drawer-2"]')).toHaveAttribute('aria-expanded', 'false')
 })
@@ -90,7 +89,7 @@ test('an ISBN brings its book without Enter, and the book comes out of the drawe
   await expect(word(page, CART)).toBeVisible()
   const result = await watchNewBooks(page)
   await word(page, CART).click()
-  await expect(slip(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toContainText('On the wishlist cart: Matilda')
   await expect(cards(page)).toHaveCount(0)
   await rest(page)
   expect(await result()).toMatchObject({ count: 1, popped: 0 })
@@ -98,38 +97,6 @@ test('an ISBN brings its book without Enter, and the book comes out of the drawe
   expect(await findProblems(page)).toEqual([])
   await expect(page.locator('[data-object="drawer-2"]')).toHaveAttribute('aria-expanded', 'false')
   await expectStill(page)
-})
-
-test('the slip puts a new book back into the drawer', async ({ page }) => {
-  await open(page, 0)
-  await openDrawer(page)
-  await page.keyboard.type(MATILDA)
-  await word(page, CART).click()
-  await expectOnShelf(page, 'Matilda')
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
-  await expect(item(page, 'Matilda')).toHaveCount(0)
-  await expect(announced(page)).toHaveText('The book is back in the drawer.')
-  expect(await page.evaluate(() => window.room.books.find(({ title }) => title === 'Matilda')?.mode)).toBe('flight')
-  await rest(page)
-  expect(await page.evaluate(() => window.room.books.some(({ title }) => title === 'Matilda'))).toBe(false)
-  await expect(slip(page)).toHaveCount(0)
-})
-
-test('the slip of a new book goes away after 8 seconds', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page, 0)
-  await openDrawer(page)
-  await page.keyboard.type(MATILDA)
-  await word(page, CART).click()
-  await expect(slip(page)).toBeVisible()
-  // The clock of the page, because the slip has its time from it.
-  const seconds = await page.evaluate(async () => {
-    const start = performance.now()
-    while (document.querySelector('.slip')) await new Promise((resolve) => setTimeout(resolve, 20))
-    return (performance.now() - start) / 1000
-  })
-  expect(seconds).toBeGreaterThan(6.5)
-  expect(seconds).toBeLessThan(10.5)
-  await expect(item(page, 'Matilda')).toBeAttached()
 })
 
 test('the card says when there is no book and when the catalogs do not answer', async ({ page }) => {
@@ -169,7 +136,7 @@ test('a search gives cards, and the keyboard alone puts a book on a shelf', asyn
   await page.keyboard.press('Enter')
   await expect(card(page).getByRole('button', { name: 'Other worlds' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(slip(page)).toContainText('On the shelf Other worlds: Dracula')
+  await expect(announced(page)).toContainText('On the shelf Other worlds: Dracula')
   await rest(page)
   await expect(item(page, 'Dracula')).toBeFocused()
   expect(await findProblems(page)).toEqual([])
@@ -375,7 +342,7 @@ test('the shelves go to the place of a new book, but a list does not pull them a
   await page.keyboard.type(isbnOf(3))
   await word(page, SHELF).click()
   await card(page).getByRole('button', { name: 'Shelf 12', exact: true }).click()
-  await expect(slip(page)).toContainText('On the shelf Shelf 12: ')
+  await expect(announced(page)).toContainText('On the shelf Shelf 12: ')
   await rest(page)
   /** The stop of the travel. The shelves themselves settle for a while. */
   const scroll = () => page.evaluate(() => window.room.engine.travels.bookcase.target)
@@ -501,11 +468,7 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
     await rest(page)
     expect(await findLostWords(page)).toEqual([])
     await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
-    await expect(slip(page)).toContainText(/wishlist cart/)
-    // The slip stays for 8 seconds only.
-    await expect(slip(page)).toHaveAttribute('data-still', 'true')
-    // The place is on the slip, also after a long title.
-    expect(await slip(page).evaluate((element) => [...element.querySelectorAll('button, p')].filter((part) => part.scrollHeight > part.clientHeight + 3 || part.getBoundingClientRect().bottom > element.getBoundingClientRect().bottom).length)).toBe(0)
+    await expect(announced(page)).toContainText(/On the wishlist cart: /)
   })
 }
 
@@ -629,7 +592,7 @@ test('one book comes while a list is on its way, and one more after lines withou
   await tab(page, 'One book').click()
   await line(page).fill(isbnOf(200))
   await word(page, CART).click()
-  await expect(slip(page)).toContainText('On the wishlist cart: ')
+  await expect(announced(page)).toContainText('On the wishlist cart: ')
   await expect(cards(page)).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: within(LIST_MS, LIST_FRAMES) }).toBe(false)
   await openDrawer(page)
@@ -640,26 +603,9 @@ test('one book comes while a list is on its way, and one more after lines withou
   await tab(page, 'One book').click()
   await line(page).fill(isbnOf(201))
   await word(page, CART).click()
-  await expect(slip(page)).toContainText('On the wishlist cart: ')
-  // The slip can come before the book is at its place.
+  await expect(announced(page)).toContainText('On the wishlist cart: ')
   await rest(page)
   expect(await findProblems(page)).toEqual([])
-})
-
-test('one slip takes the whole list back into the drawer', async ({ page }) => {
-  await open(page, 300)
-  const before = await page.evaluate(() => [...window.room.boards.keys()].sort())
-  await openDrawer(page)
-  await tab(page, 'A list').click()
-  await card(page).getByRole('textbox').fill(Array.from({ length: 24 }, (_, index) => isbnOf(index)).join('\n'))
-  await word(page, CART).click()
-  await expect(slip(page)).toContainText('On the wishlist cart: 24 new books.', { timeout: within(60_000, LIST_FRAMES) })
-  await pressSlip(page, 'Take the list back')
-  await expect(announced(page)).toHaveText('The books are back in the drawer.')
-  await rest(page)
-  expect(await page.evaluate(() => [...window.room.boards.keys()].sort())).toEqual(before)
-  expect(await findProblems(page)).toEqual([])
-  await expect(slip(page)).toHaveCount(0)
 })
 
 /** A blue picture. The room ignores a cover with only a few pixels, because some sources send one when they have none. */

@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { InstancedMesh, Mesh, Object3D } from 'three'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
-import { labelOf, logDifference, NIGHTLY, objectOf, open, pass, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { labelOf, logDifference, NIGHTLY, objectOf, open, pass, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** Any object of the scene. Only a mesh has a shape and a material. */
@@ -344,4 +344,26 @@ test.describe('the curtain', () => {
       await expect(page.locator('#first')).toHaveCount(0)
     })
   }
+})
+
+test('the slip about a failed save works in the film room, and it has no time limit there', { tag: NIGHTLY }, async ({ page }) => {
+  // The shelves of the films, not the ones of the books.
+  await openFilms(page, '')
+  expect(await roomOf(page)).toBe('films')
+  const labels = page.locator('[data-object^="label "]')
+  const names = await labels.evaluateAll((all) => all.map((each) => each.textContent))
+  expect(names.length).toBeGreaterThan(1)
+  await labels.first().press('Enter')
+  await page.getByRole('button', { name: 'Later' }).focus()
+  await page.evaluate(() => { window.room.failNextChange() })
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await rest(page)
+  await pass(page, 600_000)
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  expect(await labels.evaluateAll((all) => all.map((each) => each.textContent))).toEqual(names)
+  await slip(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(slip(page)).toHaveCount(0)
+  await expect.poll(() => labels.evaluateAll((all) => all.map((each) => each.textContent))).not.toEqual(names)
 })

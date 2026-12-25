@@ -13,8 +13,8 @@ export const SCREEN_FRAME = 1000 / 60
  *
  * While the room moves, the page gets its frames as fast as the computer draws them, but not faster than `speed` times. Each frame has the same time for
  * the page, usually 1/60 s, so a busy computer makes a test slower and never gives the room a longer frame. All rules about places, order, and contacts see
- * the same frames as on a screen with 60 Hz. While nothing moves, the time is the real one: a slip stays for its 8 seconds, so a test on a busy
- * computer has the time to press it. `hurry` skips such a wait, see `pass` and `rest` in `room.ts`.
+ * the same frames as on a screen with 60 Hz. While nothing moves, the time is the real one: a sound or a sign with its own time stays for it, so a test on
+ * a busy computer has the time to see it. `hurry` skips such a wait, see `pass` and `rest` in `room.ts`.
  *
  * It says nothing about the speed of the room. A test that measures it needs the real clock: the tag `ALONE` of `room.ts`, or `test.use({ clock: 'real' })`.
  *

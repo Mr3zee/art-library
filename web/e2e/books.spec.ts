@@ -20,16 +20,20 @@ function picture(width: number, height: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
 }
 
-test('a reader finds a book by its ISBN, and the slip can take it back', { tag: ENGINE }, async ({ page, api }) => {
+test('a reader finds a book by its ISBN, and an unwanted one goes into the crate', { tag: ENGINE }, async ({ page, api }) => {
   await enter(page)
   await openDrawer(page)
   await page.keyboard.type('9780142410370')
   await word(page, ON_CART).click()
-  await expect(slip(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(announced(page)).toHaveText('On the wishlist cart: Matilda')
   await expect(item(page, 'Matilda')).toContainText('Matilda by Roald Dahl')
   expect((await api.places())['cart']).toEqual(['Matilda'])
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
-  await expect(item(page, 'Matilda')).toHaveCount(0)
+  // No paper offers a way back for some seconds.
+  await expect(slip(page)).toHaveCount(0)
+  await press(item(page, 'Matilda'), 'Space')
+  await page.keyboard.press('Delete')
+  await expect(announced(page)).toHaveText('Matilda is in the crate.')
+  await expect.poll(() => api.crate()).toEqual(['Matilda'])
   await expect.poll(async () => (await api.places())['cart']).toEqual([])
 })
 
@@ -43,7 +47,7 @@ test('a reader searches for an author and puts a book on a shelf, with its cover
   await results.getByRole('button', { name: /Fantastic/ }).click()
   await word(page, ON_SHELF).click()
   await word(page, shelf?.name ?? '').click()
-  await expect(slip(page)).toContainText('Fantastic Mr. Fox')
+  await expect(announced(page)).toContainText('Fantastic Mr. Fox')
   expect((await api.places())[shelf?.name ?? '']).toEqual(['Fantastic Mr. Fox'])
   // The browser gets the cover from the gateway, and the room draws it without a violation of the policy.
   expect((await api.library()).editions[0]?.cover?.coverUrl).toMatch(/^\/api\/v1\/covers\//)

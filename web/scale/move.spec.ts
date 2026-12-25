@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Side } from '../src/world/ways.ts'
 import { countGraphics, countPrograms, readHeld } from './recorder.ts'
-import { labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, objectOf, pass, press, rest, restTexts, someBook, START_LIMIT, test, touch } from './room.ts'
+import { failMove, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, objectOf, pass, press, rest, restTexts, slip, someBook, START_LIMIT, test, touch } from './room.ts'
 import { visit } from './visits.ts'
 
 /** Opens the small library, which has books and films. */
@@ -348,6 +348,56 @@ test('the page starts in the last room of the browser, with its shutter from the
   await page.reload()
   await openRoom(page)
   expect(await roomOf(page)).toBe('books')
+})
+
+/** The names of the shelves of the room in the view. */
+const namesOf = (page: Page) => page.locator('[data-object^="label "]').allTextContents()
+
+test('the reader answers the slip about a failed save before the way, and each room has its own slip', async ({ page }) => {
+  await openRoom(page)
+  const tryAgain = slip(page).getByRole('button', { name: 'Try again' })
+  const books = await namesOf(page)
+  await failMove(page, 'Classics', 'Other worlds')
+  await page.keyboard.press(keyOf.right)
+  await rest(page)
+  expect(await roomOf(page)).toBe('books')
+  await expect(slip(page)).toBeVisible()
+  await tryAgain.click()
+  await expect(slip(page)).toHaveCount(0)
+  await expect.poll(() => namesOf(page)).not.toEqual(books)
+  const saved = await namesOf(page)
+  await rest(page)
+
+  await press(page, 'way-right')
+  await arrive(page, 'films')
+  await expect(slip(page)).toHaveCount(0)
+  const films = await namesOf(page)
+  await page.locator('[data-object^="label "]').first().press('Enter')
+  await page.evaluate(() => { window.room.failNextChange() })
+  await page.getByRole('button', { name: 'Later' }).press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await tryAgain.click()
+  await expect(slip(page)).toHaveCount(0)
+  await expect.poll(() => namesOf(page)).not.toEqual(films)
+  await rest(page)
+
+  await press(page, 'way-left')
+  await arrive(page, 'books')
+  await expect(slip(page)).toHaveCount(0)
+  expect(await namesOf(page), 'The second try in the films changes no shelf of the books.').toEqual(saved)
+})
+
+test('each room at rest draws no frame in ten minutes', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  // After the way back, the engine holds a second room.
+  for (const [sign, id] of [['way-right', 'films'], ['way-left', 'books']] as const) {
+    await press(page, sign)
+    await arrive(page, id)
+    const frames = await page.evaluate(() => window.room.frames)
+    await pass(page, 600_000)
+    expect(await page.evaluate(() => window.room.frames), id).toBe(frames)
+  }
 })
 
 test('a stored room that the account doesn\'t have gives way to the first one behind the shutter', async ({ page }) => {

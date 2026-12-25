@@ -27,6 +27,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     ],
   },
   {
+    reason: 'The engine sets the letters of the slip about a problem, and decides where the focus goes after it.',
+    tests: ['the slip about a failed save'],
+  },
+  {
     reason: 'The engine reads files, stores the settings, writes dates in a language, plays the audio, and sends the requests.',
     tests: ['a book by hand has its own cover', 'a reload and another window', 'the page starts in the last room', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'each browser engine has the same dates', 'the library card and the invite have the dates', 'an ISBN brings its book without Enter', 'a page gets nothing from another host', 'a page of a script gets nothing'],
   },

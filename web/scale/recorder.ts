@@ -176,6 +176,15 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       tick(seconds)
       shadows = 0
     }
+    // The texts of the hidden boards come at rest, in short steps between the frames. Their bytes belong to no frame.
+    const { field } = engine
+    const paintHidden = field.paintHidden.bind(field)
+    field.paintHidden = (end) => {
+      const before = textureBytes
+      const hasPainted = paintHidden(end)
+      textureBytes = before
+      return hasPainted
+    }
     const { picture } = engine
     const draw = picture.draw.bind(picture)
     picture.draw = (...values: Parameters<typeof draw>) => {

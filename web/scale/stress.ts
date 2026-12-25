@@ -22,8 +22,6 @@ export interface Player {
   failNextChange: () => Promise<void>
   /** Adds new books from a drawer: one with the card of one book, more of them as a list. */
   add: (count: number, to: 'cart' | 'shelf') => Promise<void>
-  /** Puts the last new books back into their drawer. */
-  takeNewBack: () => Promise<void>
   /** The bell of the front desk: the desk comes, or it goes away. */
   ring: () => Promise<void>
   /** The reader signs out, and then the same reader signs in again. @param isFast before the shelves of the last one are gone */
@@ -44,7 +42,7 @@ const MODULUS = 2147483647
 
 /** One of a few names, with the share of each. */
 const ACTIONS = [
-  ['move', 0.25], ['give', 0.16], ['take back', 0.04], ['carry out', 0.04], ['read crated', 0.015], ['empty', 0.025], ['open', 0.09], ['wheel', 0.06], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['take new back', 0.05], ['desk', 0.05], ['sign out', 0.02],
+  ['move', 0.25], ['give', 0.16], ['take back', 0.04], ['carry out', 0.04], ['read crated', 0.015], ['empty', 0.025], ['open', 0.09], ['wheel', 0.06], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['rest', 0.05], ['desk', 0.05], ['sign out', 0.02],
 ] as const
 
 /**
@@ -114,8 +112,8 @@ export async function playRound(player: Player, random: () => number, haste?: nu
       await player.add(1, random() < 0.5 ? 'cart' : 'shelf')
     } else if (action === 'add a list') {
       await player.add(3 + Math.floor(random() * 5), random() < 0.5 ? 'cart' : 'shelf')
-    } else if (action === 'take new back') {
-      await player.takeNewBack()
+    } else if (action === 'rest') {
+      await player.wait(0.1)
     } else if (action === 'desk') {
       await player.ring()
       await player.wait(random() * 1.5 * pace)

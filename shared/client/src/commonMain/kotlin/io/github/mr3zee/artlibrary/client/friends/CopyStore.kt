@@ -16,7 +16,9 @@ import io.github.mr3zee.artlibrary.client.library.ChangeResult
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.Loading
-import io.github.mr3zee.artlibrary.client.library.UndoStore
+import io.github.mr3zee.artlibrary.client.library.item
+import io.github.mr3zee.artlibrary.client.library.save
+import io.github.mr3zee.artlibrary.client.library.withoutItem
 import io.github.mr3zee.artlibrary.client.toProblem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,11 +38,13 @@ import kotlinx.coroutines.sync.withLock
  * @property copies the books that the reader copied and didn't take home yet, the first one first. They are in the own library already.
  * @property copying the IDs of the friend's books that the app copies now
  * @property last the result of the last copy, or `null`
+ * @property problem the reason why the reader couldn't take the last copy out again, or `null`. The copy is in [copies] then.
  */
 data class CopyState(
     val copies: List<OwnCopy> = emptyList(),
     val copying: Set<String> = emptySet(),
     val last: CopyOutcome? = null,
+    val problem: Problem? = null,
 )
 
 /** It has nothing about the friend. @property itemId the ID in the own library */
@@ -81,7 +85,6 @@ class CopyStore(
     api: GatewayApi,
     private val visit: VisitStore,
     private val library: LibraryStore,
-    private val undo: UndoStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -158,11 +161,27 @@ class CopyStore(
         }
     }
 
-    /** Takes a copy out of the own library again. [UndoStore] has the problem when it fails. */
+    /**
+     * Takes a copy out of the own library again. The book is still at the friend, so it doesn't go through the crate. The server refuses it for a
+     * copy on a shelf, and for a copy with a text of the reader.
+     */
     fun takeBack(itemId: String) {
         val copy = state.value.copies.find { it.itemId == itemId } ?: return
-        mutableState.value = state.value.copy(copies = state.value.copies - copy)
-        undo.takeBack(listOf(itemId))
+        mutableState.value = state.value.copy(copies = state.value.copies - copy, problem = null)
+        scope.launch {
+            val problem = library.save(
+                preview = { it.withoutItem(itemId) },
+                send = { removeItem(itemId) },
+                isSaved = { it.item(itemId) == null },
+            ) ?: return@launch
+            // Another device can have removed the copy.
+            if (library.state.value.library?.item(itemId) == null) return@launch
+            mutableState.value = state.value.copy(copies = state.value.copies + copy, problem = problem)
+        }
+    }
+
+    fun dismissProblem() {
+        mutableState.value = state.value.copy(problem = null)
     }
 
     /** The reader is at home, and the copies are at their places. */

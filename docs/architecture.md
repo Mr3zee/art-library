@@ -534,7 +534,7 @@ All these routes need a session.
 | `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. `target.pose` lets the item stand, starts a stack, joins a stack, or turns the front cover to the reader. Without a pose, the item keeps it. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS`, 409 `SHELF_CHANGED` (the stack of the pose) |
 | `POST /library/crate/items` | `PutInCrateRequest`: the item, and all items that the client knows in the crate | `LibraryChange` | 404 `NOT_FOUND`, 409 `CRATE_CHANGED`, 429 `CRATE_FULL` |
 | `POST /library/crate/empty` | `EmptyCrateRequest`: at least one item of the crate. It is deleted for good. | `LibraryChange` | 409 `CRATE_CHANGED` |
-| `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
+| `DELETE /library/items/{itemId}` | Only for a new item on the cart. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_NEW` |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value crosses the opinion out. `shown` is the opinion that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 429 `CROSSED_OUT_LIMIT` |
@@ -848,7 +848,8 @@ computes the place of each book. The server has only a limit against a wrong cli
 **Emptying the crate** deletes the items with their reads, opinions, private notes, and crossed-out lines. The editions, also the ones by hand with their covers, stay in
 `catalog` (P-128).
 
-`DELETE /library/items/{itemId}` deletes a book at once. The room uses it only to take new books of the card catalog back.
+`DELETE /library/items/{itemId}` deletes an item of any wing at once, but only an untouched one on the cart: it has no read, opinion, private note, crossed-out line, or progress. The
+notes of a season count too. It is for a copy that the reader takes out of the bag again. Each other item goes through the crate, so `ITEM_NOT_NEW` protects the words of the reader.
 
 ### Crossed-out lines
 
@@ -1000,7 +1001,6 @@ Rules for the modules:
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
 | `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. |
-| `UndoViewModel` | Slip of paper after a new book | It takes new books of the catalog back, and it has the problem of the last try. |
 | `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `OpenFilmViewModel` | Open film can | The card of a film, the place of each showing, the stamps of the copies |
@@ -1034,7 +1034,6 @@ Rules for the modules:
   server still has.
 - `KeptThingsViewModel` throws a thing away only after two calls of the room: `loosen`, then `tearOff`. When the kept things change between them, nothing is
   thrown away.
-- `UndoStore` only takes new books of the catalog back. All its changes go to the server at once.
 - `OpenItemViewModel` is the base of the three view models of an open film, series, and game: lines, the line without an end, private notes, crossed-out
   lines, and statuses. Its rules are the ones of `OpenBookViewModel`, and all its texts are messages of the catalog. It never shows a text of the server.
 - An action that the user probably wants next is an offer in the state, for example `offersFinish` after the last episode. The view model never does it by
@@ -1124,7 +1123,8 @@ call.
 or the mark of a hidden book, because the answer of the server has neither.
 
 **A copy.** `CopyStore` copies one book at a time with `WishlistCopy`, to the wishlist or onto an own shelf. A copy that runs ends also when the visit
-ends. The state then keeps only the ID of the new book in the own library. `takeBack` uses `UndoStore`. After a failure of the last step, a new try does
+ends. The state then keeps only the ID of the new book in the own library. `takeBack` deletes the copy again, and the server
+refuses it for a copy that isn't new anymore. After a failure of the last step, a new try does
 only this step again.
 
 **The room in the web app.** `useVisit` decides which library is in the room. The scene has one room, and only its books, wallpaper, and private things change.
@@ -1347,7 +1347,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `StandingRoom.ts` | One room, built from its description. It releases everything that only this room has. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of a room. `roles.ts` says what each object can do, whatever it looks like. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
-| `papers/` | The papers, the stamp, and the rubber in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
+| `papers/` | The papers, the stamp, and the rubber in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip about a problem, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `first/` | The shutter in front of the room during the first load |
 | `books/` | `Boards` has the places, `Actor` moves one item, `ItemInstances` draws all items, and `ItemField` connects them. `itemKind.ts` describes a kind of items, and `books.ts` is the first one. |
@@ -1643,14 +1643,10 @@ Papers in front of the reader:
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
 - `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
-- `UndoSlip` shows each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
-  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
-  right after a new start of the graphics card too.
-- The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
-  computer, the way of the slip takes some seconds. `Paper` reports the rest, and `useSlip.ts` passes it to the owner of the
-  time: `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
-  lies there already has its own 8 seconds. When the user goes to the desk, the time starts too, because the slip waits
-  below the window then.
+- `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of a shelf, or of the ring. The slip lies
+  beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.
+- `tryAgain` of a view model does the failed action again. `canTryAgain` says when that can help (`Problem.canPass`). It loads the library first, so a
+  change that the server saved already isn't sent again.
 - A removed book is in the mode `crate` of its `Actor`. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
@@ -1739,8 +1735,8 @@ Front desk:
 - The hand pushes a card into the slot or pulls it out (`useHand` in `ReaderCard.tsx`). Enter and the invisible buttons
   do the same. Without a session, the desk holds the card.
 - `DeskObject.free` decides which parts can move now. The drawer waits for the felt cap.
-- While the reader is at the desk or signed out, the slip and the labels that the user types on go away. The time of
-  the slip goes on. The text of a label stays in its view model for the same reader.
+- While the reader is at the desk or signed out, the slip and the labels that the user types on go away. The slip
+  comes back after that. The text of a label stays in its view model for the same reader.
 - Without a session, `Engine.setAway` moves the shelves of the reader up and out of the furniture, and empty boards
   take their place. Then the engine forgets the books. An open book, a label, and the duster go back first, a book on
   its way finishes it, and the books in the crate sink.

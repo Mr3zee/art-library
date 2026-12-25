@@ -52,6 +52,10 @@ class JsShelvesViewModel internal constructor(private val model: ShelvesViewMode
     fun dismissProblem() {
         model.dismissProblem()
     }
+
+    fun tryAgain() {
+        model.tryAgain()
+    }
 }
 
 @JsExport
@@ -59,6 +63,7 @@ class ShelvesView internal constructor(state: ShelvesState) {
     val labels: Array<ShelfLabelView> = state.labels.map(::ShelfLabelView).toTypedArray()
     val draft: LabelDraftView? = state.draft?.let(::LabelDraftView)
     val problem: ProblemView? = state.problem?.let(::ProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
 }
 
 /** See `ShelfLabel` in `shared/client`. */

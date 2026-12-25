@@ -238,13 +238,31 @@ class LibraryServiceTest {
 
     @Test
     fun removesItem() = test {
-        val (first, item, last) = List(3) { add() }
-        val wish = add(CART)
-        addRead(item, "2020")
-        calls.removeItem(item).applied().assertParts(removed = listOf(item), shelves = listOf(firstShelf()))
-        assertEquals(listOf(first, last), itemsOf(firstShelf()))
+        val (first, wish, last) = List(3) { add(CART) }
+        // The format is no text of the user.
+        calls.setFormat(wish, BookFormat.EBOOK).applied()
         calls.removeItem(wish).applied().assertParts(removed = listOf(wish), cart = true)
-        for (id in listOf(item, "x")) notFound { calls.removeItem(id) }
+        assertEquals(listOf(first, last), calls.get().cart.itemIds)
+        for (id in listOf(wish, "x")) notFound { calls.removeItem(id) }
+    }
+
+    /** Each other book goes through the crate, so one step never deletes a text (P-116). */
+    @Test
+    fun removesOnlyAnUntouchedItemOfTheCart() = test {
+        val withLine = add().also { calls.crossOutRead(addRead(it, "2020")).applied() }
+        move(withLine, CART, index = 0)
+        val withNotes = add(CART).also { calls.setPrivateNotes(it, "Mine").applied() }
+        val withOldNotes = add(CART).also {
+            calls.setPrivateNotes(it, "Mine").applied()
+            calls.setPrivateNotes(it, null).applied()
+        }
+        val withRead = add().also { addRead(it, "2020") }
+        val withOpinion = add().also { calls.setOpinion(it, opinion(8)).applied() }
+        val crated = add(CART).also { calls.putInCrate(it).applied() }
+        val before = calls.get()
+        for (item in listOf(withLine, withNotes, withOldNotes, withRead, withOpinion, add(), crated)) conflict { calls.removeItem(item) }
+        assertEquals(before.items.size + 1, calls.get().items.size)
+        assertEquals(before.crate, calls.get().crate)
     }
 
     // Status and format.
@@ -407,7 +425,8 @@ class LibraryServiceTest {
         val (removed, kept) = listOf(add(), add(CART))
         for (item in listOf(removed, kept)) calls.setPrivateNotes(item, "Notes").applied()
         assertEquals(setOf(removed, kept), storedNotes(client.items.keys).toSet())
-        calls.removeItem(removed).applied()
+        calls.putInCrate(removed).applied()
+        calls.emptyCrate(listOf(removed)).applied()
         assertEquals(listOf(kept), storedNotes(listOf(removed, kept)))
 
         val other = newAccount()

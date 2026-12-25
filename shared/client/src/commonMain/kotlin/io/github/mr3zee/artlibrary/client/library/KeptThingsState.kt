@@ -39,5 +39,6 @@ sealed interface KeptNotice {
     /** The library has the maximum number of own statuses, so a cut one can't come back. */
     data object NoSpaceForReturn : KeptNotice
 
-    data class NotSaved(val problem: Problem) : KeptNotice
+    /** @property canTryAgain [KeptThingsViewModel.tryAgain] can bring the thing back now */
+    data class NotSaved(val problem: Problem, val canTryAgain: Boolean) : KeptNotice
 }
