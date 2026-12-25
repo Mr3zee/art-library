@@ -10,8 +10,11 @@ import { BufferAttribute, BufferGeometry } from 'three'
  */
 export type Binding = 'CLOTH' | 'PAPER' | 'LEATHER'
 
-/** A `mark` is a thin thing on the front of an item. */
-export const PART = { spine: 0, front: 1, back: 2, edge: 3, mark: 4 } as const
+/**
+ * A `mark` is a thin thing on the front of an item. Its number is far from the other ones: at the outline of a narrow triangle between two parts, the
+ * graphics card extends their numbers past the larger one.
+ */
+export const PART = { spine: 0, front: 1, back: 2, edge: 3, mark: 1000 } as const
 
 /** The thickness of the cover, and how far it stands out over the pages. */
 export const BOARD_MM: Record<Binding, number> = { CLOTH: 2.4, LEATHER: 2.4, PAPER: 0.7 }

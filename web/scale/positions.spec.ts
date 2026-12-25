@@ -242,6 +242,23 @@ for (const room of ROOMS) test(`the drag puts an item onto a stack, and between 
   expect(await positionOf(page, free.itemId)).toBe('standing')
 })
 
+test('a right click turns an item in the hand, and it lands in this position', async ({ page }) => {
+  await openRoom(page, 'books')
+  const items = await seek(page, WIDE)
+  const [first, , chosen] = items
+  if (!first || !chosen) throw new Error('The board has too few items.')
+  await lift(page, middleOf(chosen))
+  await page.mouse.move(first.left + 2, middleOf(first).y, { steps: 12 })
+  await rest(page)
+  await page.evaluate(() => { document.querySelector('canvas')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) })
+  await rest(page)
+  expect(await page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'hand').length)).toBe(1)
+  await page.mouse.up()
+  await rest(page)
+  expect(await positionOf(page, chosen.itemId)).toBe('lying')
+  await expectWhole(page)
+})
+
 test('tidying up keeps each position, and the way back restores the order', async ({ page }) => {
   await openRoom(page, 'books')
   const items = await seek(page, WIDE)

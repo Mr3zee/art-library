@@ -51,6 +51,8 @@ class Part {
   }
 
   upload(...attributes: (InstancedBufferAttribute | null)[]) {
+    // For the graphics card, an empty range is the complete buffer.
+    if (this.mesh.count === 0) return
     for (const attribute of attributes) {
       if (!attribute) continue
       attribute.clearUpdateRanges()

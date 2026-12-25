@@ -257,7 +257,7 @@ ${canColor}
       ) * uStamp * vShares.y;
       diffuseColor.rgb = mix(diffuseColor.rgb, color * (1.0 - 0.1 * (0.5 - detail.r)), ink);
     }
-    if (((vPart > 0.5 && vPart < 1.5) || vPart > 3.5) && vShares.x > 0.0) {
+    if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
       vec2 onCover = clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0);
       vec4 image = texture2D(uCover, vCover.xy + onCover * vCover.zw);
       print = image.a * min(1.0, vShares.x);
@@ -370,7 +370,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           bool isCover = uKind == ${String(COVER)} || uKind == ${String(CAN_KIND)};
           float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.xy, vInBook.z * (1.0 - vFacing)), uSpace, isCover ? step(0.5, vPart) : 0.35);
           // A mark has its own low corner, and not the one of its item.
-          if (uKind == ${String(COVER)} && vPart > 3.5 && vArea < 1.5) occlusion = 0.8;
+          if (uKind == ${String(COVER)} && vPart > 500.0 && vArea < 1.5) occlusion = 0.8;
           // The curve of the spine turns into the gap between two books.
           if (uKind == ${String(COVER)} && vPart < 0.5) {
             float side = abs(vInBook.x / vBookSize.x * 2.0 - 1.0);
