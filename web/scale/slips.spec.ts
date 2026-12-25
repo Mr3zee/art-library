@@ -161,12 +161,23 @@ test('the slip about a failed save comes and goes through nothing', { tag: NIGHT
 for (const [width, height, language] of [[1150, 650, 'English'], [1150, 650, 'test'], [820, 600, 'English'], [820, 600, 'test']] as const) {
   test(`the slip about a failed save is readable by day and at night, language ${language}, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
     await page.setViewportSize({ width, height })
-    await page.goto(language === 'test' ? '/?crate=0&language=test' : '/?crate=0')
-    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
-    await page.evaluate(() => document.fonts.ready)
-    await rest(page)
+    const load = async () => {
+      await page.goto(language === 'test' ? '/?crate=0&language=test' : '/?crate=0')
+      await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+      await page.evaluate(() => document.fonts.ready)
+      await rest(page)
+    }
+    await load()
     for (const time of ['by day', 'at night']) {
-      if (time === 'at night') await turnLampOff(page)
+      if (time === 'at night') {
+        // The lamp isn't in the view of a narrow window. The room remembers the lamp, and a new load shows the start of the shelf again.
+        await page.setViewportSize({ width: 1150, height: 650 })
+        await rest(page)
+        await turnLampOff(page)
+        await page.setViewportSize({ width, height })
+        await load()
+        expect(await page.evaluate(() => window.room.isLampOn)).toBe(false)
+      }
       const book = await openBook(page, 'Foundation')
       await book.getByRole('button', { name: /^Change the line of/ }).first().click()
       await failNext(page)
