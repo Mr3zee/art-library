@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { BackSide, Box3, DoubleSide, FrontSide, Group, Material, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
+import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
@@ -1046,7 +1046,7 @@ export class Engine {
     scene.updateMatrixWorld()
     // The pictures of the shadows stay, and only their place is another one.
     scene.traverse((light) => { if (light instanceof SpotLight) light.shadow.updateMatrices(light) })
-    this.picture.setBeside(scene, Object.values(this.shared).filter((each) => each instanceof Material))
+    this.picture.setBeside(scene)
   }
 
   /** Draws the whole way before the motion, so no picture and no form comes to the graphics card during it. */

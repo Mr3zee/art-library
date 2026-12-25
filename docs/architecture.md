@@ -1411,8 +1411,8 @@ The app calls it when the account doesn't have the room in the view: behind the 
 6. The old room releases everything. The kept picture is drawn again, and the room is at rest.
 
 Why two scenes: the number of lights is a part of each shader. Each scene has the three lights of its lamp and the one of the desk, so both rooms use the
-programs that are there. three.js connects a shared material with the lights of a scene only when the number changes. So `Picture` makes it forget
-the lights before it draws the other scene (`forgetLights`). The old room keeps its last shadows.
+programs that are there. three.js connects a shared material with the lights of a scene when their version changes, and each scene has its own version
+(`lights.test.ts`). The old room keeps its last shadows.
 
 What stands beside a room is in its description (`extensions`), and `StandingRoom.setWays` builds it only on a side with a neighbor. Each room owns
 the half of the column on its side. A room without a neighbor has the same picture as before these steps.

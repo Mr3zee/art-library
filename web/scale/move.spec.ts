@@ -1,11 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import type { Side } from '../src/world/ways.ts'
 import { countGraphics, countPrograms, readHeld } from './recorder.ts'
-import { NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { visit } from './visits.ts'
-
-/** Thin lines of shadows, see `picture.spec.ts`. */
-const THIN_LINES = 24
 
 /** Opens the small library, which has books and films. */
 async function openRoom(page: Page, options = '') {
@@ -37,6 +34,7 @@ const said = (page: Page) => page.locator('.world > [aria-live]')
 interface Frame {
   time: number
   cabinets: number
+  count: number
   most: number
   calls: number
   triangles: number
@@ -55,17 +53,17 @@ const watchWay = (page: Page, isCompared: boolean) => page.evaluate((isCompared)
     if (rig.wayTime === null) return
     const { calls, triangles } = info.render
     // The cabinet of the room that leaves is at the other side of the two extensions and the column.
-    const old = Reflect.get(engine.picture, 'beside') as { scene: { children: { position: { x: number } }[] } } | null
+    const old = Reflect.get(engine.picture, 'beside') as { children: { position: { x: number } }[] } | null
     const edge = (x: number, z: number) => engine.project(x, room.height / 2, z).x
     const isInView = (origin: number, left: number, right: number) => {
       const edges = [0, -262].flatMap((z) => [edge(origin + left, z), edge(origin + right, z)])
       return Math.max(...edges) > 0 && Math.min(...edges) < window.innerWidth
     }
-    const origin = old?.scene.children[0]?.position.x ?? NaN
+    const origin = old?.children[0]?.position.x ?? NaN
     // All rooms have a cabinet of about the same size.
     const cabinets = [0, origin].filter((x) => isInView(x, room.bookcase.left, room.bookcase.right)).length
     const { count, most } = isCompared ? engine.comparePicture() : { count: 0, most: 0 }
-    frames.push({ time: rig.wayTime, cabinets, most: count === 0 ? 0 : most, calls, triangles, programs: (Reflect.get(window, 'programCounter') as { programs: number } | undefined)?.programs ?? 0 })
+    frames.push({ time: rig.wayTime, cabinets, count, most: count === 0 ? 0 : most, calls, triangles, programs: (Reflect.get(window, 'programCounter') as { programs: number } | undefined)?.programs ?? 0 })
   }
 }, isCompared)
 const framesOf = (page: Page) => page.evaluate(() => (Reflect.get(window, 'wayFrames') as Frame[]).splice(0))
@@ -193,7 +191,8 @@ for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844
         const frames = await framesOf(page)
         expect(frames.length).toBeGreaterThan(4)
         expect(frames.filter(({ cabinets }) => cabinets > 1), 'Two cabinets are never in the view together.').toEqual([])
-        expect(frames.filter(({ most }) => most > THIN_LINES), 'The kept picture is the same as a new one.').toEqual([])
+        logDifference({ count: Math.max(...frames.map(({ count }) => count)), most: Math.max(...frames.map(({ most }) => most)) })
+        expect(frames.filter(({ count, most }) => most > MOST_DIFFERENT || count > MOST_VALUES), 'The kept picture is the same as a new one.').toEqual([])
         expect(new Set(frames.map(({ programs }) => programs)).size, 'No shader compiles in the motion.').toBe(1)
         // One room has 220 calls at rest. The extensions and the column are 25 more.
         expect(Math.max(...frames.map(({ calls }) => calls))).toBeLessThanOrEqual(245)

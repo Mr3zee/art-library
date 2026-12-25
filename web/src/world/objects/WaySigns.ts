@@ -12,7 +12,7 @@ import { COLUMN_DEPTH } from './column.ts'
 import { createPaper } from './paperSheet.ts'
 import { addFrame, addScrew, at, WALL_Z } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { crownNormal, SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
@@ -50,6 +50,12 @@ const NAMES: Readonly<Record<string, () => string>> = { books: () => t('way.sign
 
 /** The name of a room on a sign, and in the texts for a screen reader. */
 export const roomName = (id: string): string => NAMES[id]?.() ?? id
+
+/** Gives the words the normals of the plate behind them. With other normals, the ground of the words has another light than the plate, and its edge shows. */
+function matchLight(words: BufferGeometry, x: number, { width, height }: { width: number; height: number }) {
+  const [place, normal] = [words.getAttribute('position'), words.getAttribute('normal')]
+  for (let index = 0; index < place.count; index++) normal.setXYZ(index, ...crownNormal((x + place.getX(index)) / width, place.getY(index) / height).toArray())
+}
 
 interface Sign {
   side: Side
@@ -158,12 +164,15 @@ export class WaySigns implements Body {
     const { waySign } = this.materials
     waySign.map = this.sheet.texture
     waySign.needsUpdate = true
+    this.materials.keepItemsApart(this.sheet.texture)
     this.signs.forEach((sign, index) => {
       const x = sign.side === 'left' ? 7 : -7
       const paper = this.paper(front, index, waySign)
+      matchLight(paper.geometry, x, WALL_SIGN)
       paper.position.set(x, 0, 1.05 + DEPTH)
       sign.board.add(paper)
       const twin = this.paper(front, index, waySign)
+      matchLight(twin.geometry, x, COLUMN_SIGN)
       twin.position.set(this.room.ends[sign.side] + x, ON_COLUMN[sign.side], WALL_Z + COLUMN_DEPTH + 6.05 + DEPTH)
       this.papers.add(twin)
     })

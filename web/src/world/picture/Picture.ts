@@ -1,13 +1,9 @@
-import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Material, type Scene, type WebGLRenderer } from 'three'
+import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three'
 import { Areas, type PixelArea } from './areas.ts'
 import { SceneWatch } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
 const SAMPLES = 4
-
-interface Beside {
-  scene: Scene
-}
 
 /** What the last frame cost, for the tests. */
 export interface PictureCost {
@@ -28,10 +24,7 @@ export interface PictureCost {
  */
 export class Picture {
   /** The room that leaves, during the way to the next one. */
-  private beside: Beside | null = null
-  /** The last frame had the lights of another scene in the shared materials. */
-  private hasOtherLights = false
-  private shared: readonly Material[] = []
+  private beside: Scene | null = null
   readonly watch = new SceneWatch()
   /** For a comparison: each frame draws the complete picture. */
   isPlain = false
@@ -68,13 +61,10 @@ export class Picture {
 
   /**
    * Draws this scene too, in the same picture, until the next call. It has the same number of lights as the room, so all things keep their shaders.
-   *
-   * @param shared the materials of things in both scenes
+   * three.js connects a material with the lights of a scene when their version is another one, and each scene has its own version.
    */
-  setBeside(scene: Scene | null, shared: readonly Material[] = []) {
-    this.hasOtherLights = true
-    this.beside = scene && { scene }
-    this.shared = shared.length > 0 ? shared : this.shared
+  setBeside(scene: Scene | null) {
+    this.beside = scene
     this.watch.forget()
   }
 
@@ -87,15 +77,6 @@ export class Picture {
     this.watch.areas.addAll()
     this.work(scene, camera, false)
     this.watch.forget()
-  }
-
-  /**
-   * three.js connects a material with the lights of a scene only when their number is another one, and not when only the scene is another one. So it
-   * must forget the lights of the last scene.
-   */
-  private forgetLights() {
-    const { properties } = this.renderer as unknown as { properties: { get: (material: Material) => { lightsStateVersion?: number } } }
-    for (const material of this.shared) properties.get(material).lightsStateVersion = -1
   }
 
   /**
@@ -175,17 +156,14 @@ export class Picture {
     target.scissor.set(area.left, area.bottom, area.right - area.left, area.top - area.bottom)
     renderer.setRenderTarget(target)
     if (!watch.areas.isWhole) watch.showOnly(area)
-    if (this.hasOtherLights) this.forgetLights()
     renderer.render(scene, camera)
-    if (this.beside) this.drawBeside(this.beside.scene, camera)
-    this.hasOtherLights = this.beside !== null
+    if (this.beside) this.drawBeside(this.beside, camera)
     if (!watch.areas.isWhole) watch.showAll()
     renderer.setRenderTarget(null)
   }
 
   private drawBeside(scene: Scene, camera: Camera) {
     const { renderer } = this
-    this.forgetLights()
     // The room that leaves keeps its last shadows, because nothing moves in it.
     renderer.shadowMap.needsUpdate = false
     renderer.autoClear = false
