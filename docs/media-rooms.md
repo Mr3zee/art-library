@@ -890,8 +890,8 @@ What the next steps need:
 
 - **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`. The items are always movers: the check takes `boxesOf` and the part with `isStand` of their kind.
 - **F3** replaces `library: withoutItems` and `items: noItems` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
-- **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room. The removal of a
-  film shelf has no undo slip, because `SessionStore.undo` knows only the books. F5 also sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
+- **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room. The slip
+  about a failed save shows the problem of these view models, so it works in each room without a change. F5 also sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
   page isn't possible with the policy of the gateway, so the choice needs a small file before the first paint, or the server.
 - **F8** gives the sign a use, and fills `extensions`.
 
