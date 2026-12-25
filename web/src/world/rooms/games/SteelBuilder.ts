@@ -54,7 +54,8 @@ const CORNER_STEPS = 5
 /** A corner that is larger than this is a part of a circle that the reader sees. */
 const LARGE_MM = 3
 const CIRCLE_STEPS = 18
-const HEM_STEPS = 5
+/** An even number, so one row is at the lowest point of the round edge. */
+const HEM_STEPS = 6
 /** The inner side of a sheet is visible so far behind its cut edge. */
 const INSIDE_MM = 4
 /** Two points of an outline that are nearer than this are one point. */
