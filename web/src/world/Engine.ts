@@ -753,7 +753,7 @@ export class Engine {
 
   /** Nothing is in front of the own room or in the hand of the reader. */
   private get isRoomFree(): boolean {
-    return this.next.length === 0 && !this.wanted && !this.view?.heldItemId && this.field.isCrateAtRest && this.papers.all.length === 0 && this.pulled.awayId === null && this.objects.addressBook.isHome && this.deskView === 'library' && this.objects.duster.isHome
+    return this.next.length === 0 && !this.wanted && !this.view?.heldItemId && this.papers.all.length === 0 && this.pulled.awayId === null && this.objects.addressBook.isHome && this.deskView === 'library' && this.objects.duster.isHome
   }
 
   /** For the tests. */
