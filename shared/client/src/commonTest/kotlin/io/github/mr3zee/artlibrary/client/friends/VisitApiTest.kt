@@ -6,15 +6,23 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitedMedia
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
+import io.github.mr3zee.artlibrary.api.friends.VisitedSeason
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
+import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.api.records.Season
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.VisitLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -35,8 +43,8 @@ class VisitApiTest {
             return answers[requests.size - 1]()
         }
 
-        override suspend fun firstPage(friendId: String, knownVersion: String?) = answer("first $knownVersion")
-        override suspend fun nextPage(friendId: String, page: String) = answer("next $page")
+        override suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String?) = answer("first $knownVersion")
+        override suspend fun nextPage(friendId: String, wing: Wing, page: String) = answer("next $page")
         override suspend fun copyCover(friendId: String, itemId: String) = error("No cover.")
     }
 
@@ -44,7 +52,7 @@ class VisitApiTest {
         VisitedItem(id, VisitedEdition(id), status, reads = List(reads) { VisitedRead(ratingQuarters = 4) })
 
     private fun room(vararg shelves: Int, cart: Int? = null) = VisitedRoom(
-        "Kim", shelves.mapIndexed { index, count -> VisitedShelf("s$index", "Shelf", count) }, cart, shelves.sum() + (cart ?: 0),
+        "Kim", listOf(Wing.BOOKS), shelves.mapIndexed { index, count -> VisitedShelf("s$index", "Shelf", count) }, cart, shelves.sum() + (cart ?: 0),
         listOf(CustomStatus("c", "Lent", "#112233")),
     )
 
@@ -185,10 +193,10 @@ class VisitApiTest {
             return VisitPage("v", room, firstItem = items, items = content, nextPage = "p").also { items += content.size }
         }
 
-        override suspend fun firstPage(friendId: String, knownVersion: String?) =
-            page(VisitedRoom("Kim", listOf(VisitedShelf("s", "Shelf", itemCount)), itemCount = itemCount))
+        override suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String?) =
+            page(VisitedRoom("Kim", listOf(Wing.BOOKS), listOf(VisitedShelf("s", "Shelf", itemCount)), itemCount = itemCount))
 
-        override suspend fun nextPage(friendId: String, page: String) = page(room = null)
+        override suspend fun nextPage(friendId: String, wing: Wing, page: String) = page(room = null)
         override suspend fun copyCover(friendId: String, itemId: String) = error("No cover.")
     }
 
@@ -211,6 +219,28 @@ class VisitApiTest {
         val opinions = EndlessPages(200_000) { page -> List(100) { VisitedItem("$page-$it", VisitedEdition(""), opinion = VisitedOpinion(review = review)) } }
         assertTooLarge(opinions)
         assertTrue(opinions.pages in 95..105, "${opinions.pages}")
+    }
+
+    /** Each new text and list of a film, a series, and a game counts. Without it, a visit with only such facts has no end. */
+    @Test
+    fun theFactsOfOtherKindsCountForTheSize() = runTest {
+        val name = "x".repeat(100)
+        val seasons = List(150) { Season(it, name) }
+        val cases = mapOf(
+            "names of seasons" to VisitedItem("i", VisitedMedia("", details = RecordDetails.Series(seasons = seasons))),
+            "seasons" to VisitedItem("i", VisitedMedia("", details = RecordDetails.Series(seasons = List(300) { Season(it) }))),
+            "opinions of seasons" to VisitedItem("i", VisitedMedia("", details = RecordDetails.Series()), seasons = List(150) { VisitedSeason(it, 1, VisitedOpinion(review = name)) }),
+            "seen seasons" to VisitedItem("i", VisitedMedia("", details = RecordDetails.Series()), seasons = List(300) { VisitedSeason(it, 1) }),
+            "people" to VisitedItem("i", VisitedMedia("", details = RecordDetails.Film(directors = List(150) { name }))),
+            "studios" to VisitedItem("i", VisitedMedia("", details = RecordDetails.Game(developers = List(150) { name }))),
+            "copies" to VisitedItem("i", VisitedMedia("", details = RecordDetails.Film()), copies = Copies(holdings = List(300) { Holding.Video(VideoMedium.DVD) })),
+        )
+        for ((case, item) in cases) {
+            val pages = EndlessPages(200_000) { page -> List(100) { item.copy(id = "$page-$it") } }
+            assertTooLarge(pages)
+            // Without the size of the facts, the visit ends after 23 pages, because each one is too small.
+            assertTrue(pages.pages in 40..99, "$case: ${pages.pages}")
+        }
     }
 
     /** Only the client sees all pages. The user interface needs different IDs. */

@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.domain.AccountLimits
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.RecordLimits
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -69,6 +70,13 @@ class FederationContractTest {
             ManualEditionLimits.PUBLISHER_MAX_LENGTH to 200,
             ManualEditionLimits.PAGE_COUNT.last to 100_000,
             ManualEditionLimits.SIZE_MM.last to 2_000,
+            RecordLimits.TITLE_MAX_LENGTH to 500,
+            RecordLimits.NAME_MAX_LENGTH to 200,
+            RecordLimits.MAX_NAMES to 50,
+            RecordLimits.YEAR.last to 9_999,
+            RecordLimits.RUNTIME_MINUTES.last to 60_000,
+            RecordLimits.MAX_SEASONS to 200,
+            RecordLimits.SEASON_NAME_MAX_LENGTH to 100,
         )
         for ((own, contract) in limits) assertTrue(own <= contract, "$own is above the limit $contract of v1")
         assertTrue(AccountLimits.USER_NAME_MIN_LENGTH >= 3)
@@ -142,7 +150,7 @@ class FederationContractTest {
             "RequestFriendshipRequest.invite_proof" to listOf("32 bytes"),
             "ConfirmFriendshipRequest.accepter_display_name" to listOf("1 to 60 characters"),
             "SharedLibraryService.ReadSharedLibrary" to listOf(
-                "at most 64 messages", "at most 1 MiB (1,048,576 bytes)", "at most 500 items", "at most 2,500 reads",
+                "at most 64 messages", "at most 1 MiB (1,048,576 bytes)", "at most 500 items", "at most 2,500 reads", "10 MiB (10,485,760 bytes)", "14 MiB",
                 "more than 200,000 items, 2,000 shelves, 100 statuses, or 1,000 reads",
             ),
             "SharedLibraryService.ReadSharedCover" to listOf("at most 1,024 messages"),
@@ -179,6 +187,15 @@ class FederationContractTest {
             "SharedEdition.publisher" to listOf("At most 200 characters"),
             "SharedEdition.page_count" to listOf("1 to 100,000"),
             "SharedEdition.height_mm" to listOf("1 to 2,000"),
+            "SharedWork.title" to listOf("1 to 500 characters"),
+            "SharedWork.people" to listOf("At most 50 names of at most 200 characters"),
+            "SharedWork.year" to listOf("1,000 to 9,999"),
+            "SharedFilm.runtime_minutes" to listOf("1 to 60,000"),
+            "SharedSeries.seasons" to listOf("At most 200"),
+            "SharedSeriesSeason.number" to listOf("0 to 9,999"),
+            "SharedSeriesSeason.name" to listOf("At most 100 characters"),
+            "SharedSeriesSeason.episodes" to listOf("0 to 10,000"),
+            "SharedSeriesSeason.year" to listOf("1,000 to 9,999"),
             "SharedEditionKey.key" to listOf("At most 40 characters"),
             "SharedCover.width" to listOf("1 to 2,000"),
             "SharedCover.dominant_colors" to listOf("1 to 5 colors"),

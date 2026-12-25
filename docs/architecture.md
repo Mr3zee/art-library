@@ -665,7 +665,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `DELETE /friends/invites/{inviteId}` | | `Friends` | 404 `NOT_FOUND`, 409 `INVITE_USED` |
 | `POST /friends/blocks` | `AddBlockRequest` | `Friends` | 400 `INVALID_ADDRESS`, 429 `TOO_MANY_REQUESTS` |
 | `DELETE /friends/blocks/{blockId}` | | `Friends` | 404 `NOT_FOUND` |
-| `GET /friends/{friendId}/library` | Query: `version` or `page`, both optional | `VisitPage` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_LOCK_CHECK`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_CHANGED`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
+| `GET /friends/{friendId}/library?wing={wing}` | Query: `version` or `page`, both optional | `VisitPage` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_LOCK_CHECK`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_CHANGED`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
 | `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
 | `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `RecordCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
@@ -685,11 +685,13 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 - Each page except the last one has `nextPage`, the value of `page` for the next request. After 409 `FRIEND_LIBRARY_CHANGED`, start again without
   `page`. A `page` that the gateway can't read has this answer too. `VisitApi.visit` in `shared/client` does all of this. See
   [The pages of a visit](federation.md#the-pages-of-a-visit).
+- `room.wings` has the rooms that the friend shows, in the friend's order. A `wing` that isn't in it has an empty room, also a missing or an unknown name. The answer
+  is never 404 `NOT_FOUND`, because this would tell the reader more than the list (P-046).
 - When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
 - A friend on another instance uses the same routes. `federation` makes the call, checks the answer, and stores nothing of it. The browser never
   contacts the other instance.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
-- An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
+- An item without a record in the catalog is absent from a visit. The own library shows a placeholder for it.
 - An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.
 - `NOT_FRIENDS` is the same for an unknown ID, an ended friendship, and a friend whose instance doesn't know the friendship.
 - The cover returns `Cache-Control: private, max-age=900`, or `max-age=60` for a fallback, `X-Content-Type-Options: nosniff`,

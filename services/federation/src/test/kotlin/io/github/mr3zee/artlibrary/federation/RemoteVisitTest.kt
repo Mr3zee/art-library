@@ -4,7 +4,6 @@ import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.domain.VisitLimits
-import io.github.mr3zee.artlibrary.federation.grpc.edition
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
@@ -15,6 +14,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode
@@ -62,7 +62,7 @@ class RemoteVisitTest {
         fun reads() = network.calls.count { it.request is ReadSharedLibraryRequest }
     }
 
-    private fun test(block: suspend Visit.() -> Unit) = twoInstances {
+    private fun test(wingsOfA: List<LibraryWing> = listOf(LibraryWing.BOOKS), block: suspend Visit.() -> Unit) = twoInstances(mapOf("a.example" to wingsOfA)) {
         befriend()
         b.catalog.image = testImage()
         Visit(this, ann.friendId("kim")).block()
@@ -273,6 +273,65 @@ class RemoteVisitTest {
         visit()
         val request = network.calls.last { it.request is ReadSharedLibraryRequest }.request as ReadSharedLibraryRequest
         assertEquals(Wing.BOOKS to listOf("friend-invites"), request.wing to request.features)
+    }
+
+    /** Each room has its own items, records, and covers. */
+    @Test
+    fun visitsEachRoomOfTheOwner() = test(ALL_WINGS) {
+        val rooms = OwnerOfAllKinds(b, owner)
+        for (wing in listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)) {
+            val items = rooms.fill(wing)
+            val room = ann.visit(friendId, wing = wing)
+            assertEquals(items.map { it.id }, room.items().map { it.id }, "$wing")
+            assertEquals(listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES), room.header().wings)
+            assertTrue(ann.visit(friendId, room.version, wing).isUnchanged)
+            for (item in items) assertEquals(100, assertIs<ReadFriendCoverResponse.Part.Header>(cover(item).first()).value.width)
+            val request = network.calls.last { it.request is ReadSharedLibraryRequest }.request as ReadSharedLibraryRequest
+            assertEquals(wing to listOf("friend-invites", "wing-video", "wing-games"), request.wing to request.features)
+            assertFalse(FakeRecords.PRIVATE in room.content || items.any { it.editionId in room.content })
+        }
+        rooms.fill(Wing.VIDEO)
+        val (film, series) = ann.visit(friendId, wing = Wing.VIDEO).items().map { it.record }
+        assertEquals(listOf("Director") to 116, assertIs<SharedItem.Record.Film>(film).value.let { it.work.people to it.runtimeMinutes })
+        assertEquals(listOf("Creator"), assertIs<SharedItem.Record.Series>(series).value.work.people)
+    }
+
+    /** P-046: Ann can't see which reason it is. */
+    @Test
+    fun eachReasonForNoRoomLooksTheSame() = test(ALL_WINGS) {
+        fun VisitResult.shown() = pages.single().let { page -> Triple(page.library, page.items, page.version) }
+        val rooms = OwnerOfAllKinds(b, owner)
+        rooms.fill(Wing.VIDEO)
+        owner.share(LibraryWing.BOOKS)
+        val closed = ann.visit(friendId, wing = Wing.VIDEO)
+        assertEquals(emptyList(), closed.items())
+        assertEquals(listOf(Wing.BOOKS), closed.header().wings)
+        assertTrue(closed.header().shelves.isEmpty() && !closed.header().presence.hasCart)
+        for (wing in listOf(Wing.GAMES, Wing.UNRECOGNIZED(9), Wing.UNSPECIFIED)) assertEquals(closed.shown(), ann.visit(friendId, wing = wing).shown(), "$wing")
+    }
+
+    /** Ann's instance has only the books. So it doesn't show the other rooms, and doesn't ask with their features. */
+    @Test
+    fun anInstanceWithOnlyTheBooksShowsNoOtherRoom() = test {
+        val rooms = OwnerOfAllKinds(b, owner)
+        assertEquals(listOf(Wing.BOOKS), visit().header().wings)
+        assertEquals(listOf(rooms.book.id), visit().items().map { it.id })
+        rooms.fill(Wing.VIDEO)
+        val room = ann.visit(friendId, wing = Wing.VIDEO)
+        assertEquals(emptyList(), room.items())
+        assertEquals(listOf(Wing.BOOKS), room.header().wings)
+    }
+
+    @Test
+    fun aTokenWorksOnlyForItsWing() = test(ALL_WINGS) {
+        b.library.maxItemsOfPart = 1
+        owner.share(LibraryWing.BOOKS, LibraryWing.VIDEO)
+        owner.setBooks { List(2) { FakeBook() } }
+        val token = ann.page(friendId).page().nextPageToken
+        val before = reads()
+        assertEquals(RoomClosedReason.CHANGED, ann.page(friendId, token = token, wing = Wing.VIDEO).closed())
+        assertEquals(before, reads())
+        assertEquals(1, ann.page(friendId, token = token).page().firstItem)
     }
 
     /** Each page is an own call with all checks, on both sides. */

@@ -5,20 +5,32 @@ package io.github.mr3zee.artlibrary.common.federation
 import com.sun.management.ThreadMXBean
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
+import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
+import io.github.mr3zee.artlibrary.federation.v1.SharedFilm
+import io.github.mr3zee.artlibrary.federation.v1.SharedGame
+import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
+import io.github.mr3zee.artlibrary.federation.v1.SharedOwnPlatform
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeason
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeries
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeriesSeason
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
+import io.github.mr3zee.artlibrary.federation.v1.SharedWork
+import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import kotlinx.io.Buffer
 import kotlinx.io.bytestring.ByteString
@@ -33,7 +45,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, the field 5 of it a read, the field 6 the opinion, and the fields 11 to 16 the facts of films, series, and games. */
+/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, the field 5 of it a read, the field 6 the opinion, the fields 7 to 9 the records of films, series, and games, and the fields 11 to 16 their facts. */
 class LibraryAnswerMemoryTest {
     private fun number(value: Int): ByteArray {
         val parts = generateSequence(value) { it ushr 7 }.takeWhile { it > 0 }.toList().ifEmpty { listOf(0) }
@@ -70,6 +82,7 @@ class LibraryAnswerMemoryTest {
         fun items(item: ByteArray, count: Int = 5_000) = field(2, repeated(count, field(1, item)))
         fun edition(content: ByteArray) = items(field(2, content))
         val x = "x".encodeToByteArray()
+        val work = field(1, field(1, x) + field(2, x) + ones(3) + field(4, ones(1, 2) + field(3, x)))
         val gameCopy = field(1, x) + field(2, x) + field(3, x) + field(4, field(1, x) + field(2, x))
         return mapOf(
             "item" to items(empty),
@@ -78,6 +91,22 @@ class LibraryAnswerMemoryTest {
             "edition with a key and a cover" to edition(field(1, empty) + field(13, empty)),
             "edition with all texts" to edition((listOf(2, 3, 4, 5, 6, 7, 12).map { field(it, x) }).reduce(ByteArray::plus)),
             "edition with a cover and a color" to edition(field(13, field(3, x))),
+            "item with a film" to items(field(7, empty)),
+            "item with a series" to items(field(8, empty)),
+            "item with a game" to items(field(9, empty)),
+            // The parser joins them, or takes the last one.
+            "all records in each item" to items(field(2, empty) + field(7, empty) + field(8, empty) + field(9, empty)),
+            "film with an empty work" to items(field(7, field(1, empty))),
+            "film with all values" to items(field(7, work + ones(2))),
+            "series with all values" to items(field(8, work + field(2, ones(1, 3, 4) + field(2, x)))),
+            "game with all values" to items(field(9, work)),
+            "works of one film" to items(field(7, repeated(5_000, field(1, empty))), count = 1),
+            "covers of one work" to items(field(7, field(1, repeated(5_000, field(4, empty)))), count = 1),
+            "people" to items(field(7, field(1, repeated(5_000, field(2, x)))), count = 1),
+            "colors of a poster" to items(field(7, field(1, field(4, repeated(5_000, field(3, empty))))), count = 1),
+            "seasons of a series" to items(field(8, repeated(5_000, field(2, empty))), count = 1),
+            "seasons of a series with a name" to items(field(8, repeated(5_000, field(2, field(2, x)))), count = 1),
+            "seasons of a series with all values" to items(field(8, repeated(5_000, field(2, ones(1, 3, 4) + field(2, x)))), count = 1),
             "authors" to items(field(2, repeated(5_000, field(4, x))), count = 1),
             "empty authors" to items(field(2, repeated(5_000, field(4, empty))), count = 1),
             "colors" to items(field(2, field(13, repeated(5_000, field(3, empty)))), count = 1),
@@ -143,47 +172,98 @@ class LibraryAnswerMemoryTest {
         assertTrue(factors.values.max() > 0.5, "$factors")
     }
 
-    /** With a lower limit, a friend can't visit this library. The sender puts at most 384 KiB of items into one page. Only books are here (D-M6-4). */
-    @Test
-    fun theLargestHonestPageFitsIntoTheLimit() {
-        fun name(length: Int) = "\uD83D\uDCDA".repeat(length)
-        fun id(index: Int) = index.toString().padStart(36, '0')
+    // The largest honest page. Each letter of its texts needs 4 bytes.
+
+    private fun name(length: Int) = "\uD83D\uDCDA".repeat(length)
+    private fun id(index: Int) = index.toString().padStart(36, '0')
+
+    private val largestHeader = SharedLibraryHeader {
+        ownerDisplayName = name(60)
+        shelves = List(2_000) { SharedShelf { id = id(it); name = name(60); itemCount = 100 } }
+        cart = SharedCart {}
+        customStatuses = List(100) { SharedCustomStatus { id = id(it); name = name(30); color = "#123456" } }
+        itemCount = 200_000
+        wings = listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)
+    }
+
+    private val poster = SharedCover { width = 2_000; height = 2_000; dominantColors = List(5) { "#123456" } }
+    private val largestWork = SharedWork { title = name(500); people = List(50) { name(200) }; year = 1_984; cover = poster }
+    private val largestOpinion = SharedOpinion { ratingQuarters = 20; review = name(10_000) }
+
+    private fun item(kind: SharedItem.Record) = SharedItem {
+        id = id(1)
+        status = SharedStatus { this.kind = SharedStatus.Kind.CustomStatusId(id(1)) }
+        record = kind
+        opinion = largestOpinion
+        pose = SharedPose.ON_ITEM_BEFORE
+        standingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
+        lyingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
+    }
+
+    /** One item of each kind without its reads, with each value at the limit of the contract. */
+    private fun largestItems(): Map<String, SharedItem> {
+        val game = SharedGameCopy {
+            platform = "PLAYSTATION_2"; caseFamily = "BLU_RAY_CASE"; store = "MICROSOFT_STORE"
+            ownPlatform = SharedOwnPlatform { name = name(60); code = "ABC" }
+        }
+        val book = SharedEdition {
+            title = name(500); subtitle = name(500); authors = List(50) { name(200) }; publisher = name(200); publishDate = "2020-01-01"; language = name(3)
+            isbn13 = "9780140328721"; cover = poster
+            sourceKey = SharedEditionKey { key = "x".repeat(40) }
+        }
+        val known = List(200) { SharedSeriesSeason { number = it; name = name(100); episodes = 10_000; year = 1_984 } }
+        // All reviews of the seasons together have at most 256 KiB.
+        val seen = List(1_000) { SharedSeason { season = it; episodes = 10_000; opinion = SharedOpinion { ratingQuarters = 20; review = name(65) } } }
+        return mapOf(
+            "book" to item(SharedItem.Record.Edition(book)),
+            "film" to item(SharedItem.Record.Film(SharedFilm { work = largestWork; runtimeMinutes = 60_000 }))
+                .copy { copies = List(50) { SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.DVD) } } },
+            "series" to item(SharedItem.Record.Series(SharedSeries { work = largestWork; seasons = known }))
+                .copy { seasons = seen; copies = List(50) { SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.DVD) } } },
+            "game" to item(SharedItem.Record.Game(SharedGame { work = largestWork }))
+                .copy { mainCopy = game; copies = List(50) { SharedCopy { kind = SharedCopy.Kind.Game(game) } }; totalMinutes = 6_000_000 },
+        )
+    }
+
+    private fun bytesOf(header: SharedLibraryHeader) = grpcMarshallerOf<SharedLibraryHeader>().encode(header).readByteArray()
+    private fun bytesOf(item: SharedItem) = grpcMarshallerOf<SharedItem>().encode(item).readByteArray()
+
+    private fun messagesOf(items: List<SharedItem>): List<ByteArray> {
         val start = SharedPageStart {
             version = ByteString(ByteArray(16))
             nextPageToken = ByteString(ByteArray(256))
-            library = SharedLibraryHeader {
-                ownerDisplayName = name(60)
-                shelves = List(2_000) { SharedShelf { id = id(it); name = name(60); itemCount = 100 } }
-                cart = SharedCart {}
-                customStatuses = List(100) { SharedCustomStatus { id = id(it); name = name(30); color = "#123456" } }
-                itemCount = 200_000
-            }
+            library = largestHeader
         }
-        val items = List(500) { index ->
-            SharedItem {
-                id = id(index)
-                status = SharedStatus { kind = SharedStatus.Kind.CustomStatusId(id(1)) }
-                record = SharedItem.Record.Edition(SharedEdition {
-                    title = "ж".repeat(220)
-                    authors = List(3) { "ж".repeat(20) }
-                    sourceKey = SharedEditionKey { key = "OL123M" }
-                    cover = SharedCover { dominantColors = List(5) { "#123456" } }
-                })
-                reads = List(5) { SharedRead { date = "2020-01-01"; ratingQuarters = 20 } }
-                opinion = SharedOpinion { ratingQuarters = 20 }
-                pose = SharedPose.ON_ITEM_BEFORE
-                standingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
-                lyingCrop = SharedCoverCrop { left = 10_000; top = 5_000; height = 5_000 }
-            }
-        }
-        val messages = listOf(
+        return listOf(
             ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Start(start) },
             ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Batch(SharedLibraryBatch { this.items = items }) },
         ).map { marshaller.encode(it).readByteArray() }
-        assertTrue(messages.last().size > 384 * 1024, "${messages.last().size}")
-        val memory = messages.sumOf { assertNotNull(memoryOfLibraryAnswer(it)) }
-        println("The largest page: ${messages.sumOf { it.size }} bytes, $memory bytes of memory")
-        assertTrue(memory <= FederationLimits.PAGE_MEMORY, "$memory")
+    }
+
+    /**
+     * A page has [PageMemory.BUDGET] at most, or the largest header and one item: the first item always has a place. Each one must fit into the limit of
+     * the friend with a margin for a later fact.
+     */
+    @Test
+    fun theLargestHonestPageFitsIntoTheLimit() {
+        val largest = largestItems().mapValues { (name, item) ->
+            val messages = messagesOf(listOf(item))
+            val memory = messages.sumOf { assertNotNull(memoryOfLibraryAnswer(it)) }
+            println("The largest header and the largest $name: ${messages.sumOf { it.size }} bytes, $memory bytes of memory")
+            assertTrue(messages.sumOf { it.size } <= MIB, name)
+            memory
+        }
+        assertTrue(largest.values.max() <= FederationLimits.PAGE_MEMORY * 4 / 5, "$largest")
+        assertTrue(PageMemory.BUDGET <= FederationLimits.PAGE_MEMORY * 4 / 5)
+    }
+
+    /** The sender adds the parts of a page, and the receiver looks at its messages. The two must never differ by more than the margin. */
+    @Test
+    fun thePartsOfAPageNeedAsMuchAsItsMessages() {
+        val items = largestItems().values + List(400) { item(SharedItem.Record.Film(SharedFilm { work = SharedWork { title = "Film $it" } })).copy { opinion = SharedOpinion {} } }
+        val parts = PageMemory.ofHeader(bytesOf(largestHeader)) + items.sumOf { PageMemory.ofItem(bytesOf(it)) }
+        val messages = messagesOf(items).sumOf { assertNotNull(memoryOfLibraryAnswer(it)) }
+        assertTrue(messages - parts in -items.size * 200L..10_000, "$messages and $parts")
     }
 
     /** The client uses the limits of [FederationLimits.of]. */

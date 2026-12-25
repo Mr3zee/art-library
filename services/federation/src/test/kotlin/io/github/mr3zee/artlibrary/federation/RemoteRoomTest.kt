@@ -1,11 +1,12 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.domain.AccountLimits
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.VisitLimits
-import io.github.mr3zee.artlibrary.federation.grpc.edition
+import io.github.mr3zee.artlibrary.federation.remote.AskedWing
 import io.github.mr3zee.artlibrary.federation.remote.RemotePage
 import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
 import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
@@ -20,6 +21,8 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
+import io.github.mr3zee.artlibrary.federation.v1.SharedFilm
+import io.github.mr3zee.artlibrary.federation.v1.SharedGame
 import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
@@ -32,11 +35,15 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedPlayExtent
 import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedSeason
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeries
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeriesSeason
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
 import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
+import io.github.mr3zee.artlibrary.federation.v1.SharedWork
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.invoke
@@ -79,10 +86,10 @@ class RemoteRoomTest {
         itemCount = items
     }
 
-    private fun start(change: SharedPageStart.Builder.() -> Unit = {}) = ReadSharedLibraryResponse {
+    private fun start(asked: Wing = Wing.BOOKS, change: SharedPageStart.Builder.() -> Unit = {}) = ReadSharedLibraryResponse {
         part = ReadSharedLibraryResponse.Part.Start(SharedPageStart {
             version = this@RemoteRoomTest.version
-            wing = Wing.BOOKS
+            wing = asked
             change()
         })
     }
@@ -93,13 +100,15 @@ class RemoteRoomTest {
         shelves: List<SharedShelf>,
         cart: Int? = null,
         next: ByteString? = null,
+        asked: Wing = Wing.BOOKS,
         change: SharedLibraryHeader.Builder.() -> Unit = {},
-    ) = start {
+    ) = start(asked) {
         library = SharedLibraryHeader {
             ownerDisplayName = "Kim"
             this.shelves = shelves
             cart?.let { this.cart = SharedCart { itemCount = it } }
             itemCount = count
+            wings = listOf(asked)
             change()
         }
         next?.let { nextPageToken = it }
@@ -119,12 +128,22 @@ class RemoteRoomTest {
         this.reads = reads
     }
 
-    private fun read(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null, known: ByteString? = null) =
-        readRemotePage(messages.toList(), Wing.BOOKS, place, known, "kim")
+    private fun read(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null, known: ByteString? = null, asked: Wing = Wing.BOOKS) =
+        readRemotePage(messages.toList(), AskedWing(asked, listOf("wing-video", "wing-games")), place, known, "kim")
 
-    private fun open(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null) =
-        assertIs<RemotePage.Open>(read(*messages, place = place))
-    private fun single(item: SharedItem) = open(first(1, listOf(shelf("s", 1))), batch(item)).page.items.single()
+    private fun open(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null, asked: Wing = Wing.BOOKS) =
+        assertIs<RemotePage.Open>(read(*messages, place = place, asked = asked))
+    private fun single(item: SharedItem, asked: Wing = Wing.BOOKS) = open(first(1, listOf(shelf("s", 1)), asked = asked), batch(item), asked = asked).page.items.single()
+
+    // Films, series, and games.
+
+    private fun work(change: SharedWork.Builder.() -> Unit = { title = "Title" }) = SharedWork(change)
+    private fun film(change: SharedFilm.Builder.() -> Unit = {}) = SharedItem.Record.Film(SharedFilm { work = work(); change() })
+    private fun series(change: SharedSeries.Builder.() -> Unit = {}) = SharedItem.Record.Series(SharedSeries { work = work(); change() })
+    private fun game(change: SharedGame.Builder.() -> Unit = {}) = SharedItem.Record.Game(SharedGame { work = work(); change() })
+
+    private fun media(id: String, record: SharedItem.Record, reads: List<SharedRead> = emptyList(), change: SharedItem.Builder.() -> Unit = {}) =
+        item(id, reads = reads) { this.record = record; change() }
 
     @Test
     fun rejectsEachErrorInTheStructure() {
@@ -147,8 +166,12 @@ class RemoteRoomTest {
             "count above the shelves" to listOf(first(2, listOf(shelf("s", 1))), batch(item("1"), item("2"))),
             "count with an overflow" to listOf(first(0, listOf(shelf("s", Int.MAX_VALUE), shelf("t", Int.MAX_VALUE), shelf("u", 2)))),
             "short version" to listOf(start { version = ByteString(1); library = SharedLibraryHeader {} }),
-            "another wing" to listOf(start { wing = Wing.VIDEO; library = SharedLibraryHeader {} }),
-            "no wing" to listOf(start { wing = Wing.UNSPECIFIED; library = SharedLibraryHeader {} }),
+            "another wing" to listOf(start(Wing.VIDEO) { library = SharedLibraryHeader {} }),
+            "no wing" to listOf(start(Wing.UNSPECIFIED) { library = SharedLibraryHeader {} }),
+            "items in a wing that isn't in the list" to listOf(first(1, listOf(shelf("s", 1))) { wings = listOf(Wing.VIDEO) }, batch(item("1"))),
+            "a shelf in a wing that isn't in the list" to listOf(first(0, listOf(shelf("s"))) { wings = emptyList() }),
+            "a cart in a wing that isn't in the list" to listOf(first(0, emptyList(), 0) { wings = emptyList() }),
+            "a status in a wing that isn't in the list" to listOf(first(0, emptyList()) { wings = emptyList(); customStatuses = statuses }),
             "empty token" to listOf(first(2, listOf(shelf("s", 2)), next = ByteString()), batch(item("1"))),
             "long token" to listOf(first(2, listOf(shelf("s", 2)), next = ByteString(ByteArray(257))), batch(item("1"))),
             "same item two times" to listOf(good, batch(item("1"), item("1"))),
@@ -186,7 +209,7 @@ class RemoteRoomTest {
         // One item on the shelf and three on the cart.
         val first = open(first(4, listOf(shelf("s", 1)), 3, next = token), batch(item("1", reads = List(400) { SharedRead {} })))
         val place = assertNotNull(first.next)
-        assertEquals(RemotePlace(version, 4, 1, 1, "1", 400, pages = 1, size = 100L + "1Title".length + 400 * 50, isOnShownItem = false, token), place)
+        assertEquals(RemotePlace(version, 4, 1, 1, "1", 400, ItemKind.BOOK, pages = 1, size = 100L + "1Title".length + 400 * 50, isOnShownItem = false, token = token), place)
         assertEquals(place, RemotePlace.parse(place.toBytes()))
         fun next(token: ByteString? = this.token, change: SharedPageStart.Builder.() -> Unit = {}) = start {
             firstItem = 1
@@ -214,15 +237,15 @@ class RemoteRoomTest {
     }
 
     /** Reads pages until the visit fails. Each page is valid alone. */
-    private fun readUntilTheEnd(itemCount: Int, page: (index: Int) -> ReadSharedLibraryResponse): Pair<Int, RemotePage?> {
+    private fun readUntilTheEnd(itemCount: Int, asked: Wing = Wing.BOOKS, page: (index: Int) -> ReadSharedLibraryResponse): Pair<Int, RemotePage?> {
         var place: RemotePlace? = null
         var pages = 0
         while (pages < 1_000) {
-            val start = if (place == null) first(itemCount, listOf(shelf("s", itemCount)), next = token) else start {
+            val start = if (place == null) first(itemCount, listOf(shelf("s", itemCount)), next = token, asked = asked) else start(asked) {
                 firstItem = place!!.sentItems
                 nextPageToken = token
             }
-            val answer = read(start, page(pages), place = place)
+            val answer = read(start, page(pages), place = place, asked = asked)
             if (answer !is RemotePage.Open) return pages to answer
             place = answer.next
             pages++
@@ -261,7 +284,7 @@ class RemoteRoomTest {
         assertNull(read(unchanged))
         assertNull(read(unchanged, known = ByteString(ByteArray(16))))
         assertNull(read(unchanged, batch(), known = version))
-        assertNull(read(start { this.unchanged = true; wing = Wing.GAMES }, known = version))
+        assertNull(read(start(Wing.GAMES) { this.unchanged = true }, known = version))
     }
 
     @Test
@@ -285,7 +308,7 @@ class RemoteRoomTest {
 
     @Test
     fun dropsAnItemOfAnUnknownKindAndCountsItsPlace() {
-        for (number in listOf(7, 8, 9, 17)) {
+        for (number in listOf(17, 18, 200)) {
             val room = open(
                 first(4, listOf(shelf("s", 3)), 1),
                 batch(item("1"), itemOfUnknownKind("2", number, reads = 3), item("3"), itemOfUnknownKind("4", number)),
@@ -301,7 +324,7 @@ class RemoteRoomTest {
     /** The place on the cart follows from the number of all items before, not only of the known ones. */
     @Test
     fun anUnknownItemMovesNoOtherItemToAnotherPlace() {
-        val shown = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READ) }
+        val shown = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.FINISHED) }
         val room = open(first(3, listOf(shelf("s", 2)), 1), batch(itemOfUnknownKind("1"), item("2") { status = shown }, item("3") { status = shown }))
         assertEquals(listOf("2" to true, "3" to false), room.page.items.map { it.id to it.presence.hasStatus })
     }
@@ -342,42 +365,189 @@ class RemoteRoomTest {
         assertEquals(listOf(lying, above, lying), poses)
     }
 
+    /** A hostile instance can put a film into the room of the books. The rooms have view models for their own kinds only. */
     @Test
-    fun usesAFallbackForAWrongFact() {
+    fun anItemOfAnotherWingIsAsOneOfAnUnknownKind() {
+        val all = arrayOf(item("1"), media("2", film()), media("3", series()), media("4", game()))
+        val expected = mapOf(Wing.BOOKS to listOf("1"), Wing.VIDEO to listOf("2", "3"), Wing.GAMES to listOf("4"))
+        for ((asked, ids) in expected) {
+            val page = open(first(4, listOf(shelf("s", 4)), asked = asked), batch(*all), asked = asked).page
+            assertEquals(ids, page.items.map { it.id }, "$asked")
+            assertEquals((1..4).filter { "$it" !in ids }.map { it - 1 }, page.unknownItems, "$asked")
+        }
+    }
+
+    private val eachFact: SharedItem.Builder.() -> Unit = {
+        status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.FINISHED) }
+        format = SharedBookFormat.PAPER
+        mainCopy = SharedGameCopy { platform = "PSP"; caseFamily = "HANDHELD_CASE" }
+        copies = listOf(
+            SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.DVD) },
+            SharedCopy { kind = SharedCopy.Kind.Game(SharedGameCopy { platform = "PSP"; caseFamily = "HANDHELD_CASE" }) },
+        )
+        seasons = listOf(SharedSeason { season = 1; episodes = 2 })
+        totalMinutes = 60
+    }
+    private val eachFactOfARead = SharedRead { date = "2020"; season = 1; venue = SharedVenue.HOME; extent = SharedPlayExtent.STORY; minutes = 60 }
+
+    /** Hours on a book, the season of a film: the view models of a kind never get a fact that the kind doesn't have. */
+    @Test
+    fun dropsEachFactThatTheKindDoesNotHave() {
+        fun facts(item: SharedItem) = item.presence.run {
+            listOfNotNull(
+                "format".takeIf { hasFormat }, "mainCopy".takeIf { hasMainCopy }, "totalMinutes".takeIf { hasTotalMinutes },
+                "video".takeIf { item.copies.any { it.kind is SharedCopy.Kind.Video } }, "game".takeIf { item.copies.any { it.kind is SharedCopy.Kind.Game } },
+                "seasons".takeIf { item.seasons.isNotEmpty() },
+            )
+        }
+        fun facts(read: SharedRead) = read.presence.run {
+            listOfNotNull("season".takeIf { hasSeason }, "venue".takeIf { hasVenue }, "extent".takeIf { hasExtent }, "minutes".takeIf { hasMinutes })
+        }
+        val expected = listOf(
+            Triple(Wing.BOOKS, item("1"), listOf("format") to emptyList()),
+            Triple(Wing.VIDEO, media("1", film()), listOf("video") to listOf("venue")),
+            Triple(Wing.VIDEO, media("1", series()), listOf("video", "seasons") to listOf("season", "venue")),
+            Triple(Wing.GAMES, media("1", game()), listOf("mainCopy", "totalMinutes", "game") to listOf("extent", "minutes")),
+        )
+        for ((asked, plain, facts) in expected) {
+            val shown = single(plain.copy { eachFact(); reads = listOf(eachFactOfARead) }, asked)
+            assertEquals(facts, facts(shown) to facts(shown.reads.single()), "${plain.record}")
+            assertTrue(shown.presence.hasStatus && shown.reads.single().presence.hasDate)
+            // A later page can have more reads of the item, and doesn't name its kind again.
+            val place = open(first(2, listOf(shelf("s", 2)), next = token, asked = asked), batch(plain), asked = asked).next
+            assertEquals(place, place?.toBytes()?.let(RemotePlace::parse))
+            val later = open(start(asked) { firstItem = 1 }, batch(more = listOf(more("1", listOf(eachFactOfARead)))), batch(plain.copy { id = "2" }), place = place, asked = asked)
+            assertEquals(facts.second, facts(later.page.continuedReads.single()), "${plain.record}")
+        }
+    }
+
+    /** `ENDLESS` is only for a game, and `WAITING` only for a series. */
+    @Test
+    fun dropsAStatusThatTheKindDoesNotHave() {
+        fun shows(record: SharedItem.Record, asked: Wing, status: SharedBuiltInStatus) =
+            single(media("1", record) { this.status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(status) } }, asked).presence.hasStatus
+        assertEquals(listOf(false, true, false), listOf(film() to Wing.VIDEO, series() to Wing.VIDEO, game() to Wing.GAMES).map { (record, wing) -> shows(record, wing, SharedBuiltInStatus.WAITING) })
+        assertEquals(listOf(false, false, true), listOf(film() to Wing.VIDEO, series() to Wing.VIDEO, game() to Wing.GAMES).map { (record, wing) -> shows(record, wing, SharedBuiltInStatus.ENDLESS) })
+    }
+
+    @Test
+    fun usesAFallbackForAWrongPose() {
         assertEquals(SharedPose.STANDING, single(item("1")).pose)
         assertEquals(SharedPose.STANDING, single(item("1") { pose = SharedPose.UNRECOGNIZED(9) }).pose)
         assertEquals(SharedPose.LYING, single(item("1") { pose = SharedPose.ON_ITEM_BEFORE }).pose)
+        val wrong = single(item("1") {
+            standingCrop = SharedCoverCrop { left = 0; top = 5_000; height = 5_001 }
+            lyingCrop = SharedCoverCrop { left = -1; top = 0; height = 1 }
+        })
+        assertFalse(wrong.presence.run { hasStandingCrop || hasLyingCrop })
+    }
+
+    @Test
+    fun usesAFallbackForAWrongFactOfAGame() {
         fun game(platform: String, case: String = "OTHER", change: SharedGameCopy.Builder.() -> Unit = {}) =
             SharedGameCopy { this.platform = platform; caseFamily = case; change() }
         fun own(name: String, code: String) = game("OTHER") { ownPlatform = SharedOwnPlatform { this.name = name; this.code = code } }
-        val wrong = single(item("1", reads = listOf(SharedRead { season = 10_000; venue = SharedVenue.UNRECOGNIZED(9); extent = SharedPlayExtent.UNSPECIFIED; minutes = -1 })) {
+        val wrong = single(media("1", game(), listOf(SharedRead { extent = SharedPlayExtent.UNSPECIFIED; minutes = -1 })) {
             mainCopy = game("PS9")
             copies = listOf(
-                SharedCopy {}, SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.UNRECOGNIZED(9)) }, SharedCopy { kind = SharedCopy.Kind.Game(game("PC", "ROUND")) },
+                SharedCopy {}, SharedCopy { kind = SharedCopy.Kind.Game(game("PC", "ROUND")) },
                 SharedCopy { kind = SharedCopy.Kind.Game(game("PC") { store = "Shop"; ownPlatform = SharedOwnPlatform { name = "N"; code = "NN" } }) },
                 SharedCopy { kind = SharedCopy.Kind.Game(own("\u200B", "VX")) }, SharedCopy { kind = SharedCopy.Kind.Game(own("x".repeat(61), "V!")) },
                 SharedCopy { kind = SharedCopy.Kind.Game(own("x".repeat(61), "VX")) },
             )
             totalMinutes = 6_000_001
-            standingCrop = SharedCoverCrop { left = 0; top = 5_000; height = 5_001 }
-            lyingCrop = SharedCoverCrop { left = -1; top = 0; height = 1 }
+        }, Wing.GAMES)
+        assertFalse(wrong.presence.run { hasMainCopy || hasTotalMinutes })
+        assertFalse(wrong.reads.single().presence.run { hasExtent || hasMinutes })
+        val copies = wrong.copies.map { (it.kind as SharedCopy.Kind.Game).value }
+        assertEquals(listOf(game("PC"), game("OTHER"), game("OTHER"), own("x".repeat(60), "VX")), copies)
+    }
+
+    @Test
+    fun usesAFallbackForAWrongFactOfASeries() {
+        val wrong = single(media("1", series(), listOf(SharedRead { season = 10_000; venue = SharedVenue.UNRECOGNIZED(9) })) {
+            copies = listOf(SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.UNRECOGNIZED(9)) })
             seasons = listOf(
                 SharedSeason { season = 5; episodes = 1 }, SharedSeason { season = 1 }, SharedSeason { season = -1; episodes = 1 }, SharedSeason { season = 5; episodes = 2 },
                 SharedSeason { season = 2; episodes = 10_001 }, SharedSeason { season = 0; opinion = SharedOpinion { ratingQuarters = 41; review = "Good" } },
                 SharedSeason { season = 3; opinion = SharedOpinion { ratingQuarters = 41 } },
             )
-        })
-        assertFalse(wrong.presence.run { hasMainCopy || hasTotalMinutes || hasStandingCrop || hasLyingCrop })
-        assertFalse(wrong.reads.single().presence.run { hasSeason || hasVenue || hasExtent || hasMinutes })
-        val copies = wrong.copies.map { (it.kind as SharedCopy.Kind.Game).value }
-        assertEquals(listOf(game("PC"), game("OTHER"), game("OTHER"), own("x".repeat(60), "VX")), copies)
+        }, Wing.VIDEO)
+        assertFalse(wrong.reads.single().presence.run { hasSeason || hasVenue })
+        assertEquals(emptyList(), wrong.copies)
         assertEquals(listOf(SharedSeason { season = 0; opinion = SharedOpinion { review = "Good" } }, SharedSeason { season = 5; episodes = 1 }), wrong.seasons)
         // Too long lists are cut.
-        val many = single(item("1") {
-            this.copies = List(51) { SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.VHS) } }
+        val many = single(media("1", series()) {
+            copies = List(51) { SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.VHS) } }
             seasons = List(1_001) { SharedSeason { season = it; episodes = 1 } }
-        })
+        }, Wing.VIDEO)
         assertEquals(50 to 1_000, many.copies.size to many.seasons.size)
+    }
+
+    private fun worksOf(change: SharedWork.Builder.() -> Unit): List<SharedWork> = listOf(
+        (single(media("1", film { work = work(change) }), Wing.VIDEO).record as SharedItem.Record.Film).value.work,
+        (single(media("1", series { work = work(change) }), Wing.VIDEO).record as SharedItem.Record.Series).value.work,
+        (single(media("1", game { work = work(change) }), Wing.GAMES).record as SharedItem.Record.Game).value.work,
+    )
+
+    @Test
+    fun usesAFallbackForAWrongValueOfARecord() {
+        val works = worksOf {
+            title = "\u202E\n"
+            people = List(60) { if (it == 0) "\u2066" else "A".repeat(300) }
+            year = 999
+            cover = SharedCover { width = 0; height = 10; dominantColors = listOf("#112233") }
+        }
+        for (work in works) assertEquals(SharedWork { title = "Untitled"; people = List(49) { "A".repeat(200) } }, work)
+        assertFalse(worksOf { title = "T"; year = 10_000 }.any { it.presence.hasYear })
+        for (minutes in listOf(-1, 0, 60_001)) assertEquals(film(), single(media("1", film { runtimeMinutes = minutes }), Wing.VIDEO).record)
+        // A record without its work.
+        assertEquals(film { work = work { title = "Untitled" } }, single(media("1", SharedItem.Record.Film(SharedFilm {})), Wing.VIDEO).record)
+    }
+
+    @Test
+    fun usesAFallbackForAWrongSeasonOfARecord() {
+        fun seasons(all: List<SharedSeriesSeason>) = (single(media("1", series { seasons = all }), Wing.VIDEO).record as SharedItem.Record.Series).value.seasons
+        val wrong = listOf(
+            SharedSeriesSeason { number = 2; name = "\u200B"; episodes = -1; year = 0 }, SharedSeriesSeason { number = -1 }, SharedSeriesSeason { number = 10_000 },
+            SharedSeriesSeason { number = 2; name = "Again" }, SharedSeriesSeason { number = 1; name = "n".repeat(101); episodes = 10_001; year = 10_000 },
+        )
+        assertEquals(listOf(SharedSeriesSeason { number = 1; name = "n".repeat(100) }, SharedSeriesSeason { number = 2 }), seasons(wrong))
+        assertEquals(200, seasons(List(201) { SharedSeriesSeason { number = it } }).size)
+    }
+
+    @Test
+    fun keepsEachValidValueOfARecord() {
+        val full: SharedWork.Builder.() -> Unit = {
+            title = "T".repeat(500)
+            people = List(50) { "$it".padEnd(200, 'p') }
+            year = 1_000
+            cover = SharedCover { width = 2_000; height = 1; dominantColors = listOf("#112233", "#aabbcc") }
+        }
+        assertEquals(List(3) { work(full) }, worksOf(full))
+        val film = film { work = work(full); runtimeMinutes = 60_000 }
+        assertEquals(film, single(media("1", film), Wing.VIDEO).record)
+        val series = series { seasons = listOf(SharedSeriesSeason { number = 0; name = "Specials"; episodes = 0; year = 9_999 }, SharedSeriesSeason { number = 9_999; episodes = 10_000 }) }
+        assertEquals(series, single(media("1", series), Wing.VIDEO).record)
+    }
+
+    /** Each text and each list of a record counts, so a visit with only large records ends too. */
+    @Test
+    fun aVisitWithLargeRecordsEndsAboveItsSize() {
+        val name = "n".repeat(100)
+        val records = listOf(
+            series { seasons = List(200) { SharedSeriesSeason { number = it; this.name = name } } },
+            series { seasons = List(200) { SharedSeriesSeason { number = it } } },
+            series { work = work { people = List(50) { "p".repeat(200) } } },
+        )
+        val counts = records.map { record ->
+            val (pages, end) = readUntilTheEnd(200_000, Wing.VIDEO) { page -> batch(*Array(100) { media("$page-$it", record) }) }
+            assertEquals(RemotePage.TooLarge, end)
+            pages
+        }
+        // Without the size of the record, the visit ends after 23 pages, because each one is too small.
+        val (named, plain, people) = counts
+        assertTrue(named in 30..40 && plain in 95..110 && people in 95..110, "$counts")
     }
 
     /** A release before the new facts sends none of them, and the books look as before. */
@@ -495,7 +665,7 @@ class RemoteRoomTest {
     @Test
     fun aVisitWithLongReviewsOfSeasonsEndsAboveItsSize() {
         val own = List(13) { SharedSeason { season = it; opinion = SharedOpinion { review = "x".repeat(10_000) } } }
-        val (pages, end) = readUntilTheEnd(200_000) { page -> batch(*Array(8) { item("$page-$it") { seasons = own } }) }
+        val (pages, end) = readUntilTheEnd(200_000, Wing.VIDEO) { page -> batch(*Array(8) { media("$page-$it", series()) { seasons = own } }) }
         assertEquals(RemotePage.TooLarge, end)
         assertTrue(pages in 90..104, "$pages")
     }
@@ -526,7 +696,7 @@ class RemoteRoomTest {
             cover = SharedCover { width = 2_000; height = 1; dominantColors = listOf("#112233", "#aabbcc") }
         }, listOf("2015", "2015-03", "2016-02-29").map { SharedRead { date = it; ratingQuarters = 40; review = "One\n\nTwo" } }) {
             format = SharedBookFormat.EBOOK
-            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READING) }
+            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.IN_PROGRESS) }
             opinion = SharedOpinion { ratingQuarters = 4; review = "Three\nFour" }
             pose = SharedPose.FACE_OUT
         }

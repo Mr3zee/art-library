@@ -73,7 +73,7 @@ class InMemoryGateway(
     override val books: BooksApi = MemoryBooksApi(state, calls, batchDelay)
     override val records: RecordsApi = MemoryRecordsApi(state, calls, openWings)
     override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls) { isFriendsFailing }
-    override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls)
+    override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls, openWings)
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
     override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls)
     override val accounts: AccountAdminApi = MemoryAccountAdminApi(state, memoryFriends, calls)
@@ -133,8 +133,8 @@ class InMemoryGateway(
     /** The calls of [friends] fail with the HTTP status 503. For tests of the UI. */
     var isFriendsFailing: Boolean = false
 
-    /** The library of this session as each friend sees it. For tests of the UI. */
-    fun seeAsFriend(): VisitedLibrary? = state.signedIn?.let { state.visibleLibrary(state.session(), memoryFriends) }
+    /** A room of this session as each friend sees it. For tests of the UI. */
+    fun seeAsFriend(wing: Wing = Wing.BOOKS): VisitedLibrary? = state.signedIn?.let { state.roomsForFriends(state.session(), memoryFriends).room(wing) }
 
     /** The addresses of the friends of this session. For tests of the UI. */
     fun friendAddresses(): List<String> = memoryFriends.view(state.session().account.id).friends.map { it.address }
@@ -188,6 +188,7 @@ class InMemoryGateway(
             if (Wing.BOOKS !in openWings) state.accounts.getValue(DEMO_USER_NAME).leaveOut(Wing.BOOKS)
             if (demoFriends != DemoFriends.NONE) addDemoFriends()
             if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()
+            if (demoFriends == DemoFriends.EACH_ROOM) addFriendsWithRooms()
             addManyFriends(friendCount)
         }
     }
@@ -209,6 +210,9 @@ enum class DemoFriends {
 
     /** Also one friend on this instance for each combination of the four sharing switches. */
     EACH_SWITCH,
+
+    /** Also the friends of [addFriendsWithRooms]: with films and games, with a closed room, and one who shows nothing yet. */
+    EACH_ROOM,
 }
 
 enum class MemorySeed {

@@ -27,9 +27,11 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedMedia
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
+import io.github.mr3zee.artlibrary.api.friends.VisitedSeason
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
@@ -249,18 +251,23 @@ class JsonFormatTest {
     @Test
     fun visitHasOnlyTheKnownFields() {
         fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
-        assertEquals(setOf("ownerDisplayName", "shelves", "cart", "items", "customStatuses"), names(VisitedLibrary.serializer()))
+        assertEquals(setOf("ownerDisplayName", "wing", "wings", "shelves", "cart", "items", "customStatuses"), names(VisitedLibrary.serializer()))
         // `unknownItems` has only places of items that the other instance sent after its filter. So it can't show a hidden item.
         assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "unknownItems", "nextPage"), names(VisitPage.serializer()))
-        assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
+        assertEquals(setOf("ownerDisplayName", "wings", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
         assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
         // `pose` is never the ID of a stack, because the ID can show a hidden item.
         assertEquals(
-            setOf("id", "edition", "status", "format", "reads", "opinion", "pose", "standingCrop", "lyingCrop"),
+            setOf(
+                "id", "record", "status", "format", "reads", "opinion", "pose", "standingCrop", "lyingCrop", "copies", "seasons", "ownTotalMinutes",
+            ),
             names(VisitedItem.serializer()),
         )
-        assertEquals(setOf("date", "ratingQuarters", "review"), names(VisitedRead.serializer()))
+        assertEquals(setOf("date", "ratingQuarters", "review", "season", "venue", "extent", "minutes"), names(VisitedRead.serializer()))
         assertEquals(setOf("ratingQuarters", "review"), names(VisitedOpinion.serializer()))
+        assertEquals(setOf("season", "episodes", "opinion"), names(VisitedSeason.serializer()))
+        // Nothing tells that a user typed the record, and never which user.
+        assertEquals(setOf("title", "year", "cover", "details"), names(VisitedMedia.serializer()))
         assertEquals(
             setOf("width", "height", "dominantColors", "smallUrl", "mediumUrl", "largeUrl"),
             names(VisitedCover.serializer()),

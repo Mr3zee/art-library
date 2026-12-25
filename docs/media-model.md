@@ -1,6 +1,6 @@
 # Films, series, and video games: the model
 
-Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0, M1, M2, M4, and M5a of section 10 are built. The rest isn't.
+Status: approved, and all defaults of section 2 are decided. It follows P-130. Steps M0 to M4, M5a, M6, and M7 of section 10 are built. The rest isn't.
 The decisions from P-132 on are newer than the first text. Section 14 lists what they change here.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -426,7 +426,7 @@ Only `startCatalog` names a provider. No `MediaSource` exists yet, so no call se
 | `/api/v1/library/items/{itemId}/total-minutes`, `/copies`, `/cover-crops` | M4: new |
 | `/api/v1/records/...` | New, beside `/books`: search, find by ID, entry by hand, own platforms. One family of routes, because the three kinds have the same calls and rules. |
 | `PUT /api/v1/library/sharing/wings/{wing}` | M6: new. Opens a room for all friends, or closes it. `GET /api/v1/library/sharing` has the rooms and the fifth switch. |
-| `GET /api/v1/friends/.../library?wing=video` | As for the own library |
+| `GET /api/v1/friends/{friendId}/library?wing=VIDEO` | M7: each page names the wing. A missing or an unknown name has the answer of a closed room, not 404 (P-046). |
 | `/api/v1/covers/...` | None |
 
 One route for all wings was rejected. Its tag changes with each change in any wing, so a new film loads 2,000 books again.
@@ -491,8 +491,8 @@ The order that disturbs other work least:
 1. Rename directly, without aliases: the product isn't shipped (T-148). Each rename is one commit without a change of behavior.
 2. M1 renamed the types of `shared/api` in all modules that use them: `Experience`, `RecordCover`, and `recordId` of an item. The JSON has `recordId` too.
 3. M2 renamed `edition_id` of an item in `library.proto` and in the database. M4 renamed `Read` and `ReadContent` in `library.proto`.
-4. M4 renamed the values of `BuiltInStatus` in one commit with the migration V15, because the database stores the names. `SharedBuiltInStatus` between
-   instances keeps the old names until M7.
+4. M4 renamed the values of `BuiltInStatus` in one commit with the migration V15, because the database stores the names. M7 gave
+   `SharedBuiltInStatus` between instances the same names. Its numbers are the same as before.
 5. M8 didn't rename `OpenBookViewModel`. It keeps its texts and its JS export, and `OpenItemViewModel` is a new class for the other kinds (D-M8-1).
 
 | Risk | Answer |
@@ -554,9 +554,9 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 5 | Private notes, crossed-out lines, and the crate have no field in a message for friends. Hours, stores, and the progress in a series have one (P-135). | `proto`, `PrivateNotesContractTest` | None | The same |
 | 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | Built in M2: it increases the counter of one wing | `eachWingHasItsOwnCounters` in `WingsTest`, `SharedLibraryPropertyTest` |
 | 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, `AskedWing`. L `sharing/VisibleItems.kt`, `wingsForFriends` | M0 built the part of the instance, and M2 the part of the owner. M6 added the calls that close and open a wing, and the list of the shared wings. | `SharedWingsTest`, `eachClosedWingHasTheSameAnswer` in `SharedLibraryServiceTest`, `allWingsThatFriendsDoNotSeeGiveOneAnswer` in `WingsTest` |
-| 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `remote/SharedLibraryServiceImpl.kt`, `Reader.visitTo` | Built in M0. M7 adds the wing to the two tokens in `VisitServiceImpl`. | `aTokenWorksOnlyForItsWing` in `SharedLibraryServiceTest` |
+| 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `remote/SharedLibraryServiceImpl.kt`, `Reader.visitTo` | Built in M0. M7 added the wing to the two tokens in `VisitServiceImpl`. | `aTokenWorksOnlyForItsWing` in `SharedLibraryServiceTest`, `VisitServiceTest`, and `RemoteVisitTest` |
 | 9 | The limits count all wings of a friendship together. | F `remote/SharedLibraryServiceImpl.kt`, `ReadLimits` | None. The numbers must be checked for three wings. | `RemoteLimitsTest` |
-| 10 | An answer from another instance is checked and cleaned before use. | F `remote/RemoteRoom.kt` | One small file for each kind, with the same helper functions | `RemoteRoomTest`, `RemoteExplorationTest` |
+| 10 | An answer from another instance is checked and cleaned before use. | F `remote/RemoteRoom.kt`, and F `remote/RemoteRecords.kt` for the records | M7 added the records, and a kind has only its own facts | `RemoteRoomTest`, `RemoteExplorationTest` |
 | 11 | `catalog` loads covers only from a fixed list of hosts. | C `source/SourceHttp.kt` | New hosts in the list | `SourceHttpTest` |
 | 12 | The keys of the sources are only in `catalog`. The tokens of users are only in `sync`. | Their configuration | New keys | `TelemetryPrivacyTest` |
 | 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
@@ -629,7 +629,7 @@ Built in M0:
 | `ReadSharedLibraryRequest` | New `wing = 6`. The reader sends `features = 4`, and the owner's instance uses them. |
 | `SharedPageStart` | New `wing = 6`: the wing of the request, in each page and with `unchanged` |
 | `SharedLibraryHeader` | New `wings = 6`: the shared wings that the reader knows |
-| `SharedItem` | `edition = 2` is the first member of the new `oneof record`. The numbers 7 to 9 are reserved for `film`, `series`, and `game`. |
+| `SharedItem` | `edition = 2` is the first member of the new `oneof record`. M7 added `film = 7`, `series = 8`, and `game = 9`. |
 | `FriendLibraryPage` in `artlibrary.friends.v1` | New `unknown_items = 8`: the places of the items that the reader's `federation` removed |
 
 - An unspecified wing isn't a name for the books. It has the answer of a closed wing. Only an old reader needed the other rule, and none exists (T-148).
@@ -637,10 +637,12 @@ Built in M0:
 - A request for a wing that isn't shared gets an empty library, and the wing isn't in `wings`. The answer is the same when the owner never opened it. So no new error exists, and a friend who can't see the books still gets the list of the other wings.
 - `edition` keeps its number, so the bytes for a book stay the same.
 - M6 added the facts of the owner to `SharedItem` and `SharedRead`: the pose, the copies, the seasons, the total time, the parts of the cover, the place,
-  the extent, and the minutes. It also added the statuses `WAITING` and `ENDLESS`. Until M7, a film, a series, or a game has no `record`, so no instance
-  sends one to a friend.
-- The messages for films, series, and games get their fields and limits in M7. M7 replaces the reserved numbers. This must also happen before the
-  freeze: after it, `buf breaking` rejects the removal of a reserved number (D-M01-1).
+  the extent, and the minutes. It also added the statuses `WAITING` and `ENDLESS`.
+- M7 added the records. `SharedWork` has the parts that a film, a series, and a game share: the title, the people, the year, and the cover. A film also has
+  its minutes, and a series has its seasons with number, name, episodes, and year.
+- A record has only what the room and the card of a friend draw. So it has no original title, no language, no publisher, no list of editions or parts of a
+  game, no key of an outside source, and no mark for an entry by hand. The edition of a game that the owner has is in `main_copy`.
+- M9 needs the key of the source for a copy from the public catalog. A new optional field in `SharedWork` is enough.
 
 ### Reading guide for the security review of M0
 
@@ -780,6 +782,70 @@ wings. `SharedWingsTest`, `RemoteRoomTest`, and `VisibleStacksTest` have the par
 - Which test fails when the list tells about a closed wing? `answerWithClosedWingsEqualsAnswerWithoutThem`.
 - Which test compares complete answers and not only fields? Both: they compare the bytes of each answer of `library`, also for each page and each counter.
 
+### Reading guide for the security review of M7
+
+M7 sends films, series, and games to a friend. It adds no call between instances. Read in this order. After each file, a reviewer can answer its three
+questions.
+
+**1. `proto/.../federation/v1/shared_library.proto`: `SharedItem.record`, `SharedWork`, `SharedFilm`, `SharedSeries`, `SharedSeriesSeason`, `SharedGame`,
+and the list of errors at the top.** They decide what one instance can tell another one about a record.
+
+- Which field tells who made a record, or that somebody typed it? None. `noMessageForOthersHasAFieldForTheCreatorOfARecord` in `PrivateNotesContractTest` checks it.
+- What does a reader do with a wrong value? The comments name one fallback for each field.
+- Which errors reject the complete page? Only errors of the structure. New: content in a wing that the list of wings doesn't have.
+
+**2. F `grpc/SharedRecords.kt`, complete (about 140 lines).** It decides which fields of the catalog a friend gets.
+
+- Which facts of a record of `catalog` stay here? The original title and language, the publishers, the editions and parts of a game, the outside keys, the mark
+  `manual`, and the key of the cover.
+- What happens with a record whose kind this release doesn't know? `toShared` gives `null`, and the item is absent.
+- Does the version change with each field that a friend gets? The hash is over the complete message.
+
+**3. F `grpc/CatalogRecords.kt`, complete (about 65 lines).** It is the only place that asks `catalog` for a visit.
+
+- Whose IDs does it send? Only the ones that `library` returned for the friend.
+- Which service of the catalog has the record? The wing decides, and never a value of the friend.
+- Does the friend ever get the key of a cover? No. It goes only into the next call.
+
+**4. F `remote/SharedWings.kt`: `AskedWing`.** It decides which wing a request means, on both sides.
+
+- What does an unknown wing give? `LibraryWing.UNSPECIFIED`, which has the answer of a closed wing.
+- What does the visitor's instance ask for when it doesn't have a wing? It names no feature for it, so the owner's instance answers with a closed wing.
+- Can an item of another wing come into a room? No. `has` checks its kind.
+
+**5. F `grpc/Room.kt`: `ItemSpace`, and `PageMemory` in `services/common`.** They decide where a page ends.
+
+- Which four limits end a page? The bytes, the memory by the estimate of the reader, the items, and the reads.
+- What happens with an item that is larger than a page? It is alone in its page, and its reads continue in the next one.
+- Is it the same estimate as the one of the reader? Yes, the same function and the same costs. So a change of a cost changes both sides.
+
+**6. F `grpc/VisitServiceImpl.kt`: `readOwnLibrary`, `visitBy`.** They decide for which visit a token of the own user is valid.
+
+- To what is a token bound? The account, the friend, the friendship, and the wing.
+- What does the user see with a token of another wing? `CHANGED`, as for each unreadable token, and no call goes to the other instance.
+- Does a friend on the same instance get anything that a friend on another one doesn't? No. Both read through `OwnLibraries`.
+
+**7. F `remote/RemoteRoom.kt`: `PageContent`, `showsOnly`, `isStatusOf`, `SharedRead.cleaned`, and F `remote/RemoteRecords.kt`, complete.** They decide what this
+instance believes of another one.
+
+- What happens with hours on a book, or with a season of a film? They are absent. `ItemFact` in `shared/domain` has the kinds of each fact.
+- What happens with a film in the room of the books? It is an item with an unknown kind: only its place reaches the client.
+- How does a later page know the kind of an item whose reads continue? The token of the visitor's instance has it.
+
+**8. G `friends/VisitRoutes.kt` and `friends/VisitMapping.kt`.** They give the page to the browser.
+
+- What does an unknown name of a wing do? It asks for `UNSPECIFIED`, so the answer is the one of a closed room.
+- Does a log line or a span have the friend, the item, or the wing? No. `FriendPrivacyTest` runs with each of them.
+- Does an address of a cover lead to the own catalog? No. Each one is the route of the friend, which checks the friendship again.
+
+**9. The tests.** `SharedLibraryServiceTest` has the side of the owner, `RemoteRoomTest` the side of the reader, `RemoteVisitTest` and `TwoInstancesTest` both,
+and `MixedVersionsTest` two releases.
+
+- Which test fails when a friend gets one more field of a record? `aFriendGetsNoOtherValueOfARecord`.
+- Which test fails when a closed room looks different from an unknown one? `eachReasonForNoRoomLooksTheSame`, and `visitsTheFilmsAndTheGames` with real services.
+- Which test fails when a page can be too large? `noPageOfTheLargestItemsIsAboveTheLimits`, `aPageOfSmallValuesStopsAtTheMemoryOfTheReader`, and
+  `theLargestHonestPageFitsIntoTheLimit`.
+
 **"What friends see" before the first friend.** The owner must confirm the card once before the first request, the first acceptance, and the first link.
 The client shows the card at these moments (`mustReview`). The server doesn't trust it: until `account.sharing_reviewed` is true, `wingsForFriends` gives no
 wing. All switches and rooms are open as soon as the owner confirms (P-043, P-163).
@@ -792,7 +858,11 @@ wing. All switches and rooms are open as soon as the owner confirms (P-043, P-16
 
 ### Limits and time
 
-- The limits for a page and for a visit (T-107 to T-110) stay, and they apply to one wing.
+- The limits for a visit (T-107 to T-110) stay, and they apply to one wing.
+- A page of the sender ends at 384 KiB of items, 500 items, 2,500 reads, or 10 MiB by the estimate of the reader (`PageMemory` in
+  `LibraryAnswerMemory.kt`), whichever comes first. The reader accepts 1 MiB and 14 MiB.
+- The first item always has a place in a page, so one item can be larger than these limits. The largest possible page is the largest header with the
+  largest series: 1,032,017 bytes and 11.3 MB by the estimate, 77% of the limit. Before M7, a page of books needed 14.6 of 14.7 MB.
 - A friend with three wings needs three complete reads. The limit is 30 in 10 minutes for one friendship, so ten complete visits fit.
 - The hash of an item also covers the kind and each visible fact. `VisibleFactsTest` changes each fact, with its switch on and off.
 - One item can have at most 1,000 seasons with a visible value, and their reviews at most 256 KiB together. An item is always in one message with them.
@@ -823,7 +893,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M5b | Adapter for films and series. It waits (P-144). | M5a, choice of the source | M |
 | M5c | Adapter for games. It waits (P-144). | M5a, choice of the source | M |
 | M6 | Sharing for each wing: filter, `SharedWings.kt`, the switch for the progress, closing a wing for friends. **Done.** The card "What friends see" (MF16) is web work and comes later. | M0, M4 | M |
-| M7 | Visit for each wing in `gateway` and the client, `record` for each kind, the facts of M6 in `VisitedItem`, tests with mixed versions | M5a, M6 | L |
+| M7 | Visit for each wing in `gateway` and the client, `record` for each kind, the facts of M6 in `VisitedItem`, tests with mixed versions. **Done.** The room of a friend's films in the web app comes later. | M5a, M6 | L |
 | M8 | View models of an open film, series, and game, the card catalog for them, faces, demo data. **Done.** The objects of the rooms come with F6, F7, and G1. | M3, M4 | L |
 | M9 | Copy of a friend's film or game | M5b, M5c, M7, M8 | S |
 | M10 | Export of all wings | M4, M5a | M |
@@ -909,7 +979,7 @@ Where this document and `docs/DECISIONS.md` differ, the decision log is right.
 | T-149 | The filter is `isVisible` | The filter is `itemsForFriends`. Corrected in section 9. |
 | P-143 | Each account starts with the books, and the books are always shared | The user chooses the first room. Friends see it at once (P-163). |
 | P-146 | A new library is closed to friends until the owner answers | Replaced by P-163: no question. |
-| P-151 | No order of the wings | A friend sees the rooms in the owner's order. `wing_state` has the position. M6 sends the list to the friend's instance, and M7 shows it. |
+| P-151 | No order of the wings | A friend sees the rooms in the owner's order. `wing_state` has the position. M6 sends the list to the friend's instance, and M7 gives it to the client. |
 | P-140 | An item has only a position | It also stands or lies, with `stack_id` (section 4). M6 sends the pose to friends, and not the ID. |
 | P-141 | A record has a cover | An item also has the part of the cover that its spine shows, one for each position. M4 built it (section 4). |
 | P-142, P-150 | `holding` has a platform | It can be "Other", with a code of 2 to 3 characters that the user writes. M4 built it, for the main edition and for each copy. |

@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.federation.friends.InviteCodes
 import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
@@ -215,6 +216,9 @@ class EqualWorkTest {
         }
         assertSameForAll(names) { assertEquals(FederationError.NOT_FRIENDS, eve.read(ids.getValue(it))) }
         assertSameForAll(names) { assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it)))) }
+        for (wing in listOf(Wing.VIDEO, Wing.GAMES, Wing.UNRECOGNIZED(9))) {
+            assertSameForAll(names) { assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it), wing = wing, features = listOf("wing-video", "wing-games")))) }
+        }
         // A later page, with a wrong token and with a token of another friendship.
         library.maxItemsOfPart = 1
         val ally = person("ally").also { person -> person.owner.setBooks { List(2) { FakeBook() } } }

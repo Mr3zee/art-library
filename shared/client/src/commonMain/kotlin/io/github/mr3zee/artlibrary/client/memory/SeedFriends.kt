@@ -29,7 +29,7 @@ internal fun sampleRoom(displayName: String): VisitedLibrary {
         val isOnCart = index >= 20
         VisitedItem(
             id = "visited-$index",
-            edition = book.toEdition().toVisited(),
+            record = book.toEdition().toVisited(),
             status = when {
                 isOnCart -> null
                 index == UNFINISHED -> StatusRef.BuiltIn(BuiltInStatus.DROPPED)
@@ -42,6 +42,8 @@ internal fun sampleRoom(displayName: String): VisitedLibrary {
     val ids = items.map { it.id }
     return VisitedLibrary(
         ownerDisplayName = displayName,
+        wing = Wing.BOOKS,
+        wings = listOf(Wing.BOOKS),
         shelves = listOf(
             Shelf("visited-shelf-1", "By the window", ids.subList(0, 12)),
             Shelf("visited-shelf-2", "To lend", ids.subList(12, 20)),
@@ -61,7 +63,7 @@ private const val TWO_PAGES = 700
 internal fun largeRoom(displayName: String, bookCount: Int): VisitedLibrary {
     val state = MemoryState(RegistrationMode.CLOSED, Clock.System)
     state.addGeneratedAccount(signIn = false, bookCount)
-    return state.accounts.values.single().wing(Wing.BOOKS).library.visible(displayName, SharingSwitches.DEFAULT) { state.editions[it]?.edition }
+    return state.accounts.values.single().wing(Wing.BOOKS).library.visible(displayName, SharingSwitches.DEFAULT, state::visitedRecord)
 }
 
 /**
@@ -176,8 +178,8 @@ fun InMemoryGateway.addDemoFriends() {
 }
 
 /**
- * Adds one friend on this instance for each combination of four sharing switches. The room of the books shows nothing of the progress. The name has the visible parts: `see-ratings-dates`, or
- * `see-nothing`. The libraries are equal.
+ * Adds one friend on this instance for each combination of four sharing switches. The name has the visible parts: `see-ratings-dates`, or `see-nothing`.
+ * The libraries are equal and have only books, so the switch of the progress changes nothing. [addFriendsWithRooms] has friends for that switch.
  */
 internal fun InMemoryGateway.addFriendsWithEachSwitch() {
     for (number in 0 until 16) {
@@ -217,7 +219,7 @@ internal fun InMemoryGateway.addManyFriends(count: Int) {
     memoryFriends.forgetSentTimes(demo.id)
 }
 
-private fun InMemoryGateway.befriendOnThisInstance(friend: MemoryAccount) {
+internal fun InMemoryGateway.befriendOnThisInstance(friend: MemoryAccount) {
     val demo = state.accounts.getValue(InMemoryGateway.DEMO_USER_NAME).account
     memoryFriends.sendRequest(friend.account.id, demo.userName, invite = null)
     memoryFriends.forgetSentTimes(demo.id)
@@ -230,7 +232,7 @@ private fun MemoryState.crossedOutLines(title: String) = listOf(
     CrossedOutLine(nextId("line"), CrossedOutKind.NOTES, text = "A crossed-out note about $title."),
 )
 
-private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
+internal fun MemoryState.addSmallLibrary(account: MemoryAccount) {
     val books = openWing(account, Wing.BOOKS)
     val shelf = books.library.shelves.single()
     val items = seedOtherBooks.take(8).mapIndexed { index, book ->

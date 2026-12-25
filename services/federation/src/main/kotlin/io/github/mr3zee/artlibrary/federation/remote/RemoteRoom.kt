@@ -5,24 +5,25 @@ import io.github.mr3zee.artlibrary.common.cleanName
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.ItemFact
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.VisitLimits
+import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.federation.v1.Wing as ProtoWing
+import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
 import io.github.mr3zee.artlibrary.federation.grpc.VisibleStacks
 import io.github.mr3zee.artlibrary.federation.grpc.bytesOf
-import io.github.mr3zee.artlibrary.federation.grpc.edition
+import io.github.mr3zee.artlibrary.federation.grpc.kind
 import io.github.mr3zee.artlibrary.federation.grpc.parseBytes
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
-import io.github.mr3zee.artlibrary.federation.v1.SharedCover
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
-import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
-import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
-import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
 import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
@@ -37,7 +38,6 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
 import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
-import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import java.time.DateTimeException
@@ -66,6 +66,7 @@ internal sealed interface RemotePage {
  * @property cartStart the index of the first item on the cart
  * @property lastItem the last item of the pages before
  * @property readsOfLastItem the number of its reads in the pages before
+ * @property kindOfLastItem its kind, or `null` for an item that the visitor doesn't get
  * @property pages the number of pages before
  * @property size their size by the rules of [VisitLimits]
  * @property isOnShownItem the first item of the next page can lie on the last one of this page, see [VisibleStacks]
@@ -78,6 +79,7 @@ internal data class RemotePlace(
     val sentItems: Int,
     val lastItem: String,
     val readsOfLastItem: Int,
+    val kindOfLastItem: ItemKind?,
     val pages: Int,
     val size: Long,
     val isOnShownItem: Boolean,
@@ -90,6 +92,7 @@ internal data class RemotePlace(
         writeInt(sentItems)
         writeUTF(lastItem)
         writeInt(readsOfLastItem)
+        writeUTF(kindOfLastItem?.name.orEmpty())
         writeInt(pages)
         writeLong(size)
         writeBoolean(isOnShownItem)
@@ -106,6 +109,7 @@ internal data class RemotePlace(
                 sentItems = readInt(),
                 lastItem = readUTF(),
                 readsOfLastItem = readInt(),
+                kindOfLastItem = readUTF().ifEmpty { null }?.let(ItemKind::valueOf),
                 pages = readInt(),
                 size = readLong(),
                 isOnShownItem = readBoolean(),
@@ -125,33 +129,23 @@ private const val MAX_STATUSES = 100
 private const val MAX_READS = 1_000
 private const val MAX_NAME = 60
 private const val MAX_STATUS_NAME = 30
-private const val MAX_TITLE = 500
-private const val MAX_AUTHORS = 50
-private const val MAX_AUTHOR = 200
-private const val MAX_PUBLISHER = 200
 private const val MAX_REVIEW = 10_000
-private const val MAX_COLORS = 5
 private const val MAX_COPIES = 50
 private const val MAX_SEASONS = 1_000
 private const val CROP_UNITS = 10_000
 private val OWN_CODE_LENGTH = 2..3
-private val SEASON_NUMBERS = 0..9_999
-private val EPISODES = 0..10_000
+internal val SEASON_NUMBERS = 0..9_999
+internal val EPISODES = 0..10_000
 private val MINUTES = 0..6_000_000
-private val PAGES = 1..100_000
-private val MILLIMETERS = 1..2_000
 private val RATING_QUARTERS = 4..40
 internal val COVER_SIDE = 1..2_000
 
 private val ID = Regex("[A-Za-z0-9-]{1,36}")
-private val COLOR = Regex("#[0-9a-f]{6}")
-private val ISBN_13 = Regex("[0-9]{13}")
-private val LANGUAGE = Regex("[a-z]{2,3}")
-private val SOURCE_KEY = Regex("[A-Za-z0-9_-]{1,40}")
+internal val COLOR = Regex("#[0-9a-f]{6}")
 private val DATE = Regex("([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?")
 
-private const val NO_NAME = "Untitled"
-private const val NO_COLOR = "#808080"
+internal const val NO_NAME = "Untitled"
+internal const val NO_COLOR = "#808080"
 
 internal fun isSharedId(text: String): Boolean = ID.matches(text)
 
@@ -159,7 +153,7 @@ internal fun isSharedId(text: String): Boolean = ID.matches(text)
  * Checks one page of another instance, which can be hostile. The list of the errors and of the fallbacks is at `ReadSharedLibraryResponse` in
  * the contract.
  *
- * @param wing the wing in the request
+ * @param asked the wing in the request, with the wings that this instance has
  * @param place the place in the request, or `null` for the first page
  * @param knownVersion the value in the request
  * @param ownerName the user name of the owner, for a display name without a visible character
@@ -167,7 +161,7 @@ internal fun isSharedId(text: String): Boolean = ID.matches(text)
  */
 internal fun readRemotePage(
     messages: List<ReadSharedLibraryResponse>,
-    wing: Wing,
+    asked: AskedWing,
     place: RemotePlace?,
     knownVersion: ByteString?,
     ownerName: String,
@@ -175,7 +169,7 @@ internal fun readRemotePage(
     val parts = messages.mapNotNull { it.part }
     val start = (parts.firstOrNull() as? ReadSharedLibraryResponse.Part.Start)?.value ?: return null
     val batches = parts.drop(1).map { (it as? ReadSharedLibraryResponse.Part.Batch)?.value ?: return null }
-    if (start.wing != wing || start.version.size != VERSION_BYTES) return null
+    if (start.wing != asked.wing || start.version.size != VERSION_BYTES) return null
     if (start.unchanged) {
         val isValid = place == null && start.version == knownVersion && batches.isEmpty() && !start.presence.hasLibrary
         return if (isValid) RemotePage.Unchanged(start.version) else null
@@ -186,21 +180,21 @@ internal fun readRemotePage(
     if ((header == null) != (place != null) || start.firstItem != (place?.sentItems ?: 0)) return null
     if (place != null && place.version != start.version) return null
     if (header != null && (header.itemCount > MAX_ITEMS || header.shelves.size > MAX_SHELVES)) return RemotePage.TooLarge
-    if (header != null && !header.isValid()) return null
+    if (header != null && !(header.isValid() && header.showsOnly(asked.wing))) return null
 
     val itemCount = header?.itemCount ?: checkNotNull(place).itemCount
     val cartStart = place?.cartStart ?: (itemCount - (header?.cart?.itemCount ?: 0))
-    val content = PageContent(place)
+    val content = PageContent(place, asked)
     if (!batches.all(content::add)) return null
     val sentItems = start.firstItem + content.items.size
     if (sentItems > itemCount || token == null && sentItems < itemCount || !content.hasContent && (itemCount > 0 || token != null)) return null
     val stacks = VisibleStacks(isOnShownItem = place?.isOnShownItem ?: false)
     val page = LibraryPage(
         version = start.version,
-        header = header?.cleaned(ownerName),
+        header = header?.cleaned(asked, ownerName),
         firstItem = start.firstItem,
         continuedItem = place?.lastItem,
-        continuedReads = content.continuedReads.map { it.cleaned() },
+        continuedReads = content.continuedReads.map { it.cleaned(place?.kindOfLastItem) },
         items = content.knownItems(stacks, isOnCart = { index -> start.firstItem + index >= cartStart }),
         hasNext = token != null,
         unknownItems = content.unknownItems,
@@ -210,13 +204,16 @@ internal fun readRemotePage(
     if (size > VisitLimits.maxSize(itemCount)) return RemotePage.TooLarge
     if (token != null && !VisitLimits.allowsNextPage(pages, size)) return null
     val next = token?.let {
-        RemotePlace(start.version, itemCount, cartStart, sentItems, content.lastItem, content.readsOfLastItem, pages, size, stacks.isOnShownItem, it)
+        RemotePlace(
+            start.version, itemCount, cartStart, sentItems, content.lastItem, content.readsOfLastItem, content.kindOfLastItem, pages, size,
+            stacks.isOnShownItem, it,
+        )
     }
     return RemotePage.Open(page, next)
 }
 
 /** The items of one page with all their reads. */
-private class PageContent(place: RemotePlace?) {
+private class PageContent(private val place: RemotePlace?, private val asked: AskedWing) {
     val continuedReads = mutableListOf<SharedRead>()
     val items = mutableListOf<Pair<SharedItem, MutableList<SharedRead>>>()
     var lastItem = place?.lastItem ?: ""
@@ -228,18 +225,23 @@ private class PageContent(place: RemotePlace?) {
     val hasContent: Boolean get() = items.isNotEmpty() || continuedReads.isNotEmpty()
 
     /**
-     * The places of the items with a kind that this release doesn't know. Such an item counts for the structure, as the other instance counted it, and
-     * nothing else of it goes on. Nobody shows or logs how many there are.
+     * The places of the items without a [knownRecord]. Such an item counts for the structure, as the other instance counted it, and nothing else of it goes
+     * on. Nobody shows or logs how many there are.
      */
-    val unknownItems: List<Int> get() = items.indices.filter { items[it].first.edition == null }
+    val unknownItems: List<Int> get() = items.indices.filter { items[it].first.knownRecord() == null }
+
+    val kindOfLastItem: ItemKind? get() = if (items.isEmpty()) place?.kindOfLastItem else items.last().first.knownRecord()?.kind
+
+    /** Returns `null` for a kind that this release doesn't know, and for one that the wing of the request doesn't have. */
+    private fun SharedItem.knownRecord(): SharedItem.Record? = record?.takeIf { asked.has(it.kind) }
 
     /** The items with a known kind, with clean texts and only known values. */
     fun knownItems(stacks: VisibleStacks, isOnCart: (index: Int) -> Boolean): List<SharedItem> = items.mapIndexedNotNull { index, (item, reads) ->
-        val edition = item.edition
-        if (edition == null) {
+        val record = item.knownRecord()
+        if (record == null) {
             stacks.leaveOut(item.pose.cleaned())
             null
-        } else item.cleaned(edition, stacks.show(item.pose.cleaned()), isOnCart(index), reads)
+        } else item.cleaned(record, stacks.show(item.pose.cleaned()), isOnCart(index), reads)
     }
 
     /** Returns `false` for an error in the structure. */
@@ -269,11 +271,15 @@ private fun SharedLibraryHeader.isValid(): Boolean {
     return counts.all { it >= 0 } && counts.sumOf { it.toLong() } == itemCount.toLong()
 }
 
+/** A wing that isn't in the list of the owner has no content. So the list alone tells the visitor whether the room is there. */
+private fun SharedLibraryHeader.showsOnly(asked: ProtoWing): Boolean =
+    asked in wings || shelves.isEmpty() && customStatuses.isEmpty() && !presence.hasCart && itemCount == 0
+
 /** Returns `null` when an ID isn't valid or exists two times. */
 private fun <T> List<T>.uniqueIds(id: (T) -> String): Set<String>? =
     map(id).takeIf { ids -> ids.all(::isSharedId) }?.toSet()?.takeIf { it.size == size }
 
-private fun SharedLibraryHeader.cleaned(ownerName: String) = SharedLibraryHeader {
+private fun SharedLibraryHeader.cleaned(asked: AskedWing, ownerName: String) = SharedLibraryHeader {
     val header = this@cleaned
     ownerDisplayName = line(header.ownerDisplayName, MAX_NAME) ?: ownerName
     shelves = header.shelves.map { shelf ->
@@ -292,24 +298,26 @@ private fun SharedLibraryHeader.cleaned(ownerName: String) = SharedLibraryHeader
         }
     }
     itemCount = header.itemCount
-    wings = header.wings.filter { it != Wing.UNSPECIFIED && it !is Wing.UNRECOGNIZED }.distinct()
+    wings = header.wings.filter(asked::knows).distinct()
 }
 
-private fun SharedItem.cleaned(edition: SharedEdition, shownPose: SharedPose, isOnCart: Boolean, allReads: List<SharedRead>) = SharedItem {
+/** Keeps only the facts that the kind of the [knownRecord] has. */
+private fun SharedItem.cleaned(knownRecord: SharedItem.Record, shownPose: SharedPose, isOnCart: Boolean, allReads: List<SharedRead>) = SharedItem {
     val item = this@cleaned
+    val kind = knownRecord.kind
     id = item.id
-    record = SharedItem.Record.Edition(edition.cleaned())
+    record = knownRecord.cleaned()
     pose = shownPose
-    if (item.presence.hasStatus && !isOnCart) item.status.takeIf { it.isKnown() }?.let { status = it }
-    if (item.presence.hasFormat && item.format != SharedBookFormat.UNSPECIFIED && item.format !is SharedBookFormat.UNRECOGNIZED) {
+    if (item.presence.hasStatus && !isOnCart) item.status.takeIf { it.isStatusOf(kind) }?.let { status = it }
+    if (item.presence.hasFormat && ItemFact.FORMAT.isOf(kind) && item.format != SharedBookFormat.UNSPECIFIED && item.format !is SharedBookFormat.UNRECOGNIZED) {
         format = item.format
     }
-    reads = allReads.map { it.cleaned() }
+    reads = allReads.map { it.cleaned(kind) }
     if (item.presence.hasOpinion && !isOnCart) item.opinion.cleaned()?.let { opinion = it }
-    if (item.presence.hasMainCopy) item.mainCopy.cleaned()?.let { mainCopy = it }
-    copies = item.copies.take(MAX_COPIES).mapNotNull { it.cleaned() }
-    if (!isOnCart) seasons = item.seasons.take(MAX_SEASONS).mapNotNull { it.cleaned() }.distinctBy { it.season }.sortedBy { it.season }
-    if (item.presence.hasTotalMinutes && !isOnCart && item.totalMinutes in MINUTES) totalMinutes = item.totalMinutes
+    if (item.presence.hasMainCopy && ItemFact.EDITION.isOf(kind)) item.mainCopy.cleaned()?.let { mainCopy = it }
+    copies = item.copies.take(MAX_COPIES).mapNotNull { it.cleaned(kind) }
+    if (!isOnCart && ItemFact.SEASON.isOf(kind)) seasons = item.seasons.take(MAX_SEASONS).mapNotNull { it.cleaned() }.distinctBy { it.season }.sortedBy { it.season }
+    if (item.presence.hasTotalMinutes && ItemFact.MINUTES.isOf(kind) && !isOnCart && item.totalMinutes in MINUTES) totalMinutes = item.totalMinutes
     if (item.presence.hasStandingCrop) item.standingCrop.takeIf { it.isValid() }?.let { standingCrop = it }
     if (item.presence.hasLyingCrop) item.lyingCrop.takeIf { it.isValid() }?.let { lyingCrop = it }
 }
@@ -319,12 +327,12 @@ private fun SharedPose.cleaned(): SharedPose = when (this) {
     SharedPose.STANDING, SharedPose.UNSPECIFIED, is SharedPose.UNRECOGNIZED -> SharedPose.STANDING
 }
 
-/** Returns `null` for a copy of an unknown kind. */
-private fun SharedCopy.cleaned(): SharedCopy? = when (val copy = kind) {
-    is SharedCopy.Kind.Game -> copy.value.cleaned()?.let { SharedCopy { kind = SharedCopy.Kind.Game(it) } }
+/** Returns `null` for a copy of an unknown kind, and for one that an item of the kind can't have. */
+private fun SharedCopy.cleaned(kindOfItem: ItemKind): SharedCopy? = when (val copy = kind) {
+    is SharedCopy.Kind.Game -> copy.value.cleaned()?.takeIf { kindOfItem == ItemKind.GAME }?.let { SharedCopy { kind = SharedCopy.Kind.Game(it) } }
     is SharedCopy.Kind.Video -> when (copy.value) {
         SharedVideoMedium.UNSPECIFIED, is SharedVideoMedium.UNRECOGNIZED -> null
-        else -> SharedCopy { kind = copy }
+        else -> if (wingOf(kindOfItem) == Wing.VIDEO) SharedCopy { kind = copy } else null
     }
     null -> null
 }
@@ -374,48 +382,31 @@ private fun SharedOpinion.cleaned(): SharedOpinion? {
     }
 }
 
-private fun SharedStatus.isKnown(): Boolean = when (val kind = kind) {
-    is SharedStatus.Kind.CustomStatusId -> isSharedId(kind.value)
-    is SharedStatus.Kind.BuiltIn -> kind.value != SharedBuiltInStatus.UNSPECIFIED && kind.value !is SharedBuiltInStatus.UNRECOGNIZED
+private fun SharedStatus.isStatusOf(kindOfItem: ItemKind): Boolean = when (val status = kind) {
+    is SharedStatus.Kind.CustomStatusId -> isSharedId(status.value)
+    is SharedStatus.Kind.BuiltIn -> when (status.value) {
+        SharedBuiltInStatus.WAITING -> kindOfItem == ItemKind.SERIES
+        SharedBuiltInStatus.ENDLESS -> kindOfItem == ItemKind.GAME
+        SharedBuiltInStatus.UNSPECIFIED, is SharedBuiltInStatus.UNRECOGNIZED -> false
+        else -> true
+    }
     null -> false
 }
 
-private fun SharedRead.cleaned() = SharedRead {
+/** @param kind the kind of the item, or `null` for an item that the visitor doesn't get */
+private fun SharedRead.cleaned(kind: ItemKind?) = SharedRead {
     val read = this@cleaned
+    fun canHave(fact: ItemFact) = kind != null && fact.isOf(kind)
     if (read.presence.hasDate && isDate(read.date)) date = read.date
     if (read.presence.hasRatingQuarters && read.ratingQuarters in RATING_QUARTERS) ratingQuarters = read.ratingQuarters
     if (read.presence.hasReview) cut(cleanLines(read.review), MAX_REVIEW)?.let { review = it }
-    if (read.presence.hasSeason && read.season in SEASON_NUMBERS) season = read.season
-    if (read.presence.hasVenue && read.venue != SharedVenue.UNSPECIFIED && read.venue !is SharedVenue.UNRECOGNIZED) venue = read.venue
-    if (read.presence.hasExtent && read.extent != SharedPlayExtent.UNSPECIFIED && read.extent !is SharedPlayExtent.UNRECOGNIZED) extent = read.extent
-    if (read.presence.hasMinutes && read.minutes in MINUTES) minutes = read.minutes
+    if (read.presence.hasSeason && canHave(ItemFact.SEASON) && read.season in SEASON_NUMBERS) season = read.season
+    if (read.presence.hasVenue && canHave(ItemFact.VENUE) && read.venue != SharedVenue.UNSPECIFIED && read.venue !is SharedVenue.UNRECOGNIZED) venue = read.venue
+    if (read.presence.hasExtent && canHave(ItemFact.EXTENT) && read.extent != SharedPlayExtent.UNSPECIFIED && read.extent !is SharedPlayExtent.UNRECOGNIZED) extent = read.extent
+    if (read.presence.hasMinutes && canHave(ItemFact.MINUTES) && read.minutes in MINUTES) minutes = read.minutes
 }
 
-private fun SharedEdition.cleaned() = SharedEdition {
-    val edition = this@cleaned
-    if (edition.presence.hasSourceKey) edition.sourceKey.takeIf { it.isKnown() }?.let { sourceKey = it }
-    title = line(edition.title, MAX_TITLE) ?: NO_NAME
-    if (edition.presence.hasSubtitle) line(edition.subtitle, MAX_TITLE)?.let { subtitle = it }
-    authors = edition.authors.take(MAX_AUTHORS).mapNotNull { line(it, MAX_AUTHOR) }
-    if (edition.presence.hasPublisher) line(edition.publisher, MAX_PUBLISHER)?.let { publisher = it }
-    if (edition.presence.hasPublishDate && isDate(edition.publishDate)) publishDate = edition.publishDate
-    if (edition.presence.hasIsbn13 && ISBN_13.matches(edition.isbn13)) isbn13 = edition.isbn13
-    if (edition.presence.hasPageCount && edition.pageCount in PAGES) pageCount = edition.pageCount
-    if (edition.presence.hasHeightMm && edition.heightMm in MILLIMETERS) heightMm = edition.heightMm
-    if (edition.presence.hasWidthMm && edition.widthMm in MILLIMETERS) widthMm = edition.widthMm
-    if (edition.presence.hasThicknessMm && edition.thicknessMm in MILLIMETERS) thicknessMm = edition.thicknessMm
-    if (edition.presence.hasLanguage && LANGUAGE.matches(edition.language)) language = edition.language
-    if (edition.presence.hasCover && edition.cover.width in COVER_SIDE && edition.cover.height in COVER_SIDE) cover = SharedCover {
-        width = edition.cover.width
-        height = edition.cover.height
-        dominantColors = edition.cover.dominantColors.take(MAX_COLORS).filter(COLOR::matches).ifEmpty { listOf(NO_COLOR) }
-    }
-}
-
-private fun SharedEditionKey.isKnown(): Boolean =
-    (source == SharedEditionSource.OPEN_LIBRARY || source == SharedEditionSource.GOOGLE_BOOKS) && SOURCE_KEY.matches(key)
-
-private fun isDate(text: String): Boolean {
+internal fun isDate(text: String): Boolean {
     val (year, month, day) = DATE.matchEntire(text)?.destructured ?: return false
     if (year.toInt() == 0) return false
     return try {
@@ -427,7 +418,7 @@ private fun isDate(text: String): Boolean {
 }
 
 /** Returns `null` when nothing visible is left. */
-private fun line(text: String, maxLength: Int): String? = cut(cleanName(text), maxLength)
+internal fun line(text: String, maxLength: Int): String? = cut(cleanName(text), maxLength)
 
 /** Counts characters and not UTF-16 units, so it never cuts one in half. */
 private fun cut(text: String, maxLength: Int): String? {

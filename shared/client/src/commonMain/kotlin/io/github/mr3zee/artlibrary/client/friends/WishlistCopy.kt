@@ -60,12 +60,12 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
     /**
      * Fails with a [GatewayException] when a step before the cart fails for another reason than [CopyResult] has.
      *
-     * @param item an item in the room of the friend
+     * @param item a book in the room of the friend. A film, a series, or a game has no copy yet.
      * @param ownLibrary the last state of the own library
      * @param target the place of the copy
      */
     suspend fun copy(friendId: String, item: VisitedItem, ownLibrary: Library, target: ItemTarget = END_OF_CART): CopyResult {
-        val book = item.edition
+        val book = requireNotNull(item.record as? VisitedEdition) { "Only a book has a copy." }
         val own = ownLibrary.editions.filter { it.isSameSource(book) || it.isSameText(book) }
         if (own.isNotEmpty()) return if (own.all(ownLibrary::isInCrate)) CopyResult.InCrate else CopyResult.AlreadyInLibrary
         return when (val found = findPublic(book)) {

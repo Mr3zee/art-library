@@ -108,7 +108,10 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
 
     override suspend fun getSharedItem(message: GetSharedItemRequest): GetSharedItemResponse = answer {
         val record = sharing.sharedRecord(message.accountId, message.itemId)
-        GetSharedItemResponse { recordId = record.toString() }
+        GetSharedItemResponse {
+            recordId = record.id.toString()
+            kind = record.kind.toProto()
+        }
     }
 
     override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse = answer {

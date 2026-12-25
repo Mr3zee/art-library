@@ -12,8 +12,10 @@ import { crc32, deflateSync } from "node:zlib"
 const [step, caFile, ...ports] = process.argv.slice(2)
 const ca = readFileSync(caFile)
 const PASSWORD = "two-instances-password"
+const WINGS = ["BOOKS", "VIDEO", "GAMES"]
 // One page of a visit has at most 500 books.
 const BOOKS = 520
+const SWITCHES = { showRatings: true, showDates: true, showReviews: true, showWishlist: true, showProgress: true }
 
 class Instance {
   constructor(name, user, displayName, [gateway, web, open, app]) {
@@ -61,6 +63,9 @@ const a = new Instance("a", "ann", "Ann", ports.slice(0, 4))
 const b = new Instance("b", "kim", "Kim", ports.slice(4, 8))
 const both = [a, b]
 
+/** The release before the rooms for films and games has another name for it. */
+const recordOf = (item) => item.record ?? item.edition
+
 function say(text) {
   console.log(text)
 }
@@ -99,17 +104,29 @@ async function addBook(instance, title, target, coverKey) {
   return instance.api("POST", "/library/items?wing=BOOKS", { recordId: edition.id, target: { place: target, index: 100_000 } })
 }
 
-/** Loads all pages of the room of a friend. */
-async function visit(instance, friendId) {
+/** Adds a manual film, series, or game to the first shelf of its room. Returns the ID of the item. */
+async function addRecord(instance, wing, title, coverKey, details, copy) {
+  const { record } = await instance.api("POST", "/records/manual", { title, year: 1984, coverKey, details })
+  const shelfId = (await instance.api("GET", `/library?wing=${wing}`)).shelves[0].id
+  const added = { recordId: record.id, target: { place: { type: "SHELF", shelfId }, index: 100_000 }, edition: copy }
+  return (await instance.api("POST", `/library/items?wing=${wing}`, added)).itemId
+}
+
+/** Loads all pages of one room of a friend. A release without rooms ignores the wing and has only the books. */
+async function visit(instance, friendId, wing = "BOOKS") {
   const items = []
+  const unknown = []
+  let room
   let pages = 0
   let page
   do {
-    page = await instance.api("GET", `/friends/${friendId}/library${page ? `?page=${encodeURIComponent(page.nextPage)}` : ""}`)
+    page = await instance.api("GET", `/friends/${friendId}/library?wing=${wing}${page ? `&page=${encodeURIComponent(page.nextPage)}` : ""}`)
+    room ??= page.room
     items.push(...page.items)
+    unknown.push(...(page.unknownItems ?? []))
     pages++
   } while (page.nextPage)
-  return { items, pages }
+  return { items, pages, room, unknown }
 }
 
 /** The first call after a start or a new key can fail, because an instance loads the document of the other one after it. */
@@ -223,7 +240,7 @@ async function instances() {
     const { domain, mode, key } = await instance.api("GET", "/admin/federation")
     assert.deepEqual([domain, mode], [instance.host, "OFF"])
     // A new account has no room. The app opens the books.
-    await instance.api("PUT", "/library/wings/BOOKS")
+    for (const wing of WINGS) await instance.api("PUT", `/library/wings/${wing}`)
     assert.equal((await instance.send(instance.open, "GET", "/.well-known/art-library")).status, 404)
     await selfTest(instance, { DOCUMENT: "MODE_OFF", CERTIFICATE: "OK", HTTP2: "OK" })
     await instance.api("PUT", "/admin/federation/key/backup", { keyId: key.id })
@@ -242,7 +259,7 @@ async function instances() {
   for (let index = 1; index < BOOKS; index++) await addBook(b, `Book ${index}`, { type: "SHELF", shelfId })
 
   // Friends see no room before the user confirmed the card "What friends see".
-  await b.api("PUT", "/library/sharing", { showRatings: true, showDates: true, showReviews: true, showWishlist: true, showProgress: true })
+  await b.api("PUT", "/library/sharing", SWITCHES)
 
   say("A request by address, and a letter that the other user accepts.")
   await a.api("POST", "/friends/requests", { address: b.address })
@@ -258,16 +275,19 @@ async function instances() {
   const { items, pages } = await visit(a, kim.id)
   assert.equal(items.length, BOOKS)
   assert.ok(pages > 1, `${pages} page`)
-  const book = items.find((it) => it.edition.title === "With a cover")
-  const small = await a.api("GET", book.edition.cover.smallUrl, undefined, { raw: true })
+  const book = items.find((it) => recordOf(it).title === "With a cover")
+  const small = await a.api("GET", recordOf(book).cover.smallUrl, undefined, { raw: true })
   assert.match(small.headers["content-type"], /^image\//)
   assert.ok(small.body.length > 1000)
-  const large = await a.api("GET", book.edition.cover.largeUrl, undefined, { raw: true })
+  const large = await a.api("GET", recordOf(book).cover.largeUrl, undefined, { raw: true })
   assert.ok(large.body.length > small.body.length)
   const copy = await a.api("POST", `/friends/${kim.id}/items/${book.id}/cover/copy`)
-  await addBook(a, book.edition.title, { type: "CART" }, copy.key)
+  await addBook(a, recordOf(book).title, { type: "CART" }, copy.key)
   const own = await a.api("GET", "/library?wing=BOOKS")
   assert.deepEqual([own.cart.length, own.editions[0].title, own.editions[0].cover.key], [1, "With a cover", copy.key])
+
+  say("The rooms of films and games.")
+  await checkRooms(kim.id, ann.id, cover.key)
 
   // An unknown key makes an instance load the document of the domain, at most once in 5 minutes. For a.test, b.test did it a moment ago: the
   // request of Ann came first. So b.test gets the new key, and a.test follows at once.
@@ -299,6 +319,47 @@ async function instances() {
   assert.equal((await visit(a, kim.id)).items.length, BOOKS)
 }
 
+const FILM = { type: "FILM", directors: ["Somebody"], runtimeMinutes: 116 }
+const SERIES = { type: "SERIES", creators: ["Somebody"], seasons: [{ number: 1, episodes: 8 }] }
+const GAME = { type: "GAME", developers: ["Studio"], editions: [{ platform: "PC", case: "BIG_BOX" }] }
+const COPY = { edition: GAME.editions[0] }
+
+/** `--b-from`: b.test runs another release. */
+const isMixed = process.env.OTHER_BUILD !== undefined && process.env.OTHER_BUILD !== ""
+
+async function checkRooms(kim, ann, coverKey) {
+  await addRecord(b, "VIDEO", "Film", coverKey, FILM)
+  const series = await addRecord(b, "VIDEO", "Series", undefined, SERIES)
+  const game = await addRecord(b, "GAMES", "Game", undefined, GAME, COPY)
+  await b.api("PUT", `/library/items/${series}/seasons/1/episodes`, { episodes: 3, shown: 0 })
+  await b.api("PUT", `/library/items/${game}/total-minutes`, { minutes: 90 })
+  await addRecord(a, "VIDEO", "Film of Ann", undefined, FILM)
+  await a.api("PUT", "/library/sharing", SWITCHES)
+
+  const [videos, games] = [await visit(a, kim, "VIDEO"), await visit(a, kim, "GAMES")]
+  if (isMixed) {
+    // The other release has these rooms, but no records of films for another instance. It treats such an item as absent, so it sends nothing of it.
+    say(`  Another release on ${b.host}: ${JSON.stringify([videos, games].map((it) => [it.room.wings, it.items.length, it.unknown]))}`)
+    assert.deepEqual([videos, games].map((it) => [it.items, it.unknown]), [[[], []], [[], []]])
+    assert.deepEqual((await visit(b, ann)).items.map((it) => recordOf(it).title), ["With a cover"])
+    return
+  }
+  assert.deepEqual([videos.room.wings, games.room.wings], [WINGS, WINGS])
+  assert.deepEqual([...videos.items, ...games.items].map((it) => it.record.title), ["Film", "Series", "Game"])
+  assert.deepEqual(videos.items[1].seasons.map((it) => [it.season, it.episodes]), [[1, 3]])
+  assert.equal(games.items[0].ownTotalMinutes, 90)
+  const image = await a.api("GET", videos.items[0].record.cover.smallUrl, undefined, { raw: true })
+  assert.match(image.headers["content-type"], /^image\//)
+  assert.deepEqual((await visit(b, ann, "VIDEO")).items.map((it) => it.record.title), ["Film of Ann"])
+
+  // A closed room looks like one that the friend's instance doesn't know.
+  await b.api("PUT", "/library/sharing/wings/VIDEO", { shared: false })
+  const closed = await visit(a, kim, "VIDEO")
+  assert.deepEqual([closed.items, closed.room.shelves, closed.room.wings], [[], [], ["BOOKS", "GAMES"]])
+  assert.deepEqual(closed.room, (await visit(a, kim, "MUSIC")).room)
+  await b.api("PUT", "/library/sharing/wings/VIDEO", { shared: true })
+}
+
 /** After a restart or a restore, the friends visit each other again. */
 async function friends() {
   for (const instance of both) {
@@ -309,6 +370,7 @@ async function friends() {
     const [friend] = (await instance.api("GET", "/friends")).friends
     assert.deepEqual([friend.condition, friend.newLock ?? null], ["OPEN", null])
     assert.equal((await visitSoon(instance, friend.id)).items.length, count)
+    if (!isMixed) assert.equal((await visit(instance, friend.id, "VIDEO")).items.length, instance === a ? 2 : 1)
   }
 }
 
