@@ -96,7 +96,7 @@ function picture(width, height) {
 
 async function addBook(instance, title, target, coverKey) {
   const { edition } = await instance.api("POST", "/books/manual", { title, authors: ["Nobody"], coverKey })
-  return instance.api("POST", "/library/items", { recordId: edition.id, target: { place: target, index: 100_000 } })
+  return instance.api("POST", "/library/items?wing=BOOKS", { recordId: edition.id, target: { place: target, index: 100_000 } })
 }
 
 /** Loads all pages of the room of a friend. */
@@ -222,6 +222,8 @@ async function instances() {
     await instance.api("POST", "/auth/login", { userName: instance.user, password: PASSWORD })
     const { domain, mode, key } = await instance.api("GET", "/admin/federation")
     assert.deepEqual([domain, mode], [instance.host, "OFF"])
+    // A new account has no room. The app opens the books.
+    await instance.api("PUT", "/library/wings/BOOKS")
     assert.equal((await instance.send(instance.open, "GET", "/.well-known/art-library")).status, 404)
     await selfTest(instance, { DOCUMENT: "MODE_OFF", CERTIFICATE: "OK", HTTP2: "OK" })
     await instance.api("PUT", "/admin/federation/key/backup", { keyId: key.id })
@@ -234,7 +236,7 @@ async function instances() {
   }
 
   say(`${b.displayName} has ${BOOKS} books, one with a cover.`)
-  const shelfId = (await b.api("GET", "/library")).shelves[0].id
+  const shelfId = (await b.api("GET", "/library?wing=BOOKS")).shelves[0].id
   const cover = await b.api("POST", "/covers", picture(400, 600))
   await addBook(b, "With a cover", { type: "SHELF", shelfId }, cover.key)
   for (let index = 1; index < BOOKS; index++) await addBook(b, `Book ${index}`, { type: "SHELF", shelfId })
@@ -261,7 +263,7 @@ async function instances() {
   assert.ok(large.body.length > small.body.length)
   const copy = await a.api("POST", `/friends/${kim.id}/items/${book.id}/cover/copy`)
   await addBook(a, book.edition.title, { type: "CART" }, copy.key)
-  const own = await a.api("GET", "/library")
+  const own = await a.api("GET", "/library?wing=BOOKS")
   assert.deepEqual([own.cart.length, own.editions[0].title, own.editions[0].cover.key], [1, "With a cover", copy.key])
 
   // An unknown key makes an instance load the document of the domain, at most once in 5 minutes. For a.test, b.test did it a moment ago: the

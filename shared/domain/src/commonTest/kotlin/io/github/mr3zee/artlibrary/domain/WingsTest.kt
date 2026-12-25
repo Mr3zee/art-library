@@ -12,8 +12,4 @@ class WingsTest {
         )
         assertEquals(expected, wings)
     }
-
-    /** A wing opens with its room, step M12 in `docs/media-model.md`. Before that, `library` has no filter for it. */
-    @Test
-    fun onlyTheBooksAreOpen() = assertEquals(setOf(Wing.BOOKS), OPEN_WINGS)
 }

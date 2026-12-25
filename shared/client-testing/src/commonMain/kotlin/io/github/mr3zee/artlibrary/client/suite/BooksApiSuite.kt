@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResult
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
@@ -11,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import kotlinx.coroutines.delay
 import kotlin.test.Test
@@ -32,7 +32,7 @@ abstract class BooksApiSuite : GatewaySuite() {
     private val books get() = gateway.books
 
     private fun test(block: suspend () -> Unit) = run {
-        gateway.auth.register(RegisterRequest("reader", "correct horse", "Reader"))
+        gateway.registerReader("reader")
         block()
     }
 
@@ -130,7 +130,7 @@ abstract class BooksApiSuite : GatewaySuite() {
         assertError(403, ApiErrorCode.FORBIDDEN) { books.updateManual(imported.id, ManualBookRequest("T")) }
         assertError(404, ApiErrorCode.EDITION_NOT_FOUND) { books.updateManual("x", ManualBookRequest("T")) }
 
-        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        gateway.registerReader("ann")
         assertError(403, ApiErrorCode.FORBIDDEN) { books.updateManual(edition.id, ManualBookRequest("T")) }
     }
 
@@ -189,7 +189,7 @@ abstract class BooksApiSuite : GatewaySuite() {
         assertEquals(2 to 0, summary.resultCount to summary.pendingCount)
         assertEquals(batch.id, books.startBatch(isbns, key = "first").id)
 
-        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        gateway.registerReader("ann")
         assertEquals(emptyList(), books.listBatches())
         assertNotEquals(batch.id, books.startBatch(isbns, key = "first").id)
         assertError(400, ApiErrorCode.BAD_REQUEST) { books.startBatch(isbns, key = "a b") }
@@ -227,7 +227,7 @@ abstract class BooksApiSuite : GatewaySuite() {
     @Test
     fun batchBelongsToAccount() = test {
         val batch = books.startBatch(listOf("9780140328721"))
-        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        gateway.registerReader("ann")
         assertError(404, ApiErrorCode.NOT_FOUND) { books.getBatch(batch.id) }
         assertError(404, ApiErrorCode.NOT_FOUND) { books.cancelBatch(batch.id) }
     }

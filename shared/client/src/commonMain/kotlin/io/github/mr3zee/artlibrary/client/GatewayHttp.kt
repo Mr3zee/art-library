@@ -74,7 +74,7 @@ internal class GatewayHttp(
     suspend inline fun <reified T> post(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
         send(HttpMethod.Post, path, configure) { it.body<T>() }
 
-    suspend inline fun <reified T> put(path: String, noinline configure: HttpRequestBuilder.() -> Unit): T =
+    suspend inline fun <reified T> put(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
         send(HttpMethod.Put, path, configure) { it.body<T>() }
 
     suspend inline fun <reified T> delete(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =

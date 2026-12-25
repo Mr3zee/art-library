@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.library.sharing
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
@@ -29,9 +28,9 @@ import org.jetbrains.exposed.v1.jdbc.update
  *
  * In the functions for friends, a wing is `null` when the request has an unknown value. It is one more wing that friends don't see.
  *
- * @param releasedWings the wings that this release has
+ * @param instanceWings the wings that this instance has
  */
-class Sharing(private val database: ServiceDatabase, private val releasedWings: Set<Wing> = OPEN_WINGS) {
+class Sharing(private val database: ServiceDatabase, private val instanceWings: Set<Wing>) {
     suspend fun settings(accountId: String): SharingSettings = database.snapshot {
         val account = findAccount(accountId) ?: accountNotFound()
         SharingSettings(
@@ -61,7 +60,7 @@ class Sharing(private val database: ServiceDatabase, private val releasedWings: 
             it[showWishlist] = switches.showWishlist
             it[sharingReviewed] = true
         }
-        AccountWings(id, releasedWings).raiseSharingCounters()
+        AccountWings(id, instanceWings).raiseSharingCounters()
         SharingSettings(switches, isReviewed = true, reviewCount(id), account[AccountTable.friendsLetter])
     }
 
@@ -100,7 +99,7 @@ class Sharing(private val database: ServiceDatabase, private val releasedWings: 
         shownWing(account, wing)?.sharingCounter ?: COUNTER_OF_CLOSED_WING
     }
 
-    private fun shownWings(account: ResultRow): List<WingState> = wingsForFriends(AccountWings(account[AccountTable.id], releasedWings))
+    private fun shownWings(account: ResultRow): List<WingState> = wingsForFriends(AccountWings(account[AccountTable.id], instanceWings))
 
     /** Returns `null` for each wing that friends don't see, for whatever reason. All functions for friends then give one answer (P-046). */
     private fun shownWing(account: ResultRow, wing: Wing?): WingState? = shownWings(account).find { it.wing == wing }
@@ -112,7 +111,7 @@ class Sharing(private val database: ServiceDatabase, private val releasedWings: 
         findAccount(accountId)?.also { if (it[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This library isn't open at the moment.") }
 
     private fun reviewCount(accountId: Uuid): Int =
-        wingsForFriends(AccountWings(accountId, releasedWings)).sumOf { reviewCount(accountId, it.wing) }
+        wingsForFriends(AccountWings(accountId, instanceWings)).sumOf { reviewCount(accountId, it.wing) }
 
     private fun reviewCount(accountId: Uuid, wing: Wing): Int {
         val isShown = itemsForFriends(accountId, wing)

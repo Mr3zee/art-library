@@ -47,6 +47,7 @@ class RealStack(
     private val urlParameters: String = "",
     trustedProxies: TrustedProxies = TrustedProxies.NONE,
     registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION,
+    wings: Set<Wing> = Wing.entries.toSet(),
     configureFederation: (FederationConfig) -> FederationConfig = { it },
     private val startsFederation: (FederationConfig) -> Federation = { startFederation(it, telemetry, clock) },
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
@@ -57,11 +58,12 @@ class RealStack(
     private val federationDatabase = postgres.createDatabase("federation")
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
-        library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits),
+        library = LibraryConfig(
+            grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits, instanceWings = wings,
+        ),
         federation = configureFederation(FederationConfig(grpc(federationDatabase))),
         gateway = GatewayConfig(
             LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies,
-            openWings = Wing.entries.toSet(),
         ),
     )
     private val clients = mutableListOf<GatewayClient>()

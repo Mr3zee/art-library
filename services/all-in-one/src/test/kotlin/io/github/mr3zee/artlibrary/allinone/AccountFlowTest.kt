@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.common.Environment
@@ -90,7 +91,7 @@ class AccountFlowTest {
             assertEquals(204, browser.post("/api/v1/auth/logout", "").statusCode())
             assertNull(browser.cookie)
             // A copy of the cookie doesn't work either.
-            assertEquals(401, browser.get("/api/v1/library", copy).statusCode())
+            assertEquals(401, browser.get("/api/v1/library?wing=BOOKS", copy).statusCode())
         }
         ann.auth.me()
     }

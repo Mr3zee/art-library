@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualRecordRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualRecordResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePartKind
@@ -51,8 +52,17 @@ internal class MemoryRecords(private val api: RecordsApi, private val checkAccou
     }
 
     override suspend fun getRecords(message: GetRecordsRequest) = call {
-        val found = api.get(message.ids.single())
-        GetRecordsResponse { records = listOf(found.toProto()) }
+        val found = message.ids.distinct().mapNotNull { id ->
+            try {
+                api.get(id)
+            } catch (e: GatewayException) {
+                if (e.status == 404) null else throw e
+            }
+        }
+        GetRecordsResponse {
+            records = found.map { it.toProto() }
+            missingIds = message.ids - found.map { it.id }.toSet()
+        }
     }
 
     override suspend fun searchRecords(message: SearchRecordsRequest) = call {

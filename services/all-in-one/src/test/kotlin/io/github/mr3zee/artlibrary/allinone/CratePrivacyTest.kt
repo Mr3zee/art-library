@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.library
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -94,7 +95,7 @@ class CratePrivacyTest {
         }
         val item = crated.first()
         val paths = listOf(
-            "/instance", "/me", "/library", "/library/crate", "/library/sharing", "/friends", "/friends/$friend/library", "/friends/$friend/items/$item/cover",
+            "/instance", "/me", "/library?wing=BOOKS", "/library/crate", "/library/sharing", "/friends", "/friends/$friend/library", "/friends/$friend/items/$item/cover",
             "/library/items/$item", "/books/search?query=$CRATE_MARKER", "/admin/federation", "/admin/federation/accounts", "/admin/accounts",
         )
         for (name in listOf("ann", "bob", "dan", null)) RawBrowser(this).use { browser ->

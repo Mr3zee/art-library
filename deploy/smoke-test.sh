@@ -44,14 +44,16 @@ account=$(echo "$login" | jq '.displayName = "Smoke test"')
 expect "$(request POST "$api/auth/register" "$account" | jq --raw-output .role)" ADMINISTRATOR
 request POST "$api/auth/logout" > /dev/null
 request POST "$api/auth/login" "$login" > /dev/null
+# A new account has no room. The app opens the books.
+request PUT "$api/library/wings/BOOKS" > /dev/null
 
 edition=$(request POST "$api/books/manual" '{"title":"Smoke test","authors":["Nobody"]}' | jq --raw-output .edition.id)
-shelf=$(request GET "$api/library" | jq --raw-output '.shelves[0].id')
+shelf=$(request GET "$api/library?wing=BOOKS" | jq --raw-output '.shelves[0].id')
 item=$(jq --null-input --arg edition "$edition" --arg shelf "$shelf" \
   '{recordId: $edition, target: {place: {type: "SHELF", shelfId: $shelf}, index: 0}}')
-id=$(request POST "$api/library/items" "$item" | jq --raw-output .itemId)
+id=$(request POST "$api/library/items?wing=BOOKS" "$item" | jq --raw-output .itemId)
 
-library=$(request GET "$api/library")
+library=$(request GET "$api/library?wing=BOOKS")
 expect "$(echo "$library" | jq --raw-output '.shelves[0].itemIds[0]')" "$id"
 expect "$(echo "$library" | jq --raw-output '.editions[0].title')" 'Smoke test'
 

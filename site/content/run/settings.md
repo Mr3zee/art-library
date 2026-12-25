@@ -13,6 +13,7 @@ An empty value is the same as no value. The tables show what you get then.
 |---|---|---|
 | `INSTANCE_NAME` | `Art Library` | The name on the card at the front desk |
 | `REGISTRATION_MODE` | `invite` | Who can register: `open`, `invite`, or `closed`. The first account always can. See [Accounts](accounts.md#who-can-register). |
+| `LIBRARY_OPEN_WINGS` | `books` | The rooms that the instance has, with commas between them: `books`, `video` for films and series, and `games`. `books` must be in the list. Films, series, and games have no room in the web app yet, so keep the default. |
 | `CRATE_MAX_BOOKS` | `64` | The most books that can wait in the "Give away" crate of one account, from 24 to 1,000. The room refuses a book much earlier, when the crate is full. This limit only stops a wrong client. |
 | `CARD_MAX_CROSSED_OUT_LINES` | `50` | The most crossed-out lines and crossed-out private notes that one book keeps, from 1 to 1,000. On a full card, the reader must rub one out before the next text can be crossed out. |
 

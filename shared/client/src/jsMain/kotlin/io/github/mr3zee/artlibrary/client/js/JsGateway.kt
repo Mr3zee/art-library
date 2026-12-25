@@ -7,12 +7,14 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.session.SessionStore
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.promise
@@ -48,6 +50,7 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param demoFriends `NONE`, `EACH_STATE`, or `EACH_SWITCH`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
  * @param friendCount the number of more friends, for a large address book. They need a [domain].
  * @param cratedBooks the number of books in the crate. A large number fills the crate.
+ * @param openWings the wings that the instance has, for example `BOOKS` and `VIDEO`. The account opened them all.
  */
 @JsExport
 fun createInMemoryGateway(
@@ -60,6 +63,7 @@ fun createInMemoryGateway(
     demoFriends: String = DemoFriends.NONE.name,
     friendCount: Int = 0,
     cratedBooks: Int = 0,
+    openWings: Array<String> = arrayOf(Wing.BOOKS.name),
 ): JsGateway = JsGateway(
     InMemoryGateway(
         seed = if (isNew) MemorySeed.EMPTY else MemorySeed.DEMO,
@@ -72,6 +76,7 @@ fun createInMemoryGateway(
         demoFriends = DemoFriends.valueOf(demoFriends),
         friendCount = friendCount,
         cratedBooks = cratedBooks,
+        openWings = openWings.map(Wing::valueOf).toSet(),
     ),
 )
 

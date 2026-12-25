@@ -46,6 +46,9 @@ Change these lines in `.env`:
 | `WEB_APP_ADDRESS` | The address of the server in your home network or in your VPN. **Never use the public address:** then everybody on the internet reaches your sign-in page. Without a home network and a VPN, keep the default and use an SSH tunnel. |
 | `PROXY_IPV6` | `true` when your server has IPv6. Otherwise all friends with IPv6 share one limit. |
 
+Keep `LIBRARY_OPEN_WINGS` at its default, `books`. It is the list of the rooms that the instance has. The values `video` (films and series) and `games`
+work in the services, but these rooms don't exist in the web app yet. A room that you remove from the list keeps its data and comes back with the setting.
+
 ## 2. Create the first account
 
 **The first account is the administrator.** So create it before the proxy starts, while only the server itself reaches the web app.
