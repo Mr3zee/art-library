@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ExperienceLimits
 import io.github.mr3zee.artlibrary.domain.PlayExtent
 import io.github.mr3zee.artlibrary.domain.Venue
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -12,14 +13,43 @@ import kotlinx.serialization.Serializable
  *
  * @property index the position in the list after the request, from 0. For a move inside one list, it
  * refers to the list without the item. An index after the end of the list means the end of the list.
+ * @property pose only for a shelf. `null`: an item keeps how it stands or lies, and a new item stands.
  */
 @Serializable
-data class ItemTarget(val place: ItemPlace, val index: Int)
+data class ItemTarget(val place: ItemPlace, val index: Int, val pose: ItemPose? = null)
+
+/** How the user puts an item on a shelf (P-140, P-158). [LibraryItem.stackId] and [LibraryItem.faceOut] have the result. */
+@Serializable
+sealed interface ItemPose {
+    /** The spine is to the reader. */
+    @Serializable
+    @SerialName("STANDING")
+    data object Standing : ItemPose
+
+    /** The item lies on the board and starts a stack, also beside another stack. */
+    @Serializable
+    @SerialName("NEW_STACK")
+    data object NewStack : ItemPose
+
+    /**
+     * The item joins the stack of another one.
+     *
+     * @property itemId a lying item directly before or after the target. Otherwise the request fails with `SHELF_CHANGED`.
+     */
+    @Serializable
+    @SerialName("STACK_OF")
+    data class StackOf(val itemId: String) : ItemPose
+
+    /** The front cover is to the reader. */
+    @Serializable
+    @SerialName("FACE_OUT")
+    data object FaceOut : ItemPose
+}
 
 /**
- * The body of `POST /api/v1/library/items`.
+ * The body of `POST /api/v1/library/items?wing=BOOKS`.
  *
- * @property recordId for a book, the ID of an edition in the catalog
+ * @property recordId for the books, the ID of an edition in the catalog. For another wing, the ID of a record of one of its kinds.
  * @property edition only for a game: the copy whose case is on the shelf
  */
 @Serializable
@@ -28,13 +58,9 @@ data class AddItemRequest(val recordId: String, val target: ItemTarget, val edit
 @Serializable
 data class AddItemResponse(val itemId: String, val change: LibraryChange)
 
-/**
- * The body of `PUT /api/v1/library/items/{itemId}/place`.
- *
- * @property faceOut `null`: the item keeps its position
- */
+/** The body of `PUT /api/v1/library/items/{itemId}/place`. */
 @Serializable
-data class MoveItemRequest(val target: ItemTarget, val faceOut: Boolean? = null)
+data class MoveItemRequest(val target: ItemTarget)
 
 /**
  * The body of `POST /api/v1/library/crate/items`.
@@ -118,7 +144,7 @@ data class PrivateNotesRequest(val text: String?, val shown: String? = null)
 data class AddReadResponse(val readId: String, val change: LibraryChange)
 
 /**
- * The body of `POST /api/v1/library/shelves`.
+ * The body of `POST /api/v1/library/shelves?wing=BOOKS`.
  *
  * @property index the position in the bookcase, with the rules of [ItemTarget.index]
  */
@@ -179,7 +205,7 @@ data class DeleteCustomStatusRequest(val replacement: BuiltInStatus, val expecte
 @Serializable
 data class CutStatusRequest(val expectedCutStatusIds: List<String>)
 
-/** The body of `POST /api/v1/library/statuses` and `PUT /api/v1/library/statuses/{statusId}`. */
+/** The body of `POST /api/v1/library/statuses?wing=BOOKS` and `PUT /api/v1/library/statuses/{statusId}`. */
 @Serializable
 data class CustomStatusRequest(
     val name: String,

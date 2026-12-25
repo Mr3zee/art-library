@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
 import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.valueOrNull

@@ -48,7 +48,7 @@ class CrateMigrationTest {
         }
 
         ServiceDatabase.open("library", config).use { database ->
-            val libraries = Libraries(database, Clock.System)
+            val libraries = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY)
             val before = libraries.get("$account", Wing.BOOKS)
             assertEquals(emptyList(), before.crate)
             assertEquals(listOf(items.slice(0..1), items.slice(2..2)), before.shelves.map { it.itemIds })

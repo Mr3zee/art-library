@@ -214,7 +214,7 @@ class FriendPrivacyTest {
         val telemetry = record(routes.size) { gateway ->
             for (route in routes) {
                 val (method, path) = route.split(' ')
-                gateway.send(method, "$path?version=$VERSION&size=small", body = "{}")
+                gateway.send(method, "$path?wing=BOOKS&version=$VERSION&size=small", body = "{}")
             }
             gateway.send(METHOD, "/api/v1/library/items/$ID")
             gateway.send("GET", "/api/v1/unknown/$ID")

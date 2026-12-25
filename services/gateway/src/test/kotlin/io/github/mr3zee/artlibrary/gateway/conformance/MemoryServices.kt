@@ -23,6 +23,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
@@ -62,6 +63,9 @@ import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.domain.ItemKind as DomainItemKind
+import io.github.mr3zee.artlibrary.domain.Wing as DomainWing
+import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.gateway.covers.coverChunk
 import io.github.mr3zee.artlibrary.gateway.covers.coverHeader
 import io.github.mr3zee.artlibrary.gateway.unused
@@ -98,6 +102,13 @@ import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.ItemKind
+import io.github.mr3zee.artlibrary.library.v1.ListWingsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListWingsResponse
+import io.github.mr3zee.artlibrary.library.v1.OpenWingRequest
+import io.github.mr3zee.artlibrary.library.v1.OpenWingResponse
+import io.github.mr3zee.artlibrary.library.v1.OpenedWing
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsResponse
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
@@ -238,6 +249,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 name = info.name
                 registrationMode = RegistrationMode.entries.single { it.toString() == info.registrationMode.name }
                 hasAccounts = info.hasAccounts
+                wings = memory.openWings.map { it.toProto() }
             }
         }
 
@@ -363,13 +375,44 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }
     }
 
-    // The gateway doesn't open or order wings yet: step M3 of `docs/media-model.md`.
     val library: LibraryService = object : LibraryService by unused() {
-        private val api = memory.library
+        // For the calls with an ID. The memory finds the wing.
+        private val api = memory.library(DomainWing.BOOKS)
+
+        private fun wing(wing: Wing) = memory.library(DomainWing.valueOf(wing.toString()))
+
+        private suspend fun <T> wings(accountId: String, change: suspend () -> Wings, answer: (opened: List<OpenedWing>, openable: List<Wing>) -> T): T = call {
+            checkAccount(accountId)
+            val result = change()
+            answer(result.opened.map { OpenedWing { wing = it.toProto() } }, result.openable.map { it.toProto() })
+        }
+
+        override suspend fun listWings(message: ListWingsRequest) = wings(message.accountId, { memory.wings.getWings() }) { opened, openable ->
+            ListWingsResponse {
+                wings = opened
+                openableWings = openable
+            }
+        }
+
+        override suspend fun openWing(message: OpenWingRequest) =
+            wings(message.accountId, { memory.wings.openWing(DomainWing.valueOf(message.wing.toString())) }) { opened, openable ->
+                OpenWingResponse {
+                    wings = opened
+                    openableWings = openable
+                }
+            }
+
+        override suspend fun reorderWings(message: ReorderWingsRequest) =
+            wings(message.accountId, { memory.wings.reorderWings(message.wings.map { DomainWing.valueOf(it.toString()) }) }) { opened, openable ->
+                ReorderWingsResponse {
+                    wings = opened
+                    openableWings = openable
+                }
+            }
 
         override suspend fun getLibrary(message: GetLibraryRequest) = call {
             checkAccount(message.accountId)
-            val library = api.getLibrary()
+            val library = wing(message.wing).getLibrary()
             library.editions.forEach { editions[it.id] = it }
             GetLibraryResponse {
                 shelves = library.shelves.map { it.toProto() }
@@ -381,7 +424,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 crate = library.crate.toProto()
                 oldShelves = library.oldShelves.toOldShelves()
                 cutStatuses = library.cutStatuses.toCutStatuses()
-                wing = Wing.BOOKS
+                wing = message.wing
             }
         }
 
@@ -393,7 +436,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun addItem(message: AddItemRequest) = call {
             checkAccount(message.accountId)
-            val result = api.addItem(message.recordId, message.target.toApi())
+            val result = wing(wingOf(DomainItemKind.valueOf(message.kind.toString())).toProto()).addItem(message.recordId, message.target.toApi())
             AddItemResponse {
                 itemId = result.itemId
                 change = result.change.toProto()
@@ -454,7 +497,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun createShelf(message: CreateShelfRequest) = call {
             checkAccount(message.accountId)
-            val result = api.createShelf(message.name, message.index)
+            val result = wing(message.wing).createShelf(message.name, message.index)
             CreateShelfResponse {
                 shelfId = result.shelfId
                 change = result.change.toProto()
@@ -487,7 +530,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun createCustomStatus(message: CreateCustomStatusRequest) = call {
             checkAccount(message.accountId)
-            val result = api.createCustomStatus(CustomStatusRequest(message.name, message.color))
+            val result = wing(message.wing).createCustomStatus(CustomStatusRequest(message.name, message.color))
             CreateCustomStatusResponse {
                 statusId = result.statusId
                 change = result.change.toProto()
@@ -652,6 +695,8 @@ internal suspend fun <T> call(block: suspend () -> T): T = try {
     throw code.asException(e.message)
 }
 
+private fun DomainWing.toProto(): Wing = Wing.entries.single { it.toString() == name }
+
 private fun ApiAccount.toProto(): Account {
     val api = this
     return Account {
@@ -680,6 +725,7 @@ private fun ApiManagedAccount.toProto(): ManagedAccount {
 private fun ApiLibraryChange.toProto(): LibraryChange {
     val api = this
     return LibraryChange {
+        wing = api.wing.toProto()
         revision = api.revision
         items = api.items.map { it.toProto() }
         removedItemIds = api.removedItemIds
@@ -763,7 +809,7 @@ private fun LibraryItem.toProto(): Item {
     val api = this
     return Item {
         id = api.id
-        kind = ItemKind.BOOK
+        kind = ItemKind.entries.single { it.toString() == api.kind.name }
         recordId = api.recordId
         place = api.place.toProto()
         api.status?.let { ref ->

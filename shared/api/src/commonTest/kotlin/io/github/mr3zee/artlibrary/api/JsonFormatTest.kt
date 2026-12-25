@@ -32,6 +32,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
+import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CutStatus
@@ -45,22 +46,28 @@ import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
+import io.github.mr3zee.artlibrary.api.library.ReorderWingsRequest
 import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.Wings
+import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.VideoMedium
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -89,12 +96,25 @@ class JsonFormatTest {
 
     @Test
     fun writesTheCrate() {
-        val item = LibraryItem("i", "e", ItemPlace.Crate, addedAt = Instant.parse("2026-12-22T10:00:00Z"))
-        val json = """{"item":{"id":"i","recordId":"e","place":{"type":"CRATE"},"addedAt":"2026-12-22T10:00:00Z"}"""
+        val item = LibraryItem("i", ItemKind.BOOK, "e", ItemPlace.Crate, addedAt = Instant.parse("2026-12-22T10:00:00Z"))
+        val json = """{"item":{"id":"i","kind":"BOOK","recordId":"e","place":{"type":"CRATE"},"addedAt":"2026-12-22T10:00:00Z"}"""
         assertJson("$json,\"from\":{\"place\":{\"type\":\"CART\"},\"index\":1}}", CratedBook(item, ItemTarget(ItemPlace.Cart, 1)))
         assertJson("$json}", CratedBook(item))
         assertJson("""{"itemId":"i","expectedCrateIds":[]}""", PutInCrateRequest("i", emptyList()))
         assertJson("""{"itemIds":["i"]}""", EmptyCrateRequest(listOf("i")))
+    }
+
+    @Test
+    fun writesTheWings() {
+        assertJson("""{"opened":["VIDEO","BOOKS"],"openable":["GAMES"]}""", Wings(listOf(Wing.VIDEO, Wing.BOOKS), listOf(Wing.GAMES)))
+        assertJson("""{"wings":["BOOKS","VIDEO"]}""", ReorderWingsRequest(listOf(Wing.BOOKS, Wing.VIDEO)))
+    }
+
+    @Test
+    fun aChangeOfAnotherWingDoesNotFit() {
+        val books = Library(Wing.BOOKS, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), revision = 3)
+        assertEquals(ApplyResult.Applied(books.copy(revision = 4)), books.with(LibraryChange(Wing.BOOKS, revision = 4)))
+        assertEquals(ApplyResult.ReloadNeeded, books.with(LibraryChange(Wing.VIDEO, revision = 4)))
     }
 
     @Test
@@ -134,6 +154,7 @@ class JsonFormatTest {
     fun acceptsAbsentValues() {
         val item = LibraryItem(
             id = "i",
+            kind = ItemKind.BOOK,
             recordId = "e",
             place = ItemPlace.Cart,
             format = BookFormat.EBOOK,
@@ -143,11 +164,12 @@ class JsonFormatTest {
             addedAt = Instant.parse("2026-12-22T10:00:00Z"),
         )
         assertJson(
-            """{"revision":7,"items":[{"id":"i","recordId":"e",""" +
+            """{"wing":"BOOKS","revision":7,"items":[{"id":"i","kind":"BOOK","recordId":"e",""" +
                 """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"},{"id":"s"}],""" +
                 """"addedAt":"2026-12-22T10:00:00Z","opinion":{"ratingQuarters":35},"privateNotes":"Lent"}],""" +
                 """"editions":[{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"}]}""",
             LibraryChange(
+                Wing.BOOKS,
                 revision = 7,
                 items = listOf(item),
                 editions = listOf(BookEdition("e", "T", source = BookSource.MANUAL, sourceKey = "e")),

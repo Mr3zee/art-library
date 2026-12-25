@@ -76,7 +76,7 @@ class LargeLibraryTest {
                 val queries = mutableListOf<String>()
                 database.query {
                     exec("INSERT INTO account VALUES ('$account', 'ann', 'Ann', 'x', 'MEMBER', now())")
-                    AccountWings(account).openFirst()
+                    AccountWings(account, BOOKS_ONLY).open(Wing.BOOKS)
                     exec(insertItems(account.toString(), count, review = "'Good.'"))
                 }
                 val logger = object : SqlLogger {

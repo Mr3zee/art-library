@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.library.account
 import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.AccountLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
@@ -63,6 +64,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 class Accounts(
     private val database: ServiceDatabase,
     private val instanceName: String,
+    private val instanceWings: Set<Wing>,
     private val registrationMode: RegistrationMode,
     private val passwords: PasswordHasher,
     private val signInLimiter: AttemptLimiter,
@@ -72,7 +74,7 @@ class Accounts(
     private val clock: Clock,
 ) {
     suspend fun instanceInfo(): InstanceInfo =
-        InstanceInfo(instanceName, registrationMode, hasAccounts = database.query { hasAccounts() })
+        InstanceInfo(instanceName, registrationMode, hasAccounts = database.query { hasAccounts() }, instanceWings)
 
     suspend fun register(
         userName: String,
@@ -139,7 +141,6 @@ class Accounts(
             it[role] = account.role
             it[createdAt] = clock.now().toSql()
         }
-        AccountWings(account.id).openFirst()
     }
 
     suspend fun createInvite(accountId: String): Invite {
@@ -292,7 +293,7 @@ class Accounts(
             AccountTable.update({ AccountTable.id eq account[AccountTable.id] }) {
                 it[AccountTable.displayName] = name
             }
-            AccountWings(account[AccountTable.id]).raiseSharingCounters()
+            AccountWings(account[AccountTable.id], instanceWings).raiseSharingCounters()
             account.toAccount().copy(displayName = name)
         }
     }

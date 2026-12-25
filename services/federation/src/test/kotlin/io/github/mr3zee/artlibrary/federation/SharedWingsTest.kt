@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Which wings a friend sees. The open wings of a later release are a parameter here. */
+/** Which wings a friend sees. The wings of the instance are a parameter here. */
 class SharedWingsTest {
     private val all = Wing.entries.toSet()
     private val allFeatures = listOf("wing-video", "wing-games")
@@ -28,8 +28,8 @@ class SharedWingsTest {
     @Test
     fun aClosedWingStaysClosedForEachFeature() {
         assertEquals(listOf(ProtoWing.BOOKS), shown(allFeatures, open = setOf(Wing.BOOKS)))
-        assertFalse(AskedWing(ProtoWing.VIDEO, allFeatures).isShown)
-        assertTrue(AskedWing(ProtoWing.BOOKS, emptyList()).isShown)
+        assertFalse(AskedWing(ProtoWing.VIDEO, allFeatures, setOf(Wing.BOOKS)).isShown)
+        assertTrue(AskedWing(ProtoWing.BOOKS, emptyList(), setOf(Wing.BOOKS)).isShown)
     }
 
     @Test
@@ -46,7 +46,7 @@ class SharedWingsTest {
 
     @Test
     fun anInstanceNamesOnlyItsOpenWings() {
-        assertEquals(listOf("friend-invites"), ownFeatures())
+        assertEquals(listOf("friend-invites"), ownFeatures(setOf(Wing.BOOKS)))
         assertEquals(listOf("friend-invites", "wing-video", "wing-games"), ownFeatures(all))
     }
 }

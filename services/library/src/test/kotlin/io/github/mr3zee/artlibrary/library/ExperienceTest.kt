@@ -30,7 +30,7 @@ import org.junit.jupiter.api.AfterAll
 class ExperienceTest {
     companion object {
         private const val MAX_LINES = 3
-        private val server = TestServer(releasedWings = Wings.entries.toSet(), maxCrossedOutLines = MAX_LINES)
+        private val server = TestServer(instanceWings = Wings.entries.toSet(), maxCrossedOutLines = MAX_LINES)
         private val accounts = AtomicInteger()
         private val PC = gameCopy("PC", "DIGITAL", store = "GOG")
         private val SWITCH = gameCopy("SWITCH", "CARD_CASE")

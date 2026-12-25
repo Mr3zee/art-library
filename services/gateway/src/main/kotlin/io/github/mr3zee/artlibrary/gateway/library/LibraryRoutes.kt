@@ -19,18 +19,26 @@ import io.github.mr3zee.artlibrary.api.library.MoveShelfRequest
 import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.api.library.ReorderWingsRequest
 import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
+import io.github.mr3zee.artlibrary.api.records.MediaRecord
+import io.github.mr3zee.artlibrary.api.records.toDomain
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetRecordsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.RgbColor
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.validateShelfName
+import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
@@ -38,24 +46,28 @@ import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.books.toApi
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.notFound
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.gateway.receiveJson
+import io.github.mr3zee.artlibrary.gateway.records.toApi
 import io.github.mr3zee.artlibrary.gateway.respondLibrary
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.ListWingsRequest
+import io.github.mr3zee.artlibrary.library.v1.OpenWingRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsRequest as ProtoReorderWingsRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
 import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
-import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
-import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
@@ -89,15 +101,17 @@ import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
 
 private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.library")
 
-/** The maximum number of IDs in one call of `GetEditions`. */
-private const val MAX_EDITIONS = 500
+/** The maximum number of IDs in one call of `GetEditions` or `GetRecords`. */
+private const val MAX_RECORDS = 500
 
-internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogService, answers: AnswerLimits) {
+internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogService, records: RecordService, answers: AnswerLimits) {
     route("/library") {
         get {
-            call.respondLibrary(answers, tagged = true) { readLibrary(library, catalog, call.accountId) }
+            val wing = call.wing()
+            call.respondLibrary(answers, tagged = true) { readLibrary(library, catalog, records, call.accountId, wing) }
         }
-        itemRoutes(library, catalog)
+        wingRoutes(library)
+        itemRoutes(library, catalog, records)
         crateRoutes(library)
         readRoutes(library)
         crossedOutRoutes(library)
@@ -108,23 +122,66 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
     }
 }
 
-private suspend fun readLibrary(library: LibraryService, catalog: CatalogService, account: String): Library {
+/**
+ * The wing of a call that has no ID of an entity. An unknown name gives the same answer as a wing that the instance doesn't have and as one that the
+ * account didn't open: 404 with the default text.
+ */
+private fun ApplicationCall.wing(): Wing {
+    val name = request.queryParameters["wing"]
+    return Wing.entries.find { it.name == name } ?: notFound()
+}
+
+private fun Route.wingRoutes(library: LibraryService) = route("/wings") {
+    get {
+        val response = grpcCall { library.listWings(ListWingsRequest { accountId = call.accountId }) }
+        call.respond(wings(response.wings, response.openableWings))
+    }
+    put {
+        val order = call.receiveJson<ReorderWingsRequest>().wings.map { it.toProto() }
+        val response = grpcCall(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.WINGS_CHANGED)) {
+            library.reorderWings(
+                ProtoReorderWingsRequest {
+                    accountId = call.accountId
+                    wings = order
+                },
+            )
+        }
+        call.respond(wings(response.wings, response.openableWings))
+    }
+    put("/{wing}") {
+        val opened = Wing.entries.find { it.name == id("wing") } ?: notFound()
+        val response = grpcCall {
+            library.openWing(
+                OpenWingRequest {
+                    accountId = call.accountId
+                    wing = opened.toProto()
+                },
+            )
+        }
+        call.respond(wings(response.wings, response.openableWings))
+    }
+}
+
+private suspend fun readLibrary(library: LibraryService, catalog: CatalogService, records: RecordService, account: String, room: Wing): Library {
     val response = grpcCall {
         library.getLibrary(
             GetLibraryRequest {
                 accountId = account
-                wing = Wing.BOOKS
+                wing = room.toProto()
             },
         )
     }
-    val editionIds = (response.items + response.crate.items.map { it.item }).map { it.recordId }.distinct()
-    val editions = catalog.editions(editionIds)
-    if (editions.size < editionIds.size) {
-        log.error("The catalog doesn't have {} editions of a library", editionIds.size - editions.size)
-        log.debug("The catalog doesn't have the editions {}", editionIds - editions.map { it.id }.toSet())
+    val recordIds = (response.items + response.crate.items.map { it.item }).map { it.recordId }.distinct()
+    val editions = if (room == Wing.BOOKS) catalog.editions(recordIds) else emptyList()
+    val media = if (room == Wing.BOOKS) emptyList() else records.records(recordIds)
+    val missing = recordIds - editions.mapTo(mutableSetOf()) { it.id } - media.mapTo(mutableSetOf()) { it.id }
+    if (missing.isNotEmpty()) {
+        log.error("The catalog doesn't have {} records of a library", missing.size)
+        log.debug("The catalog doesn't have the records {}", missing)
     }
-    // The services return the items and the editions in no specific order. The same library must give the same JSON, and so the same tag.
+    // The services return the items and the records in no specific order. The same library must give the same JSON, and so the same tag.
     return Library(
+        wing = room,
         shelves = response.shelves.map { it.toApi() },
         cart = response.cart.itemIds,
         items = response.items.sortedBy { it.id }.map { it.toApi() },
@@ -136,32 +193,40 @@ private suspend fun readLibrary(library: LibraryService, catalog: CatalogService
         crate = response.crate.toApi(),
         oldShelves = response.oldShelves.toApi(),
         cutStatuses = response.cutStatuses.toApi(),
+        records = media.sortedBy { it.id },
     )
 }
 
-private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
+/** The lying item that the pose names isn't beside the target any more. */
+private val stackChanged = mapOf(GrpcStatusCode.ABORTED to ApiErrorCode.SHELF_CHANGED)
+
+private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService, records: RecordService) {
     post("/items") {
+        val wing = call.wing()
         val request = call.receiveJson<AddItemRequest>()
         val validTarget = request.target.toProto()
         val validEdition = request.edition?.toProto()
-        // The library can't check the edition.
-        val edition = catalog.editions(listOf(request.recordId)).singleOrNull() ?: throw ApiException(
+        // The library can't check the record.
+        val edition = if (wing != Wing.BOOKS) null else catalog.editions(listOf(request.recordId)).singleOrNull() ?: throw ApiException(
             HttpStatusCode.NotFound,
             ApiErrorCode.EDITION_NOT_FOUND,
             defaultMessage(ApiErrorCode.EDITION_NOT_FOUND),
         )
-        val response = grpcCall(mapOf(GrpcStatusCode.ALREADY_EXISTS to ApiErrorCode.ALREADY_IN_LIBRARY)) {
+        val record = if (wing == Wing.BOOKS) null else records.records(listOf(request.recordId)).singleOrNull() ?: notFound()
+        val itemKind = record?.details?.toDomain()?.kind ?: ItemKind.BOOK
+        if (wingOf(itemKind) != wing) notFound()
+        val response = grpcCall(mapOf(GrpcStatusCode.ALREADY_EXISTS to ApiErrorCode.ALREADY_IN_LIBRARY) + stackChanged) {
             library.addItem(
                 ProtoAddItemRequest {
                     accountId = call.accountId
-                    kind = ItemKind.BOOK
-                    recordId = edition.id
+                    kind = itemKind.toLibraryProto()
+                    recordId = request.recordId
                     target = validTarget
                     validEdition?.let { this.edition = it }
                 },
             )
         }
-        val change = response.change.toApi().copy(editions = listOf(edition))
+        val change = response.change.toApi().copy(editions = listOfNotNull(edition), records = listOfNotNull(record))
         call.respond(HttpStatusCode.Created, AddItemResponse(response.itemId, change))
     }
     route("/items/{itemId}") {
@@ -177,8 +242,8 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
         }
         put("/place") {
             val request = call.receiveJson<MoveItemRequest>()
-            val validTarget = request.target.toProto(request.faceOut)
-            respondChange(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_HAS_READS)) {
+            val validTarget = request.target.toProto()
+            respondChange(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.ITEM_HAS_READS) + stackChanged) {
                 library.moveItem(
                     ProtoMoveItemRequest {
                         accountId = call.accountId
@@ -302,6 +367,7 @@ private fun Route.crossedOutRoutes(library: LibraryService) = route("/crossed-ou
 
 private fun Route.shelfRoutes(library: LibraryService) = route("/shelves") {
     post {
+        val ownWing = call.wing()
         val request = call.receiveJson<CreateShelfRequest>()
         val validIndex = validPosition(request.index)
         val validName = validateShelfName(request.name).orBadRequest()
@@ -309,7 +375,7 @@ private fun Route.shelfRoutes(library: LibraryService) = route("/shelves") {
             library.createShelf(
                 ProtoCreateShelfRequest {
                     accountId = call.accountId
-                    wing = Wing.BOOKS
+                    wing = ownWing.toProto()
                     name = validName
                     index = validIndex
                 },
@@ -418,12 +484,13 @@ private fun Route.oldShelfRoutes(library: LibraryService) = route("/old-shelves/
 
 private fun Route.statusRoutes(library: LibraryService) = route("/statuses") {
     post {
+        val ownWing = call.wing()
         val (validName, validColor) = call.receiveJson<CustomStatusRequest>().valid()
         val response = grpcCall(mapOf(GrpcStatusCode.RESOURCE_EXHAUSTED to ApiErrorCode.CUSTOM_STATUS_LIMIT)) {
             library.createCustomStatus(
                 CreateCustomStatusRequest {
                     accountId = call.accountId
-                    wing = Wing.BOOKS
+                    wing = ownWing.toProto()
                     name = validName
                     color = validColor
                 },
@@ -504,8 +571,16 @@ private fun CustomStatusRequest.valid() = CustomStatusRequest(
 
 /** Returns the editions that the catalog has. */
 private suspend fun CatalogService.editions(editionIds: List<String>): List<BookEdition> = coroutineScope {
-    val responses = editionIds.chunked(MAX_EDITIONS)
+    val responses = editionIds.chunked(MAX_RECORDS)
         .map { chunk -> async { grpcCall { getEditions(GetEditionsRequest { ids = chunk }) } } }
         .awaitAll()
     responses.flatMap { response -> response.editions.map { it.toApi() } }
+}
+
+/** Returns the records that the catalog has. */
+private suspend fun RecordService.records(recordIds: List<String>): List<MediaRecord> = coroutineScope {
+    val responses = recordIds.chunked(MAX_RECORDS)
+        .map { chunk -> async { grpcCall { getRecords(GetRecordsRequest { ids = chunk }) } } }
+        .awaitAll()
+    responses.flatMap { response -> response.records.map { it.toApi() } }
 }

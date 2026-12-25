@@ -34,7 +34,7 @@ class DateMigrationTest {
         }
 
         ServiceDatabase.open("library", config).use { database ->
-            val libraries = Libraries(database, Clock.System)
+            val libraries = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY)
             suspend fun saved() = libraries.get("$account", Wing.BOOKS).items.single().experiences
             val before = saved()
             assertEquals(listOf(2, 3, 0, 1).map { Triple(dates[it], it + 4, "Review $it") }, before.map { Triple(it.values.date, it.values.ratingQuarters, it.values.review) })

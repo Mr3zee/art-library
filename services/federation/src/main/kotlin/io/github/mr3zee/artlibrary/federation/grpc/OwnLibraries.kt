@@ -70,7 +70,7 @@ internal enum class SnapshotState { CURRENT, CHANGED, NO_OWNER }
  * checks the friendship. No function logs an owner, a book, or a friend (P-049). Each function that reads the library throws an
  * [OwnerIsOffException] when the account of the owner is off.
  */
-internal class OwnLibraries(private val sharing: SharingService, private val catalog: CatalogService) {
+internal class OwnLibraries(private val sharing: SharingService, private val catalog: CatalogService, val wings: InstanceWings) {
     private val libraryReads = Semaphore(MAX_LIBRARY_READS)
 
     /**

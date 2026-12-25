@@ -59,7 +59,7 @@ class ExperienceMigrationTest {
         }
 
         ServiceDatabase.open("library", config).use { database ->
-            val libraries = Libraries(database, Clock.System, releasedWings = Wing.entries.toSet())
+            val libraries = Libraries(database, Clock.System, instanceWings = Wing.entries.toSet())
             val library = libraries.get("$account", Wing.BOOKS)
             val items = library.items.associateBy { it.id }
             assertEquals(7L to books, library.revision to library.shelves.single().itemIds)

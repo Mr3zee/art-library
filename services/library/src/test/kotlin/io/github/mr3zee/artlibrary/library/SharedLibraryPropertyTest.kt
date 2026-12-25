@@ -27,7 +27,7 @@ private val PRIVATE_NOTES_HEX = RandomOwner.PRIVATE_NOTES.encodeToByteArray().to
 /** The rules of "Hidden data" in `docs/federation.md`, on random libraries. A failure shows the seed. */
 class SharedLibraryPropertyTest {
     companion object {
-        private val server = TestServer(releasedWings = Wings.entries.toSet())
+        private val server = TestServer(instanceWings = Wings.entries.toSet())
 
         @AfterAll
         @JvmStatic

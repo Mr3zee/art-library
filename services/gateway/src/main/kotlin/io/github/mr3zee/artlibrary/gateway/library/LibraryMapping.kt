@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CutStatus
 import io.github.mr3zee.artlibrary.api.library.OldShelf
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -16,9 +17,12 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.validateIndex
 import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
@@ -26,15 +30,19 @@ import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CutStatuses
+import io.github.mr3zee.artlibrary.library.v1.ItemKind as ProtoItemKind
 import io.github.mr3zee.artlibrary.library.v1.OldShelves
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.Pose
 import io.github.mr3zee.artlibrary.library.v1.FaceOut
+import io.github.mr3zee.artlibrary.library.v1.NewStack
 import io.github.mr3zee.artlibrary.library.v1.Standing
 import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
@@ -46,7 +54,39 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChang
 import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
 import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
 
+internal fun Wing.toProto(): ProtoWing = when (this) {
+    Wing.BOOKS -> ProtoWing.BOOKS
+    Wing.VIDEO -> ProtoWing.VIDEO
+    Wing.GAMES -> ProtoWing.GAMES
+}
+
+internal fun ProtoWing.toApi(): Wing = when (this) {
+    ProtoWing.BOOKS -> Wing.BOOKS
+    ProtoWing.VIDEO -> Wing.VIDEO
+    ProtoWing.GAMES -> Wing.GAMES
+    ProtoWing.UNSPECIFIED, is ProtoWing.UNRECOGNIZED -> error("The library returned the wing $this.")
+}
+
+internal fun wings(opened: List<OpenedWing>, openable: List<ProtoWing>) = Wings(opened.map { it.wing.toApi() }, openable.map { it.toApi() })
+
+/** The catalog has another type for the kinds of its records. */
+internal fun ItemKind.toLibraryProto(): ProtoItemKind = when (this) {
+    ItemKind.BOOK -> ProtoItemKind.BOOK
+    ItemKind.FILM -> ProtoItemKind.FILM
+    ItemKind.SERIES -> ProtoItemKind.SERIES
+    ItemKind.GAME -> ProtoItemKind.GAME
+}
+
+private fun ProtoItemKind.toApi(): ItemKind = when (this) {
+    ProtoItemKind.BOOK -> ItemKind.BOOK
+    ProtoItemKind.FILM -> ItemKind.FILM
+    ProtoItemKind.SERIES -> ItemKind.SERIES
+    ProtoItemKind.GAME -> ItemKind.GAME
+    ProtoItemKind.UNSPECIFIED, is ProtoItemKind.UNRECOGNIZED -> error("The library returned an item of the kind $this.")
+}
+
 internal fun ProtoLibraryChange.toApi() = LibraryChange(
+    wing = wing.toApi(),
     revision = revision,
     items = items.map { it.toApi() },
     removedItemIds = removedItemIds,
@@ -76,6 +116,7 @@ internal fun ProtoCustomStatus.toApi() = CustomStatus(id, name, color)
 
 internal fun Item.toApi() = LibraryItem(
     id = id,
+    kind = kind.toApi(),
     recordId = recordId,
     place = place.toApi(),
     status = if (presence.hasStatus) status.toApi() else null,
@@ -86,6 +127,7 @@ internal fun Item.toApi() = LibraryItem(
     opinion = if (presence.hasOpinion) opinion.toApi() else null,
     privateNotes = if (presence.hasPrivateNotes) privateNotes else null,
     crossedOut = crossedOut.map { it.toApi() },
+    stackId = stackId.takeIf { presence.hasStackId },
     faceOut = faceOut,
     edition = if (presence.hasEdition) edition.toApi() else null,
     holdings = holdings.map { it.toApi() },
@@ -173,13 +215,11 @@ internal fun StatusRef.toProto(): ItemStatus {
     return ItemStatus { kind = protoKind }
 }
 
-/**
- * Checks the index.
- *
- * @param faceOut `null`: an item keeps its position
- */
-internal fun ItemTarget.toProto(faceOut: Boolean? = null): Target {
+/** Checks the index and the pose. */
+internal fun ItemTarget.toProto(): Target {
     val validIndex = validPosition(index)
+    val protoPose = pose?.toProto()
+    if (protoPose != null && place !is ItemPlace.OnShelf) badRequest("Only an item on a shelf stands or lies.")
     val protoKind = when (val place = place) {
         ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
         is ItemPlace.OnShelf -> Place.Kind.ShelfId(place.shelfId)
@@ -188,7 +228,16 @@ internal fun ItemTarget.toProto(faceOut: Boolean? = null): Target {
     return Target {
         place = Place { kind = protoKind }
         index = validIndex
-        faceOut?.let { pose = Pose { kind = if (it) Pose.Kind.FaceOut(FaceOut {}) else Pose.Kind.Standing(Standing {}) } }
+        protoPose?.let { pose = it }
+    }
+}
+
+private fun ItemPose.toProto() = Pose {
+    kind = when (val pose = this@toProto) {
+        ItemPose.Standing -> Pose.Kind.Standing(Standing {})
+        ItemPose.NewStack -> Pose.Kind.NewStack(NewStack {})
+        is ItemPose.StackOf -> Pose.Kind.StackOfItemId(pose.itemId)
+        ItemPose.FaceOut -> Pose.Kind.FaceOut(FaceOut {})
     }
 }
 

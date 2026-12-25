@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.common.TelemetryRecorder

@@ -10,7 +10,6 @@ import io.github.mr3zee.artlibrary.domain.ItemFact
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
@@ -43,6 +42,7 @@ import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.WingTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
 import io.github.mr3zee.artlibrary.library.fail
+import io.github.mr3zee.artlibrary.library.findAccount
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.lockAccount
 import io.github.mr3zee.artlibrary.library.nowInMicros
@@ -63,37 +63,42 @@ import org.jetbrains.exposed.v1.jdbc.update
  * Each function first checks the values. Then it starts the transaction, which checks the IDs and the
  * state, in this order.
  *
- * @param releasedWings the wings that this release has
+ * @param instanceWings the wings that this instance has
  */
 class Libraries(
     private val database: ServiceDatabase,
     private val clock: Clock,
     private val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     private val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
-    private val releasedWings: Set<Wing> = OPEN_WINGS,
+    private val instanceWings: Set<Wing>,
 ) {
     // Wings.
 
-    suspend fun wings(accountId: String): List<WingState> = database.snapshot {
-        AccountWings(parseId(accountId) ?: accountNotFound(), releasedWings).all().ifEmpty { accountNotFound() }
+    suspend fun wings(accountId: String): WingsOfAccount = database.snapshot {
+        val wings = AccountWings(parseId(accountId) ?: accountNotFound(), instanceWings).withOpenable()
+        // An account without a wing is new, or it doesn't exist.
+        if (wings.opened.isEmpty()) findAccount(accountId) ?: accountNotFound()
+        wings
     }
 
     /** No friend can see a new wing, so this step doesn't raise a sharing counter (T-092). */
-    suspend fun openWing(accountId: String, wing: Wing): List<WingState> = changeWings(accountId) { open(wing) }
+    suspend fun openWing(accountId: String, wing: Wing): WingsOfAccount = changeWings(accountId) { open(wing) }
 
-    suspend fun reorderWings(accountId: String, wings: List<Wing>): List<WingState> = changeWings(accountId) { reorder(wings) }
+    suspend fun reorderWings(accountId: String, wings: List<Wing>): WingsOfAccount = changeWings(accountId) { reorder(wings) }
 
-    private suspend fun changeWings(accountId: String, block: AccountWings.() -> Unit): List<WingState> = database.write {
-        val wings = AccountWings(lockAccount(parseId(accountId))[AccountTable.id], releasedWings)
+    private suspend fun changeWings(accountId: String, block: AccountWings.() -> Unit): WingsOfAccount = database.write {
+        val wings = AccountWings(lockAccount(parseId(accountId))[AccountTable.id], instanceWings)
         wings.block()
-        wings.all()
+        wings.withOpenable()
     }
 
     suspend fun get(accountId: String, wing: Wing): Library = database.snapshot {
         val id = parseId(accountId) ?: accountNotFound()
-        val wings = AccountWings(id, releasedWings)
-        // Each account has a wing, so an account without one doesn't exist.
-        val state = wings.all().ifEmpty { accountNotFound() }.find { it.wing == wing } ?: wingNotOpen()
+        val state = AccountWings(id, instanceWings).all().find { it.wing == wing }
+        if (state == null) {
+            findAccount(accountId) ?: accountNotFound()
+            wingNotOpen()
+        }
         AccountLibrary(this, id, wing).load(state.revision)
     }
 
@@ -185,7 +190,7 @@ class Libraries(
             val index = order.indexOf(itemId)
             val neighbors = listOfNotNull(order.getOrNull(index - 1), order.getOrNull(index + 1))
             val stack = parseId(pose.itemId)?.takeIf { it in neighbors }?.let(::stackOf)
-                ?: fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.")
+                ?: fail(ErrorKind.CHANGED_ELSEWHERE, "The books on the shelf changed. Try again.")
             StoredPose(stack, faceOut = false)
         }
     }
@@ -694,7 +699,7 @@ class Libraries(
     ): LibraryChange =
         database.write {
             val id = lockAccount(parseId(accountId))[AccountTable.id]
-            val wings = AccountWings(id, releasedWings)
+            val wings = AccountWings(id, instanceWings)
             val state = wings.opened(wing.find(id))
             val revision = state.revision + 1
             val library = AccountLibrary(this, id, state.wing)

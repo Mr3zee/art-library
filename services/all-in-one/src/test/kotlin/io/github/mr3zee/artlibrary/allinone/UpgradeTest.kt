@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.catalog.CatalogConfig
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK

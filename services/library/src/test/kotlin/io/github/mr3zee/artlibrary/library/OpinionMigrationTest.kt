@@ -37,7 +37,7 @@ class OpinionMigrationTest {
         }
 
         ServiceDatabase.open("library", config).use { database ->
-            val libraries = Libraries(database, Clock.System)
+            val libraries = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY)
             suspend fun items() = libraries.get("$account", Wing.BOOKS).items.associateBy { it.id }
             val before = items()
             assertEquals(setOf(onShelf, onCart), before.keys)

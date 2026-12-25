@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.common.federation.CallKind
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.VerifiedCaller
+import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
 import io.github.mr3zee.artlibrary.federation.nowInMicros
 import io.github.mr3zee.artlibrary.federation.peers.PeerStore
@@ -65,7 +66,11 @@ internal class FriendshipServiceImpl(private val messages: ReceivedMessages) : F
     }
 }
 
-internal class InstanceServiceImpl(private val database: ServiceDatabase, private val clock: Clock) : InstanceService {
+internal class InstanceServiceImpl(
+    private val database: ServiceDatabase,
+    private val wings: InstanceWings,
+    private val clock: Clock,
+) : InstanceService {
     override suspend fun getCapabilities(message: GetCapabilitiesRequest): GetCapabilitiesResponse =
         capabilities(VerifiedCaller.current().toCaller())
 
@@ -74,7 +79,7 @@ internal class InstanceServiceImpl(private val database: ServiceDatabase, privat
         // A new key without a proof belongs to no friendship yet.
         val isFriend = database.query { PeerStore.hasRecord(caller.domain, listOf(FriendshipState.ACTIVE), now, caller.key) }
         return GetCapabilitiesResponse {
-            features = ownFeatures()
+            features = ownFeatures(wings.open)
             if (isFriend) softwareVersion = io.github.mr3zee.artlibrary.federation.remote.softwareVersion
             serverTime = Timestamp {
                 seconds = now.epochSeconds

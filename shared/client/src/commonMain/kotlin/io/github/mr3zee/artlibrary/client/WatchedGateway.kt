@@ -34,10 +34,12 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.WingsApi
 import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.Wing
 
 /** True: the gateway doesn't know the session of the call. A wrong password at sign-in isn't such an error. */
 internal val GatewayException.isSessionEnd: Boolean
@@ -52,13 +54,13 @@ internal val GatewayException.isSessionEnd: Boolean
  * @param session a value that changes with each session. An answer to a call from an older session has no effect.
  */
 internal class WatchedGateway(
-    api: GatewayApi,
+    private val api: GatewayApi,
     private val session: () -> Int,
     private val onSessionEnd: () -> Unit,
     private val verify: suspend () -> Unit,
 ) : GatewayApi {
     override val auth: AuthApi = WatchedAuth(api.auth)
-    override val library: LibraryApi = WatchedLibrary(api.library)
+    override val wings: WingsApi = WatchedWings(api.wings)
     override val books: BooksApi = WatchedBooks(api.books)
     override val records: RecordsApi = WatchedRecords(api.records)
     override val friends: FriendsApi = WatchedFriends(api.friends)
@@ -66,6 +68,8 @@ internal class WatchedGateway(
     override val sharing: SharingApi = WatchedSharing(api.sharing)
     override val federation: FederationAdminApi = WatchedFederation(api.federation)
     override val accounts: AccountAdminApi = WatchedAccounts(api.accounts)
+
+    override fun library(wing: Wing): LibraryApi = WatchedLibrary(api.library(wing))
 
     private suspend inline fun <T> watch(call: () -> T): T {
         val before = session()
@@ -125,6 +129,16 @@ internal class WatchedGateway(
         override suspend fun ownPlatforms() = watchVerified { api.ownPlatforms() }
     }
 
+    private inner class WatchedWings(private val api: WingsApi) : WingsApi {
+        override suspend fun getWings() = watch {
+            verify()
+            api.getWings()
+        }
+
+        override suspend fun openWing(wing: Wing) = watchVerified { api.openWing(wing) }
+        override suspend fun reorderWings(wings: List<Wing>) = watchVerified { api.reorderWings(wings) }
+    }
+
     private inner class WatchedLibrary(private val api: LibraryApi) : LibraryApi {
         override suspend fun loadLibrary(known: String?) = watch {
             verify()
@@ -132,7 +146,7 @@ internal class WatchedGateway(
         }
 
         override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?) = watchVerified { api.addItem(recordId, target, edition) }
-        override suspend fun moveItem(itemId: String, target: ItemTarget, faceOut: Boolean?) = watch { api.moveItem(itemId, target, faceOut) }
+        override suspend fun moveItem(itemId: String, target: ItemTarget) = watch { api.moveItem(itemId, target) }
         override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>) = watch { api.putInCrate(itemId, expectedCrateIds) }
         override suspend fun emptyCrate(itemIds: List<String>) = watch { api.emptyCrate(itemIds) }
         override suspend fun removeItem(itemId: String) = watch { api.removeItem(itemId) }

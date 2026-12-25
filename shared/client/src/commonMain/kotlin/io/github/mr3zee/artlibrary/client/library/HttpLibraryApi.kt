@@ -38,16 +38,17 @@ import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 
-internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
+internal class HttpLibraryApi(private val http: GatewayHttp, private val wing: Wing) : LibraryApi {
     override suspend fun loadLibrary(known: String?): TaggedLibrary? =
-        http.getUnlessKnown<Library, _>("library", known, ::TaggedLibrary)
+        http.getUnlessKnown<Library, _>("library?wing=$wing", known, ::TaggedLibrary)
 
     override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?): AddItemResponse =
-        http.post("library/items") { jsonBody(AddItemRequest(recordId, target, edition)) }
+        http.post("library/items?wing=$wing") { jsonBody(AddItemRequest(recordId, target, edition)) }
 
-    override suspend fun moveItem(itemId: String, target: ItemTarget, faceOut: Boolean?): LibraryChange =
-        http.put("${item(itemId)}/place") { jsonBody(MoveItemRequest(target, faceOut)) }
+    override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange =
+        http.put("${item(itemId)}/place") { jsonBody(MoveItemRequest(target)) }
 
     override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange =
         http.post("library/crate/items") { jsonBody(PutInCrateRequest(itemId, expectedCrateIds)) }
@@ -94,7 +95,7 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
         http.put("${item(itemId)}/cover-crops") { jsonBody(request) }
 
     override suspend fun createShelf(name: String, index: Int): CreateShelfResponse =
-        http.post("library/shelves") { jsonBody(CreateShelfRequest(name, index)) }
+        http.post("library/shelves?wing=$wing") { jsonBody(CreateShelfRequest(name, index)) }
 
     override suspend fun renameShelf(shelfId: String, name: String): LibraryChange =
         http.put("${shelf(shelfId)}/name") { jsonBody(RenameShelfRequest(name)) }
@@ -117,7 +118,7 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
         http.post("${oldShelf(oldShelfId)}/discard") { jsonBody(DeleteOldShelfRequest(expectedOldShelfIds)) }
 
     override suspend fun createCustomStatus(request: CustomStatusRequest): CreateCustomStatusResponse =
-        http.post("library/statuses") { jsonBody(request) }
+        http.post("library/statuses?wing=$wing") { jsonBody(request) }
 
     override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest): LibraryChange =
         http.put(status(statusId)) { jsonBody(request) }

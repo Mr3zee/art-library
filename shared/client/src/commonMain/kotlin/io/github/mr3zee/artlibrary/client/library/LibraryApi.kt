@@ -37,7 +37,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
 data class TaggedLibrary(val library: Library, val tag: String?)
 
 /**
- * The library of the signed-in account.
+ * One wing of the signed-in account.
  *
  * Each function that changes the library returns a [LibraryChange]. Apply it to the last state with
  * [Library.with].
@@ -62,7 +62,7 @@ interface LibraryApi {
     suspend fun loadLibrary(known: String?): TaggedLibrary?
 
     /**
-     * Adds a stored edition. On a shelf, the item gets the status [BuiltInStatus.NOT_STARTED]. An edition that
+     * Adds a stored edition, or a record of the catalog. On a shelf, the item gets the status [BuiltInStatus.NOT_STARTED]. One that
      * the account has, also in the crate, fails with [ApiErrorCode.ALREADY_IN_LIBRARY].
      *
      * @param recordId the ID of the edition
@@ -78,9 +78,10 @@ interface LibraryApi {
      * The move also takes an item out of the crate. With [CratedBook.from] as the target, it returns to its old place. The item keeps its
      * status on a shelf, and it gets [BuiltInStatus.NOT_STARTED] without one.
      *
-     * @param faceOut turns the front cover to the reader, or back. `null`: the item keeps its position. Only for a target on a shelf.
+     * [ItemTarget.pose] turns the item: it stands, it lies, or its front cover is to the reader. When the item of a stack isn't beside the target any
+     * more, the call fails with [ApiErrorCode.SHELF_CHANGED].
      */
-    suspend fun moveItem(itemId: String, target: ItemTarget, faceOut: Boolean? = null): LibraryChange
+    suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange
 
     /**
      * Puts an item from a shelf or from the cart into the crate. Then the item is out of the library, also for friends, but it keeps

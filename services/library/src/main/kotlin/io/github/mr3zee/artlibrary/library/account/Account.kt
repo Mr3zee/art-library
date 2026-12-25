@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library.account
 
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -29,7 +30,7 @@ sealed interface AccountKey {
     data class UserName(val userName: String) : AccountKey
 }
 
-data class InstanceInfo(val name: String, val registrationMode: RegistrationMode, val hasAccounts: Boolean)
+data class InstanceInfo(val name: String, val registrationMode: RegistrationMode, val hasAccounts: Boolean, val wings: Set<Wing>)
 
 /** A new session. The [token] is a secret, and the database has only its hash. */
 class SignedIn(val account: Account, val token: String)

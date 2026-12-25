@@ -44,7 +44,7 @@ class LibraryLoadTest {
         ServiceDatabase.open("library", server.database).use { database ->
             database.query {
                 addLogger(logger)
-                val state = AccountWings(account).opened(Wing.BOOKS)
+                val state = AccountWings(account, BOOKS_ONLY).opened(Wing.BOOKS)
                 AccountLibrary(this, account, state.wing).load(state.revision)
             }
         }

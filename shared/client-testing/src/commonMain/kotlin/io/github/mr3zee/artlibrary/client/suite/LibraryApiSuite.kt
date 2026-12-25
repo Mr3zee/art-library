@@ -2,7 +2,6 @@ package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
-import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.CratedBook
@@ -24,10 +23,13 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import kotlin.random.Random
 import kotlin.test.Test
@@ -39,10 +41,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The rules of the library. */
-abstract class LibraryApiSuite : GatewaySuite() {
+/**
+ * The rules of one wing. They are the same for each wing, so each gateway runs the suite for the books and for a second wing.
+ *
+ * @param wing the gateway must have it
+ */
+abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySuite() {
     private val gateway by lazy { newGateway() }
-    private val library get() = gateway.library
+    private val library get() = gateway.library(wing)
 
     private val cart = ItemPlace.Cart
     private val unread = StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)
@@ -52,7 +58,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
     private lateinit var client: Library
 
     private fun test(block: suspend () -> Unit) = run {
-        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        gateway.registerReader("ann", wing)
         client = library.getLibrary()
         block()
         assertSameLibrary(library.getLibrary(), client)
@@ -60,9 +66,9 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
     private fun assertSameLibrary(expected: Library, actual: Library) {
         // The items and the editions have no order.
-        fun Library.sorted() = copy(items = items.sortedBy { it.id }, editions = editions.sortedBy { it.id })
+        fun Library.sorted() = copy(items = items.sortedBy { it.id }, editions = editions.sortedBy { it.id }, records = records.sortedBy { it.id })
         assertEquals(expected.sorted(), actual.sorted())
-        assertEquals((actual.items + actual.crate.map { it.item }).map { it.recordId }.toSet(), actual.editions.map { it.id }.toSet())
+        assertEquals((actual.items + actual.crate.map { it.item }).map { it.recordId }.toSet(), actual.recordIds().toSet())
     }
 
     private fun Library.after(change: LibraryChange): Library =
@@ -75,9 +81,39 @@ abstract class LibraryApiSuite : GatewaySuite() {
     private fun item(id: String): LibraryItem = client.items.single { it.id == id }
     private fun itemsOf(shelfId: String) = client.shelves.single { it.id == shelfId }.itemIds
 
+    /** Writes a record by hand that this wing can have, and returns its ID. */
+    private suspend fun newRecord(title: String = "T"): String = when (wing) {
+        Wing.BOOKS -> gateway.books.createManual(ManualBookRequest(title)).id
+        Wing.VIDEO -> gateway.records.createManual(ManualRecordRequest(title, details = RecordDetails.Series())).id
+        Wing.GAMES -> gateway.records.createManual(ManualRecordRequest(title, details = RecordDetails.Game())).id
+    }
+
+    private suspend fun rename(recordId: String, title: String) {
+        when (wing) {
+            Wing.BOOKS -> gateway.books.updateManual(recordId, ManualBookRequest(title)).let { edition ->
+                client = client.copy(editions = client.editions.map { if (it.id == edition.id) edition else it })
+            }
+            else -> {
+                val details = client.records.single { it.id == recordId }.details
+                gateway.records.updateManual(recordId, ManualRecordRequest(title, details = details)).let { record ->
+                    client = client.copy(records = client.records.map { if (it.id == record.id) record else it })
+                }
+            }
+        }
+    }
+
+    /** Only a book has a format. */
+    private suspend fun setFormat(itemId: String, format: BookFormat?) {
+        if (wing == Wing.BOOKS) library.setFormat(itemId, format).applied()
+        else assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { library.setFormat(itemId, format) }
+    }
+
+    /** The IDs of the editions or of the other records. */
+    private fun Library.recordIds() = editions.map { it.id } + records.map { it.id }
+    private fun LibraryChange.recordIds() = editions.map { it.id } + records.map { it.id }
+
     private suspend fun add(place: ItemPlace = shelf(), index: Int = Int.MAX_VALUE): String {
-        val edition = gateway.books.createManual(ManualBookRequest("T"))
-        return library.addItem(edition.id, ItemTarget(place, index)).also { it.change.applied() }.itemId
+        return library.addItem(newRecord(), ItemTarget(place, index)).also { it.change.applied() }.itemId
     }
 
     private suspend fun addShelf(index: Int = Int.MAX_VALUE): String =
@@ -119,20 +155,20 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
     @Test
     fun rejectsSecondItemWithSameEdition() = test {
-        val edition = gateway.books.createManual(ManualBookRequest("T"))
-        library.addItem(edition.id, ItemTarget(cart, 0)).change.applied()
+        val record = newRecord()
+        library.addItem(record, ItemTarget(cart, 0)).change.applied()
         for (place in listOf(cart, shelf())) {
-            assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(edition.id, ItemTarget(place, 0)) }
+            assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(record, ItemTarget(place, 0)) }
         }
     }
 
     @Test
     fun rejectsWrongTarget() = test {
         val item = add()
-        val edition = gateway.books.createManual(ManualBookRequest("T"))
-        assertError(400, ApiErrorCode.BAD_REQUEST) { library.addItem(edition.id, ItemTarget(cart, -1)) }
-        assertError(404, ApiErrorCode.NOT_FOUND) { library.addItem(edition.id, ItemTarget(shelf("x"), 0)) }
-        assertError(404, ApiErrorCode.EDITION_NOT_FOUND) { library.addItem("x", ItemTarget(cart, 0)) }
+        val record = newRecord()
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.addItem(record, ItemTarget(cart, -1)) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.addItem(record, ItemTarget(shelf("x"), 0)) }
+        assertError(404, if (wing == Wing.BOOKS) ApiErrorCode.EDITION_NOT_FOUND else ApiErrorCode.NOT_FOUND) { library.addItem("x", ItemTarget(cart, 0)) }
         assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem(item, ItemTarget(cart, -1)) }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.moveItem(item, ItemTarget(shelf("x"), 0)) }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.moveItem("x", ItemTarget(cart, 0)) }
@@ -179,14 +215,14 @@ abstract class LibraryApiSuite : GatewaySuite() {
     @Test
     fun changesStatusBetweenCartAndShelf() = test {
         val item = add(cart)
-        library.setFormat(item, BookFormat.PAPER).applied()
+        setFormat(item, BookFormat.PAPER)
         move(item, shelf(), index = 0)
         assertEquals(unread, item(item).status)
 
         library.setStatus(item, StatusRef.BuiltIn(BuiltInStatus.POSTPONED)).applied()
         move(item, cart, index = 0)
         assertNull(item(item).status)
-        assertEquals(BookFormat.PAPER, item(item).format)
+        assertEquals(BookFormat.PAPER.takeIf { wing == Wing.BOOKS }, item(item).format)
         move(item, shelf(), index = 0)
         assertEquals(unread, item(item).status)
     }
@@ -235,9 +271,9 @@ abstract class LibraryApiSuite : GatewaySuite() {
     @Test
     fun setsAndDeletesFormat() = test {
         val item = add()
-        library.setFormat(item, BookFormat.EBOOK).applied()
-        assertEquals(BookFormat.EBOOK, item(item).format)
-        library.setFormat(item, null).applied()
+        setFormat(item, BookFormat.EBOOK)
+        if (wing == Wing.BOOKS) assertEquals(BookFormat.EBOOK, item(item).format)
+        setFormat(item, null)
         assertNull(item(item).format)
     }
 
@@ -693,7 +729,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         library.setOpinion(book, OpinionRequest(16, "Slow")).applied()
         library.setPrivateNotes(book, PrivateNotesRequest("Mine")).applied()
         addLine(book)
-        library.setFormat(book, BookFormat.EBOOK).applied()
+        setFormat(book, BookFormat.EBOOK)
         val before = client
 
         val change = put(book)
@@ -776,12 +812,12 @@ abstract class LibraryApiSuite : GatewaySuite() {
             assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(listOf(books[0], wrong)) }
         }
         val change = library.emptyCrate(listOf(books[1])).applied()
-        assertEquals(LibraryChange(revision = change.revision, crate = change.crate), change)
+        assertEquals(LibraryChange(wing, revision = change.revision, crate = change.crate), change)
         assertEquals(listOf(books[0], books[2]), crateIds())
-        assertEquals(3, client.editions.size)
+        assertEquals(3, client.recordIds().size)
         assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(books.take(3)) }
         library.emptyCrate(crateIds()).applied()
-        assertEquals(listOf(item(books[3]).recordId), client.editions.map { it.id })
+        assertEquals(listOf(item(books[3]).recordId), client.recordIds())
     }
 
     @Test
@@ -805,12 +841,12 @@ abstract class LibraryApiSuite : GatewaySuite() {
         for (call in calls) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { call() }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus(book, StatusRef.Custom("x")) }
         assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(book, ItemTarget(cart, 0)) }
-        val edition = client.editions.single().id
-        for (id in listOf(edition, "x")) {
+        val record = client.recordIds().single()
+        for (id in listOf(record, "x")) {
             assertError(400, ApiErrorCode.BAD_REQUEST) { library.addItem(id, ItemTarget(ItemPlace.Crate, 0)) }
         }
         assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem(book, ItemTarget(ItemPlace.Crate, 0)) }
-        assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(edition, ItemTarget(cart, 0)) }
+        assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(record, ItemTarget(cart, 0)) }
     }
 
     @Test
@@ -928,7 +964,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         }
         assertError(409, ApiErrorCode.OLD_SHELVES_CHANGED) { library.deleteOldShelf("x", ring()) }
         val change = library.deleteOldShelf(gone, ring().reversed()).applied()
-        assertEquals(LibraryChange(revision = change.revision, oldShelves = change.oldShelves), change)
+        assertEquals(LibraryChange(wing, revision = change.revision, oldShelves = change.oldShelves), change)
         removeShelf(next, end)
         assertEquals(listOf(book), client.oldShelves.last().itemIds)
     }
@@ -975,7 +1011,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.restoreCustomStatus(cut()[0], cut()) }
         assertError(409, ApiErrorCode.CUT_STATUSES_CHANGED) { library.deleteCutStatus(cut()[0], cut().drop(1)) }
         val change = library.deleteCutStatus(cut()[0], cut()).applied()
-        assertEquals(LibraryChange(revision = change.revision, cutStatuses = change.cutStatuses), change)
+        assertEquals(LibraryChange(wing, revision = change.revision, cutStatuses = change.cutStatuses), change)
         library.deleteCustomStatus(next, BuiltInStatus.FINISHED, cut()).applied()
         assertEquals("Next", client.cutStatuses.last().name)
     }
@@ -1047,8 +1083,8 @@ abstract class LibraryApiSuite : GatewaySuite() {
     @Test
     fun loadsTheLibraryOnlyWhenItChanged() = test {
         val item = add()
-        val book = gateway.books.createManual(ManualBookRequest("Old"))
-        library.addItem(book.id, ItemTarget(cart, index = 0)).change.applied()
+        val record = newRecord("Old")
+        library.addItem(record, ItemTarget(cart, index = 0)).change.applied()
         val first = assertNotNull(library.loadLibrary(null))
         assertSameLibrary(client, first.library)
         var tag = assertNotNull(first.tag)
@@ -1068,13 +1104,10 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertChanged { put(item) }
         assertChanged { library.emptyCrate(listOf(item)).applied() }
         // The revision stays the same.
-        assertChanged {
-            val edition = gateway.books.updateManual(book.id, ManualBookRequest("New"))
-            client = client.copy(editions = client.editions.map { if (it.id == edition.id) edition else it })
-        }
+        assertChanged { rename(record, "New") }
 
         // Another account with the tag of this one.
-        gateway.auth.register(RegisterRequest("bob", "correct horse", "Bob"))
+        gateway.registerReader("bob", wing)
         assertNotNull(library.loadLibrary(tag))
         gateway.auth.login(LoginRequest("ann", "correct horse"))
         assertNull(library.loadLibrary(tag))
@@ -1086,8 +1119,8 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val first = add()
 
         // The second client doesn't have the first item. Without the revision, its shelf would have an unknown ID.
-        val edition = gateway.books.createManual(ManualBookRequest("T"))
-        val second = library.addItem(edition.id, ItemTarget(shelf(), index = 1))
+        val record = newRecord()
+        val second = library.addItem(record, ItemTarget(shelf(), index = 1))
         assertEquals(ApplyResult.ReloadNeeded, other.with(second.change))
         second.change.applied()
         assertEquals(listOf(first, second.itemId), itemsOf(firstShelf()))
@@ -1116,16 +1149,16 @@ abstract class LibraryApiSuite : GatewaySuite() {
     }
 
     @Test
-    fun changeHasEditionOfNewItemOnly() = test {
-        val edition = gateway.books.createManual(ManualBookRequest("T"))
-        val added = library.addItem(edition.id, ItemTarget(cart, index = 0))
-        assertEquals(listOf(edition), added.change.applied().editions)
-        assertEquals(edition.id, item(added.itemId).recordId)
+    fun changeHasRecordOfNewItemOnly() = test {
+        val record = newRecord()
+        val added = library.addItem(record, ItemTarget(cart, index = 0))
+        assertEquals(listOf(record), added.change.applied().recordIds())
+        assertEquals(record, item(added.itemId).recordId)
 
-        assertEquals(emptyList(), move(added.itemId, shelf(), index = 0).editions)
-        assertEquals(listOf(edition), client.editions)
+        assertEquals(emptyList(), move(added.itemId, shelf(), index = 0).recordIds())
+        assertEquals(listOf(record), client.recordIds())
         library.removeItem(added.itemId).applied()
-        assertEquals(emptyList(), client.editions)
+        assertEquals(emptyList(), client.recordIds())
     }
 
     // Order of the checks: session, values, IDs, state.
@@ -1157,7 +1190,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         add()
         assertEquals(ann, client.accountId)
 
-        val bob = gateway.auth.register(RegisterRequest("bob", "correct horse", "Bob")).id
+        val bob = gateway.registerReader("bob", wing).id
         assertNotEquals(ann, bob)
         assertEquals(bob, library.getLibrary().accountId)
 
@@ -1173,7 +1206,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val shelfId = firstShelf()
         val status = library.createCustomStatus(CustomStatusRequest("A", "#aabbcc")).also { it.change.applied() }.statusId
 
-        gateway.auth.register(RegisterRequest("bob", "correct horse", "Bob"))
+        gateway.registerReader("bob", wing)
         val calls = listOf<suspend () -> Unit>(
             { library.moveItem(item, ItemTarget(cart, 0)) },
             { library.removeItem(item) },

@@ -6,7 +6,6 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.grpcServer
-import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.Gateway
@@ -45,7 +44,7 @@ internal class RunningGateway(
     }.start()
     private val gateway = "$LOOPBACK:${services.port}".let { address ->
         val config = GatewayConfig(
-            LOOPBACK, port = 0, address, address, federationAddress = address, trustedProxies = trustedProxies, openWings = Wing.entries.toSet(),
+            LOOPBACK, port = 0, address, address, federationAddress = address, trustedProxies = trustedProxies,
         )
         Gateway.start(config, telemetry, limits)
     }

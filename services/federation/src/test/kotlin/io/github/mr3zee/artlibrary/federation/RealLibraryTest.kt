@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.Places
@@ -28,6 +29,7 @@ import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
+import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterResponse
@@ -178,7 +180,7 @@ class RealLibraryTest {
                         catalog.getEditions(message).also { visit.editions.addAndGet(message.ids.size) }
                 }
                 val memory = VisitMemory(64, 64, 1.seconds) { throw FederationException(FederationError.RATE_LIMITED) }
-                val libraries = OwnLibraries(countingLibrary, countingCatalog)
+                val libraries = OwnLibraries(countingLibrary, countingCatalog, InstanceWings(client.withService<AccountService>()))
                 val shared = SharedLibraryServiceImpl(contact.messages, libraries, memory, PageTokens())
                 val places = Places(perKey = 1, 1.seconds) { throw FederationException(FederationError.RATE_LIMITED) }
                 val visits = VisitServiceImpl(server.friends, libraries, remote = null, places, memory, PageTokens(), places)

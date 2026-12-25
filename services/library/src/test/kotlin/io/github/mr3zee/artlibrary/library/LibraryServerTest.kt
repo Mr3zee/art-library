@@ -3,7 +3,10 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.READINESS
 import io.github.mr3zee.artlibrary.common.StartupException
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus
@@ -42,5 +45,26 @@ class LibraryServerTest {
         assertEquals(50, config("CARD_MAX_CROSSED_OUT_LINES" to "").maxCrossedOutLines)
         assertEquals(1, config("CARD_MAX_CROSSED_OUT_LINES" to "1").maxCrossedOutLines)
         for (wrong in listOf("0", "1001", "many")) assertFailsWith<StartupException> { config("CARD_MAX_CROSSED_OUT_LINES" to wrong) }
+    }
+
+    @Test
+    fun readsTheWingsOfTheInstance() {
+        fun wings(text: String) =
+            LibraryConfig.fromEnvironment(Environment(mapOf("LIBRARY_DB_PASSWORD" to "x", "LIBRARY_OPEN_WINGS" to text))).instanceWings
+
+        assertEquals(setOf(Wing.BOOKS), wings(""))
+        assertEquals(setOf(Wing.BOOKS), wings("books"))
+        assertEquals(Wing.entries.toSet(), wings("games, Books,VIDEO"))
+        // The app has only the room of the books.
+        for (wrong in listOf("video", "books,films", "books,", "all")) assertFailsWith<StartupException>(wrong) { wings(wrong) }
+    }
+
+    /** The other services ask for the wings. They have no setting for them. */
+    @Test
+    fun tellsTheWingsOfTheInstance() = runBlocking {
+        for (wings in listOf(setOf(Wing.BOOKS), Wing.entries.toSet())) TestServer(instanceWings = wings).use { server ->
+            val answer = server.accounts.getInstanceInfo(GetInstanceInfoRequest {}).wings
+            assertEquals(wings.map { it.name }, answer.map { it.toString() })
+        }
     }
 }

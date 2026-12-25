@@ -6,13 +6,13 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
-import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
@@ -26,6 +26,7 @@ import kotlin.time.Instant
  */
 internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
     val account = createAccount(InMemoryGateway.DEMO_USER_NAME, InMemoryGateway.DEMO_PASSWORD, "Demo Reader")
+    val books = openWing(account, Wing.BOOKS)
     if (signIn) signedIn = account
 
     val statuses = List(LibraryLimits.MAX_CUSTOM_STATUSES) { number ->
@@ -41,11 +42,12 @@ internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
         val reads = if (place == ItemPlace.Cart) emptyList() else generatedReads(random)
         items += LibraryItem(
             id = nextId("item"),
+            kind = ItemKind.BOOK,
             recordId = editionId,
             place = place,
             status = if (place == ItemPlace.Cart) null else generatedStatus(random, statuses, reads.isNotEmpty()),
             format = BookFormat.entries.getOrNull(random.nextInt(BookFormat.entries.size + 2)),
-            reads = reads.map { it.copy(id = nextId("read")) }.onEach { account.readNumbers[it.id] = nextNumber() },
+            reads = reads.map { it.copy(id = nextId("read")) }.onEach { books.readNumbers[it.id] = nextNumber() },
             addedAt = Instant.parse("2020-01-10T18:00:00Z") + number.hours,
         )
         return items.last().id
@@ -63,10 +65,8 @@ internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
         sourceEditions += generatedEdition("edition-$isbn", number, Script.LATIN, Random(-1 - number))
             .copy(isbn13 = isbn, source = BookSource.OPEN_LIBRARY, sourceKey = key)
     }
-    account.apply(
-        LibraryChange(
-            // The account sets the revision.
-            revision = 0,
+    books.apply(
+        MemoryChange(
             items = items,
             shelves = shelves,
             shelfOrder = shelves.map { it.id },

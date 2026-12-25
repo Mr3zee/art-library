@@ -79,18 +79,27 @@ import io.github.mr3zee.artlibrary.library.v1.presence
 
 internal class LibraryServiceImpl(private val libraries: Libraries) : LibraryService {
     override suspend fun listWings(message: ListWingsRequest): ListWingsResponse = answer {
-        val opened = libraries.wings(message.accountId)
-        ListWingsResponse { wings = opened.map { it.toProto() } }
+        val found = libraries.wings(message.accountId)
+        ListWingsResponse {
+            wings = found.opened.map { it.toProto() }
+            openableWings = found.openable.map { it.toProto() }
+        }
     }
 
     override suspend fun openWing(message: OpenWingRequest): OpenWingResponse = answer {
-        val opened = libraries.openWing(message.accountId, message.wing.toCore())
-        OpenWingResponse { wings = opened.map { it.toProto() } }
+        val found = libraries.openWing(message.accountId, message.wing.toCore())
+        OpenWingResponse {
+            wings = found.opened.map { it.toProto() }
+            openableWings = found.openable.map { it.toProto() }
+        }
     }
 
     override suspend fun reorderWings(message: ReorderWingsRequest): ReorderWingsResponse = answer {
-        val opened = libraries.reorderWings(message.accountId, message.wings.map { it.toCore() })
-        ReorderWingsResponse { wings = opened.map { it.toProto() } }
+        val found = libraries.reorderWings(message.accountId, message.wings.map { it.toCore() })
+        ReorderWingsResponse {
+            wings = found.opened.map { it.toProto() }
+            openableWings = found.openable.map { it.toProto() }
+        }
     }
 
     override suspend fun getLibrary(message: GetLibraryRequest): GetLibraryResponse = answer {

@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.ChangeResult
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
