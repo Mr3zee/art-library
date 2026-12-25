@@ -27,6 +27,7 @@ internal class MemoryFederationAdminApi(
     private val state: MemoryState,
     private val friends: MemoryFriends,
     private val call: MemoryCalls,
+    private val selfTestOutcome: SelfTestOutcome? = null,
 ) : FederationAdminApi {
     private var savedKeyId: String? = null
 
@@ -101,19 +102,40 @@ internal class MemoryFederationAdminApi(
         if (selfTests.size >= SELF_TESTS) fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "Too many self-tests. Try again later.")
         selfTests += now
         SelfTestReport(
-            results = SelfTestCheck.entries.filter { it != SelfTestCheck.UNKNOWN }.map { check ->
-                when (check) {
-                    SelfTestCheck.CAA_RECORD ->
-                        SelfTestResult(check, SelfTestOutcome.WARNING, SelfTestReason.NO_CAA_RECORD)
-
-                    SelfTestCheck.SOURCE_ADDRESS ->
-                        SelfTestResult(check, SelfTestOutcome.NOT_CHECKED, SelfTestReason.NO_CONNECTION)
-
-                    else -> SelfTestResult(check, SelfTestOutcome.OK)
-                }
-            },
+            results = SelfTestCheck.entries.filter { it != SelfTestCheck.UNKNOWN }.map(::testResult),
             outsideCommand = "curl --fail https://$domain/.well-known/art-library",
         )
+    }
+
+    private fun testResult(check: SelfTestCheck): SelfTestResult {
+        if (check == SelfTestCheck.DOCUMENT && friends.mode == FederationMode.OFF) {
+            return SelfTestResult(check, SelfTestOutcome.NOT_CHECKED, SelfTestReason.MODE_OFF)
+        }
+        val outcome = selfTestOutcome ?: when (check) {
+            SelfTestCheck.CAA_RECORD -> SelfTestOutcome.WARNING
+            SelfTestCheck.SOURCE_ADDRESS -> SelfTestOutcome.NOT_CHECKED
+            else -> SelfTestOutcome.OK
+        }
+        val reason = when (outcome) {
+            SelfTestOutcome.WARNING, SelfTestOutcome.FAILED -> problemOf(check)
+            SelfTestOutcome.NOT_CHECKED -> SelfTestReason.NO_CONNECTION
+            SelfTestOutcome.OK, SelfTestOutcome.PRIVATE_ADDRESS, SelfTestOutcome.UNKNOWN -> null
+        }
+        return SelfTestResult(check, outcome, reason)
+    }
+
+    private fun problemOf(check: SelfTestCheck): SelfTestReason = when (check) {
+        SelfTestCheck.UNKNOWN -> SelfTestReason.UNKNOWN
+        SelfTestCheck.DNS -> SelfTestReason.NO_ADDRESS
+        SelfTestCheck.DOCUMENT -> SelfTestReason.DOCUMENT_NOT_VALID
+        SelfTestCheck.CERTIFICATE -> SelfTestReason.CERTIFICATE_EXPIRED
+        SelfTestCheck.HTTP2 -> SelfTestReason.NO_HTTP2
+        SelfTestCheck.SIGNED_CALL -> SelfTestReason.REQUEST_REJECTED
+        SelfTestCheck.INTERNAL_PORT_CLOSED -> SelfTestReason.INTERNAL_INTERFACE_PUBLIC
+        SelfTestCheck.SOURCE_ADDRESS -> SelfTestReason.PROXY_NOT_TRUSTED
+        SelfTestCheck.CLOCK -> SelfTestReason.CLOCK_SKEW
+        SelfTestCheck.CAA_RECORD -> SelfTestReason.NO_CAA_RECORD
+        SelfTestCheck.WEB_APP_PRIVATE -> SelfTestReason.WEB_APP_PUBLIC
     }
 
     private fun domain(): String =

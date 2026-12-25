@@ -11,6 +11,7 @@ const DEMO_DOMAIN = 'a.example'
 /** The crate never holds so many books. */
 const ALL_THAT_FIT = 1000
 const MODES = ['OPEN', 'INVITE', 'CLOSED']
+const SELF_TEST_OUTCOMES = ['OK', 'WARNING', 'FAILED', 'NOT_CHECKED', 'PRIVATE_ADDRESS', 'UNKNOWN']
 
 /**
  * The address changes the demo data:
@@ -25,6 +26,9 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
  *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two own books from them.
  * - `?letters=20` has requests of 20 more people, at most 100 with all others.
+ * - `?domain=1` has a domain also without friends, and `?domain=0` has none. The friends need a domain, so they win.
+ * - `?readers=12` has this number of accounts, at most 1,000. The own account is the administrator.
+ * - `?selfTest=FAILED` gives this outcome to each check of the self-test: `OK`, `WARNING`, `FAILED`, `NOT_CHECKED`, `PRIVATE_ADDRESS`, or `UNKNOWN`.
  * - `?room=films` starts in the room of the films. Without it, the page starts in the last room of this browser.
  * - `?wings=BOOKS` has only the room of the books, as an instance without other open wings, and `?wings=VIDEO` only the one of the films.
  * - `?delay=1500` makes each answer slower, in milliseconds. So the sliding door shows the load of a large library.
@@ -37,6 +41,9 @@ function createDemoGateway(): Gateway {
   const delay = Number(address.get('delay'))
   const mode = address.get('registration') ?? ''
   const hasFriends = address.get('friends') !== '0' && (address.has('friends') || address.has('visit'))
+  const hasDomain = hasFriends || (address.get('domain') ?? '0') !== '0'
+  const readers = Number(address.get('readers'))
+  const selfTest = address.get('selfTest') ?? ''
   if (address.has('http')) return getHttpGateway()
   const wanted = address.get('friends') ?? ''
   const count = address.get('each') === '0' ? Number(wanted) : 0
@@ -46,11 +53,13 @@ function createDemoGateway(): Gateway {
     Number.isInteger(books) && books > 0 ? Math.min(books, 10_000) : 0,
     MODES.includes(mode) ? mode : 'OPEN',
     address.has('firstRun'),
-    hasFriends ? DEMO_DOMAIN : null,
+    hasDomain ? DEMO_DOMAIN : null,
     !hasFriends || count > 0 ? 'NONE' : wanted === 'switches' ? 'EACH_SWITCH' : 'EACH_STATE',
     count,
     crated === 'full' ? ALL_THAT_FIT : Math.max(0, Math.floor(Number(crated)) || 0),
     (address.get('wings') ?? 'BOOKS,VIDEO').split(','),
+    Number.isInteger(readers) && readers > 0 ? Math.min(readers, 1000) : 0,
+    SELF_TEST_OUTCOMES.includes(selfTest) ? selfTest : null,
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('turned')) turnSomeItems(demo)
