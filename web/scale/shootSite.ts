@@ -135,34 +135,6 @@ const SHOTS: Record<string, Shot> = {
       return around(join(...books), 6, 12)
     },
   },
-  positions: {
-    url: '/?books=300',
-    take: async (page) => {
-      const row = await page.evaluate(() => {
-        const { engine } = window.room
-        const { visible } = engine.field
-        const end = engine.room.bays[0]?.right ?? 0
-        const boards = [...new Set(visible.filter(({ place }) => place.area === 'bookcase' && place.x < end).map(({ place }) => place.board))]
-        const rows = boards.map((board) => visible.filter(({ place }) => place.area === 'bookcase' && place.board === board && place.x < end).sort((a, b) => a.place.x - b.place.x))
-        const freeOf = (items: typeof visible) => end - Math.max(...items.map(({ place }) => engine.field.spaceOf(place).right))
-        const widest = rows.filter(({ length }) => length >= 5).sort((a, b) => freeOf(b) - freeOf(a))[0]
-        return widest?.map(({ place }) => place.book.itemId) ?? []
-      })
-      const turn = async (index: number, times: number) => {
-        await page.locator(`.mirror [data-item="${row[index] ?? ''}"]`).focus()
-        for (let count = 0; count < times; count++) {
-          await page.keyboard.press('r')
-          await rest(page)
-        }
-      }
-      for (const index of [0, 1, 2]) await turn(index, 1)
-      await turn(4, 2)
-      await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
-      await rest(page)
-      const books = await page.evaluate((ids) => window.room.books.filter(({ itemId }) => ids.includes(itemId)), row)
-      return around(join(...books), 24, 20)
-    },
-  },
   'card-catalog': {
     take: async (page) => {
       await openDrawer(page)

@@ -58,8 +58,6 @@ To throw a label away, choose "Throw it away", and then "Tear it up". The books 
 
 A book can stand, lie, or show its front cover. In the film room, a can does the same.
 
-![A shelf with a stack of lying books, standing books, and one book that shows its front cover.](positions.webp "Three books lie in a stack, and one shows its cover")
-
 | With | Turn the item |
 |---|---|
 | Mouse | Click it with the right button. |
