@@ -117,8 +117,9 @@ button.bookplate::after {
   flex: 0 1 auto;
 }
 
-/* Without the 3D scene, the plate is a printed line on the plain sheet. */
+/* Without the 3D scene, the plate has its own place in the plain sheet, below the title page. */
 .page[data-plain='true'] .plate-layer {
+  position: static;
   padding: calc(var(--mm) * 3);
 }
 
