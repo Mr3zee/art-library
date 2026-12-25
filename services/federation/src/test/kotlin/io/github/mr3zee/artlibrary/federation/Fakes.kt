@@ -545,7 +545,7 @@ class FakeRecords : RecordService by unused() {
     companion object {
         const val PRIVATE = "Canary"
 
-        fun record(recordId: String, details: Record.Details, title: String = "Title") = Record {
+        fun record(recordId: String, details: Record.Details?, title: String = "Title") = Record {
             id = recordId
             this.title = title
             originalTitle = PRIVATE

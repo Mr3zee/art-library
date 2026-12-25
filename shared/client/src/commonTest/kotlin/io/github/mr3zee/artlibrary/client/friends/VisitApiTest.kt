@@ -238,7 +238,8 @@ class VisitApiTest {
         for ((case, item) in cases) {
             val pages = EndlessPages(200_000) { page -> List(100) { item.copy(id = "$page-$it") } }
             assertTooLarge(pages)
-            assertTrue(pages.pages < 100, "$case: ${pages.pages}")
+            // Without the size of the facts, the visit ends after 23 pages, because each one is too small.
+            assertTrue(pages.pages in 40..99, "$case: ${pages.pages}")
         }
     }
 

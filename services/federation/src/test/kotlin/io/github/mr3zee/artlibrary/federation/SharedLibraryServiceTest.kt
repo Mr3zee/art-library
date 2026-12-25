@@ -394,6 +394,16 @@ class SharedLibraryServiceTest {
         }
     }
 
+    /** The catalog can have a newer release than this service. */
+    @Test
+    fun aRecordOfAnUnknownKindIsAbsent() = test {
+        owner.share(LibraryWing.VIDEO)
+        val items = List(2) { FakeBook() }
+        owner.setBooks { items }
+        app.records.records[items[0].editionId] = FakeRecords.record(items[0].editionId, details = null)
+        assertEquals(listOf(items[1].id), shownItems(Wing.VIDEO).map { it.id })
+    }
+
     /** One call of the catalog has at most 200 records, because the largest ones don't fit into one message. */
     @Test
     fun readsTheRecordsInSmallParts() = test {
@@ -446,11 +456,24 @@ class SharedLibraryServiceTest {
         }
     }
 
+    /** Long texts need most of the bytes. The contract allows 1 MiB, so a page of 384 KiB has a large margin. */
+    @Test
+    fun aPageOfLongTextsStopsAtItsBytes() = test {
+        val items = List(300) { FakeBook(reviews = listOf("x".repeat(9_000))) }
+        owner.setBooks { items }
+        val pages = pages()
+        val largest = pages.maxOf { it.size() }
+        assertTrue(largest in 370 * 1024..390 * 1024, "$largest")
+        assertEquals(items.map { it.id }, read(pages).flatMap { it.items }.map { it.id })
+    }
+
     /** Many small values need little space in a message and much memory at the reader. So the bytes of a page alone are no limit for its memory. */
     @Test
     fun aPageOfSmallValuesStopsAtTheMemoryOfTheReader() = test {
         owner.share(LibraryWing.VIDEO)
         val details = Record.Details.Series(Series { seasons = List(150) { Season { number = it } } })
+        // The header needs memory too.
+        owner.extraShelves = 1_999
         val items = List(200) { FakeBook(facts = { seasons = List(150) { LibrarySeason { season = it; episodes = 1 } } }) }
         for (item in items) app.records.records[item.editionId] = FakeRecords.record(item.editionId, details)
         owner.setBooks { items }

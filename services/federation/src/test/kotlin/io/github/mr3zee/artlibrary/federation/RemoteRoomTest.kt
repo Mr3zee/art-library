@@ -540,11 +540,14 @@ class RemoteRoomTest {
             series { seasons = List(200) { SharedSeriesSeason { number = it } } },
             series { work = work { people = List(50) { "p".repeat(200) } } },
         )
-        for (record in records) {
+        val counts = records.map { record ->
             val (pages, end) = readUntilTheEnd(200_000, Wing.VIDEO) { page -> batch(*Array(100) { media("$page-$it", record) }) }
             assertEquals(RemotePage.TooLarge, end)
-            assertTrue(pages in 30..120, "$pages")
+            pages
         }
+        // Without the size of the record, the visit ends after 23 pages, because each one is too small.
+        val (named, plain, people) = counts
+        assertTrue(named in 30..40 && plain in 95..110 && people in 95..110, "$counts")
     }
 
     /** A release before the new facts sends none of them, and the books look as before. */
