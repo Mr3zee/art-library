@@ -4,7 +4,7 @@ import colors from '../../design/films.colors.json' with { type: 'json' }
 import { formats, t } from '../../texts/texts.ts'
 import { createItems } from '../books/createItems.ts'
 import type { ItemBox, ItemKind, PartOfKind } from '../books/itemKind.ts'
-import { clearSpine, stickerOf } from '../books/paintSpine.ts'
+import { clearSpine } from '../books/paintSpine.ts'
 import { ratingText, statusName } from '../books/text.ts'
 import { createCanMaterial } from '../materials/bookMaterial.ts'
 import { disposeMaterials } from '../materials/furnitureMaterials.ts'
@@ -12,7 +12,7 @@ import { createItemMaterials, type CanMaterials, type ItemMaterials } from '../m
 import { BAND, canBoxes, rimBox, STAND, TAPE } from './canForm.ts'
 import { createShelfCan, createStand } from './canGeometry.ts'
 import { restOf, tapeOf, weightOf } from './canStyle.ts'
-import { bandColors, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
+import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
 import { PulledCan } from './PulledCan.ts'
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
@@ -60,7 +60,7 @@ export const films: ItemKind = {
   parts,
   boxesOf: canBoxes,
   marksOf: (film, size, position) => {
-    const sticker = film.shelfRating && position !== 'face-out' ? stickerOf(film) : null
+    const sticker = film.shelfRating && position !== 'face-out' ? canSticker(film) : null
     const angleOf = (down: number) => -down / (size.height / 2)
     const tape: ItemBox = rimBox(size, TAPE.angle - TAPE.half, TAPE.angle + TAPE.half, [0, size.thickness])
     return {
@@ -69,7 +69,7 @@ export const films: ItemKind = {
     }
   },
   edge: {
-    widest: 27,
+    widest: 40,
     sizeOf: (film) => ({ width: film.thicknessMm, height: film.heightMm }),
     plan: planBand,
     clear: clearSpine,

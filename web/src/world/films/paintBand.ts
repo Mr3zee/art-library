@@ -2,7 +2,7 @@ import type { BookView } from 'art-library-client'
 import { tokens } from '../../design/design.ts'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.ts'
-import { colorsOfBook, paintSticker, stickerOf } from '../books/paintSpine.ts'
+import { colorsOfBook, paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { breakLines, directionOf, remember } from '../books/textFit.ts'
 import { BAND, LIP_MM } from './canForm.ts'
 
@@ -22,15 +22,22 @@ export function bandColors(film: BookView): { paper: string; ink: string } {
 
 /** All texts have one size of the font, and the canvas scales them. A new size of a variable font costs Chromium some milliseconds. */
 const FONT_PX = 100
-const LINE = 1.06
+/** From one line to the next one, and the height of a line with the accents over its capital letters, in parts of the size of the letters. */
+const LINE = 1
+const CAPITALS = 0.84
 /** The space between the lips and the letters. */
-const AIR_MM = 0.5
-const MOST_LINES = 3
-/** A larger size only makes a short title noisy. */
-const LARGEST_MM = 15
+const AIR_MM = 0.4
 /** Letters of this size have 11 px in a window of 1150 × 650. */
 const GOOD_MM = 14
-const YEAR_MM = 6.4
+/** A larger size only makes a short title noisy. */
+const LARGEST_MM = 17
+/** A title that needs smaller letters than this has three lines, if they are larger then. */
+const TWO_LINES_MM = 11
+/** No title has smaller letters (7 px in the same window). A longer title ends with an ellipsis. */
+const SMALLEST_MM = 8.9
+const STICKER_MM = 2 * BAND.ratingHalf
+/** The width of the four numbers of a year, in parts of their size. Only the thin can of a series has smaller ones. */
+const YEAR_WIDTH = 1.95
 
 export interface BandTitle {
   font: FontFamily
@@ -57,35 +64,51 @@ export const innerWidth = ({ thicknessMm }: Pick<BookView, 'thicknessMm'>) => th
 
 let known = new WeakMap<BookView, BandTitle>()
 
-/** Finds the largest letters for the title: in one to three lines, and in one of the two fonts. */
+/**
+ * Finds the lines of a title: one line when its letters have at least 11 px in a window of 1150 × 650, then two lines with the largest letters. The wide
+ * font comes first, and the narrow one is for a title that would be too small in it. Only a very long title has three lines, or an ellipsis.
+ */
 export function titleOf(context: CanvasRenderingContext2D, film: BookView): BandTitle {
   const before = known.get(film)
   if (before) return before
   const length = BAND.title.to - BAND.title.from
   const text = film.title.toUpperCase()
-  const smallest = tokens['size.spine-text.min']
-  let best: BandTitle | null = null
+  const words = text.split(/\s+/).filter(Boolean).join(' ')
   context.save()
-  for (const token of FONTS) {
-    const font = familyOf(token)
-    setFont(context, font, text)
-    const measure = remember((value) => context.measureText(value).width / FONT_PX)
-    for (let count = 1; count <= MOST_LINES; count++) {
-      const highest = Math.min(LARGEST_MM, innerWidth(film) / (count * LINE))
-      if (best && highest < smallest) break
-      const lines = breakLines(text, length / smallest, count, measure)
-      const size = Math.min(highest, length / Math.max(...lines.map(measure), 0.01))
+  const fit = (count: number) => {
+    let best: BandTitle | null = null
+    for (const token of FONTS) {
+      const font = familyOf(token)
+      setFont(context, font, text)
+      const measure = remember((value) => context.measureText(value).width / FONT_PX)
+      const highest = Math.min(LARGEST_MM, innerWidth(film) / ((count - 1) * LINE + CAPITALS))
+      const lines = breakLines(text, length / SMALLEST_MM, count, measure)
       // A shorter title is worse than small letters.
-      const isWhole = lines.join(' ') === text.split(/\s+/).filter(Boolean).join(' ')
-      const wasWhole = best !== null && !best.lines.some((line) => line.endsWith('…'))
-      if (best === null || (isWhole && !wasWhole) || (isWhole === wasWhole && size > best.size * 1.02)) best = { font, lines, size }
+      if (lines.join(' ') !== words && token !== FONTS[1]) continue
+      const size = Math.min(highest, length / Math.max(...lines.map(measure), 0.01))
+      if (!best || size > best.size * 1.02) best = { font, lines, size }
+      if (size >= GOOD_MM) break
     }
-    if (best && best.size >= GOOD_MM * 0.7) break
+    return best ?? { font: familyOf(FONTS[1]), lines: [text], size: 0 }
+  }
+  const isWhole = ({ lines }: BandTitle) => lines.join(' ') === words
+  let title = fit(1)
+  if (title.size < GOOD_MM || !isWhole(title)) {
+    title = fit(2)
+    if (title.size < TWO_LINES_MM || !isWhole(title)) {
+      const third = fit(3)
+      if (third.size >= SMALLEST_MM && ((isWhole(third) && !isWhole(title)) || (isWhole(third) === isWhole(title) && third.size > title.size))) title = third
+    }
   }
   context.restore()
-  const title = best ?? { font: familyOf(FONTS[0]), lines: [text], size: smallest }
   known.set(film, title)
   return title
+}
+
+/** The sticker with the rating. The number in it is as large as the year. */
+export function canSticker(film: Pick<BookView, 'thicknessMm'>): Sticker {
+  const size = Math.min(STICKER_MM, innerWidth(film))
+  return { width: size, height: size, bottom: 0, text: GOOD_MM }
 }
 
 /** @returns `false` when the lines of this film are known */
@@ -134,12 +157,12 @@ export function paintBand(context: CanvasRenderingContext2D, film: BookView) {
     write(context, font, line, size, x, middle + (isRightToLeft ? BAND.title.to : BAND.title.from), Math.PI / 2, isRightToLeft ? 'right' : 'left')
   })
   context.fillRect(width * 0.2, middle + BAND.rule, width * 0.6, 0.35)
-  if (film.year !== null && film.year !== undefined) write(context, familyOf(FONTS[0]), String(film.year), YEAR_MM, width / 2, middle + BAND.year, 0, 'center')
+  if (film.year !== null && film.year !== undefined) write(context, familyOf(FONTS[1]), String(film.year), Math.min(GOOD_MM, innerWidth(film) / YEAR_WIDTH), width / 2, middle + BAND.year, 0, 'center')
   if (!film.shelfRating) return
-  const sticker = stickerOf(film)
+  const sticker = canSticker(film)
   context.save()
   context.translate(0, middle + BAND.rating - (height - sticker.bottom - sticker.height / 2))
-  paintSticker(context, film, film.shelfRating)
+  paintSticker(context, film, film.shelfRating, sticker)
   context.restore()
 }
 

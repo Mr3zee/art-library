@@ -26,11 +26,11 @@ export const canVertex = /* glsl */ `
 const middleOf = ({ from, to }: { from: number; to: number }) => glsl((from + to) / 2)
 /** A poster is higher than wide, by this ratio. */
 const RATIO = 1.5
-/** The part of the poster on the band of a standing can: from 12 % of its height, and 55 % of it. */
-const CROP = { top: 0.12, height: 0.55 }
+/** The part of the poster on the band of a standing can: from 14 % of its height, and 46 % of it. The thickest can shows its complete width. */
+const CROP = { top: 0.14, height: 0.46 }
 const PICTURE_MM = BAND.picture.to - BAND.picture.from
 /** On a lying can, the picture is wide and low, so it is a strip through the faces. */
-const LYING = { width: 0.92, middle: 0.36 }
+const LYING = { width: 0.92, middle: 0.45 }
 
 /**
  * The color of a can. The rim has two lips, which only the light makes, and the paper band between them. The band has the tape, a part of the
@@ -56,7 +56,7 @@ export const canColor = /* glsl */ `
         vec2 across = vec2(0.5 + (down - ${middleOf(BAND.picture)}) * ${glsl(LYING.width / PICTURE_MM)}, ${glsl(LYING.middle)} - right * ${glsl(LYING.width / PICTURE_MM / RATIO)});
         vec4 image = texture2D(uCover, vCover.xy + clamp(mix(upright, across, vAcross), 0.0, 1.0) * vCover.zw);
         float edge = max(0.05, fwidth(down) * 0.75);
-        float isPicture = smoothstep(-edge, edge, down - ${glsl(BAND.picture.from)}) * (1.0 - smoothstep(${glsl(BAND.picture.to - 13)}, ${glsl(BAND.picture.to)}, down));
+        float isPicture = smoothstep(-edge, edge, down - ${glsl(BAND.picture.from)}) * (1.0 - smoothstep(${glsl(BAND.picture.to - 9)}, ${glsl(BAND.picture.to)}, down));
         paper = mix(paper, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPicture * image.a);
       }
       vec2 onText = vec2(right, down);
@@ -77,10 +77,15 @@ export const canColor = /* glsl */ `
         // Woven cloth: the threads go over and under. From far away, only their mean tone is there.
         vec2 thread = vec2(vInBook.x, vCan.w * radius) / 1.1;
         float fine = 1.0 - smoothstep(0.25, 0.6, max(fwidth(thread.x), fwidth(thread.y)));
-        float weave = sin(thread.x * 6.2832) * sin(thread.y * 6.2832) * fine;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vCan.rgb * (0.85 + 0.3 * detail.r + 0.22 * weave), isTape);
+        vec2 wave = thread * 6.2832;
+        float weave = sin(wave.x) * sin(wave.y) * fine;
+        // Coarse ribs across the tape stay visible on the shelf. The cut edges of the cloth are darker.
+        float rib = thread.x * 1.5708;
+        float ribs = 1.0 - smoothstep(0.7, 1.8, fwidth(rib));
+        float selvage = smoothstep(${glsl(TAPE.half * 0.72)}, ${glsl(TAPE.half)}, abs(vCan.w - ${glsl(TAPE.angle)}));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vCan.rgb * (0.85 + 0.3 * detail.r + 0.3 * weave + 0.16 * sin(rib) * ribs) * (1.0 - 0.22 * selvage), isTape);
         foil *= 1.0 - isTape;
-        dent.x *= 1.0 - 0.7 * isTape;
+        dent = mix(dent, vec2(-cos(rib) * ribs * 0.4 - cos(wave.x) * sin(wave.y) * fine * 0.35, 0.0), isTape);
         letter = isTape;
       }
     } else if (vPart < 1.25 || (vPart > 1.75 && vPart < 3.0)) {

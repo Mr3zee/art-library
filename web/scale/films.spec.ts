@@ -133,7 +133,7 @@ test('the cans stand in the groove of their boards, and their thickness fills th
   })
   expect(cans.length).toBeGreaterThan(40)
   for (const { minutes, thickness, height, middle, foot, lean } of cans) {
-    expect(thickness).toBe(minutes === null || minutes === undefined ? 22 : minutes < 90 ? 19 : minutes <= 135 ? 22 : 27)
+    expect(thickness).toBe(minutes === null || minutes === undefined ? 33 : minutes < 90 ? 28 : minutes <= 135 ? 33 : 40)
     expect(height).toBe(184)
     expect(foot).toBeCloseTo(-3, 1)
     expect(Math.abs(middle + 98)).toBeLessThan(0.7)
@@ -221,6 +221,26 @@ test('the tape of a can has the color of the status', { tag: NIGHTLY }, async ({
   }
 })
 
+test('a can on the wishlist trolley has a tape without a dye, and a can with a status has the color of it', async ({ page }) => {
+  await openFilms(page, '')
+  const tapes = await page.evaluate(() => {
+    const { field } = window.room.engine
+    return field.visible.map(({ place }) => {
+      const [can] = field.kind.parts
+      return { area: place.area, status: place.book.ribbon?.status ?? place.book.ribbon?.name ?? null, tape: can?.of(place.book, field.kind.sizeOf(place.book))?.traits[2] ?? 0 }
+    })
+  })
+  const plain = new Set(tapes.filter(({ status }) => status === null).map(({ tape }) => tape))
+  expect(tapes.filter(({ area }) => area === 'cart').length).toBeGreaterThan(2)
+  expect(plain.size).toBe(1)
+  // 0 is a can without a tape.
+  expect([...plain][0]).toBeGreaterThan(0)
+  for (const { area, status, tape } of tapes) {
+    expect(status === null, 'Only a can on the trolley has no status.').toBe(area === 'cart')
+    expect(plain.has(tape)).toBe(status === null)
+  }
+})
+
 test('the sticker of a can has its rating, and only a rated can has one', async ({ page }) => {
   await openFilms(page)
   const cans = await page.evaluate(() => window.room.engine.field.visible.map(({ place: { book }, position }) => {
@@ -232,8 +252,8 @@ test('the sticker of a can has its rating, and only a rated can has one', async 
     ;[canvas.width, canvas.height] = [book.thicknessMm * 4, book.heightMm * 4]
     context.scale(4, 4)
     kind.edge.paint(context, book)
-    // The square of the sticker, from 58 to 73 mm below the middle.
-    const { data } = context.getImageData(4, (92 + 58) * 4, canvas.width - 8, 15 * 4)
+    // The square of the sticker, from 56 to 80 mm below the middle.
+    const { data } = context.getImageData(4, (92 + 56) * 4, canvas.width - 8, 24 * 4)
     return { isRated: book.shelfRating !== null && book.shelfRating !== undefined, hasMark: rating !== null, hasStatus: status !== null, isRibbon: Boolean(book.ribbon), ink: data.filter((value, index) => index % 4 === 3 && value > 128).length }
   }))
   expect(cans.filter(({ isRated }) => isRated).length).toBeGreaterThan(5)
@@ -273,7 +293,7 @@ for (const language of ['', '&language=test']) {
   })
 }
 
-test('a short title on a usual can has letters of 11 pixels, and no title has smaller ones than a thin book', async ({ page }) => {
+test('a short title, the year, and the rating of a can have letters of 11 pixels, and no title has smaller ones than 7', async ({ page }) => {
   await openFilms(page)
   const sizes = await page.evaluate(() => {
     const { engine } = window.room
@@ -287,13 +307,20 @@ test('a short title on a usual can has letters of 11 pixels, and no title has sm
       // The title is the first text, and the canvas scales its font of 100 px.
       context.fillText = (text, x, y) => { drawn.push(Math.hypot(context.getTransform().a, context.getTransform().b) * 100); write(text, x, y) }
       kind.edge.paint(context, book)
-      return { title: book.title, thickness: book.thicknessMm, millimeters: drawn[0] ?? 0, pixels: (drawn[0] ?? 0) * scale }
+      // The year and the rating are the last texts.
+      const others = Number(book.year !== null && book.year !== undefined) + Number(Boolean(book.shelfRating))
+      return { title: book.title, year: book.year, lines: drawn.length - others, pixels: (drawn[0] ?? 0) * scale, others: (others ? drawn.slice(-others) : []).map((size) => size * scale) }
     })
   })
-  const short = sizes.filter(({ title, thickness }) => thickness >= 22 && /^[A-Z ]{3,8}$/i.test(title))
+  const short = sizes.filter(({ title }) => /^[A-Z ]{3,8}$/i.test(title))
   expect(short.length, 'The test needs a short title.').toBeGreaterThan(0)
-  for (const { title, pixels } of short) expect.soft(pixels, title).toBeGreaterThanOrEqual(10.95)
-  for (const { title, millimeters } of sizes) expect.soft(millimeters, title).toBeGreaterThanOrEqual(6.59)
+  for (const { title, pixels, lines } of short) expect.soft({ isLarge: pixels >= 10.95, lines }, title).toEqual({ isLarge: true, lines: 1 })
+  for (const { title, pixels, lines, others } of sizes) {
+    expect.soft(pixels, title).toBeGreaterThanOrEqual(7)
+    // Three lines are only for a title that has no space in two.
+    if (lines === 3) expect.soft(title.length, title).toBeGreaterThan(20)
+    for (const other of others) expect.soft(other, `the year or the rating of ${title}`).toBeGreaterThanOrEqual(10.95)
+  }
 })
 
 test('the mirror says the words of each can, and only the keys take one out, move it, and put it back', async ({ page }) => {
