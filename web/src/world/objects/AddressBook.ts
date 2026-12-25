@@ -322,7 +322,9 @@ export class AddressBook implements Body {
       this.hasOpened = true
       this.listener?.onOpen()
     }
-    const isAtRest = !isMoving && this.onTurned === null && this.way.isAtRest && this.opened.isAtRest
+    // With reduced motion, each part of the way needs only one step. The next part is still to come: the book opens, or it goes into its rack.
+    const hasNext = this.isWanted ? this.hasPages && this.opened.target === 0 : this.way.target === 1
+    const isAtRest = !isMoving && !hasNext && this.onTurned === null && this.way.isAtRest && this.opened.isAtRest
     if (isAtRest && !this.isWanted && this.way.value === 0) this.listener?.onHome()
     if (isAtRest && this.isWanted && !this.hasPages) this.listener?.onWait?.()
     if (isAtRest) this.tell()
