@@ -1,6 +1,7 @@
 import type { SharingView } from 'art-library-client'
-import type { Wing } from '../rooms/RoomDescription.ts'
 
+/** The names of the server, as in `RoomDescription.ts`. */
+type Wing = 'BOOKS' | 'VIDEO' | 'GAMES'
 type Room = 'books' | 'films' | 'games'
 type Rooms = readonly { wing: string; isShared: boolean }[]
 

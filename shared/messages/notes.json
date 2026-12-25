@@ -291,7 +291,7 @@
   "friends.sharing.dates": "A box on the card \"What friends see\". {rooms} chooses the words. books: the reader has only the room of the books. films: the reader has the room of the films, and maybe other ones. The place is a cinema, the home, or elsewhere.",
   "friends.sharing.reviews": "A box on the card \"What friends see\".",
   "friends.sharing.wishlist": "A box on the card \"What friends see\".",
-  "friends.sharing.progress": "A box on the card \"What friends see\", for a reader with films and series, or with games. {facts} chooses the words: episodes for series, hours for games, and other for both. \"Story or everything\" is how much of a game the reader played.",
+  "friends.sharing.progress": "A box on the card \"What friends see\", for a reader with films and series, or with games. {facts} chooses the words: episodes for series, hours for games, and other for both.",
   "friends.sharing.facts": "Small print below the boxes. {rooms} chooses the sentence. books: the reader has only the room of the books. stores: the reader has the room of the games. other: films, with or without books. The kind of a copy is for example a Blu-ray or a cartridge.",
   "friends.sharing.rooms": "The title of the lower part of the card \"What friends see\": one box for each room of the reader. {count} is the number of the rooms.",
   "friends.sharing.room": "A box on the card \"What friends see\". With a tick, friends see the room. {room} is the room: books, films, or games. The names are the same as on the signs between the rooms (\"way.sign.books\").",
