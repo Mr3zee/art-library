@@ -1,5 +1,6 @@
 import { Color, DoubleSide, MeshPhysicalMaterial, ShaderChunk, type IUniform, type Material } from 'three'
 import { tokens } from '../../../design/design.ts'
+import colors from '../../../design/games.colors.json' with { type: 'json' }
 import type { SharedMaterials } from '../../materials/materials.ts'
 import { setUniforms } from '../../picture/reach.ts'
 
@@ -111,7 +112,7 @@ function readLights(): string {
 }
 
 /** The window and the foot of the wall, by the lamp and by night. The lamp is brighter than the window, so the eye sees less of it. */
-const WINDOW = { lamp: new Color('#dfe9f5').multiplyScalar(4.2), night: new Color(tokens['color.moon']).multiplyScalar(1.6) }
+const WINDOW = { lamp: new Color(colors.window).multiplyScalar(4.2), night: new Color(tokens['color.moon']).multiplyScalar(1.6) }
 const FOOT = { lamp: 1.1, night: 1.1 }
 
 const LINES = { ceiling: 8, side: 7, night: 2 }
