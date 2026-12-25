@@ -292,9 +292,9 @@ test('Escape goes back one step at a time, and only the keyboard is enough', asy
   await closeSeries(page)
 })
 
-test('one press on "Put back" closes a series, also with a card and its note open', async ({ page }) => {
+for (const seasons of [5, 20]) test(`one press on "Put back" closes a series of ${String(seasons)} seasons, also with a card and its note open`, async ({ page }) => {
   await openRoom(page)
-  const itemId = await openSeries(page, 5)
+  const itemId = await openSeries(page, seasons)
   await openCan(page)
   await page.locator('.note-corner').click()
   await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')

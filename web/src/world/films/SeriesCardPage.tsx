@@ -108,7 +108,7 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
               inert={isUnderNote}
               style={{ ...atSeries({ left: 0, top: 0, ...SERIES_CARD }), visibility: isUnderNote && hasScene && noteState === 'out' ? 'hidden' : undefined }}
             >
-              <SeriesCardHead series={series} row={row} {...(series.isManual ? { onCorrect: () => { note.current?.putBack(); onCorrect(series.itemId) } } : {})} />
+              <SeriesCardHead series={series} row={row} {...(series.isManual ? { onCorrect: () => { onCorrect(series.itemId) } } : {})} />
               {row ? <Episodes row={row} model={shelfOnlyReason ? null : model} unit={unit} /> : (
                 <div className="series-facts">
                   <button ref={ribbon} type="button" className="series-status" aria-haspopup="dialog" aria-expanded={isChoosing} aria-label={status ? t('film.card.on-leader.spoken', { status }) : t('film.card.no-status.spoken')} onClick={askForStatus}>

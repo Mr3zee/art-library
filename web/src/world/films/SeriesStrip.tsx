@@ -83,9 +83,8 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
       aria-label={t('series.case.spoken', { title: series.title, status: status || t('film.card.no-status.spoken') })}
       data-ready={isReady}
       data-plain={!engine}
-      inert={isInert && !isBesideCard}
     >
-      <div ref={layer} className="strip" style={style}>
+      <div ref={layer} className="strip" style={style} inert={isInert && !isBesideCard}>
         {!engine && <canvas ref={plainHead} className="strip-picture" aria-hidden />}
         <button type="button" className="strip-head" tabIndex={isInert ? -1 : 0} aria-label={t('series.card.open.spoken', { title: series.title })} style={{ height: px(strip.head) }} onClick={onHead} />
         <div className="strip-view" style={{ top: px(strip.head), height: px(strip.viewHeight) }}>

@@ -193,11 +193,6 @@ async function openSeriesCard(page: Page, title = OWN_SERIES) {
 for (const [target, press] of [
   ['the word', (page: Page) => filmPage(page).getByRole('button', { name: 'Correct the record' }).click()],
   ['the printed title', (page: Page) => filmPage(page).getByRole('heading', { name: OWN_SERIES }).click()],
-  ['the word while the private note is open', async (page: Page) => {
-    await page.locator('.note-corner').click()
-    await rest(page)
-    await filmPage(page).getByRole('button', { name: 'Correct the record' }).press('Enter')
-  }],
 ] as const) {
   test(`the card of an own series brings its index card: ${target}`, async ({ page }) => {
     await openRoom(page)
