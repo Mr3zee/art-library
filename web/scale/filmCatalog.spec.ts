@@ -54,6 +54,21 @@ async function writeFilm(page: Page, title: string) {
   await line(page, 'Minutes').fill('104')
 }
 
+/** Writes the card of a series with this number of seasons, and waits for the card that asks for its place. */
+async function writeSeries(page: Page, title: string, seasons: number) {
+  await openDrawer(page)
+  await tab(page, 'Series').click()
+  await line(page, 'Title').fill(title)
+  await word(page, 'Seasons…').click()
+  await word(page, 'Many…').click()
+  await line(page, 'Number of seasons').fill(String(seasons))
+  await line(page, 'Episodes in each season').fill('8')
+  await word(page, 'Fill in').click()
+  await word(page, 'Write it down').click()
+  await expect(word(page, TROLLEY)).toBeVisible()
+  await rest(page)
+}
+
 /** Takes the new item out of its drawer. It is at its place afterwards. */
 async function place(page: Page, title: string, name: string = TROLLEY) {
   await word(page, name).click()
@@ -555,6 +570,10 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'it turns back, and it is one of a film', run: async (page) => { await tab(page, 'Film').click(); await writeFilm(page, 'Moving Can') } },
   { name: 'the card with the new film comes', run: async (page) => { await word(page, 'Write it down').click(); await expect(word(page, TROLLEY)).toBeVisible() } },
   { name: 'the new can flies to the trolley', run: async (page) => { await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Can') } },
+  { name: 'a new case folds and goes to the trolley', run: async (page) => { await writeSeries(page, 'Moving Case', 12); await word(page, TROLLEY).click(); await expect(announced(page)).toContainText('Moving Case') } },
+  { name: 'a new case goes to a shelf', run: async (page) => { await writeSeries(page, 'Standing Case', 5); await word(page, SHELF).click(); await card(page).locator('.card-shelves button').first().click(); await expect(announced(page)).toContainText('Standing Case') } },
+  { name: 'an own case goes back, and its index card comes', run: async (page) => { await openSeriesCard(page); await filmPage(page).getByRole('button', { name: 'Correct the record' }).click(); await expect(line(page, 'Title')).toHaveValue(OWN_SERIES) } },
+  { name: 'the case gets two cans more', run: async (page) => { await word(page, /seasons?…/i).click(); await word(page, '+ Season').click(); await word(page, '+ Season').click(); await word(page, 'Write it down').click(); await expect(cards(page)).toHaveCount(0) } },
 ]
 
 test('nothing goes through another thing while the drawers of the films move and a new can comes out', { tag: NIGHTLY }, async ({ page }) => {

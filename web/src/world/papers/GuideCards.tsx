@@ -55,7 +55,8 @@ export function GuideCards({ engine, drawer, isOpen, place, tabs, rise }: GuideC
       isOpen={isOpen}
       rect={{ ...rect, top: rect.top - rise }}
       unit={UNIT}
-      z={CARD_Z - 10}
+      // It stands in front of the knobs of the doors, and behind the found cards.
+      z={CARD_Z - 6}
       {...standIn(engine, drawer, place, { behind: BEHIND_MM, above: TAB_PX })}
       build={build}
     >
