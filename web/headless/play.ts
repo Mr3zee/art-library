@@ -55,6 +55,10 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
       room.escape()
       await room.run(0.05)
     },
+    turn: async () => {
+      room.send('contextmenu', at.x, at.y)
+      await room.run(0.02)
+    },
     failNextChange: () => {
       room.failNextChange()
       return Promise.resolve()

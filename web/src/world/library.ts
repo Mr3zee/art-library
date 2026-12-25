@@ -1,10 +1,18 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
+import { t } from '../texts/texts.ts'
+import { placedPosition } from './books/positions.ts'
 
 export type Step = 'left' | 'right' | 'up' | 'down' | 'home' | 'end'
 
 export const rowsOf = (view: BookcaseView): RowView[] => [...view.shelves, view.cart]
 
 export const rowName = (row: RowView): string => row.name || 'the wishlist cart'
+
+/** What a screen reader says after an item got its next position. */
+export function turnedText(title: string, placed: PlacedBookView): string {
+  const position = placedPosition(placed)
+  return t('room.turn.spoken', { title, position: position === 'face-out' ? 'other' : position })
+}
 
 export function findBook(view: BookcaseView, itemId: string): { row: RowView; index: number; placed: PlacedBookView } | null {
   for (const row of rowsOf(view)) {

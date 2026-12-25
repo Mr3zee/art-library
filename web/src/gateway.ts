@@ -1,4 +1,4 @@
-import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, requestFromMany, turnContactOff, type Gateway } from 'art-library-client'
+import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 
 const DEMO_DELAY_MS = 120
@@ -16,6 +16,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * The address changes the demo data:
  * - `?books=2000` creates a large library with difficult books. The room of the films gets the same number of films.
  * - `?crate=5` starts with 5 books in the crate, and `?crate=full` with as many as fit.
+ * - `?turned=1` has items that lie in stacks, 10 of 100, and items that show their fronts, 2 of 100, in both rooms.
  * - `?signedOut=1` starts at the front desk, without a session.
  * - `?firstRun=1` is a library without accounts.
  * - `?registration=INVITE` or `CLOSED` limits who can register.
@@ -52,6 +53,7 @@ function createDemoGateway(): Gateway {
     (address.get('wings') ?? 'BOOKS,VIDEO').split(','),
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
+  if (address.has('turned')) turnSomeItems(demo)
   if (address.has('hidden')) hideSomeBooks(demo)
   const letters = Number(address.get('letters'))
   if (hasFriends && Number.isInteger(letters) && letters > 0) requestFromMany(demo, Math.min(letters, 200))

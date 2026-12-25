@@ -36,7 +36,7 @@ abstract class ViewModel<State>(
     internal open fun onFirstSubscribe() {}
 
     /** Calls [onChange] for the current state and after each change, until the returned job is cancelled. */
-    internal fun subscribe(onChange: () -> Unit): Job {
+    fun subscribe(onChange: () -> Unit): Job {
         val job = scope.launch { state.collect { onChange() } }
         if (!hasSubscriber) {
             hasSubscriber = true

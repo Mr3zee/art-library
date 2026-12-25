@@ -1,4 +1,4 @@
-import type { KeptThingsView, KeptThingsViewModel, OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
+import type { BookcaseView, createBookcaseViewModel, KeptThingsView, KeptThingsViewModel, OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect } from 'react'
 import { useLatest } from '../useLatest.ts'
 import { noticeText } from './papers/noticeText.ts'
@@ -10,6 +10,8 @@ export interface SlipProblem {
 }
 
 interface Sources {
+  bookcase: BookcaseView
+  bookcaseModel: ReturnType<typeof createBookcaseViewModel>
   book: OpenBookView
   bookModel: OpenBookViewModel
   shelves: ShelvesView
@@ -18,7 +20,7 @@ interface Sources {
 }
 
 /** The failure that the slip of paper shows now. The next one comes after the user answered it. */
-export function useProblem({ book, bookModel, shelves, shelvesModel, oldLabels }: Sources, announce: (text: string) => void) {
+export function useProblem({ bookcase, bookcaseModel, book, bookModel, shelves, shelvesModel, oldLabels }: Sources, announce: (text: string) => void) {
   // The label itself shows the problem of its text, and the ring in front of the reader shows its own one.
   const shelfProblem = shelves.draft ? null : shelves.problem
   const ringNotice = oldLabels.isInFront ? null : oldLabels.view.notice
@@ -26,6 +28,7 @@ export function useProblem({ book, bookModel, shelves, shelvesModel, oldLabels }
   let problem: SlipProblem | null = null
   if (book.problem) problem = { text: book.problem.text, canTryAgain: book.canTryAgain }
   else if (shelfProblem) problem = { text: shelfProblem.text, canTryAgain: shelves.canTryAgain }
+  else if (bookcase.problem) problem = { text: bookcase.problem.text, canTryAgain: bookcase.canTryAgain }
   else if (ringText !== null) problem = { text: ringText, canTryAgain: ringNotice?.canTryAgain === true }
 
   const latest = useLatest({
@@ -33,11 +36,13 @@ export function useProblem({ book, bookModel, shelves, shelvesModel, oldLabels }
     tryAgain: () => {
       if (book.problem) bookModel.tryAgain()
       else if (shelfProblem) shelvesModel.tryAgain()
+      else if (bookcase.problem) bookcaseModel.tryAgain()
       else oldLabels.model.tryAgain()
     },
     leave: () => {
       if (book.problem) bookModel.dismissProblem()
       else if (shelfProblem) shelvesModel.dismissProblem()
+      else if (bookcase.problem) bookcaseModel.dismissProblem()
       else oldLabels.model.dismissNotice()
     },
   })

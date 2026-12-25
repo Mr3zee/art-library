@@ -1,7 +1,10 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { useLatest } from '../useLatest.ts'
-import type { ItemKind } from './books/itemKind.ts'
+import type { ItemKind, Position } from './books/itemKind.ts'
+import { placedPosition } from './books/positions.ts'
+import { t } from '../texts/texts.ts'
+import { isTurnKey } from './useKeys.ts'
 import { rowsOf, type Step } from './library.ts'
 import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
@@ -15,6 +18,7 @@ const STEPS: Record<string, Step> = { ArrowLeft: 'left', ArrowRight: 'right', Ar
 export type BookActions = {
   onOpen: (itemId: string) => void
   onLift: (itemId: string) => void
+  onTurn: (itemId: string) => void
   onStep: (itemId: string, step: Step) => void
   onFocusBook: (itemId: string | null, isVisible: boolean) => void
 }
@@ -91,6 +95,7 @@ export function Mirror(props: MirrorProps) {
   const actions: BookActions = useLatest({
     onOpen: props.onOpen,
     onLift: props.onLift,
+    onTurn: props.onTurn,
     onStep: props.onStep,
     onFocusBook: props.onFocusBook,
   })
@@ -100,9 +105,7 @@ export function Mirror(props: MirrorProps) {
       {owner && <h2>{`Library of ${owner.name}, ${owner.address}`}</h2>}
       {owner && <p role="status">{owner.status}</p>}
       <p id="book-help">
-        {owner
-          ? 'Enter opens the book. Space lifts it, and Space or Escape puts it back. Escape without a book goes home.'
-          : 'Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away.'}
+        {owner ? t('room.help.guest.spoken') : t('room.help.spoken')}
       </p>
       {!view.isLoaded && !view.failure && !props.isClosed && <p role="status">The library is loading.</p>}
       <div inert={props.isAtDesk}>
@@ -285,6 +288,7 @@ const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, describe
           <Book
             key={placed.book.itemId}
             placed={placed}
+            placeInStack={placeInStack(row.books, placed)}
             position={index + 1}
             count={row.books.length}
             isTabStop={placed.book.itemId === stop}
@@ -299,8 +303,23 @@ const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, describe
   )
 })
 
+/** The place of a lying item in its stack, from 1 at the bottom, or 0 for an item that is in no stack. */
+function placeInStack(books: readonly PlacedBookView[], { stackId, belowMm }: PlacedBookView): number {
+  if (stackId == null) return 0
+  const stack = books.filter((other) => other.stackId === stackId)
+  return stack.length === 1 ? 0 : 1 + stack.filter((other) => other.belowMm < belowMm).length
+}
+
+/** How an item is on its board. A standing one needs no words. */
+function positionText(item: string, position: Position, place: number): string {
+  if (position === 'face-out') return t('room.item.face-out.spoken', { item })
+  if (position === 'standing') return item
+  return place === 0 ? t('room.item.lying.spoken', { item }) : t('room.item.in-stack.spoken', { item, place })
+}
+
 interface BookProps {
   placed: PlacedBookView
+  placeInStack: number
   position: number
   count: number
   isTabStop: boolean
@@ -310,8 +329,10 @@ interface BookProps {
   actions: BookActions
 }
 
-const Book = memo(function Book({ placed: { book }, position, count, isTabStop, isAway, ownerName, describe, actions }: BookProps) {
+const Book = memo(function Book({ placed, placeInStack, position, count, isTabStop, isAway, ownerName, describe, actions }: BookProps) {
+  const { book } = placed
   const { itemId } = book
+  const text = positionText(describe(book), placedPosition(placed), placeInStack)
   return (
     <li aria-posinset={position} aria-setsize={count}>
       <button
@@ -333,6 +354,7 @@ const Book = memo(function Book({ placed: { book }, position, count, isTabStop, 
           if (isForRoom(event)) return
           const step = STEPS[event.key]
           if (event.key === ' ' || event.key === 'm') actions.onLift(itemId)
+          else if (isTurnKey(event)) actions.onTurn(itemId)
           else if (event.key === 'Enter') actions.onOpen(itemId)
           else if (step) actions.onStep(itemId, step)
           else return
@@ -341,7 +363,7 @@ const Book = memo(function Book({ placed: { book }, position, count, isTabStop, 
           event.stopPropagation()
         }}
       >
-        {ownerName === null ? describe(book) : `${describe(book)}, in the library of ${ownerName}`}
+        {ownerName === null ? text : `${text}, in the library of ${ownerName}`}
       </button>
     </li>
   )

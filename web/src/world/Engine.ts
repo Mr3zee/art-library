@@ -1,10 +1,11 @@
-import type { BookcaseView, BookView } from 'art-library-client'
+import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
+import { unitOf } from './books/positions.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
 import type { PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
@@ -1209,9 +1210,9 @@ export class Engine {
     }
     for (const { row, bay, start } of plan.sections) {
       const left = room.bays[bay]?.left ?? 0
-      for (const placed of row.books) put({ book: placed.book, placed, row: row.id, area: 'bookcase', board: start + placed.board, x: left + placed.offsetMm })
+      for (const placed of row.books) put({ ...unitOf(placed), placed, row: row.id, area: 'bookcase', board: start + placed.board, x: left + placed.offsetMm })
     }
-    for (const placed of view.cart.books) put({ book: placed.book, placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
+    for (const placed of view.cart.books) put({ ...unitOf(placed), placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
     this.limitTravels(plan, planCart(view.cart.boards, room, tokens))
@@ -1248,6 +1249,13 @@ export class Engine {
     // The pointer went on while its book was still in the row.
     this.onShift()
     return true
+  }
+
+  /** An item has no space for its next position. The label of its shelf tells how much is missing. */
+  refuseTurn({ itemId, shelfId, missingMm }: RefusedTurnView) {
+    playSound('refusal')
+    this.field.refuseTurn(itemId)
+    this.objects.labels.say(shelfId, t('shelf.turn.missing', { count: missingMm }))
   }
 
   /** Holds the book of the keyboard in front of its place, or `null` when the pointer has it. */

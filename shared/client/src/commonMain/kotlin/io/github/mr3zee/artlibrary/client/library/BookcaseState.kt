@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 
 /**
@@ -12,6 +13,8 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
  * @property refusedTurn the last turn that had no space, until the next action with a book
+ * @property problem the reason why the last turn wasn't saved. The book has its old position again.
+ * @property canTryAgain [BookcaseViewModel.tryAgain] can do this turn again
  * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  */
 data class BookcaseState(
@@ -24,6 +27,8 @@ data class BookcaseState(
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,
     val refusedTurn: RefusedTurn? = null,
+    val problem: Problem? = null,
+    val canTryAgain: Boolean = false,
     val lastPlaced: BookLocation? = null,
     val notice: Notice? = null,
     val libraryNumber: Int = 0,

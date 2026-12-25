@@ -19,7 +19,7 @@ import { ROOMS } from './rooms/rooms.ts'
 import { frameRoom } from './framing.ts'
 import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
-import { findBook, findNeighbor } from './library.ts'
+import { findBook, findNeighbor, turnedText } from './library.ts'
 import { Mirror } from './Mirror.tsx'
 import { crateFront } from './objects/crateForm.ts'
 import { planDesk } from './deskPlan.ts'
@@ -211,7 +211,7 @@ export default function World() {
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const labelActions = useLabels(shelves, shelvesModel, announce)
-  const { problem, ...answers } = useProblem({ shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model }, announce)
+  const { problem, ...answers } = useProblem({ bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model }, announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -432,6 +432,21 @@ export default function World() {
     if (!isFriendRoom && (hasTarget || isRefused)) model.drop()
     else putBack()
   }
+  /** An item of the shelves gets its next position: it stands, lies, or shows its front. */
+  const turn = (itemId: string) => {
+    if (isFriendRoom || isCrated(itemId)) return
+    const before = model.getSnapshot().refusedTurn?.number
+    model.turn(itemId)
+    const next = model.getSnapshot()
+    const { refusedTurn } = next
+    const placed = findBook(next, itemId)?.placed
+    if (!placed) return
+    const { title } = placed.book
+    if (refusedTurn && refusedTurn.number !== before) {
+      engine?.refuseTurn(refusedTurn)
+      announce(t('room.turn.refused.spoken', { title, count: refusedTurn.missingMm }))
+    } else announce(turnedText(title, placed))
+  }
   /** The book goes from the hand into the crate. It stays there until the reader takes it out or lets it fall. */
   const giveAway = (itemId: string) => {
     const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
@@ -513,6 +528,7 @@ export default function World() {
       roomModel.carryAway()
     },
     drop,
+    turn,
     fits: (itemId) => isCrated(itemId) || crateModel.fits(itemId),
     give: giveAway,
     putBack,
@@ -578,6 +594,7 @@ export default function World() {
     ' ': drop,
     Delete: () => { if (view.heldItemId && !isFriendRoom) giveAway(view.heldItemId) },
     Backspace: () => { if (view.heldItemId && !isFriendRoom) giveAway(view.heldItemId) },
+    r: () => { if (view.heldItemId) turn(view.heldItemId) },
     // The focus and the boards stay until the book has a place.
     Tab: () => undefined,
     PageUp: () => undefined,
@@ -606,8 +623,9 @@ export default function World() {
     if (isReadingBook || isAtDesk || isBlocked) return false
     // The pointer carries its book itself. The page keys then move the boards under it.
     if (isHeld && !pointer?.isDragging) {
-      carries[key]?.()
-      return key in carries
+      const name = key === 'R' ? 'r' : key
+      carries[name]?.()
+      return name in carries
     }
     if (key !== 'PageDown' && key !== 'PageUp') return false
     turnPage(key === 'PageDown' ? 1 : -1)
@@ -677,6 +695,7 @@ export default function World() {
         onOpen={(itemId) => {
           if (!isBusy) openOnly(itemId)
         }}
+        onTurn={turn}
         onLift={(itemId) => {
           if (isBusy) return
           roomModel.pickUp(itemId)

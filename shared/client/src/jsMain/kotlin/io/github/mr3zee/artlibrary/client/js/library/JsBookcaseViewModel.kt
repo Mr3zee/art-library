@@ -5,6 +5,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.BookLocation
 import io.github.mr3zee.artlibrary.client.library.BookRow
@@ -27,7 +28,7 @@ import io.github.mr3zee.artlibrary.domain.TextOrder
 @JsExport
 @JsName("createBookcaseViewModel")
 fun createJsBookcaseViewModel(gateway: JsGateway, compare: ((String, String) -> Int)? = null): JsBookcaseViewModel =
-    JsBookcaseViewModel(BookcaseViewModel(gateway.library, textOrder = compare?.let { TextOrder(it) } ?: TextOrder.LATIN))
+    JsBookcaseViewModel(BookcaseViewModel(gateway.library, textOrder = compare?.let { TextOrder(it) } ?: TextOrder.LATIN, drafts = gateway.session.drafts))
 
 /** The ID of the cart in [RowView.id] and in [JsBookcaseViewModel.carryOver]. */
 @JsExport
@@ -105,6 +106,15 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
         model.restoreOrder()
     }
 
+    /** Does the turn again that [BookcaseView.problem] is about. */
+    fun tryAgain() {
+        model.tryAgain()
+    }
+
+    fun dismissProblem() {
+        model.dismissProblem()
+    }
+
     fun dismissNotice() {
         model.dismissNotice()
     }
@@ -120,6 +130,8 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
  * @property isDusterInHand the user took the duster from the hook
  * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  * @property refusedTurn the last turn that had no space, until the next action with a book, or `null`
+ * @property problem the reason why the last turn wasn't saved, or `null`
+ * @property canTryAgain `tryAgain` can do this turn again
  * @property dustedShelfId the shelf that the duster is over, or `null`
  * @property libraryNumber a [CrateView] with the same number shows the same library
  */
@@ -138,6 +150,8 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
     val lastPlaced: BookLocationView? = state.lastPlaced?.let(::BookLocationView)
     val refusedTurn: RefusedTurnView? = state.refusedTurn?.let(::RefusedTurnView)
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
     val notice: NoticeView? = state.notice?.let(::NoticeView)
     val libraryNumber: Int = state.libraryNumber
 }

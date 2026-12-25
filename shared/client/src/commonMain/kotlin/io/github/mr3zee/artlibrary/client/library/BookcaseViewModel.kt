@@ -6,8 +6,10 @@ import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import io.github.mr3zee.artlibrary.domain.TextOrder
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,13 +23,16 @@ import kotlin.math.abs
  * The user moves a book in three steps: [pickUp], then [carryOver] or [carry], then [drop] or [putBack]. [turn] changes how a book is on its shelf.
  *
  * @param textOrder the alphabet for the tidy-up
+ * @param drafts keeps the problem of a turn, and the work that saves it
  */
 class BookcaseViewModel(
     private val store: LibraryStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val shape: BookcaseShape = BookcaseShape(),
     private val textOrder: TextOrder = TextOrder.LATIN,
+    private val drafts: Drafts = Drafts(dispatcher),
 ) : ViewModel<BookcaseState>(BookcaseState(shape = shape), dispatcher) {
+    private val own = drafts.ofRoom(store)
     private var library: Library? = null
 
     /** The held book when it comes from the crate. */
@@ -42,6 +47,7 @@ class BookcaseViewModel(
 
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { update { it } } }
+        scope.launch { drafts.changes.collect { update { it } } }
         scope.launch { store.load() }
     }
 
@@ -192,8 +198,33 @@ class BookcaseViewModel(
             refuse(itemId, place, slots.first { it.itemId == itemId }.board, position, missingMm)
             return
         }
+        own.turnProblem = null
         update { it.copy(refusedTurn = null, notice = null) }
-        change({ it.withMovedItem(itemId, target) }) { moveItem(itemId, target) }
+        saveTurn(itemId, target, position)
+    }
+
+    private fun saveTurn(itemId: String, target: ItemTarget, position: ItemPosition, isRetry: Boolean = false) {
+        val preview = { library: Library -> library.withMovedItem(itemId, target) }
+        val send: suspend LibraryApi.(Library) -> LibraryChange = { moveItem(itemId, target) }
+        val isSaved = { library: Library -> library.item(itemId)?.let { it.place == target.place && it.position == position } == true }
+        drafts.scope.launch {
+            val problem = (if (isRetry) store.saveAgain(preview, send, isSaved) else store.save(preview, send, isSaved)) ?: return@launch
+            own.turnProblem = problem
+            if (problem.canPass) own.turnRetry = { saveTurn(itemId, target, position, isRetry = true) }
+            drafts.touch()
+        }
+    }
+
+    /** Does the failed turn again. Without [BookcaseState.canTryAgain], it does nothing. */
+    fun tryAgain() {
+        val retry = own.turnRetry ?: return
+        dismissProblem()
+        retry()
+    }
+
+    fun dismissProblem() {
+        own.turnProblem = null
+        update { it }
     }
 
     private fun nextPosition(itemId: String, now: ItemPosition): ItemPosition {
@@ -353,7 +384,7 @@ class BookcaseViewModel(
             rows.updateFaces(stored.library, nextCratedId)
         }
         val held = wanted?.let(rows::refreshed)
-        val next = changed.copy(loading = stored.loading, held = held, libraryNumber = stored.number)
+        val next = changed.copy(loading = stored.loading, held = held, libraryNumber = stored.number, problem = own.turnProblem, canTryAgain = own.turnRetry != null)
         val library = library?.let { library ->
             when {
                 held == null -> library

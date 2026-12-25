@@ -3,6 +3,8 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import io.github.mr3zee.artlibrary.domain.Wing
@@ -210,6 +212,27 @@ class TurnTest {
             model.turn(a)
             model.putBack()
             assertEquals(ItemPosition.STANDING, model.position(a))
+        }
+    }
+
+    @Test
+    fun aTurnThatWasNotSavedGoesBackAndCanBeTriedAgain() = runTest {
+        val api = FaultyLibrary(gateway.library(Wing.BOOKS))
+        BookcaseViewModel(LibraryStore(api), UnconfinedTestDispatcher(testScheduler), wide).apply { subscribe {} }.use { model ->
+            val item = model.row.ids[2]
+            api.failNext(GatewayException("No connection", isSent = false))
+            model.turn(item)
+            assertEquals(ItemPosition.STANDING, model.position(item))
+            assertEquals(ProblemKind.UNAVAILABLE to true, model.state.value.run { problem?.kind to canTryAgain })
+            model.tryAgain()
+            assertEquals(ItemPosition.LYING, model.position(item))
+            assertNull(model.state.value.problem)
+            assertSaved(model)
+            api.failNext(GatewayException("No connection", isSent = false))
+            model.turn(item)
+            model.dismissProblem()
+            assertEquals(null to false, model.state.value.run { problem to canTryAgain })
+            assertEquals(ItemPosition.LYING, model.position(item))
         }
     }
 

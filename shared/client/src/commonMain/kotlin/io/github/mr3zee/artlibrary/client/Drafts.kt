@@ -142,11 +142,22 @@ internal class RoomDrafts {
     /** Does the action of [bookProblem] again. Without it, a second try makes no sense. */
     var bookRetry: (() -> Unit)? = null
 
+    /** Why the new position of an item wasn't saved. */
+    var turnProblem: Problem? = null
+        set(value) {
+            if (value != field) turnRetry = null
+            field = value
+        }
+
+    /** Does the action of [turnProblem] again. Without it, a second try makes no sense. */
+    var turnRetry: (() -> Unit)? = null
+
     fun clear() {
         label = null
         labelAttempt = null
         shelvesProblem = null
         bookProblem = null
+        turnProblem = null
     }
 }
 

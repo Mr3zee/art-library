@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useLatest } from '../useLatest.ts'
 
 /** The keys that lift, drop, open, or switch something. A key that stays down does it only one time. */
-const ONE_TIME_KEYS = new Set(['Enter', ' ', 'm'])
+const ONE_TIME_KEYS = new Set(['Enter', ' ', 'm', 'r', 'R'])
 
 /**
  * The keys that work in the whole room. The focus is on the body when the element with the focus goes away.
@@ -25,7 +25,10 @@ export function useKeys(onKey: (key: string, isShifted: boolean) => boolean) {
   }, [onKeyDown])
 }
 
-function hasModifier({ altKey, ctrlKey, metaKey }: KeyboardEvent): boolean {
+/** With a modifier, the key is for the browser, which loads the page again for example. */
+export const isTurnKey = (event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey'>): boolean => event.key.toLowerCase() === 'r' && !hasModifier(event)
+
+function hasModifier({ altKey, ctrlKey, metaKey }: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey'>): boolean {
   return altKey || ctrlKey || metaKey
 }
 
