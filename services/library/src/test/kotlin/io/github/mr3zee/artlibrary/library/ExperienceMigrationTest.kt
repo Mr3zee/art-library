@@ -50,7 +50,7 @@ class ExperienceMigrationTest {
                 ('$read', '${books[2]}', '2024-05', 35, 'Good'), ('$undated', '${books[2]}', NULL, NULL, NULL), ('$watch', '$film', '2020', 40, NULL);
             INSERT INTO private_notes VALUES ('${books[2]}', 'Mine'), ('$wish', 'Wish'), ('$film', 'Film');
             INSERT INTO crossed_out_line (id, item_id, kind, date, rating_quarters, text, read_sequence) VALUES
-                ('$crossedRead', '${books[2]}', 'READ', '2023', 20, 'Old', 1000),
+                ('$crossedRead', '${books[2]}', 'READ', '2024-05', 20, 'Old', 1000),
                 ('$crossedOpinion', '${books[2]}', 'OPINION', NULL, 8, NULL, NULL),
                 ('$crossedNotes', '${books[2]}', 'NOTES', NULL, NULL, 'Old notes', NULL)
         """.trimIndent()
@@ -87,7 +87,8 @@ class ExperienceMigrationTest {
                     hidden = false,
                     privateNotes = "Mine",
                     crossedOut = listOf(
-                        CrossedOutLine(crossedRead, CrossedOutKind.EXPERIENCE, date = "2023", ratingQuarters = 20, text = "Old", experiencesAbove = 1),
+                        // It is newer than the read with the same date.
+                        CrossedOutLine(crossedRead, CrossedOutKind.EXPERIENCE, date = "2024-05", ratingQuarters = 20, text = "Old", experiencesAbove = 0),
                         CrossedOutLine(crossedNotes, CrossedOutKind.NOTES, text = "Old notes"),
                         CrossedOutLine(crossedOpinion, CrossedOutKind.OPINION, ratingQuarters = 8),
                     ),
@@ -98,12 +99,12 @@ class ExperienceMigrationTest {
             val video = libraries.get("$account", Wing.VIDEO).items.single()
             assertEquals(listOf(Experience(watch, null, ExperienceValues("2020", 40, null))) to "Film", video.experiences to video.privateNotes)
 
-            // A new line gets a later place than the old ones, and the old crossed-out line comes back.
+            // A new line gets a later place than the old read, and the crossed-out line comes back to its old place.
             val added = libraries.addExperience("$account", "${books[2]}", season = null, ExperienceValues("2024-05", null, null)).id
             libraries.restoreLine("$account", "$crossedRead")
             val after = libraries.get("$account", Wing.BOOKS).items.single { it.id == books[2] }.experiences
-            assertEquals(listOf(added, read), after.take(2).map { it.id })
-            assertEquals(ExperienceValues("2023", 20, "Old"), after[2].values)
+            assertEquals(listOf(added, read, undated), after.drop(1).map { it.id })
+            assertEquals(ExperienceValues("2024-05", 20, "Old"), after.first().values)
         }
     }
 }
