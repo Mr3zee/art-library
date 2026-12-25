@@ -131,6 +131,16 @@ data class OpinionRequest(
 )
 
 /**
+ * The body of `POST /api/v1/library/items/{itemId}/opinion/finish` and `.../seasons/{season}/opinion/finish`: the opinion "not finished" becomes a
+ * read. The opinion goes away without a [CrossedOutLine], because the read has its text.
+ *
+ * @property content the read, with the rating and the review of the opinion
+ * @property shown the opinion that the user saw, or `null` for none. When the server has another one, it stays as a [CrossedOutLine].
+ */
+@Serializable
+data class FinishOpinionRequest(val content: ReadRequest, val shown: Opinion? = null)
+
+/**
  * The body of `PUT /api/v1/library/items/{itemId}/private-notes` and `.../seasons/{season}/private-notes`.
  *
  * @property text at most 10,000 characters. `null` or a blank text crosses the notes out. The property has no default, so a body without

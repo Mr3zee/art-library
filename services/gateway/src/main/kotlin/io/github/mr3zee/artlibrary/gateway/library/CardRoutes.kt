@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -45,7 +46,7 @@ internal fun Route.cardRoutes(library: LibraryService) {
     factRoutes(library)
 }
 
-/** The same three routes for an item and for one season of a series. */
+/** The same routes for an item and for one season of a series. */
 private fun Route.writingRoutes(library: LibraryService) {
     put("/opinion") {
         val ofSeason = season()
@@ -89,6 +90,24 @@ private fun Route.writingRoutes(library: LibraryService) {
                     itemId = id("itemId")
                     ofSeason?.let { season = it }
                     content = validContent
+                },
+            )
+        }
+        call.respond(HttpStatusCode.Created, AddReadResponse(response.experienceId, response.change.toApi()))
+    }
+    post("/opinion/finish") {
+        val ofSeason = season()
+        val request = call.receiveJson<FinishOpinionRequest>()
+        val validContent = request.content.toProto()
+        val response = grpcCall(notInLibrary + noSpaceOnCard) {
+            library.addExperience(
+                AddExperienceRequest {
+                    accountId = call.accountId
+                    itemId = id("itemId")
+                    ofSeason?.let { season = it }
+                    content = validContent
+                    endsOpinion = true
+                    request.shown?.let { shownOpinion = it.toProto() }
                 },
             )
         }

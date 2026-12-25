@@ -1,7 +1,9 @@
 package io.github.mr3zee.artlibrary.client.books
 
+import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.records.writeNames
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.Validation
@@ -11,11 +13,15 @@ import io.github.mr3zee.artlibrary.domain.parseAuthors
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.validateManualEdition
 
-/** @property checked the fields that can show a problem */
+/**
+ * @property checked the fields that can show a problem
+ * @property editionId the edition that the card corrects, or `null` for a new one
+ */
 internal data class ManualInput(
     val dateOrder: DateOrder,
     val texts: Map<ManualField, String> = emptyMap(),
     val checked: Set<ManualField> = emptySet(),
+    val editionId: String? = null,
 ) {
     fun problems(): Map<ManualField, String> =
         ManualField.entries.mapNotNull { field -> problemOf(field)?.let { field to it } }.toMap()
@@ -53,6 +59,24 @@ internal data class ManualInput(
         return (result as? Validation.Invalid)?.message
     }
 }
+
+internal fun BookEdition.toInput(dateOrder: DateOrder) = ManualInput(
+    dateOrder,
+    texts = mapOf(
+        ManualField.TITLE to title,
+        ManualField.SUBTITLE to subtitle,
+        ManualField.AUTHORS to writeNames(authors),
+        ManualField.PUBLISHER to publisher,
+        ManualField.PUBLISH_DATE to publishDate,
+        ManualField.PAGE_COUNT to pageCount?.toString(),
+        ManualField.LANGUAGE to language,
+        ManualField.ISBN to isbn13,
+        ManualField.HEIGHT to heightMm?.toString(),
+        ManualField.WIDTH to widthMm?.toString(),
+        ManualField.THICKNESS to thicknessMm?.toString(),
+    ).mapValues { it.value.orEmpty() },
+    editionId = id,
+)
 
 private fun ManualEdition.with(field: ManualField, text: String, dateOrder: DateOrder): Validation<ManualEdition> {
     val value = optionalText(text)

@@ -14,8 +14,11 @@ import kotlin.time.Instant
 /** @property records the IDs of records from [addDemoRecords] */
 internal class WingShelf(val name: String, val records: List<String>)
 
-/** @property cart the IDs of records from [addDemoRecords] */
-internal class DemoWing(val shelves: List<WingShelf>, val cart: List<String>)
+/**
+ * @property cart the IDs of records from [addDemoRecords]
+ * @property more items at the end of the last shelf. They get the last IDs, so the other items keep theirs.
+ */
+internal class DemoWing(val shelves: List<WingShelf>, val cart: List<String>, val more: List<String> = emptyList())
 
 internal fun ids(kind: String, numbers: IntRange) = numbers.map { "$kind-$it" }
 
@@ -23,10 +26,14 @@ private val demoWings = mapOf(
     Wing.VIDEO to DemoWing(
         listOf(WingShelf("Late shows", ids("film", 1..14)), WingShelf("Long evenings", ids("series", 1..5) + ids("film", 15..18))),
         cart = ids("film", 30..32) + "series-9",
+        // 10, 20, and 40 seasons.
+        more = listOf("series-8", "series-11", "series-12", OWN_FILM, OWN_SERIES),
     ),
     Wing.GAMES to DemoWing(
         listOf(WingShelf("Finished some day", ids("game", 1..12)), WingShelf("With friends", ids("game", 13..18))),
         cart = ids("game", 40..42),
+        // With the first 18 games, at least one for each group of platforms.
+        more = listOf(23, 25, 30, 31, 33, 34, 35, 38, 47, 57, 58).map { "game-$it" } + OWN_GAME,
     ),
 )
 
@@ -38,7 +45,10 @@ private val demoWings = mapOf(
 internal fun MemoryState.addDemoWings(account: MemoryAccount, wings: Set<Wing>, generatedFilms: Int) {
     for ((wing, demo) in demoWings) {
         if (wing !in wings) continue
-        if (wing == Wing.VIDEO && generatedFilms > 0) addGeneratedFilms(account, generatedFilms) else addDemoWing(openWing(account, wing), demo)
+        if (wing == Wing.VIDEO && generatedFilms > 0) addGeneratedFilms(account, generatedFilms) else {
+            addOwnRecords(account, wing)
+            addDemoWing(openWing(account, wing), demo)
+        }
     }
 }
 
@@ -69,10 +79,13 @@ internal fun MemoryState.addDemoWing(wing: MemoryWing, demo: DemoWing) {
         return items.last().id
     }
 
-    val shelves = demo.shelves.map { seed ->
+    val named = demo.shelves.map { seed ->
         val id = nextId("shelf")
         Shelf(id, seed.name, seed.records.map { add(it, ItemPlace.OnShelf(id)) })
     }
     val cart = demo.cart.map { add(it, ItemPlace.Cart) }
-    wing.apply(MemoryChange(items = items, shelves = shelves, shelfOrder = shelves.map { it.id }, cart = cart, customStatuses = listOf(own)))
+    val last = named.last()
+    val shelves = named.dropLast(1) + last.copy(itemIds = last.itemIds + demo.more.map { add(it, ItemPlace.OnShelf(last.id)) })
+    val written = items.map { if (it.place == ItemPlace.Cart) it else withDemoCard(wing, it) }
+    wing.apply(MemoryChange(items = written, shelves = shelves, shelfOrder = shelves.map { it.id }, cart = cart, customStatuses = listOf(own)))
 }

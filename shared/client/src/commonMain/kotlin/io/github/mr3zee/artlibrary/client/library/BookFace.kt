@@ -30,6 +30,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property isCan the item is a film can and not a book
  * @property record the film or the series, or `null` when the catalog doesn't have it. Always `null` for a book.
  * @property ribbon `null` for a book on the cart
+ * @property reads the lines of the complete work. A line of one season isn't here, so it doesn't count for [shelfRating] and [latestRead].
  * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty in the room of a friend.
  * @property isHidden no friend sees the book. Always false in the room of a friend.
  */
@@ -136,10 +137,10 @@ private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, stat
         }
     },
     format = format,
-    reads = reads,
+    reads = readsOf(season = null),
     opinion = opinion,
     isHidden = hidden,
-    crossedOut = crossedOut.filter { it.kind != CrossedOutKind.NOTES },
+    crossedOut = crossedOut.filter { it.kind != CrossedOutKind.NOTES && it.season == null },
     record = record,
     isCan = kind.isInCan,
 )

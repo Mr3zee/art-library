@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.library.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.api.library.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -72,6 +73,9 @@ internal class HttpLibraryApi(private val http: GatewayHttp, private val wing: W
 
     override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?): AddReadResponse =
         http.post("${card(itemId, season)}/reads") { jsonBody(request) }
+
+    override suspend fun finishOpinion(itemId: String, request: FinishOpinionRequest, season: Int?): AddReadResponse =
+        http.post("${card(itemId, season)}/opinion/finish") { jsonBody(request) }
 
     override suspend fun updateRead(readId: String, request: UpdateReadRequest): LibraryChange =
         http.put(read(readId)) { jsonBody(request) }
