@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  * @property hasCart false: a friend doesn't show the wishlist, so no cart stands there
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
+ * @property refusedTurn the last turn that had no space, until the next action with a book
  * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  */
 data class BookcaseState(
@@ -22,6 +23,7 @@ data class BookcaseState(
     val held: HeldBook? = null,
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,
+    val refusedTurn: RefusedTurn? = null,
     val lastPlaced: BookLocation? = null,
     val notice: Notice? = null,
     val libraryNumber: Int = 0,
@@ -47,6 +49,8 @@ data class BookcaseShape(
 ) {
     /** A book needs some free space above it, so that a hand can take it out. */
     val tallestBookMm: Int get() = spaceMm - HAND_MM
+
+    val tallestStackMm: Int get() = spaceMm - STACK_AIR_MM
 
     private companion object {
         const val HAND_MM = 6
@@ -79,6 +83,7 @@ data class PlacedBook(val face: BookFace, val slot: BookSlot)
 /**
  * @property origin the place where the user took the book
  * @property target the place where the book lands, or `null` when the book goes back to [origin]
+ * @property position the user turned the book in the hand to this position. `null`: the book keeps its position, or goes on the stack below it.
  * @property isRefused the hand is over the cart, but a book with a line on its card can't be on the cart: a read or an opinion
  */
 data class HeldBook(
@@ -86,7 +91,17 @@ data class HeldBook(
     val origin: ItemTarget,
     val target: ItemTarget?,
     val isRefused: Boolean = false,
+    val position: ItemPosition? = null,
 )
+
+/**
+ * A book kept its position, because its board has too little free space for the new one (P-158).
+ *
+ * @property position the position that the book didn't get
+ * @property board the number of the board in the shelf, from 0 at the top
+ * @property number is different for each refusal
+ */
+data class RefusedTurn(val itemId: String, val shelfId: String, val board: Int, val position: ItemPosition, val missingMm: Int, val number: Int)
 
 sealed interface Duster {
     data object OnHook : Duster

@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -12,11 +13,12 @@ import io.github.mr3zee.artlibrary.domain.TextOrder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * The bookcase, the cart, and the feather duster.
  *
- * The user moves a book in three steps: [pickUp], then [carryOver] or [carry], then [drop] or [putBack].
+ * The user moves a book in three steps: [pickUp], then [carryOver] or [carry], then [drop] or [putBack]. [turn] changes how a book is on its shelf.
  *
  * @param textOrder the alphabet for the tidy-up
  */
@@ -32,6 +34,8 @@ class BookcaseViewModel(
     private var cratedId: String? = null
     private val rows = BookcaseRows(shape)
     private val faces get() = rows.faces
+
+    private var refusals = 0
 
     /** The boards don't disappear while the user holds a book. Otherwise the shelves move under the hand. */
     private var minBoards: Map<ItemPlace, Int> = emptyMap()
@@ -58,7 +62,7 @@ class BookcaseViewModel(
         val item = library.item(itemId) ?: crated?.item ?: return
         val origin = ItemTarget(item.place, library.itemIds(item.place).orEmpty().indexOf(itemId))
         val target = if (crated == null) origin else crated.from?.let { it.copy(index = it.index.coerceAtMost(library.sizeOf(it.place))) }
-        update { it.copy(held = HeldBook(library.bookFace(item, shape), origin, target), duster = Duster.OnHook, notice = null) }
+        update { it.copy(held = HeldBook(library.bookFace(item, shape), origin, target), duster = Duster.OnHook, notice = null, refusedTurn = null) }
     }
 
     private fun Library.sizeOf(place: ItemPlace): Int = itemIds(place).orEmpty().size
@@ -74,7 +78,7 @@ class BookcaseViewModel(
         if (place == ItemPlace.Crate) return
         // Without the held book. Otherwise the gap for the book moves the books that decide its place.
         val slots = library?.itemIds(place)?.minus(held.face.itemId)?.let { rows.arrange(place, it) } ?: return
-        aim(ItemTarget(place, rows.indexAt(slots, board, offsetMm)))
+        aim(place, rows.landingAt(slots, board, offsetMm, held.face))
     }
 
     /** The held book isn't over a board. When the user drops it, it goes back. */
@@ -94,21 +98,30 @@ class BookcaseViewModel(
             else -> {
                 // The first step out of the crate goes to a shelf. The next one moves the book from there.
                 val home = library?.cratedBook(held.face.itemId)?.from ?: state.value.shelves.firstOrNull()?.let { ItemTarget(it.place, index = 0) }
-                home?.let { aim(it.copy(index = it.index.coerceAtMost(library?.sizeOf(it.place) ?: 0))) }
+                home?.let { aim(it.place, Landing(it.index.coerceAtMost(library?.sizeOf(it.place) ?: 0))) }
                 return
             }
         }
         when (direction) {
-            CarryDirection.LEFT -> aim(from.copy(index = (from.index - 1).coerceAtLeast(0)))
-            CarryDirection.RIGHT -> {
-                val size = library?.itemIds(from.place).orEmpty().minus(held.face.itemId).size
-                aim(from.copy(index = (from.index + 1).coerceAtMost(size)))
-            }
-
+            CarryDirection.LEFT -> carryAside(from, step = -1)
+            CarryDirection.RIGHT -> carryAside(from, step = 1)
             CarryDirection.UP -> carryToBoard(from, step = -1)
             CarryDirection.DOWN -> carryToBoard(from, step = 1)
         }
     }
+
+    private fun carryAside(from: ItemTarget, step: Int) {
+        val held = state.value.held ?: return
+        val slots = rows.arrange(from.place, library?.itemIds(from.place).orEmpty() - held.face.itemId)
+        val isOnStack = from.pose is ItemPose.StackOf || (from.pose == null && slots.any { it.index == from.index - 1 && isInStackOf(it) })
+        val now = Landing(from.index, onItemId = "".takeIf { isOnStack }).order
+        val landings = rows.landings(slots, held.face)
+        val next = if (step < 0) landings.lastOrNull { it.order < now } else landings.firstOrNull { it.order > now }
+        aim(from.place, next ?: landings.minBy { abs(it.order - now) })
+    }
+
+    /** The held book comes from the stack of this item. */
+    private fun isInStackOf(slot: BookSlot): Boolean = state.value.held?.face?.stackId.let { it != null && it == rows.faces[slot.itemId]?.stackId }
 
     private fun carryToBoard(from: ItemTarget, step: Int) {
         val state = state.value
@@ -121,7 +134,7 @@ class BookcaseViewModel(
             (used.ifEmpty { listOf(row.place to 0) } + listOfNotNull(current.takeIf { it.first == row.place }))
                 .distinct().sortedBy { it.second }
         }
-        val center = (slot?.offsetMm ?: 0.0) + held.face.look.thicknessMm / 2.0
+        val center = (slot?.offsetMm ?: 0.0) + (slot?.widthMm ?: held.face.look.thicknessMm) / 2.0
         var next = boards.indexOf(current) + step
         while (next in boards.indices) {
             val (place, board) = boards[next]
@@ -131,11 +144,91 @@ class BookcaseViewModel(
         }
     }
 
-    private fun aim(target: ItemTarget) {
+    private fun aim(place: ItemPlace, landing: Landing, position: ItemPosition? = state.value.held?.position) {
         val held = state.value.held ?: return
-        val isRefused = target.place == ItemPlace.Cart && (held.face.reads.isNotEmpty() || held.face.opinion != null)
-        val next = held.copy(target = target.takeUnless { isRefused }, isRefused = isRefused)
+        val isRefused = place == ItemPlace.Cart && (held.face.reads.isNotEmpty() || held.face.opinion != null)
+        val target = ItemTarget(place, landing.index, poseAt(place, landing, held.face, position))
+        val next = held.copy(target = target.takeUnless { isRefused }, isRefused = isRefused, position = position)
         if (next != held) update { it.copy(held = next) }
+    }
+
+    /**
+     * @param position the user turned the book to it in the hand, or `null`
+     * @return `null` when the book keeps how it is on a shelf
+     */
+    private fun poseAt(place: ItemPlace, landing: Landing, face: BookFace, position: ItemPosition?): ItemPose? {
+        if (place == ItemPlace.Cart) return null
+        if (landing.onItemId != null && (position ?: ItemPosition.LYING) == ItemPosition.LYING) {
+            // In its own stack, the book keeps the stack.
+            return ItemPose.StackOf(landing.onItemId).takeUnless { face.stackId != null && rows.faces[landing.onItemId]?.stackId == face.stackId }
+        }
+        val next = position ?: face.position
+        val ids = library?.itemIds(place).orEmpty() - face.itemId
+        val isBesideOwnStack = face.stackId != null && listOf(landing.index - 1, landing.index).any { ids.getOrNull(it)?.let { id -> rows.faces[id]?.stackId } == face.stackId }
+        return next.pose.takeIf { next != face.position || (next == ItemPosition.LYING && isBesideOwnStack) }
+    }
+
+    /**
+     * Turns a book to its next position: standing, lying, face-out, and standing again (P-158). A lying book goes on the stack at its left, or it
+     * starts a stack. A book that leaves a stack goes to the place after the stack.
+     *
+     * Without space, the book keeps its position, and [BookcaseState.refusedTurn] says why. The next turn then tries the position after it.
+     */
+    fun turn(itemId: String) {
+        val held = state.value.held
+        if (held != null) {
+            if (held.face.itemId == itemId) turnInHand(held)
+            return
+        }
+        val library = library ?: return
+        val item = library.item(itemId) ?: return
+        val place = item.place as? ItemPlace.OnShelf ?: return
+        val face = rows.faces[itemId] ?: return
+        val slots = rows.arrange(place, library.itemIds(place).orEmpty())
+        val position = nextPosition(itemId, face.position)
+        val target = turnTarget(slots, face, place, position)
+        val missingMm = rows.missingFor(slots, itemId, place, library.withMovedItem(itemId, target))
+        if (missingMm != null) {
+            refuse(itemId, place, slots.first { it.itemId == itemId }.board, position, missingMm)
+            return
+        }
+        update { it.copy(refusedTurn = null, notice = null) }
+        change({ it.withMovedItem(itemId, target) }) { moveItem(itemId, target) }
+    }
+
+    private fun nextPosition(itemId: String, now: ItemPosition): ItemPosition {
+        val refused = state.value.refusedTurn?.takeIf { it.itemId == itemId }?.position
+        return (refused ?: now).next.let { if (it == now) it.next else it }
+    }
+
+    private fun refuse(itemId: String, place: ItemPlace.OnShelf, board: Int, position: ItemPosition, missingMm: Int) {
+        val number = ++refusals
+        update { it.copy(refusedTurn = RefusedTurn(itemId, place.shelfId, board, position, missingMm, number), notice = null) }
+    }
+
+    private fun turnTarget(slots: List<BookSlot>, face: BookFace, place: ItemPlace, position: ItemPosition): ItemTarget {
+        val slot = slots.first { it.itemId == face.itemId }
+        val stack = slots.filter { it.stackId != null && it.stackId == slot.stackId }
+        if (position != ItemPosition.LYING) return ItemTarget(place, stack.lastOrNull()?.index ?: slot.index, position.pose)
+        val left = slots.getOrNull(slot.index - 1)?.takeIf { it.board == slot.board && it.stackId != null }
+        val leftStack = left?.let { slots.filter { it.stackId == left.stackId } }.orEmpty()
+        val pose = if (left != null && rows.canLieOn(leftStack, face)) ItemPose.StackOf(left.itemId) else ItemPose.NewStack
+        return ItemTarget(place, slot.index, pose)
+    }
+
+    /** The other items make space for a book in the hand, as they do when the user carries it to a full board (P-061). */
+    private fun turnInHand(held: HeldBook) {
+        val target = held.target ?: return
+        if (target.place == ItemPlace.Cart) return
+        val now = when (target.pose) {
+            null -> held.face.position
+            ItemPose.Standing -> ItemPosition.STANDING
+            ItemPose.FaceOut -> ItemPosition.FACE_OUT
+            ItemPose.NewStack, is ItemPose.StackOf -> ItemPosition.LYING
+        }
+        val slots = rows.arrange(target.place, library?.itemIds(target.place).orEmpty() - held.face.itemId)
+        val onStack = rows.landings(slots, held.face).find { it.index == target.index && it.onItemId != null }
+        aim(target.place, onStack?.takeIf { now.next == ItemPosition.LYING } ?: Landing(target.index), now.next)
     }
 
     /** Puts the held book into its new place. An illegal place and the old place have the effect of [putBack]. */
@@ -284,5 +377,12 @@ class BookcaseViewModel(
         )
     }
 }
+
+private val ItemPosition.pose: ItemPose
+    get() = when (this) {
+        ItemPosition.STANDING -> ItemPose.Standing
+        ItemPosition.LYING -> ItemPose.NewStack
+        ItemPosition.FACE_OUT -> ItemPose.FaceOut
+    }
 
 private fun ItemPlace.isShelf(shelfId: String) = this is ItemPlace.OnShelf && this.shelfId == shelfId
