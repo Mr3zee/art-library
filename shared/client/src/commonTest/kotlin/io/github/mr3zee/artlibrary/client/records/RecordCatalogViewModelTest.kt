@@ -25,6 +25,7 @@ import io.github.mr3zee.artlibrary.domain.GameStore
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.RecordLimits
 import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.domain.sortTitle
 import io.github.mr3zee.artlibrary.domain.wingOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -534,5 +535,140 @@ class RecordCatalogViewModelTest {
         room.model.chooseKind(ItemKind.SERIES)
         runCurrent()
         assertTrue(room.state.cards.isNotEmpty() && room.state.cards.none { it.record.id in films })
+    }
+
+    @Test
+    fun aDrawerHasTheOwnRecordsWithItsLetters() = runTest {
+        val room = room(ItemKind.FILM)
+        assertEquals(emptyList(), room.state.cards)
+        val drawers = listOf(Letters('A', 'D'), Letters('E', 'H'), Letters('I', 'Z'))
+        val found = drawers.flatMap { drawer ->
+            room.model.chooseLetters(drawer)
+            assertEquals(drawer, room.state.letters)
+            val titles = room.state.cards.map { sortTitle(it.record.title) }
+            assertTrue(titles.all(drawer::hasTitle))
+            assertEquals(titles.sorted(), titles)
+            room.state.cards.map { it.record.id }
+        }
+        // Each film of the room, also of the cart and of the crate, is in exactly one drawer.
+        val library = room.library()
+        assertEquals((library.items + library.crate.map { it.item }).filter { it.kind == ItemKind.FILM }.map { it.recordId }.sorted(), found.sorted())
+        assertTrue(room.state.cards.all { it.owned != null })
+        assertEquals(0, room.api.count("searchRecords"))
+
+        // A search is about all drawers, and an empty text shows the drawer again.
+        val inDrawer = room.state.cards
+        room.search("lamplighter")
+        assertEquals(1, room.state.cards.size)
+        room.model.type("")
+        assertEquals(inDrawer, room.state.cards)
+        room.model.choose(0)
+        assertEquals(inDrawer.first().owned, room.state.inHand?.owned)
+        room.model.putAway()
+        room.model.chooseKind(ItemKind.SERIES)
+        assertTrue(room.state.cards.isNotEmpty() && room.state.cards.all { it.record.details is RecordDetails.Series })
+        room.model.chooseLetters(null)
+        assertEquals(emptyList(), room.state.cards)
+    }
+
+    @Test
+    fun theFirstAndTheLastDrawerHaveTheOtherTitles() {
+        val (first, last) = Letters('A', 'D') to Letters('W', 'Z')
+        for (title in listOf("12 Angry Clocks", "The 39 Trams", "Ábel", "?!", "")) assertEquals(true to false, first.hasTitle(sortTitle(title)) to last.hasTitle(sortTitle(title)), title)
+        for (title in listOf("Ёлка", "雪国", "Zoo")) assertEquals(false to true, first.hasTitle(sortTitle(title)) to last.hasTitle(sortTitle(title)), title)
+    }
+
+    @Test
+    fun aFailedSaveCanBeTriedAgain() = runTest {
+        for (kind in kinds) {
+            val room = room(kind)
+            fun saved() = room.state.inHand?.record
+            room.model.tryAgain()
+            room.write("Saved once $kind")
+            assertFalse(room.state.canTryAgain)
+            room.api.reject("createRecord", noConnection)
+            room.model.saveManual()
+            assertEquals(ProblemKind.NO_CONNECTION to true, room.card.problem?.kind to room.state.canTryAgain)
+            // Another view model of the same reader has the same slip.
+            assertTrue(room.newModel().state.value.canTryAgain)
+            // The server has the card, but its answer is lost.
+            room.api.lose("createRecord")
+            room.model.tryAgain()
+            assertTrue(room.state.canTryAgain)
+            room.model.tryAgain()
+            assertFalse(room.state.canTryAgain)
+            assertEquals("Saved once $kind", saved()?.title)
+            assertEquals(2, room.api.count("createRecord"))
+
+            // The same for the way into the room.
+            val shelf = room.library().shelves.first().id
+            room.api.reject("addItem", noConnection)
+            room.model.placeOnShelf(shelf, index = 1)
+            assertTrue(room.state.inHand?.problem != null && room.state.canTryAgain)
+            room.model.tryAgain()
+            assertEquals(null to false, room.state.inHand to room.state.canTryAgain)
+            assertEquals(room.state.lastPlaced?.itemId, room.library().shelves.first().itemIds[1])
+        }
+    }
+
+    @Test
+    fun aProblemThatStaysHasNoSecondTry() = runTest {
+        val room = room(ItemKind.FILM)
+        room.write("Refused")
+        room.api.reject("createRecord", apiError(400, ApiErrorCode.BAD_REQUEST))
+        room.model.saveManual()
+        assertEquals("client.catalog.refused" to false, room.card.problem?.message?.id to room.state.canTryAgain)
+        val calls = room.api.count("createRecord")
+        room.model.tryAgain()
+        assertEquals(calls, room.api.count("createRecord"))
+        room.model.dismissProblem()
+        assertEquals(null to "Refused", room.card.problem to room.card.fields.getValue(RecordField.TITLE).text)
+        room.api.reject("createRecord", noConnection)
+        room.model.saveManual()
+        // A change of the card is an answer to the problem too.
+        room.model.typeField(RecordField.TITLE, "Refused no more")
+        assertFalse(room.state.canTryAgain)
+        room.model.saveManual()
+        room.api.reject("addItem", noConnection)
+        room.model.placeOnCart()
+        room.model.dismissProblem()
+        assertEquals(null to false, room.state.inHand?.problem to room.state.canTryAgain)
+        assertNotNull(room.state.inHand)
+    }
+
+    @Test
+    fun aFailedCorrectionCanBeTriedAgain() = runTest {
+        val room = room(ItemKind.FILM)
+        room.model.openCard(room.itemOf("film-by-hand"))
+        room.model.typeField(RecordField.TITLE, "Our Winter at Pebble Quay")
+        room.api.reject("updateRecord", noConnection)
+        room.model.saveManual()
+        assertTrue(room.state.canTryAgain)
+        room.model.tryAgain()
+        assertEquals(null to false, room.state.manual to room.state.canTryAgain)
+        assertEquals("Our Winter at Pebble Quay", room.library().records.single { it.id == "film-by-hand" }.title)
+    }
+
+    @Test
+    fun aNewCardCanChangeItsKind() = runTest {
+        val room = room(ItemKind.SERIES)
+        room.write("Night Ferry")
+        room.model.typeField(RecordField.PEOPLE, "Ann Lee")
+        room.model.fillSeasons(count = 2, episodes = null)
+        room.model.typeSeason(room.card.seasons.first().id, SeasonField.NUMBER, "wrong")
+        room.model.chooseCardKind(ItemKind.FILM)
+        assertEquals(ItemKind.FILM to ItemKind.FILM, room.card.kind to room.state.kind)
+        assertEquals(listOf("Night Ferry", "Ann Lee"), listOf(RecordField.TITLE, RecordField.PEOPLE).map { room.card.fields.getValue(it).text })
+        assertEquals(emptyList(), room.card.seasons)
+        room.model.chooseCardKind(ItemKind.SERIES)
+        assertEquals(2, room.card.seasons.size)
+        room.model.chooseCardKind(ItemKind.FILM)
+        room.model.saveManual()
+        assertEquals(RecordDetails.Film(listOf("Ann Lee")), room.state.inHand?.record?.details)
+        assertEquals(listOf("Night Ferry", ItemKind.FILM), room.state.inHand?.bookFace?.run { listOf(title, kind) })
+        // A saved record keeps its kind.
+        room.model.openCard(room.itemOf("film-by-hand"))
+        room.model.chooseCardKind(ItemKind.SERIES)
+        assertEquals(ItemKind.FILM, room.card.kind)
     }
 }

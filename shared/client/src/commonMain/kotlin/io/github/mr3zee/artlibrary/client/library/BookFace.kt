@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
@@ -24,6 +25,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfBook
 import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.shelfRating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
+import kotlin.time.Instant
 
 /**
  * A book, or a film can, as the room shows it.
@@ -124,6 +126,10 @@ internal fun Library.bookFace(item: LibraryItem, shape: BookcaseShape): BookFace
 /** The face of a book that isn't in the library yet. It looks the same after the user puts it on a shelf. */
 internal fun BookEdition.newBookFace(shape: BookcaseShape) =
     BookFace(itemId = id, edition = this, look = lookOf(this, id, shape), ribbon = null, format = null, reads = emptyList())
+
+/** The face of a film or of a series that isn't in the library yet. It looks the same after the user puts it on a shelf. */
+internal fun MediaRecord.newBookFace(kind: ItemKind, shape: BookcaseShape): BookFace =
+    LibraryItem(id, kind, recordId = id, place = ItemPlace.Cart, addedAt = Instant.DISTANT_PAST).toFace(edition = null, this, emptyMap(), shape)
 
 private fun lookOf(edition: BookEdition?, editionId: String, shape: BookcaseShape) = BookLook.of(
     thicknessMm = edition?.thicknessMm,
