@@ -1,11 +1,10 @@
 import { Mesh, Vector3, type BufferGeometry, type Object3D } from 'three'
-import colors from '../../src/design/games.colors.json' with { type: 'json' }
 import { withoutItems } from '../../src/world/books/emptyShelves.ts'
 import type { Engine } from '../../src/world/Engine.ts'
 import type { FurnitureBuilders, Piece, RoomDescription } from '../../src/world/rooms/RoomDescription.ts'
 import { cabinetPieces, cabinetShades, CABINET_FRONT_Z, wallPieces, type CabinetPlace } from '../../src/world/rooms/games/furniture.ts'
 import { LIGHT, NIGHT_LIGHT, PAINTS } from '../../src/world/rooms/games/paints.ts'
-import { brushedPaint, rollerPaint } from '../../src/world/rooms/games/surfaces.ts'
+import { SURFACES } from '../../src/world/rooms/games/surfaces.ts'
 
 /** The view of the games room is 800 mm high and ends below the lid of the cabinet, so the room is so high. The lamp hangs at the right side of it. */
 const FRAME = { width: 1415, height: 1385, lamp: 1210 }
@@ -47,9 +46,7 @@ export function createCabinetRoom(first: RoomDescription) {
     },
     look: {
       ...first.look,
-      wall: { surface: rollerPaint, color: colors.wall },
-      lowerWall: { surface: brushedPaint, color: colors.skirting },
-      floor: colors.ash,
+      ...SURFACES,
       paints: { ...first.look.paints, ...PAINTS },
       light: LIGHT,
       nightLight: NIGHT_LIGHT,

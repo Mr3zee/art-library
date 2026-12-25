@@ -7,7 +7,9 @@ import { open, rest, test } from './room.ts'
 
 /**
  * The pictures of the red cabinet of the games room show steel and not plastic: "Material proof before the build" in `docs/media-rooms.md`. All places
- * are millimeters from the lower left front corner of the cabinet. With `PICTURES=<folder>`, the first test writes its pictures there.
+ * are millimeters from the lower left front corner of the cabinet.
+ *
+ * With `PICTURES=<folder>`, each test writes its pictures there. With `CABINET_LOG=1`, it prints all values.
  */
 type Point = readonly [x: number, y: number, z: number]
 interface Line {
@@ -32,10 +34,7 @@ const GAP = 3
 /** The faces of the doors, and the wall. */
 const FACE = -4
 const WALL = -FROM_WALL.cabinetFront
-/**
- * How much brighter or darker a place is than the one beside it. Each limit lies between the finished cabinet and the same cabinet without the property.
- * The eye sees a difference of about 1.1 at an edge, and a slow change over a complete door only above 1.15.
- */
+/** How much brighter or darker a place is than the one beside it. Each limit lies between the finished cabinet and the same cabinet without the property. */
 const LIMITS = { even: 1.15, lid: 1.3, fold: { lamp: 1.2, night: 1.08 }, window: 1.4, windowEdge: 8, gap: 0.45, bevel: 1.2, keySlot: 0.3, below: 0.6, leg: 0.88, wall: 0.92 }
 const LIGHTS = ['lamp', 'night'] as const
 

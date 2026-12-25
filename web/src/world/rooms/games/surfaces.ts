@@ -1,5 +1,7 @@
 import { tokens } from '../../../design/design.ts'
+import colors from '../../../design/games.colors.json' with { type: 'json' }
 import type { SurfaceRecipe } from '../../materials/surfaces.ts'
+import type { RoomLook } from '../RoomDescription.ts'
 
 /** Wall paint from a roller of lamb wool: small soft bumps, and wide lanes where the roller overlapped. */
 const rollerSource = /* glsl */ `
@@ -17,5 +19,12 @@ const brushedSource = /* glsl */ `
     return vec4(0.5 + (lines - 0.5) * 0.02, 0.62 + (lines - 0.5) * 0.08, 0.0, lines * 0.07);
   }`
 
-export const rollerPaint: SurfaceRecipe = { source: rollerSource, tile: { width: 320, height: 320 }, size: [1024, 1024], strength: 1.4 * tokens['texture.wall.strength'] }
-export const brushedPaint: SurfaceRecipe = { source: brushedSource, tile: { width: 400, height: 120 }, size: [512, 512], strength: tokens['texture.wall.strength'] }
+const rollerPaint: SurfaceRecipe = { source: rollerSource, tile: { width: 320, height: 320 }, size: [1024, 1024], strength: 1.4 * tokens['texture.wall.strength'] }
+const brushedPaint: SurfaceRecipe = { source: brushedSource, tile: { width: 400, height: 120 }, size: [512, 512], strength: tokens['texture.wall.strength'] }
+
+/** The white wall, its skirting board, and the boards of pale ash. */
+export const SURFACES = {
+  wall: { surface: rollerPaint, color: colors.wall },
+  lowerWall: { surface: brushedPaint, color: colors.skirting },
+  floor: colors.ash,
+} as const satisfies Partial<RoomLook>
