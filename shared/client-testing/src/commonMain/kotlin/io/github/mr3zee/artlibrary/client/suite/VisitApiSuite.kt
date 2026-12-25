@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
@@ -88,11 +89,11 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(own.shelves, room.shelves)
         assertEquals(listOf(wish), room.cart)
         assertEquals(listOf(first, second, wish), room.items.map { it.id })
-        assertEquals(listOf("First", "Second", "Wish"), room.items.map { it.edition.title })
+        assertEquals(listOf("First", "Second", "Wish"), room.items.map { it.record.title })
         assertEquals(listOf(VisitedRead("2024-05", 29, "Good")), room.items.first().reads)
         assertEquals(own.items.first { it.id == first }.status, room.items.first().status)
         assertNull(room.items.last().status)
-        assertNull(room.items.first().edition.sourceKey)
+        assertNull(assertIs<VisitedEdition>(room.items.first().record).sourceKey)
     }
 
     @Test
@@ -152,8 +153,8 @@ abstract class VisitApiSuite : FriendsSuite() {
         add("Second")
         val friend = friend("bob", "ann").id
         person("bob") {
-            val pages = mutableListOf(visits.firstPage(friend))
-            while (true) pages += visits.nextPage(friend, pages.last().nextPage ?: break)
+            val pages = mutableListOf(visits.firstPage(friend, Wing.BOOKS))
+            while (true) pages += visits.nextPage(friend, Wing.BOOKS, pages.last().nextPage ?: break)
             assertTrue(pages.size in 3..6, "${pages.size}")
             assertEquals(1, pages.map { it.version }.toSet().size)
             assertEquals(2, pages.first().room?.itemCount)
@@ -162,9 +163,9 @@ abstract class VisitApiSuite : FriendsSuite() {
             val visit = visits.visit(friend)
             assertEquals(visit.library?.items?.flatMap { it.reads }, reads)
             assertEquals(52, reads.size)
-            assertEquals(listOf("Large", "Second"), visit.library?.items?.map { it.edition.title })
+            assertEquals(listOf("Large", "Second"), visit.library?.items?.map { it.record.title })
             // The same request again, for example after a lost answer.
-            val again = visits.nextPage(friend, assertNotNull(pages.first().nextPage))
+            val again = visits.nextPage(friend, Wing.BOOKS, assertNotNull(pages.first().nextPage))
             assertEquals(pages[1].copy(nextPage = null), again.copy(nextPage = null))
         }
     }
@@ -212,17 +213,17 @@ abstract class VisitApiSuite : FriendsSuite() {
         var isChanged = false
         // No delegation: it would also replace the function that the test calls.
         val changing = object : VisitApi {
-            override suspend fun firstPage(friendId: String, knownVersion: String?) = real.firstPage(friendId, knownVersion)
+            override suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String?) = real.firstPage(friendId, wing, knownVersion)
             override suspend fun copyCover(friendId: String, itemId: String) = real.copyCover(friendId, itemId)
-            override suspend fun nextPage(friendId: String, page: String): VisitPage {
+            override suspend fun nextPage(friendId: String, wing: Wing, page: String): VisitPage {
                 if (!isChanged) add("Third")
                 isChanged = true
-                return person("bob") { real.nextPage(friendId, page) }
+                return person("bob") { real.nextPage(friendId, wing, page) }
             }
         }
         val starts = mutableListOf<Int>()
         val visit = person("bob") { changing.visit(friend) { starts += it.start } }
-        assertEquals(listOf("Large", "Second", "Third"), visit.library?.items?.map { it.edition.title })
+        assertEquals(listOf("Large", "Second", "Third"), visit.library?.items?.map { it.record.title })
         assertEquals(1, starts.count { it == 1 })
         assertEquals(setOf(1, 2), starts.toSet())
     }
@@ -234,21 +235,21 @@ abstract class VisitApiSuite : FriendsSuite() {
         val second = add("Second")
         befriend("ann", "cat")
         val friend = friend("bob", "ann").id
-        val page = person("bob") { assertNotNull(visits.firstPage(friend).nextPage) }
+        val page = person("bob") { assertNotNull(visits.firstPage(friend, Wing.BOOKS).nextPage) }
         val other = friend("cat", "ann").id
-        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("cat") { visits.nextPage(other, page) } }
-        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, "wrong") } }
-        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("cat") { visits.nextPage(friend, page) } }
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("cat") { visits.nextPage(other, Wing.BOOKS, page) } }
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, Wing.BOOKS, "wrong") } }
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("cat") { visits.nextPage(friend, Wing.BOOKS, page) } }
 
         // A change of a hidden book is invisible.
         hide(add("Hidden"))
-        person("bob") { visits.nextPage(friend, page) }
+        person("bob") { visits.nextPage(friend, Wing.BOOKS, page) }
         hide(second)
-        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, page) } }
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, Wing.BOOKS, page) } }
 
         val own = friend("ann", "bob").id
         person("ann") { friends.removeFriend(own) }
-        for (text in listOf(page, "wrong")) assertError(404, ApiErrorCode.NOT_FRIENDS) { person("bob") { visits.nextPage(friend, text) } }
+        for (text in listOf(page, "wrong")) assertError(404, ApiErrorCode.NOT_FRIENDS) { person("bob") { visits.nextPage(friend, Wing.BOOKS, text) } }
     }
 
     @Test
@@ -286,7 +287,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(listOf("My books", "Secret"), room.shelves.map { it.name })
         assertEquals(listOf(wishes[1]), room.cart)
         assertEquals(emptyList(), room.customStatuses)
-        assertEquals(listOf("A", "C", "Y"), room.items.map { it.edition.title })
+        assertEquals(listOf("A", "C", "Y"), room.items.map { it.record.title })
     }
 
     @Test
@@ -335,7 +336,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(listOf(items[0], items[2], items[3]), room.shelves.single().itemIds)
         assertEquals(listOf(wishes[1]), room.cart)
         assertEquals(emptyList(), room.customStatuses)
-        assertEquals(listOf("A", "C", "D", "Y"), room.items.map { it.edition.title })
+        assertEquals(listOf("A", "C", "D", "Y"), room.items.map { it.record.title })
         assertEquals(3, person("ann") { sharing.getSharing() }.reviewCount)
 
         emptyCrate(items[1], wishes[0])
@@ -385,19 +386,19 @@ abstract class VisitApiSuite : FriendsSuite() {
         val second = add("Second")
         val hidden = add("Hidden").also { hide(it) }
         val friend = friend("bob", "ann").id
-        val page = person("bob") { assertNotNull(visits.firstPage(friend).nextPage) }
+        val page = person("bob") { assertNotNull(visits.firstPage(friend, Wing.BOOKS).nextPage) }
         // Nobody saw this book, so its way into the crate and out of it changes nothing.
         crate(hidden)
-        person("bob") { visits.nextPage(friend, page) }
+        person("bob") { visits.nextPage(friend, Wing.BOOKS, page) }
         emptyCrate(hidden)
-        person("bob") { visits.nextPage(friend, page) }
+        person("bob") { visits.nextPage(friend, Wing.BOOKS, page) }
 
         crate(second)
-        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, page) } }
-        val next = person("bob") { assertNotNull(visits.firstPage(friend).nextPage) }
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, Wing.BOOKS, page) } }
+        val next = person("bob") { assertNotNull(visits.firstPage(friend, Wing.BOOKS).nextPage) }
         emptyCrate(second)
-        person("bob") { visits.nextPage(friend, next) }
-        assertEquals(listOf("Large"), room().items.map { it.edition.title })
+        person("bob") { visits.nextPage(friend, Wing.BOOKS, next) }
+        assertEquals(listOf("Large"), room().items.map { it.record.title })
     }
 
     @Test
@@ -466,7 +467,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         switches(all.copy(showWishlist = false))
         val room = room()
         assertNull(room.cart)
-        assertEquals(listOf("A"), room.items.map { it.edition.title })
+        assertEquals(listOf("A"), room.items.map { it.record.title })
         switches(all)
         assertEquals(1, room().cart?.size)
     }
@@ -641,7 +642,7 @@ abstract class VisitApiSuite : FriendsSuite() {
 
         val opened = person("ann") { sharing.setWingShared(Wing.BOOKS, true) }
         assertEquals(2, opened.reviewCount)
-        assertEquals(listOf("A", "B", "Wish"), room().items.map { it.edition.title })
+        assertEquals(listOf("A", "B", "Wish"), room().items.map { it.record.title })
     }
 
     /** The server has this rule, and not only the app: until Ann confirms "What friends see", Bob gets the answer of a closed room (P-163). */
@@ -664,7 +665,7 @@ abstract class VisitApiSuite : FriendsSuite() {
 
         switches(SharingSwitches.DEFAULT.copy(showReviews = false))
         val opened = assertNotNull(visit(unreviewed.version).library)
-        assertEquals(listOf("A", "Wish"), opened.items.map { it.edition.title })
+        assertEquals(listOf("A", "Wish"), opened.items.map { it.record.title })
         assertNull(opened.items.first().reads.single().review)
         person("ann") { sharing.setWingShared(Wing.BOOKS, false) }
         assertEquals(unreviewed, visit())
@@ -687,13 +688,13 @@ abstract class VisitApiSuite : FriendsSuite() {
             library.setCoverCrops(front, SetCoverCropsRequest(standing = CoverCrop(10, 20, 30), lying = null))
             library.setCoverCrops(top, SetCoverCropsRequest(standing = null, lying = CoverCrop(1, 2, 3)))
         }
-        suspend fun poses() = room().items.associate { it.edition.title to it.pose }
+        suspend fun poses() = room().items.associate { it.record.title to it.pose }
         val all = mapOf(
             "Bottom" to VisitedPose.LYING, "Middle" to VisitedPose.ON_ITEM_BEFORE, "Top" to VisitedPose.ON_ITEM_BEFORE,
             "Beside" to VisitedPose.LYING, "Front" to VisitedPose.FACE_OUT, "Spine" to VisitedPose.STANDING,
         )
         assertEquals(all, poses())
-        val crops = room().items.associate { it.edition.title to (it.standingCrop to it.lyingCrop) }
+        val crops = room().items.associate { it.record.title to (it.standingCrop to it.lyingCrop) }
         assertEquals(CoverCrop(10, 20, 30) to null, crops["Front"])
         assertEquals(null to CoverCrop(1, 2, 3), crops["Top"])
         assertEquals(null to null, crops["Bottom"])
@@ -751,7 +752,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(setOf(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED)), own.items.map { it.status }.toSet<StatusRef?>())
         // The shelf doesn't exist. The catalog has the edition, and the next try needs only the place.
         person("bob") { library.removeItem(own.items.first().id) }
-        val book = visited.first { it.edition.title == own.editions.single { edition -> edition.id == own.items.first().recordId }.title }
+        val book = visited.first { it.record.title == own.editions.single { edition -> edition.id == own.items.first().recordId }.title }
         person("bob") {
             val copy = WishlistCopy(books, library, visits)
             val failed = assertIs<CopyResult.NotPlaced>(copy.copy(friend, book, library.getLibrary(), ItemTarget(ItemPlace.OnShelf("wrong"), 0)))
@@ -793,7 +794,7 @@ abstract class VisitApiSuite : FriendsSuite() {
             }
         }
         val visited = room().items.single()
-        assertEquals(edition.sourceKey, visited.edition.sourceKey?.key)
+        assertEquals(edition.sourceKey, assertIs<VisitedEdition>(visited.record).sourceKey?.key)
         assertIs<CopyResult.Added>(copy(visited))
         assertEquals(edition, person("bob") { library.getLibrary() }.editions.single())
         assertEquals(CopyResult.AlreadyInLibrary, copy(visited))
@@ -811,7 +812,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(false, assertIs<CopyResult.Added>(copy(visited)).isCoverMissing)
         val own = person("bob") { library.getLibrary() }.editions.single()
         assertEquals(BookSource.MANUAL, own.source)
-        assertEquals(visited.edition.cover?.let { it.width to it.height }, own.cover?.let { it.width to it.height })
+        assertEquals(visited.record.cover?.let { it.width to it.height }, own.cover?.let { it.width to it.height })
 
         // No other user finds the copy.
         assertEquals(emptyList(), person("cat") { books.search("Family recipes") })

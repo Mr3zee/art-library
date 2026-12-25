@@ -359,7 +359,7 @@ class GatewayHttpTest {
         }
         gateway.visits.visit("a/b")
         gateway.visits.visit("f", "v+/=")
-        gateway.visits.nextPage("a/b", "p+/=")
+        gateway.visits.nextPage("a/b", Wing.VIDEO, "p+/=")
         gateway.visits.copyCover("a/b", "c/d")
         gateway.sharing.getSharing()
         gateway.sharing.setSwitches(SharingSwitches.DEFAULT)
@@ -377,8 +377,8 @@ class GatewayHttpTest {
                 """PUT friends/a%2Fb/lock {"confirmedKeyId":"k"}""", "POST friends/invites ", "DELETE friends/invites/a%2Fb ",
                 """POST friends/blocks {"target":{"type":"ADDRESS","address":"kim"}}""",
                 """POST friends/blocks {"target":{"type":"DOMAIN","domain":"b.example"}}""", "DELETE friends/blocks/a%2Fb ",
-                "GET friends/a%2Fb/library ", "GET friends/f/library?version=v%2B%2F%3D ",
-                "GET friends/a%2Fb/library?page=p%2B%2F%3D ", "POST friends/a%2Fb/items/c%2Fd/cover/copy ",
+                "GET friends/a%2Fb/library?wing=BOOKS ", "GET friends/f/library?wing=BOOKS&version=v%2B%2F%3D ",
+                "GET friends/a%2Fb/library?wing=VIDEO&page=p%2B%2F%3D ", "POST friends/a%2Fb/items/c%2Fd/cover/copy ",
                 "GET library/sharing ",
                 """PUT library/sharing {"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true,"showProgress":true}""",
                 """PUT library/sharing/wings/GAMES {"shared":false}""",

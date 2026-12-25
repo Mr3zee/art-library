@@ -58,7 +58,7 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param registrationMode `OPEN`, `INVITE`, or `CLOSED`
  * @param isNew the library has no accounts yet. The other parameters for the account have no effect then.
  * @param domain the domain of the instance, or `null` when only friends on this instance are possible
- * @param demoFriends `NONE`, `EACH_STATE`, or `EACH_SWITCH`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
+ * @param demoFriends `NONE`, `EACH_STATE`, `EACH_SWITCH`, or `EACH_ROOM`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
  * @param friendCount the number of more friends, for a large address book. They need a [domain].
  * @param cratedBooks the number of books in the crate. A large number fills the crate.
  * @param openWings the wings that the instance has, for example `BOOKS` and `VIDEO`. The account opened them all.
@@ -218,7 +218,7 @@ fun knownBySender(gateway: JsGateway, userName: String): Array<String> =
 /** Which data of the own library a friend sees. For the tests. */
 @JsExport
 class SeenLibrary internal constructor(library: VisitedLibrary) {
-    val titles: Array<String> = library.items.map { it.edition.title }.toTypedArray()
+    val titles: Array<String> = library.items.map { it.record.title }.toTypedArray()
     val hasRatings: Boolean = library.items.any { item -> item.reads.any { it.ratingQuarters != null } || item.opinion?.ratingQuarters != null }
     val hasDates: Boolean = library.items.any { item -> item.reads.any { it.date != null } }
     val hasReviews: Boolean = library.items.any { item -> item.reads.any { it.review != null } || item.opinion?.review != null }

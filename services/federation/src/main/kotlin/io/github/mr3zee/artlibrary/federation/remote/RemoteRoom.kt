@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.domain.ItemFact
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.federation.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
@@ -179,7 +180,7 @@ internal fun readRemotePage(
     if ((header == null) != (place != null) || start.firstItem != (place?.sentItems ?: 0)) return null
     if (place != null && place.version != start.version) return null
     if (header != null && (header.itemCount > MAX_ITEMS || header.shelves.size > MAX_SHELVES)) return RemotePage.TooLarge
-    if (header != null && !header.isValid()) return null
+    if (header != null && !(header.isValid() && header.showsOnly(asked.wing))) return null
 
     val itemCount = header?.itemCount ?: checkNotNull(place).itemCount
     val cartStart = place?.cartStart ?: (itemCount - (header?.cart?.itemCount ?: 0))
@@ -269,6 +270,10 @@ private fun SharedLibraryHeader.isValid(): Boolean {
     val counts = shelves.map { it.itemCount } + if (presence.hasCart) cart.itemCount else 0
     return counts.all { it >= 0 } && counts.sumOf { it.toLong() } == itemCount.toLong()
 }
+
+/** A wing that isn't in the list of the owner has no content. So the list alone tells the visitor whether the room is there. */
+private fun SharedLibraryHeader.showsOnly(asked: ProtoWing): Boolean =
+    asked in wings || shelves.isEmpty() && customStatuses.isEmpty() && !presence.hasCart && itemCount == 0
 
 /** Returns `null` when an ID isn't valid or exists two times. */
 private fun <T> List<T>.uniqueIds(id: (T) -> String): Set<String>? =

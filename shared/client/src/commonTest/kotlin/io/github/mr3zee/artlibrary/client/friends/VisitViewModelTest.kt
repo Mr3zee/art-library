@@ -12,6 +12,8 @@ import io.github.mr3zee.artlibrary.client.library.StoredLibrary
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.largeRoom
 import io.github.mr3zee.artlibrary.client.noConnection
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -318,6 +320,75 @@ class VisitViewModelTest {
                 assertEquals("reviews" in friend.address && item.reads.isNotEmpty(), item.reads.any { it.review != null })
             }
         }
+    }
+
+    // The rooms of a friend.
+
+    @Test
+    fun goesFromOneRoomToAnother() = roomTest(DemoFriends.EACH_ROOM, openWings = Wing.entries.toSet()) { room ->
+        val model = room.visit()
+        val bookcase = room.bookcase()
+        model.start(room.idOf("vera@rooms.example"), Wing.VIDEO)
+        val films = model.state.value
+        assertEquals(VisitPhase.Open to Wing.VIDEO, films.phase to films.wing)
+        assertEquals(listOf(Wing.VIDEO, Wing.BOOKS, Wing.GAMES), films.wings)
+        assertEquals(Wing.VIDEO, room.friendLibrary?.wing)
+        val shown = bookcase.state.value.books().keys
+
+        val gate = room.api.stop("firstPage")
+        model.goTo(Wing.GAMES)
+        // On the way, the room is empty, and the user can already choose another one.
+        assertEquals(VisitPhase.Waiting to films.host, model.state.value.run { phase to host })
+        assertEquals(films.wings to Wing.GAMES, model.state.value.run { wings to wing })
+        assertNull(room.friendLibrary)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(VisitPhase.Open, model.state.value.phase)
+        assertEquals(setOf(ItemKind.GAME), room.friendLibrary!!.items.map { it.kind }.toSet())
+        assertTrue(bookcase.state.value.books().keys.none { it in shown })
+
+        // The same room again asks nobody.
+        val requests = room.api.count("firstPage")
+        model.goTo(Wing.GAMES)
+        assertEquals(requests, room.api.count("firstPage"))
+        model.leave()
+        model.goTo(Wing.BOOKS)
+        assertEquals(VisitPhase.Home, model.state.value.phase)
+    }
+
+    /** The user sees one state for each reason, and it isn't a refusal: the friend is there. */
+    @Test
+    fun aRoomThatTheFriendDoesNotShowIsNotThere() = roomTest(DemoFriends.EACH_ROOM, openWings = Wing.entries.toSet()) { room ->
+        val model = room.visit()
+        val expected = mapOf("nina@a.example" to listOf(Wing.BOOKS, Wing.GAMES), "rike@a.example" to emptyList())
+        for ((address, wings) in expected) {
+            model.start(room.idOf(address), Wing.VIDEO)
+            assertEquals(VisitPhase.Open to wings, model.state.value.run { phase to this.wings }, address)
+            assertFalse(model.state.value.isRoomThere)
+            assertEquals(0, room.friendLibrary!!.run { items.size + shelves.size })
+        }
+        model.start(room.idOf("otto@a.example"), Wing.VIDEO)
+        assertTrue(model.state.value.isRoomThere)
+    }
+
+    /** The own instance has only the books, so the list has no other room. */
+    @Test
+    fun offersOnlyTheRoomsOfTheOwnInstance() = roomTest(DemoFriends.EACH_ROOM) { room ->
+        val model = room.visit()
+        model.start(room.idOf("vera@rooms.example"))
+        assertEquals(listOf(Wing.BOOKS), model.state.value.wings)
+        model.goTo(Wing.VIDEO)
+        assertFalse(model.state.value.isRoomThere)
+    }
+
+    /** Films, series, and games have no copy yet. */
+    @Test
+    fun onlyABookHasACopy() = roomTest(DemoFriends.EACH_ROOM, openWings = Wing.entries.toSet()) { room ->
+        val model = room.visit()
+        val copies = room.copies()
+        model.start(room.idOf("vera@rooms.example"), Wing.VIDEO)
+        copies.copy(room.friendLibrary!!.items.first().id)
+        assertEquals(CopyState(), copies.state.value)
     }
 
     @Test

@@ -217,8 +217,8 @@ internal class WatchedGateway(
     }
 
     private inner class WatchedVisits(private val api: VisitApi) : VisitApi {
-        override suspend fun firstPage(friendId: String, knownVersion: String?) = watch { api.firstPage(friendId, knownVersion) }
-        override suspend fun nextPage(friendId: String, page: String) = watch { api.nextPage(friendId, page) }
+        override suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String?) = watch { api.firstPage(friendId, wing, knownVersion) }
+        override suspend fun nextPage(friendId: String, wing: Wing, page: String) = watch { api.nextPage(friendId, wing, page) }
         override suspend fun copyCover(friendId: String, itemId: String) = watch { api.copyCover(friendId, itemId) }
     }
 

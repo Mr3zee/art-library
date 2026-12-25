@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.RoomSource
 import io.github.mr3zee.artlibrary.client.library.StoredLibrary
 import io.github.mr3zee.artlibrary.domain.VisitRules
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * @property host the friend, or `null` at home
+ * @property wing the room of the friend that the user visits
+ * @property wings the rooms that the friend shows, in the order of the friend. `null`: nobody told it yet.
  * @property progress `null` until the first page arrives
  * @property endedCovers the addresses of the covers of the visits that ended, until [VisitStore.forgetCovers]. The scene must drop these images.
  */
@@ -35,7 +38,12 @@ data class VisitState(
     val host: VisitHost? = null,
     val progress: VisitProgress? = null,
     val endedCovers: Set<String> = emptySet(),
-)
+    val wing: Wing = Wing.BOOKS,
+    val wings: List<Wing>? = null,
+) {
+    /** False: the friend doesn't show this room, and it is empty. Nobody knows why, so say only that it isn't there. */
+    val isRoomThere: Boolean get() = wings == null || wing in wings
+}
 
 /** Always show the [address] with the [displayName] (T-101). */
 data class VisitHost(val friendId: String, val address: String, val displayName: String)
@@ -135,17 +143,29 @@ class VisitStore(
     /** Asks for a newer version now. */
     private val nudges = Channel<Unit>(Channel.CONFLATED)
 
-    /** Goes to a friend. A visit that runs ends first, also while it loads: an account has only 2 places for pages at the server. */
-    fun start(friendId: String) {
+    /** Goes to a room of a friend. A visit that runs ends first, also while it loads: an account has only 2 places for pages at the server. */
+    fun start(friendId: String, wing: Wing = Wing.BOOKS) {
+        begin(friendId, VisitState(VisitPhase.Waiting, wing = wing))
+    }
+
+    /** Goes to another room of the same friend. The state keeps the friend and the list of the rooms on the way. */
+    fun goTo(wing: Wing) {
+        val before = visit.value
+        val host = before.host ?: return
+        if (before.wing == wing) return
+        begin(host.friendId, VisitState(VisitPhase.Waiting, host, wing = wing, wings = before.wings))
+    }
+
+    private fun begin(friendId: String, state: VisitState) {
         end()
-        mutableVisit.value = VisitState(VisitPhase.Waiting, endedCovers = visit.value.endedCovers)
-        work = scope.launch { run(friendId) }
+        mutableVisit.value = state.copy(endedCovers = visit.value.endedCovers)
+        work = scope.launch { run(friendId, state.wing) }
     }
 
     /** Asks the same friend again after a refusal. */
     fun tryAgain() {
         val host = visit.value.host ?: return
-        if (visit.value.phase is VisitPhase.Refused) start(host.friendId)
+        if (visit.value.phase is VisitPhase.Refused) start(host.friendId, visit.value.wing)
     }
 
     /** Confirms the open room now, for example when the window gets the focus, or when the user turns the lamp on. */
@@ -179,7 +199,7 @@ class VisitStore(
         mutableVisit.value = visit.value.copy(endedCovers = emptySet())
     }
 
-    /** A visible book of the friend, for a copy. */
+    /** A visible item of the friend, for a copy. */
     internal fun item(itemId: String): VisitedItem? = rooms.item(itemId)
 
     private fun end() {
@@ -196,11 +216,11 @@ class VisitStore(
         if (covers.isNotEmpty()) mutableVisit.value = visit.value.copy(endedCovers = visit.value.endedCovers + covers)
     }
 
-    private suspend fun run(friendId: String) {
+    private suspend fun run(friendId: String, wing: Wing) {
         val host = find(friendId) ?: return
         mutableVisit.value = visit.value.copy(host = host)
         val response = try {
-            visits.visit(friendId, clock = clock, onPage = ::showPart)
+            visits.visit(friendId, wing = wing, clock = clock, onPage = ::showPart)
         } catch (e: GatewayException) {
             currentCoroutineContext().ensureActive()
             return close(e.toRefusal())
@@ -209,7 +229,7 @@ class VisitStore(
         val library = response.library ?: return close(VisitRefusal.OFFLINE)
         show(VisitPart(library, growing = null))
         mutableVisit.value = visit.value.copy(phase = VisitPhase.Open)
-        keepOpen(friendId, response.version)
+        keepOpen(friendId, wing, response.version)
     }
 
     /** Returns `null` when the reader has no such friend. The state then has the reason. */
@@ -230,6 +250,7 @@ class VisitStore(
         mutableVisit.value = visit.value.copy(
             phase = VisitPhase.Loading,
             host = visit.value.host?.copy(displayName = part.library.ownerDisplayName),
+            wings = part.library.wings,
             progress = VisitProgress(step.start, step.pages, step.books, step.bookCount),
         )
     }
@@ -256,7 +277,7 @@ class VisitStore(
     }
 
     /** Runs until the room closes. */
-    private suspend fun keepOpen(friendId: String, firstVersion: String) {
+    private suspend fun keepOpen(friendId: String, wing: Wing, firstVersion: String) {
         var version = firstVersion
         while (true) {
             val next = refresh ?: return
@@ -265,12 +286,13 @@ class VisitStore(
             withTimeoutOrNull(next.nextRequestAt - clock.now()) { nudges.receive() }
             try {
                 // The open room stays as it is until the new one is complete.
-                val response = visits.visit(friendId, version, clock) { confirm(it) }
+                val response = visits.visit(friendId, version, wing, clock) { confirm(it) }
                 version = response.version
                 response.library?.let { library ->
                     show(VisitPart(library, growing = null))
                     mutableVisit.value = visit.value.copy(
                         host = visit.value.host?.copy(displayName = library.ownerDisplayName),
+                        wings = library.wings,
                         progress = visit.value.progress?.copy(books = library.items.size, bookCount = library.items.size),
                     )
                 }
@@ -306,7 +328,7 @@ class VisitStore(
     }
 
     private fun refuse(host: VisitHost?, reason: VisitRefusal) {
-        mutableVisit.value = VisitState(VisitPhase.Refused(reason), host, endedCovers = visit.value.endedCovers)
+        mutableVisit.value = visit.value.run { VisitState(VisitPhase.Refused(reason), host, endedCovers = endedCovers, wing = wing) }
         // The card of the friend can have a new condition.
         if (reason == VisitRefusal.NOT_FRIENDS || reason == VisitRefusal.PAUSED) scope.launch { friends.refresh() }
     }
