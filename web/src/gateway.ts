@@ -1,5 +1,6 @@
-import { createInMemoryGateway, failFriends, getHttpGateway, hideSomeBooks, turnContactOff, type Gateway } from 'art-library-client'
+import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, turnContactOff, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
+import { askedRoom } from './world/first/askedRoom.ts'
 
 const DEMO_DELAY_MS = 120
 
@@ -23,6 +24,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * - `?friends=1` has friends in each state, and `?friends=0` has none. `?visit=<address>` goes to one of them, see `world/visit/entrance.ts`.
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
  *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two own books from them.
+ * - `?room=films` starts in the room of the films. It isn't open for the readers yet. See `world/rooms/rooms.ts`.
  * - `?delay=1500` makes each answer slower, in milliseconds. So the sliding door shows the load of a large library.
  * - `?http=1` asks the server of the page, and has no demo data. A test gives the answers.
  */
@@ -46,6 +48,7 @@ function createDemoGateway(): Gateway {
     !hasFriends || count > 0 ? 'NONE' : wanted === 'switches' ? 'EACH_SWITCH' : 'EACH_STATE',
     count,
     crated === 'full' ? ALL_THAT_FIT : Math.max(0, Math.floor(Number(crated)) || 0),
+    [...new Set(['BOOKS', shelfWing])],
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('hidden')) hideSomeBooks(demo)
@@ -53,4 +56,13 @@ function createDemoGateway(): Gateway {
   return demo
 }
 
+/**
+ * The wing whose shelves the first room has. With `?books=2000`, the room of the films has the shelves of the large library of books, because the tests
+ * need more shelves than the few ones of the films.
+ */
+const shelfWing = askedRoom === 'films' && !new URLSearchParams(window.location.search).has('books') ? 'VIDEO' : 'BOOKS'
+
 export const gateway: Gateway = isDemo ? createDemoGateway() : getHttpGateway()
+
+/** For the view models of the shelves, the labels, and the crate. */
+export const shelfGateway: Gateway = getRoomGateway(gateway, shelfWing)

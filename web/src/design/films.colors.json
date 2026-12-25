@@ -1,0 +1,32 @@
+{
+  "wall": "#c9ab78",
+  "lowerWall": "#23484c",
+  "floor": "#3a2114",
+  "wood": {
+    "light": "#7b452a",
+    "base": "#59301c",
+    "dark": "#35190d",
+    "grain": "#1a0b06"
+  },
+  "visit": {
+    "wall": "#b9a98a",
+    "lowerWall": "#3a3f44"
+  },
+  "hand": "#dd4f14",
+  "chrome": "#c3c8ca",
+  "petrol": "#17434a",
+  "ivory": "#ecdfc0",
+  "rail": "#ddcba0",
+  "film": "#8a4514",
+  "black": "#1b1817",
+  "white": "#ffffff",
+  "green": "#123528",
+  "tape": {
+    "ground": "#171413",
+    "ink": "#fbf5e6"
+  },
+  "handTape": {
+    "ground": "#ff9f63",
+    "ink": "#160702"
+  }
+}

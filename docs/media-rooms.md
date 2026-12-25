@@ -340,7 +340,7 @@ styles and other pictures for the plate and the pull. The parts, the drum, and t
 
 You chose the cinema curtain for the films and the red steel roller door for the games. The sheet still has the names "recommended" from before your choice.
 
-**How the curtain moves as cloth.** This is a proposal. It is not built or measured. The shutter of today is one flat picture that rolls over a drum, and velvet that does this looks like a board. So the curtain needs its own parts:
+**How the curtain moves as cloth.** F4 built this proposal with the change in [The film room as built](#the-film-room-as-built). The shutter of today is one flat picture that rolls over a drum, and velvet that does this looks like a board. So the curtain needs its own parts:
 
 | Part | Proposal |
 |---|---|
@@ -825,7 +825,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | F1 | Make the item general: size, faces, painter, and opening motion come from a description of the kind. Books look the same as before. | L | – |
 | F2 (done) | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
 | F3 | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
-| F4 | Wall, cabinet, and functional objects of the film room | M | F2 |
+| F4 (done, closed) | Wall, cabinet, and functional objects of the film room | M | F2 |
 | F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
 | F6 | The open can: lid, reel, leader, inspection card | M | F3 |
 | F7 | The travel case, the cans with stickers, the punch card | M | F6 |
@@ -838,12 +838,47 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 What F2 gives to the next steps, all in `web/src/world`:
 
 - **F1** widens `ItemKind` in `books/itemKind.ts`. A room names its kind in `items`, and `materials/itemMaterials.ts` has the materials.
-- **F4** adds the folder `rooms/films` with a `RoomDescription`, and an entry in `rooms/rooms.ts`. It can take each builder and object of the book
-  room, or give another one with the same role (`objects/roles.ts`). The code that both rooms use then becomes a script of its own, and
-  `chunks.test.ts` asks for its limit.
+- **F4** added the folder `rooms/films`, see [The film room as built](#the-film-room-as-built).
 - **F8** gets `extensions` in the description, the list `ROOMS`, and `Engine.enterRoom`. During the move, two rooms are in the view. The engine holds
   one `StandingRoom` today, and each room brings the three lights of its lamp. F8 must hold two with one set of lights: another number of
   lights would compile all shaders again.
+
+### The film room as built
+
+The room is in `web/src/world/rooms/films`. It is closed: only the tests (`window.room.enterRoom('films')`) and the demo with `?room=films` open it. Its
+shelves are empty until F3. The shelves, their labels, and the crate have the library of the wing `VIDEO` (`getRoomGateway`), so the demo has the shelves "Late shows" and "Long evenings".
+With `?room=films&books=2000`, the room has the shelves of the large library of books: the tests need many rows for the lever.
+
+| Part | As designed | Departure, and why |
+|---|---|---|
+| Wall, rail, lower wall, floor | Yes | None |
+| Cabinet: groove, round posts, dark back, sliding door, legs, cornice | Yes | The door doesn't open yet. |
+| Aisle | 212 mm, in the book room 200 mm | The phone and its label stand between the lever and the trolley. With the smaller aisle, the trolley covers the label. |
+| Lever: crank, film, scale, counter, bracket | Yes | The film goes through two slots into the side of the cabinet. |
+| Drawers | Seven pale ones and an orange one, "+ New film" | Closed. A press does nothing, and the keyboard doesn't stop at them, because the cards of the films don't exist yet. |
+| Lamp, duster | Yes | The forms are parameters of the objects of the book room. |
+| Phone | Yes, but flatter | It calls the front desk, as the bell of the book room. The back post of the trolley is 62 mm in front of the wall, so the phone ends 55 mm in front of it. |
+| Switch for the sounds | Not in the design | A small loudspeaker on the cabinet. Its knob turns, and a slide closes its openings. |
+| Trolley | Yes | The wheels have a radius of 16 mm and not 25 mm, because the lower board is too near to the floor. A rail is only behind the things. |
+| Crate | Steel corners, orange stripes | It is the crate of the book room with its ring and the trapdoor in the floor, but it stays empty, and the ring has no use until the films come. The books in the crate stay in their own room. |
+| Spare label | Orange tape in the holder of the shelf labels | The design has an ivory plate. With the same holder, the label looks like the one that the reader gets. |
+| Sign to the books | Yes | It has no use before F8, so a press does nothing. |
+| Address book, rack | The ones of the book room, with orange cloth | None |
+| Vase, list finder | Not built | The vase has no use. The list finder comes with the catalog of the films. |
+| Letters of the shelf labels | 12.8 mm, the design has 14.3 mm | The paper of a label is 15 mm high, and the letters need free space. |
+
+The curtain follows the proposal in [A shutter for each room](#a-shutter-for-each-room), with one difference: a fold doesn't go up as a flat strip.
+With 12 ms between two strips, the hem had steps of 15 px, and the letters of the title broke at each seam. Now both sides of a fold follow their
+seams (`skewY`), so the hem is one soft arch. The board above the curtain goes up in the last quarter of the lift.
+
+What the next steps need:
+
+- **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`.
+- **F3** replaces `library: withoutItems` and `items` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
+- **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room. The removal of a
+  film shelf has no undo slip, because `SessionStore.undo` knows only the books. F5 also sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
+  page isn't possible with the policy of the gateway, so the choice needs a small file before the first paint, or the server.
+- **F8** gives the sign a use, and fills `extensions`.
 
 ### New and reused
 

@@ -8,6 +8,7 @@ import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState }
 import { createPaper } from './paperSheet.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
+import type { LabelLook } from '../rooms/RoomDescription.ts'
 
 const REFUSAL = 'This book has a line on its card. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
@@ -28,10 +29,12 @@ export class CartSign implements Body {
   private readonly geometries: PlaneGeometry[] = []
   private readonly papers: Mesh[] = []
   private readonly rest: Vector3
+  private readonly tape: LabelLook['tape']
   onMove: () => void = () => undefined
 
-  constructor({ materials, room, cart, motor }: BodyParts) {
+  constructor({ materials, room, look, cart, motor }: BodyParts) {
     this.motor = motor
+    this.tape = look.label.tape
     this.sides = [materials.sign, materials.refusal]
     this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + CART_POST_MM - 1 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
     this.group.position.copy(this.rest)
@@ -58,7 +61,7 @@ export class CartSign implements Body {
   print(density: number) {
     const size = { width: SIGN.width - 16, height: SIGN.height - 6 }
     const texts: PaperText[] = [
-      { ...size, text: 'Wishlist', size: tokens['size.sign-text'], font: 'font.label', lines: 1 },
+      { ...size, text: 'Wishlist', size: tokens['size.sign-text'], font: 'font.label', tape: this.tape, lines: 1 },
       { ...size, text: REFUSAL, size: tokens['size.sign-note'] * 0.72, font: 'font.label', color: 'color.night-ink.print', lines: 2 },
     ]
     this.sheet?.texture.dispose()

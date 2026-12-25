@@ -1,5 +1,5 @@
 import { changeCrateElsewhere, failFriends, failNextChange, failNextLookup, friendsOnServer, openInvitesOnServer, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
-import { Box3, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
+import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
@@ -9,6 +9,7 @@ import { layOutSpine } from './books/spineLayout.ts'
 import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
+import { ROOMS } from './rooms/rooms.ts'
 import { progressSums } from './first/shutter.ts'
 import { createExactFeathers } from './materials/featherMaterial.ts'
 import { readLetters } from './spineProbe.ts'
@@ -86,6 +87,12 @@ function createProbe(engine: Engine) {
       return report
     },
     engine,
+    /** Goes to a room, also to a closed one. No user can do it yet. */
+    enterRoom: async (id: string) => {
+      const { room } = (await ROOMS.find((each) => each.id === id)?.load()) ?? {}
+      if (!room) throw new Error(`There is no room "${id}".`)
+      await engine.enterRoom(room)
+    },
     /** Each sum of the progress of the first load, from 0 to 1. */
     progressSums,
     /** The number of the frames since the start. */
@@ -313,7 +320,7 @@ function createProbe(engine: Engine) {
     },
     /** The solid things between the reader and the front of an object of the room, looked for at its corners, its edges, and its middle. */
     coversOf(name: keyof Engine['objects']): string[] {
-      const { group } = engine.objects[name]
+      const { group = new Group() } = engine.objects[name] ?? {}
       const { min, max } = new Box3().setFromObject(group)
       const casters: Object3D[] = []
       topOf(group).traverseVisible((object) => {

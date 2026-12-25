@@ -1,6 +1,5 @@
 import { tokens } from '../../design/design.ts'
 import { nearestStop, type Framing } from '../framing.ts'
-import { drawersOf } from '../objects/plans.ts'
 import type { Room } from '../room.ts'
 import type { Rect } from './rect.ts'
 import { placeOnWindow } from './slipRect.ts'
@@ -30,7 +29,7 @@ export function placeCard(framing: Framing, room: Room, drawer: number, target: 
   const margin = tokens['size.near-margin']
   const width = Math.min(tokens['size.near-card'], framing.width - 2 * margin)
   const height = tokens['size.near-card-height']
-  const place = drawersOf(room, tokens)[drawer] ?? { x: 0, y: 0, width: 0, height: 0 }
+  const place = room.drawers[drawer] ?? { x: 0, y: 0, width: 0, height: 0 }
   const middle = place.x + place.width / 2
   const front = placeOnWindow(framing, { left: place.x, right: place.x + place.width, bottom: place.y, top: place.y + place.height }, CARD_Z, nearestStop(framing, middle))
   const tilt = (drawer % 2 === 0 ? 1 : -1) * (0.018 + ((drawer * 37) % 5) * 0.002)

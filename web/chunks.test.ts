@@ -10,14 +10,16 @@ type Limits = Record<string, [raw: number, gzip: number]>
  * as the gateway sends it. The bounds of the engine, its parts, and of a room are 2 percent above the size of today, and the other ones about 5 percent.
  */
 const FIRST: Limits = {
-  index: [7.1, 3.5],
+  index: [8.5, 4.1],
   design: [20.5, 6.2],
   /** The engine, the papers, and the desk: everything that all rooms share. */
   World: [326.4, 115.1],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
   parts: [97.5, 36.1],
+  /** The objects that more than one room has. */
+  things: [199.3, 66.3],
   /** The room that the reader sees first. */
-  bookRoom: [203, 67.4],
+  bookRoom: [5.5, 2.1],
   client: [1443, 405],
   three: [980, 255],
   react: [230, 71],
@@ -31,9 +33,11 @@ const FIRST: Limits = {
 const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [40, 14],
+  /** The room is closed, so nothing loads it. */
+  filmRoom: [25, 9.8],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
-const ROOMS = ['bookRoom']
+const ROOMS = ['bookRoom', 'filmRoom']
 const LIMITS = { ...FIRST, ...LATE }
 const RAISE = 'Load the new code only when somebody needs it, or raise the limit on purpose: see "Performance budgets" in docs/architecture.md.'
 
