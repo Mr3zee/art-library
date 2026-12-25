@@ -2,13 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferAttribute } from 'three'
 import { createTravelCase } from './travelCaseGeometry.ts'
-import { bucklesOf } from './travelCaseForm.ts'
 
 /** The sizes of cases with 1, 5, and 20 cans. */
 const SIZES = [[31, 200, 186], [109, 200, 186], [400, 200, 186]] as const
 
 for (const size of SIZES) {
-  const isWide = bucklesOf({ thickness: size[0] }).length === 2
+  const isWide = size[0] > 160
   const geometry = createTravelCase(isWide)
   const [anchor, position, normal] = (['anchor', 'position', 'normal'] as const).map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute]
   const index = geometry.getIndex()

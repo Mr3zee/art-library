@@ -20,7 +20,7 @@ import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } f
 import { filmStatus } from './filmText.ts'
 import { OpenCan } from './OpenCan.ts'
 import { forgetCases, paintCase, planCase, stickerOnPanel } from './paintCase.ts'
-import { bucklesOf, caseBoxes, isCaseSize, PANEL, panelSize, strapBox, strapOnSide } from './travelCaseForm.ts'
+import { caseBoxes, isCaseSize, PANEL, panelSize, strapBox, strapOnSide, TWO_BUCKLES_FROM } from './travelCaseForm.ts'
 import { createTravelCase } from './travelCaseGeometry.ts'
 
 function cansOf({ can }: ItemMaterials): CanMaterials {
@@ -62,7 +62,7 @@ const travelCase = (isWide: boolean): PartOfKind => ({
   triangles: isWide ? 136 : 126,
   materialOf: (materials) => cansOf(materials).case,
   hasPictures: true,
-  of: (series, size) => (series.case && bucklesOf(size).length === (isWide ? 2 : 1)
+  of: (series, size) => (series.case && series.case.cans.length >= TWO_BUCKLES_FROM === isWide
     ? { size: [size.thickness, size.height, size.depth], offset: [0, 0, 0], color: new Color(bandColors(series).paper), traits: [series.variation / 10_000, 0, tapeOf(series)] }
     : null),
 })

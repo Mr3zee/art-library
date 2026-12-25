@@ -17,5 +17,5 @@ export const weightOf = ({ thicknessMm }: Pick<BookView, 'thicknessMm'>) => Math
 /** The middle of the groove is 98 mm behind the front of the board. A can has 0.7 mm of air there on each side. */
 const GROOVE_MIDDLE_MM = 98
 /** A travel case stands over the groove, with the same air before it and behind it. */
-const CASE_REST_MM = 7
+const CASE_REST_MM = 5
 export const restOf = (film: BookView) => (film.case ? CASE_REST_MM : GROOVE_MIDDLE_MM - film.heightMm / 2) + (chance(film, 6) - 0.5) * 0.8

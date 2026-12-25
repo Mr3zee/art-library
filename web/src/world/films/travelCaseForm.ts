@@ -19,9 +19,9 @@ export const SIDE_POSTER = { from: 14, to: 164, width: 100, out: 0.3 } as const
 /** The front wall is this thick. It opens to the reader and is the lid then. */
 export const FRONT_WALL_MM = 10
 
-/** A narrow case has one buckle, and a wide one has two. */
-export const BUCKLES_FROM_MM = 160
-export const bucklesOf = ({ thickness }: Pick<ItemSize, 'thickness'>): readonly number[] => (thickness < BUCKLES_FROM_MM ? [0.5] : [0.2, 0.8])
+/** A case for fewer cans has one buckle, and the other ones have two, also while they are folded. So the buckles stay when a case folds. */
+export const TWO_BUCKLES_FROM = 8
+export const bucklesOf = (isWide: boolean): readonly number[] => (isWide ? [0.2, 0.8] : [0.5])
 
 export const panelSize = (thickness: number) => ({ width: thickness - 2 * PANEL.side, height: PANEL.to - PANEL.from })
 

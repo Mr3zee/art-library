@@ -111,7 +111,7 @@ export function createTravelCase(isWide: boolean): BufferGeometry {
   }
   addBlock(builder, { share: [0, 0, 0], offset: [0.2, STRAP.from, STRAP.front] }, { share: [1, 0, 1], offset: [-0.2, STRAP.to, -STRAP.front] }, CASE_PART.strap, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]])
   const middle = (STRAP.from + STRAP.to) / 2
-  for (const share of bucklesOf({ thickness: isWide ? Infinity : 0 })) {
+  for (const share of bucklesOf(isWide)) {
     addBlock(
       builder,
       { share: [share, 0, 0], offset: [-BUCKLE.width / 2, middle - BUCKLE.height / 2, BUCKLE.front] },

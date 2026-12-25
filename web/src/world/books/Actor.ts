@@ -268,7 +268,8 @@ export class Actor {
     // The record of an item can change while it is on its board.
     if (this.measured.book !== book) {
       const size = this.kind.sizeOf(book)
-      if (this.mode === 'hand' || this.mode === 'flight') this.fold.aim(size.thickness)
+      // An item of the crate gets another size only when it leaves the crate, so it unfolds on its way.
+      if (this.mode !== 'shelf') this.fold.aim(size.thickness)
       else this.fold.jump(size.thickness)
       this.measured = { book, size: { ...size, thickness: this.fold.value } }
     }
@@ -625,7 +626,7 @@ export class Actor {
 
   /** Where a book from the crate starts its way to the shelf. */
   get liftPose(): Pose {
-    return { ...this.crate, ...this.overCrate(Math.max(this.pose.y, this.crateTop)) }
+    return { ...this.crate, ...this.overCrate(Math.max(this.pose.y, this.overRim)) }
   }
 
   /** The book comes out of the crate, before it goes on together with other books. */
@@ -1052,6 +1053,11 @@ export class Actor {
   }
 
   /** A leaning book goes in and out along its own side, so it slides past the books beside it. */
+  /** The height where an item passes the rim of the crate. An item leans there, so the far corner of a wide one is lower than its near one. */
+  private get overRim(): number {
+    return this.crateTop + this.fold.target * Math.sin(Math.abs(this.crate.lean))
+  }
+
   private overCrate(y: number): { x: number; y: number } {
     return { x: this.crate.x - (y - this.crate.y) * Math.tan(this.crate.lean), y }
   }
@@ -1076,16 +1082,16 @@ export class Actor {
         Object.assign(pose, goal, { z: from.z + (goal.z - from.z) * (this.rules.lift > 0 ? smooth(0, DOWN_SHARE, share) : soft), y: goal.y + (from.y - goal.y) * (1 - smooth(DOWN_SHARE, 1, share)) })
         return
       case 'over':
-        Object.assign(stop, crate, this.overCrate(this.crateTop), { z: from.z })
+        Object.assign(stop, crate, this.overCrate(this.overRim), { z: from.z })
         break
       case 'back':
-        Object.assign(stop, crate, this.overCrate(this.crateTop))
+        Object.assign(stop, crate, this.overCrate(this.overRim))
         break
       case 'fall':
         mixPose(pose, from, crate, share ** 2)
         return
       case 'lift':
-        Object.assign(stop, crate, this.overCrate(Math.max(from.y, this.crateTop)))
+        Object.assign(stop, crate, this.overCrate(Math.max(from.y, this.overRim)))
         break
       case 'away':
         Object.assign(stop, from, { z: from.z + AWAY_MM, y: from.y + 30, yaw: this.handYawNow })
