@@ -262,7 +262,7 @@ test('the frames of the letters are the same as complete new pictures', { tag: N
   const word = (name: string) => page.locator('.letter-text:not([inert])').getByRole('button', { name, exact: true }).click()
   const isGone = () => page.locator('.letter').waitFor({ state: 'detached' })
   const steps = [
-    ['a letter arrives', async () => { await page.evaluate(() => { window.room.requestFromMany(4); window.room.askForLetters() }); await page.waitForFunction(() => window.room.isMoving) }],
+    ['a letter arrives', async () => { await page.evaluate(() => { window.room.requestFromMany(4); window.room.askForLetters() }); await page.waitForFunction(() => window.room.letters.standing.length === 7) }],
     ['a letter comes', () => press(page, 'letters')],
     ['the letter goes back', async () => { await page.keyboard.press('Escape'); await isGone() }],
     ['the next letter comes', () => press(page, 'letters')],

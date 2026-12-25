@@ -146,7 +146,7 @@ test('no frame of the letters goes over the budgets', { tag: NIGHTLY }, async ({
     { name: 'the next letter comes', start: async () => { await press(page, 'letters'); await page.locator('.letter').waitFor() } },
     { name: 'the letter becomes a card in the address book', start: async () => { await word('Accept'); await page.locator('.letter').waitFor({ state: 'detached' }) } },
     { name: 'the address book goes', start: () => page.keyboard.press('Escape') },
-    { name: 'a letter arrives', start: async () => { await arrive(9); await page.waitForFunction(() => window.room.isMoving) } },
+    { name: 'a letter arrives', start: async () => { await arrive(9); await page.waitForFunction(() => window.room.letters.standing.length === 9) } },
     { name: 'one more letter comes', start: async () => { await press(page, 'letters'); await page.locator('.letter').waitFor() } },
     { name: 'the letter tears', start: async () => { await word('Decline'); await word('Tear the letter'); await page.locator('.letter').waitFor({ state: 'detached' }) } },
   ]
