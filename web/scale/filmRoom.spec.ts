@@ -111,14 +111,14 @@ test('the keyboard reaches each thing of the film room in the order of the roles
   await openFilms(page, '')
   const names: string[] = []
   await page.locator('[data-object="lever"]').focus()
-  for (let count = 0; count < 11; count++) {
+  for (let count = 0; count < 13; count++) {
     names.push(await page.evaluate(() => document.activeElement?.getAttribute('data-object')?.replace(/^label .*/, 'label') ?? ''))
     // Safari goes to a button only with the Option key.
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   }
-  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'desk-call', 'address-book'])
-  // The drawers, the crate, and the sign have no use yet, so they don't promise one.
-  await expect(page.locator('[data-object^="drawer"], [data-object="crate"], [data-object="way-sign"]')).toHaveCount(0)
+  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'desk-call', 'address-book', 'crate-ring'])
+  // The drawers and the sign have no use yet, so they don't promise one.
+  await expect(page.locator('[data-object^="drawer"], [data-object="way-sign"]')).toHaveCount(0)
   await page.locator('[data-object="lamp"]').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => page.evaluate(() => window.room.isLampOn)).toBe(false)

@@ -215,7 +215,7 @@ export class PulledCan implements OpenItem {
     group.position.set(
       mix(start.x - up * Math.tan(start.lean), x - (depth * scale) / 2, turn),
       mix(start.y + up, middle - (diameter * scale) / 2, turn),
-      Math.max(mix(front, READING_Z - thickness * thick, turn), turn > 0 ? mix(front, clear, Math.min(1, turn * 8)) : 0),
+      Math.max(mix(front, READING_Z - thickness * thick, turn), turn > 0 ? mix(front, clear, Math.min(1, turn * 8)) : front),
     )
     group.scale.set(thick, wide, wide)
     const { value: drop } = this.drop

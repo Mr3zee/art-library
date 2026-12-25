@@ -24,7 +24,7 @@ interface Point { x: number; y: number }
 const cansOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.books
   .filter((can) => can.area === area && can.mode === 'shelf' && can.top > window.room.openings[area].top - 4 && can.bottom < window.room.openings[area].bottom + 4)
   .sort((a, b) => a.board - b.board || a.x - b.x)
-  .map(({ itemId, title, row, board, thickness, left, right, top, bottom }) => ({ itemId, title, row, board, thickness, x: (left + right) / 2, y: (top + bottom) / 2 })), area)
+  .map(({ itemId, title, row, board, thickness, left, right, top, bottom }) => ({ isFresh: window.room.engine.field.bookOf(itemId)?.reads.length === 0 && !window.room.engine.field.bookOf(itemId)?.opinion, itemId, title, row, board, thickness, x: (left + right) / 2, y: (top + bottom) / 2 })), area)
 type Can = Awaited<ReturnType<typeof cansOf>>[number]
 const canOf = async (page: Page, index: number, area?: 'cart') => {
   const can = (await cansOf(page, area)).at(index)
@@ -77,7 +77,9 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   {
     name: 'a can goes to the trolley',
     run: async (page) => {
-      const can = await canOf(page, 5)
+      // Only a film without a line on its card can go to the wishlist.
+      const can = (await cansOf(page)).find(({ isFresh }) => isFresh)
+      if (!can) throw new Error('Each film has a line on its card.')
       const goal = await canOf(page, 1, 'cart')
       await carry(page, can, goal)
       await expect.poll(() => rowOf(page, can.itemId)).toMatch(/^Wishlist trolley/)
@@ -251,15 +253,15 @@ for (const language of ['', '&language=test']) {
         return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase').map(({ place: { book }, pose }) => {
           const [start, end] = [25, -30].map((up) => engine.project(pose.x + 2.6, pose.y + book.heightMm / 2 + up, pose.z))
           const right = engine.project(pose.x + book.thicknessMm - 2.6, 0, pose.z)
-          return { title: book.title, x: start?.x ?? 0, y: start?.y ?? 0, width: right.x - (start?.x ?? 0), height: (end?.y ?? 0) - (start?.y ?? 0) }
+          return { title: book.title, isPale: book.variation % 7 >= 2, x: start?.x ?? 0, y: start?.y ?? 0, width: right.x - (start?.x ?? 0), height: (end?.y ?? 0) - (start?.y ?? 0) }
         })
       })
       expect(clips.length).toBeGreaterThan(10)
       for (const time of ['day', 'night'] as const) {
         if (time === 'night') await turnLampOff(page)
         await rest(page)
-        for (const { title, ...clip } of clips) {
-          const { contrast } = await readSheet(page, clip)
+        for (const { title, isPale, ...clip } of clips) {
+          const { contrast } = await readSheet(page, clip, isPale)
           if (process.env['BUDGET_LOG']) console.log(time, title, contrast.toFixed(2))
           expect.soft(contrast, `${time}: ${title}`).toBeGreaterThan(time === 'day' ? 4.5 : 1.45)
         }
