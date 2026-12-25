@@ -162,6 +162,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       },
       isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, addressBook: { isOpen: false, isClasped: false, open: () => undefined },
       lastFocusedId: () => null,
+      way: { ways: { left: null, right: null }, isReady: () => false, prepare: none, go: none },
     }
     engine.arrange(view, crateModel.getSnapshot().books)
     followCatalog()
@@ -175,6 +176,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     hasNews = true
   } })
   const pointer = new PointerControl(engine, {
+    go: none,
+    prepare: none,
     isReading: () => reading !== null,
     isDusterInHand: () => state.view.isDusterInHand,
     isHeld: () => !!state.view.heldItemId,

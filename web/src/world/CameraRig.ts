@@ -2,6 +2,7 @@ import { PerspectiveCamera } from 'three'
 import { tokens } from '../design/design.ts'
 import { nearestStop, type Framing } from './framing.ts'
 import { Spring, type Motor } from './springs.ts'
+import { viewOnWay, type View } from './ways.ts'
 
 const REST_MS = 170
 /** A finger that waited longer has no speed anymore. */
@@ -36,6 +37,8 @@ export class CameraRig {
   private readonly motor: Motor
   private framing: Framing | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
+  /** The camera goes from one room to the next one. All springs have the values for the new room already. */
+  private way: { from: View; time: number; seconds: number; onEnd: () => void } | null = null
   /** The place that a new size of the window keeps in the view, until the camera goes somewhere else. */
   private kept: number | null = null
   private fingerSpeed = 0
@@ -50,9 +53,15 @@ export class CameraRig {
 
   /** The part of the plane z = 0 in the view, in millimeters. */
   get view() {
-    const height = this.size.value
+    const { x, y, height } = this.pose
     const width = height * this.camera.aspect
-    return { x: this.x.value, y: this.y.value, width, height, distance: height / 2 / LENS }
+    return { x, y, width, height, distance: height / 2 / LENS }
+  }
+
+  private get pose(): View {
+    const { way, x, y, size } = this
+    if (!way) return { x: x.value, y: y.value, height: size.value }
+    return viewOnWay(way.time, way.from, { x: x.target, y: y.target, height: size.target }, this.camera.aspect)
   }
 
   /** The place of the camera after its current motion. */
@@ -65,7 +74,7 @@ export class CameraRig {
   }
 
   get isStill(): boolean {
-    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest && this.lift.isAtRest
+    return !this.way && this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest && this.lift.isAtRest
   }
 
   /** How far the desk is behind its usual place in front of the camera. */
@@ -77,8 +86,14 @@ export class CameraRig {
     return this.lift.value
   }
 
+  /** The camera stands at the last stop of this side, or goes there. */
+  isAtEnd(side: 'left' | 'right'): boolean {
+    const end = this.framing?.stops.at(side === 'left' ? 0 : -1)
+    return end !== undefined && Math.abs(this.x.target - end) < 1
+  }
+
   get canPan(): boolean {
-    return !this.isHeld && (this.framing?.stops.length ?? 0) > 1
+    return !this.isHeld && !this.way && (this.framing?.stops.length ?? 0) > 1
   }
 
   frame(framing: Framing) {
@@ -120,6 +135,52 @@ export class CameraRig {
     }
     if (isInstant) this.apply()
     this.motor.start(this.step)
+  }
+
+  /**
+   * Stands at the start of a way to the place where the camera is now in the new room. `go` starts the motion.
+   *
+   * @param from the view of the last room, in the measures of the new one
+   */
+  startWay(from: View) {
+    clearTimeout(this.timer)
+    for (const spring of [this.x, this.y, this.size]) spring.jump(spring.target)
+    this.way = { from, time: 0, seconds: 1, onEnd: () => undefined }
+    this.apply()
+  }
+
+  /** Goes the whole way, also when the window gets another size. The tab can sleep in between, and the way goes on after it. */
+  go(seconds: number, onEnd: () => void) {
+    if (!this.way) return
+    Object.assign(this.way, { seconds, onEnd })
+    this.motor.start(this.stepWay)
+  }
+
+  /** Calls `draw` with the camera at a later place of the way. The camera then stands at the start again. */
+  lookAhead(time: number, draw: () => void) {
+    if (!this.way) return
+    for (const each of [time, 0]) {
+      this.way.time = each
+      this.apply()
+      if (each === time) draw()
+    }
+  }
+
+  /** From 0 to 1 on the way to the next room, or `null`. */
+  get wayTime(): number | null {
+    return this.way?.time ?? null
+  }
+
+  private readonly stepWay = (seconds: number): boolean => {
+    const { way } = this
+    if (!way) return false
+    way.time = Math.min(1, way.time + seconds / way.seconds)
+    if (way.time === 1) this.way = null
+    this.apply()
+    if (this.way) return true
+    way.onEnd()
+    this.onStill()
+    return false
   }
 
   panBy(distance: number) {
@@ -211,5 +272,6 @@ export class CameraRig {
   dispose() {
     clearTimeout(this.timer)
     this.motor.stop(this.step)
+    this.motor.stop(this.stepWay)
   }
 }

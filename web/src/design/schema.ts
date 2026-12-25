@@ -294,6 +294,8 @@ export const tokenSchema = {
   'motion.travel': spring,
   'motion.follow': spring,
   'motion.camera': spring,
+  /** The way from one room to the next one. */
+  'motion.way': number('ms', 800, 4000),
   /** The heavy sliding door to the room of a friend, and the same way after a fast load. */
   'motion.door': spring,
   'motion.door-fast': spring,

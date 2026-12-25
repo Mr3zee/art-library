@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,6 +48,18 @@ class SettingsViewModelTest {
     fun startsWithTheStoredValueBeforeTheFirstSubscription() {
         val store = SettingsStore(MapStorage(mutableMapOf("sound" to "false")))
         SettingsViewModel(store, UnconfinedTestDispatcher()).use { assertFalse(it.state.value.isSoundOn) }
+    }
+
+    /** `web/firstPicture.ts` reads the same key before the app is there. */
+    @Test
+    fun keepsTheRoomForTheNextStart() = runTest {
+        val storage = MapStorage()
+        model(SettingsStore(storage)).use {
+            assertNull(it.state.value.room)
+            it.setRoom("films")
+        }
+        assertEquals("films", storage.values["room"])
+        assertEquals("films", SettingsStore(storage).state.value.room)
     }
 
     @Test

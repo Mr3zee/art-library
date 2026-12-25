@@ -1,14 +1,14 @@
-import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, type BookView } from 'art-library-client'
+import { createCardCatalogViewModel, createSettingsViewModel, createUndoViewModel, type BookView } from 'art-library-client'
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
-import { gateway, shelfGateway } from '../gateway.ts'
+import { gateway } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { chooseRegion } from '../texts/region.ts'
 import { formats, say, t, writeDate } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
-import { useViewModel } from '../useViewModel.ts'
+import { useView, useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
@@ -56,6 +56,8 @@ import { useCratedBook } from './useCratedBook.ts'
 import { useOldLabels } from './useOldLabels.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
+import { modelsOf } from './roomModels.ts'
+import { useRooms } from './useRooms.ts'
 import { useSameLibrary } from './useSameLibrary.ts'
 import { useSecondFrame } from './useSecondFrame.ts'
 import { useSession } from './useSession.ts'
@@ -86,11 +88,12 @@ const fonts = loadFonts()
 chooseRegion()
 
 /** The scripts that load after the shutter is gone. */
-const LATE = [bookScript, ...ROOMS.slice(1).filter(({ isOpen }) => isOpen).map(({ load }) => createLateScript(load))]
+const ROOM_SCRIPTS = new Map(ROOMS.map(({ id, wing, load }) => [id, createLateScript(async () => {
+  // The library of the room comes with its script.
+  modelsOf(wing)
+  return load()
+})]))
 
-const createBookcase = () => createBookcaseViewModel(shelfGateway, formats().compare)
-const createCrate = () => createCrateViewModel(shelfGateway)
-const createShelves = () => createShelvesViewModel(shelfGateway)
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
 const createUndo = () => createUndoViewModel(gateway)
 
@@ -102,10 +105,10 @@ export default function World() {
   // The hooks with a state come after it: React forgets them while the script of the room loads.
   const [description, setDescription] = useState(use(firstRoom))
   const screen = useScreen()
-  const [lastView, model] = useViewModel(createBookcase)
-  const [lastCrate, crateModel] = useViewModel(createCrate)
-  const { view: ownView, crateView } = useSameLibrary(lastView, lastCrate)
-  const [shelves, shelvesModel] = useViewModel(createShelves)
+  const { wing } = description
+  const { bookcase: model, crate: crateModel, shelves: shelvesModel, oldShelves: oldShelvesModel } = modelsOf(wing)
+  const { view: ownView, crateView } = useSameLibrary(wing, useView(model), useView(crateModel))
+  const shelves = useView(shelvesModel)
   const [undo, undoModel] = useViewModel(createUndo)
   const [catalogView, catalogModel] = useViewModel(createCatalog)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
@@ -148,7 +151,7 @@ export default function World() {
   const [isRoomInert, setIsRoomInert] = useState(false)
   if (isRoomInert !== (shown !== null && (isRoomInert || openBook.isReading || cratedBook.shown !== null))) setIsRoomInert(!isRoomInert)
   const catalog = useCatalog({ engine, view: ownView, catalog: catalogView, model: catalogModel, undo, undoModel }, focus)
-  const oldLabels = useOldLabels(announce, focus.giveBack)
+  const oldLabels = useOldLabels(oldShelvesModel, announce, focus.giveBack)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
   /** The shelves leave after the open book, the labels, and the card of the catalog are back at their places. */
@@ -196,6 +199,7 @@ export default function World() {
     },
   })
   const { isOut } = desk
+  const isAtDesk = desk.view !== 'library'
   // The card of the catalog goes back into its drawer. The text on it stays in its view model.
   if (catalog.isOpen && (isOut || isVisiting || desk.view !== 'library')) catalog.close()
   if (oldLabels.isOpen && (isOut || isVisiting || desk.view !== 'library')) oldLabels.close()
@@ -219,6 +223,18 @@ export default function World() {
   const shape = useMemo(() => ({ bays, boardMm, visibleBoards, spaceMm, cartBoardMm }), [bays, boardMm, visibleBoards, spaceMm, cartBoardMm])
   const room = useMemo(() => description.layout(shape, tokens), [description, shape])
 
+  const { way, isGoing, isMisplaced, neighbors } = useRooms({
+    engine, description, hasScene: canDraw, setDescription, isSignedOut: isOut, announce, giveBack: focus.giveBack,
+    stayReason: () => {
+      if (isVisiting) return 'guest'
+      if (isAtDesk || isOut) return 'desk'
+      if (view.heldItemId || ownView.isDusterInHand) return 'hand'
+      return isRoomBusy || !!shelves.draft ? 'paper' : null
+    },
+    remember: (id) => { settingsModel.setRoom(id) },
+  })
+  const late = useMemo(() => [bookScript, ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [neighbors])
+
   // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
   const [hasFonts, setHasFonts] = useState(false)
   useEffect(() => {
@@ -231,7 +247,7 @@ export default function World() {
   const isReady = hasFonts && (engine !== null || !canDraw) && view.isLoaded
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
-    isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: ownView.isLoaded, isWithoutBooks: isOut || !!ownView.failure,
+    isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: ownView.isLoaded && !isMisplaced, isWithoutBooks: isOut || (!!ownView.failure && !isMisplaced),
   })
 
   const crated = crateView.books
@@ -308,7 +324,7 @@ export default function World() {
   useEffect(() => forgetOldCarets(), [])
   useEffect(() => (isOpen ? prepareAudio() : undefined), [isOpen, settings.isSoundOn])
   useNotices(engine, ownView, model)
-  useLateScripts(engine, isLifted, LATE)
+  useLateScripts(engine, isLifted, late)
 
   // The objects of the room. The shelves move without React, and only a new stop renders their values.
   const [, refresh] = useReducer((count: number) => count + 1, 0)
@@ -327,7 +343,6 @@ export default function World() {
     if (catalog.added?.itemIds.includes(itemId)) catalog.forgetAdded()
     openBook.open(itemId)
   }
-  const isAtDesk = desk.view !== 'library'
   const { isDusterInHand } = ownView
   const crate = useCrate({
     engine, view: crateView, model: crateModel, announce, focusItem: focus.focusItem,
@@ -373,7 +388,7 @@ export default function World() {
     },
     addressBook: { isOpen: addressBook.isOpen, isClasped: addressBook.isClasped, open: addressBook.open },
     letters: { waiting: letters.waiting, isOpen: letters.isOpen, open: letters.open },
-    undo, undoModel, crate, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    way, undo, undoModel, crate, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
   const framing = frameRoom(screen.width, screen.height, room, tokens)
   const door = useSlidingDoor(engine, framing, visit)
@@ -458,8 +473,10 @@ export default function World() {
   }, [isOut, isVisiting, isDusterInHand, model])
   const isHeld = !!view.heldItemId
   const isReadingBook = shown !== null || visit.book !== null || addressBook.isThere || letters.isThere
-  const isBusy = isReadingBook || isDusterInHand || isHeld || isBlocked
-  const pointer = usePointer(engine, world, { isReading: isReadingBook, isDusterInHand, isHeld: isHeld && !isBlocked, hasTarget: view.hasTarget, isAtDesk: isAtDesk || isBlocked }, {
+  const isBusy = isReadingBook || isDusterInHand || isHeld || isBlocked || isGoing
+  const pointer = usePointer(engine, world, { isReading: isReadingBook, isDusterInHand, isHeld: isHeld && !isBlocked, hasTarget: view.hasTarget, isAtDesk: isAtDesk || isBlocked || isGoing }, {
+    go: way.go,
+    prepare: way.prepare,
     leaveDesk: () => {
       if (isAtDesk) desk.leave()
     },
@@ -569,8 +586,14 @@ export default function World() {
   }
   useNameCard(engine, visit)
   useEntrance(isOpen, addressBook.friends, visit.start)
-  useKeys((key) => {
-    if (!isOpen) return false
+  useKeys((key, isShifted) => {
+    if (!isOpen || isGoing) return false
+    if (isShifted && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      const side = key === 'ArrowLeft' ? 'left' : 'right'
+      if (way.ways[side] === null) return false
+      way.go(side)
+      return true
+    }
     if (key === 'Escape') return escape()
     // Some browsers go to the last page with this key. A visit has no text field, so the key does nothing, also in front of the shut door.
     if (key === 'Backspace' && isVisiting) return true

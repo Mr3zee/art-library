@@ -12,6 +12,8 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.toLoadFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +49,16 @@ interface RoomSource {
     val state: StateFlow<StoredLibrary>
 }
 
+enum class WingAccess {
+    OPEN,
+
+    /** The wing had no library until now, so an answer from before is an error. */
+    OPENED_NOW,
+
+    /** The reader doesn't have this wing. The store then stays empty, and this isn't a failure. */
+    CLOSED,
+}
+
 /** @property number is different for each time */
 data class PlacedItem(val itemId: String, val number: Int)
 
@@ -78,9 +90,10 @@ sealed interface ChangeResult {
  *
  * All code runs on the main thread, as in a view model.
  *
- * @param beforeLoad runs before each load. Its [GatewayException] is a failure of the load.
+ * @param access tells if the reader has this wing. It runs at the same time as the load, because the answer is almost always yes. Its
+ *   [GatewayException] is a failure of the load.
  */
-class LibraryStore(private val api: LibraryApi, private val beforeLoad: suspend () -> Unit = {}) : RoomSource {
+class LibraryStore(private val api: LibraryApi, private val access: suspend () -> WingAccess = { WingAccess.OPEN }) : RoomSource {
     private class Pending(val preview: (Library) -> Library)
 
     private val mutableState = MutableStateFlow(StoredLibrary())
@@ -104,8 +117,12 @@ class LibraryStore(private val api: LibraryApi, private val beforeLoad: suspend 
     private var isOutdated = true
     private var placedNumber = 0
 
+    /** A view model asked for this library, so the next account needs it too. */
+    private var isUsed = false
+
     /** Loads the library, unless the store has the current one. */
     suspend fun load() {
+        isUsed = true
         turn.withLock {
             if (isOutdated) reload()
             publish()
@@ -114,11 +131,17 @@ class LibraryStore(private val api: LibraryApi, private val beforeLoad: suspend 
 
     /** Loads the library again to get the changes from other devices. */
     suspend fun refresh() {
+        isUsed = true
         turn.withLock {
             isOutdated = true
             reload()
             publish()
         }
+    }
+
+    /** @param isAgain also loads a library that the store has already */
+    internal suspend fun loadIfUsed(isAgain: Boolean) {
+        if (isUsed) if (isAgain) refresh() else load()
     }
 
     /**
@@ -243,7 +266,11 @@ class LibraryStore(private val api: LibraryApi, private val beforeLoad: suspend 
         val session = session
         mutableState.value = state.value.copy(loading = Loading.Running)
         try {
-            if (!fetch()) return Messages.SIGNED_OUT
+            if (!fetch()) {
+                // Without this wing, there is nothing to wait for.
+                if (session == this.session) mutableState.value = state.value.copy(loading = Loading.NotStarted)
+                return Messages.SIGNED_OUT
+            }
             mutableState.value = state.value.copy(loading = Loading.Done)
             return null
         } catch (e: GatewayException) {
@@ -256,12 +283,20 @@ class LibraryStore(private val api: LibraryApi, private val beforeLoad: suspend 
         }
     }
 
-    /** Makes [saved] the current library of the server. Returns false without a change when the session ended during the load. */
+    /**
+     * Makes [saved] the current library of the server. Returns false without a change when the session ended during the load, or when the reader
+     * doesn't have this wing.
+     */
     private suspend fun fetch(): Boolean {
         val session = session
-        beforeLoad()
-        if (session != this.session) return false
-        val loaded = api.loadLibrary(tag)
+        val (access, early) = coroutineScope {
+            val early = async { runCatching { api.loadLibrary(tag) } }
+            val access = access()
+            if (access != WingAccess.OPEN) early.cancel()
+            access to early
+        }
+        if (session != this.session || access == WingAccess.CLOSED) return false
+        val loaded = if (access == WingAccess.OPEN) early.await().getOrThrow() else api.loadLibrary(tag)
         if (session != this.session) return false
         if (loaded != null) {
             saved = loaded.library

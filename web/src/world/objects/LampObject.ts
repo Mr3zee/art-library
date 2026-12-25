@@ -214,6 +214,20 @@ export class LampObject implements Body {
     this.lightEvery = frames
   }
 
+  /** The light also goes over the walls beside the room, up to the columns of other rooms. */
+  reachTo(room: Room) {
+    for (const each of [this.key, this.moon]) each.reachTo(room)
+    this.onMove()
+  }
+
+  /** The light goes on as it was in the room that leaves. */
+  follow({ light: { isOn, eye, heat } }: Pick<LampObject, 'light'>) {
+    this.isOn = isOn
+    this.eye = eye
+    Object.assign(this.filament, { isOn, heat })
+    this.apply()
+  }
+
   attach(scene: Scene) {
     scene.environment = this.materials.environment.now
   }

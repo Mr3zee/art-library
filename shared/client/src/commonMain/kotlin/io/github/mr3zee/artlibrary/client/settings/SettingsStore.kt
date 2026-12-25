@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * The settings of this device. The server doesn't know them.
  *
  * @property isLampOn false gives the room its night look
+ * @property room the ID of the room that was open last, or `null` (P-164). `web/firstPicture.ts` reads it before the app is there.
  * @property region the region for the dates and the numbers, for example `DE`, or `null` for the region of the browser
  */
 data class Settings(
@@ -15,6 +16,7 @@ data class Settings(
     val isLampOn: Boolean = true,
     val motion: MotionSetting = MotionSetting.SYSTEM,
     val region: String? = null,
+    val room: String? = null,
 )
 
 enum class MotionSetting {
@@ -66,6 +68,12 @@ class SettingsStore(private val storage: SettingsStorage) {
         mutableState.value = mutableState.value.copy(region = region)
     }
 
+    fun setRoom(room: String) {
+        if (room == state.value.room) return
+        storage.write(ROOM_KEY, room)
+        mutableState.value = mutableState.value.copy(room = room)
+    }
+
     // An unknown text is a value of a newer version, so it means the default.
     private fun load(): Settings {
         val default = Settings()
@@ -74,6 +82,7 @@ class SettingsStore(private val storage: SettingsStorage) {
             isLampOn = storage.read(LAMP_KEY)?.toBooleanStrictOrNull() ?: default.isLampOn,
             motion = storage.read(MOTION_KEY).let { text -> MotionSetting.entries.find { it.name == text } } ?: default.motion,
             region = storage.read(REGION_KEY)?.ifEmpty { null },
+            room = storage.read(ROOM_KEY)?.ifEmpty { null },
         )
     }
 
@@ -82,5 +91,6 @@ class SettingsStore(private val storage: SettingsStorage) {
         const val LAMP_KEY = "lamp"
         const val MOTION_KEY = "motion"
         const val REGION_KEY = "region"
+        const val ROOM_KEY = "room"
     }
 }

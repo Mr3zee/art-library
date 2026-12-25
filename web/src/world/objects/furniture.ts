@@ -7,15 +7,14 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
-import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
+import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { cutHoles, FLOOR_MM, SHAFT, trapHoles, type FloorPart } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_FREE_MM, DRAWER_GAP, type CartPlan, type DrawerPlace } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
-/** The wall and the floor go on beyond the furniture, for a very wide or a very high window. */
-const BESIDE = 2600
+/** The wall goes on above the furniture, for a very high window. */
 const ABOVE = 2600
 /** The height of the painted boards on the lower part of the wall. */
 const WAINSCOT = 300
@@ -152,9 +151,9 @@ export function buildRoom(room: Room) {
   const floor = new SolidBuilder()
   const plainFloor = new SolidBuilder()
   const rail = new SolidBuilder()
-  const left = -BESIDE
-  const right = room.width + BESIDE
-  const { floor: ground } = room
+  const { floor: ground, ends: { left, right } } = room
+  // Without a column, the last boards go over the end, where nobody sees them.
+  const [first, last] = [isCut(room, 'left') ? left : -Infinity, isCut(room, 'right') ? right : Infinity]
   wall.block({ x: left, y: ground + WAINSCOT - 20, z: WALL_Z - 10, width: right - left, height: ABOVE, depth: 10, bevel: 0.1, grain: 'x', seed: 3, tint: 1 })
 
   // The boards on the wall: frames with fields, a baseboard, and a rail for the backs of the chairs.
@@ -162,9 +161,15 @@ export function buildRoom(room: Room) {
   const field = 210
   const phase = room.cart.left - 40
   for (let index = Math.floor((left - phase) / field); phase + index * field < right; index++) {
-    const x = phase + index * field
-    wainscot.block({ x: x - 17, y: ground + 60, z: WALL_Z, width: 34, height: WAINSCOT - 70, depth: 5, bevel: 1.4, grain: 'y', seed: 7 })
-    wainscot.block({ x: x + 34, y: ground + 116, z: WALL_Z, width: field - 68, height: WAINSCOT - 172, depth: 4.4, bevel: 3.4, grain: 'y', seed: 9, tint: 1.04 })
+    const middle = phase + index * field
+    for (const { from, to, ...form } of [
+      { from: middle - 17, to: middle + 17, y: ground + 60, height: WAINSCOT - 70, depth: 5, bevel: 1.4, seed: 7 },
+      { from: middle + 34, to: middle + field - 34, y: ground + 116, height: WAINSCOT - 172, depth: 4.4, bevel: 3.4, seed: 9, tint: 1.04 },
+    ]) {
+      const x = Math.max(from, first)
+      const width = Math.min(to, last) - x
+      if (width > 0) wainscot.block({ ...form, x, z: WALL_Z, width, grain: 'y' })
+    }
   }
   for (const y of [ground + 60, ground + WAINSCOT - 40]) {
     wainscot.block({ x: left, y, z: WALL_Z, width: right - left, height: 36, depth: 4.8, bevel: 1.4, grain: 'x', seed: 8 })
@@ -198,7 +203,8 @@ export function buildRoom(room: Room) {
     const start = left - ((index * 377) % 900)
     for (let part = 0; start + part * 1080 < right; part++) {
       const seed = 60 + index * 7 + part * 3
-      const board = { left: start + part * 1080, right: start + part * 1080 + 1079.6, back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
+      const board = { left: Math.max(first, start + part * 1080), right: Math.min(last, start + part * 1080 + 1079.6), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
+      if (board.right <= board.left) continue
       const lay = (to: SolidBuilder, { left: x, right: end, back: z, front }: FloorPart) => {
         to.block({ x, y: ground - FLOOR_MM, z, width: end - x, height: FLOOR_MM, depth: front - z, bevel: Math.min(1.5, (front - z) / 3, (end - x) / 3), grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
       }

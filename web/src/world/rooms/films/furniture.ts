@@ -12,7 +12,6 @@ import { BASE, LEG_MM } from './layout.ts'
 import { paintOf } from './paints.ts'
 
 const FLAT = { castsShadow: false, receivesShadow: false }
-const BESIDE = 2600
 const ABOVE = 2600
 /** The petrol paint on the lower part of the wall. */
 const DADO_MM = 270
@@ -115,8 +114,7 @@ function buildWalls(room: Room) {
   const wall = new SolidBuilder()
   const dado = new SolidBuilder()
   const rail = new SolidBuilder()
-  const { floor } = room
-  const [left, right] = [-BESIDE, room.width + BESIDE]
+  const { floor, ends: { left, right } } = room
   const wide = { x: left, width: right - left, grain: 'x' } as const
   wall.block({ ...wide, y: floor + DADO_MM - 10, z: WALL_Z - 10, height: ABOVE, depth: 10, bevel: 0.1, seed: 3 })
   dado.block({ ...wide, y: floor, z: WALL_Z - 6, height: DADO_MM, depth: 6, bevel: 0.1, seed: 5 })

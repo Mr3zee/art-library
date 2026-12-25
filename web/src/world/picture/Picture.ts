@@ -1,9 +1,13 @@
-import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three'
+import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Material, type Scene, type WebGLRenderer } from 'three'
 import type { PixelArea } from './areas.ts'
 import { SceneWatch } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
 const SAMPLES = 4
+
+interface Beside {
+  scene: Scene
+}
 
 /** What the last frame cost, for the tests. */
 export interface PictureCost {
@@ -23,6 +27,11 @@ export interface PictureCost {
  * The canvas can't do this: a browser takes its picture away after each frame.
  */
 export class Picture {
+  /** The room that leaves, during the way to the next one. */
+  private beside: Beside | null = null
+  /** The last frame had the lights of another scene in the shared materials. */
+  private hasOtherLights = false
+  private shared: readonly Material[] = []
   readonly watch = new SceneWatch()
   /** For a comparison: each frame draws the complete picture. */
   isPlain = false
@@ -55,6 +64,38 @@ export class Picture {
   }
 
   /**
+   * Draws this scene too, in the same picture, until the next call. It has the same number of lights as the room, so all things keep their shaders.
+   *
+   * @param shared the materials of things in both scenes
+   */
+  setBeside(scene: Scene | null, shared: readonly Material[] = []) {
+    this.hasOtherLights = true
+    this.beside = scene && { scene }
+    this.shared = shared.length > 0 ? shared : this.shared
+    this.watch.forget()
+  }
+
+  /** Gives everything in the view of the camera to the graphics card before a motion shows it. The canvas keeps its picture. */
+  warm(scene: Scene, camera: Camera) {
+    if (this.size.x === 0) return
+    camera.updateMatrixWorld()
+    scene.updateMatrixWorld()
+    this.watch.areas.start(this.size.x, this.size.y)
+    this.watch.areas.addAll()
+    this.work(scene, camera, false)
+    this.watch.forget()
+  }
+
+  /**
+   * three.js connects a material with the lights of a scene only when their number is another one, and not when only the scene is another one. So it
+   * must forget the lights of the last scene.
+   */
+  private forgetLights() {
+    const { properties } = this.renderer as unknown as { properties: { get: (material: Material) => { lightsStateVersion?: number } } }
+    for (const material of this.shared) properties.get(material).lightsStateVersion = -1
+  }
+
+  /**
    * Draws the parts that changed.
    *
    * @param isEmptied the canvas lost its picture, for example after a new size, so it needs it again
@@ -69,6 +110,7 @@ export class Picture {
     if (this.isPlain) watch.forget()
     watch.compare(scene, camera, next.x, next.y, renderer.toneMappingExposure)
     const { areas, hasNewShadows } = watch
+    if (this.beside) areas.addAll()
     this.areShadowsOld ||= hasNewShadows
     const needsShadows = this.areShadowsOld && !this.keepsShadows
     if (needsShadows) {
@@ -126,9 +168,22 @@ export class Picture {
     target.scissor.set(area.left, area.bottom, area.right - area.left, area.top - area.bottom)
     renderer.setRenderTarget(target)
     if (!watch.areas.isWhole) watch.showOnly(area)
+    if (this.hasOtherLights) this.forgetLights()
     renderer.render(scene, camera)
+    if (this.beside) this.drawBeside(this.beside.scene, camera)
+    this.hasOtherLights = this.beside !== null
     if (!watch.areas.isWhole) watch.showAll()
     renderer.setRenderTarget(null)
+  }
+
+  private drawBeside(scene: Scene, camera: Camera) {
+    const { renderer } = this
+    this.forgetLights()
+    // The room that leaves keeps its last shadows, because nothing moves in it.
+    renderer.shadowMap.needsUpdate = false
+    renderer.autoClear = false
+    renderer.render(scene, camera)
+    renderer.autoClear = true
   }
 
   private resize(size: Vector2) {

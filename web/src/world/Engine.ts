@@ -1,7 +1,8 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
+import { BackSide, Box3, DoubleSide, FrontSide, Group, Material, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
+import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
@@ -19,6 +20,7 @@ import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies } from './objects/roles.ts'
 import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
+import type { StayReason } from './objects/WaySigns.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers } from './papers/Papers.ts'
 import { RubberTool } from './papers/RubberTool.ts'
@@ -30,6 +32,7 @@ import type { Room, Shape } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
 import { StandingRoom } from './StandingRoom.ts'
+import { stepTo, waysOf, type Side, type Ways } from './ways.ts'
 import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
@@ -202,8 +205,16 @@ export class Engine {
   private quality: Quality | null = null
   private shelfListener: () => void = () => undefined
   private listeners: EngineListeners | null = null
-  /** Another room is on its way, see `enterRoom`. */
+  /** Another room is on its way, see `enterRoom` and `goTo`. */
   private isChanging = false
+  /** The IDs of the rooms of the reader, from the left to the right. */
+  private row: readonly string[] = []
+  /** The room that the reader enters next. It is complete, and it isn't in the scene. */
+  private ahead: { id: string; room: StandingRoom; isReady: boolean; whenReady: Promise<StandingRoom | null> } | null = null
+  /** Called when the next room is ready, or when it isn't there anymore. */
+  onAhead: () => void = () => undefined
+  /** When the reader came to this room. */
+  private arrivedAt = -Infinity
   /** Where the reader was in each room. */
   private readonly leftAt = new Map<string, { shelves: Record<Area, number>; x: number }>()
   /** The user got another room, so everything that depends on the engine must read it again. */
@@ -851,49 +862,210 @@ export class Engine {
     return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && this.absence.value === 0 && this.absence.target === 0
   }
 
+  /** The rooms beside this one. */
+  get ways(): Ways {
+    return this.standing.ways
+  }
+
+  /** Why the reader can't leave the room, or `null`. It is about the things that the reader sees, and not about motions that end soon. */
+  get stayReason(): StayReason | null {
+    if (this.guest.isFriend) return 'guest'
+    if (this.deskView !== 'library') return 'desk'
+    if (this.view?.heldItemId || !this.objects.duster.isHome) return 'hand'
+    if (this.papers.all.length > 0 || this.pulled.awayId !== null || this.wanted || !this.objects.addressBook.isHome) return 'paper'
+    return this.field.isCrateAtRest ? null : 'crate'
+  }
+
+  /** @param row the IDs of the rooms of the reader, from the left to the right */
+  setRow(row: readonly string[]) {
+    this.row = row
+    if (this.ahead && !row.includes(this.ahead.id)) this.forgetAhead()
+    if (!this.standing.setWays(waysOf(row, this.description.id))) return
+    // The signs are new.
+    if (this.density > 0) this.objects.waySign.print(this.density)
+    this.changeShadows()
+  }
+
+  private forgetAhead() {
+    this.ahead?.room.dispose()
+    this.ahead = null
+  }
+
+  /** The next room is complete, so the reader can go there at once. */
+  isRoomReady(id: string): boolean {
+    return this.ahead?.isReady === true && this.ahead.id === id
+  }
+
   /**
-   * Another room comes in place of the current one, with the same library. Nobody sees it, because something covers the room. The new room is
-   * complete before the old one leaves, so both use the same shaders and the first frame isn't late. Then the old room releases everything
-   * that it had on the graphics card.
+   * Builds another room, with all its shaders and pictures. Nobody sees it, and nothing in the current room moves. The room waits until the
+   * reader goes there.
+   */
+  async prepareRoom(description: RoomDescription): Promise<StandingRoom | null> {
+    if (this.preparation) await this.preparation
+    if (this.isDisposed) return null
+    const known = this.ahead
+    if (known?.room.description === description) return known.whenReady
+    // A room that isn't ready yet can't go away in the middle of the work.
+    if (known) {
+      await known.whenReady
+      if (this.ahead === known) this.forgetAhead()
+      return this.prepareRoom(description)
+    }
+    const compiler = new PatientCompiler(this.renderer)
+    const room = this.build(description, this.standing.shape, compiler, this.standing)
+    const ahead = { id: description.id, room, isReady: false, whenReady: this.finishRoom(room, compiler) }
+    this.ahead = ahead
+    const result = await ahead.whenReady
+    ahead.isReady = result !== null
+    this.onAhead()
+    return result
+  }
+
+  private async finishRoom(room: StandingRoom, compiler: PatientCompiler): Promise<StandingRoom | null> {
+    const scene = new Scene()
+    scene.add(room.group)
+    this.lightDesk(scene)
+    const target = this.compile(compiler, room, scene)
+    await compiler.finish(() => undefined)
+    target.dispose()
+    if (this.isDisposed) return null
+    room.finish()
+    await graphicsDone(this.renderer)
+    return room
+  }
+
+  /** A scene with a room has the light of the desk too. With another number of lights, all things need other shaders. */
+  private lightDesk(scene: Scene) {
+    this.desk.group.updateWorldMatrix(true, true)
+    this.desk.group.traverse((object) => {
+      if (!('isLight' in object)) return
+      const light = object.clone(false)
+      object.matrixWorld.decompose(light.position, light.quaternion, light.scale)
+      scene.add(light)
+    })
+  }
+
+  /**
+   * Another room comes in place of the current one. Nobody sees it, because something covers the room. The new room is complete before the old
+   * one leaves, so both use the same shaders and the first frame isn't late. Then the old room releases everything that it had on the graphics
+   * card.
    */
   async enterRoom(description: RoomDescription): Promise<void> {
     if (!this.canLeaveRoom) throw new Error('The room is in use.')
     this.isChanging = true
     try {
-      const { renderer, standing: old } = this
-      const compiler = new PatientCompiler(renderer)
-      const next = this.build(description, old.shape, compiler, old)
-      const scene = new Scene()
-      scene.add(next.group)
-      // The desk and its light stay in the room.
-      this.desk.group.traverse((object) => { if ('isLight' in object) scene.add(object.clone()) })
-      const target = this.compile(compiler, next, scene)
-      await compiler.finish(() => undefined)
-      target.dispose()
-      if (!this.isDisposed) {
-        next.finish()
-        await graphicsDone(renderer)
-      }
-      if (this.isDisposed) next.dispose()
-      else this.replaceRoom(old, next)
+      const { standing: old } = this
+      const next = await this.prepareRoom(description)
+      if (!next || this.isDisposed) return
+      this.replaceRoom(old, next)
+      old.dispose()
     } finally {
       this.isChanging = false
     }
   }
 
+  /**
+   * The reader goes to the room beside this one. The camera travels over the extension, the column, and the other extension. All work for the new
+   * room comes before the motion: its shaders, its pictures, its texts, and its shadows. Until the camera stops, the picture has both rooms: the
+   * new one at its usual place, and the old one beside it in a scene with lights of its own.
+   *
+   * @returns `false` when something came between the press and the motion
+   */
+  async goTo(description: RoomDescription, side: Side): Promise<boolean> {
+    if (this.isChanging || this.stayReason) return false
+    this.isChanging = true
+    let old: StandingRoom | null = null
+    try {
+      const next = await this.prepareRoom(description)
+      if (!next || !(await this.comeToRest())) return false
+      const from = { ...this.rig.view }
+      old = this.standing
+      const step = stepTo(old.room, next.room, side)
+      const isCalm = prefersReducedMotion()
+      if (!isCalm) this.putBeside(old, -step)
+      this.replaceRoom(old, next)
+      if (isCalm) {
+        this.renderer.domElement.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: tokens['motion.fade'] })
+        return true
+      }
+      // A narrow window comes to the bay beside the column first.
+      this.rig.goTo(side === 'right' ? 0 : next.room.width)
+      this.rig.startWay({ x: from.x - step, y: from.y, height: from.height })
+      await this.warm()
+      if (this.isDisposed) return false
+      const now = performance.now()
+      const isAgain = now - this.arrivedAt < AGAIN_MS
+      await new Promise<void>((resolve) => { this.rig.go((tokens['motion.way'] / 1000) * (isAgain ? AGAIN_SHARE : 1), resolve) })
+      this.arrivedAt = performance.now()
+      return true
+    } finally {
+      this.picture.setBeside(null)
+      old?.dispose()
+      this.isChanging = false
+      this.onAhead()
+      this.changeShadows()
+    }
+  }
+
+  /** The motions of the current room end first, because nothing moves in a room that leaves. */
+  private async comeToRest(): Promise<boolean> {
+    const end = performance.now() + LONGEST_REST_MS
+    while (this.motor.isMoving || this.hasWaitingChange || !this.canGo) {
+      if (this.isDisposed || performance.now() > end) return false
+      await nextFrame()
+    }
+    return true
+  }
+
+  private get canGo(): boolean {
+    return this.absence.value === 0 && this.absence.target === 0 && this.stayReason === null
+  }
+
+  private putBeside(old: StandingRoom, x: number) {
+    const scene = new Scene()
+    old.group.position.x = x
+    scene.add(old.group)
+    this.lightDesk(scene)
+    old.objects.lamp.attach(scene)
+    scene.updateMatrixWorld()
+    // The pictures of the shadows stay, and only their place is another one.
+    scene.traverse((light) => { if (light instanceof SpotLight) light.shadow.updateMatrices(light) })
+    this.picture.setBeside(scene, Object.values(this.shared).filter((each) => each instanceof Material))
+  }
+
+  /** Draws the whole way before the motion, so no picture and no form comes to the graphics card during it. */
+  private async warm() {
+    const end = performance.now() + LONGEST_WARM_MS
+    // The texts and the covers of the visible things.
+    while (this.field.isWithoutTexts || this.field.isWaitingForCovers) {
+      if (this.isDisposed || performance.now() > end) break
+      await nextFrame()
+    }
+    this.renderNow()
+    const { stage, picture, rig } = this
+    if (stage) for (const time of [0.5, 1]) rig.lookAhead(time, () => { picture.warm(stage, rig.camera) })
+    this.renderNow()
+    await graphicsDone(this.renderer)
+  }
+
+  /** The new room takes the place of the old one. The caller releases the old one. */
   private replaceRoom(old: StandingRoom, next: StandingRoom) {
-    const { travels, rig, root, veil, whole, items } = this
+    const { travels, rig, root, veil, items } = this
     this.linesAhead.stop()
     this.leftAt.set(old.description.id, { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: rig.targetX })
     this.hover(null)
     this.focusItem(null)
-    old.dispose()
+    this.ahead = null
+    if (old.group.parent === root) root.remove(old.group)
+    next.objects.lamp.follow(old.objects.lamp)
     this.standing = next
+    next.setWays(waysOf(this.row, next.description.id))
     root.add(next.group)
     veil.geometry.dispose()
     veil.geometry = createVeil(next.room)
     this.detours.clear()
     this.followed = null
+    this.wanted = null
     this.connect()
     if (this.scene) this.objects.lamp.attach(this.scene)
     if (this.listeners) this.listen(this.listeners)
@@ -901,17 +1073,20 @@ export class Engine {
     this.lightWell()
     if (this.density > 0) this.print()
     this.field.changeLibrary(false)
-    if (whole) this.arrange(whole)
-    this.field.reveal()
+    // The next room has another part of the library. React gives it in the same call.
+    this.view = this.whole = null
+    this.next.length = 0
+    this.showEmptyShelves(true)
     if (this.framing) this.frame(this.framing)
+    this.setItems(items)
+    this.onRoom()
+    this.field.reveal()
     const place = this.leftAt.get(next.description.id)
     if (place) {
       for (const area of AREAS) this.travels[area].jumpTo(place.shelves[area])
       rig.goTo(place.x)
     }
-    this.setItems(items)
     this.changeShadows()
-    this.onRoom()
   }
 
   /**
@@ -1424,7 +1599,7 @@ export class Engine {
   dispose() {
     this.isDisposed = true
     this.linesAhead.stop()
-    for (const each of [...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.standing, this.desk, this.shared]) each.dispose()
+    for (const each of [...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.standing, ...(this.ahead ? [this.ahead.room] : []), this.desk, this.shared]) each.dispose()
     for (const { geometry } of [this.focusLine, this.veil]) geometry.dispose()
     this.picture.dispose()
     this.motor.dispose()
@@ -1438,6 +1613,16 @@ const besideEdge = (framing: Framing): Framing => ({
   ...framing,
   stops: framing.stops.map((stop, index, { length }) => (index === length - 1 ? stop + EDGE_PX / framing.scale : stop)),
 })
+
+/** A reader who goes on in this time knows the way, so the camera is faster. */
+const AGAIN_MS = 8000
+const AGAIN_SHARE = 0.7
+/** The motions of a room end in this time, or the reader stays. */
+const LONGEST_REST_MS = 4000
+/** The way doesn't wait longer for the covers of the next room. */
+const LONGEST_WARM_MS = 1500
+
+const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
 
 /** While the next state of the library waits, the motions before it play this much faster. */
 const HURRY = 2

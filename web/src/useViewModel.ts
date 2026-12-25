@@ -26,7 +26,11 @@ export function useViewModel<Model extends ViewModel<unknown>>(
     }
   }, [model, create])
 
+  return [useView(model), model]
+}
+
+/** Renders the component again after each change of a view model that something else owns. */
+export function useView<Model extends ViewModel<unknown>>(model: Model): View<Model> {
   const subscribe = useCallback((onChange: () => void) => model.subscribe(onChange), [model])
-  const view = useSyncExternalStore(subscribe, () => model.getSnapshot() as View<Model>)
-  return [view, model]
+  return useSyncExternalStore(subscribe, () => model.getSnapshot() as View<Model>)
 }

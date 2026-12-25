@@ -7,6 +7,7 @@ import { createRenderer } from './fakeBrowser.ts'
 const { Box3, Mesh } = await import('three')
 const { Engine } = await import('../src/world/Engine.ts')
 const { tokens } = await import('../src/design/design.ts')
+const { EXTENSION_MM } = await import('../src/world/ways.ts')
 const { SHUTTERS } = await import('../src/world/first/looks.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
 
@@ -68,10 +69,9 @@ for (const { id, wing, description } of rooms) {
     assert.equal(description.id, id, 'The list of rooms names the same room.')
     assert.equal(SHUTTERS[id], description.shutter, 'The page shows another shutter than the room has.')
     assert.equal(rooms.filter(({ description: { id } }) => id === description.id).length, 1)
-    for (const extension of Object.values(description.extensions)) assert.ok(!extension || extension.widthMm <= description.layout(SHAPE, tokens).width / 3, 'An extension is at most a third of its room (P-139).')
   })
 }
 
-void test('only the room of the books is open', () => {
-  assert.deepEqual(ROOMS.filter(({ isOpen }) => isOpen).map(({ id }) => id), ['books'])
+void test('the extension of a room is at most a third of it (P-139)', () => {
+  for (const { description } of rooms) assert.ok(EXTENSION_MM <= description.layout(SHAPE, tokens).width / 3)
 })

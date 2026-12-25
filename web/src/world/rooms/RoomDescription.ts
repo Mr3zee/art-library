@@ -8,9 +8,9 @@ import type { Materials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
 import type { PlacedInCrate } from '../objects/crateForm.ts'
 import type { CartPlan } from '../objects/plans.ts'
-import type { RoomObject } from '../objects/RoomObject.ts'
 import type { Role, RoomObjects } from '../objects/roles.ts'
 import type { Room, Shape } from '../room.ts'
+import type { Side } from '../ways.ts'
 
 /** The part of the library that a room shows. The server has the same names. */
 export type Wing = 'BOOKS' | 'VIDEO' | 'GAMES'
@@ -40,8 +40,8 @@ export interface RoomDescription {
   readonly fixings: Readonly<Partial<Record<Role, Fixing>>>
   readonly sounds: RoomSounds
   readonly visit: VisitDescription
-  /** The wall beside the room, up to the column of the next room. It is `null` while nothing stands there. */
-  readonly extensions: Readonly<Record<'left' | 'right', Extension | null>>
+  /** What stands beside the room, in front of the wall up to the column of the next room. */
+  readonly extensions: Readonly<Record<Side, Extension>>
   readonly budgets: RoomBudgets
 }
 
@@ -140,10 +140,10 @@ export interface VisitDescription {
   usable: readonly string[]
 }
 
-/** At most a third of the room (P-139). It has one thing. */
+/** One thing that stands beside the room (P-139). It is there only on a side with a way to another room, and nobody uses it. */
 export interface Extension {
-  widthMm: number
-  thing: RoomObject
+  /** @param middle the middle of the extension in the room */
+  build(middle: number, room: Room, materials: Materials): Piece[]
 }
 
 /** The most that the room costs. See "Performance budgets" in `docs/architecture.md`. */
