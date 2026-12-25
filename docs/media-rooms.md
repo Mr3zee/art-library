@@ -822,7 +822,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 
 | Step | Content | Size | Needs |
 |---|---|---|---|
-| F1 | Make the item general: size, faces, painter, and opening motion come from a description of the kind. Books look the same as before. | L | – |
+| F1 (done) | The item is general: size, faces, painter, positions, and motions come from a description of the kind. Books look the same as before. | L | – |
 | F2 (done) | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
 | F3 | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
 | F4 (done, closed) | Wall, cabinet, and functional objects of the film room | M | F2 |
@@ -837,11 +837,26 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 
 What F2 gives to the next steps, all in `web/src/world`:
 
-- **F1** widens `ItemKind` in `books/itemKind.ts`. A room names its kind in `items`, and `materials/itemMaterials.ts` has the materials.
 - **F4** added the folder `rooms/films`, see [The film room as built](#the-film-room-as-built).
 - **F8** gets `extensions` in the description, the list `ROOMS`, and `Engine.enterRoom`. During the move, two rooms are in the view. The engine holds
   one `StandingRoom` today, and each room brings the three lights of its lamp. F8 must hold two with one set of lights: another number of
   lights would compile all shaders again.
+
+What F1 gives to the next steps. The description is `ItemKind` in `web/src/world/books/itemKind.ts`, and [Architecture](architecture.md) explains it. A
+round can that only the tests have (`web/scale/cans`) goes through all of it: it stands in a groove, lies in a stack, and shows its front.
+
+| Step | Is there | Is missing |
+|---|---|---|
+| F3, the film can on the shelf | A solid that isn't a box, the lift out of the groove, boxes inside of a round shape, the textures for the edge and the front, the marks on the edge and on the lid, shaders that are ready before the first frame | The final shape and look, the band and its painter, the crop, the size of a film from its record, and the crate for cans (D-F1-1) |
+| F5, standing, lying, and face-out | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the refusal with the missing millimeters | The positions in the layout and in the views of the client, because only the API and the stores have them (D-F1-2), the control that turns an item, the label with the missing millimeters, the separators, and the sticker on the front of a book (D-F1-3) |
+| F6, the open can | `create` of a kind can bring its own thing in front of the reader (`OpenItem`), and `later` names its shaders for `Engine.compile` | The lid, the reel, and the card. The members of `OpenItem` still have the names of the book. |
+| G1, the games | The same as for F3. Each case is a part, as each binding of a book is one | The cases, their painter, and the open case |
+
+Two results of the tests with the can:
+
+- A can with 8 parts at its back has visible corners when it shows its front. The number of 156 triangles in `media-speed.md` is only for cans that
+  stand or lie. F3 needs a finer lid, for example 32 parts around the complete circle.
+- The boxes of a round shape must be inside of it. One box around the can touches the sides of the groove.
 
 ### The film room as built
 
@@ -873,8 +888,8 @@ seams (`skewY`), so the hem is one soft arch. The board above the curtain goes u
 
 What the next steps need:
 
-- **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`.
-- **F3** replaces `library: withoutItems` and `items` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
+- **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`. The items are always movers: the check takes `boxesOf` and the part with `isStand` of their kind.
+- **F3** replaces `library: withoutItems` and `items: noItems` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
 - **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room. The removal of a
   film shelf has no undo slip, because `SessionStore.undo` knows only the books. F5 also sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
   page isn't possible with the policy of the gateway, so the choice needs a small file before the first paint, or the server.
@@ -899,11 +914,11 @@ What is specific to books today, all in `web/src/world`:
 | File | What must become general |
 |---|---|
 | `room.ts`, `sections.ts`, `framing.ts`, `CameraRig.ts` | One room, one bookcase, one cart, one origin |
-| `books/BookField.ts`, `books/Actor.ts`, `books/pose.ts` | `BookView` as the type of the item, and items that only stand |
-| `books/caseGeometry.ts`, `books/BookInstances.ts`, `materials/bookMaterial.ts` | The rounded spine, the pages, cloth and leather |
-| `books/paintSpine.ts`, `books/spineLayout.ts`, `books/bookStyle.ts` | The binding and the ornaments, and one layout for each spine |
+| `books/ItemField.ts`, `books/Actor.ts` | `BookView` as the type of the item. The rest is general since F1. |
+| `materials/bookMaterial.ts` | The one shader with branches for cloth, leather, and pages. A film can adds a branch (T-151). |
 | `books/PulledBook.ts`, `books/spread.ts` | The book opens to a title page |
-| `books/SpineAtlas.ts`, `books/CoverShelf.ts` | The keys are `BookView`, and the covers have the ratio 2:3 |
+| `books/SpineAtlas.ts`, `books/CoverShelf.ts` | The keys are `BookView`. The size of a picture comes from the kind. |
+| `objects/CrateObject.ts`, `objects/crateForm.ts` | The size of the crate, and the places of the books in it |
 | `objects/LampObject.ts`, `objects/LeverObject.ts`, `papers/LabelEditor.tsx`, `warm-study.design.json` | One shade, one lever, one label holder, one set of colors |
 
 ### Sizes in millimeters

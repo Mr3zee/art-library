@@ -1,6 +1,6 @@
 import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
-import { books } from '../../books/books.ts'
+import { noItems } from '../../books/noItems.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
@@ -24,7 +24,7 @@ export const room: RoomDescription = {
   id: 'films',
   wing: 'VIDEO',
   // The cans and the cases of the films come with their own kind of item. Until then, the shelves are empty.
-  items: books,
+  items: noItems,
   library: withoutItems,
   crated: () => [],
   layout: layOutFilmRoom,

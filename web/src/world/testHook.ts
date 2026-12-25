@@ -51,6 +51,9 @@ export interface BookProbe extends ScreenBox {
   isOut: boolean
 }
 
+/** The second kind of items, only for the tests. The build of the product removes the import, and `chunks.test.ts` checks it. */
+const loadCans = import.meta.env.VITE_GATEWAY === 'demo' || import.meta.env.DEV ? () => import('../../scale/cans/canRoom.ts') : null
+
 /** The measured values of the scene, for the tests with demo data. */
 export function exposeForTests(engine: Engine) {
   if (import.meta.env['VITE_GATEWAY'] !== 'demo' && !import.meta.env.DEV) return
@@ -76,6 +79,7 @@ function createProbe(engine: Engine) {
   const { info } = engine.renderer
   let collisions: CollisionCheck | null = null
   return {
+    loadCans,
     /** Looks for things that pass through each other in each frame until `stopCollisions`. */
     watchCollisions() {
       collisions?.stop()
@@ -120,7 +124,8 @@ function createProbe(engine: Engine) {
       }
     },
     get books(): BookProbe[] {
-      return engine.field.visible.map(({ place, pose, ...rest }) => ({
+      const { kind } = engine.field
+      return engine.field.visible.map(({ place, pose, front, ...rest }) => ({
         itemId: place.book.itemId,
         title: place.book.title,
         row: place.row,
@@ -130,10 +135,10 @@ function createProbe(engine: Engine) {
         y: pose.y,
         z: pose.z,
         lean: pose.lean,
-        thickness: place.book.thicknessMm,
-        height: place.book.heightMm,
+        thickness: kind.sizeOf(place.book).thickness,
+        height: kind.sizeOf(place.book).height,
         ...rest,
-        ...boxOf(pose.x, pose.y, pose.z, place.book.thicknessMm, place.book.heightMm, pose.lean),
+        ...(rest.position === 'standing' ? boxOf(pose.x, pose.y, pose.z, kind.sizeOf(place.book).thickness, kind.sizeOf(place.book).height, pose.lean) : boxOf(front.left, front.bottom, pose.z, front.right - front.left, front.top - front.bottom)),
       }))
     },
     /**
@@ -143,12 +148,13 @@ function createProbe(engine: Engine) {
     findCollisions(): string[] {
       const { room, cart, travels } = engine
       const problems: string[] = []
-      const standing = engine.field.visible.filter(({ mode, isAway }) => mode === 'shelf' && !isAway).map(({ place, matrix, size, isOut }) => {
+      const standing = engine.field.visible.filter(({ mode, isAway }) => mode === 'shelf' && !isAway).map(({ place, matrix, size, isOut, foot }) => {
         const { book, area, board, x } = place
         const inner = area === 'cart' ? { left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth } : room.bays.find(({ left, right }) => x >= left - 1 && x <= right)
         const top = area === 'cart' ? cart.top : room.opening.top
-        const floor = top - (board + 1) * room.row + room.plank + travels[area].position
-        return { id: `${area} ${String(board)} ${book.title.slice(0, 30)}`, isOut, inner, floor, size, isTall: size[1] !== book.heightMm || size[0] !== book.thicknessMm, box: boxFrom(matrix, size) }
+        const floor = top - (board + 1) * room.row + room.plank + travels[area].position + foot
+        const own = engine.field.sizeOf(book)
+        return { id: `${area} ${String(board)} ${book.title.slice(0, 30)}`, isOut, inner, floor, size, isTall: size[1] !== own.height || size[0] !== own.thickness, box: boxFrom(matrix, size) }
       })
       for (const { id, isOut, inner, floor, isTall, box: { min, max } } of standing) {
         if (isTall) problems.push(`${id} doesn't have its own size.`)

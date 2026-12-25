@@ -75,7 +75,7 @@ The design uses these parts and doesn't replace them:
 | `defineObject` in `web/src/world/objects/RoomObject.ts` | The rack, the name card, the bag. The pointer, the keyboard, and the DOM mirror get the same items. |
 | `PaperLayer` and `useWholeLines` | All papers in front of the reader |
 | `DeskObject`, `planDesk` | The pattern for a thing in the place of the reader. The sliding door follows it. |
-| `Engine.setAway`, `Engine.arrange`, `BookField.forget` | The change of the books in the one bookcase |
+| `Engine.setAway`, `Engine.arrange`, `ItemField.forget` | The change of the books in the one bookcase |
 | The way of a book out of a drawer (`Actor.emerge`) | The way of a copy out of the bag |
 | The undo slip | "Take it back" for a copy |
 
@@ -360,7 +360,7 @@ the text above:
 Behind the shut door, no frame may get long:
 
 - `SpineAtlas` gets its final size for the fullest boards when the first page arrives. So a later page doesn't draw all titles again.
-- One sheet of titles and 8 covers go to the graphics card in each frame, see `isPaintedInFrame` in `BookField.ts`.
+- One sheet of titles and 8 covers go to the graphics card in each frame, see `isPaintedInFrame` in `ItemField.ts`.
 - The mirror gets its rows in parts of about 100 books. The door waits until all rows are there, so the reader never has a part of the mirror.
 - `CoverShelf.drop` lets the graphics card empty the cells of the friend's covers.
 
