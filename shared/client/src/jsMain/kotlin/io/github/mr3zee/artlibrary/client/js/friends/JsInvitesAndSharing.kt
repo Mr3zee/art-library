@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js.friends
 
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.OwnInvite
+import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.client.friends.HiddenBook
 import io.github.mr3zee.artlibrary.client.friends.InvitesState
 import io.github.mr3zee.artlibrary.client.friends.InvitesViewModel
@@ -14,6 +15,7 @@ import io.github.mr3zee.artlibrary.client.js.JsViewModel
 import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.domain.Wing
 
 @JsExport
 @JsName("createInvitesViewModel")
@@ -108,6 +110,15 @@ class JsSharingViewModel internal constructor(private val model: SharingViewMode
         model.showWishlist(isShown)
     }
 
+    fun showProgress(isShown: Boolean) {
+        model.showProgress(isShown)
+    }
+
+    /** @param wing the name of an own room, as in [WingSharingView.wing] */
+    fun shareWing(wing: String, isShared: Boolean) {
+        model.shareWing(Wing.valueOf(wing), isShared)
+    }
+
     fun confirm() {
         model.confirm()
     }
@@ -121,7 +132,7 @@ class JsSharingViewModel internal constructor(private val model: SharingViewMode
     }
 }
 
-/** See `SharingState` in `shared/client`. @property isLoaded the four switches have their values. Before it, they are `false`. */
+/** See `SharingState` in `shared/client`. @property isLoaded the switches have their values. Before it, they are `false`. */
 @JsExport
 class SharingView internal constructor(state: SharingState) {
     val isLoaded: Boolean = state.switches != null
@@ -131,11 +142,20 @@ class SharingView internal constructor(state: SharingState) {
     val showDates: Boolean = state.switches?.showDates == true
     val showReviews: Boolean = state.switches?.showReviews == true
     val showWishlist: Boolean = state.switches?.showWishlist == true
+    val showProgress: Boolean = state.switches?.showProgress == true
+    val wings: Array<WingSharingView> = state.wings.map(::WingSharingView).toTypedArray()
     val mustReview: Boolean = state.mustReview
     val reviewCount: Int = state.reviewCount
     val hiddenBooks: Array<HiddenBookView> = state.hiddenBooks.map(::HiddenBookView).toTypedArray()
     val isSaving: Boolean = state.isSaving
     val problem: ProblemView? = state.problem?.let(::ProblemView)
+}
+
+/** The line "Friends see this room" of an own room. @property wing `BOOKS`, `VIDEO`, or `GAMES` */
+@JsExport
+class WingSharingView internal constructor(sharing: WingSharing) {
+    val wing: String = sharing.wing.name
+    val isShared: Boolean = sharing.isShared
 }
 
 /** A book that no friend sees. @property title `null` when the catalog doesn't have the book */

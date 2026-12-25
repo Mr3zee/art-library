@@ -137,6 +137,7 @@ class RealLibraryTest {
                     showDates = true
                     showReviews = true
                     showWishlist = true
+                    showProgress = true
                 }
             })
         }

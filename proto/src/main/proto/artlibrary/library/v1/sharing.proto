@@ -8,16 +8,18 @@ import "artlibrary/library/v1/library.proto";
 
 // What the friends of an account see.
 //
-// The rules at LibraryService apply. The gateway calls GetSharingSettings, UpdateSharingSettings, RemoveFriendsLetter, and
+// The rules at LibraryService apply. The gateway calls GetSharingSettings, UpdateSharingSettings, SetWingShared, RemoveFriendsLetter, and
 // SetItemHidden. Only the
 // `federation` service calls the other ones, after it checked the friendship. These calls trust it and check no friendship.
 //
-// A friend sees one wing at a time. A wing that the owner didn't open, one that the owner doesn't share, and an unspecified or unknown value have the same
-// answer: an outline with only the name of the owner, no items, and the sharing counter 0. So the answer doesn't tell which of them it is.
+// A friend sees one wing at a time. A wing that the owner didn't open, one that the owner closed for friends, one that the instance doesn't have, and an
+// unspecified or unknown value have the same answer: an outline with only the name of the owner and the list of the shared wings, no items, and the sharing
+// counter 0. So the answer doesn't tell which of them it is. The list has only the shared wings, and nothing tells that another one exists.
 //
 // "The visible library" is the wing after the filter. "Hidden data" in docs/federation.md has the rules:
 // 1. The hidden items are removed from the shelves, from the cart, and from the items. The items in the crate are removed too.
-// 2. The ratings, the dates, the reviews, and the cart are removed when their switch is off.
+// 2. The ratings, the dates, the reviews, the progress, and the cart are removed when their switch is off. `VisibleFacts` in `library` has the switch
+//    of each fact.
 // 3. Only the custom statuses that a visible item has stay.
 //
 // The answer for a library with hidden items or with items in the crate is equal, byte for byte, to the answer after these items are deleted.
@@ -29,7 +31,8 @@ import "artlibrary/library/v1/library.proto";
 // - Each successful call that returns a LibraryChange of this wing, also for a hidden item. The exceptions are `LibraryService.SetPrivateNotes` and
 //   `LibraryService.EmptyCrate`: no friend can see the notes or an item in the crate, and a new value of the counter costs a comparison that a
 //   friend can notice.
-// - UpdateSharingSettings, `AccountService.UpdateProfile`, and `LibraryService.ReorderWings`: they change all wings.
+// - UpdateSharingSettings, `AccountService.UpdateProfile`, SetWingShared, `LibraryService.OpenWing`, and `LibraryService.ReorderWings`: they change all
+//   wings, because the outline of each wing has the switches, the name, or the list of the shared wings. So the counter of a shared wing is never 0.
 //
 // It increases also when the new value equals the old value. So a new value of the counter doesn't mean that the visible
 // library changed. Only another `version` means it.
@@ -38,12 +41,19 @@ service SharingService {
   // - NOT_FOUND: no account has the ID.
   rpc GetSharingSettings(GetSharingSettingsRequest) returns (GetSharingSettingsResponse);
 
-  // Replaces all four switches and sets `reviewed_by_owner`. The revision of the library stays.
+  // Replaces all five switches and sets `reviewed_by_owner`. The revision of the library stays.
   //
   // Errors:
   // - INVALID_ARGUMENT: the request has no switches.
   // - NOT_FOUND: no account has the ID.
   rpc UpdateSharingSettings(UpdateSharingSettingsRequest) returns (UpdateSharingSettingsResponse);
+
+  // Shows one opened wing to all friends, or closes it for them. The revision of the library stays, and the switches and `reviewed_by_owner` too.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the wing is unspecified or unknown.
+  // - NOT_FOUND: no account has the ID, the account didn't open the wing, or the instance doesn't have it.
+  rpc SetWingShared(SetWingSharedRequest) returns (SetWingSharedResponse);
 
   // Ends `friends_letter`. A second call changes nothing. The sharing counter and the revision of the library stay.
   //
@@ -66,8 +76,8 @@ service SharingService {
   //
   // Errors:
   // - NOT_FOUND: no account has the ID.
-  // - RESOURCE_EXHAUSTED: the visible library has more than 2,000 shelves, 200,000 items, or 1,000 reads of one item. The limits
-  //   count only visible data. A retry doesn't help.
+  // - RESOURCE_EXHAUSTED: the visible library has more than 2,000 shelves, 200,000 items, 1,000 reads of one item, 1,000 seasons of one item, or
+  //   256 KiB of reviews of unfinished seasons of one item. The limits count only visible data. A retry doesn't help.
   rpc GetSharedOutline(GetSharedOutlineRequest) returns (GetSharedOutlineResponse);
 
   // Returns the next visible items after one item, from one transaction: at most 500 items, 2,500 reads, and about 384 KiB. The
@@ -94,28 +104,33 @@ service SharingService {
   rpc GetSharingCounter(GetSharingCounterRequest) returns (GetSharingCounterResponse);
 }
 
-// A new account has all four switches on (P-042, P-043). They are the same for all friends.
+// A new account has all five switches on (P-042, P-043). They are the same for all friends and for all wings.
 message SharingSwitches {
   bool show_ratings = 1;
   bool show_dates = 2;
   bool show_reviews = 3;
   bool show_wishlist = 4;
+  // The hours of a game, "story" or "everything" of a play, and the episodes, the rating, and the review of an unfinished season (P-162).
+  bool show_progress = 5;
 }
 
 message SharingSettings {
   SharingSwitches switches = 1;
   // The owner saved the switches at least one time. False: the app shows them before the first friend request, the first
-  // acceptance, and the first invite link. No service enforces it.
+  // acceptance, and the first invite link. Only the app has this rule. No service enforces it: an active friend of an account with the value
+  // false sees the shared wings.
   bool reviewed_by_owner = 2;
-  // The number of reviews of the items that aren't hidden and not in the crate, in reads and in opinions, in all wings that friends see. The four
-  // switches don't change it.
+  // The number of reviews of the items that aren't hidden and not in the crate, in reads and in opinions, also of seasons, in all wings that friends see.
+  // The switches don't change it.
   int32 review_count = 3;
   // The account is older than the friends of this app, and the owner didn't put the letter about them away.
   bool friends_letter = 4;
+  // The opened wings in the order of the rooms, also the ones that friends don't see.
+  repeated OpenedWing wings = 5;
 }
 
 // The visible library without its items. This type and `SharedItem` have no field for "hidden", a number of hidden items, a stored
-// position, the time of AddItem, a revision, an account ID, or the ID of a read. Don't add one.
+// position, the ID of a stack, the time of AddItem, a revision, an account ID, the ID of a read, or a wing that friends don't see. Don't add one.
 //
 // All items have one order: the items of the first shelf from left to right, then of the second shelf, and so on, and then of the
 // cart.
@@ -131,8 +146,12 @@ message SharedOutline {
   bytes record_ids = 5;
   // 1 byte for each item: 0, or the index of its custom status plus 1.
   bytes custom_status_numbers = 6;
-  // 16 bytes for each item: a hash of the `SharedItem` without `record_id`, with its opinion and all its reads.
+  // 16 bytes for each item: a hash of the `SharedItem` without `record_id` and `pose`, with all its reads.
   bytes item_hashes = 7;
+  // The wings that friends see, in the order of the rooms. It is the same for each wing in the request.
+  repeated Wing shared_wings = 8;
+  // 1 byte for each item: the number of its `SharedPose`. It isn't in `item_hashes`: the pose of an item changes when the one before it goes away.
+  bytes poses = 9;
 }
 
 message SharedShelf {
@@ -154,6 +173,38 @@ message SharedItem {
   repeated SharedRead reads = 5;
   // Absent: no opinion, or the switches hide all its values. So nothing tells a friend that a hidden opinion exists.
   optional SharedOpinion opinion = 6;
+  ItemKind kind = 7;
+  SharedPose pose = 8;
+  // Only for a game: the edition whose case is on the shelf.
+  optional GameCopy edition = 9;
+  // As `Item.holdings`.
+  repeated Holding copies = 10;
+  // Only for a series, in the order of the numbers: the seasons with a value that the switches show.
+  repeated SharedSeason seasons = 11;
+  // As `Item.total_minutes`. Absent: the owner wrote no total, or the switch is off.
+  optional int32 total_minutes = 12;
+  optional CoverCrop standing_crop = 13;
+  optional CoverCrop lying_crop = 14;
+}
+
+// How an item stands or lies among the visible items of its shelf. It isn't the ID of the stack: with the ID, a friend can see one stack two times with
+// different items, and learn that a hidden item kept it.
+enum SharedPose {
+  SHARED_POSE_UNSPECIFIED = 0;
+  SHARED_POSE_STANDING = 1;
+  // The front cover is to the reader.
+  SHARED_POSE_FACE_OUT = 2;
+  // It lies on the board.
+  SHARED_POSE_LYING = 3;
+  // It lies on the visible item before it, in the same stack.
+  SHARED_POSE_ON_ITEM_BEFORE = 4;
+}
+
+// What the owner saw of a season, and the rating and the review of a season that isn't finished. The finished ones are in `SharedItem.reads`.
+message SharedSeason {
+  int32 season = 1;
+  int32 episodes = 2;
+  optional SharedOpinion opinion = 3;
 }
 
 // At least one of the two values is present.
@@ -171,6 +222,23 @@ message SharedRead {
   optional int32 rating_quarters = 2;
   // Absent: no review, or the switch is off.
   optional string review = 3;
+  // Only for a series. Absent: the complete work.
+  optional int32 season = 4;
+  // Only for a film and a series. Absent: not set, or the switch for the dates is off.
+  optional Venue venue = 5;
+  // These two only for a game. Absent: not set, or the switch for the progress is off.
+  optional PlayExtent extent = 6;
+  optional int32 minutes = 7;
+}
+
+message SetWingSharedRequest {
+  string account_id = 1;
+  Wing wing = 2;
+  bool shared = 3;
+}
+
+message SetWingSharedResponse {
+  SharingSettings settings = 1;
 }
 
 message RemoveFriendsLetterRequest {
@@ -212,6 +280,8 @@ message GetSharedOutlineRequest {
   // The owner of the library.
   string account_id = 1;
   Wing wing = 2;
+  // The kinds of items that the app of the friend knows. An item of another kind is absent, as a hidden one. It is never a rule for secrecy.
+  repeated ItemKind known_kinds = 3;
 }
 
 message GetSharedOutlineResponse {
@@ -232,6 +302,8 @@ message GetSharedItemsRequest {
   // The number of reads of `after_item_id` that the caller has. Absent: all of them.
   optional int32 reads_of_item = 3;
   Wing wing = 4;
+  // The same value as in GetSharedOutlineRequest.
+  repeated ItemKind known_kinds = 5;
 }
 
 message GetSharedItemsResponse {

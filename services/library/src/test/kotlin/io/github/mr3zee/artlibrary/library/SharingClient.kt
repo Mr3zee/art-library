@@ -9,19 +9,26 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
+import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
+import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
+import io.github.mr3zee.artlibrary.library.v1.SetWingSharedRequest
 import io.github.mr3zee.artlibrary.library.v1.SharedItem
 import io.github.mr3zee.artlibrary.library.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
+import io.github.mr3zee.artlibrary.library.v1.SharedPose
 import io.github.mr3zee.artlibrary.library.v1.SharedRead
+import io.github.mr3zee.artlibrary.library.v1.SharedSeason
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.SharingSettings
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.Wing
+import io.github.mr3zee.artlibrary.library.v1.copy
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.test.assertEquals
@@ -32,16 +39,28 @@ import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 
-fun switches(ratings: Boolean = true, dates: Boolean = true, reviews: Boolean = true, wishlist: Boolean = true) =
+fun switches(ratings: Boolean = true, dates: Boolean = true, reviews: Boolean = true, wishlist: Boolean = true, progress: Boolean = true) =
     SharingSwitches {
         showRatings = ratings
         showDates = dates
         showReviews = reviews
         showWishlist = wishlist
+        showProgress = progress
     }
 
-/** The sharing calls for one account and one wing. */
-class SharingCalls(private val service: SharingService, private val account: String, private val ownWing: Wing = Wing.BOOKS) {
+/** Each combination of the five switches. */
+val ALL_SWITCHES: List<SharingSwitches> =
+    List(32) { bits -> switches(bits and 1 == 0, bits and 2 == 0, bits and 4 == 0, bits and 8 == 0, bits and 16 == 0) }
+
+val ALL_KINDS = listOf(ItemKind.BOOK, ItemKind.FILM, ItemKind.SERIES, ItemKind.GAME)
+
+/** The sharing calls for one account and one wing. [kinds] are the ones that the app of the friend knows. */
+class SharingCalls(
+    private val service: SharingService,
+    private val account: String,
+    private val ownWing: Wing = Wing.BOOKS,
+    private val kinds: List<ItemKind> = ALL_KINDS,
+) {
     suspend fun settings(): SharingSettings =
         service.getSharingSettings(GetSharingSettingsRequest { accountId = account }).settings
 
@@ -49,6 +68,14 @@ class SharingCalls(private val service: SharingService, private val account: Str
         service.updateSharingSettings(UpdateSharingSettingsRequest {
             accountId = account
             switches = value
+        }).settings
+
+    /** Opens the wing for friends, or closes it. */
+    suspend fun setShared(value: Boolean, wingOfCall: Wing = ownWing): SharingSettings =
+        service.setWingShared(SetWingSharedRequest {
+            accountId = account
+            wing = wingOfCall
+            shared = value
         }).settings
 
     suspend fun removeLetter(): SharingSettings =
@@ -65,12 +92,14 @@ class SharingCalls(private val service: SharingService, private val account: Str
         service.getSharedOutline(GetSharedOutlineRequest {
             accountId = account
             wing = ownWing
+            knownKinds = kinds
         })
 
     suspend fun items(after: String? = null, reads: Int? = null): GetSharedItemsResponse =
         service.getSharedItems(GetSharedItemsRequest {
             accountId = account
             wing = ownWing
+            knownKinds = kinds
             after?.let { afterItemId = it }
             reads?.let { readsOfItem = it }
         })
@@ -99,12 +128,17 @@ class SharingCalls(private val service: SharingService, private val account: Str
         return Visit(outline, sharedLibrary(outline.outline, items), pages)
     }
 
+    /** [answersForFriends] and the settings of the owner. */
+    @OptIn(ExperimentalRpcApi::class)
+    suspend fun answers(): List<ByteString> =
+        answersForFriends() + ByteString(grpcMarshallerOf<SharingSettings>().encode(settings()).readByteArray())
+
     /**
-     * The bytes of each answer that a friend's visit can depend on: the outline, all parts of the items, the item of each cover, and the
-     * settings. The counter is not in them, because it never leaves the instance.
+     * The bytes of each answer that a friend's visit can depend on: the outline, all parts of the items, and the item of each cover. The counter is not
+     * in them, because it never leaves the instance.
      */
     @OptIn(ExperimentalRpcApi::class)
-    suspend fun answers(): List<ByteString> {
+    suspend fun answersForFriends(): List<ByteString> {
         val outline = outline()
         val parts = mutableListOf<GetSharedItemsResponse>()
         val count = outline.outline.itemHashes.size / 16
@@ -122,7 +156,6 @@ class SharingCalls(private val service: SharingService, private val account: Str
         return buildList {
             add(ByteString(grpcMarshallerOf<SharedOutline>().encode(outline.outline).readByteArray()))
             add(outline.version)
-            add(ByteString(grpcMarshallerOf<SharingSettings>().encode(settings()).readByteArray()))
             for (part in parts) {
                 part.items.mapTo(this) { ByteString(grpcMarshallerOf<SharedItem>().encode(it).readByteArray()) }
                 part.continuedReads.mapTo(this) { ByteString(grpcMarshallerOf<SharedRead>().encode(it).readByteArray()) }
@@ -153,6 +186,7 @@ class Visit(val outline: GetSharedOutlineResponse, val library: SharedLibrary, v
 /** The library that a friend puts together from the outline and the items. */
 data class SharedLibrary(
     val ownerDisplayName: String,
+    val sharedWings: List<Wing>,
     val shelves: List<Shelf>,
     val cart: Cart?,
     val customStatuses: List<CustomStatus>,
@@ -170,57 +204,89 @@ private fun sharedLibrary(outline: SharedOutline, items: List<SharedItem>): Shar
     assertEquals(items.map { it.recordId }, records)
     val statuses = outline.customStatusNumbers.toByteArray().map { outline.customStatuses.getOrNull(it - 1)?.id }
     assertEquals(items.map { (it.status.kind as? ItemStatus.Kind.CustomStatusId)?.value }, statuses)
+    assertEquals(items.map { it.pose.number }, outline.poses.toByteArray().map { it.toInt() })
     val ids = ArrayDeque(items.map { it.id })
     fun take(count: Int) = List(count) { ids.removeFirst() }
     val shelves = outline.shelves.map { SharedLibrary.Shelf(it.id, it.name, take(it.itemCount)) }
     val cart = if (outline.presence.hasCartItemCount) SharedLibrary.Cart(take(outline.cartItemCount)) else null
     assertEquals(0, ids.size)
-    return SharedLibrary(outline.ownerDisplayName, shelves, cart, outline.customStatuses, items)
+    return SharedLibrary(outline.ownerDisplayName, outline.sharedWings, shelves, cart, outline.customStatuses, items)
 }
 
-private fun SharedItem.withMoreReads(more: List<SharedRead>) = SharedItem {
-    val item = this@withMoreReads
-    id = item.id
-    recordId = item.recordId
-    if (item.presence.hasStatus) status = item.status
-    if (item.presence.hasFormat) format = item.format
-    reads = item.reads + more
-    if (item.presence.hasOpinion) opinion = item.opinion
-}
+private fun SharedItem.withMoreReads(more: List<SharedRead>) = copy { reads = this@withMoreReads.reads + more }
 
-/** The filter of `Library.visible` in `shared/client`, written a second time for the messages of the service. */
-fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): SharedLibrary {
-    val visible = items.filter { !it.hidden }.associate { item ->
-        item.id to SharedItem {
-            id = item.id
-            recordId = item.recordId
-            if (item.presence.hasStatus) status = item.status
-            if (item.presence.hasFormat) format = item.format
-            // A line of a season looks like a line of the complete series, so friends don't get it before step M6.
-            reads = item.experiences.filter { !it.presence.hasSeason }.map { read ->
-                val content = read.content
-                SharedRead {
-                    if (switches.showDates && content.presence.hasDate) date = content.date
-                    if (switches.showRatings && content.presence.hasRatingQuarters) ratingQuarters = content.ratingQuarters
-                    if (switches.showReviews && content.presence.hasReview) review = content.review
-                }
-            }
-            val rating = item.opinion.ratingQuarters.takeIf { switches.showRatings && item.opinion.presence.hasRatingQuarters }
-            val text = item.opinion.review.takeIf { switches.showReviews && item.opinion.presence.hasReview }
-            if (rating != null || text != null) opinion = SharedOpinion {
-                rating?.let { ratingQuarters = it }
-                text?.let { review = it }
-            }
-        }
-    }
+/**
+ * The rules for friends, written a second time for the messages of the owner. It must not use code of the service.
+ *
+ * @param sharedWings the wings that the owner shares, in their order
+ */
+fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches, sharedWings: List<Wing> = listOf(wing)): SharedLibrary {
+    val visible = items.filter { !it.hidden }.associateBy { it.id }
     val visibleShelves = shelves.map { shelf ->
         SharedLibrary.Shelf(shelf.id, shelf.name, shelf.itemIds.filter { it in visible })
     }
     val visibleCart = if (switches.showWishlist) cart.itemIds.filter { it in visible } else null
-    val shown = (visibleShelves.flatMap { it.itemIds } + visibleCart.orEmpty()).map(visible::getValue)
+    val shown = (visibleShelves.map { it.itemIds } + listOf(visibleCart.orEmpty())).flatMap { ids ->
+        ids.mapIndexed { index, id -> visible.getValue(id).shared(switches, before = ids.getOrNull(index - 1)?.let(visible::getValue)) }
+    }
     val used = shown.filter { it.presence.hasStatus }
         .mapNotNull { (it.status.kind as? ItemStatus.Kind.CustomStatusId)?.value }
     return SharedLibrary(
-        ownerName, visibleShelves, visibleCart?.let(SharedLibrary::Cart), customStatuses.statuses.filter { it.id in used }, shown,
+        ownerName, sharedWings, visibleShelves, visibleCart?.let(SharedLibrary::Cart), customStatuses.statuses.filter { it.id in used }, shown,
     )
+}
+
+private fun Item.shared(switches: SharingSwitches, before: Item?): SharedItem {
+    val item = this
+    return SharedItem {
+        id = item.id
+        kind = item.kind
+        recordId = item.recordId
+        pose = item.poseAfter(before)
+        if (item.presence.hasStatus) status = item.status
+        if (item.presence.hasFormat) format = item.format
+        if (item.presence.hasEdition) edition = item.edition
+        copies = item.holdings
+        if (item.presence.hasStandingCrop) standingCrop = item.standingCrop
+        if (item.presence.hasLyingCrop) lyingCrop = item.lyingCrop
+        reads = item.experiences.map { read ->
+            val content = read.content
+            SharedRead {
+                if (read.presence.hasSeason) season = read.season
+                if (switches.showDates && content.presence.hasDate) date = content.date
+                if (switches.showDates && content.presence.hasVenue) venue = content.venue
+                if (switches.showRatings && content.presence.hasRatingQuarters) ratingQuarters = content.ratingQuarters
+                if (switches.showReviews && content.presence.hasReview) review = content.review
+                if (switches.showProgress && content.presence.hasExtent) extent = content.extent
+                if (switches.showProgress && content.presence.hasMinutes) minutes = content.minutes
+            }
+        }
+        (if (item.presence.hasOpinion) item.opinion.shared(switches) else null)?.let { opinion = it }
+        if (switches.showProgress && item.presence.hasTotalMinutes) totalMinutes = item.totalMinutes
+        if (switches.showProgress) seasons = item.seasons.mapNotNull { own ->
+            val shown = if (own.presence.hasOpinion) own.opinion.shared(switches) else null
+            if (own.episodes == 0 && shown == null) null else SharedSeason {
+                season = own.season
+                episodes = own.episodes
+                shown?.let { opinion = it }
+            }
+        }
+    }
+}
+
+private fun Opinion.shared(switches: SharingSwitches): SharedOpinion? {
+    val rating = ratingQuarters.takeIf { switches.showRatings && presence.hasRatingQuarters }
+    val text = review.takeIf { switches.showReviews && presence.hasReview }
+    return if (rating == null && text == null) null else SharedOpinion {
+        rating?.let { ratingQuarters = it }
+        text?.let { review = it }
+    }
+}
+
+/** @param before the visible item before it in the same list */
+private fun Item.poseAfter(before: Item?): SharedPose = when {
+    faceOut -> SharedPose.FACE_OUT
+    !presence.hasStackId -> SharedPose.STANDING
+    before != null && before.presence.hasStackId && before.stackId == stackId -> SharedPose.ON_ITEM_BEFORE
+    else -> SharedPose.LYING
 }

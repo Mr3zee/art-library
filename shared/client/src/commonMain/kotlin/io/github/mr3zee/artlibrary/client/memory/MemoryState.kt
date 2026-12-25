@@ -52,8 +52,7 @@ internal class MemoryAccount(var account: Account, var password: String, created
             revision = 0,
             accountId = account.id,
         )
-        // Friends see the books without a question when they are the first room. Each other room waits for the answer of the owner.
-        wings = wings + MemoryWing(this, library, isShared = wings.isEmpty() && wing == Wing.BOOKS)
+        wings = wings + MemoryWing(this, library)
     }
 
     /** @param order each opened wing exactly once */
@@ -62,9 +61,11 @@ internal class MemoryAccount(var account: Account, var password: String, created
     }
 }
 
-/** @property isShared friends see the wing */
-internal class MemoryWing(private val account: MemoryAccount, library: Library, val isShared: Boolean) {
+internal class MemoryWing(private val account: MemoryAccount, library: Library) {
     val wing: Wing = library.wing
+
+    /** Friends see the wing. They see a new one at once (P-163). */
+    var isShared = true
 
     /** Has no current editions and records, because they can change without a change of the library. */
     var library: Library = library

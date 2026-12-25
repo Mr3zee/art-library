@@ -1,7 +1,11 @@
 package io.github.mr3zee.artlibrary.federation.remote
 
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.federation.v1.Wing as ProtoWing
+import io.github.mr3zee.artlibrary.library.v1.ItemKind as LibraryItemKind
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 
 /** The limit of the contract. */
 private const val MAX_FEATURES = 100
@@ -24,24 +28,46 @@ private fun Wing.toProto(): ProtoWing = when (this) {
 internal fun ownFeatures(open: Set<Wing>): List<String> = listOf(FRIEND_INVITES) + open.mapNotNull { it.feature }
 
 /**
- * The wing that a friend asks for. This class is the only rule for which wings a friend sees.
+ * The wing that a friend asks for, and what the app of the friend knows. `wingsForFriends` in `library` is the only rule for which wings a friend sees.
+ * This class only leaves out the ones that the friend's instance doesn't know.
  *
- * A closed wing, a wing that the instance of the friend doesn't know, and a number that no release has are all "not shown". The answer is the same
- * for each of them, so it doesn't tell the friend what the owner has (P-046).
+ * A wing that the owner closed for friends, one that the owner never opened, one that this instance doesn't have, one that the instance of the friend
+ * doesn't know, and a number that no release has all have the same answer. So it doesn't tell the friend what the owner has (P-046).
  *
- * @param open the wings that this instance has
+ * @property wing the value in the request
  * @param features the features of the friend's instance. They aren't trusted. A false list shows only what the friend can see with another release.
  */
-internal class AskedWing(val wing: ProtoWing, features: List<String>, open: Set<Wing>) {
-    /** All wings that the friend sees. */
-    val shownWings: List<ProtoWing> = features.take(MAX_FEATURES).let { known ->
-        open.filter { it.feature == null || it.feature in known }.map { it.toProto() }
-    }
+internal class AskedWing(val wing: ProtoWing, features: List<String>) {
+    private val known: List<Wing> = features.take(MAX_FEATURES).let { names -> Wing.entries.filter { it.feature == null || it.feature in names } }
 
-    val isShown: Boolean get() = wing in shownWings
+    /** What `library` gets. For [LibraryWing.UNSPECIFIED], it has the answer of a wing that the owner doesn't share. */
+    val ofLibrary: LibraryWing = known.find { it.toProto() == wing }?.toLibrary() ?: LibraryWing.UNSPECIFIED
+
+    /** An item of another kind is absent. The kinds of a wing come with its feature. */
+    val knownKinds: List<LibraryItemKind> = ItemKind.entries.filter { wingOf(it) in known }.map { it.toLibrary() }
+
+    /**
+     * The wings that the friend sees, in the order of the rooms.
+     *
+     * @param shared the wings that the owner shares, from `library`
+     */
+    fun shownWings(shared: List<LibraryWing>): List<ProtoWing> = shared.mapNotNull { wing -> known.find { it.toLibrary() == wing }?.toProto() }
 
     companion object {
-        /** For a friend on this instance. */
-        fun ownBooks(open: Set<Wing>) = AskedWing(ProtoWing.BOOKS, ownFeatures(open), open)
+        /** For a friend on this instance, whose app has the same release. */
+        fun ownBooks() = AskedWing(ProtoWing.BOOKS, ownFeatures(Wing.entries.toSet()))
     }
+}
+
+private fun Wing.toLibrary(): LibraryWing = when (this) {
+    Wing.BOOKS -> LibraryWing.BOOKS
+    Wing.VIDEO -> LibraryWing.VIDEO
+    Wing.GAMES -> LibraryWing.GAMES
+}
+
+private fun ItemKind.toLibrary(): LibraryItemKind = when (this) {
+    ItemKind.BOOK -> LibraryItemKind.BOOK
+    ItemKind.FILM -> LibraryItemKind.FILM
+    ItemKind.SERIES -> LibraryItemKind.SERIES
+    ItemKind.GAME -> LibraryItemKind.GAME
 }

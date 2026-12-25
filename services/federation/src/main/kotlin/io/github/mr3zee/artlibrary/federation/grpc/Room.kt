@@ -10,29 +10,47 @@ import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
+import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
+import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
+import io.github.mr3zee.artlibrary.federation.v1.SharedOwnPlatform
+import io.github.mr3zee.artlibrary.federation.v1.SharedPlayExtent
+import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeason
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
+import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CoverCrop
+import io.github.mr3zee.artlibrary.library.v1.GameCopy
+import io.github.mr3zee.artlibrary.library.v1.Holding
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.PlayExtent
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
-import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedOpinion as LibraryOpinion
+import io.github.mr3zee.artlibrary.library.v1.SharedOutline
+import io.github.mr3zee.artlibrary.library.v1.SharedPose as LibraryPose
 import io.github.mr3zee.artlibrary.library.v1.SharedRead as LibraryRead
+import io.github.mr3zee.artlibrary.library.v1.SharedSeason as LibrarySeason
+import io.github.mr3zee.artlibrary.library.v1.Venue
+import io.github.mr3zee.artlibrary.library.v1.VideoMedium
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -89,7 +107,7 @@ internal class LibraryPage(
         get() {
             val bytes = (header?.let { headerMarshaller.toBytes(it).size } ?: 0).toLong() +
                 items.sumOf { itemMarshaller.toBytes(it).size } + continuedReads.sumOf { readMarshaller.toBytes(it).size }
-            val reads = items.sumOf { it.reads.size + if (it.presence.hasOpinion) 1 else 0 } + continuedReads.size
+            val reads = items.sumOf { it.reads.size + it.seasons.size + it.copies.size + if (it.presence.hasOpinion) 1 else 0 } + continuedReads.size
             val shelves = header?.shelves?.size ?: 0
             return bytes * COPIES + items.size * ITEM_OBJECT_BYTES + (reads + shelves) * READ_OBJECT_BYTES
         }
@@ -119,7 +137,8 @@ internal class LibraryPage(
                 continue
             }
             val parts = item.reads.chunkedByBytes(itemMarshaller.toBytes(item.withReads(emptyList())).size)
-            batches += SharedLibraryBatch { items = listOf(item.withReads(parts.first())) }
+            // The reviews of the seasons can be large without a read.
+            batches += SharedLibraryBatch { items = listOf(item.withReads(parts.firstOrNull().orEmpty())) }
             parts.drop(1).mapTo(batches) { moreReads(item.id, it) }
         }
         finish()
@@ -139,8 +158,9 @@ internal val SharedItem.edition: SharedEdition? get() = (record as? SharedItem.R
 
 private fun SharedItem.visitSize(): Long {
     val texts = edition?.run { listOf(title, subtitle, publisher, publishDate, isbn13, language, sourceKey.key) + authors + cover.dominantColors }.orEmpty()
-    return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.visitSize() } +
-        if (presence.hasOpinion) opinion.visitSize() else 0L
+    val opinions = seasons.map { it.opinion } + if (presence.hasOpinion) listOf(opinion) else emptyList()
+    return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.visitSize() } + opinions.sumOf { it.visitSize() } +
+        copies.size * VisitLimits.READ_SIZE
 }
 
 private fun SharedOpinion.visitSize(): Long = 0L + VisitLimits.READ_SIZE + review.length
@@ -166,15 +186,7 @@ private fun List<SharedRead>.chunkedByBytes(bytesBefore: Int): List<List<SharedR
     return parts
 }
 
-internal fun SharedItem.withReads(reads: List<SharedRead>) = SharedItem {
-    val item = this@withReads
-    id = item.id
-    record = item.record
-    if (item.presence.hasStatus) status = item.status
-    if (item.presence.hasFormat) format = item.format
-    this.reads = reads
-    if (item.presence.hasOpinion) opinion = item.opinion
-}
+internal fun SharedItem.withReads(reads: List<SharedRead>) = copy { this.reads = reads }
 
 /** The limits of a page for its items. The first item always has a place. */
 internal class ItemSpace {
@@ -204,7 +216,7 @@ internal class ItemSpace {
 internal class LibraryMeasure(val header: SharedLibraryHeader, val version: ByteString, val editionSum: Long)
 
 /**
- * Adds the hashes of the editions to an outline. An item without an edition in the catalog is absent everywhere, as a hidden item.
+ * Adds the hashes of the editions and the poses to an outline. An item without an edition in the catalog is absent everywhere, as a hidden item.
  *
  * @param ownerName the user name of the owner, for a display name without a visible character
  * @param shownWings all wings that the friend sees
@@ -221,6 +233,8 @@ internal suspend fun measure(
     val editionIds = outline.recordIds
     val itemHashes = outline.itemHashes
     val statusNumbers = outline.customStatusNumbers
+    val poses = outline.poses
+    val stacks = VisibleStacks(isOnShownItem = false)
     val hasCart = outline.presence.hasCartItemCount
     val endOfList = (outline.shelves.map { it.itemCount } + outline.cartItemCount).runningReduce(Int::plus)
     val shownOfList = IntArray(endOfList.size)
@@ -233,12 +247,18 @@ internal suspend fun measure(
         val editions = hashesOf(ids)
         for ((index, id) in part.zip(ids)) {
             while (index >= endOfList[list]) list++
-            val edition = editions[id] ?: continue
+            val pose = checkNotNull(posesByNumber[poses[index].toInt()]).toShared()
+            val edition = editions[id]
+            if (edition == null) {
+                stacks.leaveOut(pose)
+                continue
+            }
             shownOfList[list]++
             val status = statusNumbers[index].toInt()
             if (status > 0) usedStatuses[status - 1] = true
             items.update(itemHashes.toByteArray(index * HASH_BYTES, (index + 1) * HASH_BYTES))
             items.update(edition)
+            items.update(stacks.show(pose).number.toByte())
             sum += sumPart(edition)
         }
     }
@@ -284,10 +304,14 @@ private val editionMarshaller = grpcMarshallerOf<SharedEdition>()
 
 private fun <T : Any> GrpcMarshaller<T>.toBytes(value: T): ByteArray = encode(value).readByteArray()
 
-internal fun LibraryItem.toShared(edition: SharedEdition) = SharedItem {
+private val posesByNumber = LibraryPose.entries.associateBy { it.number }
+
+/** @param pose from [VisibleStacks] */
+internal fun LibraryItem.toShared(edition: SharedEdition, pose: SharedPose) = SharedItem {
     val item = this@toShared
     id = item.id
     record = SharedItem.Record.Edition(edition)
+    this.pose = pose
     if (item.presence.hasStatus) item.status.toShared()?.let { status = it }
     if (item.presence.hasFormat) format = when (item.format) {
         BookFormat.PAPER -> SharedBookFormat.PAPER
@@ -297,6 +321,60 @@ internal fun LibraryItem.toShared(edition: SharedEdition) = SharedItem {
     }
     reads = item.reads.map { it.toShared() }
     if (item.presence.hasOpinion) opinion = item.opinion.toShared()
+    if (item.presence.hasEdition) mainCopy = item.edition.toShared()
+    copies = item.copies.map { it.toShared() }
+    seasons = item.seasons.map { it.toShared() }
+    if (item.presence.hasTotalMinutes) totalMinutes = item.totalMinutes
+    if (item.presence.hasStandingCrop) standingCrop = item.standingCrop.toShared()
+    if (item.presence.hasLyingCrop) lyingCrop = item.lyingCrop.toShared()
+}
+
+internal fun LibraryPose.toShared(): SharedPose = when (this) {
+    LibraryPose.STANDING, LibraryPose.UNSPECIFIED, is LibraryPose.UNRECOGNIZED -> SharedPose.STANDING
+    LibraryPose.FACE_OUT -> SharedPose.FACE_OUT
+    LibraryPose.LYING -> SharedPose.LYING
+    LibraryPose.ON_ITEM_BEFORE -> SharedPose.ON_ITEM_BEFORE
+}
+
+private fun Holding.toShared() = SharedCopy {
+    when (val copy = this@toShared.kind) {
+        is Holding.Kind.Video -> kind = SharedCopy.Kind.Video(copy.value.toShared())
+        is Holding.Kind.Game -> kind = SharedCopy.Kind.Game(copy.value.toShared())
+        null -> Unit
+    }
+}
+
+private fun VideoMedium.toShared(): SharedVideoMedium = when (this) {
+    VideoMedium.VHS -> SharedVideoMedium.VHS
+    VideoMedium.DVD -> SharedVideoMedium.DVD
+    VideoMedium.BLU_RAY -> SharedVideoMedium.BLU_RAY
+    VideoMedium.UHD_BLU_RAY -> SharedVideoMedium.UHD_BLU_RAY
+    VideoMedium.DIGITAL -> SharedVideoMedium.DIGITAL
+    VideoMedium.UNSPECIFIED, is VideoMedium.UNRECOGNIZED -> SharedVideoMedium.UNSPECIFIED
+}
+
+private fun GameCopy.toShared() = SharedGameCopy {
+    val copy = this@toShared
+    platform = copy.platform
+    caseFamily = copy.caseFamily
+    if (copy.presence.hasStore) store = copy.store
+    if (copy.presence.hasOwnPlatform) ownPlatform = SharedOwnPlatform {
+        name = copy.ownPlatform.name
+        code = copy.ownPlatform.code
+    }
+}
+
+private fun LibrarySeason.toShared() = SharedSeason {
+    val shown = this@toShared
+    season = shown.season
+    episodes = shown.episodes
+    if (shown.presence.hasOpinion) opinion = shown.opinion.toShared()
+}
+
+private fun CoverCrop.toShared() = SharedCoverCrop {
+    left = this@toShared.left
+    top = this@toShared.top
+    height = this@toShared.height
 }
 
 private fun LibraryOpinion.toShared() = SharedOpinion {
@@ -317,8 +395,8 @@ private fun BuiltInStatus.toShared(): SharedBuiltInStatus = when (this) {
     BuiltInStatus.FINISHED -> SharedBuiltInStatus.READ
     BuiltInStatus.POSTPONED -> SharedBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> SharedBuiltInStatus.DROPPED
-    // Friends don't get the wings of films and games yet, so the contract has no value for these two.
-    BuiltInStatus.WAITING, BuiltInStatus.ENDLESS,
+    BuiltInStatus.WAITING -> SharedBuiltInStatus.WAITING
+    BuiltInStatus.ENDLESS -> SharedBuiltInStatus.ENDLESS
     BuiltInStatus.UNSPECIFIED, is BuiltInStatus.UNRECOGNIZED -> SharedBuiltInStatus.UNSPECIFIED
 }
 
@@ -327,6 +405,19 @@ internal fun LibraryRead.toShared() = SharedRead {
     if (read.presence.hasDate) date = read.date
     if (read.presence.hasRatingQuarters) ratingQuarters = read.ratingQuarters
     if (read.presence.hasReview) review = read.review
+    if (read.presence.hasSeason) season = read.season
+    if (read.presence.hasVenue) venue = when (read.venue) {
+        Venue.CINEMA -> SharedVenue.CINEMA
+        Venue.HOME -> SharedVenue.HOME
+        Venue.ELSEWHERE -> SharedVenue.ELSEWHERE
+        Venue.UNSPECIFIED, is Venue.UNRECOGNIZED -> SharedVenue.UNSPECIFIED
+    }
+    if (read.presence.hasExtent) extent = when (read.extent) {
+        PlayExtent.STORY -> SharedPlayExtent.STORY
+        PlayExtent.EVERYTHING -> SharedPlayExtent.EVERYTHING
+        PlayExtent.UNSPECIFIED, is PlayExtent.UNRECOGNIZED -> SharedPlayExtent.UNSPECIFIED
+    }
+    if (read.presence.hasMinutes) minutes = read.minutes
 }
 
 internal fun Edition.toShared() = SharedEdition {

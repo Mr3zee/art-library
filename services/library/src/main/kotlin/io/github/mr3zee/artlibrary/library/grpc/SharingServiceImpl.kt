@@ -1,11 +1,14 @@
 package io.github.mr3zee.artlibrary.library.grpc
 
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.sharing.SharedItem
 import io.github.mr3zee.artlibrary.library.sharing.SharedOpinion
 import io.github.mr3zee.artlibrary.library.sharing.SharedOutline
+import io.github.mr3zee.artlibrary.library.sharing.SharedPose
 import io.github.mr3zee.artlibrary.library.sharing.SharedRead
+import io.github.mr3zee.artlibrary.library.sharing.SharedSeason
 import io.github.mr3zee.artlibrary.library.sharing.Sharing
 import io.github.mr3zee.artlibrary.library.sharing.SharingSettings
 import io.github.mr3zee.artlibrary.library.sharing.SharingSwitches
@@ -23,6 +26,8 @@ import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterResponse
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenResponse
+import io.github.mr3zee.artlibrary.library.v1.SetWingSharedRequest
+import io.github.mr3zee.artlibrary.library.v1.SetWingSharedResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
@@ -34,10 +39,13 @@ import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
+import io.github.mr3zee.artlibrary.library.v1.ItemKind as ProtoItemKind
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as ProtoSharedItem
 import io.github.mr3zee.artlibrary.library.v1.SharedOpinion as ProtoSharedOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline as ProtoSharedOutline
+import io.github.mr3zee.artlibrary.library.v1.SharedPose as ProtoSharedPose
 import io.github.mr3zee.artlibrary.library.v1.SharedRead as ProtoSharedRead
+import io.github.mr3zee.artlibrary.library.v1.SharedSeason as ProtoSharedSeason
 import io.github.mr3zee.artlibrary.library.v1.SharingSettings as ProtoSharingSettings
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches as ProtoSharingSwitches
 
@@ -54,6 +62,11 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
             UpdateSharingSettingsResponse { settings = updated.toProto() }
         }
 
+    override suspend fun setWingShared(message: SetWingSharedRequest): SetWingSharedResponse = answer {
+        val updated = sharing.setWingShared(message.accountId, message.wing.toCore(), message.shared)
+        SetWingSharedResponse { settings = updated.toProto() }
+    }
+
     override suspend fun removeFriendsLetter(message: RemoveFriendsLetterRequest): RemoveFriendsLetterResponse = answer {
         val updated = sharing.removeFriendsLetter(message.accountId)
         RemoveFriendsLetterResponse { settings = updated.toProto() }
@@ -65,7 +78,7 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
     }
 
     override suspend fun getSharedOutline(message: GetSharedOutlineRequest): GetSharedOutlineResponse = answer {
-        val snapshot = sharing.sharedOutline(message.accountId, message.wing.toCoreOrNull())
+        val snapshot = sharing.sharedOutline(message.accountId, message.wing.toCoreOrNull(), message.knownKinds.toKinds())
         val visible = snapshot.content.toProto()
         GetSharedOutlineResponse {
             outline = visible
@@ -78,6 +91,7 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
         val snapshot = sharing.sharedItems(
             message.accountId,
             message.wing.toCoreOrNull(),
+            message.knownKinds.toKinds(),
             afterItem = if (message.presence.hasAfterItemId) message.afterItemId else null,
             readsOfItem = if (message.presence.hasReadsOfItem) message.readsOfItem.coerceAtLeast(0) else null,
         )
@@ -111,11 +125,15 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
 private fun ProtoSharedOutline.toBytes(): ByteArray =
     grpcMarshallerOf<ProtoSharedOutline>().encode(this).readByteArray()
 
+/** Leaves out the kinds that this release doesn't know. No item has one. */
+private fun List<ProtoItemKind>.toKinds(): Set<ItemKind> = mapNotNullTo(mutableSetOf()) { it.toCoreOrNull() }
+
 private fun ProtoSharingSwitches.toCore() = SharingSwitches(
     showRatings = showRatings,
     showDates = showDates,
     showReviews = showReviews,
     showWishlist = showWishlist,
+    showProgress = showProgress,
 )
 
 private fun SharingSettings.toProto() = ProtoSharingSettings {
@@ -125,8 +143,10 @@ private fun SharingSettings.toProto() = ProtoSharingSettings {
         showDates = settings.switches.showDates
         showReviews = settings.switches.showReviews
         showWishlist = settings.switches.showWishlist
+        showProgress = settings.switches.showProgress
     }
     reviewedByOwner = settings.isReviewed
+    wings = settings.wings.map { it.toProto() }
     reviewCount = settings.reviewCount
     friendsLetter = settings.hasFriendsLetter
 }
@@ -134,6 +154,7 @@ private fun SharingSettings.toProto() = ProtoSharingSettings {
 private fun SharedOutline.toProto() = ProtoSharedOutline {
     val outline = this@toProto
     ownerDisplayName = outline.ownerDisplayName
+    sharedWings = outline.sharedWings.map { it.toProto() }
     shelves = outline.shelves.map { shelf ->
         SharedShelf {
             id = shelf.id.toString()
@@ -146,6 +167,7 @@ private fun SharedOutline.toProto() = ProtoSharedOutline {
     recordIds = ByteString(outline.recordIds)
     customStatusNumbers = ByteString(outline.customStatusNumbers)
     itemHashes = ByteString(outline.itemHashes)
+    poses = ByteString(ByteArray(outline.poses.size) { outline.poses[it].toProto().number.toByte() })
 }
 
 private fun SharedItem.toProto() = ProtoSharedItem {
@@ -156,6 +178,28 @@ private fun SharedItem.toProto() = ProtoSharedItem {
     item.format?.let { format = it.toProto() }
     reads = item.reads.map { it.toProto() }
     item.opinion?.let { opinion = it.toProto() }
+    kind = item.kind.toProto()
+    pose = item.pose.toProto()
+    item.edition?.let { edition = it.toProto() }
+    copies = item.copies.map { it.toProto() }
+    seasons = item.seasons.map { it.toProto() }
+    item.totalMinutes?.let { totalMinutes = it }
+    item.standingCrop?.let { standingCrop = it.toProto() }
+    item.lyingCrop?.let { lyingCrop = it.toProto() }
+}
+
+private fun SharedPose.toProto(): ProtoSharedPose = when (this) {
+    SharedPose.STANDING -> ProtoSharedPose.STANDING
+    SharedPose.FACE_OUT -> ProtoSharedPose.FACE_OUT
+    SharedPose.LYING -> ProtoSharedPose.LYING
+    SharedPose.ON_ITEM_BEFORE -> ProtoSharedPose.ON_ITEM_BEFORE
+}
+
+private fun SharedSeason.toProto() = ProtoSharedSeason {
+    val shared = this@toProto
+    season = shared.season
+    episodes = shared.episodes
+    shared.opinion?.let { opinion = it.toProto() }
 }
 
 private fun SharedOpinion.toProto() = ProtoSharedOpinion {
@@ -169,4 +213,8 @@ private fun SharedRead.toProto() = ProtoSharedRead {
     read.date?.let { date = it }
     read.ratingQuarters?.let { ratingQuarters = it }
     read.review?.let { review = it }
+    read.season?.let { season = it }
+    read.venue?.let { venue = it.toProto() }
+    read.extent?.let { extent = it.toProto() }
+    read.minutes?.let { minutes = it }
 }

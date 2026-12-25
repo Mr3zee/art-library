@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.friends.Friends
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SendFriendRequest
 import io.github.mr3zee.artlibrary.api.friends.SetHiddenRequest
+import io.github.mr3zee.artlibrary.api.friends.SetWingSharedRequest
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
@@ -17,6 +18,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.ktor.client.request.parameter
 
 internal class HttpFriendsApi(private val http: GatewayHttp) : FriendsApi {
@@ -64,6 +66,9 @@ internal class HttpSharingApi(private val http: GatewayHttp) : SharingApi {
 
     override suspend fun setSwitches(switches: SharingSwitches): SharingSettings =
         http.put("library/sharing") { jsonBody(switches) }
+
+    override suspend fun setWingShared(wing: Wing, isShared: Boolean): SharingSettings =
+        http.put("library/sharing/wings/$wing") { jsonBody(SetWingSharedRequest(isShared)) }
 
     override suspend fun removeFriendsLetter(): SharingSettings = http.delete("library/sharing/letter")
 

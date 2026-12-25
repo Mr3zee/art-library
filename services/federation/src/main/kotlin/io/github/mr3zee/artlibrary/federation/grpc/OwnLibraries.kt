@@ -15,7 +15,6 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
-import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.invoke
@@ -29,7 +28,6 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharingService
-import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
@@ -145,7 +143,8 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
 
     private fun itemsAfter(owner: Owner, builder: PageBuilder) = GetSharedItemsRequest {
         accountId = owner.id.toString()
-        wing = owner.asked.wing.toLibrary()
+        wing = owner.asked.ofLibrary
+        knownKinds = owner.asked.knownKinds
         builder.lastReadItem?.let { afterItemId = it.toString() }
         builder.place.readsOfLastItem?.let { readsOfItem = it }
     }
@@ -184,7 +183,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         repeat(MAX_TRIES) {
             val request = GetSharingCounterRequest {
                 accountId = owner.id.toString()
-                wing = owner.asked.wing.toLibrary()
+                wing = owner.asked.ofLibrary
             }
             val answer = findOfOwner { sharing.getSharingCounter(request) } ?: return SnapshotState.NO_OWNER
             if (answer.sharingCounter == current.counter) return SnapshotState.CURRENT
@@ -197,13 +196,16 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     }
 
     private suspend fun measure(owner: Owner, outline: GetSharedOutlineResponse): LibraryMeasure =
-        measure(outline.outline, owner.ownerName, owner.asked.shownWings) { ids -> readEditions(ids).mapValues { (_, edition) -> edition.toShared().hash() } }
+        measure(outline.outline, owner.ownerName, owner.asked.shownWings(outline.outline.sharedWings)) { ids -> readEditions(ids).mapValues { (_, edition) -> edition.toShared().hash() } }
 
     /** Collects one page from one or more parts of the library. */
     private class PageBuilder(private val start: PagePlace, private val header: SharedLibraryHeader?) {
         private val space = ItemSpace()
         private val continuedReads = mutableListOf<SharedRead>()
         private val items = mutableListOf<SharedItem>()
+
+        /** The next item can lie on the last one that the friend gets. */
+        private var stacks = VisibleStacks(isOnShownItem = true)
         var place = start
             private set
 
@@ -221,6 +223,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         fun continueAt(place: PagePlace) {
             this.place = place
             lastReadItem = place.lastItem
+            stacks = VisibleStacks(isOnShownItem = true)
         }
 
         /** A part can have only items without an edition. Then the page needs the next part too. */
@@ -252,10 +255,11 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             val id = Uuid.parse(item.id)
             if (edition == null) {
                 lastReadItem = id
+                stacks.leaveOut(item.pose.toShared())
                 return true
             }
             val sharedEdition = edition.toShared()
-            val shared = item.toShared(sharedEdition)
+            val shared = item.toShared(sharedEdition, stacks.show(item.pose.toShared()))
             if (!space.take(shared)) {
                 isComplete = true
                 return false
@@ -301,11 +305,13 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         ) {
             val request = GetSharedOutlineRequest {
                 accountId = owner.id.toString()
-                wing = owner.asked.wing.toLibrary()
+                wing = owner.asked.ofLibrary
+                knownKinds = owner.asked.knownKinds
             }
             libraryReads.withPermit { sharing.getSharedOutline(request) }
         }
-        OutlineRead.Open(if (owner.asked.isShown) response else response.withoutContent())
+        val isShown = owner.asked.wing in owner.asked.shownWings(response.outline.sharedWings)
+        OutlineRead.Open(if (isShown) response else response.withoutContent())
     } catch (e: GrpcStatusException) {
         when (e.status.statusCode) {
             GrpcStatusCode.NOT_FOUND -> OutlineRead.NoOwner
@@ -362,22 +368,17 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
 }
 
 /**
- * The answer for each wing that the friend doesn't see (P-046). It has only the name of the owner, as the answer of `library` for a wing that the owner
- * doesn't share.
+ * The answer for each wing that the friend doesn't see (P-046). It has only the name of the owner and the shared wings, as the answer of `library` for a
+ * wing that the owner doesn't share. So it changes nothing. It is a second lock on the door, for the case of a wrong answer.
  */
 private fun GetSharedOutlineResponse.withoutContent() = GetSharedOutlineResponse {
     val response = this@withoutContent
-    outline = SharedOutline { ownerDisplayName = response.outline.ownerDisplayName }
+    outline = SharedOutline {
+        ownerDisplayName = response.outline.ownerDisplayName
+        sharedWings = response.outline.sharedWings
+    }
     version = response.version
     sharingCounter = response.sharingCounter
-}
-
-/** For a value that this release doesn't know, `library` has the answer of a wing that the owner doesn't share. */
-private fun Wing.toLibrary(): LibraryWing = when (this) {
-    Wing.BOOKS -> LibraryWing.BOOKS
-    Wing.VIDEO -> LibraryWing.VIDEO
-    Wing.GAMES -> LibraryWing.GAMES
-    Wing.UNSPECIFIED, is Wing.UNRECOGNIZED -> LibraryWing.UNSPECIFIED
 }
 
 private fun SharedCoverSize.toCatalog(): CoverSize = when (this) {

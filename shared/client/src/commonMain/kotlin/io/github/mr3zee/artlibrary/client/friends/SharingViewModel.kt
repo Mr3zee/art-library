@@ -1,14 +1,17 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ViewModel
-import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.save
 import io.github.mr3zee.artlibrary.client.library.withHidden
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,6 +20,7 @@ import kotlinx.coroutines.launch
  * What friends see. The switches are the same for all friends.
  *
  * @property switches `null` before the first load
+ * @property wings one line for each open room of the reader, in the order of the rooms: "friends see this room"
  * @property mustReview show the switches before the first friend request, the first acceptance, and the first invite link
  * @property reviewCount the number of reviews that friends can read when their switch is on
  * @property hiddenBooks the own books that no friend sees, in no order
@@ -24,6 +28,7 @@ import kotlinx.coroutines.launch
 data class SharingState(
     val loading: Loading = Loading.NotStarted,
     val switches: SharingSwitches? = null,
+    val wings: List<WingSharing> = emptyList(),
     val mustReview: Boolean = false,
     val reviewCount: Int = 0,
     val hiddenBooks: List<HiddenBook> = emptyList(),
@@ -35,7 +40,7 @@ data class SharingState(
 data class HiddenBook(val itemId: String, val title: String?, val authors: List<String>)
 
 /**
- * The four sharing switches of the reader, and the list of the hidden books. `OpenBookViewModel.setHidden` hides the open book.
+ * The five sharing switches of the reader, the rooms that friends see, and the list of the hidden books. `OpenBookViewModel.setHidden` hides the open book.
  *
  * @param library the own library
  */
@@ -53,7 +58,7 @@ class SharingViewModel(
         scope.launch { store.load() }
     }
 
-    /** Call it each time that the switches come into view, because the number of reviews changes with the library. */
+    /** Call it each time that the switches come into view, because the rooms and the number of reviews change with the library. */
     fun refresh() {
         show(problem = null)
         scope.launch { store.refresh() }
@@ -73,6 +78,16 @@ class SharingViewModel(
 
     fun showWishlist(isShown: Boolean) {
         change { it.copy(showWishlist = isShown) }
+    }
+
+    fun showProgress(isShown: Boolean) {
+        change { it.copy(showProgress = isShown) }
+    }
+
+    /** Opens an own room for all friends, or closes it. It doesn't end [SharingState.mustReview]. */
+    fun shareWing(wing: Wing, isShared: Boolean) {
+        if (store.state.value.wings.find { it.wing == wing }?.isShared != !isShared) return
+        send { setWingShared(wing, isShared) }
     }
 
     /** The user saw the switches and leaves them as they are. It ends [SharingState.mustReview]. */
@@ -102,10 +117,14 @@ class SharingViewModel(
 
     private fun change(change: (SharingSwitches) -> SharingSwitches) {
         val switches = store.state.value.switches ?: return
+        send { setSwitches(change(switches)) }
+    }
+
+    private fun send(save: suspend SharingStore.() -> GatewayException?) {
         show(problem = null)
         val owner = owner
         scope.launch {
-            val error = store.setSwitches(change(switches)) ?: return@launch
+            val error = store.save() ?: return@launch
             if (owner == store.state.value.owner) show(problem = error.toFriendProblem())
         }
     }
@@ -117,10 +136,11 @@ class SharingViewModel(
         mutableState.value = SharingState(
             loading = stored.loading,
             switches = stored.switches,
+            wings = stored.wings,
             mustReview = stored.settings?.reviewed == false,
             reviewCount = stored.settings?.reviewCount ?: 0,
             hiddenBooks = library.state.value.library?.hiddenBooks().orEmpty(),
-            isSaving = stored.wanted != null,
+            isSaving = stored.wanted != null || stored.wantedWings.isNotEmpty(),
             problem = problem.takeIf { isOwner },
         )
     }

@@ -33,6 +33,8 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 // - A library has wings (see `Wing`), and each read is about one wing. A wing that the owner doesn't show has the same answer
 //   as a wing that the owner never opened, that the instance doesn't have, or that the instance doesn't know: an empty library.
 //   No error and no field tells which one it is (P-046).
+// - The facts of an item have switches: ratings, dates, reviews, and progress. A fact whose switch is off is absent, as a fact that the owner didn't
+//   write. "What a friend gets" in docs/federation.md has the switch of each fact.
 service SharedLibraryService {
   // Returns one page of the room of the owner. A library of any size comes in pages, so each answer is small:
   // - The first message is `start`. All other messages are `batch`.
@@ -53,7 +55,7 @@ service SharedLibraryService {
   // - ABORTED: the visible data changed, the receiver doesn't know the `page_token` (any more), or the receiver stops. The caller
   //   starts again with the first page. After three starts, it stops.
   // - RESOURCE_EXHAUSTED, `LIBRARY_TOO_LARGE`: the visible library has more than 200,000 items, 2,000 shelves, 100 statuses, or
-  //   1,000 reads of one item. A retry doesn't help.
+  //   1,000 reads of one item, or one item is above a limit of `SharedItem.seasons`. A retry doesn't help.
   // - RESOURCE_EXHAUSTED, `RATE_LIMITED`: see the common errors.
   rpc ReadSharedLibrary(ReadSharedLibraryRequest) returns (stream ReadSharedLibraryResponse);
 
@@ -117,7 +119,10 @@ enum Wing {
 // - An item without a known `record`: the caller doesn't know its kind, for example from a newer release. The item counts for the
 //   structure and for the size of the visit. Then the caller removes it and all its data, and its shelf has one item less.
 // - An unknown wing in `wings`: ignored.
-// - A list that is too long inside one edition, for example the authors: cut at the limit.
+// - A list that is too long inside one edition or one item, for example the authors or the seasons: cut at the limit.
+// - A season without a valid number, without a visible value, or with the number of another one: absent.
+// - A copy with an unknown platform, case, or medium: absent. An unknown store: not set.
+// - An unknown `pose`: the item stands. `SHARED_POSE_ON_ITEM_BEFORE` after an item that doesn't lie: the item starts a stack.
 //
 // A message without a known `part` is ignored, but it counts for the signature.
 message ReadSharedLibraryResponse {
@@ -157,8 +162,8 @@ message SharedLibraryHeader {
   repeated SharedCustomStatus custom_statuses = 4;
   // The number of visible items: the sum of the items in all pages. At most 200,000.
   int32 item_count = 5;
-  // The wings that the owner shows and that the caller knows by its features, also when the wing of the request isn't one of them. Each
-  // one is there one time. An absent wing has no reason.
+  // The wings that the owner shows and that the caller knows by its features, also when the wing of the request isn't one of them. They have the order of
+  // the rooms of the owner. Each one is there one time. An absent wing has no reason, and nothing tells that the owner has another one.
   repeated Wing wings = 6;
 }
 
@@ -219,6 +224,88 @@ message SharedItem {
   // The rating and the review of a book that the owner didn't finish. Absent: the owner has none, or hides all its values. An opinion of
   // an item on the cart, or without a valid value, is ignored.
   optional SharedOpinion opinion = 6;
+  SharedPose pose = 10;
+  // Only for a game: the copy whose case is on the shelf.
+  optional SharedGameCopy main_copy = 11;
+  // The copies of a film or of a series, and the ones of a game beside `main_copy`. At most 50.
+  repeated SharedCopy copies = 12;
+  // Only for a series, in the order of the numbers. A season without a visible value is absent. At most 1,000, and all their reviews together have at
+  // most 256 KiB (262,144 bytes). A season is never in two messages.
+  repeated SharedSeason seasons = 13;
+  // Only for a game: the total time that the owner wrote, 0 to 6,000,000. Absent: the total is the sum of the minutes of the plays, or the owner hides
+  // the progress.
+  optional int32 total_minutes = 14;
+  // The part of the cover on a standing and on a lying item. Absent: the room chooses it.
+  optional SharedCoverCrop standing_crop = 15;
+  optional SharedCoverCrop lying_crop = 16;
+}
+
+// How an item stands or lies among the items of its list that this message format shows. It is never the ID of a stack: with it, a friend can learn that a
+// hidden item is in the same stack.
+enum SharedPose {
+  SHARED_POSE_UNSPECIFIED = 0;
+  SHARED_POSE_STANDING = 1;
+  // The front cover is to the reader.
+  SHARED_POSE_FACE_OUT = 2;
+  // It lies on the board and starts a stack.
+  SHARED_POSE_LYING = 3;
+  // It lies on the item before it, in the same stack. That item can be in the page before.
+  SHARED_POSE_ON_ITEM_BEFORE = 4;
+}
+
+// A copy that the owner has. It has no shop, no day of purchase, and no price.
+message SharedCopy {
+  oneof kind {
+    // Of a film or of a series.
+    SharedVideoMedium video = 1;
+    SharedGameCopy game = 2;
+  }
+}
+
+enum SharedVideoMedium {
+  SHARED_VIDEO_MEDIUM_UNSPECIFIED = 0;
+  SHARED_VIDEO_MEDIUM_VHS = 1;
+  SHARED_VIDEO_MEDIUM_DVD = 2;
+  SHARED_VIDEO_MEDIUM_BLU_RAY = 3;
+  SHARED_VIDEO_MEDIUM_UHD_BLU_RAY = 4;
+  SHARED_VIDEO_MEDIUM_DIGITAL = 5;
+}
+
+message SharedGameCopy {
+  // A name in capital letters, for example `PLAYSTATION_4`. At most 40 characters. So a new platform needs no new contract.
+  string platform = 1;
+  // As `platform`, for example `DVD_CASE`.
+  string case_family = 2;
+  // As `platform`. Only for the platform `PC`.
+  optional string store = 3;
+  // Only for the platform `OTHER`.
+  optional SharedOwnPlatform own_platform = 4;
+}
+
+// A platform that the owner named.
+message SharedOwnPlatform {
+  // 1 to 60 characters.
+  string name = 1;
+  // 2 or 3 letters or digits.
+  string code = 2;
+}
+
+// What the owner saw of a season, and the rating and the review of a season that isn't finished. A finished season is a `SharedRead`. The complete message
+// belongs to the switch for the progress.
+message SharedSeason {
+  // 0 to 9,999. 0 is the specials.
+  int32 season = 1;
+  // The number of episodes that the owner saw, 0 to 10,000.
+  int32 episodes = 2;
+  // Absent: none, or the owner hides its values.
+  optional SharedOpinion opinion = 3;
+}
+
+// Each number is in units of 1/10,000 of the cover: `left` 0 to 10,000, `height` from 1, and `top` + `height` at most 10,000. Other values: not set.
+message SharedCoverCrop {
+  int32 left = 1;
+  int32 top = 2;
+  int32 height = 3;
 }
 
 message SharedOpinion {
@@ -243,6 +330,10 @@ enum SharedBuiltInStatus {
   SHARED_BUILT_IN_STATUS_READ = 3;
   SHARED_BUILT_IN_STATUS_POSTPONED = 4;
   SHARED_BUILT_IN_STATUS_DROPPED = 5;
+  // Only for a series: the owner waits for the next season.
+  SHARED_BUILT_IN_STATUS_WAITING = 6;
+  // Only for a game: nobody can finish it.
+  SHARED_BUILT_IN_STATUS_ENDLESS = 7;
 }
 
 // Unknown: not set.
@@ -260,6 +351,29 @@ message SharedRead {
   optional int32 rating_quarters = 2;
   // At most 10,000 characters. Absent: no review, or the owner hides the reviews.
   optional string review = 3;
+  // Only for a series: 0 to 9,999. Absent: the complete work.
+  optional int32 season = 4;
+  // Only for a film and a series. Absent: not set, or the owner hides the dates.
+  optional SharedVenue venue = 5;
+  // Only for a game. Absent: not set, or the owner hides the progress.
+  optional SharedPlayExtent extent = 6;
+  // The time of this play, 0 to 6,000,000. Only for a game. Absent: not set, or the owner hides the progress.
+  optional int32 minutes = 7;
+}
+
+// Where the owner watched a film or a series. Unknown: not set.
+enum SharedVenue {
+  SHARED_VENUE_UNSPECIFIED = 0;
+  SHARED_VENUE_CINEMA = 1;
+  SHARED_VENUE_HOME = 2;
+  SHARED_VENUE_ELSEWHERE = 3;
+}
+
+// How much of a game a play had. Unknown: not set.
+enum SharedPlayExtent {
+  SHARED_PLAY_EXTENT_UNSPECIFIED = 0;
+  SHARED_PLAY_EXTENT_STORY = 1;
+  SHARED_PLAY_EXTENT_EVERYTHING = 2;
 }
 
 // The metadata that the room draws. It has no account ID and no ID of the catalog of the owner.

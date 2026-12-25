@@ -3,10 +3,15 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.CoverCrop
 import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GameCopy
+import io.github.mr3zee.artlibrary.domain.GameEdition
 import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.OwnPlatform
 import io.github.mr3zee.artlibrary.domain.PlayExtent
 import io.github.mr3zee.artlibrary.domain.Venue
 import io.github.mr3zee.artlibrary.domain.VideoMedium
@@ -48,6 +53,7 @@ internal object AccountTable : Table("account") {
     val showDates = bool("show_dates").databaseGenerated()
     val showReviews = bool("show_reviews").databaseGenerated()
     val showWishlist = bool("show_wishlist").databaseGenerated()
+    val showProgress = bool("show_progress").databaseGenerated()
     val sharingReviewed = bool("sharing_reviewed").databaseGenerated()
     val friendsLetter = bool("friends_letter").databaseGenerated()
     val isOff = bool("is_off").databaseGenerated()
@@ -92,7 +98,7 @@ internal object WingStateTable : Table("wing_state") {
     val position = integer("position")
     val revision = long("revision").databaseGenerated()
     val sharingCounter = long("sharing_counter").databaseGenerated()
-    val isShared = bool("is_shared").nullable()
+    val isShared = bool("is_shared").databaseGenerated()
 }
 
 /** A table with the entities of one wing. */
@@ -164,18 +170,28 @@ internal class GameCopyColumns(table: Table, platform: String, case: String, pre
     val ownName: Column<String?> = with(table) { text("${prefix}own_name").nullable() }
     val ownCode: Column<String?> = with(table) { text("${prefix}own_code").nullable() }
     val all: List<Column<*>> get() = listOf(platform, case, store, ownName, ownCode)
+
+    /** Returns `null` for a row without a copy, and for a query without these columns. */
+    fun copyOf(row: ResultRow): GameCopy? = row.getOrNull(platform)?.let { platform ->
+        val own = row[ownCode]?.let { OwnPlatform(checkNotNull(row[ownName]), it) }
+        GameCopy(GameEdition(platform, checkNotNull(row[case]), own), row[store])
+    }
 }
 
-/** The copies that the user owns. An own table for the same reason as [OldShelfTable]. */
+internal fun List<Short>.toCrop() = CoverCrop(left = this[0].toInt(), top = this[1].toInt(), height = this[2].toInt())
+
+/** The copies that the user owns. */
 internal object HoldingTable : Table("holding") {
     val itemId = uuid("item_id")
     val kind = enumerationByName<ItemKind>("kind", 10)
     val position = integer("position")
     val medium = enumerationByName<VideoMedium>("medium", 20).nullable()
     val game = GameCopyColumns(this, platform = "platform", case = "case_family", prefix = "")
+
+    fun holdingOf(row: ResultRow): Holding = row[medium]?.let(Holding::Video) ?: Holding.Game(checkNotNull(game.copyOf(row)))
 }
 
-/** What the user saw of a season, and its rating and review without an end. The package `library.sharing` must not use it before friends can see it. */
+/** What the user saw of a season, and its rating and review without an end. */
 internal object SeasonProgressTable : Table("season_progress") {
     val itemId = uuid("item_id")
     val season = integer("season")
