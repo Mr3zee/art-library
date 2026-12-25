@@ -1141,11 +1141,13 @@ It is the bookplate of a book in the style of the inspection card (MF7), see [Bu
   its picture (`FILM_PRINT`).
 - `PlatePrint` in `platePrint.ts` is the form of the words and the picture of one kind. The messages of the film start with `film.label.`.
 - `hasLabel` of `FilmHead` keeps the space free. Without it, the head has the complete width of the card.
+- The paper lies on the card in `HandCan`, which the can of a film and the can of a season share. Only `OpenCan` starts it.
 
 **What the next steps find**
 
-- **F7:** a series is one item (Model 9). So only the card of the whole series gets the label, and the card of a season has none. It needs a `PlatePrint` with the
-  messages `series.label.…`, and the news in its `CardWords`.
+- **The label of a series:** a series is one item (Model 9). So only the card of the whole series gets the label, and the card of a season has none. It isn't built yet.
+  It needs a `PlatePrint` with the messages `series.label.…`, and the news in `SERIES_WORDS`, which leaves the side out now. `OpenCase` must start the paper, and wait
+  for it when it closes, as `OpenCan` does.
 - **G1:** the play record of a game uses the same corner, with `game.label.…`.
 
 ### New and reused
