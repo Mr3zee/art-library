@@ -173,7 +173,7 @@ function paintRim(context: CanvasRenderingContext2D, { label, state, rating }: C
   }
   if (!rating) return
   disc(RIM.rating, STICKER_RADIUS, tokens['color.paper.light'])
-  paintRating(context, rating, { x: middle, y: RIM.rating }, 7.4, STICKER_RADIUS - 1.2)
+  paintRating(context, rating, { x: middle, y: RIM.rating }, 8.1, STICKER_RADIUS - 1.2)
 }
 
 /** The orange sticker with the number on the poster of a season. */

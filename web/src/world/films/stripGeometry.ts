@@ -84,6 +84,8 @@ export class StripGeometry extends BufferGeometry {
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
       this.setAttribute(name, new BufferAttribute(new Float32Array(count * size), size).setUsage(DynamicDrawUsage))
     }
+    // The picture isn't a tile of the paper, see `hasPictures` in `solidMaterial.ts`.
+    this.setAttribute('pictureRect', new BufferAttribute(new Float32Array(count * 4).map((_, index) => (index % 4 < 2 ? 0 : 1)), 4))
     this.setIndex(Array.from({ length: MOST_PANELS * 2 }, (_, index) => {
       const at = index * 4
       return [at, at + 1, at + 2, at, at + 2, at + 3]

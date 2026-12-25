@@ -37,4 +37,4 @@ export const SERIES_NOTE: { folded: Rect; open: Rect } = {
 /** The lines of the wide card end here. The folded note and the offers are below them. */
 export const SERIES_FOOT: Rect = { left: 0, top: SERIES_CARD.height - LOW_PANEL.height - 2, width: SERIES_CARD.width, height: LOW_PANEL.height + 2 }
 /** The rings of a season on its card. */
-export const CARD_EPISODES = { left: 24, top: 15.5, width: SERIES_CARD.width - 24 - 6, height: 12 } as const
+export const CARD_EPISODES = { left: 32, top: 15.5, width: SERIES_CARD.width - 32 - 6, height: 12 } as const

@@ -30,12 +30,14 @@ const HEAD_MM = 32
 /** At most so many rows are in the view, so their letters stay large. */
 export const MOST_ROWS = 8
 const PAD = 7
+/** The leather bar covers the right end of the paper. */
+const BAR_PAD = 14
 
 export function planStrip(width: number, seasons: number, columnCount: number): StripPlan {
   const rows = Math.max(1, Math.ceil(seasons / columnCount))
   const viewHeight = STRIP_HEIGHT - HEAD_MM
   const rowHeight = viewHeight / Math.min(MOST_ROWS, rows)
-  const columnWidth = (width - PAD * 2 - (columnCount - 1) * PAD) / columnCount
+  const columnWidth = (width - PAD - BAR_PAD - (columnCount - 1) * PAD) / columnCount
   return {
     width, height: STRIP_HEIGHT, head: HEAD_MM, rowHeight, rowsHeight: rowHeight * rows, viewHeight, isSingle: seasons === 1,
     columns: Array.from({ length: columnCount }, (_, index) => ({ left: PAD + index * (columnWidth + PAD), width: columnWidth })),

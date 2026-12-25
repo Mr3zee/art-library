@@ -83,6 +83,11 @@
   pointer-events: auto;
 }
 
+/* A press beside the case closes it. The button is for the keyboard. */
+.series-page .page-back {
+  pointer-events: none;
+}
+
 /* The wide card of a season and of a series. */
 .page .series-card {
   padding: calc(var(--mm) * 3.5) calc(var(--mm) * 6) 0;
