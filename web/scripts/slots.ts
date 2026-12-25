@@ -4,6 +4,8 @@
  */
 export function grantedSlots(args: string[] = process.argv, env: NodeJS.ProcessEnv = process.env) {
   const granted = Number(env['TEST_SLOTS_GRANTED'] ?? 0)
+  // A list of the tests starts no test and no browser, so it needs no slot.
+  if (!(granted > 0) && args.includes('--list')) return 1
   if (!(granted > 0)) throw new Error('Playwright has no test slots. Start it with pnpm test:quick, pnpm test:repeat, pnpm test:e2e, or tools/e2e.sh. They wait for free slots.')
   const asked = /(?:^|\s)(?:--workers|-j)[=\s]?(\S+)/.exec(args.slice(2).join(' '))?.[1]
   // Playwright also takes a share of the processors, for example 50%.

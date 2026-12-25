@@ -21,6 +21,7 @@
     "test:scale": "node scripts/scale.ts all",
     "test:scale:full": "SCALE_FULL=1 node scripts/scale.ts all",
     "test:repeat": "node scripts/scale.ts repeat",
+    "test:names": "node scripts/scale.ts names",
     "look": "node scale/look.ts",
     "frames": "../tools/heavy-run.sh --no-docker --measure --name 'frame times' -- node scale/frames.ts",
     "test:e2e": "../tools/slots.sh run --slots ${E2E_WORKERS:-4} --name 'user stories' -- playwright test --config e2e/playwright.config.ts",
