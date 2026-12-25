@@ -110,3 +110,6 @@ data class SharedItems(val continuedReads: List<SharedRead>, val items: List<Sha
 
 /** @property sharingCounter the value at the moment of [content]. A friend never gets it. */
 class SharedSnapshot<T>(val content: T, val sharingCounter: Long)
+
+/** The record of an item that friends see. The [kind] tells which service of the catalog has it. */
+data class SharedRecord(val id: Uuid, val kind: ItemKind)

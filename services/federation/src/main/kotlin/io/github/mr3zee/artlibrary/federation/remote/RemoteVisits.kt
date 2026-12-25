@@ -107,19 +107,23 @@ internal class RemoteVisits(
     /**
      * Reads one page.
      *
+     * @param wing the wing in the request of the visitor. With one that this instance doesn't have, the features of the request don't name it, so the other
+     *   instance gives the answer for a wing that nobody shows.
      * @param place the place after the page before, or `null` for the first page
      * @param timeLimit for all tries together
      */
-    suspend fun read(accountId: Uuid, friendId: Uuid, place: RemotePlace?, knownVersion: ByteString?, timeLimit: Duration): Visit {
+    suspend fun read(accountId: Uuid, friendId: Uuid, wing: Wing, place: RemotePlace?, knownVersion: ByteString?, timeLimit: Duration): Visit {
+        val ownFeatures = ownFeatures(wings.open)
+        val asked = AskedWing(wing, ownFeatures)
         val answer = call(accountId, friendId, timeLimit, libraryPlaces, marksFriend = true, isFirst = place == null) { friend, reader ->
             val request = ReadSharedLibraryRequest {
                 friendshipId = ByteString(friend.friendshipId.toByteArray())
                 readerUserName = reader
                 if (place != null) pageToken = place.token else knownVersion?.let { this.knownVersion = it }
-                wing = Wing.BOOKS
-                features = ownFeatures(wings.open)
+                this.wing = wing
+                features = ownFeatures
             }
-            calls.readSharedLibrary(friend.destination, request) { readRemotePage(it, request.wing, place, knownVersion, friend.owner.userName) }
+            calls.readSharedLibrary(friend.destination, request) { readRemotePage(it, asked, place, knownVersion, friend.owner.userName) }
         }
         return when (answer) {
             is Answer.Valid -> if (answer.value == RemotePage.TooLarge) Visit.Closed(RoomClosedReason.TOO_LARGE) else Visit.Open(answer.friend, answer.value)

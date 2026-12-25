@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.federation.friends.Friends
 import io.github.mr3zee.artlibrary.federation.friends.VisitedFriend
 import io.github.mr3zee.artlibrary.federation.parseId
 import io.github.mr3zee.artlibrary.federation.remote.AskedWing
+import io.github.mr3zee.artlibrary.federation.remote.ownFeatures
 import io.github.mr3zee.artlibrary.federation.remote.RemoteFriend
 import io.github.mr3zee.artlibrary.federation.remote.RemotePage
 import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
@@ -93,10 +94,10 @@ internal class VisitServiceImpl(
     private fun ReadFriendLibraryRequest.pageToken(): ByteString? = (from as? ReadFriendLibraryRequest.From.PageToken)?.value
 
     private suspend fun readOwnLibrary(friend: VisitedFriend, message: ReadFriendLibraryRequest): VisitResult {
-        val visit = listOf("own user", message.accountId, "${friend.recordId}", "${friend.ownerId}")
+        val visit = listOf("own user", message.accountId, "${friend.recordId}", "${friend.ownerId}", "${message.wing.number}")
         val token = message.pageToken()
         val place = token?.let { tokens.open(it, visit)?.let(PagePlace::parse) ?: return VisitResult.Closed(RoomClosedReason.CHANGED) }
-        val owner = OwnLibraries.Owner(friend.ownerId, friend.ownerName, AskedWing.ownBooks())
+        val owner = OwnLibraries.Owner(friend.ownerId, friend.ownerName, AskedWing(message.wing, ownFeatures(libraries.wings.open)))
         return memory.reserve(message.accountId) {
             val read = if (place != null) libraries.nextPage(owner, place) else libraries.firstPage(owner, message.knownVersion())
             val current = when (read) {
@@ -132,7 +133,7 @@ internal class VisitServiceImpl(
             tokens.open(it, first.visitBy(message))?.let(RemotePlace::parse) ?: return VisitResult.Closed(RoomClosedReason.CHANGED)
         }
         // The visit holds none of the common memory during the call. Otherwise slow instances could stop all visits.
-        val visit = when (val visit = remote.read(account, friendId, place, message.knownVersion(), REMOTE_TIME_LIMIT - start.elapsedNow())) {
+        val visit = when (val visit = remote.read(account, friendId, message.wing, place, message.knownVersion(), REMOTE_TIME_LIMIT - start.elapsedNow())) {
             is RemoteVisits.Visit.Closed -> return VisitResult.Closed(visit.reason)
             is RemoteVisits.Visit.Open -> visit
         }
@@ -151,9 +152,9 @@ internal class VisitServiceImpl(
         }
     }
 
-    /** A token works only for the same visitor and the same friendship. */
+    /** A token works only for the same visitor, the same friendship, and the same wing. */
     private fun RemoteFriend.visitBy(message: ReadFriendLibraryRequest) =
-        listOf("friend on another instance", message.accountId, "$recordId", "$friendshipId", "${destination.domain}")
+        listOf("friend on another instance", message.accountId, "$recordId", "$friendshipId", "${destination.domain}", "${message.wing.number}")
 
     private fun unchangedPage(version: ByteString) = FriendLibraryPage {
         this.version = version

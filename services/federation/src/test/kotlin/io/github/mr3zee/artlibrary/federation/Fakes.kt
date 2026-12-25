@@ -117,8 +117,8 @@ class FakeOwner(val id: String, val userName: String) {
     /** The wings that friends see, as in the settings of the owner. */
     var sharedWings: List<Wing> = listOf(Wing.BOOKS)
         private set
-    val statuses = listOf(Uuid.random().toString(), Uuid.random().toString())
-    private val shelfId = Uuid.random().toString()
+    var statuses = listOf(Uuid.random().toString(), Uuid.random().toString())
+    var shelfId = Uuid.random().toString()
 
     var counter = 0L
         private set
@@ -433,6 +433,10 @@ class FakeCatalog : CatalogService by unused() {
     @Volatile
     var image: TestImage? = null
 
+    /** Another source than [EditionSource.MANUAL] gives each edition a key that a friend gets. */
+    @Volatile
+    var source: EditionSource = EditionSource.MANUAL
+
     /** Extra bytes in the title of each edition. */
     @Volatile
     var padding = ""
@@ -470,7 +474,7 @@ class FakeCatalog : CatalogService by unused() {
         title = "Title $padding"
         authors = listOf("Author")
         pageCount = 100
-        source = EditionSource.MANUAL
+        source = this@FakeCatalog.source
         sourceKey = editionId
         if (editionId !in withoutCover) cover = Cover {
             key = "key-$editionId"

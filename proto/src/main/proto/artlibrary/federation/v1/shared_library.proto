@@ -40,8 +40,11 @@ service SharedLibraryService {
   // - The first message is `start`. All other messages are `batch`.
   // - The stream of one page has at most 64 messages and at most 1 MiB (1,048,576 bytes), after the decompression.
   // - A page has at most 500 items and at most 2,500 reads. It has at least one item or one read, except for an empty library.
-  // - A page that isn't the last one is as full as the next item allows. The caller can stop a visit with many small pages, and a
-  //   visit whose pages together have far more text than a real library.
+  // - A page that isn't the last one is as full as the next item allows. When an item is larger than a page, its page has only this item, and
+  //   its other reads are in the next pages. The first of these pages can have none of its reads.
+  // - The parsed objects of a page need far more memory than its bytes, so the caller has a limit for them too. The receiver fills a page only up to
+  //   10 MiB (10,485,760 bytes) by the estimate in docs/federation.md, and the caller accepts 14 MiB.
+  // - The caller can stop a visit with many small pages, and a visit whose pages together have far more text than a real library.
   // - A page is complete only when its stream ends with a signed OK. The caller discards any other stream.
   // - The next page is another call with `page_token`. All checks of the first call run again in each call.
   //
@@ -118,9 +121,12 @@ enum Wing {
 // - A status ID that `custom_statuses` doesn't have: no status.
 // - An item without a known `record`: the caller doesn't know its kind, for example from a newer release. The item counts for the
 //   structure and for the size of the visit. Then the caller removes it and all its data, and its shelf has one item less.
+// - An item with a `record` of another wing than the one of the request: the same as an unknown kind.
+// - A fact that the kind of the item doesn't have, for example the season of a film or the minutes of a book: not set, or absent from its list.
 // - An unknown wing in `wings`: ignored.
-// - A list that is too long inside one edition or one item, for example the authors or the seasons: cut at the limit.
-// - A season without a valid number, without a visible value, or with the number of another one: absent.
+// - A list that is too long inside one record or one item, for example the authors or the seasons: cut at the limit.
+// - A season without a valid number, or with the number of another one, in an item or in a record: absent. A `SharedSeason` without a visible value:
+//   absent.
 // - A copy with an unknown platform, case, or medium: absent. An unknown store: not set.
 // - An unknown `pose`: the item stands. `SHARED_POSE_ON_ITEM_BEFORE` after an item that doesn't lie: the item starts a stack.
 //
@@ -205,15 +211,14 @@ message SharedItemReads {
 }
 
 message SharedItem {
-  // For films, series, and games in `record`. Their messages come with their wings.
-  reserved 7 to 9;
-  reserved "film", "series", "game";
-
   string id = 1;
-  // It also tells the kind of the item. The receiver sends only a kind that the features of the caller include.
+  // It also tells the kind of the item. The receiver sends only a kind that the features of the caller include, and that the wing of the request has.
   oneof record {
     // A book.
     SharedEdition edition = 2;
+    SharedFilm film = 7;
+    SharedSeries series = 8;
+    SharedGame game = 9;
   }
   // Present for each item on a shelf. Absent for each item on the cart.
   optional SharedStatus status = 3;
@@ -402,6 +407,48 @@ message SharedEdition {
   // ISO 639 code in lowercase: 2 or 3 letters.
   optional string language = 12;
   optional SharedCover cover = 13;
+}
+
+// What the records of a film, a series, and a game have in common. It has no account, no ID and no key of the catalog of the owner, and nothing tells
+// that a user typed the record. The room draws all of it, and a field that no room draws has no place here.
+message SharedWork {
+  // 1 to 500 characters.
+  string title = 1;
+  // The directors of a film, the creators of a series, or the studios that developed a game. At most 50 names of at most 200 characters.
+  repeated string people = 2;
+  // The year of the first release, 1,000 to 9,999. For a series, the year of its first episode.
+  optional int32 year = 3;
+  // A poster, or the front of a box.
+  optional SharedCover cover = 4;
+}
+
+message SharedFilm {
+  SharedWork work = 1;
+  // 1 to 60,000. The can of a long film is thicker.
+  optional int32 runtime_minutes = 2;
+}
+
+message SharedSeries {
+  SharedWork work = 1;
+  // In the order of the numbers. A season can be missing. At most 200. `SharedItem.seasons` has what the owner saw of them.
+  repeated SharedSeriesSeason seasons = 2;
+}
+
+// A season as the public knows it.
+message SharedSeriesSeason {
+  // 0 to 9,999. 0 is the specials.
+  int32 number = 1;
+  // At most 100 characters.
+  optional string name = 2;
+  // The number of its episodes, 0 to 10,000. Absent: the instance of the owner doesn't know it.
+  optional int32 episodes = 3;
+  // 1,000 to 9,999.
+  optional int32 year = 4;
+}
+
+// Its platforms and cases are in the copies of the item: `main_copy` and `copies`.
+message SharedGame {
+  SharedWork work = 1;
 }
 
 message SharedEditionKey {
