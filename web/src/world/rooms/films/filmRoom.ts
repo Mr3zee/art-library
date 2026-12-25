@@ -1,6 +1,6 @@
 import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
-import { books } from '../../books/books.ts'
+import { noItems } from '../../books/noItems.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
@@ -24,7 +24,7 @@ export const room: RoomDescription = {
   id: 'films',
   wing: 'VIDEO',
   // The cans and the cases of the films come with their own kind of item. Until then, the shelves are empty.
-  items: books,
+  items: noItems,
   library: withoutItems,
   crated: () => [],
   layout: layOutFilmRoom,
@@ -44,6 +44,7 @@ export const room: RoomDescription = {
   },
   shutter: 'curtain',
   furniture,
+  // No role `letters`: the letters wait in the room of the books, so the rack has no chute.
   objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, friendsRack, addressBook, waySign },
   fixings: {
     lever: 'cabinet',

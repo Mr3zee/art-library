@@ -254,6 +254,33 @@ test('the frames of the address book are the same as complete new pictures', { t
   }
 })
 
+test('the frames of the letters are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
+  await page.goto('/?friends=40&each=0&letters=3&books=2000')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await rest(page)
+  await compareFrames(page)
+  const word = (name: string) => page.locator('.letter-text:not([inert])').getByRole('button', { name, exact: true }).click()
+  const isGone = () => page.locator('.letter').waitFor({ state: 'detached' })
+  const steps = [
+    // The request for the friends draws a frame of its own before the fifth letter comes.
+    ['a letter arrives', async () => { await page.evaluate(() => { window.room.requestFromMany(4); window.room.askForLetters() }); await page.waitForFunction(() => window.room.letters.standing.length === 5) }],
+    ['a letter comes', () => press(page, 'letters')],
+    ['the letter goes back', async () => { await page.keyboard.press('Escape'); await isGone() }],
+    ['the next letter comes', () => press(page, 'letters')],
+    ['the letter tears', async () => { await word('Decline'); await word('Tear the letter'); await isGone() }],
+    ['one more letter comes', () => press(page, 'letters')],
+    ['the letter becomes a card', async () => { await word('Accept'); await isGone() }],
+    ['the address book goes', () => page.keyboard.press('Escape')],
+  ] as const
+  for (const [name, start] of steps) {
+    await start()
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect(checked, name).toBeGreaterThan(5)
+    expect(differences.filter(tooLarge), name).toEqual([])
+  }
+})
+
 test('the frames of the old labels and of a cut ribbon are the same as complete new pictures', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   await compareFrames(page)

@@ -5,7 +5,7 @@ import { playSound } from '../../sound/player.ts'
 import { createPose, type Pose } from '../books/pose.ts'
 import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import type { KeptBook } from '../books/BookField.ts'
+import type { KeptBook } from '../books/ItemField.ts'
 import type { Place } from '../books/Actor.ts'
 import { formats, t } from '../../texts/texts.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
@@ -349,7 +349,7 @@ export class CrateObject implements Body {
     this.ringGroup.rotation.z = this.ringSwing.value * 0.25
   }
 
-  /** The boards follow the books, see `BookField.trap`. */
+  /** The boards follow the books, see `ItemField.trap`. */
   showTrap() {
     const { isShut, boards } = this.trap
     if (boards.some(({ angle }) => angle > 0)) this.wasOpen = true

@@ -1322,7 +1322,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `papers/` | The papers, the stamp, and the rubber in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `first/` | The shutter in front of the room during the first load |
-| `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
+| `books/` | `Boards` has the places, `Actor` moves one item, `ItemInstances` draws all items, and `ItemField` connects them. `itemKind.ts` describes a kind of items, and `books.ts` is the first one. |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
 | `Mirror.tsx` | The DOM mirror |
@@ -1338,13 +1338,37 @@ A room is a value:
   `itemMaterials.ts` the ones of the items. The last two live as long as their room.
 - All rooms have the same shaders with other values. So a new room compiles only the shaders that draw the
   pictures of its wall.
-- `items` in the description names the kind of the items (`books/itemKind.ts`). Today, all kinds have the type of the books.
-- `library` gives the part of the reader's library that stands in the room. The room of the films has empty shelves.
+- `items` in the description names the kind of the items, see below.
+- `library` gives the part of the reader's library that stands in the room. The room of the films has empty shelves, and its kind is `noItems`.
 - An entry of `rooms.ts` with `isOpen: false` is a closed room. No script loads it for a reader. Only the tests (`window.room.enterRoom`) and the demo (`?room=films`) go there.
 - The front desk isn't in a description, because the reader takes it from room to room.
 - A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
   with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
 - `headless/rooms.test.ts` checks that each object reaches the thing that holds it.
+
+An item on a shelf is a value too:
+
+- `ItemKind` (`books/itemKind.ts`) has everything that differs between two kinds: the size of an item, its solid parts with their
+  triangles, the texts and pictures on its edge and its front, the marks of the user, the boxes for the pointer and the collisions, the sounds, and the
+  text for a screen reader. `books/books.ts` is the first kind. `books/noItems.ts` is the kind of a room whose items don't exist yet.
+- The field, the actors, and the instances never ask which kind they have. `books/itemKind.test.ts` checks that.
+- An item has one of three positions (`books/positions.ts`): it stands, it lies in a stack, or it shows its front. Each one has a width on the
+  board, a height over it, and a lift before the item comes out. `null` is a position that the kind doesn't have.
+- An item that changes its position comes out, turns in front of the shelf, and goes in, like an item that changes its board.
+- While an item comes out of a stack or goes in, the ones above it are in the air. The reader has it, so then they lie on each other.
+- `ItemField.refusalOf` says why an item doesn't fit, and how many millimeters it needs. No control of the room uses it today.
+- `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.
+- The library stores the position of an item, but `BoardLayout` in the client lays out only standing books. So all books stand (D-F1-2).
+
+How a kind adds its shaders:
+
+1. `createMaterials` makes the materials of the kind. They live as long as the room.
+2. Each part in `parts` names its material. All parts are in the scene from the start, also when no item has them yet.
+3. The thing in front of the reader comes from `create`. It puts a mesh for each shader that no part has into `later`.
+4. `Engine.compile` compiles all of them before the first frame, or before `enterRoom` shows the room. `scale/kinds.spec.ts` checks it with a
+   second kind that only the tests have (`scale/cans`).
+
+The number of programs is in the budgets of the room.
 
 `Engine.enterRoom` puts another room in place of the current one:
 
@@ -1444,7 +1468,7 @@ First picture (P-102):
 - `Engine.prepare` compiles all shaders before the first frame, also the ones of the objects that come later, so no motion
   waits for a shader. `PatientCompiler` in `materials/patience.ts` gives three programs at a time to the graphics card and asks
   later whether they are ready. A question that must wait would stop the page: Firefox compiles one program after the other.
-- Meanwhile, the library comes, and `BookField` draws the first texts of the spines in parts of about 30 ms. The shutter
+- Meanwhile, the library comes, and `ItemField` draws the first texts of the spines in parts of about 30 ms. The shutter
   waits for the last part.
 - The shutter also waits for the cover pictures of the books in the view, but for at most 2 seconds (`COVERS_MS` in `useShutter.ts`).
 - All solid things have one shader, and all parts of a book have another one. A thing chooses its parts with uniforms and not
@@ -1463,12 +1487,12 @@ Ways of the books (P-089):
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
   No lane is in front of `LAST_LANE`, because the papers of the reader are there. Without a free lane, the action waits.
-- A book that goes from its row into the crate passes behind the hand (`BookField.laneBehindHand`). The hand can stay in front of the
+- A book that goes from its row into the crate passes behind the hand (`ItemField.laneBehindHand`). The hand can stay in front of the
   row, so the book would wait forever without this. An example is a book that the server didn't let out of the crate.
 - A book that is still on its way into the crate when the user empties it comes into the crate first. Then it falls
   (`Actor.mustPlunge`).
 - No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
-  on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
+  on their way run faster until it starts. `ItemField.canArrange` lets it start only when each of its waits ends: a motion
   waits only for motions that started before it.
 - The things in front of the shelves take turns: the books, the doors of the hidden boards, the labels, the duster, and the
   index cards. An index card comes out of its drawer and goes back only when nothing else moves there. When books move, the
@@ -1500,7 +1524,7 @@ Ways of the books (P-089):
     pushes the boards under it down, and they open when it falls.
   - The first pull at the ring opens a gap, and only the second one calls `empty`. The books fall when the view model has
     `lastFall`, so after the answer of the server.
-  - The other books in the crate slide only while no book goes in or out and the bottom is shut (`BookField.shiftCrate`).
+  - The other books in the crate slide only while no book goes in or out and the bottom is shut (`ItemField.shiftCrate`).
   - A friend's room has no crate. Its floor is another mesh without the trapdoor, and the shades of the crate and of the duster are away too.
   - An open book from the crate or of a friend (`ReadOnlyPage.tsx`) has no view model that can change it. A crossed-out line opens there (`StillCrossedLine`), but it has no words to write it again or to rub it out. `PulledBook` brings it up between the other books first. The
     crate gets no other books until it is back.
@@ -1573,7 +1597,7 @@ Papers in front of the reader:
   the last book is out of it or in it (`onDrawerFree`). The user can add one book while a list is on its way.
 - A book from a drawer has the legs `rise`, `forth`, `across`, and `in` (`Actor.emerge`), and `carry`, `above`, and `down` on
   the way back (`Actor.store`). It takes a lane in front of the shelves like a book from the hand, so the gates of
-  `BookField.isOpen` keep it away from all other books. Only one book at a time is over a drawer.
+  `ItemField.isOpen` keep it away from all other books. Only one book at a time is over a drawer.
 - The books of a list come one by one. When more than 10 books wait, the same motion plays up to 3 times faster. The books of
   a list that is taken back do the same.
 - A book waits in the drawer for its cover for at most 1.2 seconds. Without a picture it has its cloth cover with the title.
@@ -1583,7 +1607,7 @@ Papers in front of the reader:
 Address book:
 
 - `FriendsRack` and `AddressBook` are two objects in `web/src/world/objects`. `planRack` gives their places from the place of the bell, so they move
-  with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is empty until the letters come.
+  with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is for the letters.
 - One body has all states of the book: in the rack, on its way, open, and with a turning leaf. Three springs move it: the way, the cover, and the
   leaf. The book leaves its rack only when no other thing is in front of the shelves (`canLeave`).
 - The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
@@ -1602,7 +1626,23 @@ Address book:
 - A sent card gets its place while a leaf turns: `BookPages` keeps the old layout for the pages that the leaf doesn't uncover yet, and `followCards`
   keeps the tabs.
 - When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.
-- `Engine` hides the rack and the book in the room of a friend (`visit.hidden` in the description of the room).
+- `Engine` hides the rack, the book, and the letters in the room of a friend (`visit.hidden` in the description of the room).
+
+Letters:
+
+- The letters are a role of a room (`letters` in `objects/roles.ts`), so another room can show them as another object. The film room has no such role: its rack has no chute, and the letters wait in the
+  room of the books. `useLetters` has the logic for all rooms.
+- `FriendsRack` of the book room also builds the chute, in the same mesh as the rack. `Letters` has the envelopes. While they stand still, all of them are one mesh. So a room with
+  letters needs one more draw call than a room without them, for any number of letters.
+- `useLetters` keeps the order in the rack and the phase of the letter in the hand. The order changes only while no letter is in the hand.
+- `Letters.settle` brings the rack to the last list. It does this only while the room is calm (`isCalm`), so a letter never comes during another motion. The engine calls
+  it at each rest.
+- `LetterPaper`, `LetterWords`, and `Envelope3D` are in the late script of the address book, because an accepted letter always needs its pages. The way of the paper
+  begins at the envelope of the rack (`placeOf`).
+- The height of a sheet comes from its words. `LetterPaper` measures them before the paper comes.
+- `useAddressBook.openForCard` opens the book for the card of a new friend. The book opens without this card. Then a leaf turns to its page, and `onSlot` gives the
+  place where the card goes.
+- An accept is complete when the letter is gone and the friend has a card. A letter that is gone without an answer of the reader isn't valid any more.
 
 Front desk:
 
@@ -1643,6 +1683,8 @@ Test hook:
 - `room.addressBook` has the state of the address book, `room.friendsOnServer` the addresses on the server of the demo, and `room.seenByFriends` what a
   friend gets. `failFriends` makes the friends fail. `requestsOnServer` has the addresses of the sent requests, `openInvitesOnServer` only the number
   of the open invite links, and `declineRequest` declines a request on the other side.
+- `room.letters` has the envelopes in the rack. `requestFromMany`, `simulateFriend`, and `askForLetters` bring a letter or take it back, and `knownBySender` has what a reader
+  of the own instance knows about the demo account.
 - `window.desk` has the moving parts of the front desk. `failNextEntry` makes the next sign-in or registration fail, and
   `endSession` ends the session.
 - `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
@@ -1731,13 +1773,15 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
-The address book with 200 friends, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
+The room at rest has 132 draw calls with 2,000 books, and the bound is below 140. All letters in the rack together add one, so a room with letters has 133.
+
+The address book with 200 friends, the letters, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
 `web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip. It has two lists:
 
 - The scripts of the first view. The page names all of them, so they load at the same time.
-- The late scripts, for example `BookPages` with the open address book. `useLateScripts` loads them one after the other when the shutter is gone and the
+- The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the
   room is at rest. The page doesn't name them, and no script of the first view needs them at once.
 
 A new late script is a `createLateScript` in the list `LATE` of `World.tsx`. Its object must have a way to wait without it.

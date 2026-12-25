@@ -156,7 +156,7 @@ function PencilWords({ card, isRubbed, isArmed, inkRef, onAsk, onConfirmLock, on
   )
 }
 
-function LockWords({ name, lock }: { name: string; lock: NewLockView }) {
+export function LockWords({ name, lock }: { name: string; lock: NewLockView }) {
   return (
     <div className="friend-says">
       <p>{t('friends.card.lock.text', { name })}</p>

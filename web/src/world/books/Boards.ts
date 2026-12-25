@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { tokens } from '../../design/design.ts'
 import type { Area, Place } from './Actor.ts'
+import { belowOf, positionOf } from './positions.ts'
 import type { Sides } from './rowSpace.ts'
 
 export const AREAS = ['bookcase', 'cart'] as const
@@ -23,6 +24,7 @@ type Range = [number, number]
  */
 export class Boards {
   private readonly row: number
+  private readonly printOf: (item: BookView) => number
   private boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
   private places = new Map<string, Place>()
   openings: Record<Area, Opening> = { bookcase: { top: 0, bottom: 0 }, cart: { top: 0, bottom: 0 } }
@@ -37,9 +39,13 @@ export class Boards {
   /** The sides of the boards. A bookcase has more than one part. */
   readonly sides: Record<Area, readonly Sides[]>
 
-  /** @param row the height of a board with its books */
-  constructor(row: number, sides: Record<Area, readonly Sides[]>) {
+  /**
+   * @param row the height of a board with its items
+   * @param printOf the width of the text of an item in its texture
+   */
+  constructor(row: number, sides: Record<Area, readonly Sides[]>, printOf: (item: BookView) => number) {
     this.row = row
+    this.printOf = printOf
     this.sides = sides
   }
 
@@ -181,11 +187,11 @@ export class Boards {
     return AREAS.reduce((sum, area) => sum + this.countNear(area) * this.sides[area].reduce((width, { left, right }) => width + right - left, 0) * WITH_GAPS, 0)
   }
 
-  /** The thickness of the books in the fullest part of the library, in millimeters. */
+  /** The width of the texts in the fullest part of the library, in millimeters. */
   get fullest(): number {
     let sum = 0
     for (const area of AREAS) {
-      const sums = this.boards[area].map((places) => places.reduce((total, { book }) => total + book.thicknessMm + 3, 0))
+      const sums = this.boards[area].map((places) => places.reduce((total, { book }) => total + this.printOf(book) + 3, 0))
       const count = this.countNear(area)
       let largest = 0
       for (let first = 0; first < Math.max(1, sums.length); first++) {
@@ -198,5 +204,5 @@ export class Boards {
 }
 
 export function isSamePlace(first: Place, second: Place): boolean {
-  return first.row === second.row && first.board === second.board && Math.abs(first.x - second.x) < 0.5
+  return first.row === second.row && first.board === second.board && Math.abs(first.x - second.x) < 0.5 && positionOf(first) === positionOf(second) && belowOf(first) === belowOf(second)
 }

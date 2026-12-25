@@ -13,28 +13,28 @@ const FIRST: Limits = {
   index: [8.5, 4.1],
   design: [20.5, 6.2],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [326.4, 115.1],
+  World: [332.3, 117],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
-  parts: [97.5, 36.1],
+  parts: [100.1, 37.1],
   /** The objects that more than one room has. */
-  things: [199.3, 66.3],
+  things: [193.6, 64.9],
   /** The room that the reader sees first. */
-  bookRoom: [5.5, 2.1],
+  bookRoom: [25.5, 9.7],
   client: [1473, 418],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [26.5, 7.7],
+  texts: [29.2, 8.3],
 }
 /**
- * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` and each further room load after the shutter is gone, see
- * `src/world/useLateScripts.ts`. Only a browser without a graphics card needs `NoCard`, the note.
+ * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
+ * further room load after the shutter is gone, see `src/world/useLateScripts.ts`. Only a browser without a graphics card needs `NoCard`, the note.
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [40, 14],
+  BookPages: [52.7, 17.1],
   /** The room is closed, so nothing loads it. */
-  filmRoom: [25, 9.8],
+  filmRoom: [25.8, 10.2],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

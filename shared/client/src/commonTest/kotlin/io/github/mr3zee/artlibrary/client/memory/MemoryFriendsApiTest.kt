@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
 import io.github.mr3zee.artlibrary.client.suite.assertError
+import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.valueOrNull
@@ -327,6 +328,32 @@ class SimulatedInstancesTest {
         assertNotNull(gateway.visits.visit(id).library)
         others.changeDuringVisits("b.example", times = 3)
         assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { gateway.visits.visit(id) }
+    }
+
+    /** P-046: a decline and a block look the same as a letter that waits. */
+    @Test
+    fun theSenderSeesNoDifferenceAfterADeclineAndABlock() = runTest {
+        val seen = listOf<suspend InMemoryGateway.(String) -> Unit>(
+            {},
+            { friends.declineLetter(it) },
+            { friends.addBlock(BlockTarget.Address("oskar@a.example")) },
+        ).map { answer ->
+            val gateway = InMemoryGateway(domain = "a.example", clock = clock, demoFriends = DemoFriends.EACH_STATE)
+            val before = gateway.knownBySender("oskar")
+            gateway.answer(gateway.friends.getFriends().letters.first { it.address == "oskar@a.example" }.id)
+            before to gateway.knownBySender("oskar")
+        }
+        for ((before, after) in seen) assertEquals(before, after)
+        assertEquals(1, seen.map { it.second }.distinct().size)
+        assertEquals(1, seen.first().second.size)
+    }
+
+    @Test
+    fun manyRequestsStopAtTheLimit() = runTest {
+        gateway.requestFromMany(200)
+        assertEquals(FriendLimits.MAX_WAITING_REQUESTS, gateway.friends.getFriends().letters.size)
+        others.end("asker-1@many.example", me)
+        assertEquals(FriendLimits.MAX_WAITING_REQUESTS - 1, gateway.friends.getFriends().letters.size)
     }
 
     /** P-046: the account of Olga blocks the reader, and nobody has the other name. */

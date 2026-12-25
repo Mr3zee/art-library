@@ -16,7 +16,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
-    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a browser without a graphics card shows', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books'],
+    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a browser without a graphics card shows', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books', 'the shaders of a second kind'],
   },
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',
@@ -41,6 +41,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',
     tests: ['all words of the address book', 'in the test language, no word of the address book', 'the keyboard opens the address book', 'nothing goes through another thing while the address book', 'the open address book draws no frames', 'only the second pull', 'all words of the empty card', 'in the test language, no word of the new cards', 'the keyboard sends a card', 'nothing goes through another thing while a card is written', 'only the second press of the rubber', 'without a clipboard', 'the open pocket', 'a press before the script', 'when the script doesn\'t load'],
+  },
+  {
+    reason: 'The words of a letter have a clip path while its envelope opens, and the engine decides where the focus goes.',
+    tests: ['all words of the letters', 'in the test language, no word of the letters', 'the keyboard opens a letter', 'an accepted request becomes a card', 'only the second pull declines', 'nothing goes through another thing while letters', 'an open letter draws no frames'],
   },
 ]
 

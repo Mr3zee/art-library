@@ -1,7 +1,7 @@
 # Friends in the room
 
-This note is the design of the objects of friends, visits, and the administration. Steps 1, 2, 4, and 5 of the [build steps](#6-build-steps) are built: the address
-book, adding a friend, the room of a friend, and the sliding door. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
+This note is the design of the objects of friends, visits, and the administration. Steps 1 to 5 of the [build steps](#6-build-steps) are built: the address
+book, adding a friend, the letters, the room of a friend, and the sliding door. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
 parentheses point to the [decision log](DECISIONS.md).
 
 ## 1. The idea in one page
@@ -75,7 +75,7 @@ The design uses these parts and doesn't replace them:
 | `defineObject` in `web/src/world/objects/RoomObject.ts` | The rack, the name card, the bag. The pointer, the keyboard, and the DOM mirror get the same items. |
 | `PaperLayer` and `useWholeLines` | All papers in front of the reader |
 | `DeskObject`, `planDesk` | The pattern for a thing in the place of the reader. The sliding door follows it. |
-| `Engine.setAway`, `Engine.arrange`, `BookField.forget` | The change of the books in the one bookcase |
+| `Engine.setAway`, `Engine.arrange`, `ItemField.forget` | The change of the books in the one bookcase |
 | The way of a book out of a drawer (`Actor.emerge`) | The way of a copy out of the bag |
 | The undo slip | "Take it back" for a copy |
 
@@ -135,6 +135,32 @@ The letters come from four sources. The client puts them into one list, the olde
 
 After `LOCK_CHANGED`, the letter shows the new key ID, and the user must confirm again. After `NOT_FOUND`, the letter is gone at the source, for example
 because the sender canceled it. The paper then sinks out of the view.
+
+### Built in step 3
+
+| Part | How it is built |
+|---|---|
+| Chute | A sheet of brass with two rails on the back posts of the rack. Four bands with screws and arms hold it at the wall. It has no front. Its upper end is above each window. |
+| Letters in the rack | 8 envelopes, one behind the other. Each one is a little further to the right, so its edge shows. The oldest letter is in front. |
+| More than 8 letters | The next envelope stands on the lip of the chute above the rack. The other ones are above the window. When a letter goes away, the others come forward, and the next one comes down. |
+| A letter that nobody opened | It stands on one corner |
+| "Put it back" | The letter goes behind the others, so the next press takes another one. With more than 9 letters, it goes up the chute, and the next one comes down. |
+| Accept | The reader signs. The sheet turns over and is the card of the friend. The address book comes, a leaf turns to the page of the friend, and the card goes into its slits. |
+| Decline, block, remove | The first press says what happens. The second one puts the sheet into its envelope and tears it. |
+| Block | "Block this address", and then "All of library.example" in place of the one address. The own library has no such choice. |
+
+Departures from the design above:
+
+- The rack shows up to 9 envelopes, not 3. The picture is the same from the ninth letter on, so it still tells no number (P-048).
+- A letter that goes back is behind the others. In the same place, the reader could never reach the second letter without an answer to the first one.
+- A letter that isn't valid any more goes up the chute at the next rest. When the reader holds it, the sheet stays. It says that there is nothing to answer,
+  and "Put away" is its only word. The app can't tell why the letter is gone, so it gives no reason.
+- Without a letter, the mirror has no button "Letters", because it would do nothing.
+- The letter about a password has the day and not the time. The letter about the key names the guide, because the page of the administration doesn't exist.
+- An invite link that isn't valid has no note on the empty card. The own envelope comes back into the rack, as the table says.
+
+When a letter can come or go: nothing moves, no paper is open, the address book is in its rack, and the reader looks at the own library. `Letters.settle`
+has this rule, and the engine calls it each time that the room comes to rest. Behind the shutter, all letters are at their places at once.
 
 ### Address book
 
@@ -360,7 +386,7 @@ the text above:
 Behind the shut door, no frame may get long:
 
 - `SpineAtlas` gets its final size for the fullest boards when the first page arrives. So a later page doesn't draw all titles again.
-- One sheet of titles and 8 covers go to the graphics card in each frame, see `isPaintedInFrame` in `BookField.ts`.
+- One sheet of titles and 8 covers go to the graphics card in each frame, see `isPaintedInFrame` in `ItemField.ts`.
 - The mirror gets its rows in parts of about 100 books. The door waits until all rows are there, so the reader never has a part of the mirror.
 - `CoverShelf.drop` lets the graphics card empty the cells of the friend's covers.
 
@@ -494,7 +520,7 @@ The services enforce these rules. The room must not break them. Each line is a c
 |---|---|---|---|---|
 | 1. Address book. **Done**, see [Built in step 1](#built-in-step-1). | The rack with the book, the pages with 0, 1, 12, 200, and 500 friends, all states of a card, the removal, the last leaf with the blocks, the card "What friends see" | `FriendsApi.getFriends`, `removeFriend`, `addBlock`, `removeBlock`. `SharingApi.getSharing`, `setSwitches` | View models. The book in 3 windows, collisions with the note and the bell, the mirror with 500 friends. | Nothing |
 | 2. Empty card and calling cards. **Done**, see [Built in step 2](#built-in-step-2). | Address, invite link in, invite link out, stubs, pencil cards | `sendRequest`, `cancelRequest`, `createInvite`, `revokeInvite` | Each error code. The same picture and the same time for each result of a request. The link is never in the test hook. | 1 |
-| 3. Letters | The chute, the envelopes, all kinds of letters, the time of the requests | `acceptLetter`, `declineLetter`, `confirmNewLock`, `cancelRequest`, `removeFriendsLetter`, `removePasswordLetter` | Each row of the table of letters. No number and no sound. `LOCK_CHANGED`. | 1 |
+| 3. Letters. **Done**, see [Built in step 3](#built-in-step-3). | The chute, the envelopes, all kinds of letters, the time of the requests | `acceptLetter`, `declineLetter`, `confirmNewLock`, `cancelRequest`, `removeFriendsLetter`, `removePasswordLetter` | Each row of the table of letters. No number and no sound. `LOCK_CHANGED`. | 1 |
 | 4. Room of a friend. **Done.** | The view model of a visit, the read-only bookcase and book, the other wallpaper, the name card. A demo address opens the room directly, without the door. | `VisitApi.visit` | No action of the own room is possible. No private note in the DOM. A friend with 2,000 books. | Nothing |
 | 5. Sliding door. **Done** | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
 | 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the undo | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
