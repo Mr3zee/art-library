@@ -1,7 +1,7 @@
 # The administration in the room
 
-Status: proposal. Nothing in this document is built. It follows P-108: the administration is a set of objects in the room, not a plain page. It
-replaces section 4 of [Friends in the room](friends-room.md#4-the-administrator).
+Status: the way in is built (step 2 of [Build steps](#7-build-steps)), and the rest is a proposal. It follows P-108: the administration is a set of objects in
+the room, not a plain page.
 
 - Sections 1 and 2 are for the stakeholder.
 - Sections 3 to 9 are for the builders and for the security review.
@@ -11,7 +11,7 @@ The IDs in parentheses point to the [decision log](DECISIONS.md).
 ## 1. The idea in one page
 
 Your card at the front desk already has the stamp "Keeps the keys". Now the keys are there too. When an administrator is at the desk, a **brass key**
-lies in front of the card. You press the key, and you walk along the desk to its left end. This is the **keeper's side**. Five objects stand there:
+stands beside the card, with its paper tag. You press the key, and you walk along the desk to its left end. This is the **keeper's side**. Five objects stand there:
 
 1. **The ledger "Readers".** Each reader has one paper strip in the ledger. You pull a strip out to act on it. You turn it over to its gray side
    "Off", and the reader can't sign in. You tear it, and the account is gone.
@@ -50,7 +50,7 @@ beside the object, goes back. This is the rule of the crate and of a friend's ca
 | 2 | Is it a part of the front desk, reached with a key that lies on the desk? | **Yes** | A cabinet in the library view is nearer, but it takes space from the books each day for a few uses in a year. |
 | 3 | Can only an account that is off be deleted? | **Yes, and the server enforces it.** A deletion then has a stop before it: off is reversible, and deleted isn't. | Without it, two motions in one minute remove all books of another person for good. |
 | 4 | Does the administrator write the own password again before a deletion, a password link, and a new key? | **Not now. Yes before the first instance is on the internet** (P-120). It is one line on the paper and one check on the server. | Without it, a person at your open browser can take over each account with a password link. With it now, each action takes longer at home. |
-| 5 | Can the sign "New readers" change who can register? Today it is a setting on the server, and a change needs a restart. | **Yes, as its own last step.** Until then, the sign is screwed on, and it only shows the mode. | Without it, you need the server to stop unwanted registrations. |
+| 5 | Can the sign "New readers" change who can register? Today it is a setting on the server, and a change needs a restart. | **Yes.** The sign and the route come in one step of their own, so the sign is built one time, in its final form (P-175). | Without it, you need the server to stop unwanted registrations. |
 | 6 | Can an administrator give the keys to a second reader? Today only the first account is an administrator, and nothing can change it. | **Yes, in a later package.** It also solves the forgotten password of the only administrator (D-A1-4). | Without it, a person who forgets this password needs a new command on the server. |
 | 7 | Does a password link open the front desk with a card "New password", in place of a plain page? | **Yes.** It is the same card as for a registration. Without WebGL, the same card is on a plain ground. | A plain page is a second look to build and to keep. |
 
@@ -98,28 +98,30 @@ and the invite code.
 
 ### The keeper's side
 
-The front desk is a thing in the place of the reader (`DeskObject`). Its board is 3,000 mm wide, and the card slot is at its middle. The keeper's side is the
-part of the same board from about 600 mm to 1,200 mm left of the slot.
+The front desk is a thing in the place of the reader (`DeskObject`). Its board goes from 1,800 mm left of the card slot to 1,500 mm right of it. The keeper's side is
+the part of the same board from about 600 mm to 1,200 mm left of the slot.
 
 **Motion.** The reader walks along the desk:
 
 1. The reader's card goes down into the desk, and an open drawer closes. This is the rule for each step from the card today.
-2. The desk slides to the right by 900 mm. The camera goes left by a small part of this way, at most to the edge of the room. So the room behind the desk
+2. The desk slides to the right by 900 mm. The camera goes left by 135 mm more, at most to the end of the wall. So the room behind the desk
    moves a little, as it does for a person who takes two steps. The vertical way of the desk uses the same method today (`sitDown`).
 3. The objects are on the board already. Nothing appears.
 
 | Question | Answer |
 |---|---|
 | Does something pass through something else (P-089)? | No. All things of the desk move together. The bell on the bookcase and its card are behind the desk. |
-| Does the board end in a wide window? | It can. At 3,440 × 1,440, the view needs about 600 mm to each side of its middle, and the board ends exactly there. So the board gets 300 mm longer at the left. |
+| Does the board end in a wide window? | No. At 3,440 × 1,440, the view needs about 600 mm to each side of its middle, and the board has 900 mm there. |
 | Is it visible in the usual desk view? | In a window that is much wider than high, the right end of the keeper's side is at the edge. Only an administrator sees it, so this is fine. |
 | Does it cost frames in the library view? | No. The desk isn't drawn there. |
 
 ### The brass key
 
-- It lies on the desk top in front of the slot, right of the middle. An old key of 60 mm with a small paper tag: "Keeper's side".
+- It is on the desk top right of the card, nearer to the reader. An old key of 60 mm hangs on a string in front of its paper tag: "Keeper's side". The tag is folded and
+  stands as a small tent, because the reader sees the desk top almost from the side: a key that lies flat is only a line.
 - It is there when the account has the role `ADMINISTRATOR`. It arrives with the card after the sign-in, on the same way out of the slot, so it doesn't appear abruptly (P-038).
-- A press lifts the key and turns it by a quarter, and the walk starts. The key lies at the right end of the keeper's side then, and it leads back.
+  The key is first, and the card waits for it. When the role comes while a card is up, the key waits for the next card. While nobody sees the desk, the key goes to its place at once.
+- A press lifts the key and turns it by a quarter, as in a lock, and the walk starts. The hand puts it down at the right end of the keeper's side, and it leads back.
 - When something needs attention, the tag has a red edge and another word. The room has no sign for it in the library view, except the letter about the key.
 
 | Tag | Cause |
@@ -129,7 +131,7 @@ part of the same board from about 600 mm to 1,200 mm left of the slot.
 | "Key refused" | `ownKeyRejected` |
 | "Look at the proxy" | `proxy` has a problem |
 
-The first cause in the order "Key refused", "No copy of the key", "Look at the proxy" wins.
+`keyTag.ts` has the order. The first cause in the order "Key refused", "No copy of the key", "Look at the proxy" wins.
 
 ### The objects on the board
 
@@ -137,7 +139,7 @@ All sizes are proposals. The builder checks them in the room.
 
 | Object | Size (mm) | Place on the board |
 |---|---|---|
-| Sign "New readers" with the card of the library behind it | 110 × 90 | Left, at the back |
+| Sign "New readers" with the card of the library behind it | 110 × 90 | Left, at the back. The place is free until step 7. |
 | Signal box | 240 × 170, 90 deep | Middle, at the back |
 | Key cabinet | 140 × 190, 60 deep | Right, at the back |
 | Ledger, closed | 200 × 260 × 24 | Middle, at the front, on a low sloped stand, because the reader sees the board from the front |
@@ -151,9 +153,9 @@ key cabinet stay where they are, and the reader comes nearer: the desk moves tow
 |---|---|
 | 1150×650 | About 680 mm of the board: all objects |
 | 820×600 | About 490 mm: two stops, with the signal box at both |
-| 390×844 | About 230 mm: one stop for each object. This size isn't a target now (P-111). |
+| 390×844 | About 230 mm: three stops. This size isn't a target now (P-111). Beside the card, a part of the key is outside of the window. |
 
-The arrow keys and the drag on the board go from stop to stop.
+The arrow keys and the drag on the board go from stop to stop. `keeperPlan.ts` computes the stops from the size of the window. The first stop always shows the key.
 
 ### Why invisible, and not locked
 
@@ -350,8 +352,8 @@ A narrow wall cabinet with a glass door, which stands on the desk. It opens when
 | `INVITE` | "New readers: with an invite" |
 | `CLOSED` | "New readers: nobody now" |
 
-- **First version:** the sign has two brass screws. A press shows the small print: "The server sets this, with REGISTRATION_MODE."
-- **After step 7** (question 5): the sign hangs on a chain. The first motion turns it halfway and shows the words of the next face, and the second motion turns it completely. "Everybody" also
+- The sign comes in its final form in its own step, step 7, together with the route that changes the mode (question 5, P-175). Its place on the board is free until then.
+- The sign hangs on a chain. The first motion turns it halfway and shows the words of the next face, and the second motion turns it completely. "Everybody" also
   says: "Each person who reaches this page can make an account. One source can make 20 accounts each day." (P-065)
 - The invite code stays on the reader's card. An invite works one time, for 7 days.
 
@@ -390,7 +392,7 @@ contrast of at least 4.5. The engraved words on the brass use the ink of the pla
 | Crank | Enter | Button "Test the connection", and a status: "9 good, 1 to look at" |
 | Lamps | Not in the tab order | A list: "Certificate: good" |
 | Key cabinet | Enter on each hook | Buttons with the state and the key ID |
-| Sign | Enter | Text, and a button after step 7 |
+| Sign | Enter | Button |
 
 - A held key counts one time. Delete does nothing on a strip: no key starts a deletion by accident.
 - Without WebGL, the papers and lists of the mirror are the page, as at the front desk today.
@@ -411,13 +413,15 @@ shared/client/.../client/admin/          the only package with administration co
 shared/client/.../js/admin/              the exports of these four, without logic
 web/src/world/keeper/                    the only folder with objects of the administration
   index.ts                               the only import from outside; loads the rest for an administrator
-  KeeperSide.ts, Ledger.ts, Envelope.ts, SignalBox.ts, KeyCabinet.ts, NewReadersSign.ts
+  useKeeper.ts                           the role, the facts for the tag, the keys of the keyboard
+  keeperRoom.ts                          all that loads with `import()`
+  KeeperSide.ts, BrassKey.ts, Ledger.ts, Envelope.ts, SignalBox.ts, KeyCabinet.ts, NewReadersSign.ts
   papers/                                the words
   words.ts                               all texts of the keeper's side in one place
 ```
 
-- **Small files.** One file for one object, at most about 250 lines. The two-motion step is one shared part, `TwoSteps`, with its own test. No object builds its own.
-- **One way in.** ESLint allows the import of `world/keeper` only in one file, and the import of the admin view models only in `world/keeper`.
+- **Small files.** One file for one object, at most about 250 lines. The two-motion step is one shared part, `TwoSteps` in `shared/client`, with its own test. No object builds its own.
+- **One way in.** ESLint allows the import of `world/keeper` only in `World.tsx`, and the import of the admin view models only in `world/keeper`.
 - **Loaded for an administrator only.** `index.ts` loads the folder with `import()` when the role is `ADMINISTRATOR`. This is for the size of the page and for the review. It isn't a protection:
   each person can load the file.
 - **One store.** `LettersViewModel` reads the settings from `AdministrationStore` too. So a confirmed backup removes the letter at once.
@@ -456,19 +460,18 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 
 | Step | Content | API and server | Tests | After | Size |
 |---|---|---|---|---|---|
-| 1. View models | `AdministrationStore` and the four view models with their exports. The options of the demo address: a domain, 1, 12, and 200 readers, each outcome of the self-test. The rule of question 3. | `DELETE /admin/accounts/{id}` refuses an active account. The rotation gets reason codes. | `commonTest` for each action, each error, an unknown result, a change of the role, a sign-out with an open link. The conformance suites of the two gateways. | – | M |
-| 2. The way in | The brass key, the walk along the desk, the stops in narrow windows, the sign, and the card of the library, `TwoSteps`, the lint rule | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
+| 1. View models | `AdministrationStore` and the four view models with their exports. `TwoSteps`. The options of the demo address: a domain, 1, 12, and 200 readers, each outcome of the self-test. The rule of question 3. | `DELETE /admin/accounts/{id}` refuses an active account. The rotation gets reason codes. | `commonTest` for each action, each error, an unknown result, a change of the role, a sign-out with an open link. The conformance suites of the two gateways. | – | M |
+| 2. The way in (**built**) | The brass key, the walk along the desk, the stops in narrow windows, the ways back, the lint rule | None | Another reader: no element, no mesh, no request to `/admin`. The end of the session at the keeper's side. Collisions, both lamp states, zero frames at rest, the budgets of a frame. | – (parallel with 1) | L |
 | 3. The ledger | The strips, off and on, other libraries, delete | `getAccounts`, `setState`, `setAccountEnabled`, `delete` | 1, 20, and 200 readers. A double click deletes nothing. The own strip has no action. Two tabs. | 1, 2 | L |
 | 4. The envelope and the card "New password" | Both ends of the link | `createPasswordLink`, `cancelPasswordLink`, `usePasswordLink` | The link is in no hook, announcement, storage, or address bar. The end of the hour with the clock of the test. The user story in `web/e2e`: the administrator makes a link, and the reader uses it. | 3 | M |
 | 5. The signal box | The lever, the lamps, the test, the strip with the reasons, the two rolls, the card with the four lines | `setMode`, `addRule`, `removeRule`, `runSelfTest` | Each outcome and each reason has a text. `NOT_CHECKED` is never green. No domain. `federation` isn't available. | 1, 2. Parallel with 3. | L |
 | 6. The key cabinet | The hooks, the document, the letter that leads here | `confirmKeyBackup`, `rotateKey`, `finishKeyRotation` | `CONFLICT` in two tabs. A rotation that waits. The letter goes away with its cause. | 1, 2. Parallel with 3 to 5. The letter needs step 3 of [Friends in the room](friends-room.md#6-build-steps). | M |
-| 7. The sign turns | The registration mode is a setting of the database, with a route for the administrator | A migration, `PUT /admin/registration`, a call in `library`. `REGISTRATION_MODE` sets only the first value, as `FEDERATION_MODE` does. | Each mode, a restart, an old instance with the variable | 2, question 5 | M |
+| 7. The sign and the card of the library | The sign on its chain, in its final form, and the card behind it. The registration mode is a setting of the database, with a route for the administrator | A migration, `PUT /admin/registration`, a call in `library`. `REGISTRATION_MODE` sets only the first value, as `FEDERATION_MODE` does. | Each mode, a restart, an old instance with the variable | 2, question 5 | M |
 
 - Steps 1 and 2 start at the same time. After them, 3, 5, and 6 are independent, because each one has its own files.
 - After step 4, an instance at home has all that it needs (P-120): it has no domain, so steps 5 and 6 show only their locked state.
-- Until step 5, the signal box and the cabinet aren't on the board. An object without a function is worse than an empty place.
+- Until its step, an object isn't on the board. An object without a function is worse than an empty place, so the board is empty after step 2, except for the key.
 - The guides `run-an-instance.md` and `backup.md` have `curl` commands for the mode, the self-test, and the backup. Steps 5 and 6 replace them in the same commit.
-- `friends-room.md` section 4 and its build step 9, and "The door and the visit" in `federation.md`, describe the old place. Step 2 changes them.
 
 ## 8. What is missing
 

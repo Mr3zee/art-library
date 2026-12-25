@@ -12,7 +12,7 @@ export const KEY = {
   length: 60,
   /** The largest distance of the metal from the axis, in the plane of the bow and across it. */
   bowHalf: 9.5,
-  thickHalf: 2.9,
+  thickHalf: 3,
   /** The string goes around the outer end of the bow. This end is on the axis, so it stays there in a turn. */
   end: 28.6,
 } as const
@@ -20,7 +20,7 @@ export const KEY = {
 const TIP = -KEY.length / 2
 /** Three rings make the bow. */
 const BOW = { x: 20.4, away: 4.3, ring: 3.9, wire: 1.35 }
-const BIT = { left: -25.6, width: 11.4, height: 9.4, thickness: 2.3 }
+const BIT = { left: -25.6, width: 11.4, height: 9, thickness: 2.3 }
 
 export function buildKey(): BufferGeometry {
   const brass = new SolidBuilder()
@@ -30,9 +30,9 @@ export function buildKey(): BufferGeometry {
     [2.5, 4.7], [2.8, 5.4], [2.5, 6.1], [2.1, 6.5], [2.1, 7.1], [2.9, 7.7], [2.9, 8.5], [2.1, 9], [1.8, 9.6], [2.1, 10.2], [2.7, 11], [2.7, 11.7], [2, 12.6], [1.7, 14.4], [1.9, 17.2], [0, 17.6],
   ] as const
   // The lathe turns around Y, and the shaft goes along X.
-  brass.add(turned(shaft, 36, 3), new Matrix4().makeRotationZ(-Math.PI / 2))
+  brass.add(turned(shaft, 28, 3), new Matrix4().makeRotationZ(-Math.PI / 2))
   for (const angle of [0, 1.98, -1.98]) {
-    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 16, 48), at(BOW.x + BOW.away * Math.cos(angle), (BOW.away + (angle === 0 ? 0 : 0.2)) * Math.sin(angle), 0))
+    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 12, 40), at(BOW.x + BOW.away * Math.cos(angle), (BOW.away + (angle === 0 ? 0 : 0.2)) * Math.sin(angle), 0))
   }
   brass.add(new SphereGeometry(2.3, 24, 16).scale(1, 1, 0.75), at(BOW.x - 0.4, 0, 0))
   brass.add(extrude(bitOutline(), BIT.thickness, 0.35, 3), at(BIT.left, 0, -BIT.thickness / 2))

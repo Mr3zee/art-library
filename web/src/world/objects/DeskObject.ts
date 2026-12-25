@@ -4,6 +4,7 @@ import { playSound } from '../../sound/player.ts'
 import { t, type PlainName } from '../../texts/texts.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
 import { DeskWalk } from './DeskWalk.ts'
@@ -68,6 +69,8 @@ export interface DeskGuest {
   readonly isMoving: boolean
   /** The desk calls it first in each step of its motion. */
   step: (seconds: number) => void
+  /** The desk calls it last in each step, when everything has its new place. */
+  show: () => void
 }
 
 /** The front desk with the cards, and its drawer with the switches of the room. */
@@ -138,6 +141,8 @@ export class DeskObject implements Body {
     wood.block({ x: -DRAWER.width / 2 - 20, y: -170, z: SLOT.depth + 4, width: DRAWER.width + 40, height: 170 - TOP, depth: 6, bevel: 0.8, grain: 'x', seed: 845, tint: 0.3 })
     const { furniture } = this
     furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.penHolder(materials.rubber))
+    // The things on the desk top throw no shadow on the room, and a guest must not go through them.
+    for (const mesh of furniture.children) mesh.userData[SOLID] = true
 
     this.cards = new DeskCards(materials)
     furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
@@ -369,6 +374,7 @@ export class DeskObject implements Body {
 
   private apply() {
     this.cards.apply()
+    this.guest?.show()
     const slide = this.slide.value
     this.drawer.position.z = slide * DRAWER.travel
     this.inside.visible = slide > 0

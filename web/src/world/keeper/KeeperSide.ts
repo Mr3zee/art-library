@@ -6,7 +6,7 @@ import type { DeskGuest } from '../objects/DeskObject.ts'
 import { DESK } from '../deskPlan.ts'
 import type { GrabPoint, Grip, Hotspot } from '../objects/RoomObject.ts'
 import { BrassKey } from './BrassKey.ts'
-import { KEEPER_SIDE, KEY_PLACE, keyShare, nearestStop } from './keeperPlan.ts'
+import { KEEPER_SIDE, keyShare, nearestStop } from './keeperPlan.ts'
 import type { KeyTag } from './keyTag.ts'
 import { TAG } from './KeyTagPaper.ts'
 
@@ -153,7 +153,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
 
   get isMoving(): boolean {
     const { way, lift } = this.key
-    return this.needsSlot || !lift.isAtRest || (this.shareLeft >= NEAR && way.value === 1)
+    // On the desk top, the lift is 0. So a key in the hand still has to go down.
+    return this.needsSlot || lift.value !== 0 || (this.shareLeft >= NEAR && way.value === 1)
   }
 
   readonly step = (seconds: number) => {
@@ -170,8 +171,11 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     way.step(seconds)
     key.setLifted(way.value === 1 && this.shareLeft >= NEAR)
     lift.step(seconds)
-    key.apply(keyShare(this.stops, desk.walk.x))
     if (goal === 0 && way.value === 0 && desk.walk.isHome) this.onGone()
+  }
+
+  readonly show = () => {
+    this.key.apply(keyShare(this.stops, this.desk.walk.x))
   }
 
   /** The keeper's side goes along with the desk top. */
@@ -200,9 +204,10 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     return this.spot(KEEPER_SIDE.left - 600, DESK.drawer.bottom - 20, DESK.back, 2400, -DESK.drawer.bottom + 20, DESK.front - DESK.back, 21)
   }
 
-  /** For the tests. */
-  get places() {
-    return { stops: this.stops, key: { ...KEY_PLACE, way: this.key.way.value, lift: this.key.lift.value } }
+  probe() {
+    const { way, lift, metal, group } = this.key
+    const box = new Box3().setFromObject(metal).translate(this.group.position.clone().negate())
+    return { stops: this.stops, way: way.value, lift: lift.value, x: group.position.x, metal: { min: box.min.toArray(), max: box.max.toArray() } }
   }
 
   dispose() {

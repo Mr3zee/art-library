@@ -25,6 +25,24 @@ After a change, run `docker compose up --detach --wait` again.
 
 A code works one time, within 7 days. Everybody who has it can use it, so send it only to that person. [Your first visit](../use/first-visit.md) explains to them what to do.
 
+## The keeper's side of the desk
+
+A brass key stands beside your reader's card. Only the administrator has it.
+
+1. Ring the bell "Front desk". The desk comes with your card and the key.
+2. Press the key. You walk along the desk to its left end, the keeper's side.
+3. Press the key again to go back to your card. Escape and a press into the room do the same.
+
+In a narrow window, pull the desk or use the arrow keys to see all of the keeper's side.
+
+The desk is empty there in this version. The tag of the key already helps you: it gets a red edge when something needs attention.
+
+| Tag | What to do |
+|---|---|
+| Keeper's side | Nothing |
+| No copy of the key | [Make a backup](backup.md), and keep a copy of the key outside of the computer. |
+| Key refused | Another library knows a different key of yours. Read the letter in the room. |
+
 ## Accounts in the terminal
 
 The room has no objects for the other tasks yet. Until then, use `curl` and `jq` on the computer of the instance.

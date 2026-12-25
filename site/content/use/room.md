@@ -135,6 +135,10 @@ Your card stands in the slot of the desk. You sign in with it, see [Your first v
 - Pull the card up out of the slot to sign out.
 - The administrator's card also has a line **Invite**. A press on it writes a code for one new reader.
 
+## The brass key {objects: Brass key with a paper tag on the front desk}
+
+Only the administrator of the library has this key. It stands beside the card and leads along the desk to the keeper's side, see [Accounts](../run/accounts.md#the-keepers-side-of-the-desk). Your desk has no key? Then somebody else takes care of the library.
+
 ## The card for a new reader {objects: Blank card "New reader" behind the reader's card}
 
 When nobody is signed in, a blank card stands behind the reader's card. A new reader fills it in, see [Become a reader](first-visit.md#become-a-reader). It isn't there when the library takes no new readers.

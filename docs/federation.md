@@ -1850,8 +1850,8 @@ The routes of the gateway are in [HTTP API](architecture.md#friends-and-visits).
 
 ### The door and the visit
 
-The administrator part is a second compartment of the desk drawer: the modes, the lists, the account switches, the
-state of the key, the backup, and the self-test.
+The administrator part is the keeper's side of the front desk: the modes, the lists, the account switches, the state of
+the key, the backup, and the self-test. See [The administration in the room](admin-room.md).
 
 The objects are the door with the mail slot and the address book (P-048):
 

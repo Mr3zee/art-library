@@ -50,6 +50,8 @@ export interface RoomExtra {
   place?: () => void
   /** Draws the texts again. @param density pixels for one millimeter */
   print?: (density: number) => void
+  /** The measured values for the tests. */
+  probe?: () => unknown
   dispose: () => void
 }
 

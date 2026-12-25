@@ -137,8 +137,9 @@ function useHand(engine: Engine | null, unit: number, isActive: boolean, { push,
   }
 }
 
-/** The drawer closed and its knob has the focus back, so the card doesn't take it. */
-const isAtDrawer = () => document.activeElement?.getAttribute('data-object') === 'desk-drawer'
+/** The things of the desk that send the card down. When the reader comes back, they have the focus again, so the card doesn't take it. */
+const CARD_WAITS_FOR = ['desk-drawer', 'keeper-key']
+const isAtOtherThing = () => CARD_WAITS_FOR.includes(document.activeElement?.getAttribute('data-object') ?? '')
 
 interface SideProps {
   card: ReaderCardView
@@ -160,7 +161,7 @@ function Form({ card, form, model, desk, isActive, announce }: SideProps & { for
   const wrongField = wrong?.field
   const isRefused = note !== null
   useEffect(() => {
-    if (!isActive || isSending || isAtDrawer()) return
+    if (!isActive || isSending || isAtOtherThing()) return
     const inputs = [...(root.current?.querySelectorAll<HTMLInputElement>('.card-line input') ?? [])]
     const current = document.activeElement
     const isTyping = current instanceof HTMLInputElement && inputs.includes(current)
@@ -300,7 +301,7 @@ function Account({ card, model, desk, isActive, announce }: SideProps) {
   const note = say(card.problem?.message ?? card.note)
   useEffect(() => {
     // The browser shows the focus only when the reader came with the keyboard.
-    if (isActive && !isAtDrawer()) root.current?.querySelector('button')?.focus({ preventScroll: true })
+    if (isActive && !isAtOtherThing()) root.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [isActive])
   useEffect(() => {
     if (note && isActive) announce(note)

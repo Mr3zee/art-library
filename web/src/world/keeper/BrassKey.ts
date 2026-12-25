@@ -4,17 +4,15 @@ import { playSound } from '../../sound/player.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { smooth } from '../objects/DeskCards.ts'
 import { flatShade } from '../objects/DeskObject.ts'
+import { SOLID } from '../solids.ts'
 import { Spring } from '../springs.ts'
+import { HANG, holdKey } from './holdKey.ts'
 import { buildEyelet, buildKey, buildLoop, buildStrand, KEY } from './keyForm.ts'
 import { KEY_PLACE } from './keeperPlan.ts'
 import { KeyTagPaper, TAG } from './KeyTagPaper.ts'
 
 /** The tag leans back, and its other leaf holds it. In radians. */
 const LEAN = 0.24
-/** The axis of the key is so far above the lower edge of the tag, and in front of its paper. */
-const HANG = { y: 9.9, z: KEY.thickHalf + 0.35 }
-/** For a turn, the hand holds the key so far away from the tag that the bow doesn't touch it. */
-const TURN_AWAY = KEY.bowHalf - HANG.z + 1.5
 /** The places in the card slot: below the desk top, and complete above it. The flat tag and the key fit between the two boards. */
 const SLOT = { x: 62, z: -2.4, hidden: -(TAG.height + 8), out: 3 }
 /** The lower edge of the tag stands on the desk top. */
@@ -41,7 +39,7 @@ export class BrassKey {
   readonly way = new Spring(0, STILL, { duration: tokens['motion.way'] / 1600, bounce: 0 })
   /** 1: in the hand above the desk top, and turned. */
   readonly lift = new Spring(0, STILL, { duration: tokens['motion.settle'].duration, bounce: 0 })
-  private readonly metal = new Group()
+  readonly metal = new Group()
   private readonly strands: readonly [Mesh, Mesh]
   private readonly shades: readonly [Mesh, Mesh]
   /** The shadow of the key on its tag. */
@@ -63,6 +61,7 @@ export class BrassKey {
     this.body.add(this.tag.group, this.behind, eyelet, this.metal, ...this.strands)
     // The shadow on the desk top: a soft one of the tag, and a dark one below the key.
     this.shades = [flatShade(materials.footShade, 5, 0.25, -9, TAG.width + 26, 46), flatShade(materials.footShade, 2, 0.3, 2, TAG.width + 6, 13)]
+    for (const part of [...this.metal.children, ...this.tag.leaves]) part.userData[SOLID] = true
     this.group.add(this.body, ...this.shades)
     this.apply(0)
   }
@@ -84,9 +83,9 @@ export class BrassKey {
     this.body.position.y = height
     this.body.rotation.x = -LEAN * open
     this.tag.open(2 * LEAN * open)
-    const turn = smooth(0.1, 0.95, lift)
-    this.metal.position.set(0, HANG.y, HANG.z + TURN_AWAY * smooth(0, 0.5, lift))
-    this.metal.rotation.x = (-Math.PI / 2) * turn
+    const { away, turn } = holdKey(lift)
+    this.metal.position.set(0, HANG.y, away)
+    this.metal.rotation.x = turn
     this.behind.scale.setScalar(Math.max(0.01, 1 - lift))
     this.pullString()
     // The shadow gets small and goes away while the key is in the air.
@@ -115,11 +114,6 @@ export class BrassKey {
     if (this.lift.target === Number(isLifted)) return
     playSound(isLifted ? 'ratchet' : 'label', { weight: 0.2 })
     this.lift.aim(Number(isLifted))
-  }
-
-  /** The metal, for the tests and for the highlight of the pointer. */
-  get parts() {
-    return { metal: this.metal, tag: this.tag.group }
   }
 
   dispose() {

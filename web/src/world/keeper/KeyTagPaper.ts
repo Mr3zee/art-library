@@ -19,7 +19,7 @@ const SHARPNESS = 2
 export class KeyTagPaper {
   readonly group = new Group()
   private readonly back = new Group()
-  private readonly leaves: [front: Mesh, back: Mesh]
+  readonly leaves: [front: Mesh, back: Mesh]
   private readonly face: Mesh
   private readonly material: SharedMaterials['keyTag']
   private sheet: TextSheet | null = null

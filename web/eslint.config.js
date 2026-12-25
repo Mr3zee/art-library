@@ -6,6 +6,18 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import { texts } from './scripts/lintTexts.js'
 
+const ACTIVITY = { name: 'react', importNames: ['Activity'], message: 'A hidden <Activity> closes the view models of its components.' }
+
+/** The view models of the administration, see section 6 of `docs/admin-room.md`. */
+const ADMIN_MODELS = {
+  regex: '^art-library-client$',
+  importNamePattern: '^(create)?(Js)?(BrassKey|KeyCabinet|NewReaders|PasswordLink|Readers|SignalBox)View',
+  message: 'Only the files in src/world/keeper import the view models of the administration.',
+}
+
+/** The folder with the objects of the administration has one way in, and one file uses it. */
+const KEEPER_FOLDER = { regex: '(^|/)keeper/', message: 'Only src/world/World.tsx imports the keeper\'s side, and only src/world/keeper/index.ts.' }
+
 export default defineConfig([
   // A spike is a measurement, and no product file imports it.
   globalIgnores(['dist', '**/*.gen.ts']),
@@ -21,13 +33,8 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [
-            {
-              name: 'react',
-              importNames: ['Activity'],
-              message: 'A hidden <Activity> closes the view models of its components.',
-            },
-          ],
+          paths: [ACTIVITY],
+          patterns: [ADMIN_MODELS, KEEPER_FOLDER],
         },
       ],
     },
@@ -38,6 +45,21 @@ export default defineConfig([
         tsconfigRootDir: import.meta.dirname,
       },
     },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', { selector: "ImportExpression[source.value=/(^|\\/)keeper\\//]", message: KEEPER_FOLDER.message }],
+    },
+  },
+  // The two exceptions of the rules for the administration.
+  {
+    files: ['src/world/keeper/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: [ACTIVITY] }] },
+  },
+  {
+    files: ['src/world/World.tsx'],
+    rules: { 'no-restricted-imports': ['error', { paths: [ACTIVITY], patterns: [ADMIN_MODELS, { ...KEEPER_FOLDER, regex: '(^|/)keeper/(?!index\\.ts$)' }] }] },
   },
   {
     files: ['scripts/*.js'],

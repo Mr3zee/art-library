@@ -12,7 +12,7 @@ import { keyLabel, sideLabel } from './words.ts'
  */
 export function describeKeeper(side: KeeperSide | null, desk: Pick<DeskControls, 'view' | 'isKeeper' | 'isAtKeeper' | 'setAtKeeper'>, tag: KeyTag): RoomItem[] {
   const { view, isKeeper, isAtKeeper, setAtKeeper } = desk
-  if (!isKeeper || view !== 'desk') return []
+  if (!isKeeper || view === 'library') return []
   const key: ButtonItem = {
     role: 'button',
     name: 'keeper-key',
