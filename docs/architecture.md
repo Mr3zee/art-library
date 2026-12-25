@@ -1017,8 +1017,8 @@ Rules for the modules:
   the library or creates an object first checks that the cookie still has the same account.
 - Each wing has its own `LibraryStore`: one queue of changes, one revision, and one tag. So a slow change of a film doesn't block a book, and no view model
   needs a wing as a parameter. `SessionStore.library(wing)` returns the store, and `GatewayApi.library(wing)` the calls of one wing.
-- `WingsStore` has the wings of the account in the order of the rooms. It is one small call before the first library loads (P-164). The server doesn't
-  know the last room of a device.
+- `WingsStore` has the wings of the account in the order of the rooms. It loads at the same time as the first library. When the account doesn't have the wing of
+  this library, the store stays empty, and this isn't a failure. The server doesn't know the last room of a device (P-164): `SettingsStore` has it.
 - The app has no choice of the first room yet. `FIRST_WING_UNTIL_THE_READER_CHOOSES` in `SessionStore` opens the books for an account without a wing.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
 - `CrateViewModel` deletes books only after two calls of the room: `openFloor`, then `empty` or `dropOne`. The second one sends exactly the books of the
@@ -1339,7 +1339,7 @@ A room is a value:
   pictures of its wall.
 - `items` in the description names the kind of the items, see below.
 - `library` gives the part of the reader's library that stands in the room. The room of the films has empty shelves, and its kind is `noItems`.
-- An entry of `rooms.ts` with `isOpen: false` is a closed room. No script loads it for a reader. Only the tests (`window.room.enterRoom`) and the demo (`?room=films`) go there.
+- `rooms.ts` lists the rooms that the app has. The account says which of them the reader has, and in which order (`session.wings`).
 - The front desk isn't in a description, because the reader takes it from room to room.
 - A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
   with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
@@ -1378,7 +1378,28 @@ The number of programs is in the budgets of the room.
 
 Something must cover the room during the change. A room where a book, a paper, or a friend is in the view, or where
 something moves in the crate or its floor is open, refuses it (`canLeaveRoom`).
-Only the tests call `enterRoom` today.
+The app calls it when the account doesn't have the room in the view: behind the shutter at the start, or in a short fade after a sign-in.
+
+`Engine.goTo` moves the reader to the room beside the current one (P-139):
+
+1. `prepareRoom` builds the next room and compiles its shaders. It starts when the hand or the focus is on a sign, or with the press. The arrow of the sign
+   has a lamp, and it is on when the room is ready.
+2. The motions of the current room come to rest. Then the next room takes the place of the current one (`replaceRoom`), and React gives it the
+   view models of its wing in the same frame.
+3. The old room goes into a second `Scene`, at its place beside the new one. `Picture.setBeside` draws both scenes into the same picture.
+4. `warm` draws the start, the middle, and the end of the way without showing them. So no picture and no form goes to the graphics card in the motion.
+5. `CameraRig` moves the camera on `viewOnWay` (`ways.ts`). A wide window comes nearer in the middle, so two cabinets are never in the view together.
+6. The old room releases everything. The kept picture is drawn again, and the room is at rest.
+
+Why two scenes: the number of lights is a part of each shader. Each scene has the three lights of its lamp and the one of the desk, so both rooms use the
+programs that are there. three.js connects a shared material with the lights of a scene only when the number changes. So `Picture` makes it forget
+the lights before it draws the other scene (`forgetLights`). The old room keeps its last shadows.
+
+What stands beside a room is in its description (`extensions`), and `StandingRoom.setWays` builds it only on a side with a neighbor. Each room owns
+the half of the column on its side. A room without a neighbor has the same picture as before these steps.
+
+`useRooms.ts` connects the row with the app: the wings of the account, the last room, the reasons to stay, and the announcements. Each wing has its own view models
+(`roomModels.ts`). They stay until the page closes.
 
 Scripts:
 
@@ -1448,11 +1469,14 @@ Frames:
 
 First picture (P-102):
 
-- `web/firstPicture.ts` puts a wooden shutter into `index.html`: HTML and a `<style>` element, without a script and without
-  `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
+- `web/firstPicture.ts` puts the shutters into `index.html`: HTML and a `<style>` element, without `style` attributes. They are there before the
+  app, and nothing on them moves until the app knows the setting for the motion.
 - Each room has its own shutter (P-164). `first/looks.ts` has the shutter of each room ID, because the page needs it before the script of the room.
-  `headless/rooms.test.ts` compares this list with the descriptions. Only the demo has the curtain of the films today: `/first-bar.js` puts the room of the address on
-  `<html>`, and the style sheet chooses. A real page has no such script and no curtain.
+  `headless/rooms.test.ts` compares this list with the descriptions. One small script runs before the first paint
+  (`ROOM_SCRIPT` in `firstPicture.ts`). It reads the last room of the browser, puts its ID on `<html>`, and the style sheet chooses. It is a file of the origin, because the
+  policy allows no script in the page. It accepts only the IDs in the list.
+- The room in the storage can be one that the account doesn't have, for example after another reader signed in. Then its shutter stays, the first room of the account comes
+  behind it, and the shutter lifts on this room.
 - The curtain (`web/firstCurtain.ts`, `first/curtain.ts`) has 12 folds. Each one has a part of the hem and a lamp that `--first-progress` lights. In the lift, both sides
   of a fold follow the same curve as its neighbors, so the hem has no step. Only `transform` changes. With reduced motion, the curtain goes up as one plain piece.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves

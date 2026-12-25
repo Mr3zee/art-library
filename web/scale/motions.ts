@@ -17,6 +17,12 @@ const bookPage = (page: Page) => page.locator('.page')
 const waitFor = (page: Page, selector: string, isThere = true) =>
   page.waitForFunction(({ selector, isThere }) => (document.querySelector(selector) !== null) === isThere, { selector, isThere })
 
+/** The next room can still load when the key is up. The motion runs when the room changes. */
+const goToRoom = async (page: Page, key: string, id: string) => {
+  await page.keyboard.press(key)
+  await page.waitForFunction((id) => window.room.engine.description.id === id, id)
+}
+
 /** All motions of the room that a reader sees often, with a large library. */
 export const MOTIONS: readonly Motion[] = [
   { name: 'lever', start: (page) => press(page, 'lever') },
@@ -142,4 +148,7 @@ export const MOTIONS: readonly Motion[] = [
     start: async (page) => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill) },
   },
   { name: 'address book away', start: (page) => page.keyboard.press('Escape') },
+  // The library of the films is small, so the way back is the last motion.
+  { name: 'to the films', prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) }, start: (page) => goToRoom(page, 'Shift+ArrowRight', 'films') },
+  { name: 'back to the books', start: (page) => goToRoom(page, 'Shift+ArrowLeft', 'books') },
 ]
