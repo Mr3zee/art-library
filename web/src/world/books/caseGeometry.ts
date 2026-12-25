@@ -10,7 +10,8 @@ import { BufferAttribute, BufferGeometry } from 'three'
  */
 export type Binding = 'CLOTH' | 'PAPER' | 'LEATHER'
 
-export const PART = { spine: 0, front: 1, back: 2, edge: 3 } as const
+/** A `mark` is a thin thing on the front of an item. */
+export const PART = { spine: 0, front: 1, back: 2, edge: 3, mark: 4 } as const
 
 /** The thickness of the cover, and how far it stands out over the pages. */
 export const BOARD_MM: Record<Binding, number> = { CLOTH: 2.4, LEATHER: 2.4, PAPER: 0.7 }
@@ -221,7 +222,12 @@ function toGeometry(anchors: number[], offsets: number[], normals: number[], par
 }
 
 /** The box of the pages. The shader takes the distances to the covers from the size of the instance. */
-export function createPages(): BufferGeometry {
+export const createPages = (): BufferGeometry => createBox(PART.edge)
+
+/** A box for a mark on the front of an item. */
+export const createPlate = (): BufferGeometry => createBox(PART.mark)
+
+function createBox(part: number): BufferGeometry {
   const anchors: number[] = []
   const offsets: number[] = []
   const normals: number[] = []
@@ -233,7 +239,7 @@ export function createPages(): BufferGeometry {
       anchors.push(x, y, z, 0)
       offsets.push(0, 0, 0)
       normals.push(...normal)
-      parts.push(PART.edge, 1, 0)
+      parts.push(part, 1, 0)
     }
     indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
   }

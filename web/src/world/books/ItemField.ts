@@ -1136,10 +1136,10 @@ export class ItemField {
   private mount() {
     this.covers.nextSet()
     // The shutter waits for the pictures of the visible boards, so they load before the others.
-    for (const { place } of this.actors.values()) if (this.boards.isInView(place)) this.covers.request(place.book)
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place)) this.covers.request(place.book, false, positionOf(place) === 'face-out')
     for (const actor of this.actors.values()) {
       const { book } = actor.place
-      this.covers.request(book)
+      this.covers.request(book, false, actor.position === 'face-out')
       // A book that comes into the view with a known cover or text has it at once.
       this.dress(actor)
       if (actor.text.isAtRest) actor.text.jump(this.atlas.find(book)?.isPainted ? 1 : 0)
@@ -1194,7 +1194,7 @@ export class ItemField {
 
   /** A book on a visible board still waits for its picture from the network. */
   get isWaitingForCovers(): boolean {
-    for (const { place } of this.actors.values()) if (this.boards.isInView(place) && this.covers.isLoading(place.book)) return true
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place) && this.covers.isLoading(place.book, positionOf(place) === 'face-out')) return true
     return false
   }
 
@@ -1278,21 +1278,21 @@ export class ItemField {
   private dress(actor: Actor) {
     const { place: { book }, position, picture } = actor
     // The reader sees this front from now on, so it has its picture, or its drawn title when the picture isn't there yet.
-    if (position === 'face-out' && picture === null) {
-      this.covers.paintNow(book)
+    const isFront = position === 'face-out'
+    if (isFront && !this.covers.isPicture(picture) && !this.covers.isLarge(picture)) {
+      this.covers.paintNow(book, true)
       this.plain.delete(book.itemId)
-      this.covers.drawTitle(book)
+      this.covers.drawTitle(book, true)
     }
-    actor.picture = this.plain.has(book.itemId) ? this.covers.titleOf(book) : this.covers.coverOf(book)
+    actor.picture = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
   }
 
   /** Notes the books that the reader sees without their pictures. Behind the shutter, the reader sees none. */
   private notePlainBooks() {
     if (this.motor.isHurried) return
     for (const actor of this.actors.values()) {
-      const { itemId, smallCoverUrl } = actor.place.book
-      if (actor.picture !== null && actor.picture === smallCoverUrl) continue
-      if (actor.mode !== 'shelf' || actor.isAway || this.boards.isInView(actor.place)) this.plain.add(itemId)
+      if (this.covers.isPicture(actor.picture)) continue
+      if (actor.mode !== 'shelf' || actor.isAway || this.boards.isInView(actor.place)) this.plain.add(actor.place.book.itemId)
     }
   }
 
@@ -1805,7 +1805,7 @@ export class ItemField {
       this.covers.paintNow(book)
       this.plain.delete(book.itemId)
       this.dress(actor)
-      if (actor.picture === null || actor.picture !== book.smallCoverUrl) this.plain.add(book.itemId)
+      if (!this.covers.isPicture(actor.picture)) this.plain.add(book.itemId)
       this.instances.writePictures(actor)
       this.instances.uploadPictures()
       this.wake(actor)
@@ -1974,7 +1974,8 @@ export class ItemField {
       isOut: actor.place.book.itemId === this.hoveredId || actor.hasFocus,
       hasRibbon: actor.hasCloth,
       hasCover: actor.picture !== null && this.covers.cell(actor.picture) !== null,
-      hasPicture: actor.picture !== null && actor.picture === actor.place.book.smallCoverUrl,
+      hasPicture: this.covers.isPicture(actor.picture),
+      isSharp: this.covers.isLarge(actor.picture),
       isPictureReady: !!actor.place.book.smallCoverUrl && this.covers.cell(actor.place.book.smallCoverUrl) !== null,
       hasText: this.atlas.find(actor.place.book)?.isPainted === true,
       ...this.instances.drawnOf(actor),
