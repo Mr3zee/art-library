@@ -42,6 +42,13 @@ const PARTS = [
   { id: 'ci-like', stage: 8, tier: 'nightly', what: 'Room as the CI runs it, without a graphics card', needs: 'tools/ci-like.sh', commands: [['tools/ci-like.sh', '--name', `${name}-ci`]] },
 ]
 
+/** With 7 slots, the room runs 5 tests at the same time, and with 4 or 5 slots only 3. Then it takes 44 minutes and not 26. */
+const SMALLEST_START = 7
+/** After this wait, a slow run is better than none. */
+const FULL_START_MS = 15 * 60_000
+/** The room needs 2 slots or more, and Gradle and the unit tests need one each. */
+const SMALLEST_START_LATER = 4
+
 const HELP = `Usage: tools/verify.sh [--nightly] [--only PART[,PART...]] [--fresh] [--one-by-one] [--project NAME]
 
 Checks everything that a merge can break. The coordinator runs it on \`main\` one time after a batch of merges. It needs about 10 to 25
@@ -68,9 +75,11 @@ ${PARTS.filter(({ tier }) => tier === 'nightly').map(line).join('\n')}
 A test that measures a time says "not measured" when it misses its limit on a busy machine. The summary counts these tests, and they are
 no failures. The logs are in build/verify.
 
-With the part room, it takes two thirds of the budget of test workers before the first tests, and its parts share them. When fewer are
-free, it starts with 4 or more. Without room, each part takes only the slots that its own tests use. A complete nightly run takes the whole budget when it is free, and it starts with two thirds or more. In the main checkout, it goes before
-the other runs that wait. In a worktree, it waits like each other run. See tools/slots.sh.
+With the part room, it takes two thirds of the budget of test workers before the first tests, and its parts share them. It waits until ${SMALLEST_START}
+of them are free, because the room takes much longer with fewer. After ${FULL_START_MS / 60_000} minutes, it starts with ${SMALLEST_START_LATER} or more. The summary says how long it
+waited. Without room, each part takes only the slots that its own tests use. A complete nightly run takes the whole budget when it is free,
+and it starts with two thirds or more. In the main checkout, it goes before the other runs that wait. In a worktree, it waits like each other
+run. See tools/slots.sh.
 `
 
 function line({ id, what }) {
@@ -211,22 +220,23 @@ const SHARING = ['gradle', 'web', 'room', 'e2e', 'slow', 'stress']
 const LAST_SHARED_STAGE = 2
 /** Without the room, the parts take their own slots: `pnpm test` and each test task of Gradle ask for what they use. */
 const hasShare = chosen.some(({ id }) => id === 'room') || (isNightly && !only)
-/** The room needs 2 slots or more, and Gradle and the unit tests need one each. */
-const SMALLEST_START = 4
 let slots = null
 let slotsEnv = {}
+let waitForSlots = ''
 async function takeSlots() {
   const budget = await readBudget()
   const share = Math.ceil((budget * 2) / 3)
+  const least = isNightly ? share : Math.min(SMALLEST_START, share)
   try {
-    slots = await acquire({ want: isNightly ? budget : share, least: isNightly ? share : Math.min(SMALLEST_START, share), name: `tools/verify.sh${isNightly ? ' --nightly' : ''}`, isShared: true, say: (line) => { console.log(line) } })
+    slots = await acquire({ want: isNightly ? budget : share, least, later: isNightly ? null : { least: SMALLEST_START_LATER, after: FULL_START_MS }, name: `tools/verify.sh${isNightly ? ' --nightly' : ''}`, isShared: true, say: (line) => { console.log(line) } })
   } catch (error) {
     console.error(error.message)
     process.exit(75)
   }
+  waitForSlots = `waited ${minutes(slots.waited).trim()} for ${slots.count < least ? `${String(least)} slots, then started with ${String(slots.count)}` : `${String(slots.count)} slots`}`
   // The room is the longest part. With these shares, it needs about as long as Gradle and the unit tests on the other slots.
   slotsEnv = { ...slots.env, SCALE_WORKERS: String(Math.max(1, Math.floor(slots.count * 0.75))) }
-  console.log(`${String(slots.count)} of ${String(budget)} test slots, load ${load()}`)
+  console.log(`${String(slots.count)} of ${String(budget)} test slots, ${waitForSlots}, load ${load()}`)
 }
 
 const results = []
@@ -276,7 +286,7 @@ for (const stage of [...new Set(chosen.map((part) => part.stage))]) {
 console.log(`\n${only ? `Parts ${only.join(', ')}` : isNightly ? 'Nightly tier' : 'Merge tier'} on ${commit}`)
 for (const { part, state, time, failed, notMeasured, specs, note, file } of results) {
   console.log(`  ${state.padEnd(8)}${minutes(time)}  ${part.id.padEnd(14)} ${note}`)
-  if (specs) console.log(`             ${specs}`)
+  if (specs) console.log(`             ${SHARING.includes(part.id) && waitForSlots ? `${waitForSlots}; ` : ''}${specs}`)
   for (const test of failed) console.log(`             ${test}`)
   if (state === 'FAILED') console.log(`             log: ${file}`)
   for (const test of notMeasured) console.log(`             not measured: ${test}`)
