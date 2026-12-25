@@ -380,6 +380,7 @@ export class ShelfLabels implements Body {
   }
 
   dispose() {
+    clearTimeout(this.noteTimer)
     this.motor.stop(this.step)
     this.sheet?.texture.dispose()
     for (const mesh of [this.brass, this.paper]) {

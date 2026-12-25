@@ -312,6 +312,21 @@ for (const room of ROOMS) test(`the mirror says how each item is, and the keys a
   await expect(mirrored(page, b.itemId)).toBeFocused()
 })
 
+test('a label that shows a number leaves nothing behind when the reader goes to the next room', async ({ page }) => {
+  await openRoom(page, 'books')
+  const chosen = (await seek(page, FULL))[2]
+  if (!chosen) throw new Error('The board is empty.')
+  await page.evaluate(() => { Object.assign(window, { left: window.room.engine.objects.labels }) })
+  await WAYS.key(page, chosen)
+  const pictureOf = () => page.evaluate(() => (Reflect.get(Reflect.get(window, 'left') as object, 'sheet') as { texture: { uuid: string } }).texture.uuid)
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.waitForFunction(() => window.room.engine.description.id === 'films')
+  const before = await pictureOf()
+  await pass(page, 3000)
+  expect(await pictureOf(), 'The labels of the first room print again.').toBe(before)
+  expect(await findProblems(page)).toEqual([])
+})
+
 test('a turn that was not saved goes back, and the slip can try it again', async ({ page }) => {
   await openRoom(page, 'books')
   const chosen = (await seek(page, WIDE))[2]
