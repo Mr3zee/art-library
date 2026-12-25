@@ -315,7 +315,7 @@ export class OpenCan implements OpenItem {
     const place = field.placeOf(item.itemId)
     const { height: diameter, depth, thickness } = size
     const upWay = this.isCrated ? UP_WAY_OF_CRATE : UP_WAY
-    const lift = this.isCrated ? Math.max(0, field.crateTop - start.y) : rulesOf(field.kind, place?.position ?? 'standing').lift
+    const lift = this.isCrated ? Math.max(0, field.crateTop - start.y) : rulesOf(field.kind, place?.position ?? 'standing', size).lift
     const up = smooth(0, upWay, way) * lift
     const near = this.isCrated || place?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
     const out = smooth(upWay, OUT_WAY, way)

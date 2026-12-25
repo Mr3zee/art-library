@@ -32,6 +32,8 @@ export interface PositionOfKind {
   hover: { isTipping: boolean; out: number; up: number }
 }
 
+export type PositionsOfKind = Readonly<Record<Position, PositionOfKind | null>>
+
 /** How the items of a kind lie on each other. */
 export interface StackOfKind {
   most: number
@@ -121,8 +123,8 @@ export interface ItemKind {
   readonly weightOf: (item: BookView) => number
   /** The distance from the front of the board to the item. No two items are equally far in. */
   readonly restOf: (item: BookView) => number
-  /** A position that is `null` doesn't exist for this kind. */
-  readonly positions: Readonly<Record<Position, PositionOfKind | null>>
+  /** A position that is `null` doesn't exist for an item of this size. */
+  readonly positionsOf: (size: ItemSize) => PositionsOfKind
   readonly stack: StackOfKind | null
   /** A standing item can lean on the one beside it, and it swings when another one lands. */
   readonly canLean: boolean

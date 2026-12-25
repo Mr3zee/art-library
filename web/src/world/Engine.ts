@@ -1274,7 +1274,7 @@ export class Engine {
   refuseTurn({ itemId, shelfId, missingMm }: RefusedTurnView) {
     playSound('refusal')
     this.field.refuseTurn(itemId)
-    this.objects.labels.say(shelfId, t('shelf.turn.missing', { count: missingMm }))
+    this.objects.labels.say(shelfId, missingMm == null ? t('shelf.turn.too-deep') : t('shelf.turn.missing', { count: missingMm }))
   }
 
   /** Holds the book of the keyboard in front of its place, or `null` when the pointer has it. */
@@ -1479,7 +1479,9 @@ export class Engine {
       ;({ order } = hotspot)
     }
     if (found) return { kind: 'item', item: found }
-    const place = this.field.pick(ray)
+    const hit = this.field.pick(ray)
+    // Each case of a long series is the same item.
+    const place = hit && (this.field.placeOf(hit.book.ownerId) ?? hit)
     return place && { kind: 'book', place }
   }
 

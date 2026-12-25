@@ -19,6 +19,8 @@ interface Slot extends Cell {
   usedAt: number
   /** The book is visible, so its text comes before the other ones. */
   isUrgent: boolean
+  /** The part from the left that is in the texture. A print that is wider than the picture goes there in more than one part. */
+  sent: number
 }
 
 /** The space around a text, so the small versions of the texture don't mix two spines. */
@@ -196,6 +198,7 @@ export class SpineAtlas {
         strip,
         usedAt: this.clock,
         isUrgent: false,
+        sent: 0,
         isPainted: false,
         rect: [
           (x + GUTTER / 2) / target.width,
@@ -259,6 +262,7 @@ export class SpineAtlas {
   /** The fonts changed, so all texts are out of date. */
   repaint() {
     const slots = [...this.slots.values()]
+    for (const slot of slots) slot.sent = 0
     for (const slot of [...slots.filter((each) => each.isUrgent), ...slots.filter((each) => !each.isUrgent)]) this.queue.add(slot)
   }
 
@@ -312,8 +316,8 @@ export class SpineAtlas {
     let hasFound = false
     const isUrgent = [...queue][0]?.isUrgent
     for (const slot of queue) {
+      if ((used > 0 && used + slot.width > this.canvas.width) || slot.isUrgent !== isUrgent) break
       used += slot.width
-      if (used > this.canvas.width || slot.isUrgent !== isUrgent) break
       if (!this.face.plan(context, slot.book)) continue
       hasFound = true
       if (performance.now() >= end) break
@@ -327,35 +331,43 @@ export class SpineAtlas {
       this.queue.clear()
       return false
     }
-    const group: { slot: Slot; x: number }[] = []
+    const group: { slot: Slot; x: number; from: number; width: number }[] = []
     let used = 0
     const start = performance.now()
     this.face.clear(context)
     // The books at the front of the queue come first.
     for (const slot of this.queue) {
-      if (used + slot.width > this.canvas.width || (group.length > 0 && (performance.now() + this.textMs >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
-      this.queue.delete(slot)
+      const isWide = slot.width > this.canvas.width
+      const width = Math.min(slot.width - slot.sent, isWide ? this.canvas.width - used : Infinity)
+      if (used + width > this.canvas.width || (isWide && used > 0) || (group.length > 0 && (performance.now() + this.textMs >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
+      const from = slot.sent
+      slot.sent += width
+      if (slot.sent === slot.width) {
+        this.queue.delete(slot)
+        slot.sent = 0
+      }
       context.save()
       context.beginPath()
-      context.rect(used, 0, slot.width, this.stripHeight)
+      context.rect(used, 0, width, this.stripHeight)
       context.clip()
-      context.translate(used + GUTTER / 2, GUTTER / 2)
+      context.translate(used - from + GUTTER / 2, GUTTER / 2)
       context.scale(this.density, this.density)
       this.face.paint(context, slot.book)
       context.restore()
-      group.push({ slot, x: used })
-      used += slot.width
+      group.push({ slot, x: used, from, width })
+      used += width
     }
     const [next] = this.queue
     const isLast = !next || (!next.isUrgent && group[0]?.slot.isUrgent === true)
     this.copy(this.source, desk.texture, 0, used, 0, 0)
     // The browser draws the letters only when the picture leaves the canvas.
     if (group.length > 0) this.textMs += ((performance.now() - start) / group.length - this.textMs) * 0.3
-    group.forEach(({ slot, x }, index) => {
+    group.forEach(({ slot, x, from, width }, index) => {
       target.texture.generateMipmaps = isLast && index === group.length - 1
-      this.copy(desk.texture, target.texture, x, slot.width, slot.x, slot.strip * this.stripHeight)
+      this.copy(desk.texture, target.texture, x, width, slot.x + from, slot.strip * this.stripHeight)
       // Its book shows the old text already. A new text comes with a change of its book.
       if (slot.isPainted) countDrawing(target.texture)
+      if (this.queue.has(slot)) return
       this.fresh.add(slot)
       this.painted++
     })

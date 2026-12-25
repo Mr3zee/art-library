@@ -23,7 +23,7 @@ internal fun MemoryState.fillCrate(wing: Wing, count: Int) {
     val records = old.items.mapNotNull { records[it.recordId]?.toApi() }
     val shelves = old.shelves.map { it.itemIds.asReversed() }
     val candidates = List(shelves.maxOf { it.size }) { index -> shelves.mapNotNull { it.getOrNull(index) } }.flatten()
-        .associateWith { id -> old.copy(editions = editions, records = records).bookFace(id, bookcase)!! }.toMutableMap()
+        .associateWith { id -> old.copy(editions = editions, records = records).bookFace(id, bookcase)!!.folded }.toMutableMap()
     var library = old
     val crated = mutableListOf<String>()
     var layout = CrateShape().arrange(emptyList())

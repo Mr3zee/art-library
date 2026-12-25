@@ -5,7 +5,7 @@ import type { ItemKind, Position } from './books/itemKind.ts'
 import { placedPosition } from './books/positions.ts'
 import { t } from '../texts/texts.ts'
 import { isTurnKey } from './useKeys.ts'
-import { rowsOf, type Step } from './library.ts'
+import { itemsOf, rowsOf, type Step } from './library.ts'
 import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
 const NO_ROWS: readonly RowView[] = []
@@ -113,7 +113,7 @@ export function Mirror(props: MirrorProps) {
           <Row
             key={row.id}
             row={row}
-            label={props.describeRow(row === view.cart ? null : row.name, row.books.length)}
+            label={props.describeRow(row === view.cart ? null : row.name, itemsOf(row).length)}
             tabStop={tabStops[row.id] ?? null}
             awayId={props.awayId}
             ownerName={owner?.name ?? null}
@@ -279,18 +279,19 @@ interface RowProps {
 
 /** A change of the library renders only the rows that changed. */
 const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, describe, actions }: RowProps) {
-  const stop = row.books.some(({ book }) => book.itemId === tabStop) ? tabStop : row.books[0]?.book.itemId
+  const books = itemsOf(row)
+  const stop = books.some(({ book }) => book.itemId === tabStop) ? tabStop : books[0]?.book.itemId
   return (
     <section aria-label={label} data-row={row.id}>
       <h2>{label}</h2>
       <ul>
-        {row.books.map((placed, index) => (
+        {books.map((placed, index) => (
           <Book
             key={placed.book.itemId}
             placed={placed}
             placeInStack={placeInStack(row.books, placed)}
             position={index + 1}
-            count={row.books.length}
+            count={books.length}
             isTabStop={placed.book.itemId === stop}
             isAway={placed.book.itemId === awayId}
             ownerName={ownerName}

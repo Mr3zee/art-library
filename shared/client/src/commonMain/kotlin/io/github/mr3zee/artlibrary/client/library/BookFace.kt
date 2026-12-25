@@ -12,6 +12,9 @@ import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.client.items.SeasonCan
+import io.github.mr3zee.artlibrary.client.items.SeriesCase
+import io.github.mr3zee.artlibrary.client.items.casesWith
 import io.github.mr3zee.artlibrary.client.items.media
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BookLook
@@ -37,6 +40,9 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property isHidden no friend sees the book. Always false in the room of a friend.
  * @property position on a shelf. On the cart and in the crate, the item stands, and it keeps this position for the next shelf.
  * @property stackId see [LibraryItem.stackId]
+ * @property cases the travel cases of a series, at least one. Empty for everything else.
+ * @property caseNumber the case that this face shows, from 0. The [look] is the one of this case.
+ * @property isFolded this one case has all cans of the series, and its leather is folded to a smaller width, see [folded]
  */
 data class BookFace(
     val itemId: String,
@@ -53,7 +59,24 @@ data class BookFace(
     val media: List<VideoMedium> = emptyList(),
     val position: ItemPosition = ItemPosition.STANDING,
     val stackId: String? = null,
+    val cases: List<SeriesCase> = emptyList(),
+    val caseNumber: Int = 0,
+    val isFolded: Boolean = false,
 ) {
+    /** The other cases of a long series. They stand after this one on a shelf. */
+    val furtherCases: List<BookFace> by lazy {
+        if (isFolded || caseNumber > 0) emptyList()
+        else cases.drop(1).mapIndexed { index, case -> copy(caseNumber = index + 1, look = look.withCans(case.cans.size)) }
+    }
+
+    /** The item on the cart and in the crate: the same object, except for a series with many seasons. */
+    val folded: BookFace by lazy {
+        if (cases.sumOf { it.cans.size } <= MOST_CANS_FOLDED) this else copy(isFolded = true, look = look.withCans(MOST_CANS_FOLDED))
+    }
+
+    /** The cans in this case. Empty for everything that isn't a series. */
+    val cans: List<SeasonCan> get() = if (isFolded) cases.flatMap { it.cans } else cases.getOrNull(caseNumber)?.cans.orEmpty()
+
     /** A film can or the cans of a series, and not a book. */
     val isCan: Boolean get() = kind.isInCan
     val title: String get() = edition?.title ?: record?.title ?: "Unknown book"
@@ -134,10 +157,20 @@ private fun lookOf(edition: BookEdition?, editionId: String, shape: BookcaseShap
     widthMm = edition?.widthMm,
 ).onABoard(shape)
 
-private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, statuses: Map<String, CustomStatus>, shape: BookcaseShape) = BookFace(
+private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, statuses: Map<String, CustomStatus>, shape: BookcaseShape): BookFace {
+    val cases = if (kind == ItemKind.SERIES) casesWith(record) else emptyList()
+    val look = when (kind) {
+        ItemKind.FILM -> canLook(record, recordId)
+        ItemKind.SERIES -> caseLook(record, recordId, cases.first().cans.size)
+        else -> lookOf(edition, recordId, shape)
+    }
+    return toFace(edition, record, statuses, look, cases)
+}
+
+private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, statuses: Map<String, CustomStatus>, look: BookLook, cases: List<SeriesCase>) = BookFace(
     itemId = id,
     edition = edition,
-    look = if (kind.isInCan) canLook(kind, record, recordId) else lookOf(edition, recordId, shape),
+    look = look,
     ribbon = when (val status = status) {
         null -> null
         is StatusRef.BuiltIn -> Ribbon.BuiltIn(status.status)
@@ -153,14 +186,16 @@ private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, stat
     record = record,
     kind = kind,
     media = media,
-    position = position,
-    stackId = stackId,
+    // A new season can make a case too long for its position.
+    position = position.takeIf { it.isPossibleFor(cases) } ?: ItemPosition.STANDING,
+    stackId = stackId.takeIf { cases.isEmpty() },
+    cases = cases,
 )
 
 internal val LibraryItem.position: ItemPosition
     get() = if (faceOut) ItemPosition.FACE_OUT else if (stackId != null) ItemPosition.LYING else ItemPosition.STANDING
 
-private val ItemKind.isInCan: Boolean get() = this == ItemKind.FILM || this == ItemKind.SERIES
+internal val ItemKind.isInCan: Boolean get() = this == ItemKind.FILM || this == ItemKind.SERIES
 
 /** Only the owner sees them, so [BookFace] doesn't have them. The last crossed-out one is first. */
 internal val LibraryItem.crossedOutNotes: List<CrossedOutLine> get() = crossedOut.filter { it.kind == CrossedOutKind.NOTES }

@@ -107,9 +107,10 @@ data class HeldBook(
  *
  * @property position the position that the book didn't get
  * @property board the number of the board in the shelf, from 0 at the top
+ * @property missingMm `null`: a long travel case is too deep to show its front, so no free space helps
  * @property number is different for each refusal
  */
-data class RefusedTurn(val itemId: String, val shelfId: String, val board: Int, val position: ItemPosition, val missingMm: Int, val number: Int)
+data class RefusedTurn(val itemId: String, val shelfId: String, val board: Int, val position: ItemPosition, val missingMm: Int?, val number: Int)
 
 sealed interface Duster {
     data object OnHook : Duster

@@ -11,8 +11,11 @@ export const tapeOf = (film: BookView): number => tapeNumber(ribbonColor(film, c
 
 /** The thickest can is as heavy as a usual book. */
 const HEAVY_MM = 48
-export const weightOf = ({ thicknessMm }: Pick<BookView, 'thicknessMm'>) => thicknessMm / HEAVY_MM
+/** A travel case is as heavy as the thickest book, also a wide one: a hand carries it in the same time. */
+export const weightOf = ({ thicknessMm }: Pick<BookView, 'thicknessMm'>) => Math.min(1, thicknessMm / HEAVY_MM)
 
 /** The middle of the groove is 98 mm behind the front of the board. A can has 0.7 mm of air there on each side. */
 const GROOVE_MIDDLE_MM = 98
-export const restOf = (film: BookView) => GROOVE_MIDDLE_MM - film.heightMm / 2 + (chance(film, 6) - 0.5) * 0.8
+/** A travel case stands over the groove, with the same air before it and behind it. */
+const CASE_REST_MM = 7
+export const restOf = (film: BookView) => (film.case ? CASE_REST_MM : GROOVE_MIDDLE_MM - film.heightMm / 2) + (chance(film, 6) - 0.5) * 0.8

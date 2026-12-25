@@ -21,17 +21,17 @@ export function bandColors(film: BookView): { paper: string; ink: string } {
 }
 
 /** All texts have one size of the font, and the canvas scales them. A new size of a variable font costs Chromium some milliseconds. */
-const FONT_PX = 100
+export const FONT_PX = 100
 /** From one line to the next one, and the height of a line with the accents over its capital letters, in parts of the size of the letters. */
-const LINE = 1
-const CAPITALS = 0.84
+export const LINE = 1
+export const CAPITALS = 0.84
 /** The space between the lips and the letters. */
 const AIR_MM = 0.4
 /** Letters of this size have 11 px in a window of 1150 × 650. No title and no year has smaller ones (P-172). */
-const LEAST_MM = 14
+export const LEAST_MM = 14
 /** A larger size only makes a short title noisy. */
 const LARGEST_MM = 17
-const STICKER_MM = 2 * BAND.ratingHalf
+export const STICKER_MM = 2 * BAND.ratingHalf
 /** A year that needs narrower numbers than this isn't on the band. Only the thin can of a series has no space for it. */
 const NARROWEST_YEAR = 0.8
 
@@ -44,18 +44,16 @@ export interface BandTitle {
   narrow: number
 }
 
-const familyOf = (token: 'font.spine.geometric' | 'font.spine.condensed'): FontFamily => {
+export const familyOf = (token: 'font.spine.geometric' | 'font.spine.condensed'): FontFamily => {
   const family = tokens[token]
   return isFontFamily(family) ? family : 'EB Garamond Variable'
 }
-/** The letters of a title: the wide ones of the design, the narrow ones for a longer title, and the same ones pressed together for a very long one. */
-const STYLES = [
-  { token: 'font.spine.geometric', narrow: 1, lines: 1 }, { token: 'font.spine.condensed', narrow: 1, lines: 1 },
-  { token: 'font.spine.geometric', narrow: 1, lines: 2 }, { token: 'font.spine.condensed', narrow: 1, lines: 2 },
-  { token: 'font.spine.condensed', narrow: 0.85, lines: 2 },
-] as const
+/** The letters of a title: the wide ones of the design, then the narrow ones for a longer title. */
+const STYLES = [{ token: 'font.spine.geometric', narrow: 1 }, { token: 'font.spine.condensed', narrow: 1 }] as const
+/** The narrow letters pressed together, for a very long title. */
+const NARROW_STYLE = { token: 'font.spine.condensed', narrow: 0.85 } as const
 
-function setFont(context: CanvasRenderingContext2D, font: FontFamily, text: string) {
+export function setFont(context: CanvasRenderingContext2D, font: FontFamily, text: string) {
   context.font = `700 ${String(FONT_PX)}px "${font}", ${fontFamilies[font]}`
   context.letterSpacing = '0px'
   context.direction = directionOf(text)
@@ -66,34 +64,51 @@ export const innerWidth = ({ thicknessMm }: Pick<BookView, 'thicknessMm'>) => th
 
 let known = new WeakMap<BookView, BandTitle>()
 
+/** The space for a title. */
+export interface TitleRoom {
+  /** The length of a line and the space for all lines, in millimeters. */
+  length: number
+  height: number
+  /** The largest size of the letters. */
+  largest: number
+  /** The most lines. */
+  lines: number
+  /** There is space for more than the smallest letters, so the style with the largest ones wins. Without it, the first style in which the title is complete. */
+  isLarge?: true
+}
+
 const isWhole = (title: string, lines: readonly string[]) => lines.join('').replace(/\s/g, '') === title.replace(/\s/g, '')
 
 /**
  * Finds the lines of a title: the first style in which the complete title has letters of 11 px in a window of 1150 × 650. A title that is too long for
- * all of them ends with an ellipsis. The open can shows it in full.
+ * all of them ends with an ellipsis. The open item shows it in full.
  */
-export function titleOf(context: CanvasRenderingContext2D, film: BookView): BandTitle {
-  const before = known.get(film)
-  if (before) return before
-  const length = BAND.title.to - BAND.title.from
-  const text = film.title.toUpperCase()
-  const heightOf = (count: number) => innerWidth(film) / ((count - 1) * LINE + CAPITALS)
-  // Two lines don't fit on the thin can of a series.
-  const styles = STYLES.filter(({ lines }) => heightOf(lines) >= LEAST_MM)
+export function fitTitle(context: CanvasRenderingContext2D, text: string, { length, height, largest, lines: most, isLarge }: TitleRoom): BandTitle {
+  const heightOf = (count: number) => height / ((count - 1) * LINE + CAPITALS)
+  const counts = Array.from({ length: most }, (_, index) => index + 1).filter((count) => heightOf(count) >= LEAST_MM)
   let title: BandTitle = { font: familyOf('font.spine.condensed'), lines: [text], size: LEAST_MM, narrow: 1 }
+  let best: BandTitle | null = null
   context.save()
-  for (const { token, narrow, lines: count } of styles) {
+  for (const { token, narrow, lines: count } of [...counts.flatMap((lines) => STYLES.map((style) => ({ ...style, lines }))), ...counts.slice(-1).map((lines) => ({ ...NARROW_STYLE, lines }))]) {
     const font = familyOf(token)
     setFont(context, font, text)
     const measure = remember((value) => context.measureText(value).width / FONT_PX)
     const lines = breakLines(text, length / LEAST_MM / narrow, count, measure, true)
     const width = Math.max(...lines.map(measure), 0.01)
-    const size = Math.max(LEAST_MM, Math.min(LARGEST_MM, heightOf(lines.length), length / width))
+    const size = Math.max(LEAST_MM, Math.min(largest, heightOf(lines.length), length / width))
     title = { font, lines, size, narrow: Math.min(1, length / (width * size)) }
-    if (isWhole(text, lines)) break
+    if (!isWhole(text, lines)) continue
+    if (!best || title.size > best.size + 0.5) best = title
+    if (!isLarge) break
   }
   context.restore()
-  known.set(film, title)
+  return best ?? title
+}
+
+/** The lines of a title on the band of a can. */
+export function titleOf(context: CanvasRenderingContext2D, film: BookView): BandTitle {
+  let title = known.get(film)
+  if (!title) known.set(film, (title = fitTitle(context, film.title.toUpperCase(), { length: BAND.title.to - BAND.title.from, height: innerWidth(film), largest: LARGEST_MM, lines: 2 })))
   return title
 }
 
@@ -116,7 +131,7 @@ export function forgetBands() {
 }
 
 /** Writes a text in the middle of a point. One unit is one millimeter. The size is the width and the height of the letters. */
-function write(context: CanvasRenderingContext2D, font: FontFamily, text: string, [wide, high]: readonly [number, number], x: number, y: number, angle: number, align: 'left' | 'right' | 'center') {
+export function write(context: CanvasRenderingContext2D, font: FontFamily, text: string, [wide, high]: readonly [number, number], x: number, y: number, angle: number, align: 'left' | 'right' | 'center') {
   context.save()
   context.translate(x, y)
   context.rotate(angle)

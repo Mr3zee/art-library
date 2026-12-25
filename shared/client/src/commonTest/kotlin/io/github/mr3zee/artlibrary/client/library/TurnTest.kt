@@ -130,7 +130,7 @@ class TurnTest {
             model.turn(item)
             val second = assertNotNull(model.state.value.refusedTurn)
             assertEquals(ItemPosition.FACE_OUT, second.position)
-            assertTrue(second.missingMm < first.missingMm && second.number > first.number)
+            assertTrue(checkNotNull(second.missingMm) < checkNotNull(first.missingMm) && second.number > first.number)
             model.turn(item)
             assertEquals(ItemPosition.LYING, model.state.value.refusedTurn?.position)
             assertEquals(shelves, model.state.value.shelves)

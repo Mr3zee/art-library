@@ -121,7 +121,7 @@ class ItemExportsTest {
         val before = model.waitFor { it.faces.isNotEmpty() }
         val series = before.faceOf(itemId)!!.series!!
         assertEquals(40 to 12, series.seasonCount to series.seenCount)
-        assertEquals(listOf<Int?>(1, 21, null), series.cases.map { it.firstSeason })
+        assertEquals(listOf<Int?>(1, 21), series.cases.map { it.firstSeason })
         assertNull(before.faceOf("nothing"))
         films.api.sharing.setHidden(itemId, true)
         films.library.refresh()

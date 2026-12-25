@@ -26,6 +26,10 @@
     "light": "#aea796",
     "dark": "#7d7768"
   },
+  "case": {
+    "leather": "#4a3020",
+    "metal": "#c9b893"
+  },
   "undyed": "#d9caa5",
   "band": {
     "paper": "#eadcba",

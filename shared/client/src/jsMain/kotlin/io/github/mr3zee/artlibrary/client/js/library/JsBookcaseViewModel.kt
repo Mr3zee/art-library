@@ -171,7 +171,7 @@ class ShapeView internal constructor(shape: BookcaseShape) {
  * A named shelf or the cart.
  *
  * @property boards the number of boards, at least 1
- * @property books in the order of the shelf
+ * @property books in the order of the shelf. A long series has one entry for each of its cases, see [BookView.caseNumber].
  * @property hasHandOrder `restoreOrder` can bring back the order that the user made by hand
  */
 @JsExport
@@ -220,7 +220,7 @@ class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView
 /**
  * @property rowId the ID of the shelf, or [getCartRowId]
  * @property board the number of the board in the row, from 0 at the top
- * @property index the position in [RowView.books]
+ * @property index the position on the shelf. A series with more than one case has one position.
  * @property number is different for each time that the user puts a book somewhere
  */
 @JsExport
@@ -237,6 +237,7 @@ class BookLocationView internal constructor(location: BookLocation) {
  *
  * @property position `STANDING`, `LYING`, or `FACE_OUT`: the position that the book didn't get
  * @property board the number of the board in the shelf, from 0 at the top
+ * @property missingMm `null`: a long travel case is too deep to show its front, so no free space helps
  * @property number is different for each refusal
  */
 @JsExport
@@ -245,7 +246,7 @@ class RefusedTurnView internal constructor(turn: RefusedTurn) {
     val shelfId: String = turn.shelfId
     val board: Int = turn.board
     val position: String = turn.position.name
-    val missingMm: Int = turn.missingMm
+    val missingMm: Int? = turn.missingMm
     val number: Int = turn.number
 }
 
@@ -301,13 +302,13 @@ internal class BookcaseViews {
     private fun cachedRow(row: BookRow, old: Map<ItemPlace, CachedRow>): CachedRow {
         val before = old[row.place]?.books.orEmpty()
         val books = row.books.map { placed ->
-            val cached = before[placed.face.itemId]
+            val cached = before[placed.face.viewId]
             if (cached != null && cached.placed == placed) cached
             else {
                 val book = cached?.takeIf { it.placed.face === placed.face }?.view?.book ?: BookView(placed.face)
                 CachedBook(placed, PlacedBookView(placed, book))
             }
         }
-        return CachedRow(row, RowView(row, books.map { it.view }.toTypedArray()), books.associateBy { it.placed.face.itemId })
+        return CachedRow(row, RowView(row, books.map { it.view }.toTypedArray()), books.associateBy { it.placed.face.viewId })
     }
 }

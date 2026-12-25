@@ -53,11 +53,11 @@ export function createCans(prepare: Prepare): ItemKind {
     sizeOf: () => ({ thickness: CAN.thickness, height: CAN.diameter, depth: CAN.diameter }),
     weightOf: () => 0.4,
     restOf: () => 6,
-    positions: {
+    positionsOf: () => ({
       standing: { widthOf: ({ thickness }) => thickness + 1, rise: 0, back: 0, lift: 7, hover: { isTipping: false, out: 0, up: 4 } },
       lying: { widthOf: ({ height }) => height, rise: 3, back: 0, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
       'face-out': { widthOf: () => 190, rise: 7, back: 7, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
-    },
+    }),
     stack: { most: 8, air: 6 },
     canLean: false,
     parts: [

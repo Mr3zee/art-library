@@ -1315,11 +1315,13 @@ export class ItemField {
         isGone = true
         continue
       }
+      if (actor.hasNewSize) this.instances.writeSize(actor)
       this.instances.writeMatrices(actor)
       this.instances.writeTraits(actor)
       this.instances.writeShares(actor)
     }
     if (isGone) this.mount()
+    this.instances.uploadSizes()
     this.instances.uploadTraits()
     this.uploadMatrices()
     const { hasBooksInDrawer } = this

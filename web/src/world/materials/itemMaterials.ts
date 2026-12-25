@@ -14,6 +14,8 @@ type SolidMaterial = ReturnType<typeof createSolidMaterial>
 export interface CanMaterials {
   shelf: MeshPhysicalMaterial
   hand: MeshPhysicalMaterial
+  /** The travel cases on the boards. */
+  case: MeshPhysicalMaterial
   reel: SolidMaterial
   /** The film on the reel, seen from its edge. */
   film: SolidMaterial
