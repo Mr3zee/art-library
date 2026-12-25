@@ -11,11 +11,14 @@ export interface CoverCell {
 }
 
 interface Entry extends CoverCell {
+  key: string
+  /** The address of the picture. It is empty for a drawn title. */
   url: string
   /** The book of a drawn title, or `null` for the picture of an edition. */
   title: BookView | null
-  /** The number of its cell. */
+  /** The number of its cell. The large cells have their own numbers. */
   index: number
+  isLarge: boolean
   usedAt: number
   /** A motion waits for this picture, so it loads also while something moves. */
   isAwaited: boolean
@@ -23,6 +26,10 @@ interface Entry extends CoverCell {
 }
 
 const SIDE = 2048
+/** The picture of an item that shows its front to the reader has this many times the pixels on each side. */
+const LARGE = 2
+/** A view has space for about 12 of these items, and the boards beside the view need some too. */
+const LARGE_ROWS = 2
 const MAX_REQUESTS = 6
 /** Open Library sends an image of one pixel for a missing cover. */
 const MIN_IMAGE_PX = 20
@@ -40,13 +47,13 @@ export class CoverShelf {
   private readonly face: FrontFace
   /** The number of the pictures beside each other in the texture. */
   private readonly columns: number
-  private readonly free: number[]
+  /** The rows of the small pictures. The large ones are below them. */
+  private readonly rows: number
+  private readonly height: number
+  private readonly free: { small: number[]; large: number[] }
   private readonly target: WebGLRenderTarget
-  private readonly canvas = document.createElement('canvas')
-  private readonly source = new CanvasTexture(this.canvas)
-  private readonly context: CanvasRenderingContext2D | null
+  private readonly brushes: { small: Brush; large: Brush }
   private readonly renderer: WebGLRenderer
-  private readonly region: Box2
   private readonly place = new Vector2()
   /** The medium image of the book in the hand. */
   private inHand: { url: string; image: HTMLImageElement | null } | null = null
@@ -62,15 +69,12 @@ export class CoverShelf {
     this.renderer = renderer
     this.face = face
     this.columns = Math.floor(SIDE / face.width)
-    const count = this.columns * Math.floor(SIDE / face.height)
-    this.free = Array.from({ length: count }, (_, index) => count - 1 - index)
-    this.region = new Box2(new Vector2(0, 0), new Vector2(face.width, face.height))
-    this.canvas.width = this.face.width
-    this.canvas.height = this.face.height
-    this.context = this.canvas.getContext('2d', { willReadFrequently: true })
-    // A drawn title lets the cloth through.
-    this.source.premultiplyAlpha = true
-    this.target = new WebGLRenderTarget(SIDE, SIDE, {
+    this.rows = Math.floor(SIDE / face.height)
+    this.height = (this.rows + LARGE_ROWS * LARGE) * face.height
+    const numbers = (count: number) => Array.from({ length: count }, (_, index) => count - 1 - index)
+    this.free = { small: numbers(this.columns * this.rows), large: numbers(Math.floor(this.columns / LARGE) * LARGE_ROWS) }
+    this.brushes = { small: createBrush(face.width, face.height), large: createBrush(LARGE * face.width, LARGE * face.height) }
+    this.target = new WebGLRenderTarget(SIDE, this.height, {
       depthBuffer: false,
       minFilter: LinearMipmapLinearFilter,
       magFilter: LinearFilter,
@@ -93,17 +97,22 @@ export class CoverShelf {
    * A book is near the view. The first call starts to load its cover.
    *
    * @param isAwaited a motion waits for the picture, for example a new book in the drawer
+   * @param isFront the reader sees the front of the book on its board, so it needs a sharper picture too
    */
-  request(book: BookView, isAwaited = false) {
-    const url = book.smallCoverUrl
-    if (url && !this.entries.has(url)) {
-      const entry = this.create(url, null)
-      if (entry) this.queue.add(entry)
+  request(book: BookView, isAwaited = false, isFront = false) {
+    const pictures = [[book.smallCoverUrl, false], ...(isFront ? [[book.mediumCoverUrl, true] as const] : [])] as const
+    for (const [url, isLarge] of pictures) {
+      if (!url) continue
+      const key = isLarge ? frontOf(url) : url
+      if (!this.entries.has(key)) {
+        const entry = this.create(key, url, null, isLarge)
+        if (entry) this.queue.add(entry)
+      }
+      const own = this.entries.get(key)
+      if (own && isAwaited) own.isAwaited = true
+      if (own && this.queue.has(own)) this.load()
     }
-    const own = url ? this.entries.get(url) : undefined
-    if (own && isAwaited) own.isAwaited = true
-    if (own && this.queue.has(own)) this.load()
-    for (const key of [url, titleKey(book)]) {
+    for (const key of keysOf(book)) {
       const known = key ? this.entries.get(key) : undefined
       if (known) known.usedAt = this.clock
     }
@@ -116,62 +125,88 @@ export class CoverShelf {
   }
 
   /** The best cover in the texture for a side of the book: the picture, the drawn title, or `null` for the plain cloth. */
-  coverOf(book: BookView): string | null {
-    const url = book.smallCoverUrl
-    return url && this.cell(url) ? url : this.titleOf(book)
+  coverOf(book: BookView, isFront = false): string | null {
+    const { smallCoverUrl: small, mediumCoverUrl: medium } = book
+    if (isFront && medium && this.cell(frontOf(medium))) return frontOf(medium)
+    return small && this.cell(small) ? small : this.titleOf(book, isFront)
   }
 
   /** The drawn title of the book in the texture, or `null`. */
-  titleOf(book: BookView): string | null {
+  titleOf(book: BookView, isFront = false): string | null {
     const key = titleKey(book)
+    if (isFront && this.cell(frontOf(key))) return frontOf(key)
     return this.cell(key) ? key : null
+  }
+
+  /** The picture is one of the edition, and not a drawn title. */
+  isPicture(key: string | null): boolean {
+    const entry = key === null ? undefined : this.entries.get(key)
+    return entry?.state === 'ready' && entry.title === null
+  }
+
+  /** The picture has the pixels for the front of an item on its board. */
+  isLarge(key: string | null): boolean {
+    return key !== null && this.entries.get(key)?.isLarge === true
   }
 
   /**
    * Draws the title on the cloth of a book whose cover the reader sees now, and which has no picture. The other books keep
    * a plain cover, because the reader sees only their spines.
    */
-  drawTitle(book: BookView) {
-    if (this.coverOf(book) !== null) return
-    const entry = this.create(titleKey(book), book)
+  drawTitle(book: BookView, isFront = false) {
+    const cover = this.coverOf(book, isFront)
+    if (cover !== null && (!isFront || this.isPicture(cover) || this.isLarge(cover))) return
+    const key = titleKey(book)
+    const entry = this.create(isFront ? frontOf(key) : key, '', book, isFront)
     if (entry) this.paintEntry(entry, true)
   }
 
   /** The image of the picture didn't arrive yet. */
-  isLoading(book: BookView): boolean {
-    const entry = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl) : undefined
-    return !!entry && !entry.image && (entry.state === 'waiting' || entry.state === 'loading')
+  isLoading(book: BookView, isFront = false): boolean {
+    return this.picturesOf(book, isFront).some((entry) => !entry.image && (entry.state === 'waiting' || entry.state === 'loading'))
+  }
+
+  private picturesOf({ smallCoverUrl: small, mediumCoverUrl: medium }: BookView, isFront: boolean): Entry[] {
+    return [small, isFront && medium ? frontOf(medium) : null].flatMap((key) => (key ? (this.entries.get(key) ?? []) : []))
   }
 
   /** Draws the picture of this book now, when its image arrived and it isn't in the texture yet. */
-  paintNow(book: BookView) {
-    const entry = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl) : undefined
-    const at = entry ? this.painted.indexOf(entry) : -1
-    if (!entry || at < 0) return
-    this.painted.splice(at, 1)
-    this.paintEntry(entry, true)
+  paintNow(book: BookView, isFront = false) {
+    for (const entry of this.picturesOf(book, isFront)) {
+      const at = this.painted.indexOf(entry)
+      if (at < 0) continue
+      this.painted.splice(at, 1)
+      this.paintEntry(entry, true)
+    }
   }
 
-  private create(url: string, title: BookView | null): Entry | null {
-    const index = this.free.pop() ?? this.removeOldest()
+  private create(key: string, url: string, title: BookView | null, isLarge = false): Entry | null {
+    const index = this.free[isLarge ? 'large' : 'small'].pop() ?? this.removeOldest(isLarge)
     if (index === null) return null
+    const { x, y, width, height } = this.placeOf({ index, isLarge })
     const entry: Entry = {
+      key,
       url,
       title,
       index,
+      isLarge,
       usedAt: this.clock,
       isAwaited: false,
       state: 'waiting',
       image: null,
-      rect: [
-        ((index % this.columns) * this.face.width + INSET_PX) / SIDE,
-        (Math.floor(index / this.columns) * this.face.height + INSET_PX) / SIDE,
-        (this.face.width - 2 * INSET_PX) / SIDE,
-        (this.face.height - 2 * INSET_PX) / SIDE,
-      ],
+      rect: [(x + INSET_PX) / SIDE, (y + INSET_PX) / this.height, (width - 2 * INSET_PX) / SIDE, (height - 2 * INSET_PX) / this.height],
     }
-    this.entries.set(url, entry)
+    this.entries.set(key, entry)
     return entry
+  }
+
+  /** The place of a cell in the texture, in pixels. */
+  private placeOf({ index, isLarge }: Pick<Entry, 'index' | 'isLarge'>) {
+    const { columns, rows, face } = this
+    const times = isLarge ? LARGE : 1
+    const inRow = Math.floor(columns / times)
+    const [width, height] = [times * face.width, times * face.height]
+    return { x: (index % inRow) * width, y: (isLarge ? rows * face.height : 0) + Math.floor(index / inRow) * height, width, height }
   }
 
   /** Starts to load the medium image of the book in the hand. `null` is the empty hand. */
@@ -192,24 +227,24 @@ export class CoverShelf {
   /** The best image that is there now, or `null`. */
   imageOf(book: BookView): HTMLImageElement | null {
     if (this.inHand?.image && this.inHand.url === book.mediumCoverUrl) return this.inHand.image
-    return (book.smallCoverUrl && this.entries.get(book.smallCoverUrl)?.image) || null
+    return this.picturesOf(book, true).findLast(({ image }) => image)?.image ?? null
   }
 
   /**
    * Drops the pictures of a friend's books after the visit, and all drawn titles. A drawn title of an own book comes back when the reader sees it.
    */
   drop(urls: Iterable<string>) {
-    const titles = [...this.entries.values()].filter(({ title }) => title !== null).map(({ url }) => url)
-    const dropped = [...new Set([...urls, ...titles])].flatMap((url) => this.entries.get(url) ?? [])
+    const titles = [...this.entries.values()].filter(({ title }) => title !== null).map(({ key }) => key)
+    const dropped = [...new Set([...Array.from(urls).flatMap((url) => [url, frontOf(url)]), ...titles])].flatMap((url) => this.entries.get(url) ?? [])
     const painted: Entry[] = []
     dropped.forEach((entry) => {
-      this.entries.delete(entry.url)
+      this.entries.delete(entry.key)
       this.queue.delete(entry)
       const wasPainted = entry.state === 'ready'
       entry.image = null
       entry.title = null
       if (wasPainted) painted.push(entry)
-      this.free.push(entry.index)
+      this.free[entry.isLarge ? 'large' : 'small'].push(entry.index)
     })
     this.clear(painted)
     this.inHand = null
@@ -222,8 +257,9 @@ export class CoverShelf {
     const { renderer, target } = this
     const before = renderer.getRenderTarget()
     target.scissorTest = true
-    for (const { index } of entries) {
-      target.scissor.set((index % this.columns) * this.face.width, Math.floor(index / this.columns) * this.face.height, this.face.width, this.face.height)
+    for (const entry of entries) {
+      const { x, y, width, height } = this.placeOf(entry)
+      target.scissor.set(x, y, width, height)
       renderer.setRenderTarget(target)
       renderer.clear()
     }
@@ -239,13 +275,13 @@ export class CoverShelf {
     return [...this.entries.keys()]
   }
 
-  private removeOldest(): number | null {
+  private removeOldest(isLarge: boolean): number | null {
     let oldest: Entry | null = null
     for (const entry of this.entries.values()) {
-      if (entry.usedAt < this.clock && (!oldest || entry.usedAt < oldest.usedAt)) oldest = entry
+      if (entry.isLarge === isLarge && entry.usedAt < this.clock && (!oldest || entry.usedAt < oldest.usedAt)) oldest = entry
     }
     if (!oldest) return null
-    this.entries.delete(oldest.url)
+    this.entries.delete(oldest.key)
     this.queue.delete(oldest)
     return oldest.index
   }
@@ -270,7 +306,7 @@ export class CoverShelf {
       loadImage(entry.url, (image) => {
         this.requests--
         if (this.isDisposed) return
-        if (image && this.entries.get(entry.url) === entry) {
+        if (image && this.entries.get(entry.key) === entry) {
           entry.image = image
           this.painted.push(entry)
           this.onReady()
@@ -283,7 +319,7 @@ export class CoverShelf {
   /** Draws the covers that arrived. Returns `true` when there is a new one. */
   paint(limit = 4): boolean {
     if (this.painted.length === 0) return false
-    const next = this.painted.splice(0, limit).filter((entry) => this.entries.get(entry.url) === entry)
+    const next = this.painted.splice(0, limit).filter((entry) => this.entries.get(entry.key) === entry)
     // The small versions of the texture are computed one time for the group.
     next.forEach((entry, index) => {
       this.paintEntry(entry, index === next.length - 1)
@@ -292,14 +328,15 @@ export class CoverShelf {
   }
 
   private paintEntry(entry: Entry, hasMipmaps: boolean) {
-    const { context } = this
+    const { context, source, region } = this.brushes[entry.isLarge ? 'large' : 'small']
     if (!context) return
-    context.clearRect(0, 0, this.face.width, this.face.height)
-    if (entry.image) drawCover(context, entry.image, this.face.width, this.face.height)
-    else if (entry.title) this.face.drawTitle(context, entry.title, this.face.width, this.face.height)
-    this.place.set((entry.index % this.columns) * this.face.width, Math.floor(entry.index / this.columns) * this.face.height)
+    const { x, y, width, height } = this.placeOf(entry)
+    context.clearRect(0, 0, width, height)
+    if (entry.image) drawCover(context, entry.image, width, height)
+    else if (entry.title) this.face.drawTitle(context, entry.title, width, height)
+    this.place.set(x, y)
     this.target.texture.generateMipmaps = hasMipmaps
-    this.renderer.copyTextureToTexture(this.source, this.target.texture, this.region, this.place)
+    this.renderer.copyTextureToTexture(source, this.target.texture, region, this.place)
     this.target.texture.generateMipmaps = true
     entry.state = 'ready'
   }
@@ -311,11 +348,29 @@ export class CoverShelf {
   dispose() {
     this.isDisposed = true
     this.target.dispose()
-    this.source.dispose()
+    for (const { source } of Object.values(this.brushes)) source.dispose()
   }
 }
 
+/** The canvas that draws a picture for a cell of one size. */
+interface Brush {
+  context: CanvasRenderingContext2D | null
+  source: CanvasTexture
+  region: Box2
+}
+
+function createBrush(width: number, height: number): Brush {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  const source = new CanvasTexture(canvas)
+  // A drawn title lets the cloth through.
+  source.premultiplyAlpha = true
+  return { context: canvas.getContext('2d', { willReadFrequently: true }), source, region: new Box2(new Vector2(0, 0), new Vector2(width, height)) }
+}
+
 const titleKey = (book: BookView) => `title ${book.itemId}`
+/** The key of the large picture. */
+const frontOf = (key: string) => `front ${key}`
+const keysOf = (book: BookView) => [book.smallCoverUrl, titleKey(book), frontOf(titleKey(book)), book.mediumCoverUrl && frontOf(book.mediumCoverUrl)]
 
 /** Calls `onEnd` with the image, or with `null` when there is no cover. */
 function loadImage(url: string, onEnd: (image: HTMLImageElement | null) => void) {

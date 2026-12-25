@@ -4,6 +4,7 @@ import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
 import type { Area } from './books/Actor.ts'
+import type { Position } from './books/itemKind.ts'
 import { paintSticker, placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
 import { CollisionCheck, type CollisionReport } from './collisions.ts'
@@ -38,6 +39,7 @@ export interface BookProbe extends ScreenBox {
   lean: number
   thickness: number
   height: number
+  position: Position
   hasText: boolean
   /** The sides show a cover: the picture or a drawn title. */
   hasCover: boolean

@@ -30,7 +30,7 @@ interface Wanted { position: Position; stack?: string }
 
 /**
  * A room with cans on its boards that also lie and show their fronts, only for the tests. The records and their order come from the client. The places
- * come from here, because the client has no positions yet.
+ * come from here, so a test can bring each item into each position without a change of the library.
  *
  * @param first the room of the books, which gets the cans of the tests, or the room of the films, which keeps its own cans
  */

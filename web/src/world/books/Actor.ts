@@ -281,6 +281,11 @@ export class Actor {
     return this.mode === 'shelf' || this.flight?.legs[0]?.name === 'in' ? this.position : this.stood
   }
 
+  /** The item shows its front, or it is on its way to this position or out of it. */
+  get hasFront(): boolean {
+    return this.position === 'face-out' || this.stood === 'face-out'
+  }
+
   /** The way up out of its groove at the start of a flight. */
   get outLift(): number {
     return rulesOf(this.kind, this.stood).lift

@@ -163,8 +163,16 @@ test('in the crate, the bookplate shows its side and can\'t turn', async ({ page
   expect(await side(page)).toBe(1)
 })
 
-test('a hidden book has no sign on its spine', async ({ page }) => {
+for (const [place, position] of [['spine', 'standing'], ['front cover', 'face-out']] as const) test(`a hidden book has no sign on its ${place}`, async ({ page }) => {
   await open(page, 0)
+  const positionNow = () => page.evaluate(() => window.room.engine.field.places.find(({ book }) => book.title === 'Neuromancer')?.position ?? 'standing')
+  // The key R gives the next position.
+  for (let turns = 0; turns < 2 && (await positionNow()) !== position; turns++) {
+    await item(page, 'Neuromancer').focus()
+    await page.keyboard.press('r')
+    await rest(page)
+  }
+  expect(await positionNow()).toBe(position)
   // The first way of a book gives its neighbors their final texts.
   await closeBook(page, await openBook(page, 'Neuromancer'))
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })

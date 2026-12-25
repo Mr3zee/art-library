@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
+import io.github.mr3zee.artlibrary.client.library.depthMm
 import io.github.mr3zee.artlibrary.client.library.isUnsaved
 import io.github.mr3zee.artlibrary.client.library.rating
 import io.github.mr3zee.artlibrary.domain.Rating
@@ -26,6 +27,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
  * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
  * @property variation from 0 to 9999, for the small differences between two books
+ * @property depthMm how deep it goes into the shelf when it stands. The front cover can be a little wider, see [widthMm].
  * @property isInCan it is a film can or a series, and not a book
  * @property ribbon the status, or `null` for a book on the cart
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
@@ -54,6 +56,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val thicknessMm: Int = face.look.thicknessMm
     val heightMm: Int = face.look.heightMm
     val widthMm: Int = face.look.widthMm
+    val depthMm: Int = face.depthMm
     val spineColor: String = face.look.spineColor.toString()
     val textColor: String = face.look.textColor.toString()
     val binding: String = face.look.binding.name

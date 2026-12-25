@@ -14,7 +14,7 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
     book: (share) => {
       const points = engine.field.visible
         .filter(({ mode, isAway }) => mode === 'shelf' && !isAway)
-        .map(({ place: { book }, pose }) => ({ ...room.screen(pose.x + book.thicknessMm / 2, pose.y + book.heightMm / 2, 0), half: book.heightMm / 2 }))
+        .map(({ front }) => ({ ...room.screen((front.left + front.right) / 2, (front.bottom + front.top) / 2, 0), half: (front.top - front.bottom) / 2 }))
         .filter(({ x, y, half }) => x > EDGE && x < WIDTH - EDGE && y - half > 0 && y + half < HEIGHT)
       return Promise.resolve(points[Math.floor(share * points.length)] ?? null)
     },
@@ -54,6 +54,10 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
     escape: async () => {
       room.escape()
       await room.run(0.05)
+    },
+    turn: async () => {
+      room.send('contextmenu', at.x, at.y)
+      await room.run(0.02)
     },
     failNextChange: () => {
       room.failNextChange()

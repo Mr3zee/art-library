@@ -38,6 +38,8 @@ export interface PointerActions {
   carryOver: (rowId: string, board: number, offsetMm: number) => void
   carryAway: () => void
   drop: () => void
+  /** A right click or a second finger turns an item to its next position. */
+  turn: (itemId: string) => void
   /** The crate has space for this book, or the book is from there. */
   fits: (itemId: string) => boolean
   /** The held book goes into the crate. */
@@ -59,8 +61,8 @@ interface Press {
   lastX: number
   lastY: number
   target: Target | null
-  /** `dragging` is a book in the hand, `panning` is a finger that moves the camera, `holding` is a grip, and `leaving` is a finger that pulls the next room in. */
-  state: 'pressed' | 'scrolling' | 'panning' | 'dragging' | 'holding' | 'leaving'
+  /** `dragging` is a book in the hand, `panning` is a finger that moves the camera, `holding` is a grip, `leaving` is a finger that pulls the next room in, and `turning` is one that stays on a book for the second finger. */
+  state: 'pressed' | 'scrolling' | 'panning' | 'dragging' | 'holding' | 'leaving' | 'turning'
   /** The press started at a place where a finger can pull the next room in: the free wall, the floor, or a sign to a room. */
   canLeave: boolean
   /** The furniture under the start of the press. */
@@ -87,6 +89,8 @@ export class PointerControl {
   private readonly engine: Engine
   private readonly actions: PointerActions
   private press: Press | null = null
+  /** A second finger that came to the first one on a book. */
+  private second: { id: number; x: number; y: number; at: number } | null = null
   private x = 0
   private y = 0
   private width = 1
@@ -233,6 +237,10 @@ export class PointerControl {
   }
 
   private readonly onDown = (event: PointerEvent) => {
+    if (this.press?.isTouch && event.pointerType === 'touch') {
+      this.addFinger(this.press, event)
+      return
+    }
     // On a Mac, a click with Control opens the menu.
     if (event.button !== 0 || event.ctrlKey || this.press || isOnPaper(event)) return
     this.x = event.clientX
@@ -300,6 +308,23 @@ export class PointerControl {
     }
   }
 
+  /** The first finger holds a book. A tap of the second one turns it, and the first one doesn't lift or open the book then. */
+  private addFinger(press: Press, { pointerId, clientX, clientY, timeStamp }: PointerEvent) {
+    if (press.target?.kind !== 'book' || !['pressed', 'turning', 'dragging'].includes(press.state)) return
+    if (press.state === 'pressed') {
+      clearTimeout(press.timer)
+      press.state = 'turning'
+    }
+    this.second = { id: pointerId, x: clientX, y: clientY, at: timeStamp }
+  }
+
+  private endSecond({ type, clientX, clientY, timeStamp }: PointerEvent) {
+    const { second, press } = this
+    this.second = null
+    if (!second || press?.target?.kind !== 'book' || type === 'pointercancel') return
+    if (timeStamp - second.at < CLICK_MS && Math.hypot(clientX - second.x, clientY - second.y) <= DRAG_PX) this.actions.turn(press.target.place.book.itemId)
+  }
+
   private readonly onDrag = (event: PointerEvent) => {
     const { press } = this
     if (press?.id !== event.pointerId) return
@@ -322,7 +347,7 @@ export class PointerControl {
       this.scrollWithFinger(press)
       return
     }
-    if (Math.hypot(this.x - press.startX, this.y - press.startY) <= DRAG_PX || this.actions.isAtDesk()) return
+    if (press.state === 'turning' || Math.hypot(this.x - press.startX, this.y - press.startY) <= DRAG_PX || this.actions.isAtDesk()) return
     clearTimeout(press.timer)
     if (press.isTouch) {
       const isSideways = Math.abs(this.x - press.startX) > Math.abs(this.y - press.startY)
@@ -459,6 +484,7 @@ export class PointerControl {
 
   private readonly onUp = (event: PointerEvent) => {
     const { press } = this
+    if (this.second?.id === event.pointerId) this.endSecond(event)
     if (press?.id !== event.pointerId) return
     if (event.type === 'pointercancel') {
       this.cancel()
@@ -502,7 +528,7 @@ export class PointerControl {
     if (press?.state === 'dragging') for (const travel of Object.values(travels)) travel.drive(0)
     else if (press?.state === 'scrolling') travels[press.area].release()
     else if (press?.state === 'panning') rig.release()
-    this.press = null
+    this.press = this.second = null
     this.isOverCrate = false
     this.engine.objects.crate.setReady(false)
     this.engine.objects.crate.refuse(false)
@@ -515,10 +541,30 @@ export class PointerControl {
     this.frame = requestAnimationFrame(this.update)
   }
 
-  private readonly onMenu = (event: Event) => {
+  /** A right click, on a Mac also a click with Control. The menu of the browser opens beside the books only. */
+  private readonly onMenu = (event: MouseEvent) => {
     // A long press with a finger also asks for the menu.
-    if (this.press?.isTouch) event.preventDefault()
-    else this.cancel()
+    if (this.press?.isTouch) {
+      event.preventDefault()
+      return
+    }
+    const itemId = this.itemToTurn(event)
+    if (itemId === null) {
+      this.cancel()
+      return
+    }
+    event.preventDefault()
+    this.actions.turn(itemId)
+  }
+
+  private itemToTurn(event: MouseEvent): string | null {
+    const { press, actions } = this
+    if (press) return press.state === 'dragging' && press.target?.kind === 'book' ? press.target.place.book.itemId : null
+    // The key for the menu asks at an element of the mirror.
+    const isElsewhere = isOnPaper(event) || (event.target instanceof Element && event.target.closest('.mirror') !== null)
+    if (isElsewhere || actions.isReading() || actions.isAtDesk() || actions.isDusterInHand() || actions.isHeld()) return null
+    const target = this.pick(event.clientX, event.clientY)
+    return target?.kind === 'book' ? target.place.book.itemId : null
   }
 
   private readonly onTouchMove = (event: TouchEvent) => {
