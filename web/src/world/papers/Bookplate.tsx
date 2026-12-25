@@ -25,7 +25,7 @@ interface BookplateProps {
   isInert: boolean
   /** Something covers the pages, or the book goes back, so the 3D scene must have the print. */
   isCovered: boolean
-  /** The part of the page that the open private note leaves free. */
+  /** The part of the title page that the open private note leaves free. */
   clipPath?: string | undefined
   /** The reader turns the plate over. Without it, the plate only shows its side. */
   onTurn?: () => void
@@ -105,9 +105,12 @@ export function Bookplate({ ref, engine, book, pages, place, scale, pixelRatio, 
       <span className="plate-print">{t(isSide ? 'bookplate.hidden' : 'bookplate.shown')}</span>
     </span>
   ))
-  const style = { '--plate-left': pages.width + sheet.left, '--plate-top': sheet.top, '--plate-width': sheet.width, '--plate-height': sheet.height } as CSSProperties
+  const style = { '--plate-left': sheet.left, '--plate-top': sheet.top, '--plate-width': sheet.width, '--plate-height': sheet.height } as CSSProperties
+  const mm = (value: number) => `calc(var(--mm) * ${String(value)})`
+  // The layer has the place of the title page, because the free part of the page counts from there.
+  const titlePage = engine ? { left: mm(pages.width), top: 0, width: mm(pages.width), height: mm(pages.height), ...(clipPath ? { clipPath } : {}) } : undefined
   return (
-    <div ref={layer} className="plate-layer" inert={isInert} style={clipPath ? { clipPath } : undefined}>
+    <div ref={layer} className="plate-layer" inert={isInert} style={titlePage}>
       {onTurn ? (
         <button
           type="button"

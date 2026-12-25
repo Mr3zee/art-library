@@ -333,6 +333,41 @@ test('the bookplate goes through nothing while it turns, with the stamp, the pri
   }
 })
 
+test('the open private note covers the bookplate and its print', async ({ page }) => {
+  await open(page, 0)
+  const book = await openWithKeys(page, 'Neuromancer')
+  const box = await plate(page).boundingBox()
+  if (!box) throw new Error('The open book has no bookplate.')
+  /** How many values of the picture belong to the print of the plate. */
+  const printed = async () => {
+    const pictures: string[] = []
+    for (const display of ['', 'none']) {
+      await page.locator('.plate-layer').evaluate((layer: HTMLElement, value) => { layer.style.display = value }, display)
+      pictures.push((await page.screenshot({ clip: box })).toString('base64'))
+    }
+    await page.locator('.plate-layer').evaluate((layer: HTMLElement) => { layer.style.display = '' })
+    return page.evaluate(async (images) => {
+      const [first, second] = await Promise.all(images.map(async (data) => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${data}`
+        await image.decode()
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const context = canvas.getContext('2d')
+        context?.drawImage(image, 0, 0)
+        return context?.getImageData(0, 0, image.width, image.height).data
+      }))
+      return first && second ? first.reduce((count, value, index) => count + Number(value !== second[index]), 0) : -1
+    }, pictures)
+  }
+  expect(await printed()).toBeGreaterThan(100)
+  await book.locator('.note-corner').click()
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+  await rest(page)
+  // The caret of the note blinks.
+  await page.addStyleTag({ content: '* { caret-color: transparent !important }' })
+  expect(await printed()).toBe(0)
+})
+
 test('the open book with its bookplate draws no frame at rest, and the kept picture stays right', async ({ page }) => {
   await open(page, 0)
   await openBook(page, 'Foundation')
