@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.auth.HttpAuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.books.HttpBooksApi
+import io.github.mr3zee.artlibrary.client.export.ExportApi
+import io.github.mr3zee.artlibrary.client.export.HttpExportApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 import io.github.mr3zee.artlibrary.client.federation.HttpFederationAdminApi
 import io.github.mr3zee.artlibrary.client.friends.FriendsApi
@@ -40,6 +42,7 @@ class GatewayClient(baseUrl: String, engine: HttpClientEngine? = null) : Gateway
     override val friends: FriendsApi = HttpFriendsApi(http)
     override val visits: VisitApi = HttpVisitApi(http)
     override val sharing: SharingApi = HttpSharingApi(http)
+    override val export: ExportApi = HttpExportApi(http)
     override val federation: FederationAdminApi = HttpFederationAdminApi(http)
     override val accounts: AccountAdminApi = HttpAccountAdminApi(http)
 

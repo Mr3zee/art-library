@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.WatchedGateway
+import io.github.mr3zee.artlibrary.client.export.ExportStore
 import io.github.mr3zee.artlibrary.client.friends.CopyStore
 import io.github.mr3zee.artlibrary.client.friends.FriendsStore
 import io.github.mr3zee.artlibrary.client.friends.SharingStore
@@ -91,6 +92,7 @@ class SessionStore(
     val drafts = Drafts(dispatcher)
     val friends = FriendsStore(api.friends)
     val sharing = SharingStore(api.sharing)
+    val export = ExportStore(api.export, dispatcher)
     val visit = VisitStore(api.visits, friends, dispatcher, clock)
     val copies = CopyStore(api, visit, library, dispatcher)
 
@@ -262,6 +264,7 @@ class SessionStore(
     }
 
     private fun clearLibraries() {
+        export.clear()
         wings.clear()
         for (library in libraries.values) library.clear()
     }

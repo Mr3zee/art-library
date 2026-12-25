@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.export.ExportRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
@@ -27,6 +28,7 @@ import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.export.ExportApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
@@ -246,6 +248,11 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun setWingShared(wing: Wing, isShared: Boolean) = call("setWingShared") { api.setWingShared(wing, isShared) }
         override suspend fun removeFriendsLetter() = call("removeFriendsLetter") { api.removeFriendsLetter() }
         override suspend fun setHidden(itemId: String, hidden: Boolean) = call("setHidden") { api.setHidden(itemId, hidden) }
+    }
+
+    override val export = object : ExportApi {
+        private val api = this@FaultyGateway.api.export
+        override suspend fun export(request: ExportRequest, receive: (ByteArray) -> Unit) = call("export") { api.export(request, receive) }
     }
 
     override val federation = object : FederationAdminApi by api.federation {
