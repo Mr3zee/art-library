@@ -25,7 +25,8 @@
 .film-seasons ol {
   height: calc(var(--line) * 4);
   margin: 0;
-  padding: 0;
+  /* The scroll bar of Safari lies on the text, so the last button of a line needs free space beside it. */
+  padding: 0 calc(var(--size-card-line) * 0.75) 0 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;

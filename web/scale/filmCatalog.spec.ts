@@ -198,6 +198,8 @@ test('a film by hand with all its lines comes out of the orange drawer and stand
   await expect(item(page, 'Midnight Tram')).toBeFocused()
   await expect(page.locator(`[data-object="drawer-${String(NEW)}"]`)).toHaveAttribute('aria-expanded', 'false')
   expect(await onServer(page, 'Midnight Tram')).toEqual({ area: 'cart', kind: 'FILM', people: ['Ana Bell', 'Ivo Marsh'], year: 1987, minutes: 104, isManual: true })
+  // An item with the focus of the keyboard stands a little higher, and Safari shows this focus after typing.
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
   expect(await findProblems(page)).toEqual([])
 })
 
@@ -433,6 +435,8 @@ test('the keyboard alone writes a film, puts it on a shelf, and corrects it', as
   await expect(card(page).getByRole('heading', { name: 'Only Keys' })).toBeVisible()
   await goTo(/^On a shelf, not watched$/)
   await page.keyboard.press('Enter')
+  // The card turns first, and its new side then takes the focus.
+  await expect(word(page, 'Late shows')).toBeVisible()
   await goTo(/^Late shows$/)
   await page.keyboard.press('Enter')
   await expect(announced(page)).toHaveText('On the shelf Late shows: Only Keys')
