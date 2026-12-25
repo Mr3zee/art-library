@@ -233,12 +233,10 @@ class Libraries(
         }
     }
 
+    /** Each item that has more than its place goes through the crate, so that one step never deletes a text of the user (P-116). */
     suspend fun removeItem(accountId: String, itemId: String): LibraryChange = change(accountId, ofItem(itemId)) {
         val item = item(itemId)
-        item.checkNotInCrate()
-        forgetOldShelvesOf(item.id)
-        forgetCutStatusOf(item.id)
-        forgetHandOrder(item.place)
+        item.checkUntouched()
         ItemTable.deleteWhere { id eq item.id }
         setItemOrder(itemIds(item.place))
         changeOf(item.place).copy(removedItemIds = listOf(item.id))
@@ -789,6 +787,15 @@ private fun AccountLibrary.checkStatusLimit() {
 
 private fun Item.checkNotInCrate() {
     if (place == Place.Crate) fail(ErrorKind.WRONG_STATE, "This book is in the crate. Take it back first.")
+}
+
+/** The item is on the cart, and the user wrote nothing about it. */
+private fun Item.checkUntouched() {
+    checkNotInCrate()
+    val isWritten = experiences.isNotEmpty() || opinion != null || privateNotes != null || crossedOut.isNotEmpty() || seasons.isNotEmpty() || totalMinutes != null
+    if (place != Place.Cart || isWritten) {
+        fail(ErrorKind.WRONG_STATE, "Only a new item on the cart can go away at once. Put this one into the crate.")
+    }
 }
 
 private fun Item.checkOnShelf() {

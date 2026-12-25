@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -43,6 +44,7 @@ import kotlinx.coroutines.launch
  * @property notesDraft the private notes that the user writes, or `null`. The user can write them and an [entry] at the same time.
  * @property shelfOnlyReason the reason why this book can't have a status or a read, or `null`
  * @property problem the reason why the last action failed, until the next action. It can be about a book that is closed.
+ * @property canTryAgain [OpenBookViewModel.tryAgain] can do the failed action again
  */
 data class OpenBookState(
     val book: BookFace? = null,
@@ -55,6 +57,7 @@ data class OpenBookState(
     val statuses: StatusPicker = StatusPicker(),
     val shelfOnlyReason: String? = null,
     val problem: Problem? = null,
+    val canTryAgain: Boolean = false,
 )
 
 /**
@@ -82,6 +85,7 @@ class OpenBookViewModel(
     private val shape: BookcaseShape = BookcaseShape(),
     private val writeDate: (PartialDate) -> String = PartialDate::toWords,
 ) : ViewModel<OpenBookState>(OpenBookState(), dispatcher) {
+    private val own = drafts.ofRoom(store)
     private var itemId: String? = null
 
     /** See [OpenBookState.rubbingId]. Each action except the second [rubOut] ends it. */
@@ -110,6 +114,13 @@ class OpenBookViewModel(
 
     fun dismissProblem() {
         show(problem = null)
+    }
+
+    /** Does the failed action again, also for a book that is closed now. Without [OpenBookState.canTryAgain], it does nothing. */
+    fun tryAgain() {
+        val retry = own.bookRetry ?: return
+        show(problem = null)
+        retry()
     }
 
     /**
@@ -203,6 +214,10 @@ class OpenBookViewModel(
             if (opinion == null && item?.opinion != null) return crossOutOpinion()
         }
         if (isCurrent && key.readId != null && item?.savedLine(key) == request) return cancelEntry()
+        sendEntry(key, request)
+    }
+
+    private fun sendEntry(key: ReadKey, request: ReadRequest) {
         // The user wants this line now, so it stays also when the save fails.
         drafts.reads[key] = drafts.reads.getValue(key).copy(startDate = null)
         drafts.savingReads += key
@@ -211,8 +226,20 @@ class OpenBookViewModel(
             val problem = saveRead(key, request)
             drafts.savingReads -= key
             // Also when the book is closed now: the line isn't on the card, and the user must know it.
-            finish(problem)
+            finish(problem) { sendEntryAgain(key) }
         }
+    }
+
+    /** Saves the text of now: the user can have changed it after the failure. */
+    private fun sendEntryAgain(failed: ReadKey) {
+        // The first try can have turned a new line into a change of a saved one.
+        val key = failed.takeIf { it in drafts.reads } ?: drafts.openReads[failed.itemId] ?: return
+        if (key in drafts.savingReads) return
+        val input = drafts.reads.getValue(key)
+        val request = input.toRequest(dateOrder)
+        if (request != null) return sendEntry(key, request)
+        drafts.reads[key] = input.copy(showsDateProblem = true)
+        show()
     }
 
     private suspend fun saveRead(key: ReadKey, request: ReadRequest): Problem? {
@@ -343,7 +370,7 @@ class OpenBookViewModel(
     fun writeAgain(lineId: String) {
         val item = itemOfAction() ?: return refuse()
         val line = lineOf(item, lineId) ?: return
-        if (line.kind == CrossedOutKind.NOTES) return writeNotesAgain(item, line)
+        if (line.kind == CrossedOutKind.NOTES) return writeNotesAgain(item.id, line)
         if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
         if (line.kind == CrossedOutKind.OPINION) {
             val key = opinionKey(item.id)
@@ -352,31 +379,28 @@ class OpenBookViewModel(
             if (drafts.reads[key]?.isUnchanged == true) forget(key)
         }
         show(problem = null)
-        drafts.scope.launch { restore(lineId)?.let(::finish) }
+        change({ it.withRestoredLine(lineId) }, { restoreLine(lineId) }) { it.itemWithLine(lineId) == null }
     }
 
-    private suspend fun restore(lineId: String): Problem? =
-        store.save({ it.withRestoredLine(lineId) }, { restoreLine(lineId) }) { it.itemWithLine(lineId) == null }
-
-    private fun writeNotesAgain(item: LibraryItem, line: CrossedOutLine) {
-        if (item.id in drafts.savingNotes) return refuse(Messages.STILL_SAVING)
-        val open = drafts.notes[item.id]
+    private fun writeNotesAgain(itemId: String, line: CrossedOutLine) {
+        if (itemId in drafts.savingNotes) return refuse(Messages.STILL_SAVING)
+        val open = drafts.notes[itemId]
         // The open note already shows the problem of a text that isn't valid.
         val written = if (open == null || open.isUntouched) null else open.validText ?: return
         val restored = NotesInput(line.text.orEmpty())
-        if (open != null) drafts.notes[item.id] = restored
+        if (open != null) drafts.notes[itemId] = restored
         show(problem = null)
         drafts.scope.launch {
             var lost: NotesInput? = null
-            var problem = if (written == null) null else sendNotes(item.id, checkNotNull(open), written)
+            var problem = if (written == null) null else sendNotes(itemId, checkNotNull(open), written)
             if (problem != null) lost = open?.copy(unconfirmed = written.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
-            else problem = restore(line.id)
+            else problem = store.saveAgain({ it.withRestoredLine(line.id) }, { restoreLine(line.id) }) { it.itemWithLine(line.id) == null }
             if (problem == null) return@launch
             // The user can have changed the text since then.
-            if (drafts.notes[item.id] == restored) {
-                drafts.notes[item.id] = lost ?: NotesInput(store.state.value.library?.item(item.id)?.privateNotes.orEmpty())
+            if (drafts.notes[itemId] == restored) {
+                drafts.notes[itemId] = lost ?: NotesInput(store.state.value.library?.item(itemId)?.privateNotes.orEmpty())
             }
-            finish(problem)
+            finish(problem) { writeNotesAgain(itemId, line) }
         }
     }
 
@@ -442,12 +466,20 @@ class OpenBookViewModel(
             drafts.notes -= itemId
             return eraseNotes(itemId)
         }
+        sendNotes(itemId, text)
+    }
+
+    private fun sendNotes(itemId: String, text: String) {
         drafts.savingNotes += itemId
         show(problem = null)
         drafts.scope.launch {
             val problem = saveNotes(itemId, text)
             drafts.savingNotes -= itemId
-            finish(problem)
+            finish(problem) {
+                // The user can have changed the text after the failure.
+                val now = drafts.notes[itemId]?.validText
+                if (now != null && itemId !in drafts.savingNotes) sendNotes(itemId, now)
+            }
         }
     }
 
@@ -488,8 +520,7 @@ class OpenBookViewModel(
     }
 
     /**
-     * Hides the book from all friends, or shows it again. It works for a book on the cart too. The second call is the undo of the first one, so
-     * [UndoStore] doesn't have it.
+     * Hides the book from all friends, or shows it again. It works for a book on the cart too.
      */
     fun setHidden(isHidden: Boolean) {
         val item = itemOfAction() ?: return refuse()
@@ -539,12 +570,20 @@ class OpenBookViewModel(
             changeStatus { it.copy(showsProblems = true) }
             return
         }
+        sendStatus(input, request)
+    }
+
+    private fun sendStatus(input: StatusInput, request: CustomStatusRequest) {
         drafts.status = input.copy(isSaving = true)
         show(problem = null)
         drafts.scope.launch {
             val problem = saveStatus(input, request)
             if (problem == null) drafts.status = null
-            finish(problem)
+            finish(problem) {
+                val now = drafts.status?.takeIf { !it.isSaving }
+                val again = now?.toRequest()
+                if (again != null) sendStatus(now, again)
+            }
         }
     }
 
@@ -612,15 +651,11 @@ class OpenBookViewModel(
             drafts.status = null
         }
         show(problem = null)
-        drafts.scope.launch {
-            val problem = store.save(
-                preview = { it.withoutCustomStatus(statusId, replacement) },
-                send = { current -> deleteCustomStatus(statusId, replacement, current.cutStatuses.map { it.id }) },
-                isSaved = { current -> current.customStatuses.none { it.id == statusId } },
-            ) ?: return@launch
-            show(problem)
-            drafts.touch()
-        }
+        change(
+            preview = { it.withoutCustomStatus(statusId, replacement) },
+            send = { current -> deleteCustomStatus(statusId, replacement, current.cutStatuses.map { it.id }) },
+            isSaved = { current -> current.customStatuses.none { it.id == statusId } },
+        )
     }
 
     private fun library(): Library? = store.state.value.library
@@ -705,20 +740,26 @@ class OpenBookViewModel(
     private fun change(
         preview: (Library) -> Library,
         send: suspend LibraryApi.(Library) -> LibraryChange,
+        isRetry: Boolean = false,
         isSaved: (Library) -> Boolean,
     ) {
-        drafts.scope.launch { store.save(preview, send, isSaved)?.let(::finish) }
+        drafts.scope.launch {
+            val problem = if (isRetry) store.saveAgain(preview, send, isSaved) else store.save(preview, send, isSaved)
+            if (problem != null) finish(problem) { change(preview, send, isRetry = true, isSaved) }
+        }
     }
 
-    /** Ends work that can be older than the view model that shows its result. */
-    private fun finish(problem: Problem?) {
-        show(problem)
+    /** Ends work that can be older than the view model that shows its result. @param retry does the work again when it can work later */
+    private fun finish(problem: Problem?, retry: () -> Unit) {
+        own.bookProblem = problem
+        if (problem?.canPass == true) own.bookRetry = retry
+        show()
         drafts.touch()
     }
 
     /** Computes the state from the library and the drafts. */
-    private fun show(problem: Problem? = drafts.bookProblem) {
-        drafts.bookProblem = problem
+    private fun show(problem: Problem? = own.bookProblem) {
+        own.bookProblem = problem
         store.state.value.current?.let(::settle)
         val library = library()
         val item = openItem()
@@ -736,7 +777,8 @@ class OpenBookViewModel(
             notesDraft = item?.let { drafts.notes[it.id]?.toDraft(isSaving = it.id in drafts.savingNotes) },
             statuses = library?.takeIf { item != null }?.statusPicker(item, drafts.status) ?: StatusPicker(),
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
-            problem = drafts.bookProblem,
+            problem = own.bookProblem,
+            canTryAgain = own.bookRetry != null,
         )
     }
 
@@ -771,7 +813,7 @@ class OpenBookViewModel(
     }
 
     private fun confirm() {
-        if (drafts.bookProblem?.kind == ProblemKind.UNCONFIRMED) drafts.bookProblem = null
+        if (own.bookProblem?.kind == ProblemKind.UNCONFIRMED) own.bookProblem = null
     }
 
     /** When another device removes the read that the user changes, the text becomes a new line. */
@@ -784,7 +826,7 @@ class OpenBookViewModel(
         drafts.reads[newLine] = drafts.reads.getValue(key)
         forget(key)
         drafts.openReads[item.id] = newLine
-        drafts.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
+        own.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
     }
 }
 

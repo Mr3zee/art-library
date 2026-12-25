@@ -25,6 +25,7 @@ import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.api.records.Season
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -152,7 +153,7 @@ abstract class VisitRoomsSuite : FriendsSuite() {
         person("ann") { sharing.setHidden(film, true) }
         val hidden = visit(Wing.VIDEO)
         assertEquals(listOf("Shown"), hidden.library?.items?.map { it.record.title })
-        person("ann") { library(Wing.VIDEO).removeItem(film) }
+        person("ann") { library(Wing.VIDEO).deleteItem(film) }
         assertEquals(hidden, visit(Wing.VIDEO))
     }
 

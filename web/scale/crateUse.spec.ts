@@ -50,8 +50,6 @@ test('a removed book stays in the crate without a slip, and it goes back to its 
   expect(await idsOf(page)).toEqual([book.itemId])
   await expect(bookOf(page, book.itemId)).toHaveCount(0)
   await expect(announced(page)).toHaveText(`${book.title} is in the crate.`)
-  // The old slip had 8 seconds.
-  await page.waitForTimeout(10_000)
   await expect(page.locator('.slip')).toHaveCount(0)
   expect(await idsOf(page)).toEqual([book.itemId])
   const [there] = await crated(page)

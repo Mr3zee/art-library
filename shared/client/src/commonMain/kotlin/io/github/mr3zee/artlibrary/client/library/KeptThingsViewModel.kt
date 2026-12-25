@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlinx.coroutines.CoroutineDispatcher
@@ -41,6 +42,9 @@ class KeptThingsViewModel(
     private var account: String? = null
     private var tears = 0
 
+    /** The last thing that didn't come back, and its place. */
+    private var lastReturn: Pair<String, Int?>? = null
+
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { show() } }
     }
@@ -51,10 +55,16 @@ class KeptThingsViewModel(
      * @param index the position of a shelf in the bookcase, or `null` for its old place. A status always goes to its old place.
      */
     fun bringBack(id: String, index: Int? = null) {
+        bringBack(id, index, isRetry = false)
+    }
+
+    private fun bringBack(id: String, index: Int?, isRetry: Boolean) {
         if (!isReady(id)) return
+        lastReturn = id to index
         mutableState.value = state.value.copy(looseId = null, notice = null)
         val isShelf = kind == KeptKind.OLD_SHELVES
         send(
+            isRetry = isRetry,
             preview = { if (isShelf) it.withRestoredShelf(id, index) else it },
             isDone = { library -> if (isShelf) library.shelves.any { it.id == id } else library.customStatuses.any { it.id == id } },
         ) { known ->
@@ -81,6 +91,14 @@ class KeptThingsViewModel(
         }
     }
 
+    /** Brings the thing of [KeptNotice.NotSaved] back. The two steps of [tearOff] never run again by one call. */
+    fun tryAgain() {
+        val (id, index) = lastReturn ?: return
+        if ((state.value.notice as? KeptNotice.NotSaved)?.canTryAgain != true) return
+        dismissNotice()
+        bringBack(id, index, isRetry = true)
+    }
+
     fun dismissNotice() {
         mutableState.value = state.value.copy(notice = null)
     }
@@ -88,7 +106,9 @@ class KeptThingsViewModel(
     /** Only one thing goes away at a time, and a thing without its ID can't do anything yet. */
     private fun isReady(id: String): Boolean = state.value.tearingId == null && state.value.things.any { it.id == id && it.isSaved }
 
+    /** @param isRetry the server can have saved the first try, so a rejected call can also mean that the thing is there */
     private fun send(
+        isRetry: Boolean = false,
         preview: (Library) -> Library,
         isDone: (Library) -> Boolean,
         call: suspend LibraryApi.(known: List<String>) -> LibraryChange,
@@ -100,8 +120,8 @@ class KeptThingsViewModel(
             val stored = store.state.value
             // The session of the user ended.
             if (stored.library == null || stored.library.accountId != account) return@launch
-            val isSaved = result is ChangeResult.Saved || result is ChangeResult.Unknown && stored.current?.let(isDone) == true
-            val shown = state.value.copy(notice = if (isSaved) state.value.notice else result.toNotice())
+            val isSaved = result is ChangeResult.Saved || (isRetry || result is ChangeResult.Unknown) && stored.current?.let(isDone) == true
+            val shown = state.value.copy(notice = if (isSaved) state.value.notice else result.toNotice(isReturn = tearingId == null))
             mutableState.value = when {
                 tearingId == null -> shown
                 isSaved -> shown.copy(tearingId = null, lastTorn = TornThing(tearingId, ++tears))
@@ -111,10 +131,10 @@ class KeptThingsViewModel(
         }
     }
 
-    private fun ChangeResult.toNotice(): KeptNotice? = when ((this as? ChangeResult.Rejected)?.code) {
+    private fun ChangeResult.toNotice(isReturn: Boolean): KeptNotice? = when ((this as? ChangeResult.Rejected)?.code) {
         kind.changedCode -> KeptNotice.ChangedElsewhere
         ApiErrorCode.CUSTOM_STATUS_LIMIT -> KeptNotice.NoSpaceForReturn
-        else -> toProblem()?.let(KeptNotice::NotSaved)
+        else -> toProblem()?.let { KeptNotice.NotSaved(it, canTryAgain = isReturn && it.canPass) }
     }
 
     /** The library changed. While the server deletes a thing, the state keeps it, so the room can tear it after the answer. */

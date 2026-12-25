@@ -134,11 +134,6 @@
       "count": 25
     }
   },
-  "src/world/papers/UndoSlip.tsx": {
-    "texts/catalog-only": {
-      "count": 8
-    }
-  },
   "src/world/papers/resultPages.ts": {
     "texts/catalog-only": {
       "count": 2
@@ -151,27 +146,12 @@
   },
   "src/world/useAnnouncements.ts": {
     "texts/catalog-only": {
-      "count": 6
+      "count": 3
     }
   },
   "src/world/useBookNews.ts": {
     "texts/catalog-only": {
       "count": 7
-    }
-  },
-  "src/world/useCatalog.ts": {
-    "texts/catalog-only": {
-      "count": 2
-    }
-  },
-  "src/world/useLabels.ts": {
-    "texts/catalog-only": {
-      "count": 1
-    }
-  },
-  "src/world/useSlip.ts": {
-    "texts/catalog-only": {
-      "count": 4
     }
   },
   "src/world/visit/DoorPapers.tsx": {

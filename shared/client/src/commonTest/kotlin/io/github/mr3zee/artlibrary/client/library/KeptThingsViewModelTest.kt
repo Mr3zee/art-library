@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -172,6 +173,26 @@ class KeptThingsViewModelTest {
         assertIs<KeptNotice.NotSaved>(model.state.value.notice)
         assertEquals(1, model.state.value.lastTorn?.number)
         assertEquals(next, model.state.value.things.single().id)
+    }
+
+    @Test
+    fun aFailedReturnCanBeTriedAgain() = test(KeptKind.OLD_SHELVES) { model ->
+        val label = removeShelf()
+        api.reject("restoreShelf", noConnection)
+        model.bringBack(label)
+        assertTrue(assertIs<KeptNotice.NotSaved>(model.state.value.notice).canTryAgain)
+        model.tryAgain()
+        assertNull(model.state.value.notice)
+        assertEquals("Other worlds", saved().shelves[0].name)
+
+        // Nothing brings a torn label back, so each try needs its own two presses.
+        val next = removeShelf()
+        model.loosen(next)
+        api.reject("deleteOldShelf", noConnection)
+        model.tearOff(next)
+        assertFalse(assertIs<KeptNotice.NotSaved>(model.state.value.notice).canTryAgain)
+        model.tryAgain()
+        assertEquals(1, api.count("deleteOldShelf"))
     }
 
     @Test

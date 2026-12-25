@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.client.items.FilmFace
 import io.github.mr3zee.artlibrary.client.items.GameFace
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
@@ -142,7 +143,7 @@ class RecordCatalogViewModelTest {
         val shelf = room.library().shelves.first().id
         room.search("orchard that owed")
         val taken = room.state.cards.single().owned
-        if (taken != null) server.library(Wing.VIDEO).removeItem(taken.itemId)
+        if (taken != null) server.library(Wing.VIDEO).deleteItem(taken.itemId)
         room.store.refresh()
         room.model.choose(0)
         assertEquals(emptyList(), room.state.cards)

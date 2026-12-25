@@ -16,6 +16,8 @@ The card catalog is the row of small drawers at the foot of the bookcase. Each d
 
 The book comes out of the drawer and goes to its place. If you have the book already, the card says where it stands.
 
+Is it the wrong book or the wrong place? Drag it to another place, or drop it into [the crate](room.md#the-crate).
+
 > [!NOTE]
 > The titles and covers come from Open Library, a free catalog on the internet. Not every book is in it, and some covers are missing. Your library sends it the words or the number that you search, and nothing about you. See [Privacy](privacy.md).
 
@@ -48,6 +50,6 @@ Use this for a book that the catalog doesn't know.
 2. Write or paste one ISBN on each line. The list takes no titles.
 3. Choose the wishlist cart or a shelf. All books of the list go to the same place.
 
-The books arrive one after the other. A large list needs some minutes, because the catalog on the internet answers slowly on purpose. You can close the drawer in the meantime. "Stop here" ends the list.
+The books arrive one after the other. A large list needs some minutes, because the catalog on the internet answers slowly on purpose. You can close the drawer in the meantime. "Stop here" ends the list. A book that you don't want goes into the crate, like each other book.
 
 At the end, the card shows the lines without a book. Correct a number and press "Look again", or write that card by hand.

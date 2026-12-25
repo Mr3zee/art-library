@@ -5,9 +5,13 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.WingSharing
+import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.Holding
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
@@ -15,6 +19,7 @@ import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.wingOf
 import kotlin.test.Test
@@ -235,6 +240,42 @@ abstract class WingsApiSuite : GatewaySuite() {
         assertError(404, ApiErrorCode.NOT_FOUND) { films.setStatus(film, StatusRef.Custom(status)) }
         assertError(404, ApiErrorCode.NOT_FOUND) { films.deleteShelf(second, bookShelf.shelfId) }
         assertEquals(before, listOf(books.getLibrary(), films.getLibrary()))
+    }
+
+    /** The call has only the ID of the item. So the rule for a new item and its cart must come from the wing of the item. */
+    @Test
+    fun eachWingRemovesOnlyAnUntouchedItemOfItsCart() = test {
+        for (wing in Wing.entries) wings.openWing(wing)
+        for (kind in ItemKind.entries) {
+            val library = library(wingOf(kind))
+            val others = (Wing.entries - wingOf(kind)).map { library(it) }
+            val shelf = ItemPlace.OnShelf(library.getLibrary().shelves.single().id)
+            val onShelf = library.addItem(newRecord(kind), ItemTarget(shelf, 0)).itemId
+            val written = addToCart(kind).also { library.setPrivateNotes(it, PrivateNotesRequest("Mine")) }
+            val new = addToCart(kind)
+            val before = others.map { it.getLibrary() }
+            for (item in listOf(onShelf, written)) assertError(409, ApiErrorCode.ITEM_NOT_NEW) { library.removeItem(item) }
+            val change = library.removeItem(new)
+            assertEquals(wingOf(kind) to listOf(new), change.wing to change.removedItemIds)
+            val after = library.getLibrary()
+            assertEquals(true to true, (written in after.cart) to (onShelf in after.shelves.single().itemIds))
+            assertEquals(false, after.items.any { it.id == new })
+            assertEquals(before, others.map { it.getLibrary() })
+        }
+    }
+
+    /** The notes of a season are a text of the user too. The copies are no text, so they go away with the item. */
+    @Test
+    fun aSeriesWithNotesOfASeasonIsNotNew() = test {
+        wings.openWing(Wing.VIDEO)
+        val library = library(Wing.VIDEO)
+        val series = addToCart(ItemKind.SERIES)
+        library.setPrivateNotes(series, PrivateNotesRequest("Mine"), season = 2)
+        assertError(409, ApiErrorCode.ITEM_NOT_NEW) { library.removeItem(series) }
+        assertEquals("Mine", library.getLibrary().items.single().seasons.single().privateNotes)
+        val copies = Copies(holdings = listOf(Holding.Video(VideoMedium.DVD)))
+        val film = addToCart(ItemKind.FILM).also { library.setCopies(it, SetCopiesRequest(copies, shown = Copies())) }
+        assertEquals(listOf(film), library.removeItem(film).removedItemIds)
     }
 
     /** The routes with an ID have no wing, so the change says which library it belongs to. */

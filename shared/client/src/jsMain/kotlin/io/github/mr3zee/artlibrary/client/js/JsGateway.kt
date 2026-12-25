@@ -147,7 +147,9 @@ fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Pr
         "EMPTY" -> api.emptyCrate(crated)
         "DELETE_SHELF" -> {
             val place = library.crate.first { it.item.id == itemId }.from?.place as ItemPlace.OnShelf
-            for (id in library.itemIds(place).orEmpty()) api.removeItem(id)
+            val fallen = library.itemIds(place).orEmpty()
+            for ((index, id) in fallen.withIndex()) api.putInCrate(id, crated + fallen.take(index))
+            if (fallen.isNotEmpty()) api.emptyCrate(fallen)
             api.deleteShelf(place.shelfId)
         }
         else -> error("The event $event doesn't exist.")

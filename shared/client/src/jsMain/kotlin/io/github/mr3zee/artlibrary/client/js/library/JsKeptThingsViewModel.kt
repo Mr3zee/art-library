@@ -51,6 +51,10 @@ class JsKeptThingsViewModel internal constructor(private val model: KeptThingsVi
     fun dismissNotice() {
         model.dismissNotice()
     }
+
+    fun tryAgain() {
+        model.tryAgain()
+    }
 }
 
 /** See `KeptThingsState` in `shared/client`. */
@@ -84,6 +88,7 @@ class TornThingView internal constructor(torn: TornThing) {
 /**
  * @property kind `CHANGED_ELSEWHERE`, `NO_SPACE_FOR_RETURN`, or `NOT_SAVED`
  * @property problem the reason of `NOT_SAVED`, or `null`
+ * @property canTryAgain `tryAgain` can bring the thing back now
  */
 @JsExport
 class KeptNoticeView internal constructor(notice: KeptNotice) {
@@ -93,4 +98,5 @@ class KeptNoticeView internal constructor(notice: KeptNotice) {
         is KeptNotice.NotSaved -> "NOT_SAVED"
     }
     val problem: ProblemView? = (notice as? KeptNotice.NotSaved)?.problem?.let(::ProblemView)
+    val canTryAgain: Boolean = (notice as? KeptNotice.NotSaved)?.canTryAgain == true
 }

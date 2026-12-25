@@ -63,14 +63,14 @@ Every function of the app is an object in the room (P-006, P-021):
 | Private note | Folded note in the pocket of the library card | A press takes it out and unfolds it on the title page. "Fold it back", a press beside it, or Escape saves it and puts it back. Only the owner sees it (P-084). |
 | Latest rating | Sticker at the foot of the spine | The whole number in a ring. The filled part of the ring shows the quarters. It is the rating of the latest read, or of the line "Not finished" (P-027, P-083). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
-| Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. The slip can take it back. |
+| Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. An unwanted book goes into the crate. |
 | Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
-| Add many books | The card "A list" in the drawer | Write one ISBN on each line. One slip takes the whole list back. The books will arrive in the delivery crate (P-095). Until the crate exists, they go to their places one by one. |
+| Add many books | The card "A list" in the drawer | Write one ISBN on each line. "Stop here" ends the list. Each unwanted book goes into the crate. The books will arrive in the delivery crate (P-095). Until the crate exists, they go to their places one by one. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
-| Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. The slip can take the move back. |
+| Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. Drag it back to take the move back. |
 | New shelf | Spare label holders on the wall | Take one and type the name. |
 | Give a book away | Wooden crate on the floor | Drop the book into the crate. It stays there until you empty the crate. Press a book to put it back. Pull the ring two times, and the books fall through the floor for good. |
-| Take something back | Paper slip | The slip comes after each removal and each move of a shelf. Its line of ink dries up in 8 seconds, from the moment the slip lies still. This object goes away: `docs/ways-back.md` gives each action its own way back (P-116, P-117). |
+| Reason why something isn't saved | Paper slip | It says why, for example that the server doesn't answer. "Try again" does the action again, and "Put away" removes the slip. It has no time limit. Each action has its own way back in the world (P-116, P-117, `docs/ways-back.md`). |
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |

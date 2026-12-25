@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.client.deleteItem
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -645,7 +646,7 @@ class BookcaseViewModelTest {
     fun rollsBackATidyUpOfAShelfThatChanged() = runTest {
         model().start().use { model ->
             val shelf = shelf(1)
-            gateway.library.removeItem(saved(shelf)[0])
+            gateway.library.deleteItem(saved(shelf)[0])
             model.takeDuster()
             model.aimDuster(shelf.shelfId)
             model.tidyUp(ShelfSort.TITLE)
@@ -721,7 +722,7 @@ class BookcaseViewModelTest {
 
                 open.pullOut(ids[1])
                 assertNotNull(open.state.value.book)
-                gateway.library.removeItem(ids[1])
+                gateway.library.deleteItem(ids[1])
                 bookcase.pickUp(ids[0])
                 bookcase.carry(CarryDirection.RIGHT)
                 bookcase.drop()
@@ -765,7 +766,7 @@ class BookcaseViewModelTest {
             val target = shelf(1)
             val ids = saved(shelf(0))
             // Another device deletes the first book, so its move fails.
-            gateway.library.removeItem(ids[0])
+            gateway.library.deleteItem(ids[0])
             api.closeGate()
             for (id in ids.take(2)) {
                 model.pickUp(id)
@@ -905,7 +906,7 @@ class BookcaseViewModelTest {
             model(store, boardMm = 2000.0).start().use { wide ->
                 assertEquals(location.copy(board = 0), wide.state.value.lastPlaced)
             }
-            gateway.library.removeItem(item)
+            gateway.library.deleteItem(item)
             model.reload()
             assertNull(model.state.value.lastPlaced)
         }
