@@ -146,19 +146,6 @@ button.film-stamp {
   background: var(--color-paper-light);
 }
 
-/* The sheet of the note is as high as its text. In the room, the sheet has a fixed height, and the text takes the rest of it. */
-.film-page[data-plain='true'] .note-place {
-  container-type: inline-size;
-}
-
-.film-page[data-plain='true'] .note-rows {
-  height: auto;
-}
-
-.film-page[data-plain='true'] .note-rows .entry-review {
-  min-height: calc(var(--line) * 4);
-}
-
 .film-page[data-plain='true'] .film-leader {
   position: static;
   width: auto !important;
