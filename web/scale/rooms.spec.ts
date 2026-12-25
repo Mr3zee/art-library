@@ -159,7 +159,11 @@ test('the room of the films comes in place of the books and leaves nothing behin
   expect(count).toBeGreaterThan(0)
   await go('films')
   expect(await wallOf(page)).not.toBe(wall)
-  expect(await booksOf(page), 'The books stay in their own room.').toEqual([])
+  // The first word is the ID of the item.
+  const known = new Set(books.map((book) => book.split(' ')[0]))
+  const films = await booksOf(page)
+  expect(films.length).toBeGreaterThan(20)
+  expect(films.filter((film) => known.has(film.split(' ')[0])), 'The books stay in their own room.').toEqual([])
   await press(page, 'lever')
   await rest(page)
   await go('books')

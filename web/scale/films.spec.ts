@@ -358,6 +358,8 @@ test('the change between the books and the films leaves nothing behind', { tag: 
     const { memory, programs } = window.room.engine.renderer.info
     return { geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 }
   })
+  const itemIds = () => page.evaluate(() => window.room.books.map(({ itemId }) => itemId))
+  const films = new Set(await itemIds())
   const enter = async (id: string) => {
     await page.evaluate((id) => window.room.enterRoom(id), id)
     await rest(page)
@@ -368,9 +370,11 @@ test('the change between the books and the films leaves nothing behind', { tag: 
       return { stats: window.room.stats, budgets: window.room.engine.description.budgets }
     })
     for (const key of ['lights', 'textures', 'textBytes', 'drawCalls', 'triangles'] as const) expect.soft(stats[key], `${id}: ${key}`).toBeLessThanOrEqual(budgets[key])
-    // The view models have the library of the films, and a film must not stand there as a book.
+    // Each room has its own library, and a film must not stand among the books.
     if (id === 'books') {
-      expect(await page.evaluate(() => window.room.books.length)).toBe(0)
+      const books = await itemIds()
+      expect(books.length).toBeGreaterThan(20)
+      expect(books.filter((itemId) => films.has(itemId))).toEqual([])
       return
     }
     // The can in front of the reader has its own forms and pictures.
