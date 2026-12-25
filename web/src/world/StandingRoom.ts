@@ -75,7 +75,7 @@ export class StandingRoom {
     this.items = description.items.create({ renderer, materials, motor, rig, room })
     this.cart = planCart(1, room, tokens)
     this.travels = { bookcase: createTravel('bookcase'), cart: createTravel('cart') }
-    const parts: BodyParts = { materials, room, look: description.look, cart: this.cart, motor, travels: this.travels, lampBefore: before?.objects.lamp ?? null }
+    const parts: BodyParts = { materials, room, look: description.look, sizeOf: description.items.sizeOf, cart: this.cart, motor, travels: this.travels, lampBefore: before?.objects.lamp ?? null }
     const own = Object.entries(description.objects).map(([name, object]) => [name, object.create(parts)] as const)
     this.objects = { ...(Object.fromEntries(own) as unknown as Omit<Bodies, 'desk'>), desk }
     for (const [name, body] of own as unknown as [string, Body][]) {

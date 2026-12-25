@@ -1,5 +1,6 @@
 import type { KeptThingsView, BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
 import type { Box3, Group } from 'three'
+import type { ItemKind } from '../books/itemKind.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -37,6 +38,8 @@ export interface BodyParts {
   materials: Materials
   room: Room
   look: RoomLook
+  /** The size of an item of this room. */
+  sizeOf: ItemKind['sizeOf']
   cart: CartPlan
   motor: Motor
   travels: Record<Area, Travel>

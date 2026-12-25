@@ -10,7 +10,7 @@ export const TAPE = { angle: 1, half: 0.1 } as const
  * The places on the band, in millimeters along the rim. 0 is the front of the can, and a positive number is below it. The text and the picture stay
  * in 142 mm. `year` and `rating` are the middles of two squares, which turn on a can that lies on its side.
  */
-export const BAND = { picture: { from: -80, to: -34 }, title: { from: -30, to: 40 }, rule: 41.8, year: 50.4, yearHalf: 7, rating: 65.4, ratingHalf: 7.4 } as const
+export const BAND = { picture: { from: -83, to: -34 }, title: { from: -30, to: 40 }, rule: 41.8, year: 50.4, yearHalf: 7, rating: 65.4, ratingHalf: 7.4 } as const
 /** The poster in the middle of the lid, in millimeters. */
 export const POSTER = { width: 96, height: 144 } as const
 

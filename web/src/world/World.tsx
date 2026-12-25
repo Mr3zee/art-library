@@ -90,7 +90,7 @@ const createBookcase = () => createBookcaseViewModel(shelfGateway, formats().com
 const createCrate = () => createCrateViewModel(shelfGateway)
 const createShelves = () => createShelvesViewModel(shelfGateway)
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
-const createUndo = () => createUndoViewModel(shelfGateway)
+const createUndo = () => createUndoViewModel(gateway)
 
 /**
  * The room. It gives the state of the view models to the engine, and the inputs of the user to the view models. An object
