@@ -96,7 +96,7 @@ export class StripPicture {
 
   private paintRow(context: CanvasRenderingContext2D, season: StripSeason, { width, height }: { width: number; height: number }, isCurrent: boolean) {
     const { plan: { isSingle }, least } = this
-    const parts = partsOfRow({ width, height }, isSingle)
+    const parts = partsOfRow({ width, height }, this.plan)
     if (isCurrent) {
       context.fillStyle = colors.strip.current
       context.globalAlpha = 0.62
@@ -106,7 +106,7 @@ export class StripPicture {
     context.fillStyle = colors.strip.rule
     if (!isSingle) context.fillRect(0, height - 0.35, width, 0.35)
     context.fillStyle = tokens['color.ink.print']
-    writeFit(context, season.label, familyOf('font.typewriter'), { ...parts.number, size: Math.max(least, 10), least: least * 0.98, width: 16 })
+    writeFit(context, season.label, familyOf('font.typewriter'), { ...parts.number, size: Math.max(least, 10), least: least * 0.98, width: this.plan.numberWidth - 1 })
     context.save()
     context.translate(parts.rings.left, parts.rings.top)
     this.paintEpisodes(context, season, parts.rings, isSingle)

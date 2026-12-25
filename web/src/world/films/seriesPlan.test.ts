@@ -29,7 +29,7 @@ void test('a case has the width of the design, and season 21 is in the second on
 
 void test('the strip shows at most eight rows, and the run brings each season into the view', () => {
   for (const seasons of SEASONS) {
-    const plan = planStrip(400, seasons)
+    const plan = planStrip(400, Array.from({ length: seasons }, (_, index) => String(index + 1)))
     assert.ok(plan.viewHeight / plan.rowHeight <= 8.001)
     for (let index = 0; index < seasons; index++) {
       const run = runTo(plan, index, 0)
@@ -38,6 +38,11 @@ void test('the strip shows at most eight rows, and the run brings each season in
       assert.ok(left + width <= 400)
     }
   }
+})
+
+void test('a year as the number of a season has more space', () => {
+  const [usual, wide] = [['1', '20'], ['1', '1998']].map((labels) => planStrip(300, labels))
+  assert.ok((wide?.numberWidth ?? 0) > (usual?.numberWidth ?? 0))
 })
 
 void test('each episode has a ring in its place, and no ring lies on another one', () => {

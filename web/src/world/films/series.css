@@ -69,7 +69,12 @@
   border-radius: 50%;
 }
 
-.series-page .strip-ring[aria-disabled='true'],
+/* A press beside a ring, or on an earlier hole, takes the can of the row out. */
+.series-page .strip-rings,
+.series-page .strip-ring[aria-disabled='true'] {
+  pointer-events: none;
+}
+
 .series-rings .strip-ring[aria-disabled='true'] {
   cursor: default;
 }
@@ -112,13 +117,18 @@
   white-space: nowrap;
 }
 
+/* The names have two lines of small type beside the title. */
 .series-card-head span {
   flex: 1 1 0;
-  min-width: 0;
+  display: -webkit-box;
+  align-self: center;
+  min-width: calc(var(--mm) * 20);
   overflow: hidden;
+  line-height: 1.15;
   text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .series-episodes {

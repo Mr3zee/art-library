@@ -21,6 +21,8 @@ export interface StripPlan {
   columns: { left: number; width: number }[]
   /** One season has one high row. */
   isSingle: boolean
+  /** The width of the column with the numbers. A season can have a year as its number. */
+  numberWidth: number
 }
 
 export interface Ring { x: number; y: number }
@@ -35,7 +37,12 @@ const PAD = 7
 /** The leather bar covers the right end of the paper. */
 const BAR_PAD = 14
 
-export function planStrip(width: number, seasons: number): StripPlan {
+const NUMBER_MM = 17
+const YEAR_MM = 27
+
+/** @param labels the numbers of the seasons, as the strip shows them */
+export function planStrip(width: number, labels: readonly string[]): StripPlan {
+  const seasons = labels.length
   const columnCount = seasons > ONE_COLUMN ? 2 : 1
   const rows = Math.max(1, Math.ceil(seasons / columnCount))
   const viewHeight = STRIP_HEIGHT - HEAD_MM
@@ -43,6 +50,7 @@ export function planStrip(width: number, seasons: number): StripPlan {
   const columnWidth = (width - PAD - BAR_PAD - (columnCount - 1) * PAD) / columnCount
   return {
     width, height: STRIP_HEIGHT, head: HEAD_MM, rowHeight, rowsHeight: rowHeight * rows, viewHeight, isSingle: seasons === 1,
+    numberWidth: labels.some((label) => label.length > 2) ? YEAR_MM : NUMBER_MM,
     columns: Array.from({ length: columnCount }, (_, index) => ({ left: PAD + index * (columnWidth + PAD), width: columnWidth })),
   }
 }
@@ -76,19 +84,18 @@ export interface RowParts {
   rating: { x: number; y: number }
 }
 
-const NUMBER_MM = 17
 const DATE_MM = 42
 const RATING_MM = 18
 const ICON_MM = 14
 export const RATING_RADIUS = 7.4
 
-export function partsOfRow({ width, height }: { width: number; height: number }, isSingle: boolean): RowParts {
+export function partsOfRow({ width, height }: { width: number; height: number }, { isSingle, numberWidth }: StripPlan): RowParts {
   const middle = height / 2
   if (isSingle) {
     const low = height - 17
     return {
-      number: { x: NUMBER_MM / 2, y: 40 },
-      rings: { left: NUMBER_MM, top: 8, width: width - NUMBER_MM - 2, height: height - 56 },
+      number: { x: numberWidth / 2, y: 40 },
+      rings: { left: numberWidth, top: 8, width: width - numberWidth - 2, height: height - 56 },
       counter: { x: 0, y: low - 20 },
       date: { x: 0, y: low, width: width - RATING_MM - ICON_MM },
       icon: { x: width - RATING_MM - ICON_MM / 2, y: low },
@@ -97,8 +104,8 @@ export function partsOfRow({ width, height }: { width: number; height: number },
   }
   const right = width - RATING_MM - ICON_MM - DATE_MM
   return {
-    number: { x: NUMBER_MM / 2, y: middle },
-    rings: { left: NUMBER_MM, top: 0, width: right - NUMBER_MM - 3, height },
+    number: { x: numberWidth / 2, y: middle },
+    rings: { left: numberWidth, top: 0, width: right - numberWidth - 3, height },
     counter: null,
     date: { x: right, y: middle, width: DATE_MM },
     icon: { x: width - RATING_MM - ICON_MM / 2, y: middle },

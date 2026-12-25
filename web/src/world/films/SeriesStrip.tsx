@@ -37,7 +37,7 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
   const layer = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   const { scale, strip: place, can } = plan
-  const strip = planStrip(place.width / scale - STRIP_PLACE.sides, rows.length)
+  const strip = planStrip(place.width / scale - STRIP_PLACE.sides, print.seasons.map(({ label }) => label))
   const table = engine?.pulled.series
   useLayoutEffect(() => {
     if (!table) return
@@ -91,7 +91,7 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
             {!engine && <canvas ref={plainBody} className="strip-picture" aria-hidden />}
             {rows.map((row, index) => {
               const at = rowPlace(strip, index)
-              const parts = partsOfRow(at, strip.isSingle)
+              const parts = partsOfRow(at, strip)
               return (
                 <li key={row.number} style={{ left: px(at.left), top: px(at.top), width: px(at.width), height: px(at.height) }} onFocus={() => { table?.reveal(index) }}>
                   <button type="button" className="strip-row" tabIndex={isInert ? -1 : 0} aria-current={index === current} aria-label={describeRow(row)} onClick={() => { onRow(index) }} />
@@ -240,7 +240,7 @@ function usePlainPicture(isUsed: boolean, print: StripPrint, width: number, scal
   const body = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     if (!isUsed) return
-    const strip = planStrip(width, print.seasons.length)
+    const strip = planStrip(width, print.seasons.map(({ label }) => label))
     const picture = new StripPicture(strip, scale, Math.min(2, window.devicePixelRatio))
     picture.paint(print)
     const { canvas: from } = picture

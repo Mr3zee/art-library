@@ -654,7 +654,7 @@ export class OpenCase implements OpenItem {
 
   /** The closed case at the left side. It comes with the open one, and both change their places for a season of the other one. */
   private placeOther(plan: SeriesPlan, out: number, turn: number, scale: number, front: number, near: number) {
-    const { beside, box, size: { height, depth }, field, cases, active, other, springs: { swap }, tags } = this
+    const { beside, box, size: { depth }, field, cases, active, other, springs: { swap }, tags } = this
     const { home } = cases[other] ?? {}
     const from = home && field.isInView(home) ? field.poseOf(home) : null
     const [ownWidth, width] = [this.widthOf(active), this.widthOf(other)]
@@ -678,10 +678,10 @@ export class OpenCase implements OpenItem {
       // It is above the open one on the board or below it, or beside it. So it goes behind it to the left side.
       this.setPose(beside, straight, side(width), turn, turn, depth, 0)
     } else {
-      // The board of this case isn't in the view, so it comes over the lower edge of the window.
+      // The board of this case isn't in the view, so it comes over the left edge of the window. The floor is at the lower edge.
       const end = side(width)
-      const below = this.toRoom(place.left, window.innerHeight + 30, this.levelOf(plan), this.middle).y - height * scale
-      this.setPose(beside, { ...end, y: below }, end, smooth(0.1, 1, turn), 1, depth, 0)
+      const outside = this.toRoom(-place.width - 40, place.top, this.levelOf(plan), this.middle).x
+      this.setPose(beside, { ...end, x: outside }, end, smooth(0.1, 1, turn), 1, depth, 0)
     }
     beside.updateMatrixWorld()
     const isReadable = turn > 0.35
@@ -810,7 +810,7 @@ export class OpenCase implements OpenItem {
 
   private stripPlan(): StripPlan {
     const { strip, scale } = this.planNow(0)
-    return planStrip(strip.width / scale - STRIP_SIDES_MM, this.shown?.print.seasons.length ?? 1)
+    return planStrip(strip.width / scale - STRIP_SIDES_MM, this.shown?.print.seasons.map(({ label }) => label) ?? ['1'])
   }
 
   /** Draws the picture of the strip again when its texts or its size are other ones. */

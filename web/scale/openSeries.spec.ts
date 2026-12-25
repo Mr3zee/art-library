@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
 import { installRecorder, record } from './recorder.ts'
-import { logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { announced, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -83,7 +83,7 @@ for (const [seasons, width] of [[1, 31], [5, 109], [20, 400], [40, 400]] as cons
   test(`a case of ${String(seasons)} seasons opens with its strip and closes again`, async ({ page }) => {
     await openRoom(page)
     const itemId = await openSeries(page, seasons)
-    expect((await pulled(page)).away).toBe(seasons === 40 ? expect.stringContaining(itemId) : itemId)
+    expect((await pulled(page)).away).toBe(itemId)
     await expect(rows(page)).toHaveCount(seasons)
     const box = await page.evaluate(() => {
       const part = window.room.engine.pulled.solids.parts.find(({ high }) => high[1] === 200 && high[2] < 0)
@@ -159,6 +159,51 @@ test('a press on a ring punches it, a later one punches all up to it, and the la
   await cardOf(page).getByRole('button', { name: 'Watch again' }).click()
   await expect.poll(() => onServer(page, 0)).toBe(0)
   await expect(cardOf(page).locator('.page-line')).toHaveCount(1)
+})
+
+test('a press on an earlier hole takes the can of its row out', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 5)
+  const hole = await rows(page).nth(0).locator('.strip-ring').nth(2).boundingBox()
+  await page.mouse.click((hole?.x ?? 0) + (hole?.width ?? 0) / 2, (hole?.y ?? 0) + (hole?.height ?? 0) / 2)
+  await expect(rows(page).nth(0).locator('.strip-row')).toHaveAttribute('aria-current', 'true')
+  await rest(page)
+  expect(await onServer(page, 0)).toBe(await rows(page).nth(0).locator('.strip-ring').count())
+})
+
+test('a season with many episodes has a dial, and the reader can type the number', async ({ page }) => {
+  await openRoom(page)
+  // It has the specials, a year as the number of a season, and seasons with an unknown number of episodes.
+  const itemId = await page.evaluate(() => window.room.engine.field.places.find(({ book }) => book.title.startsWith('Grandmother'))?.book.itemId ?? '')
+  await place(page, itemId).focus()
+  await page.keyboard.press('Enter')
+  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await expect(rows(page).last().locator('.strip-row')).toHaveAccessibleName(/^Specials/)
+  const dial = rows(page).nth(1).locator('.strip-dial')
+  await expect(dial).toHaveAttribute('aria-valuenow', '30')
+  await dial.click()
+  await expect(dial).toHaveAttribute('aria-valuenow', '31')
+  await rows(page).nth(1).locator('.strip-counter').click()
+  await page.keyboard.type('44')
+  await page.keyboard.press('Enter')
+  await expect(dial).toHaveAttribute('aria-valuenow', '44')
+  await expect(rows(page).nth(1).locator('.strip-row')).toHaveAccessibleName(/44 of 52/)
+  // Nobody knows the number of the episodes, so each punch adds a ring.
+  const rings = rows(page).last().locator('.strip-ring')
+  await expect(rings).toHaveCount(1)
+  await rings.first().click()
+  await expect(rings).toHaveCount(2)
+})
+
+test('the reader can\'t leave the film room while a case is open, and the sign says why', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 5)
+  await page.keyboard.press('Shift+ArrowLeft')
+  await rest(page)
+  expect(await page.evaluate(() => window.room.engine.description.id)).toBe('films')
+  await expect(announced(page)).not.toHaveText('')
+  await expect(table(page)).toHaveAttribute('data-ready', 'true')
 })
 
 test('a hole on the open card and on the strip is the same hole', async ({ page }) => {
