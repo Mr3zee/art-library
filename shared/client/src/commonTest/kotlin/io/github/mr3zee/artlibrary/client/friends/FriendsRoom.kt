@@ -27,9 +27,10 @@ internal const val KIM = "kim@b.example"
 internal fun roomTest(
     demoFriends: DemoFriends = DemoFriends.NONE,
     friendCount: Int = 0,
+    openWings: Set<Wing> = setOf(Wing.BOOKS),
     body: suspend TestScope.(FriendsRoom) -> Unit,
 ) = runTest {
-    val room = FriendsRoom(this, demoFriends, friendCount)
+    val room = FriendsRoom(this, demoFriends, friendCount, openWings)
     try {
         body(room)
     } finally {

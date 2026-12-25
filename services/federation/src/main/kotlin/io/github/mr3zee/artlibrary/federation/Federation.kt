@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.common.DatabaseLock
 import io.github.mr3zee.artlibrary.common.GrpcService
@@ -30,6 +31,7 @@ import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryAccounts
 import io.github.mr3zee.artlibrary.federation.grpc.MAX_COVERS_PER_ACCOUNT
 import io.github.mr3zee.artlibrary.federation.grpc.MAX_VISITS_PER_ACCOUNT
+import io.github.mr3zee.artlibrary.federation.grpc.CatalogRecords
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.Places
@@ -171,7 +173,9 @@ internal fun startFederation(
             val accounts = LibraryAccounts(library.withService<AccountService>(), administration, firstAccount::found)
             val peers = KnownPeers(database, instance, clock)
             // One object for all calls, because it limits the reads of all visits together.
-            val libraries = OwnLibraries(library.withService<SharingService>(), catalog.withService<CatalogService>(), wings)
+            val libraries = OwnLibraries(
+                library.withService<SharingService>(), CatalogRecords(catalog.withService<CatalogService>(), catalog.withService<RecordService>()), wings,
+            )
             contact = config.domain?.let { 
                 InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, libraries, clock, network, options, telemetry)
             }

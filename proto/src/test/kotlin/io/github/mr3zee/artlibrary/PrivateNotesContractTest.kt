@@ -23,13 +23,15 @@ class PrivateNotesContractTest {
         for (file in files) for (message in file.messageTypeList) add(".${file.`package`}", message)
     }
 
-    /** Returns the paths to the fields that only the owner may get, also in the messages inside of [names]. */
-    private fun privateFields(names: Collection<String>): List<String> {
+    private val ownerOnly = Regex("private|note|crate|crossed|old_shel|cut_status|hand_item", RegexOption.IGNORE_CASE)
+
+    /** Returns the paths to the fields with a name like [wanted], also in the messages inside of [names]. */
+    private fun privateFields(names: Collection<String>, wanted: Regex = ownerOnly): List<String> {
         val seen = mutableSetOf<String>()
         fun walk(name: String): List<String> {
             if (!seen.add(name)) return emptyList()
             return messages.getValue(name).fieldList.flatMap { field ->
-                val found = if (Regex("private|note|crate|crossed|old_shel|cut_status|hand_item", RegexOption.IGNORE_CASE) in field.name) listOf("$name.${field.name}") else emptyList()
+                val found = if (wanted in field.name) listOf("$name.${field.name}") else emptyList()
                 found + if (field.typeName in messages) walk(field.typeName) else emptyList()
             }
         }
@@ -48,6 +50,18 @@ class PrivateNotesContractTest {
             (messagesOf("artlibrary/library/v1/sharing.proto") - ".artlibrary.library.v1.SetItemHiddenResponse")
         assertTrue(names.size > 60, "${names.size}")
         assertEquals(emptyList(), privateFields(names))
+    }
+
+    /** Who made a record, and that a user typed it, stays on the instance. */
+    @Test
+    fun noMessageForOthersHasAFieldForTheCreatorOfARecord() {
+        val creator = Regex("account|created|manual|external|record_id|cover_key")
+        val answers = files.filter { it.`package` == "artlibrary.federation.v1" }.flatMap { messagesOf(it.name) } + ".artlibrary.friends.v1.ReadFriendLibraryResponse"
+        assertTrue(".artlibrary.federation.v1.SharedGame" in answers)
+        assertEquals(emptyList(), privateFields(answers, creator))
+        // The same walk finds the fields in the catalog.
+        val inCatalog = privateFields(listOf(".artlibrary.catalog.v1.GetRecordsResponse"), creator)
+        assertEquals(listOf("external_keys", "manual"), inCatalog.map { it.substringAfterLast('.') }.sorted())
     }
 
     /** Without this, a wrong walk finds nothing and the test above passes. */

@@ -173,7 +173,7 @@ class FriendPrivacyTest {
                 for (route in routes) for (spelling in spellings) {
                     val (method, path) = route.split(' ')
                     val (status, answer) = gateway.send(
-                        method, "${path.replace("/api/v1/friends/", spelling)}?version=$VERSION&size=small", body = bodyOf(path),
+                        method, "${path.replace("/api/v1/friends/", spelling)}?wing=GAMES&version=$VERSION&size=small", body = bodyOf(path),
                     )
                     assertTrue(status in listOf(404, 500, 503), "$route: $status ${answer.decodeToString()}")
                 }
@@ -198,7 +198,7 @@ class FriendPrivacyTest {
             }
         }
         val telemetry = record(requests = 3, visits) { gateway ->
-            for (path in listOf("library?version=$VERSION", "library?page=$VERSION", "items/$ID/cover?size=small")) {
+            for (path in listOf("library?wing=BOOKS&version=$VERSION", "library?wing=VIDEO&page=$VERSION", "items/$ID/cover?size=small")) {
                 assertEquals(200, gateway.send("GET", "/api/v1/friends/$ID/$path").first, path)
             }
         }

@@ -74,7 +74,7 @@ class CrossedOutLinesPrivacyTest {
         assertEquals(3, own.count { LINE_MARKER in it.text.orEmpty() })
         val line = own.first().id
         val paths = listOf(
-            "/instance", "/me", "/library?wing=BOOKS", "/library/sharing", "/friends", "/friends/$friend/library", "/library/items/$item", "/library/crossed-out/$line",
+            "/instance", "/me", "/library?wing=BOOKS", "/library/sharing", "/friends", "/friends/$friend/library?wing=BOOKS", "/library/items/$item", "/library/crossed-out/$line",
             "/books/search?query=$LINE_MARKER", "/admin/federation", "/admin/federation/accounts", "/admin/accounts",
         )
         for (name in listOf("ann", "bob", "dan", null)) RawBrowser(this).use { browser ->

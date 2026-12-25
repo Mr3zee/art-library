@@ -40,8 +40,11 @@ internal fun ownFeatures(open: Set<Wing>): List<String> = listOf(FRIEND_INVITES)
 internal class AskedWing(val wing: ProtoWing, features: List<String>) {
     private val known: List<Wing> = features.take(MAX_FEATURES).let { names -> Wing.entries.filter { it.feature == null || it.feature in names } }
 
+    /** `null` for a wing that the friend's instance or this release doesn't know. */
+    val knownWing: Wing? = known.find { it.toProto() == wing }
+
     /** What `library` gets. For [LibraryWing.UNSPECIFIED], it has the answer of a wing that the owner doesn't share. */
-    val ofLibrary: LibraryWing = known.find { it.toProto() == wing }?.toLibrary() ?: LibraryWing.UNSPECIFIED
+    val ofLibrary: LibraryWing = knownWing?.toLibrary() ?: LibraryWing.UNSPECIFIED
 
     /** An item of another kind is absent. The kinds of a wing come with its feature. */
     val knownKinds: List<LibraryItemKind> = ItemKind.entries.filter { wingOf(it) in known }.map { it.toLibrary() }
@@ -53,10 +56,12 @@ internal class AskedWing(val wing: ProtoWing, features: List<String>) {
      */
     fun shownWings(shared: List<LibraryWing>): List<ProtoWing> = shared.mapNotNull { wing -> known.find { it.toLibrary() == wing }?.toProto() }
 
-    companion object {
-        /** For a friend on this instance, whose app has the same release. */
-        fun ownBooks() = AskedWing(ProtoWing.BOOKS, ownFeatures(Wing.entries.toSet()))
-    }
+    // For the answer of another instance, which can be hostile.
+
+    fun knows(shown: ProtoWing): Boolean = known.any { it.toProto() == shown }
+
+    /** The [wing] has items of the [kind]. */
+    fun has(kind: ItemKind): Boolean = wingOf(kind) == knownWing
 }
 
 private fun Wing.toLibrary(): LibraryWing = when (this) {
@@ -64,6 +69,9 @@ private fun Wing.toLibrary(): LibraryWing = when (this) {
     Wing.VIDEO -> LibraryWing.VIDEO
     Wing.GAMES -> LibraryWing.GAMES
 }
+
+/** The wing of an item of `library`, or `null` for a kind that this release doesn't know. */
+internal fun wingOf(kind: LibraryItemKind): Wing? = ItemKind.entries.find { it.toLibrary() == kind }?.let(::wingOf)
 
 private fun ItemKind.toLibrary(): LibraryItemKind = when (this) {
     ItemKind.BOOK -> LibraryItemKind.BOOK

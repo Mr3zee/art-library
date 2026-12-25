@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,8 +15,13 @@ class VisitViewModel(
         scope.launch { store.visit.collect { mutableState.value = it } }
     }
 
-    fun start(friendId: String) {
-        store.start(friendId)
+    fun start(friendId: String, wing: Wing = Wing.BOOKS) {
+        store.start(friendId, wing)
+    }
+
+    /** Another room of the same friend. */
+    fun goTo(wing: Wing) {
+        store.goTo(wing)
     }
 
     fun tryAgain() {

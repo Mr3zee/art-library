@@ -8,12 +8,18 @@ import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataRequest
 import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataResponse
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.ExternalKey
+import io.github.mr3zee.artlibrary.catalog.v1.Film
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.GetRecordsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetRecordsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
+import io.github.mr3zee.artlibrary.catalog.v1.Record
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
@@ -92,6 +98,8 @@ data class FakeBook(
     val reviews: List<String> = emptyList(),
     val opinion: Pair<Int, String>? = null,
     val pose: SharedPose = SharedPose.STANDING,
+    /** Tells the wing whose record service has the cover. */
+    val kind: ItemKind = ItemKind.BOOK,
     /** More facts of the item. */
     val facts: SharedItem.Builder.() -> Unit = {},
 )
@@ -117,8 +125,8 @@ class FakeOwner(val id: String, val userName: String) {
     /** The wings that friends see, as in the settings of the owner. */
     var sharedWings: List<Wing> = listOf(Wing.BOOKS)
         private set
-    val statuses = listOf(Uuid.random().toString(), Uuid.random().toString())
-    private val shelfId = Uuid.random().toString()
+    var statuses = listOf(Uuid.random().toString(), Uuid.random().toString())
+    var shelfId = Uuid.random().toString()
 
     var counter = 0L
         private set
@@ -411,7 +419,7 @@ class FakeLibrary {
             owners.values.find { it.id == message.accountId }?.let { visibleOwner(it.id) }
             val book = owners.values.find { it.id == message.accountId }?.visible()?.find { it.id == message.itemId }
                 ?: notFound("This book doesn't exist.")
-            return GetSharedItemResponse { recordId = book.editionId }
+            return GetSharedItemResponse { recordId = book.editionId; kind = book.kind }
         }
 
         override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse {
@@ -432,6 +440,10 @@ class FakeCatalog : CatalogService by unused() {
     /** The image of each cover. `null`: three chunks that are no image. */
     @Volatile
     var image: TestImage? = null
+
+    /** Another source than [EditionSource.MANUAL] gives each edition a key that a friend gets. */
+    @Volatile
+    var source: EditionSource = EditionSource.MANUAL
 
     /** Extra bytes in the title of each edition. */
     @Volatile
@@ -470,7 +482,7 @@ class FakeCatalog : CatalogService by unused() {
         title = "Title $padding"
         authors = listOf("Author")
         pageCount = 100
-        source = EditionSource.MANUAL
+        source = this@FakeCatalog.source
         sourceKey = editionId
         if (editionId !in withoutCover) cover = Cover {
             key = "key-$editionId"
@@ -510,6 +522,45 @@ class FakeCatalog : CatalogService by unused() {
 
     companion object {
         const val CHUNKS = 3
+    }
+}
+
+/** Has a record for each ID that isn't in [missing]: the one of [records], or else a film. Each record has the values that a friend must never get. */
+class FakeRecords : RecordService by unused() {
+    val missing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    val records = ConcurrentHashMap<String, Record>()
+
+    /** The number of IDs in each call. */
+    val calls: MutableList<Int> = CopyOnWriteArrayList()
+
+    override suspend fun getRecords(message: GetRecordsRequest): GetRecordsResponse {
+        calls += message.ids.size
+        val (unknown, known) = message.ids.distinct().partition { it in missing }
+        return GetRecordsResponse {
+            records = known.map { this@FakeRecords.records[it] ?: record(it, Record.Details.Film(Film { directors = listOf("Director"); runtimeMinutes = 116 })) }
+            missingIds = unknown
+        }
+    }
+
+    companion object {
+        const val PRIVATE = "Canary"
+
+        fun record(recordId: String, details: Record.Details?, title: String = "Title") = Record {
+            id = recordId
+            this.title = title
+            originalTitle = PRIVATE
+            originalLanguage = PRIVATE
+            year = 1984
+            manual = true
+            externalKeys = listOf(ExternalKey { source = PRIVATE; key = PRIVATE })
+            this.details = details
+            cover = Cover {
+                key = PRIVATE
+                width = 100
+                height = 200
+                dominantColors = listOf("#112233")
+            }
+        }
     }
 }
 

@@ -1,6 +1,11 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.Game
+import io.github.mr3zee.artlibrary.catalog.v1.Record
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
+import io.github.mr3zee.artlibrary.catalog.v1.Series
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
@@ -12,8 +17,12 @@ import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.remote.INBOX_PLACES_OF_OWNER
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
+import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 import io.github.mr3zee.artlibrary.friends.v1.AcceptLetterRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.Address
@@ -97,12 +106,14 @@ class TestFederation internal constructor(
     private val testClock = clock
     val clock: TestClock get() = checkNotNull(testClock)
     val catalog = FakeCatalog()
+    val records = FakeRecords()
     private val backends = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
             registerService<AccountService> { library.accountService }
             registerService<AccountAdministrationService> { library.administrationService }
             registerService<SharingService> { library.sharingService }
             registerService<CatalogService> { catalog }
+            registerService<RecordService> { records }
         }
     }.start()
     private val backendAddress = "$LOOPBACK:${backends.port}"
@@ -210,27 +221,30 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
     suspend fun unblockAll() = view().blocks.forEach { unblock(it.id) }
 
     /** Reads one page. */
-    suspend fun page(friendId: String, version: ByteString? = null, token: ByteString? = null): ReadFriendLibraryResponse.Result {
+    suspend fun page(
+        friendId: String, version: ByteString? = null, token: ByteString? = null, wing: Wing = Wing.BOOKS,
+    ): ReadFriendLibraryResponse.Result {
         require(version == null || token == null)
         return checkNotNull(app.visits.readFriendLibrary(ReadFriendLibraryRequest {
             accountId = me
             this.friendId = friendId
+            this.wing = wing
             version?.let { from = ReadFriendLibraryRequest.From.KnownVersion(it) }
             token?.let { from = ReadFriendLibraryRequest.From.PageToken(it) }
         }).result)
     }
 
     /** Reads all pages, up to the first failure. The web client also starts again after a change. */
-    suspend fun visit(friendId: String, version: ByteString? = null): VisitResult {
+    suspend fun visit(friendId: String, version: ByteString? = null, wing: Wing = Wing.BOOKS): VisitResult {
         val pages = mutableListOf<FriendLibraryPage>()
-        var answer = page(friendId, version)
+        var answer = page(friendId, version, wing = wing)
         while (true) {
             when (val result = answer) {
                 is ReadFriendLibraryResponse.Result.Closed -> return VisitResult(pages, result.value.reason)
                 is ReadFriendLibraryResponse.Result.Page -> {
                     pages += result.value
                     if (!result.value.presence.hasNextPageToken) return VisitResult(pages, null)
-                    answer = page(friendId, token = result.value.nextPageToken)
+                    answer = page(friendId, token = result.value.nextPageToken, wing = wing)
                 }
             }
         }
@@ -244,6 +258,34 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
             size?.let { this.size = it }
         }).toList().map { checkNotNull(it.part) }
 }
+
+/** An owner with a book, a film, a series, and a game. The rooms of all three wings are open. */
+class OwnerOfAllKinds(private val app: TestFederation, private val owner: FakeOwner) {
+    val book = FakeBook()
+    val film = FakeBook(kind = ItemKind.FILM)
+    val series = FakeBook(kind = ItemKind.SERIES)
+    val game = FakeBook(kind = ItemKind.GAME)
+
+    init {
+        owner.share(LibraryWing.BOOKS, LibraryWing.VIDEO, LibraryWing.GAMES)
+        app.records.records[series.editionId] = FakeRecords.record(series.editionId, Record.Details.Series(Series { creators = listOf("Creator") }))
+        app.records.records[game.editionId] = FakeRecords.record(game.editionId, Record.Details.Game(Game { developers = listOf("Studio") }))
+        fill(Wing.BOOKS)
+    }
+
+    /** The fake library has the same items for each wing. So a test gives it the ones of the next visit. */
+    fun fill(wing: Wing): List<FakeBook> {
+        val items = when (wing) {
+            Wing.VIDEO -> listOf(film, series)
+            Wing.GAMES -> listOf(game)
+            else -> listOf(book)
+        }
+        owner.setBooks { items }
+        return items
+    }
+}
+
+val ALL_WINGS = listOf(LibraryWing.BOOKS, LibraryWing.VIDEO, LibraryWing.GAMES)
 
 /** @property reason `null` for a complete library */
 class VisitResult(val pages: List<FriendLibraryPage>, private val reason: RoomClosedReason?) {
@@ -301,9 +343,10 @@ fun federationTest(
     domain: String? = null,
     mode: FederationMode = FederationMode.OPEN,
     equalTime: Duration = 5.milliseconds,
+    library: FakeLibrary = FakeLibrary(),
     configure: (FederationConfig) -> FederationConfig = { it },
     test: suspend TestFederation.() -> Unit,
-) = TestFederation(domain, mode, equalTime = equalTime, configure = configure).use { runBlocking { it.test() } }
+) = TestFederation(domain, mode, equalTime = equalTime, library = library, configure = configure).use { runBlocking { it.test() } }
 
 suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String? {
     val status = assertFailsWith<GrpcStatusException> { call() }.status
@@ -320,3 +363,6 @@ class TestClock(private var now: Instant = Instant.parse("2026-12-22T10:00:00Z")
         now += duration
     }
 }
+
+/** `null` for a film, a series, or a game. */
+internal val SharedItem.edition: SharedEdition? get() = (record as? SharedItem.Record.Edition)?.value

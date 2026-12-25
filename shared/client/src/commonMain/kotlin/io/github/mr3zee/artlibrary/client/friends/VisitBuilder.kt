@@ -2,22 +2,29 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedMedia
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
+import io.github.mr3zee.artlibrary.api.friends.VisitedRecord
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.api.records.Season
 import io.github.mr3zee.artlibrary.domain.VisitLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 
 /**
  * Puts the pages of one visit together. The gateway checks each page alone and stores nothing about a visit. So only this class sees all pages of an
  * instance that can be hostile.
  */
-internal class VisitBuilder(private val first: VisitPage) {
+internal class VisitBuilder(private val first: VisitPage, private val wing: Wing) {
     private val statuses = first.room?.customStatuses.orEmpty().map { it.id }.toSet()
 
-    /** In the order of the visit. `null` is an item with a kind that the own instance doesn't know. It keeps its place until [part] removes it. */
+    /** In the order of the visit. `null` is an item that the own instance doesn't know. It keeps its place until [part] removes it. */
     private val items = first.places().orEmpty().toMutableList()
     private var hasMore = first.nextPage != null
     private var size = first.size()
@@ -89,6 +96,8 @@ internal class VisitBuilder(private val first: VisitPage) {
         val growing = if (next <= complete.size) null else room.shelves.getOrNull(lists.size - 1)?.let { ItemPlace.OnShelf(it.id) } ?: ItemPlace.Cart
         val library = VisitedLibrary(
             ownerDisplayName = room.ownerDisplayName,
+            wing = wing,
+            wings = room.wings,
             shelves = room.shelves.zip(lists) { shelf, ids -> Shelf(shelf.id, shelf.name, ids) },
             cart = if (room.cartItemCount == null) null else if (isCartReached) lists.last() else emptyList(),
             items = shown,
@@ -110,12 +119,30 @@ internal class VisitBuilder(private val first: VisitPage) {
         items.sumOf { it.size() } + continuedReads.sumOf { it.size() } + unknownItems.size * VisitLimits.ITEM_SIZE
 
     private fun VisitedItem.size(): Long {
-        val texts = edition.run {
-            listOfNotNull(title, subtitle, publisher, publishDate, isbn13, language, sourceKey?.key) + authors + cover?.dominantColors.orEmpty()
-        }
-        return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.size() } +
-            (opinion?.let { VisitLimits.READ_SIZE + (it.review?.length ?: 0) } ?: 0)
+        val opinions = seasons.map { it.opinion ?: VisitedOpinion() } + listOfNotNull(opinion)
+        return VisitLimits.ITEM_SIZE + id.length + record.size() + reads.sumOf { it.size() } + opinions.sumOf { it.size() } +
+            copies.holdings.size * VisitLimits.READ_SIZE
     }
+
+    private fun VisitedRecord.size(): Long {
+        val texts = when (this) {
+            is VisitedEdition -> listOfNotNull(subtitle, publisher, publishDate, isbn13, language, sourceKey?.key) + authors
+            is VisitedMedia -> details.people + seasons.mapNotNull { it.name }
+        }
+        val seasonCount = (this as? VisitedMedia)?.seasons.orEmpty().size
+        return (texts + title + cover?.dominantColors.orEmpty()).sumOf { it.length.toLong() } + seasonCount * VisitLimits.READ_SIZE
+    }
+
+    private val VisitedMedia.seasons: List<Season> get() = (details as? RecordDetails.Series)?.seasons.orEmpty()
+
+    private val RecordDetails.people: List<String>
+        get() = when (this) {
+            is RecordDetails.Film -> directors
+            is RecordDetails.Series -> creators
+            is RecordDetails.Game -> developers
+        }
+
+    private fun VisitedOpinion.size(): Long = 0L + VisitLimits.READ_SIZE + (review?.length ?: 0)
 
     private fun VisitedRead.size(): Long = 0L + VisitLimits.READ_SIZE + (date?.length ?: 0) + (review?.length ?: 0)
 

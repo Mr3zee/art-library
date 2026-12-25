@@ -6,8 +6,10 @@ import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BookLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
+import io.github.mr3zee.artlibrary.federation.v1.Wing as SharedWing
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
@@ -70,9 +72,12 @@ internal fun Route.visitRoutes(visits: VisitService, catalog: CatalogService, an
             val parameters = call.request.queryParameters
             val page = parameters["page"]
             val version = parameters["version"]?.let(::parseBytes)
+            // A missing or an unknown name is one more wing that the friend doesn't show.
+            val shownWing = Wing.entries.find { it.name == parameters["wing"] }?.toShared() ?: SharedWing.UNSPECIFIED
             val request = ReadFriendLibraryRequest {
                 accountId = call.accountId
                 friendId = friend
+                wing = shownWing
                 // The federation service answers a wrong page as one of an old version.
                 if (page != null) from = ReadFriendLibraryRequest.From.PageToken(parseBytes(page) ?: ByteString())
                 else version?.let { from = ReadFriendLibraryRequest.From.KnownVersion(it) }

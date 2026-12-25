@@ -1,15 +1,10 @@
 package io.github.mr3zee.artlibrary.federation.grpc
 
-import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
 import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
-import io.github.mr3zee.artlibrary.catalog.v1.Edition
-import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
-import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
-import io.github.mr3zee.artlibrary.catalog.v1.invoke
-import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.federation.remote.AskedWing
+import io.github.mr3zee.artlibrary.federation.remote.wingOf
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
@@ -20,6 +15,7 @@ import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
@@ -32,7 +28,6 @@ import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.io.bytestring.ByteString
@@ -51,8 +46,8 @@ private val READ_TIME_LIMIT = 30.seconds
  */
 internal const val MAX_LIBRARY_READS = 4
 
-/** An edition can have 50 KB of names, so the editions of a complete page don't come in one message. */
-private const val EDITIONS_OF_PAGE_PART = 100
+/** A record can have more than 50 KB of names, so the records of a complete page don't come in one message. */
+private const val RECORDS_OF_PAGE_PART = 100
 
 /** The number of tries to get a page, when the owner changes the library during the read. */
 private const val MAX_TRIES = 3
@@ -68,7 +63,7 @@ internal enum class SnapshotState { CURRENT, CHANGED, NO_OWNER }
  * checks the friendship. No function logs an owner, a book, or a friend (P-049). Each function that reads the library throws an
  * [OwnerIsOffException] when the account of the owner is off.
  */
-internal class OwnLibraries(private val sharing: SharingService, private val catalog: CatalogService, val wings: InstanceWings) {
+internal class OwnLibraries(private val sharing: SharingService, private val catalog: CatalogRecords, val wings: InstanceWings) {
     private val libraryReads = Semaphore(MAX_LIBRARY_READS)
 
     /**
@@ -90,7 +85,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         data object Changed : PageRead
     }
 
-    /** Reads the complete outline and all editions one time, for the version and for the numbers of items. */
+    /** Reads the complete outline and all records one time, for the version and for the numbers of items. */
     suspend fun firstPage(owner: Owner, knownVersion: ByteString?): PageRead {
         repeat(MAX_TRIES) {
             val outline = when (val read = readOutline(owner)) {
@@ -99,7 +94,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
                 is OutlineRead.Open -> read.response
             }
             val measure = measure(owner, outline)
-            val start = PagePlace(outline.sharingCounter, outline.version, measure.version, measure.header.itemCount, measure.editionSum)
+            val start = PagePlace(outline.sharingCounter, outline.version, measure.version, measure.header.itemCount, measure.recordSum)
             if (measure.version == knownVersion) return PageRead.Unchanged(start)
             val page = readPage(owner, start, measure.header)
             // Nothing of this version left the service, so a new start is possible.
@@ -132,11 +127,11 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
                 continue
             }
             if (part.unknownItem) return PageRead.Changed
-            builder.add(part) { ids -> readEditions(ids) }
+            builder.add(part) { ids -> readRecords(owner, ids) }
         }
         val next = builder.place
-        // The catalog changed: another number of items has an edition, or an edition has another content.
-        if (next.sentItems > next.itemCount || next.isAtEnd && next.editionSum != 0L) return PageRead.Changed
+        // The catalog changed: another number of items has a record, or a record has another content.
+        if (next.sentItems > next.itemCount || next.isAtEnd && next.recordSum != 0L) return PageRead.Changed
         if (!next.isAtEnd && !builder.hasContent) return PageRead.Changed
         return PageRead.Open(builder.toPage(), next)
     }
@@ -166,7 +161,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             OutlineRead.TooLarge -> return Current.Other(SnapshotState.CHANGED)
             is OutlineRead.Open -> read.response
         }
-        // The friend doesn't see an item without an edition. So another version of `library` can be the same for the friend.
+        // The friend doesn't see an item without a record. So another version of `library` can be the same for the friend.
         val isSame = outline.version == place.libraryVersion || measure(owner, outline).version == place.version
         return if (isSame) Current.Same(place.copy(counter = outline.sharingCounter, libraryVersion = outline.version))
         else Current.Other(SnapshotState.CHANGED)
@@ -196,11 +191,13 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     }
 
     private suspend fun measure(owner: Owner, outline: GetSharedOutlineResponse): LibraryMeasure =
-        measure(outline.outline, owner.ownerName, owner.asked.shownWings(outline.outline.sharedWings)) { ids -> readEditions(ids).mapValues { (_, edition) -> edition.toShared().hash() } }
+        measure(outline.outline, owner.ownerName, owner.asked.shownWings(outline.outline.sharedWings)) { ids ->
+            readRecords(owner, ids).mapValues { (_, record) -> record.hash() }
+        }
 
     /** Collects one page from one or more parts of the library. */
     private class PageBuilder(private val start: PagePlace, private val header: SharedLibraryHeader?) {
-        private val space = ItemSpace()
+        private val space = ItemSpace(header)
         private val continuedReads = mutableListOf<SharedRead>()
         private val items = mutableListOf<SharedItem>()
 
@@ -210,8 +207,8 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             private set
 
         /**
-         * The last item in the parts, also without an edition. Only [place] goes into the token: the owner can hide or delete an item without an
-         * edition, and the friend must not see an effect.
+         * The last item in the parts, also without a record. Only [place] goes into the token: the owner can hide or delete an item without a
+         * record, and the friend must not see an effect.
          */
         var lastReadItem = start.lastItem
             private set
@@ -226,18 +223,18 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
             stacks = VisibleStacks(isOnShownItem = true)
         }
 
-        /** A part can have only items without an edition. Then the page needs the next part too. */
-        suspend fun add(part: GetSharedItemsResponse, readEditions: suspend (List<String>) -> Map<String, Edition>) {
+        /** A part can have only items without a record. Then the page needs the next part too. */
+        suspend fun add(part: GetSharedItemsResponse, readRecords: suspend (List<String>) -> Map<String, SharedItem.Record>) {
             if (part.items.isEmpty() && part.continuedReads.isEmpty()) {
                 isComplete = true
                 return
             }
             addContinued(part)
-            for (items in part.items.chunked(EDITIONS_OF_PAGE_PART)) {
-                val editions = readEditions(items.map { it.recordId })
+            for (items in part.items.chunked(RECORDS_OF_PAGE_PART)) {
+                val records = readRecords(items.map { it.recordId })
                 for (item in items) {
                     val hasMore = part.hasMoreReads && item === part.items.last()
-                    if (!add(item, editions[item.recordId], hasMore)) return
+                    if (!add(item, records[item.recordId], hasMore)) return
                 }
             }
             isComplete = hasContent || place.isAtEnd
@@ -245,34 +242,36 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
 
         private fun addContinued(part: GetSharedItemsResponse) {
             val readsBefore = place.readsOfLastItem ?: return
-            continuedReads += part.continuedReads.map { it.toShared() }
-            space.take(continuedReads)
+            val reads = part.continuedReads.map { it.toShared() }
+            continuedReads += reads
+            space.takeContinued(reads)
             val hasMore = part.hasMoreReads && part.items.isEmpty()
             place = place.copy(readsOfLastItem = if (hasMore) readsBefore + part.continuedReads.size else null)
         }
 
-        private fun add(item: LibraryItem, edition: Edition?, hasMoreReads: Boolean): Boolean {
+        /** Returns `false` when the page is complete. */
+        private fun add(item: LibraryItem, record: SharedItem.Record?, hasMoreReads: Boolean): Boolean {
             val id = Uuid.parse(item.id)
-            if (edition == null) {
+            if (record == null) {
                 lastReadItem = id
                 stacks.leaveOut(item.pose.toShared())
                 return true
             }
-            val sharedEdition = edition.toShared()
-            val shared = item.toShared(sharedEdition, stacks.show(item.pose.toShared()))
-            if (!space.take(shared)) {
+            val shown = space.take(item.toShared(record, stacks.show(item.pose.toShared())))
+            if (shown == null) {
                 isComplete = true
                 return false
             }
-            items += shared
+            items += shown
             lastReadItem = id
+            isComplete = shown.reads.size < item.reads.size
             place = place.copy(
                 lastItem = id,
-                readsOfLastItem = if (hasMoreReads) item.reads.size else null,
+                readsOfLastItem = if (hasMoreReads || isComplete) shown.reads.size else null,
                 sentItems = place.sentItems + 1,
-                editionSum = place.editionSum - sumPart(sharedEdition.hash()),
+                recordSum = place.recordSum - sumPart(record.hash()),
             )
-            return true
+            return !isComplete
         }
 
         fun toPage() = LibraryPage(
@@ -332,39 +331,27 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         }
     }
 
-    /**
-     * Returns the editions by their IDs, without the ones that the catalog doesn't have. A log line about them would show the visit to the
-     * administrator (P-049). The gateway logs them when the owner loads the library.
-     */
-    private suspend fun readEditions(ids: List<String>): Map<String, Edition> =
-        callBackend { catalog.getEditions(GetEditionsRequest { this.ids = ids }) }.editions.associateBy { it.id }
+    /** A wing that the friend doesn't know has no items, so it needs no record. */
+    private suspend fun readRecords(owner: Owner, ids: List<String>): Map<String, SharedItem.Record> =
+        owner.asked.knownWing?.let { catalog.find(it, ids) }.orEmpty()
 
-    /** Returns `null` for an unknown item, a hidden one, and one without a cover. */
+    /** Returns `null` for an unknown item, a hidden one, and one without a cover. The work is the same for the items of each wing. */
     suspend fun findCover(ownerId: Uuid, itemId: String): String? {
-        val editionId = findEdition(ownerId, itemId) ?: return null
-        val edition = callBackend { catalog.getEditions(GetEditionsRequest { ids = listOf(editionId) }) }.editions.singleOrNull()
-        return edition?.takeIf { it.presence.hasCover }?.cover?.key
+        val item = findItem(ownerId, itemId) ?: return null
+        return wingOf(item.kind)?.let { catalog.coverKey(it, item.recordId) }
     }
 
-    suspend fun isVisible(ownerId: Uuid, itemId: String): Boolean = findEdition(ownerId, itemId) != null
+    suspend fun isVisible(ownerId: Uuid, itemId: String): Boolean = findItem(ownerId, itemId) != null
 
-    private suspend fun findEdition(ownerId: Uuid, itemId: String): String? = findOfOwner {
+    private suspend fun findItem(ownerId: Uuid, itemId: String): GetSharedItemResponse? = findOfOwner {
         sharing.getSharedItem(GetSharedItemRequest {
             accountId = ownerId.toString()
             this.itemId = itemId
         })
-    }?.recordId
+    }
 
     /** @param onMissing the catalog has no image for the key */
-    fun readCover(key: String, size: SharedCoverSize, onMissing: () -> Nothing): Flow<ReadCoverResponse> =
-        catalog.readCover(ReadCoverRequest {
-            coverKey = key
-            this.size = size.toCatalog()
-        }).catch { e ->
-            if (e !is GrpcStatusException) throw e
-            if (e.status.statusCode == GrpcStatusCode.NOT_FOUND) onMissing()
-            throw backendFailure(e)
-        }
+    fun readCover(key: String, size: SharedCoverSize, onMissing: () -> Nothing): Flow<ReadCoverResponse> = catalog.readCover(key, size.toCatalog(), onMissing)
 }
 
 /**

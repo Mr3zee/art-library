@@ -146,13 +146,13 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         signIn("cat")
         val friend = friends.getFriends().friends.single()
         assertEquals("bob" to FriendCondition.PAUSED, friend.displayName to friend.condition)
-        assertError(409, ApiErrorCode.FRIEND_PAUSED) { visits.firstPage(friend.id) }
+        assertError(409, ApiErrorCode.FRIEND_PAUSED) { visits.firstPage(friend.id, Wing.BOOKS) }
 
         signIn("ann")
         accounts.setState(id("bob"), AccountState.ACTIVE)
         signIn("cat")
         assertEquals(FriendCondition.OPEN, friends.getFriends().friends.single().condition)
-        assertEquals(listOf("The book of bob"), visits.firstPage(friend.id).items.map { it.edition.title })
+        assertEquals(listOf("The book of bob"), visits.firstPage(friend.id, Wing.BOOKS).items.map { it.record.title })
     }
 
     @Test
