@@ -52,6 +52,10 @@ abstract class JsOpenItemViewModel<out View : OpenItemView> internal constructor
         item.dismissProblem()
     }
 
+    fun tryAgain() {
+        item.tryAgain()
+    }
+
     fun writeEntry(date: String = "") {
         item.writeEntry(date)
     }

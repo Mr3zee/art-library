@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.client.items.nameOf
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
 import io.github.mr3zee.artlibrary.client.library.isUnsaved
@@ -26,7 +28,9 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
  * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
  * @property variation from 0 to 9999, for the small differences between two books
+ * @property kind `BOOK`, `FILM`, `SERIES`, or `GAME`
  * @property isInCan it is a film can or a series, and not a book
+ * @property media the copies of a film that the user owns, see `OpenFilmView.media`
  * @property ribbon the status, or `null` for a book on the cart
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
  * @property reads newest first
@@ -61,7 +65,9 @@ class BookView internal constructor(internal val face: BookFace) {
     val typeface: String = face.look.typeface.name
     val authorFirst: Boolean = face.look.authorFirst
     val variation: Int = face.look.variation
+    val kind: String = face.kind.name
     val isInCan: Boolean = face.isCan
+    val media: Array<String> = face.media.map { it.name }.toTypedArray()
     val ribbon: RibbonView? = face.ribbon?.let(::RibbonView)
     val format: String? = face.format?.name
     val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()
@@ -86,6 +92,7 @@ class RibbonView internal constructor(ribbon: Ribbon) {
 
 /**
  * @property date `2015`, `2015-03`, or `2015-03-14`, or `null` for a read without a date
+ * @property venue where the user saw the film, in words, or `null`. Always `null` for a book.
  * @property isSaving the server doesn't have the read yet, so the user can't change or remove it
  */
 @JsExport
@@ -94,6 +101,7 @@ class ReadView internal constructor(read: Experience) {
     val date: String? = read.date
     val rating: RatingView? = read.rating?.let(::RatingView)
     val review: String? = read.review
+    val venue: MessageView? = read.venue?.let(::nameOf)?.let(::MessageView)
     val isSaving: Boolean = isUnsaved(read.id)
 }
 
@@ -108,6 +116,7 @@ class OpinionView internal constructor(opinion: Opinion) {
  * See `CrossedOutLine` in `shared/api`.
  *
  * @property kind `READ`, `OPINION`, or `NOTES`
+ * @property venue see [ReadView.venue]
  * @property readsAbove the number of [BookView.reads] above this line on the card
  * @property isSaving the server doesn't have the line yet, so it has no way back for a moment
  */
@@ -118,6 +127,7 @@ class CrossedOutLineView internal constructor(line: CrossedOutLine) {
     val date: String? = line.date
     val rating: RatingView? = line.ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }?.let(::RatingView)
     val text: String? = line.text
+    val venue: MessageView? = line.venue?.let(::nameOf)?.let(::MessageView)
     val readsAbove: Int = line.readsAbove
     val isSaving: Boolean = isUnsaved(line.id)
 }

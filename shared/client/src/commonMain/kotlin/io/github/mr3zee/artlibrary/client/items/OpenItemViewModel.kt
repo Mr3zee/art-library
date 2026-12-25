@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.MessageProblem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.library.EndedOpinion
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
@@ -143,6 +144,13 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
         show(problem = null)
     }
 
+    /** Does the failed action again, also for an item that is back in the room. Without [OpenItemState.canTryAgain], it does nothing. */
+    fun tryAgain() {
+        val retry = cards.retry ?: return
+        show(problem = null)
+        retry()
+    }
+
     // The lines and the opinion.
 
     /**
@@ -239,6 +247,10 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             if (request.toOpinion() == null && saved != null) return crossOutOpinion()
         }
         if (isCurrent && key.readId != null && saved == request) return cancelEntry()
+        sendEntry(key, request)
+    }
+
+    private fun sendEntry(key: ReadKey, request: ReadRequest) {
         // The user wants this line now, so it stays also when the save fails.
         cards.lines[key] = cards.lines.getValue(key).copy(startDate = null)
         cards.savingLines += key
@@ -247,8 +259,20 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             val problem = saveLine(key, request)
             cards.savingLines -= key
             // Also when the item is back in the room: the line isn't on the card, and the user must know it.
-            finish(problem)
+            finish(problem) { sendEntryAgain(key) }
         }
+    }
+
+    /** Saves the text of now: the user can have changed it after the failure. */
+    private fun sendEntryAgain(failed: ReadKey) {
+        // The first try can have turned a new line into a change of a saved one.
+        val key = failed.takeIf { it in cards.lines } ?: cards.openLines[failed.card] ?: return
+        if (key in cards.savingLines) return
+        val input = cards.lines.getValue(key)
+        val request = input.toRequest(dateOrder)
+        if (request != null) return sendEntry(key, request)
+        cards.lines[key] = input.copy(showsDateProblem = true)
+        show()
     }
 
     /**
@@ -419,14 +443,8 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             if (cards.lines[key]?.isUnchanged == true) cards.forget(key)
         }
         show(problem = null)
-        drafts.scope.launch { restore(card, lineId)?.let(::finish) }
+        changeCard(card, { it.withRestoredLine(lineId) }, { restoreLine(lineId) }) { it.itemWithLine(lineId) == null }
     }
-
-    private suspend fun restore(card: CardKey, lineId: String): MessageProblem? = trySave(
-        preview = { library -> library.onCard(card.itemId, card.season) { it.withRestoredLine(lineId) } },
-        send = { restoreLine(lineId) },
-        isSaved = { it.itemWithLine(lineId) == null },
-    )
 
     private fun writeNotesAgain(card: CardKey, line: CrossedOutLine) {
         if (card in cards.savingNotes) return refuse(ClientMessages.itemStillSaving())
@@ -440,13 +458,18 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             var lost: NotesInput? = null
             var problem = if (written == null) null else sendNotes(card, checkNotNull(open), written)
             if (problem != null) lost = open?.copy(unconfirmed = written.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
-            else problem = restore(card, line.id)
+            else problem = trySave(
+                preview = { library -> library.onCard(card.itemId, card.season) { it.withRestoredLine(line.id) } },
+                send = { restoreLine(line.id) },
+                isRetry = true,
+                isSaved = { it.itemWithLine(line.id) == null },
+            )
             if (problem == null) return@launch
             // The user can have changed the text since then.
             if (cards.notes[card] == restored) {
                 cards.notes[card] = lost ?: NotesInput(store.state.value.library?.item(card.itemId)?.privateNotesOf(card.season).orEmpty())
             }
-            finish(problem)
+            finish(problem) { writeNotesAgain(card, line) }
         }
     }
 
@@ -508,6 +531,11 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             cards.notes -= card
             return eraseNotes(card)
         }
+        sendNotes(card, text)
+    }
+
+    private fun sendNotes(card: CardKey, text: String) {
+        val input = cards.notes.getValue(card)
         cards.savingNotes += card
         show(problem = null)
         drafts.scope.launch {
@@ -515,7 +543,11 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             if (problem == null) cards.notes -= card
             else cards.notes[card] = input.copy(unconfirmed = text.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
             cards.savingNotes -= card
-            finish(problem)
+            finish(problem) {
+                // The user can have changed the text after the failure.
+                val now = cards.notes[card]?.validText
+                if (now != null && card !in cards.savingNotes) sendNotes(card, now)
+            }
         }
     }
 
@@ -589,12 +621,20 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
         val input = editableStatus() ?: return
         val request = input.toRequest()
         if (request == null) return changeStatus { it.copy(showsProblems = true) }
+        sendStatus(input, request)
+    }
+
+    private fun sendStatus(input: StatusInput, request: CustomStatusRequest) {
         cards.status = input.copy(isSaving = true)
         show(problem = null)
         drafts.scope.launch {
             val problem = saveStatus(input, request)
             if (problem == null) cards.status = null
-            finish(problem)
+            finish(problem) {
+                val now = cards.status?.takeIf { !it.isSaving }
+                val again = now?.toRequest()
+                if (again != null) sendStatus(now, again)
+            }
         }
     }
 
@@ -750,18 +790,27 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
 
     private fun unconfirmed() = MessageProblem(ProblemKind.UNCONFIRMED, ClientMessages.itemUnconfirmed())
 
+    /** @param isRetry the server can have saved the change of the first try, and then it isn't sent again */
     internal suspend fun trySave(
         preview: (Library) -> Library,
         send: suspend LibraryApi.(Library) -> LibraryChange,
+        isRetry: Boolean = false,
         isSaved: (Library) -> Boolean,
-    ): MessageProblem? = store.trySave(preview, send, isSaved)?.toItemProblem()
+    ): MessageProblem? {
+        if (isRetry && libraryAfterUnknown()?.let(isSaved) == true) return null
+        return store.trySave(preview, send, isSaved)?.toItemProblem()
+    }
 
     internal fun change(
         preview: (Library) -> Library,
         send: suspend LibraryApi.(Library) -> LibraryChange,
+        isRetry: Boolean = false,
         isSaved: (Library) -> Boolean,
     ) {
-        drafts.scope.launch { trySave(preview, send, isSaved)?.let(::finish) }
+        drafts.scope.launch {
+            val problem = trySave(preview, send, isRetry, isSaved)
+            if (problem != null) finish(problem) { change(preview, send, isRetry = true, isSaved) }
+        }
     }
 
     private fun changeCard(
@@ -769,11 +818,13 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
         preview: (Library) -> Library,
         send: suspend LibraryApi.(Library) -> LibraryChange,
         isSaved: (Library) -> Boolean,
-    ) = change({ it.onCard(card.itemId, card.season, preview) }, send, isSaved)
+    ) = change({ it.onCard(card.itemId, card.season, preview) }, send, isSaved = isSaved)
 
-    /** Ends work that can be older than the view model that shows its result. */
-    internal fun finish(problem: MessageProblem?) {
-        show(problem)
+    /** Ends work that can be older than the view model that shows its result. @param retry does the work again when it can work later */
+    internal fun finish(problem: MessageProblem?, retry: () -> Unit) {
+        cards.problem = problem
+        if (problem?.kind?.canPass == true) cards.retry = retry
+        show()
         drafts.touch()
     }
 
@@ -787,7 +838,7 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             itemId = null
             openSeason = null
             rubbingId = null
-            mutableState.value = OpenItemState(problem = cards.problem)
+            mutableState.value = OpenItemState(problem = cards.problem, canTryAgain = cards.retry != null)
             return
         }
         val card = CardKey(item.id, openSeason)
@@ -805,6 +856,7 @@ abstract class OpenItemViewModel<Parts : Any> internal constructor(
             statuses = library.statusesOf(item, cards.status),
             parts = partsOf(library, item),
             problem = cards.problem,
+            canTryAgain = cards.retry != null,
         )
     }
 

@@ -28,6 +28,13 @@ internal class CardDrafts {
     /** The season whose last episode the user punched, until they write its line. */
     var lastPunched: CardKey? = null
     var problem: MessageProblem? = null
+        set(value) {
+            if (value != field) retry = null
+            field = value
+        }
+
+    /** Does the action of [problem] again. Without it, a second try makes no sense. */
+    var retry: (() -> Unit)? = null
 
     fun forget(key: ReadKey) {
         lines -= key

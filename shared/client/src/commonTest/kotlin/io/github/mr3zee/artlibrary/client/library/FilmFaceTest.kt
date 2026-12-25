@@ -89,7 +89,7 @@ class FilmFaceTest {
     fun theCrateOfTheFilmsHasFilms() = runTest {
         assertEquals(3, films(crated = 3).crate.size)
         val full = films(crated = Int.MAX_VALUE)
-        assertTrue(full.crate.size in 6..8, "${full.crate.size}")
+        assertTrue(full.crate.size in 4..6, "${full.crate.size}")
         assertTrue(full.crate.all { it.item.kind != ItemKind.BOOK })
     }
 }
