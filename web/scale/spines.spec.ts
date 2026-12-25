@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import { chromaOf, linearChannels } from '../src/design/contrast.ts'
+import { PRINTED } from '../src/world/books/SpineAtlas.ts'
 import { turnLampOff } from './contrast.ts'
-import { BOOKS, NIGHTLY, open, rest, test } from './room.ts'
+import { announced, BOOKS, item, lift, NIGHTLY, open, pointOf, rest, rowOf, START_LIMIT, test } from './room.ts'
 
 /** A letter with fewer pixels in its ink says nothing: its strokes are thinner than a pixel, so each of them also shows the cloth. */
 const LEAST_PIXELS = 20
@@ -177,3 +178,149 @@ test.describe('the tops of the books', () => {
     })
   }
 })
+
+/**
+ * Looks at the print of one spine in each frame that the room draws: how much of it the graphics card shows, and the ink in the cell of the texture that
+ * the spine reads.
+ *
+ * @returns the least of both during the action. The ink is a part of the ink of before.
+ */
+async function leastPrint(page: Page, title: string, action: () => Promise<void>) {
+  await page.evaluate((title) => {
+    const { engine } = window.room
+    const { field, picture, renderer, atlas } = engine
+    interface Body { part: { rects: { array: Float32Array }; shares: { getY: (index: number) => number } }; rules: { hasPictures?: true }; index: number }
+    const { actors } = field as unknown as { actors: Map<string, { place: { book: { itemId: string; title: string } }; drawn: Body[] }> }
+    const { target } = atlas as unknown as { target: Parameters<typeof renderer.readRenderTargetPixels>[0] }
+    const itemId = [...actors.values()].find(({ place }) => place.book.title === title)?.place.book.itemId ?? ''
+    const read = () => {
+      const body = actors.get(itemId)?.drawn.find(({ rules }) => rules.hasPictures)
+      if (!body) return { share: 0, ink: 0 }
+      const { width, height } = atlas.size
+      const [x = 0, y = 0, w = 0, h = 0] = body.part.rects.array.slice(body.index * 4, body.index * 4 + 4)
+      const [columns, rows] = [Math.floor(w * width), Math.floor(h * height)]
+      const pixels = new Uint8Array(columns * rows * 4)
+      renderer.readRenderTargetPixels(target, Math.round(x * width), Math.round(y * height), columns, rows, pixels)
+      let ink = 0
+      for (let at = 3; at < pixels.length; at += 4) if ((pixels[at] ?? 0) > 128) ink++
+      return { share: body.part.shares.getY(body.index), ink }
+    }
+    const before = read()
+    const least = { share: before.share, ink: 1, frames: 0, before: before.ink }
+    const draw = picture.draw.bind(picture)
+    picture.draw = (...values: Parameters<typeof draw>) => {
+      draw(...values)
+      const now = read()
+      least.share = Math.min(least.share, now.share)
+      least.ink = Math.min(least.ink, now.ink / before.ink)
+      least.frames++
+    }
+    Object.assign(window, { stopPrint: () => { picture.draw = draw; return least } })
+  }, title)
+  await action()
+  return page.evaluate(() => (Reflect.get(window, 'stopPrint') as () => { share: number; ink: number; frames: number; before: number })())
+}
+
+test.describe('the print of a spine is on it in each frame', () => {
+  const expectPrint = async (page: Page, title: string, action: () => Promise<void>) => {
+    const { share, ink, frames, before } = await leastPrint(page, title, action)
+    expect(before, 'the ink before the motion').toBeGreaterThan(100)
+    expect(frames, 'the frames of the motion').toBeGreaterThan(5)
+    expect.soft(share, `the least visible part of the print of "${title}"`).toBe(1)
+    // A new sticker or a new status changes the print a little.
+    expect.soft(ink, `the least ink of "${title}"`).toBeGreaterThan(0.5)
+  }
+  const carry = async (page: Page, title: string, to: string) => {
+    const goal = await pointOf(page, to)
+    await lift(page, await pointOf(page, title))
+    await page.mouse.move(goal.x, goal.y, { steps: 12 })
+  }
+
+  test('while the cart refuses the book, and on its way back', async ({ page }) => {
+    await open(page, 0)
+    await expectPrint(page, 'The Hobbit', async () => {
+      await carry(page, 'The Hobbit', 'The Road')
+      await expect(announced(page)).toContainText('This book has a line on its card')
+      await rest(page)
+      await page.mouse.up()
+      await rest(page)
+    })
+  })
+
+  test('on the way to another shelf, and from the cart to a shelf', async ({ page }) => {
+    await open(page, 0)
+    for (const title of ['Neuromancer', 'The Road']) {
+      await expectPrint(page, title, async () => {
+        await carry(page, title, 'Sapiens')
+        await rest(page)
+        await page.mouse.up()
+        await rest(page)
+      })
+      expect(await rowOf(page, title)).toMatch(/^Ideas/)
+    }
+  })
+
+  test('while the hand takes the book and puts it back, and while the book turns to each position', async ({ page }) => {
+    await open(page, 0)
+    await expectPrint(page, 'Dune', async () => {
+      await lift(page, await pointOf(page, 'Dune'))
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+      await rest(page)
+    })
+    await expectPrint(page, 'Sapiens', async () => {
+      for (let turn = 0; turn < 3; turn++) {
+        await item(page, 'Sapiens').focus()
+        await page.keyboard.press('r')
+        await rest(page)
+      }
+    })
+  })
+
+  test('while the shelves travel far behind the book in the hand', async ({ page }) => {
+    await open(page)
+    await page.keyboard.press('Tab')
+    const title = await page.evaluate(() => {
+      const itemId = document.activeElement?.getAttribute('data-item')
+      return window.room.books.find((book) => book.itemId === itemId)?.title ?? ''
+    })
+    await expectPrint(page, title, async () => {
+      await page.keyboard.press('Space')
+      for (let step = 0; step < 12; step++) {
+        await page.keyboard.press('PageDown')
+        await rest(page)
+      }
+      await page.keyboard.press('Escape')
+      await rest(page)
+    })
+  })
+})
+
+for (const room of ['books', 'films']) {
+  test(`the texture of the prints knows everything that a print shows: ${room}`, async ({ page }) => {
+    await page.goto(`/?room=${room}&books=300`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    const read = await page.evaluate(() => {
+      const { field } = window.room.engine
+      const { edge } = field.kind
+      const context = document.createElement('canvas').getContext('2d')
+      if (!context) throw new Error('No canvas')
+      const names = new Set<string>()
+      for (const { book } of field.places) {
+        const watched = new Proxy(book, {
+          get: (target, name) => {
+            names.add(String(name))
+            return Reflect.get(target, name, target) as unknown
+          },
+        })
+        edge.sizeOf(watched)
+        edge.plan(context, watched)
+        edge.paint(context, watched)
+      }
+      return [...names]
+    })
+    expect(read).toContain('title')
+    expect(read.filter((name) => !PRINTED.some((each) => each === name))).toEqual([])
+  })
+}

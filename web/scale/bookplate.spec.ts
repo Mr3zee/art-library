@@ -271,8 +271,7 @@ test.describe('with reduced motion, because the test opens each book of the demo
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
   test('no print of the title page touches the bookplate, also with the open stamps and the reason for no ribbon', { tag: NIGHTLY }, async ({ page }) => {
     await open(page, 0)
-    // The books beside "The Martian" never come to rest while it is open (D-FR8-1).
-    const titles = (await page.evaluate(() => window.room.books.map(({ title }) => title))).filter((title) => title !== 'The Martian')
+    const titles = await page.evaluate(() => window.room.books.map(({ title }) => title))
     expect(titles.length).toBeGreaterThan(20)
     for (const title of titles) {
       const book = await openWithKeys(page, title)

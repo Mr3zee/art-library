@@ -1402,6 +1402,8 @@ The film can (`films/`):
 - `canForm.ts` has the measures: the lips, the tape, and the places of the picture, the title, the year, and the rating on the band.
 - The atlas of the edges (`SpineAtlas`) has only the ink of a band: the title, the rule, the year, and the sticker. The paper has the color of the
   instance. The part of the poster comes from the pictures of the covers (`CoverShelf`). So the cans need no texture that the books don't have.
+- A cell of the atlas belongs to a print, not to an object of the client: `PRINTED` in `SpineAtlas.ts` names what a print shows. So an item that moves or turns keeps
+  its cell, and an item with a new print shows the old one until the new one is painted. A kind that prints one more property adds it there.
 - A band has one cell in the atlas. When the can lies, the shader turns the squares of the year and the rating.
 - The color of the tape is one number in `traits`, because the shader has no free attribute.
 - `PulledCan` is the can in front of the reader, with a finer mesh and its paper tag. Both have the same program as the cans on the boards.

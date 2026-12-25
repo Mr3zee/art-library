@@ -1109,8 +1109,14 @@ export class ItemField {
   private requestTexts() {
     const { visible, hidden } = this.boards.nearStop()
     if (this.hasShownCrate) visible.push(...[...this.actors.values()].filter(({ isKept }) => isKept).map(({ place }) => place.book))
+    // The book in the hand is on no board while it isn't over a free place, and the reader sees its spine all the time.
+    const passing: BookView[] = []
+    for (const { mode, place: { book } } of this.actors.values()) {
+      if (mode === 'hand') visible.push(book)
+      else if (mode === 'flight') passing.push(book)
+    }
     if (visible.length + hidden.length === 0) return
-    this.atlas.request(visible, hidden)
+    this.atlas.request(visible, hidden, passing)
     if (this.isTextMissing) {
       this.isTextMissing = false
       if (!this.motor.isHurried) this.atlas.paint(Infinity)
