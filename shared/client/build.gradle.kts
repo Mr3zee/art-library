@@ -47,8 +47,8 @@ kotlin {
 }
 
 tasks.named<Test>("jvmTest") {
-    // `TextRulesTest` reads the sources.
-    val sources = files("src", "../domain/src", messages.file("kotlin-sentences.txt"))
+    // `TextRulesTest` reads the sources, and `ItemWordsTest` the texts of the catalog.
+    val sources = files("src", "../domain/src", messages.file("kotlin-sentences.txt"), messages.file("en-US.json"))
     inputs.files(sources).withPropertyName("textRules").withPathSensitivity(PathSensitivity.RELATIVE)
     pathProperty("shared.directory", file(".."))
 }

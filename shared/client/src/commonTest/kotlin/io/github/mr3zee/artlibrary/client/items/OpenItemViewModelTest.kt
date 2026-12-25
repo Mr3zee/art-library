@@ -69,6 +69,8 @@ class OpenItemViewModelTest {
             model.saveEntry()
             assertTrue(entry!!.isSaving)
             assertEquals(listOf("2015-03" to false), card.lines.map { it.line.date to it.isSaved })
+            val status = StatusRef.BuiltIn(if (season == null) BuiltInStatus.FINISHED else BuiltInStatus.NOT_STARTED)
+            assertEquals(listOf<StatusRef>(status), state.statuses.options.filter { it.isSelected }.map { it.status })
             model.cancelEntry()
             assertEquals("client.item.still-saving", problem)
             gate.complete(Unit)
@@ -77,7 +79,7 @@ class OpenItemViewModelTest {
             assertEquals(listOf(ReadRequest("2015-03", 35, "Good.")), reads().map { it.toRequest() })
             assertEquals(reads(), card.lines.map { it.line })
             // A line of a season never finishes the series.
-            assertEquals(StatusRef.BuiltIn(if (season == null) BuiltInStatus.FINISHED else BuiltInStatus.NOT_STARTED), room.saved().status)
+            assertEquals(status, room.saved().status)
             assertEquals(if (season == null) 35 else null, state.item?.rating?.quarters)
         }
     }
