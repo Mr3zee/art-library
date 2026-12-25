@@ -163,6 +163,8 @@ export class ItemField {
   private focusedId: string | null = null
   private heldId: string | null = null
   private awayId: string | null = null
+  /** The other cases of the long series that the reader has. */
+  private readonly awayWith = new Set<string>()
   /** The books that change their places together. */
   private shuffle: RunningShuffle | null = null
   private order = 0
@@ -1095,7 +1097,7 @@ export class ItemField {
       // A book that comes into the view with a known cover or text has it at once.
       this.dress(actor)
       if (actor.text.isAtRest) actor.text.jump(this.atlas.find(book)?.isPainted ? 1 : 0)
-      actor.isAway = book.itemId === this.awayId
+      actor.isAway = book.itemId === this.awayId || this.awayWith.has(book.itemId)
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.notePlainBooks()
@@ -1776,6 +1778,21 @@ export class ItemField {
       this.wakeFlights()
       this.motor.start(this.step)
     }
+  }
+
+  /** The other cases of a long series leave their boards with the first one, and come back with it. */
+  setAwayWith(itemIds: readonly string[]) {
+    const all = new Set([...itemIds, ...this.awayWith])
+    this.awayWith.clear()
+    for (const itemId of itemIds) this.awayWith.add(itemId)
+    for (const itemId of all) {
+      const actor = this.actors.get(itemId)
+      if (!actor) continue
+      actor.isAway = this.awayWith.has(itemId)
+      if (!actor.isAway) actor.settle(this.floorOf(actor.place))
+      this.wake(actor)
+    }
+    this.motor.start(this.step)
   }
 
   /** The place of the book of the reader, in each frame in which it moves. */

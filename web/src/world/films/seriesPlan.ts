@@ -12,6 +12,13 @@ export const slotOf = (index: number) => CASE_WALL_MM + index * SLOT_MM + (SLOT_
 /** The width of a case that isn't folded, see `BookcaseRows.kt`. */
 export const wholeWidth = (cans: number) => Math.round(2 * CASE_WALL_MM + SLOT_MM * cans)
 
+/** A longer series has more cases (P-176). */
+export const CANS_OF_CASE = 20
+export const caseOfCan = (index: number) => Math.floor(index / CANS_OF_CASE)
+export const cansInCase = (all: number, index: number) => Math.max(1, Math.min(CANS_OF_CASE, all - index * CANS_OF_CASE))
+/** The open case of a series with this number of cans. @param can the one that is out */
+export const shapeOf = (all: number, can: number): SeriesShape => ({ width: wholeWidth(cansInCase(all, caseOfCan(can))), hasOther: all > CANS_OF_CASE })
+
 /** The card of a season and of a series, in the units of the papers. It is as high as the lid. */
 export const SERIES_CARD = { width: 137, height: 111 } as const
 /** The side of a closed case, which stands beside the open one. */

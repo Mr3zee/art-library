@@ -178,6 +178,7 @@ export const films: ItemKind = {
       seasonHand: create(poster, ofSeasons),
       strip: createSolidMaterial({ roughness: design['material.paper.roughness'], normalMap: paper.normal, side: FrontSide }, { detail: paper.detail, tile: paper.tile, isTinted: false, hasPictures: true, night: shared.night }),
       stripBack: createSolidMaterial({ color: colors.strip.fold, roughness: 0.95, side: BackSide }, { isTinted: false }),
+      tag: createSolidMaterial({ roughness: design['material.paper.roughness'] }, { isTinted: false, hasPictures: true, night: shared.night }),
       leather: createPlainMaterial({ color: colors.case.leather, roughness: 0.7, normalMap: leather.normal }),
       strap: createPlainMaterial({ roughness: 0.95, normalMap: cloth.normal }),
       tip: createSolidMaterial({ color: colors.strip.next, roughness: 0.6 }, { isTinted: false, night: shared.night }),

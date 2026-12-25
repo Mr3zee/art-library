@@ -61,7 +61,7 @@ export const printCans = (seasons: readonly SeasonRowView[]): CanPrint[] =>
   seasons.map(({ number, state, rating }) => ({ label: canLabel(number), state, rating: rating ?? null }))
 
 /** The season whose can comes out first: the one of now, or the next one. */
-export function firstOut(seasons: readonly SeasonRowView[]): number {
+export function firstOut(seasons: readonly { number?: number | null | undefined; state: string }[]): number {
   const find = (state: string) => seasons.findIndex((season) => season.number !== 0 && season.state === state)
   const now = find('IN_PROGRESS')
   if (now >= 0) return now

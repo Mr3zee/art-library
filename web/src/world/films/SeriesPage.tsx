@@ -8,7 +8,7 @@ import type { PageHandle } from '../usePages.ts'
 import type { SeriesCard, SeriesStill } from './OpenCase.ts'
 import { SeriesCardPage, type SeriesCardHandle } from './SeriesCardPage.tsx'
 import { firstOut, printCans, printStrip } from './seriesPrint.ts'
-import { planSeries, wholeWidth } from './seriesPlan.ts'
+import { planSeries, shapeOf } from './seriesPlan.ts'
 import { SeriesStrip } from './SeriesStrip.tsx'
 import '../page.css'
 import './film.css'
@@ -45,8 +45,8 @@ export function SeriesPage({ ref, engine, view, card, model, papers, hasScene, s
   const current = Math.min(out, seasons.length - 1)
   const season = seasons[current]
   const series = hasScene ? engine?.pulled.series : undefined
-  const thickness = card.item.thicknessMm
-  const shape = useMemo(() => ({ width: card.item.case ? wholeWidth(card.item.case.cans.length) : thickness, hasOther: false }), [card.item, thickness])
+  const all = seasons.length
+  const shape = useMemo(() => shapeOf(all, current), [all, current])
   const isCardWanted = wanted !== null && !isClosing
   const plan = planSeries(screen.width, screen.height, shape, isCardWanted || shown !== null)
   if (isCardWanted && shown === null) setShown(wanted)
@@ -100,7 +100,7 @@ export function SeriesPage({ ref, engine, view, card, model, papers, hasScene, s
     if (before === null || shown !== null || isClosing) return
     strip.current?.querySelector<HTMLElement>(before === 'series' ? '.strip-head' : '.series-can')?.focus({ preventScroll: true })
   }, [shown, isClosing])
-  const isReady = isReading || !hasScene
+  const isReady = (isReading && still.strip) || !hasScene
   const title = season ? say(season.title) : ''
   /** The card of the view model is the one on the table, except for a moment after a press. */
   const isCardOfView = shown !== null && (shown === 'series' ? card.season === null : card.season !== null)

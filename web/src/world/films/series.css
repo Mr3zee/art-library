@@ -21,7 +21,8 @@
 .strip-view {
   left: 0;
   width: 100%;
-  overflow: hidden;
+  /* It has no scroll of its own, because the strip of the 3D scene runs. */
+  overflow: clip;
   touch-action: none;
 }
 

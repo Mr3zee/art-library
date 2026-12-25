@@ -30,6 +30,8 @@ export interface CanMaterials {
   /** The strip with the episodes, and its back. */
   strip: SolidMaterial
   stripBack: SolidMaterial
+  /** The labels on the short sides of the cases of a long series. */
+  tag: SolidMaterial
   /** The bar at the end of the strip. */
   leather: SolidMaterial
   /** The loose end of the strap, in the color of the status. */

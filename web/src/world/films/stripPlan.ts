@@ -29,11 +29,14 @@ export const STRIP_HEIGHT = 184
 const HEAD_MM = 32
 /** At most so many rows are in the view, so their letters stay large. */
 export const MOST_ROWS = 8
+/** A series with more seasons has two cases, and a strip that is wide enough for two columns. */
+const ONE_COLUMN = 20
 const PAD = 7
 /** The leather bar covers the right end of the paper. */
 const BAR_PAD = 14
 
-export function planStrip(width: number, seasons: number, columnCount: number): StripPlan {
+export function planStrip(width: number, seasons: number): StripPlan {
+  const columnCount = seasons > ONE_COLUMN ? 2 : 1
   const rows = Math.max(1, Math.ceil(seasons / columnCount))
   const viewHeight = STRIP_HEIGHT - HEAD_MM
   const rowHeight = viewHeight / Math.min(MOST_ROWS, rows)

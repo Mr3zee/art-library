@@ -36,7 +36,7 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
   const layer = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   const { scale, strip: place, can } = plan
-  const strip = planStrip(place.width / scale - STRIP_PLACE.sides, rows.length, 1)
+  const strip = planStrip(place.width / scale - STRIP_PLACE.sides, rows.length)
   const table = engine?.pulled.series
   useLayoutEffect(() => {
     if (!table) return
@@ -226,7 +226,7 @@ function usePlainPicture(isUsed: boolean, print: StripPrint, width: number, scal
   const body = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     if (!isUsed) return
-    const strip = planStrip(width, print.seasons.length, 1)
+    const strip = planStrip(width, print.seasons.length)
     const picture = new StripPicture(strip, scale, Math.min(2, window.devicePixelRatio))
     picture.paint(print)
     const { canvas: from } = picture
