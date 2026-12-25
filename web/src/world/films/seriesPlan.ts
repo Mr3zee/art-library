@@ -30,6 +30,8 @@ const ROWS_MM = 2 * HEIGHT_MM + 2
 /** The smallest scale of the strip: its smallest letters have 8 mm, and 11 pixels are enough for them. */
 const LEAST_SCALE = 1.2
 const EDGE = 14
+/** A card without space beside the strip lies in front of the lid of the can, which can be on the case. So the case stays this far behind the card. */
+const BEHIND_CARD_MM = 9
 /** The papers of a film have this scale in a window of 1150 × 650. A card in front of everything isn't larger. */
 const LARGEST_UNIT = 2.8
 
@@ -59,6 +61,8 @@ export interface SeriesPlan {
   unit: number
   /** The card is at the right side of the strip. Otherwise it lies on the open can. */
   isCardBeside: boolean
+  /** How far the front of the case is behind the card, in millimeters. */
+  behind: number
 }
 
 /** The width of both rows without a card, in millimeters. */
@@ -92,7 +96,7 @@ export function planSeries(windowWidth: number, windowHeight: number, shape: Ser
     ? { left: right + GAP_MM * scale, top: strip.top, ...size }
     : { left: Math.max(EDGE, right - size.width), top: Math.max(4, strip.top - 4 - size.height), ...size }
   const other = hasOther ? { left, top, width: SIDE_MM * scale, height: HEIGHT_MM * scale } : null
-  return { scale, hinge, other, can, lid, isLidOnCase, strip, card, unit, isCardBeside }
+  return { scale, hinge, other, can, lid, isLidOnCase, strip, card, unit, isCardBeside, behind: isCardBeside ? 0 : BEHIND_CARD_MM }
 }
 
 const mixRect = (from: Rect, to: Rect, share: number): Rect => ({
@@ -113,6 +117,7 @@ export function planBetween(without: SeriesPlan, withCard: SeriesPlan, share: nu
     can: disc(without.can, withCard.can),
     lid: disc(without.lid, withCard.lid),
     strip: mixRect(without.strip, withCard.strip, share),
+    behind: mix(without.behind, withCard.behind),
   }
 }
 
