@@ -48,7 +48,8 @@ type Prepare = (field: ItemField) => void
 export function createCans(prepare: Prepare): ItemKind {
   const cans: ItemKind = {
     name: 'test can',
-    opensAs: 'tag',
+    opensAs: 'book',
+    canOpen: () => true,
     sizeOf: () => ({ thickness: CAN.thickness, height: CAN.diameter, depth: CAN.diameter }),
     weightOf: () => 0.4,
     restOf: () => 6,

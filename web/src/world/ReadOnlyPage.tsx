@@ -6,14 +6,13 @@ import { NOTE_CORNER_MM, noteSheets, signSheet } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, formatName, statusName, surnames } from './books/text.ts'
 import type { Engine } from './Engine.ts'
-import { StillCrossedLine } from './papers/CrossedLine.tsx'
-import { NotFinished, Numbers } from './papers/EntryForm.tsx'
+import { StillLines } from './papers/StillLines.tsx'
 import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
-import { moreWords, useWholeLines } from './papers/useWholeLines.ts'
+import { useWholeLines } from './papers/useWholeLines.ts'
 import { foldedLines, linesOfCard } from './papers/writing.ts'
 import { useVisibleLine } from './papers/useVisibleLine.ts'
 import { useNight } from './useNight.ts'
-import type { PageHandle } from './Page.tsx'
+import type { PageHandle } from './usePages.ts'
 import './page.css'
 
 interface ReadOnlyPageProps {
@@ -157,40 +156,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
               <span dir="auto">{surnames(book.authors) || t('page.author.unknown')}</span>
               <strong dir="auto">{book.title}</strong>
             </header>
-            <div className="page-columns" aria-hidden>
-              <span>{t('page.card.date')}</span>
-              <span>{t('page.card.rating')}</span>
-            </div>
-            <div className="page-lines">
-              <ol ref={list} data-rules data-clip aria-label={t('page.card.reads.spoken')}>
-                {folded.size > 0 && (
-                  <li className="crossed-fold">
-                    <button type="button" className="page-free" aria-label={t('book.crossed.fold.spoken', { count: folded.size })} onClick={() => { setFolded(new Set()) }}>
-                      {t('book.crossed.fold', { count: folded.size })}
-                    </button>
-                  </li>
-                )}
-                {lines.map((line) => line.isCrossed ? (
-                  <StillCrossedLine key={line.id} read={line} isOpen={openLine === line.id} isHidden={folded.has(line.id)} onToggle={() => { toggle(line.id) }} />
-                ) : (
-                  <li key={line.id}>
-                    <div className="page-line">
-                      {line.kind === 'opinion' ? <NotFinished /> : line.date ? <span className="page-date">{dateText(line.date, 'short')}</span> : <span className="page-undated">{t('page.card.no-date')}</span>}
-                      {line.rating && <Numbers rating={line.rating} />}
-                      {line.text && <p dir="auto">{line.text}</p>}
-                    </div>
-                  </li>
-                ))}
-                {lines.length === 0 && <li className="visually-hidden">{t('page.card.no-reads.spoken')}</li>}
-              </ol>
-            </div>
-            <div className="page-foot">
-              {isLong && (
-                <button type="button" className="page-foot-words" onClick={long.goOn}>
-                  {moreWords(long)}
-                </button>
-              )}
-            </div>
+            <StillLines lines={lines} list={list} openLine={openLine} onToggle={toggle} folded={folded} onUnfold={() => { setFolded(new Set()) }} long={long} />
           </div>
           <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
             <span>{t('page.pocket')}</span>
@@ -224,7 +190,8 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
           model={null}
           onOpen={() => { setIsNoteOut(true) }}
           onFold={() => { setIsNoteOut(false) }}
-          pages={pages}
+          sheets={noteSheets(pages)}
+          corner={NOTE_CORNER_MM}
           at={at}
           pixelRatio={pixelRatio}
           canOpen={(isReading || !hasScene) && !isClosing}

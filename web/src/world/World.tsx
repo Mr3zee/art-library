@@ -13,7 +13,7 @@ import { pagesOf, spreadOf } from './books/spread.ts'
 import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
 import type { PlacedInCrate } from './objects/crateForm.ts'
-import { createLateScript } from './lateScript.ts'
+import { createLateScript, useLateScript } from './lateScript.ts'
 import { firstRoom } from './rooms/firstRoom.ts'
 import { ROOMS } from './rooms/rooms.ts'
 import { frameRoom } from './framing.ts'
@@ -28,8 +28,9 @@ import { hangDuster, putDuster } from './objects/dusterActions.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
 import type { LabelActions, RoomState } from './objects/RoomObject.ts'
 import { ReadOnlyPage } from './ReadOnlyPage.tsx'
-import { Page, type PageHandle } from './Page.tsx'
-import { CanTag } from './films/CanTag.tsx'
+import { Page } from './Page.tsx'
+import type { PageHandle } from './usePages.ts'
+import { filmScript } from './films/filmScript.ts'
 import { CatalogCard } from './papers/CatalogCard.tsx'
 import { placeCard } from './papers/catalogRect.ts'
 import { CrateStrip } from './papers/CrateStrip.tsx'
@@ -44,8 +45,8 @@ import { useProblem } from './useProblem.ts'
 import { MAX_PIXEL_RATIO } from './quality.ts'
 import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
-import { useBookNews } from './useBookNews.ts'
-import { cardOfBook } from './papers/cardKind.ts'
+import { useItemNews } from './useItemNews.ts'
+import { BOOK_WORDS, FILM_WORDS } from './papers/cardKind.ts'
 import { useCatalog } from './useCatalog.ts'
 import { useCrate } from './useCrate.ts'
 import { useDesk } from './useDesk.ts'
@@ -56,7 +57,7 @@ import { useLateScripts } from './useLateScripts.ts'
 import { useNotices } from './useNotices.ts'
 import { useCratedBook } from './useCratedBook.ts'
 import { useOldLabels } from './useOldLabels.ts'
-import { useOpenBook } from './useOpenBook.ts'
+import { useOpenItem } from './useOpenItem.ts'
 import { usePointer } from './usePointer.ts'
 import { modelsOf } from './roomModels.ts'
 import { useRooms } from './useRooms.ts'
@@ -145,12 +146,12 @@ export default function World() {
   const { announcement, announce, explainReturn } = useAnnouncements(view, isFriendRoom ? 'friend' : description.id)
   const world = useRef<HTMLElement>(null)
   const focus = useFocus(engine, view, world, isFriendRoom)
-  const openBook = useOpenBook(engine, wing)
+  const isFilm = description.items.opensAs === 'film'
+  const openBook = useOpenItem(engine, wing, description.items.opensAs)
   const cratedBook = useCratedBook(engine, wing)
-  const shownView = openBook.shown
   /** The own book in front of the reader, from a shelf or from the crate. */
-  const shown = shownView?.book ?? cratedBook.shown
-  const shownCard = useMemo(() => shownView && cardOfBook(shownView), [shownView])
+  const shown = openBook.shown?.card.item ?? cratedBook.shown
+  const filmPapers = useLateScript(filmScript)
   const isAfterStart = useSecondFrame(shown?.itemId ?? null)
   // The browser computes the style of each book in the lists when they stop being active, so it waits until the book is open.
   const [isRoomInert, setIsRoomInert] = useState(false)
@@ -209,12 +210,12 @@ export default function World() {
   if (catalog.isOpen && (isOut || isVisiting || desk.view !== 'library')) catalog.close()
   if (oldLabels.isOpen && (isOut || isVisiting || desk.view !== 'library')) oldLabels.close()
   if (isSignedOut !== isOut) setIsSignedOut(isOut)
-  const isFree = !isRoomBusy && !openBook.view.book && !cratedBook.shown && !shelves.draft && desk.view === 'library' && !ownView.isDusterInHand && !engine?.papers.all.length
+  const isFree = !isRoomBusy && !openBook.card && !cratedBook.shown && !shelves.draft && desk.view === 'library' && !ownView.isDusterInHand && !engine?.papers.all.length
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const labelActions = useLabels(shelves, shelvesModel, announce)
-  const { problem, ...answers } = useProblem({ shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model }, announce)
-  useBookNews(openBook.view, announce)
+  const { problem, ...answers } = useProblem({ shelves, shelvesModel, oldLabels, item: openBook.problem }, announce)
+  useItemNews(openBook.card, isFilm ? FILM_WORDS : BOOK_WORDS, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
     if (page.current?.dismiss(isKey)) return
@@ -240,7 +241,7 @@ export default function World() {
   })
   /** The room with the columns of the rooms beside it. */
   const roomInRow = useMemo(() => withWays(room, way.ways), [room, way.ways])
-  const late = useMemo(() => [bookScript, ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [neighbors])
+  const late = useMemo(() => [bookScript, ...(isFilm ? [filmScript] : []), ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [neighbors, isFilm])
 
   // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
   const [hasFonts, setHasFonts] = useState(false)
@@ -281,7 +282,7 @@ export default function World() {
   }, [engine, desk.view])
   useSession({ card, cardModel, failure: ownView.failure ?? null, announce, onSignedIn: focus.focusRoom })
   const { setIsReading } = openBook
-  const isClosing = shownView ? openBook.isClosing : cratedBook.isClosing
+  const isClosing = openBook.shown ? openBook.isClosing : cratedBook.isClosing
   /** The element that had the focus when the book started to return. */
   const focusAtClose = useRef<Element | null>(null)
   useLayoutEffect(() => {
@@ -338,9 +339,13 @@ export default function World() {
   useEffect(() => {
     engine?.listenToShelves(refresh)
   }, [engine])
+  const canOpen = (itemId: string) => {
+    const item = engine?.field.bookOf(itemId) ?? findBook(view, itemId)?.placed.book ?? crateView.books.find(({ book }) => book.itemId === itemId)?.book
+    return !item || description.items.canOpen(item)
+  }
   // One paper at a time is in front of the reader.
   const openOnly = (itemId: string) => {
-    if (addressBook.isThere || letters.isThere) return
+    if (!canOpen(itemId) || addressBook.isThere || letters.isThere) return
     if (isFriendRoom) {
       visit.openBook(itemId)
       return
@@ -358,6 +363,7 @@ export default function World() {
       focus.focusRoom()
     },
     read: (itemId) => {
+      if (!canOpen(itemId)) return
       catalog.close()
       cratedBook.open(itemId)
     },
@@ -634,12 +640,14 @@ export default function World() {
   // is there before the cover opens.
   const pageId = shown && (isAfterStart || !hasScene || prefersReducedMotion()) ? shown.itemId : null
   const isPageThere = useDeferredValue(pageId) === pageId && pageId !== null
-  const { describe: describeItem } = description.items
-  const hasPages = description.items.opensAs === 'pages'
-  const spreadFor = (book: BookView | null) => (book && hasScene && hasPages ? spreadOf(book, screen.width, screen.height) : null)
+  const spreadFor = (book: BookView | null) => (book && hasScene && !isFilm ? spreadOf(book, screen.width, screen.height) : null)
   const spread = spreadFor(shown)
   const owner = isFriendRoom ? { name: nameOf(visit.visit), address: visit.visit.address ?? '', status: loadedText(visit.visit) } : null
   if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
+  const slipArea = (shown && hasScene && description.items.slipArea?.(screen.width, screen.height)) || null
+  const cratedRecord = crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)
+  /** All that the papers of an open film get, from a shelf or from the crate. */
+  const filmProps = { ref: page, engine: hasScene ? engine : null, hasScene, screen, pixelRatio: settledRatio, isReading: openBook.isReading, isClosing, onClose: () => { closeBook() } }
   return (
     <main className="world" ref={world} tabIndex={-1} inert={!isOpen}>
       <h1 className="visually-hidden">Art Library</h1>
@@ -695,25 +703,33 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {shown && !hasPages && (
-        <CanTag
-          key={shown.itemId}
-          film={shown}
-          label={shownView ? describeItem(shown) : t('film.crated.spoken', { title: shown.title })}
-          hasScene={hasScene}
-          screen={screen}
-          isClosing={isClosing}
-          onClose={() => { closeBook() }}
+      {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown && (
+        <filmPapers.module.FilmPage
+          key={openBook.shown.card.item.itemId}
+          {...filmProps}
+          view={openBook.shown.filmView}
+          card={openBook.shown.card}
+          model={openBook.filmModel}
+          papers={openBook.filmPapers}
         />
       )}
-      {hasPages && shownCard && shown && isPageThere && (
+      {isFilm && filmPapers.phase === 'ready' && cratedBook.shown && !openBook.shown && (
+        <filmPapers.module.StillFilmPage
+          key={cratedBook.shown.itemId}
+          {...filmProps}
+          film={cratedBook.shown}
+          privateNotes={cratedRecord?.privateNotes ?? null}
+          crossedOutNotes={cratedRecord?.crossedOutNotes ?? []}
+        />
+      )}
+      {!isFilm && openBook.shown && isPageThere && (
         <Page
-          key={shown.itemId}
+          key={openBook.shown.card.item.itemId}
           ref={page}
           engine={engine}
-          card={shownCard}
+          card={openBook.shown.card}
           isClosing={isClosing}
-          model={openBook.model}
+          model={openBook.bookModel}
           spread={spread}
           pixelRatio={settledRatio}
           isReading={openBook.isReading}
@@ -723,14 +739,14 @@ export default function World() {
           }}
         />
       )}
-      {hasPages && cratedBook.shown && !shownView && (
+      {!isFilm && cratedBook.shown && !openBook.shown && (
         <ReadOnlyPage
           key={cratedBook.shown.itemId}
           ref={page}
           engine={engine}
           book={cratedBook.shown}
-          privateNotes={crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)?.privateNotes ?? null}
-          crossedOutNotes={crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)?.crossedOutNotes ?? []}
+          privateNotes={cratedRecord?.privateNotes ?? null}
+          crossedOutNotes={cratedRecord?.crossedOutNotes ?? []}
           sign={t('crate.sign')}
           label={t('crate.open.spoken', { title: cratedBook.shown.title })}
           cardLabel={t('page.card.spoken')}
@@ -816,7 +832,7 @@ export default function World() {
         engine={hasScene ? engine : null}
         // At the desk and with the letters, the slip waits below the window.
         problem={isAtDesk || isOut || isVisiting || letters.isThere ? null : problem}
-        rect={slipRect(screen.width, screen.height, slipPlace)}
+        rect={slipArea ? slipRect(slipArea.width, slipArea.height, { bookRight: null, crate: null, canPan: false }) : slipRect(screen.width, screen.height, slipPlace)}
         onAgain={answers.tryAgain}
         onLeave={answers.leave}
       />

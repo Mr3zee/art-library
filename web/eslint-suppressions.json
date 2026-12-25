@@ -124,11 +124,6 @@
       "count": 1
     }
   },
-  "src/world/papers/RibbonCard.tsx": {
-    "texts/catalog-only": {
-      "count": 25
-    }
-  },
   "src/world/papers/resultPages.ts": {
     "texts/catalog-only": {
       "count": 2
@@ -142,11 +137,6 @@
   "src/world/useAnnouncements.ts": {
     "texts/catalog-only": {
       "count": 3
-    }
-  },
-  "src/world/useBookNews.ts": {
-    "texts/catalog-only": {
-      "count": 7
     }
   },
   "src/world/visit/DoorPapers.tsx": {

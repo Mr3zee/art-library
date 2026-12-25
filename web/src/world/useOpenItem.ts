@@ -1,0 +1,77 @@
+import { createOpenBookViewModel, createOpenFilmViewModel } from 'art-library-client'
+import { useEffect, useMemo, useState } from 'react'
+import { shelfGatewayOf } from '../gateway.ts'
+import { formats, say, t, writeDate } from '../texts/texts.ts'
+import { useViewModel } from '../useViewModel.ts'
+import type { ItemKind } from './books/itemKind.ts'
+import type { Engine } from './Engine.ts'
+import { filmScript } from './films/filmScript.ts'
+import { useLateScript } from './lateScript.ts'
+import { cardOfBook, cardOfFilm, modelOfFilm } from './papers/cardKind.ts'
+
+const createBook = (wing: string) => createOpenBookViewModel(shelfGatewayOf(wing), formats().dateOrder, writeDate)
+const createFilm = (wing: string) => createOpenFilmViewModel(shelfGatewayOf(wing), formats().dateOrder, writeDate)
+
+/** The item in front of the reader: a book or a film. It stays on the screen until it is back on its board. */
+export function useOpenItem(engine: Engine | null, wing: string, opensAs: ItemKind['opensAs']) {
+  // The model of the other kind has no open item, so it costs nothing.
+  const [bookView, bookModel] = useViewModel(createBook, wing)
+  const [filmView, filmModel] = useViewModel(createFilm, wing)
+  const isFilm = opensAs === 'film'
+  const card = useMemo(() => (isFilm ? cardOfFilm(filmView) : cardOfBook(bookView)), [isFilm, filmView, bookView])
+  const filmPapers = useMemo(() => modelOfFilm(filmModel), [filmModel])
+  const opened = useMemo(() => card && { card, filmView }, [card, filmView])
+  const item = card?.item ?? null
+  /** The last state of the open item, with its unfinished line. */
+  const [pulled, setPulled] = useState<typeof opened>(null)
+  const [isReading, setIsReading] = useState(false)
+  if (opened && opened !== pulled) setPulled(opened)
+  useEffect(() => {
+    if (!engine) return
+    if (item) engine.open(item)
+    else {
+      engine.close()
+      engine.stamp.withdraw()
+    }
+  }, [engine, item])
+  const model = isFilm ? filmModel : bookModel
+  const { phase } = useLateScript(filmScript)
+  /** The film whose can went back because its papers didn't load. */
+  const [lostId, setLostId] = useState<string | null>(null)
+  const open = (itemId: string) => {
+    setLostId(null)
+    if (isFilm) filmScript.load()
+    model.pullOut(itemId)
+  }
+  const isLost = isFilm && item !== null && phase === 'failed'
+  if (isLost && lostId !== item.itemId) setLostId(item.itemId)
+  useEffect(() => {
+    if (isLost) filmModel.putBack()
+  }, [isLost, filmModel])
+  const { problem } = isFilm ? filmView : bookView
+  return {
+    /** The open item, or `null` when it goes back or none is open. */
+    card,
+    /** The film or the book has this problem until the reader answers it. */
+    problem: lostId !== null && isFilm
+      ? { text: t('film.papers.lost'), canTryAgain: true, tryAgain: () => { open(lostId) }, leave: () => { setLostId(null) } }
+      : problem && {
+        text: 'message' in problem ? say(problem.message) : problem.text,
+        canTryAgain: isFilm ? filmView.canTryAgain : bookView.canTryAgain,
+        tryAgain: () => { model.tryAgain() },
+        leave: () => { model.dismissProblem() },
+      },
+    bookModel,
+    filmModel,
+    filmPapers,
+    // Without the 3D scene, an item has no way to go back.
+    shown: opened ?? (engine ? pulled : null),
+    /** The item goes back to its board. */
+    isClosing: !item,
+    isReading,
+    setIsReading,
+    open,
+    close: () => { model.putBack() },
+    forget: () => { setPulled(null) },
+  }
+}

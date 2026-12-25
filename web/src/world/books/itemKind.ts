@@ -103,8 +103,12 @@ export interface FrontFace {
  */
 export interface ItemKind {
   readonly name: string
-  /** What the reader has on the screen while the item is in front of them: the pages of a book, or only a paper tag with the name. */
-  readonly opensAs: 'pages' | 'tag'
+  /** The papers that the reader has on the screen while the item is in front of them. */
+  readonly opensAs: 'book' | 'film'
+  /** The reader can take this item. The other ones stay on their boards. */
+  readonly canOpen: (item: BookView) => boolean
+  /** The part of the window for the slip with a problem while an item is open. Without it, the slip is beside or below the item. */
+  readonly slipArea?: (width: number, height: number) => { width: number; height: number }
   readonly sizeOf: (item: BookView) => ItemSize
   /** From 0 to 1. It changes the speed of the motions and the sounds. */
   readonly weightOf: (item: BookView) => number

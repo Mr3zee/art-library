@@ -88,7 +88,7 @@ export function createCanRoom(first: RoomDescription) {
       stopsOf: (change: Parameters<typeof stopsOf>[0]) => stopsOf(layOut(change)),
     } satisfies Partial<ItemField>)
   }
-  const ownsCans = first.items.opensAs === 'tag'
+  const ownsCans = first.items.opensAs === 'film'
   const items: ItemKind = ownsCans
     ? { ...first.items, create: (parts) => { const all = first.items.create(parts); prepare(all.field); return all } }
     : createCans(prepare)

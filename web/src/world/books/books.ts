@@ -14,7 +14,8 @@ import { describeBook } from './text.ts'
 /** The books of the first room. The layout gives them only the position "standing" today. */
 export const books: ItemKind = {
   name: 'book',
-  opensAs: 'pages',
+  opensAs: 'book',
+  canOpen: () => true,
   sizeOf: (book) => ({ thickness: book.thicknessMm, height: book.heightMm, depth: drawnWidth(book) }),
   weightOf,
   restOf: depthOf,

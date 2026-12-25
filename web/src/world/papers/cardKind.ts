@@ -1,6 +1,9 @@
 import type { BookView, CrossedOutLineView, OpenBookView, OpenBookViewModel, OpenFilmView, OpenFilmViewModel, RatingView } from 'art-library-client'
 import { createContext, use } from 'react'
-import { say, t } from '../../texts/texts.ts'
+import { formatName, statusName } from '../books/text.ts'
+import { copyNames } from '../films/copies.ts'
+import { filmStatus } from '../films/filmText.ts'
+import { formats, say, t } from '../../texts/texts.ts'
 
 /** The line that the user writes. */
 export interface CardEntry {
@@ -64,6 +67,8 @@ export interface CardState {
   statuses: readonly StatusOption[]
   statusLimitReason: string | null
   statusDraft: StatusDraft | null
+  /** The last action failed. */
+  hasProblem: boolean
 }
 
 /** What the papers do with an open item of each kind. */
@@ -113,6 +118,7 @@ export function cardOfBook(view: OpenBookView): CardState | null {
     statusDraft: statusDraft
       ? { ...draftOf(statusDraft), nameProblem: statusDraft.nameProblem ?? null, colorProblem: statusDraft.colorProblem ?? null }
       : null,
+    hasProblem: !!view.problem,
   }
 }
 
@@ -151,6 +157,7 @@ export function cardOfFilm(view: OpenFilmView): CardState | null {
     statusDraft: statusDraft
       ? { ...draftOf(statusDraft), nameProblem: textOf(statusDraft.nameProblem), colorProblem: textOf(statusDraft.colorProblem) }
       : null,
+    hasProblem: !!view.problem,
   }
 }
 
@@ -203,6 +210,17 @@ export interface CardWords {
   /** The start of the text for a screen reader about one line, for example "read of May 2024". */
   line: (date: string) => string
   undatedLine: () => string
+  /** The word of the status, or an empty text. */
+  statusOf: (item: BookView) => string
+  /** What a screen reader says after a change. */
+  news: {
+    line: (date: string | null) => string
+    opinion: () => string
+    note: () => string
+    status: (status: string) => string
+    /** The format of a book, or the copies of a film. `null` when they are the same. */
+    copy: (before: BookView, now: BookView) => string | null
+  }
 }
 
 export const BOOK_WORDS: CardWords = {
@@ -211,6 +229,17 @@ export const BOOK_WORDS: CardWords = {
   date: () => t('book.card.date'),
   line: (date) => t('book.writing.read.spoken', { date }),
   undatedLine: () => t('book.writing.read.undated.spoken'),
+  statusOf: ({ ribbon }) => (ribbon ? statusName(ribbon) : ''),
+  news: {
+    line: (date) => (date ? t('book.news.saved.spoken', { date }) : t('book.news.saved.undated.spoken')),
+    opinion: () => t('book.news.opinion.spoken'),
+    note: () => t('book.news.note.spoken'),
+    status: (status) => (status ? t('book.news.status.spoken', { status }) : t('book.news.no-status.spoken')),
+    copy: (before, { format }) => {
+      if (before.format === format) return null
+      return format ? t('book.news.format.spoken', { format: formatName(format) }) : t('book.news.no-format.spoken')
+    },
+  },
 }
 
 export const FILM_WORDS: CardWords = {
@@ -219,6 +248,17 @@ export const FILM_WORDS: CardWords = {
   date: () => t('film.card.date'),
   line: (date) => t('film.writing.showing.spoken', { date }),
   undatedLine: () => t('film.writing.showing.undated.spoken'),
+  statusOf: filmStatus,
+  news: {
+    line: (date) => (date ? t('film.news.saved.spoken', { date }) : t('film.news.saved.undated.spoken')),
+    opinion: () => t('film.news.opinion.spoken'),
+    note: () => t('film.news.note.spoken'),
+    status: (status) => (status ? t('film.news.status.spoken', { status }) : t('film.news.no-status.spoken')),
+    copy: (before, { media }) => {
+      if (before.media.join() === media.join()) return null
+      return media.length > 0 ? t('film.news.copy.spoken', { copies: formats().list(copyNames(media)) }) : t('film.news.no-copy.spoken')
+    },
+  },
 }
 
 /** The words of the open item. The papers of a book are the default. */

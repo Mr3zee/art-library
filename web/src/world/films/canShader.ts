@@ -88,7 +88,7 @@ export const canColor = /* glsl */ `
         dent = mix(dent, vec2(-cos(rib) * ribs * 0.4 - cos(wave.x) * sin(wave.y) * fine * 0.35, 0.0), isTape);
         letter = isTape;
       }
-    } else if (vPart < 1.25 || (vPart > 1.75 && vPart < 3.0)) {
+    } else if (vPart < 3.0) {
       vec2 at = vec2(vInBook.y - radius, vInBook.z + radius);
       float ring = length(at) / radius;
       // Two pressed rings near the edge.
@@ -103,10 +103,6 @@ export const canColor = /* glsl */ `
         foil = 1.0 - isPoster;
         print = isPoster;
       }
-    } else if (vPart < 1.75) {
-      vec4 image = texture2D(uCover, vCover.xy + clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0) * vCover.zw);
-      diffuseColor.rgb = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
-      print = 1.0;
     } else {
       // The brass wire of the stand.
       diffuseColor.rgb = vec3(0.45, 0.30, 0.12);

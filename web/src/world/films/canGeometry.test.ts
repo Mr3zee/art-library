@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Vector3, type BufferAttribute, type BufferGeometry } from 'three'
-import { createHandCan, createLid, createOpenCan } from './canGeometry.ts'
+import { SEAM_MM } from './canForm.ts'
+import { createLid, createOpenCan } from './canGeometry.ts'
 
 const SIZE = [33, 184, 184] as const
 
@@ -21,17 +22,18 @@ function trianglesOf(geometry: BufferGeometry) {
 }
 
 void test('each face of the open can and of the lid looks to the side of its light', () => {
-  for (const geometry of [createHandCan(), createOpenCan(), createLid()]) {
+  for (const geometry of [createOpenCan(), createLid()]) {
     for (const { cross, light } of trianglesOf(geometry)) if (cross.length() > 0.001) assert.ok(cross.dot(light) > 0)
   }
 })
 
-/** The reader sees one can until the lid moves, so the change from the closed can isn't visible. */
-void test('the lid on the open can has the outer surface of the closed can', () => {
-  const outer = (geometries: BufferGeometry[]) => new Set(geometries.flatMap(trianglesOf)
-    .filter(({ cross, part }) => cross.length() > 0.001 && part < 1.5)
-    .flatMap(({ points }) => points.map((point) => point.toArray().map((value) => (Math.round(value * 100) / 100 + 0).toFixed(2)).join())))
-  const [closed, open] = [outer([createHandCan()]), outer([createOpenCan(), createLid()])]
-  assert.deepEqual([...closed].filter((point) => !open.has(point)), [])
-  assert.deepEqual([...open].filter((point) => !closed.has(point)), [])
+/** The reader sees one closed can until the lid moves. */
+void test('the lid ends where the open can ends, all around', () => {
+  const seam = SIZE[0] - SEAM_MM
+  const ends = (geometry: BufferGeometry) => new Set(trianglesOf(geometry)
+    .filter(({ cross, part }) => cross.length() > 0.001 && part < 1)
+    .flatMap(({ points }) => points.filter(({ x }) => Math.abs(x - seam) < 0.01).map((point) => point.toArray().map((value) => (Math.round(value * 100) / 100 + 0).toFixed(2)).join())))
+  const [can, lid] = [ends(createOpenCan()), ends(createLid())]
+  assert.ok(can.size > 90)
+  assert.deepEqual([...can].sort(), [...lid].sort())
 })

@@ -4,16 +4,25 @@ import type { Binding } from '../books/caseGeometry.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
 import { disposeMaterials } from './furnitureMaterials.ts'
 import type { SharedMaterials } from './materials.ts'
+import type { createSolidMaterial } from './solidMaterial.ts'
 
 const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
 
-/** The materials of the film cans: on the boards, in front of the reader, and the paper tag. They differ only in their pictures. */
+/** The materials of the film cans on the boards and in front of the reader, which differ only in their pictures, and of the things in the open can. */
+type SolidMaterial = ReturnType<typeof createSolidMaterial>
+
 export interface CanMaterials {
   shelf: MeshPhysicalMaterial
   hand: MeshPhysicalMaterial
-  tag: MeshPhysicalMaterial
-  /** The pictures of the last two. */
-  pictures: { hand: IUniform<Texture | null>; tag: IUniform<Texture | null> }
+  reel: SolidMaterial
+  /** The film on the reel, seen from its edge. */
+  film: SolidMaterial
+  /** The strip with the status. Its map is the print of the open film. */
+  leader: SolidMaterial
+  /** The clip that holds the private note on the card. */
+  clip: SolidMaterial
+  /** The picture on the lid in front of the reader. */
+  poster: IUniform<Texture | null>
 }
 
 /** Only the room of the films has cans. */

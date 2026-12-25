@@ -45,7 +45,8 @@ function noItem(): never {
 /** The kind of a room whose items don't exist yet. It has no parts and no positions, so its description must keep the shelves empty. */
 export const noItems: ItemKind = {
   name: 'no items yet',
-  opensAs: 'pages',
+  opensAs: 'book',
+  canOpen: () => true,
   sizeOf: noItem,
   weightOf: noItem,
   restOf: noItem,

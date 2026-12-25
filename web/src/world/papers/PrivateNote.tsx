@@ -3,8 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
-import type { pagesOf, Sheet } from '../books/spread.ts'
+import type { Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
 import type { CardModel, CardState, NoteDraft } from './cardKind.ts'
 import type { CrossedLines } from './crossedLines.ts'
@@ -37,7 +36,10 @@ interface PrivateNoteProps {
   model: CardModel | null
   onOpen?: () => void
   onFold?: () => void
-  pages: ReturnType<typeof pagesOf>
+  /** The places of the note on the pages. */
+  sheets: { folded: Sheet; open: Sheet }
+  /** The height of the part of the folded note that the reader sees. */
+  corner: number
   at: (sheet: Sheet) => CSSProperties
   pixelRatio: number
   /** The note can be out now: the book lies open, and it doesn't go back. */
@@ -69,7 +71,7 @@ export type NoteState = 'in' | 'moving' | 'out'
  * pocket. The open note lies on the title page and is always ready for the pen. Friends never see it.
  * The notes that the user crossed out are below the text (P-125).
  */
-export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, openKey, onToggle, isInert, isCovered, onState }: PrivateNoteProps) {
+export function PrivateNote({ ref, engine, view, model, onOpen, onFold, sheets: { folded, open }, corner: cornerHeight, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, openKey, onToggle, isInert, isCovered, onState }: PrivateNoteProps) {
   const { notesDraft, privateNotes } = view
   const root = useRef<HTMLDivElement>(null)
   const corner = useRef<HTMLButtonElement>(null)
@@ -163,7 +165,6 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
   }
   useImperativeHandle(ref, () => ({ putBack, paint }))
 
-  const { folded, open } = noteSheets(pages)
   const isWritten = !!privateNotes
   const isSaving = notesDraft?.isSaving === true
   return (
@@ -177,7 +178,7 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
         aria-expanded={isUp}
         aria-disabled={isSaving}
         disabled={!model && !isWritten && view.crossedOutNotes.length === 0}
-        style={at({ ...folded, height: NOTE_CORNER_MM })}
+        style={at({ ...folded, height: cornerHeight })}
         onClick={() => {
           if (isSaving) return
           wantsFocus.current = true

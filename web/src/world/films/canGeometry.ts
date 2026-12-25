@@ -4,7 +4,7 @@ import { HAND_FACES, SEAM_MM, SHELF_FACES, STAND, WALL_MM } from './canForm.ts'
 /**
  * The parts of a can for the shader, see `canShader.ts`. On the flat rim, the light makes the lips. The rim of the can in the hand has real ones.
  */
-const PART = { flatRim: 0, shapedRim: 0.25, lid: 1, sheet: 1.5, bottom: 2, wire: 4 } as const
+const PART = { flatRim: 0, shapedRim: 0.25, lid: 1, bottom: 2, wire: 4 } as const
 
 /** A ring around the axis: its place along the axis, how far it is below the rim, and how far its normal looks along the axis. */
 interface Ring { x: readonly [share: number, offset: number]; inset: number; side: number }
@@ -99,10 +99,7 @@ function buildCan(faces: { front: number; back: number }, rings: readonly Ring[]
 /** The can on a board. All thicknesses are one draw call. */
 export const createShelfCan = () => buildCan(SHELF_FACES, FLAT_RIM, PART.flatRim)
 
-/** The can in front of the reader has lips that are real. */
-export const createHandCan = () => buildCan(HAND_FACES, SHAPED_RIM, PART.shapedRim)
-
-/** The lip at the lid belongs to the lid, and the band and the other lip belong to the can. So the two parts together look like the closed can. */
+/** The can in front of the reader has lips that are real. The lip at the lid belongs to the lid, and the band and the other lip belong to the can. So the two parts together look like the closed can. */
 const LID_LIP = SHAPED_RIM.filter(({ x: [share] }) => share === 1)
 const CAN_LIP = SHAPED_RIM.filter(({ x: [share] }) => share === 0)
 const LID_EDGE = LID_LIP[0]?.inset ?? 0
@@ -157,16 +154,6 @@ export function createStand(): BufferGeometry {
     })
     const [a = 0, b = 0, c = 0, d = 0] = corners
     shape.face(...(side ? [a, b, c, a, c, d] : [a, c, b, a, d, c]))
-  }
-  return shape.build()
-}
-
-/** A flat sheet that has the size of its instance. Its front looks along the axis of the can, and it shows the complete picture. */
-export function createSheet(): BufferGeometry {
-  const shape = new ShapeBuilder()
-  for (const side of [1, -1] as const) {
-    const [a, b, c, d] = ([[0, 0], [0, 1], [1, 1], [1, 0]] as const).map(([z, y]) => shape.point([side > 0 ? 1 : 0, y, z], [0, 0, 0], [side, 0, 0], side > 0 ? PART.sheet : PART.bottom)) as [number, number, number, number]
-    shape.face(...(side > 0 ? [a, c, b, a, d, c] : [a, b, c, a, c, d]))
   }
   return shape.build()
 }
