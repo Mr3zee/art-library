@@ -42,6 +42,7 @@ internal class MemoryAccountAdminApi(
     }
 
     override suspend fun delete(accountId: String): ManagedAccountList = change(accountId) { account ->
+        if (!account.isOff) conflict(ApiErrorCode.CONFLICT, "This account isn't off. Turn it off first.")
         friends.deleteAccount(account)
         state.accounts.remove(account.account.userName)
         state.reservedNames += account.account.userName

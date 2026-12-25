@@ -46,6 +46,7 @@ class AdministrationMigrationTest {
             assertEquals(Opinion(16, "Slow"), Libraries(database, Clock.System, instanceWings = BOOKS_ONLY).get("$bob", Wing.BOOKS).items.single().opinion)
 
             administration.createPasswordLink("$ann", "$bob")
+            administration.setOff("$ann", "$bob", isOff = true)
             administration.delete("$ann", "$bob")
             assertEquals(0, count("item") + count("session") + count("password_link"))
         }

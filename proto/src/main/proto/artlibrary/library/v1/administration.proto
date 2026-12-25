@@ -43,13 +43,13 @@ service AccountAdministrationService {
   // - NOT_FOUND
   rpc SetAccountOff(SetAccountOffRequest) returns (SetAccountOffResponse);
 
-  // Deletes the account with all its data in this service, and stores a deletion for the other services, in one transaction.
+  // Deletes an account that is off, with all its data in this service, and stores a deletion for the other services, in one transaction.
   // `federation` works the deletion off, see ListAccountDeletions. No other account can ever have the user name (the friends on
   // other instances trust the old one).
   //
   // Errors:
   // - PERMISSION_DENIED
-  // - FAILED_PRECONDITION: the own account.
+  // - FAILED_PRECONDITION: the own account, or the account isn't off (P-159). The check of the state is in the transaction of the change.
   // - NOT_FOUND: also for an account that is deleted already.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 

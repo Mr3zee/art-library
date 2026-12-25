@@ -358,6 +358,7 @@ class TwoInstancesTest {
                 assertNotNull(ann.visits.visit(friend).library)
                 assertEquals(FriendCondition.OPEN, ann.friends.getFriends().friends.single().condition)
 
+                administrator.accounts.setState(id, AccountState.OFF)
                 administrator.accounts.delete(id)
                 ann.waitFor { it.friends.isEmpty() }
                 assertEquals(emptyList(), ann.friends.getFriends().letters)

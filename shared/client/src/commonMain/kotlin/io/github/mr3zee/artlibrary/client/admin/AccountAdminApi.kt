@@ -15,7 +15,10 @@ interface AccountAdminApi {
     /** Off ends all sessions of the account and closes its room for the friends. Active opens everything again, except the sessions. */
     suspend fun setState(accountId: String, state: AccountState): ManagedAccountList
 
-    /** Deletes the account with all its data. Nobody can bring it back, and no new account can have its user name. */
+    /**
+     * Deletes the account with all its data. Nobody can bring it back, and no new account can have its user name. Fails with
+     * [ApiErrorCode.CONFLICT] for an account that isn't off.
+     */
     suspend fun delete(accountId: String): ManagedAccountList
 
     /** Makes a link that sets a new password one time. It replaces the open link. Fails with [ApiErrorCode.CONFLICT] for an account that is off. */

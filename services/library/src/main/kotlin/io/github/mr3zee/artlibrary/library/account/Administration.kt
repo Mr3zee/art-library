@@ -100,9 +100,14 @@ class Administration(
         if (isOff) log.info("An administrator turned an account off.") else log.info("An administrator turned an account on.")
     }
 
-    /** All data of this service is gone with the commit. The other services follow, see [deletions]. */
+    /**
+     * Deletes only an account that is off (P-159). Nobody can bring it back, so the reversible step always comes first.
+     *
+     * All data of this service is gone with the commit. The other services follow, see [deletions].
+     */
     suspend fun delete(administratorId: String, accountId: String) {
         val name = change(administratorId, accountId) { account ->
+            if (!account[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This account isn't off. Turn it off first.")
             val id = account[AccountTable.id]
             AccountDeletionTable.insert {
                 it[AccountDeletionTable.accountId] = id

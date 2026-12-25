@@ -97,6 +97,11 @@ class AdministrationTest {
         })
     }
 
+    private suspend fun TestServer.turnOffAndDelete(administrator: String, account: String) {
+        setOff(administrator, account)
+        delete(administrator, account)
+    }
+
     private suspend fun TestServer.link(administrator: String, account: String): CreatePasswordLinkResponse =
         administration.createPasswordLink(CreatePasswordLinkRequest {
             administratorId = administrator
@@ -194,7 +199,7 @@ class AdministrationTest {
 
     @Test
     fun oneAdministratorAlwaysStays() {
-        val actions = listOf<suspend TestServer.(String, String) -> Unit>({ by, id -> setOff(by, id) }, { by, id -> delete(by, id) })
+        val actions = listOf<suspend TestServer.(String, String) -> Unit>({ by, id -> setOff(by, id) }, { by, id -> turnOffAndDelete(by, id) })
         for (action in actions) repeat(5) {
             test {
                 val names = List(6) { "user$it" }
@@ -282,7 +287,7 @@ class AdministrationTest {
         for (read in reads) assertStatus(GrpcStatusCode.FAILED_PRECONDITION, read)
         setOff(ann, bob, value = false)
         for (read in reads) read()
-        delete(ann, bob)
+        turnOffAndDelete(ann, bob)
         for (read in reads) assertStatus(GrpcStatusCode.NOT_FOUND, read)
     }
 
@@ -297,7 +302,7 @@ class AdministrationTest {
         assertStatus(GrpcStatusCode.PERMISSION_DENIED) { invite(bob) }
         setOff(ann, bob, value = false)
         register("cat", codes[0])
-        delete(ann, bob)
+        turnOffAndDelete(ann, bob)
         assertStatus(GrpcStatusCode.NOT_FOUND) { register("dan", codes[1]) }
         // An invite from before the migration has no administrator.
         val old = invite(ann)
@@ -413,7 +418,7 @@ class AdministrationTest {
         val new = link(ann, ids[1]).code
         assertNotEquals(replaced, new)
         val canceled = link(ann, ids[2]).code.also { cancelLink(ann, ids[2]) }
-        val deleted = link(ann, ids[3]).code.also { delete(ann, ids[3]) }
+        val deleted = link(ann, ids[3]).code.also { turnOffAndDelete(ann, ids[3]) }
         val off = link(ann, ids[4]).code.also { setOff(ann, ids[4]) }
         assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { link(ann, ids[4]) }
         val changed = link(ann, ids[6]).code.also { changePassword(ids[6], users[6].sessionToken) }
@@ -483,6 +488,39 @@ class AdministrationTest {
     // The deletion.
 
     @Test
+    fun onlyAnAccountThatIsOffCanBeDeleted() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob")
+        val id = bob.account.id
+        AccountCalls(library, id).addItem(CART, 0)
+        assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { delete(ann, id) }
+        // Off and on again counts as on.
+        for (value in listOf(true, false)) setOff(ann, id, value)
+        assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { delete(ann, id) }
+        assertEquals(listOf(ann, id), list(ann).accounts.map { it.id })
+        assertEquals(emptyList(), deletions())
+        assertEquals(1, count("item"))
+        signIn("bob")
+
+        turnOffAndDelete(ann, id)
+        assertEquals(listOf(ann), list(ann).accounts.map { it.id })
+    }
+
+    /** The two calls run one after the other, so the deletion sees the state after "on", or "on" finds no account. */
+    @Test
+    fun anAccountThatTurnsOnDuringTheDeletionStaysOrIsGone() = test {
+        val ann = register("ann").account.id
+        repeat(10) { round ->
+            val bob = register("bob$round").account.id
+            setOff(ann, bob)
+            val results = inParallel(2) { runCatching { if (it == 0) delete(ann, bob) else setOff(ann, bob, value = false) } }
+            assertEquals(1, results.count { it.isSuccess }, "Round $round")
+            val states = list(ann).accounts.filter { it.id == bob }.map { it.state }
+            assertEquals(if (results[0].isSuccess) emptyList() else listOf<AccountState>(AccountState.ACTIVE), states, "Round $round")
+        }
+    }
+
+    @Test
     fun deletionRemovesEverythingAndLeavesARecord() = test {
         val ann = register("ann").account.id
         val bob = register("canary-user")
@@ -501,7 +539,11 @@ class AdministrationTest {
         link(ann, id)
         val annBefore = AccountCalls(library, ann).get()
 
+        // Without the call, because "off" already deletes the session and the link. The deletion must delete them too.
+        execute("UPDATE account SET is_off = true WHERE id = '$id'")
         delete(ann, id)
+        assertEquals(1, count("session"))
+        assertEquals(0, count("password_link"))
         assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(bob.sessionToken) }
         assertStatus(GrpcStatusCode.NOT_FOUND) { delete(ann, id) }
         assertStatus(GrpcStatusCode.NOT_FOUND) { calls.addItem(CART, 0) }
@@ -523,7 +565,7 @@ class AdministrationTest {
     @Test
     fun nameOfADeletedAccountStaysReserved() = test {
         val ann = register("ann").account.id
-        delete(ann, register("bob").account.id)
+        turnOffAndDelete(ann, register("bob").account.id)
         val taken = assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("ann") }?.replace("ann", "bob")
         assertEquals(taken, assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("bob") })
         deletions().forEach { (id, _) -> administration.finishAccountDeletion(FinishAccountDeletionRequest { accountId = id }) }
@@ -556,14 +598,14 @@ class AdministrationTest {
                     secrets["canceled link"] = link(ann, bob).code
                     repeat(2) { cancelLink(ann, bob) }
                     secrets["link"] = link(ann, bob).code.also { useLink(it) }
-                    delete(ann, bob)
+                    turnOffAndDelete(ann, bob)
                 }
             }
         }
         val lines = recorder.console.filter { "administrator" in it }.map { it.substringAfter("An administrator ").trimEnd() }
         val expected = listOf(
             "turned an account off.", "turned an account on.", "made a password link.", "canceled a password link.", "made a password link.",
-            "deleted an account.",
+            "turned an account off.", "deleted an account.",
         )
         assertEquals(expected, lines)
         assertEquals("", recorder.leaks(secrets).joinToString("\n"))

@@ -76,6 +76,7 @@ class AccountAdministrationTest {
         val bobId = ann.account("canarybob").id
         assertTrue(storedCovers().isNotEmpty())
         for (canary in canaries) assertTrue(tablesWith(canary).isNotEmpty(), canary)
+        ann.accounts.setState(bobId, AccountState.OFF)
         block(ann, bobId)
         assertBobIsGone(bobId)
     }

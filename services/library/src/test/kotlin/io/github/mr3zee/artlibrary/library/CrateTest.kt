@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.sql.SQLException
@@ -353,6 +354,11 @@ class CrateTest {
             suspend fun used() = server.administration.findUsedRecords(FindUsedRecordsRequest { recordIds = listOf(edition) }).usedRecordIds
             assertEquals(listOf(edition), used())
 
+            server.administration.setAccountOff(SetAccountOffRequest {
+                administratorId = administrator
+                accountId = bob
+                off = true
+            })
             server.administration.deleteAccount(DeleteAccountRequest {
                 administratorId = administrator
                 accountId = bob
