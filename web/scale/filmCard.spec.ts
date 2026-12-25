@@ -310,7 +310,7 @@ test('a can from the crate opens, and its reader can change nothing', async ({ p
   await expect.poll(() => pulled(page)).toEqual({ away: null, way: 0, lid: 0 })
 })
 
-test('a series stays on its board when a reader presses it or its key', async ({ page }) => {
+test('a series stays on its board when a reader presses it or its key, and in the crate it has no word that opens it', async ({ page }) => {
   await openRoom(page)
   await press(page, 'lever')
   await rest(page)
@@ -324,6 +324,12 @@ test('a series stays on its board when a reader presses it or its key', async ({
   await rest(page)
   expect(await pulled(page)).toEqual({ away: null, way: 0, lid: 0 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Delete')
+  await page.locator(`[data-object="crate-book ${series.itemId}"]`).press('Enter')
+  const strip = page.locator('.crate-strip')
+  await expect(strip.getByRole('button', { name: /^Put it back on / })).toBeVisible()
+  await expect(strip.getByRole('button', { name: 'Open it' })).toHaveCount(0)
 })
 
 test('a can whose papers don\'t load goes back, and the slip opens it again', async ({ page, browserName }) => {

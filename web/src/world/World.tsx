@@ -340,7 +340,7 @@ export default function World() {
     engine?.listenToShelves(refresh)
   }, [engine])
   const canOpen = (itemId: string) => {
-    const item = engine?.field.bookOf(itemId) ?? findBook(view, itemId)?.placed.book ?? crateView.books.find(({ book }) => book.itemId === itemId)?.book
+    const item = engine?.field.bookOf(itemId) ?? findBook(view, itemId)?.placed.book
     return !item || description.items.canOpen(item)
   }
   // One paper at a time is in front of the reader.
@@ -362,8 +362,8 @@ export default function World() {
       model.pickUp(itemId)
       focus.focusRoom()
     },
+    canRead: description.items.canOpen,
     read: (itemId) => {
-      if (!canOpen(itemId)) return
       catalog.close()
       cratedBook.open(itemId)
     },

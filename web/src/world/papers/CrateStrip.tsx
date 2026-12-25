@@ -108,7 +108,7 @@ function BookWords({ crated, crate }: { crated: CrateBookView; crate: CrateContr
       {origin
         ? <Word onClick={() => { crate.takeBack(itemId) }}>{origin.shelfName ? t('crate.strip.put-back', { shelf: origin.shelfName }) : t('crate.strip.put-back.cart')}</Word>
         : <Word onClick={() => { crate.lift(itemId) }}>{t('crate.strip.carry')}</Word>}
-      <Word onClick={() => { crate.read(itemId) }}>{t('crate.strip.open')}</Word>
+      {crate.canRead(crated.book) && <Word onClick={() => { crate.read(itemId) }}>{t('crate.strip.open')}</Word>}
       <Word isQuiet onClick={() => { crate.letFall(itemId) }}>{t('crate.strip.let-fall')}</Word>
     </>
   )
