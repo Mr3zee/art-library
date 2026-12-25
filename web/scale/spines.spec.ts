@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { chromaOf, linearChannels } from '../src/design/contrast.ts'
 import { PRINTED } from '../src/world/books/SpineAtlas.ts'
 import { turnLampOff } from './contrast.ts'
-import { announced, BOOKS, item, lift, NIGHTLY, open, pointOf, rest, rowOf, START_LIMIT, test } from './room.ts'
+import { announced, BOOKS, item, lift, NIGHTLY, objectOf, open, pointOf, rest, rowOf, shelfOf, someBook, START_LIMIT, test } from './room.ts'
 
 /** A letter with fewer pixels in its ink says nothing: its strokes are thinner than a pixel, so each of them also shows the cloth. */
 const LEAST_PIXELS = 20
@@ -279,18 +279,20 @@ test.describe('the print of a spine is on it in each frame', () => {
 
   test('while the shelves travel far behind the book in the hand', async ({ page }) => {
     await open(page)
-    await page.keyboard.press('Tab')
-    const title = await page.evaluate(() => {
-      const itemId = document.activeElement?.getAttribute('data-item')
-      return window.room.books.find((book) => book.itemId === itemId)?.title ?? ''
-    })
-    await expectPrint(page, title, async () => {
-      await page.keyboard.press('Space')
+    const book = await someBook(page)
+    await expectPrint(page, book.title, async () => {
+      // Over the wall, the book has no place on a board. The texts of so many boards need its cell of the texture.
+      await lift(page, book)
+      const wall = await objectOf(page, 'duster')
+      await page.mouse.move(wall.x, wall.y, { steps: 8 })
+      await rest(page)
       for (let step = 0; step < 12; step++) {
         await page.keyboard.press('PageDown')
         await rest(page)
       }
+      expect(await shelfOf(page)).toBeGreaterThan(12)
       await page.keyboard.press('Escape')
+      await page.mouse.up()
       await rest(page)
     })
   })
