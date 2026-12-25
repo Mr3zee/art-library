@@ -1,5 +1,5 @@
 import { SRGBColorSpace, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three'
-import type { PixelArea } from './areas.ts'
+import { Areas, type PixelArea } from './areas.ts'
 import { SceneWatch } from './SceneWatch.ts'
 
 /** The points in each pixel that make the edges smooth. A canvas with smooth edges has the same number. */
@@ -28,7 +28,10 @@ export class Picture {
   isPlain = false
   /** The next frames leave the shadows as they are. The first frame without it has them all. */
   keepsShadows = false
+  /** The frames before this one left out the shadows of things that moved. */
   private areShadowsOld = false
+  /** The areas of these frames. The next shadows change the picture there too. */
+  private readonly late = new Areas()
   cost: PictureCost = { share: 0, areas: 0, shadows: 0, drawCalls: 0, triangles: 0 }
   private readonly renderer: WebGLRenderer
   private readonly gl: WebGL2RenderingContext
@@ -69,11 +72,14 @@ export class Picture {
     if (this.isPlain) watch.forget()
     watch.compare(scene, camera, next.x, next.y, renderer.toneMappingExposure)
     const { areas, hasNewShadows } = watch
-    this.areShadowsOld ||= hasNewShadows
-    const needsShadows = this.areShadowsOld && !this.keepsShadows
-    if (needsShadows) {
-      // The frames before this one left out the shadows of things that moved, and nobody knows where.
-      if (!hasNewShadows) areas.addAll()
+    if (hasNewShadows && this.keepsShadows) {
+      if (!this.areShadowsOld) this.late.start(next.x, next.y)
+      this.late.addFrom(areas)
+      this.areShadowsOld = true
+    }
+    const needsShadows = !this.keepsShadows && (hasNewShadows || this.areShadowsOld)
+    if (needsShadows && this.areShadowsOld) {
+      areas.addFrom(this.late)
       this.areShadowsOld = false
     }
     this.cost = { share: areas.pixels / (next.x * next.y), areas: areas.list.length, shadows: needsShadows ? watch.lights.length : 0, drawCalls: 0, triangles: 0 }

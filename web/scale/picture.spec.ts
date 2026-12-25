@@ -16,21 +16,26 @@ interface Difference {
   place: { left: number; bottom: number; right: number; top: number }
 }
 
-/** Compares each frame that the room draws, or only some of them. */
-const compareFrames = (page: Page, every = 1) =>
-  page.evaluate((every) => {
+/**
+ * Compares each frame that the room draws, or only some of them.
+ *
+ * @param hasLateShadows the shadows come only in each third frame, as on a computer without a graphics card. It compares only these frames
+ */
+const compareFrames = (page: Page, every = 1, hasLateShadows = false) =>
+  page.evaluate(({ every, hasLateShadows }) => {
     const { engine } = window.room
     const log = { frames: 0, checked: 0, differences: [] as Difference[] }
     Object.assign(window, { comparison: log })
+    if (hasLateShadows) Object.assign(engine, { shadowEvery: 3 })
     const draw = engine.draw.bind(engine)
     engine.draw = () => {
       draw()
-      if (++log.frames % every !== 0) return
+      if (++log.frames % every !== 0 || (hasLateShadows && engine.picture.keepsShadows)) return
       log.checked++
       const { count, most, place } = engine.comparePicture()
       if (count > 0) log.differences.push({ frame: log.frames, count, most, place })
     }
-  }, every)
+  }, { every, hasLateShadows })
 
 const result = (page: Page) =>
   page.evaluate(() => {
@@ -91,6 +96,18 @@ test('each frame of the fall through the floor is the same as a complete new pic
     expect(differences.filter(tooLarge), pull).toEqual([])
   }
   expect(await page.evaluate(() => window.room.books.filter(({ mode }) => mode === 'crate'))).toEqual([])
+})
+
+test('late shadows are complete when they come', async ({ page }) => {
+  await open(page, 0, 6)
+  await compareFrames(page, 1, true)
+  for (const pull of ['the first pull', 'the fall']) {
+    await press(page, 'crate-ring')
+    await rest(page)
+    const { checked, differences } = await result(page)
+    expect(checked, pull).toBeGreaterThan(3)
+    expect(differences.filter(tooLarge), pull).toEqual([])
+  }
 })
 
 test('the rubber and its crumbs are complete in each frame', { tag: NIGHTLY }, async ({ page }) => {
