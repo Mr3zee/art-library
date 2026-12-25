@@ -1040,6 +1040,7 @@ The budgets with an open series at 1150 × 650, from `scale/openSeries.spec.ts`:
 |---|---|---|
 | Textures at rest with an open case | 46 for 1 and 20 seasons, 47 for 5 and 40 | 48 |
 | Textures with a card, and after the ink pad | 47 and 48 | 48 |
+| Draw calls of the room at rest, 2,000 items | 159, and 2 of them are all closed cases. The shader moves the two buckles of a wide case apart, so narrow and wide cases have one mesh. | 160 |
 | Draw calls in a motion | 190, when the two cases change their places | 215 |
 | Triangles in a motion | 343,314, in the same motion | 800,000 |
 | Shaders that compile in a motion | 0 | 0 |
