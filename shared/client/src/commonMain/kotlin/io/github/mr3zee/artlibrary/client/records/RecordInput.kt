@@ -145,7 +145,9 @@ internal data class RecordInput(
         }
     }
 
+    /** A new film keeps the seasons that the user wrote before they changed the kind, and they have no problems. */
     fun seasonProblems(): Map<Int, Map<SeasonField, Message>> {
+        if (kind != ItemKind.SERIES) return emptyMap()
         val seen = mutableSetOf<Int>()
         return seasons.associate { season ->
             val number = season.number(SeasonField.NUMBER)

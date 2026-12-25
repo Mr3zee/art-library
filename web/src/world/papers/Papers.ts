@@ -69,6 +69,8 @@ export interface PaperStage {
 const LOW_Z = 200
 /** Such a paper goes to this depth when books move behind it. It is in front of all lanes and behind the slip. */
 const NEAR_Z = 1115
+/** The thread of an index card goes so far below the card, in its units. */
+export const THREAD = 10
 /** The cards of one drawer keep their distances. */
 const GROUP_MM = 50
 
@@ -387,8 +389,8 @@ export class Paper {
     const turn = this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI
     const high = Math.cos(turn) * Math.max(0.01, mix(start.flat ?? 1, 1))
     placeOnScreen(this.group, this.stage, x, y, start.z + (z - start.z) * depthShare + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
-    // A paper that turns over comes to the reader, so its edge doesn't touch the furniture.
-    const depth = this.group.position.z + (half / unit) * this.group.scale.x * Math.abs(Math.sin(turn))
+    // A paper that turns over comes to the reader, so its edge and the thread of a card don't touch the things behind it.
+    const depth = this.group.position.z + (half / unit + (stands ? THREAD : 0)) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
     this.group.scale.y *= Math.max(0.01, mix(start.flat ?? 1, 1))
     this.group.rotation.set(-turn, 0, -angle)

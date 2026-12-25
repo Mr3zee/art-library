@@ -237,6 +237,7 @@ class NewItemView internal constructor(item: NewItem) {
  * @property understoodAuthors the names that the app reads in the text
  * @property understoodDate the date in words, or `null` when the text isn't a date
  * @property editionId the edition that the card corrects, or `null` for a new book
+ * @property itemId the book in the room that the card corrects, or `null`
  */
 @JsExport
 class ManualCardView internal constructor(card: ManualCard) {
@@ -247,6 +248,7 @@ class ManualCardView internal constructor(card: ManualCard) {
     val cover: CoverStateView = CoverStateView(card.cover)
     val isSaving: Boolean = card.isSaving
     val editionId: String? = card.editionId
+    val itemId: String? = card.itemId
     val problem: ProblemView? = card.problem?.let(::ProblemView)
 }
 

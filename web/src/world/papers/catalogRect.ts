@@ -1,11 +1,14 @@
 import { tokens } from '../../design/design.ts'
 import { nearestStop, type Framing } from '../framing.ts'
 import type { Room } from '../room.ts'
+import type { CardKind } from '../useCatalog.ts'
 import type { Rect } from './rect.ts'
 import { placeOnWindow } from './slipRect.ts'
 
 /** The index card is right in front of the doors, and the books from the drawer pass in front of it. */
 export const CARD_Z = 28
+/** The cards change their places in the drawer without touching each other. */
+export const DEPTH: Record<CardKind, number> = { find: CARD_Z, hand: CARD_Z + 1.4, list: CARD_Z + 2.8 }
 /** While books come out, the edge of the card stands on the drawer. */
 const OVERLAP = 14
 const GAP = 2

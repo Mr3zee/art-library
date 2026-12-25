@@ -1361,7 +1361,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 A room is a value:
 
 - `RoomDescription` has everything that differs between two rooms: the wall, the furniture, the objects and what holds them, the color for the hand,
-  the sounds, the light of the night, the differences in the room of a friend, and the budgets. The rooms are `rooms/books/bookRoom.ts` and `rooms/films/filmRoom.ts`.
+  the sounds, the light of the night, the card catalog, the differences in the room of a friend, and the budgets. The rooms are `rooms/books/bookRoom.ts` and `rooms/films/filmRoom.ts`.
 - One engine draws each description. It never asks which room it draws, and `rooms/rooms.test.ts` checks that. A new difference is a new member
   of `RoomDescription`.
 - The materials have three sets. `materials.ts` has the shared ones, `furnitureMaterials.ts` the ones of the furniture and its objects, and
@@ -1477,7 +1477,7 @@ Scripts:
 | `bookRoom` | What only the first room has: its furniture and its description | Together with the entry |
 | `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
-| `filmPapers` | The card of an open film can | At rest after the lift in the room of the films, or with the first press on a can |
+| `filmPapers` | The card of an open film can, and the index cards of the films and series | At rest after the lift in the room of the films, or with the first press on a can or on a drawer |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
 - `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
@@ -1661,13 +1661,16 @@ Papers in front of the reader:
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
 - `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
-- `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of a shelf, or of the ring. The slip lies
+- `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.
 - `tryAgain` of a view model does the failed action again. `canTryAgain` says when that can help (`Problem.canPass`). It loads the library first, so a
   change that the server saved already isn't sent again.
 - A removed book is in the mode `crate` of its `Actor`. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
-  hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
+  hand, and for a list. `GuideCards` is the guide behind them, and its tabs are a value. `FilmCatalog` has the cards of the films and series.
+- `catalogKind.ts` brings the two view models of the card catalogs into one form, `CatalogState` and `CatalogModel`. `useCatalog`, `ResultCards`, and the common
+  cards read only this form. `RoomDescription.catalog` says which view model a room has and what each drawer brings.
+- The filled index card of an item comes out only after the open item is back at its place (`correct` in `World.tsx`).
 - `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to
   the part of the bookcase with the drawer. The choice of a shelf moves nothing. While the books of a list come out, the
   card stands beside the opening of the drawer.

@@ -39,7 +39,8 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property opinion the line "Not finished" of the card, or `null`
  * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty for the book of a friend.
  * @property isHidden no friend sees the book. Always `false` for the book of a friend.
- * @property isManual somebody wrote the edition by hand. For a book in the own library, it is the user, and `correctManual` of the catalog changes it.
+ * @property isManual somebody wrote the edition or the record by hand. For an item in the own library, it is the user, and the catalog of the room
+ * corrects it.
  * @property shelfRating the rating on the sticker, or `null` for a book without a sticker. Don't take it from [reads].
  */
 @JsExport
@@ -77,7 +78,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val opinion: OpinionView? = face.opinion?.let(::OpinionView)
     val crossedOut: Array<CrossedOutLineView> = face.crossedOut.map(::CrossedOutLineView).toTypedArray()
     val isHidden: Boolean = face.isHidden
-    val isManual: Boolean = face.edition?.source == BookSource.MANUAL
+    val isManual: Boolean = face.edition?.source == BookSource.MANUAL || face.record?.manual == true
     val shelfRating: RatingView? = face.shelfRating?.let(::RatingView)
 }
 

@@ -34,13 +34,15 @@ interface PageProps {
   /** The book goes back. Its text stays as it is until then. */
   isClosing: boolean
   onClose: () => void
+  /** Opens the filled index card of a book that the reader added by hand. */
+  onCorrect: (itemId: string) => void
 }
 
 /**
  * The text of the open book. The elements are over the pages of the 3D scene all the time, and they take their places
  * from the same numbers. They are visible when the book is at rest. While it moves, the pages have a picture of them.
  */
-export function Page({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, onClose }: PageProps) {
+export function Page({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, onClose, onCorrect }: PageProps) {
   const { item: book } = view
   const plate = useRef<PlateHandle>(null)
   const [isPlateTurning, setIsPlateTurning] = useState(false)
@@ -124,6 +126,11 @@ export function Page({ ref, engine, card: view, model, spread, pixelRatio, isRea
               <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
               <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
               {book.subtitle && <p dir="auto">{book.subtitle}</p>}
+              {book.isManual && (
+                <button type="button" className="page-hint page-correct" onClick={() => { note.current?.putBack(); onCorrect(book.itemId) }}>
+                  {t('catalog.correct')}
+                </button>
+              )}
             </header>
             <footer>
               <FormatStamp book={book} model={model} isOpen={isStamping} onOpen={setIsStamping} onStamp={stamp('format')} />
