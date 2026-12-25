@@ -1764,6 +1764,7 @@ To measure all motions, run this on a quiet computer:
 cd web
 pnpm frames --slow 6
 pnpm frames --graphics 30 --size 1920x1080 --density 1
+pnpm frames --room films --graphics 30 --size 1366x768 --density 1
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them. The ones with a star

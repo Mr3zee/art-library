@@ -917,6 +917,19 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 | Can in front of the reader | Lid with the poster | The can doesn't open before F6. A paper tag with the title and the year comes down behind it. |
 | Series | – | Each one is a plain can of 19 mm until F7. |
 
+The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds are in `budgets` of `filmRoom.ts`, and `scale/films.spec.ts` and
+`scale/filmRoom.spec.ts` check them:
+
+| Value | Measured | Bound |
+|---|---|---|
+| Draw calls at rest | 142 | 145 |
+| Draw calls in a motion | 146 with a can, 187 when the lamp goes on | 195 |
+| Triangles in a motion | 302,014 with a can, 426,234 when the lamp goes on | 605,000 |
+| Textures at rest | 42, the same as with empty shelves | 44 |
+| Textures with a can in front of the reader | 44: its lid and its tag | 44 |
+| Shaders that compile in a motion | 0 | 0 |
+| Bytes in one frame, buffers and textures | 105 kB, 238 kB | No bound |
+
 What the next steps find:
 
 - **F5:** the three positions of the can are ready, and `scale/kinds.spec.ts` checks them with the real can. `canLean` is `false`, because the separators don't exist yet.
