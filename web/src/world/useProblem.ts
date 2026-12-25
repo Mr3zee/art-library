@@ -1,5 +1,6 @@
 import type { KeptThingsView, KeptThingsViewModel, OpenBookView, OpenBookViewModel, SharingView, SharingViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect } from 'react'
+import { say } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { noticeText } from './papers/noticeText.ts'
 
@@ -30,6 +31,8 @@ export function useProblem({ book, bookModel, shelves, shelvesModel, sharing, sh
   let problem: SlipProblem | null = null
   // The address book or a letter is in front of all other things.
   if (sharing.problem) problem = { text: sharing.problem.text, canTryAgain: sharing.canTryAgain, isForLetters: true }
+  // The book is gone, so nothing can work again.
+  else if (book.whyClosed) problem = { text: say(book.whyClosed), canTryAgain: false, isForLetters: false }
   else if (book.problem) problem = { text: book.problem.text, canTryAgain: book.canTryAgain, isForLetters: false }
   else if (shelfProblem) problem = { text: shelfProblem.text, canTryAgain: shelves.canTryAgain, isForLetters: false }
   else if (ringText !== null) problem = { text: ringText, canTryAgain: ringNotice?.canTryAgain === true, isForLetters: false }
@@ -44,7 +47,7 @@ export function useProblem({ book, bookModel, shelves, shelvesModel, sharing, sh
     },
     leave: () => {
       if (sharing.problem) sharingModel.dismissProblem()
-      else if (book.problem) bookModel.dismissProblem()
+      else if (book.whyClosed || book.problem) bookModel.dismissProblem()
       else if (shelfProblem) shelvesModel.dismissProblem()
       else oldLabels.model.dismissNotice()
     },
