@@ -989,6 +989,7 @@ HTML on the 3D papers, as in an open book.
 | Reel | Nothing. The leader comes from it. |
 | Leader | Its head has the color of the status, the word, and the rating. A press brings the card with the statuses. On the trolley, it has no dye and no word, and a press says why. |
 | Print inspection card, printed head | The title, the director, the year, and the minutes. Nobody can change them here. |
+| Label on the head | It says if friends see the film. A press turns it over. |
 | Copy stamps on the card | A press on a pale word stamps a copy that the reader owns, or takes the stamp away. |
 | Lines of the card | A showing with its date, its place, its rating, and a review. "Not finished" and "Watched today" are at the foot. A crossed-out line works as in a book. |
 | Private note | It is under a brass clip. In a wide window, it opens over the can, and in a high one over the card. |
@@ -998,14 +999,13 @@ HTML on the 3D papers, as in an open book.
 | Leader | The tape of the can becomes the leader | The tape stays on the rim, and the leader comes from the reel in the same color. The tape is a part of the can, and the closed can needs it at each moment of the way. |
 | Lines of the card | Showings only | The card has the forms and the inks of the library card, so both rooms have one way to write. The date, the place, and the review follow each other. |
 | Head of the card | "Correct the record" | Only a film that its reader wrote by hand has the word. A press on the print below it does the same. The head of a film from a source is plain print. |
-| Hide from friends | A mark on the card | Not built yet. See [The mark for friends on the open can](#the-mark-for-friends-on-the-open-can). |
 | Sounds | Tin on wood | The sounds of a book (D-F3-2) |
 | Can from the crate | – | Its card and its note can only be read (P-124). Its leader shows the status, and a press on it does nothing. |
 
 - **Closing:** a press beside the papers, "Put back", or Escape. "Put back" needs one press for a book and a film, on a shelf and in the crate, also with the private note open: the note folds, and then the item closes and goes back. Escape and a press beside the papers first put away the status card, a stamp, an open line, the note, or the form, one after the other. A line that isn't ready waits in its can.
 - **Another device** puts the open film into the crate or gives it away: the can closes, and the slip says why. An unsaved text is on the card again when the film comes back.
 - **Crate:** a series has no "Open it" there, because nothing opens it yet.
-- **Without WebGL,** the card is a plain sheet. The card, the private note, the status, and "Put back" have their own places there, one after the other, and none covers another. A sheet that is too long scrolls.
+- **Without WebGL,** the card is a plain sheet. The card, the label for friends, the private note, the status, and "Put back" have their own places there, one after the other, and none covers another. A sheet that is too long scrolls.
 - **Late script:** `filmPapers` has the card. It loads after the lift, or with the first press on a can. When it doesn't come, the can goes back, and the slip says so with "Try again".
 - **F7** can use the card, `CardLines`, the note, and the status card. It needs a card for each season, and the punch card. `useOpenItem` needs a third view model, and `opensAs` a third value.
 
@@ -1070,30 +1070,40 @@ A friend sees it and can't change it.
 
 ### The mark for friends on the open can
 
-This is the design for the next step of the film room. It isn't built. It is the bookplate of a book in the style of the inspection card (MF7), see
-[Built in step 8](friends-room.md#built-in-step-8).
+It is the bookplate of a book in the style of the inspection card (MF7), see [Built in step 8](friends-room.md#built-in-step-8).
 
-| Part | Design |
+| Part | As built |
 |---|---|
-| Object | A paper label that hangs on the print inspection card, as a laboratory marks a print. It is a flat piece of card with a printed frame, and it isn't a button or a switch. |
-| Place | The upper right corner of the card, on the printed head. The private note is at the lower part, so the two never meet. The card of a whole series and the play record of a game use the same corner. |
-| Free space | The title and the other words of the head end before the label, also in the test language. The label never covers a word. |
-| Size | About 24% of the width of the card. Its words have at least 11 pixels in a window of 1150x650. |
+| Object | A paper label on the print inspection card, as a laboratory marks a print. It is a flat piece of card with a printed frame, and it isn't a button or a switch. |
+| Place | The upper right corner of the card, on the printed head. The folded note is at the lower part. |
+| Free space | The title and the other words of the head end before the label, also in the test language. A long title and long names take two lines of small letters there. The row of the copies is below the label and has the complete width. |
+| "Correct the record" | It is at the end of the line "Title", because the upper line has no space for it beside the label. |
+| Size | 24% of the width of the card. Its words have at least 11 pixels in a window of 1150x650. |
 | Print | One side: "Friends see this film", with a lens and its light. The other side: "Only for me", with a shut can. The words are typewriter letters, as on the card. |
 | Paper | The paper of the bookplate, `color.paper.slip`, with the inks of the day and of the night |
 | Press, Enter, or Space | The label rises, turns over around its vertical middle line, and lies down. The motion is `platePose`, and it takes `motion.turn`. A second press turns it back on its way. |
+| Two targets | A press on the label never opens the record, and a press on the head never turns the label. |
 | Call | `OpenItemViewModel.setHidden` |
 | Refused change | It turns back, and the slip says why, with "Try again". |
-| Other papers | The status card, the open note, and a can that shuts wait until the label lies on its card. |
+| Other papers | The status card, the open note, and a can that shuts wait until the label lies on its card. A can that shuts makes the label turn faster. |
+| Open note in a high window | It lies on a part of the label. The label keeps its print there, and it takes no press. |
 | Trolley | The label is there and works, as on the cart of the books. |
 | Can from the crate | The label shows its side and can't turn (P-124). |
 | A friend's room | No label, no space for it, and no word in the mirror |
 | Tape and shelf | No sign (P-110) |
 | Screen reader | The name has the print and what a press does. After the turn, the room says the new print. |
+| Without WebGL | The label is a part of the plain sheet, between the card and the private note. The head has its complete width there. |
 
-- `Bookplate3D` needs only a place, two pictures of the print, and a group to lie in. So the label can use it without a copy of the code.
-- The words of the bookplate say "book". The label needs its own messages for a film, and later for a series and a game.
-- A series is one item (Model 9). So only the card of the whole series has the label, and the card of a season has none.
+- The paper is `Bookplate3D.ts`, and the elements are `Bookplate.tsx`, for the book and for the film. The label brings its place (`LABEL_PLACE`), and its words and
+  its picture (`FILM_PRINT`).
+- `PlatePrint` in `platePrint.ts` is the form of the words and the picture of one kind. The messages of the film start with `film.label.`.
+- `hasLabel` of `FilmHead` keeps the space free. Without it, the head has the complete width of the card.
+
+**What the next steps find**
+
+- **F7:** a series is one item (Model 9). So only the card of the whole series gets the label, and the card of a season has none. It needs a `PlatePrint` with the
+  messages `series.label.…`, and the news in its `CardWords`.
+- **G1:** the play record of a game uses the same corner, with `game.label.…`.
 
 ### New and reused
 

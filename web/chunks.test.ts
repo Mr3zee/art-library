@@ -36,7 +36,7 @@ const LATE: Limits = {
   /** Only a reader with films loads it. */
   filmRoom: [53.2, 21.3],
   /** The papers of an open film can and of the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
-  filmPapers: [18.4, 6.9],
+  filmPapers: [20.9, 7.7],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

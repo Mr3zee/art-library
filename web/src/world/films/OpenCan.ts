@@ -3,6 +3,7 @@ import { Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, P
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
+import { Bookplate3D } from '../books/Bookplate3D.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import { createTail } from '../books/caseGeometry.ts'
 import { CoverPicture } from '../books/coverPicture.ts'
@@ -70,6 +71,8 @@ const mix = (from: number, to: number, share: number) => from + (to - from) * sh
 export class OpenCan implements OpenItem {
   readonly group = new Group()
   readonly note: FoldedNote
+  /** The label for friends on the card. */
+  readonly plate: Bookplate3D
   /** Also a strip as on the card with the statuses: no thing on the boards of this room has its shader. */
   readonly later: readonly Mesh[]
   onRead: OpenItem['onRead'] = () => undefined
@@ -109,8 +112,8 @@ export class OpenCan implements OpenItem {
   private size: ItemSize = { thickness: 0, height: 0, depth: 0 }
   private isCrated = false
   private isOpen = false
-  /** The can waits until the private note is in its place again. */
-  private isWaitingForNote = false
+  /** The can waits until the private note is in its place again, and the label lies on the card. */
+  private isWaiting = false
   /** The can is on the last part of its way back, straight into its gap. */
   private isEntering = false
   private isLanding = false
@@ -126,8 +129,14 @@ export class OpenCan implements OpenItem {
     const { materials, motor, rig } = parts
     this.note = new FoldedNote(materials, motor)
     this.note.onChange = () => { this.onChange() }
-    this.note.onBack = () => { if (this.isWaitingForNote) this.close() }
-    this.text = new PageText(materials, rig, motor, this.note)
+    this.note.onBack = () => { if (this.isWaiting) this.close() }
+    this.plate = new Bookplate3D(materials, motor)
+    this.plate.onChange = () => { this.onChange() }
+    this.plate.onRest = () => { if (this.isWaiting) this.close() }
+    // The page of a book looks along X, and the card looks to the reader.
+    this.plate.group.rotation.y = -QUARTER
+    this.plate.group.position.set(-CARD.width / 2, -CARD.height / 2, 0)
+    this.text = new PageText(materials, rig, motor, this.note, this.plate)
     this.base = createSingle(createOpenCan(), own.hand, parts)
     this.lid = createSingle(createLid(), own.hand, parts)
     this.tail = createSingle(createTail(), materials.ribbon, parts)
@@ -150,7 +159,7 @@ export class OpenCan implements OpenItem {
     this.sheet.position.set(-CARD.width / 2, -CARD.height / 2, 0)
     this.shade = piece(new PlaneGeometry(CARD.width + 8, CARD.height + 8).translate(1, -1.6, -0.5), materials.shade, false)
     this.clip = piece(new TorusGeometry(2.6, 0.5, 6, 20).scale(1, 2.2, 1).translate(0, 0, 1.4), own.clip)
-    this.card.add(this.shade, this.sheet, this.clip, this.note.group)
+    this.card.add(this.shade, this.sheet, this.plate.group, this.clip, this.note.group)
     this.leader = piece(this.strip, own.leader)
     this.leader.frustumCulled = false
     this.can.add(this.base.mesh, this.lidHolder, this.reel)
@@ -204,7 +213,7 @@ export class OpenCan implements OpenItem {
   }
 
   open(item: BookView) {
-    this.isWaitingForNote = false
+    this.isWaiting = false
     if (this.item?.itemId !== item.itemId) {
       if (this.item) this.clear()
       this.build(item)
@@ -235,9 +244,10 @@ export class OpenCan implements OpenItem {
 
   close() {
     if (!this.item || !this.isOpen) return
-    this.isWaitingForNote = this.note.isAway
-    if (this.isWaitingForNote) {
-      this.note.putBack(true)
+    this.isWaiting = this.note.isAway || this.plate.isMoving
+    if (this.isWaiting) {
+      if (this.note.isAway) this.note.putBack(true)
+      if (this.plate.isMoving) this.plate.hurry()
       return
     }
     this.isOpen = false
@@ -433,6 +443,7 @@ export class OpenCan implements OpenItem {
     this.print.paint(item)
     this.materials.leader.map = this.print.texture
     this.text.setSize(CARD)
+    this.plate.start(item.itemId, CARD.height)
     this.reel.scale.set(height / 2 / CAN_RADIUS, height / 2 / CAN_RADIUS, 1)
     this.reel.position.set(thickness - SEAM_MM - REEL_MM, height / 2, -depth / 2)
     this.group.visible = true
@@ -462,8 +473,9 @@ export class OpenCan implements OpenItem {
     this.covers.hold(null)
     this.item = null
     this.setReading(false)
-    this.isWaitingForNote = false
+    this.isWaiting = false
     this.note.clear()
+    this.plate.clear()
     this.notePlaces = ''
     this.group.visible = false
     this.materials.poster.value = null

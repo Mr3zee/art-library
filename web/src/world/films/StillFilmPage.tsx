@@ -2,7 +2,9 @@ import type { BookView, CrossedOutLineView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
+import { Bookplate, type PlateHandle } from '../papers/Bookplate.tsx'
 import { CardWordsContext, FILM_WORDS } from '../papers/cardKind.ts'
+import { partAround } from '../papers/partAround.ts'
 import { PrivateNote, type NoteHandle, type NoteState } from '../papers/PrivateNote.tsx'
 import { StillLines } from '../papers/StillLines.tsx'
 import { useVisibleLine } from '../papers/useVisibleLine.ts'
@@ -12,8 +14,9 @@ import { useNight } from '../useNight.ts'
 import { tabStops, type PageHandle } from '../usePages.ts'
 import { CARD, planCan } from './canPlan.ts'
 import { CopyStamps, FilmHead } from './FilmHead.tsx'
+import { FILM_PRINT } from './filmLabel.ts'
 import { at, filmLayer } from './filmLayer.ts'
-import { FILM_FOOT, filmNote } from './filmSheets.ts'
+import { FILM_FOOT, filmNote, LABEL_PLACE } from './filmSheets.ts'
 import { filmStatus } from './filmText.ts'
 import '../page.css'
 import './film.css'
@@ -39,6 +42,7 @@ export function StillFilmPage({ ref, engine, film, privateNotes, crossedOutNotes
   const ink = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
+  const label = useRef<PlateHandle>(null)
   const note = useRef<NoteHandle>(null)
   const isNight = useNight(engine)
   const lines = linesOfCard(film, false)
@@ -71,6 +75,7 @@ export function StillFilmPage({ ref, engine, film, privateNotes, crossedOutNotes
     },
     paint: () => {
       paint()
+      label.current?.paint()
       note.current?.paint()
     },
   }))
@@ -124,12 +129,26 @@ export function StillFilmPage({ ref, engine, film, privateNotes, crossedOutNotes
               inert={isUnderNote}
               style={{ ...at({ left: 0, top: 0, width: CARD.width, height: FILM_FOOT.top }), visibility: isUnderNote && hasScene && noteState === 'out' ? 'hidden' : undefined }}
             >
-              <FilmHead film={film}>{film.media.length > 0 && <CopyStamps media={film.media} onStamp={null} />}</FilmHead>
+              <FilmHead film={film} hasLabel={hasScene}>{film.media.length > 0 && <CopyStamps media={film.media} onStamp={null} />}</FilmHead>
               {status && <p className="visually-hidden">{t('film.card.on-leader.spoken', { status })}</p>}
               <StillLines lines={lines} list={list} openLine={openLine} onToggle={toggle} folded={folded} onUnfold={() => { setFolded(new Set()) }} long={long} hasShortRating />
             </div>
           </div>
         </div>
+        <Bookplate
+          ref={label}
+          engine={hasScene ? engine : null}
+          item={film}
+          print={FILM_PRINT}
+          page={CARD}
+          place={LABEL_PLACE}
+          scale={plan.unit}
+          pixelRatio={pixelRatio}
+          isNight={isNight}
+          isInert={isClosing || isUnderNote}
+          isCovered={isCovered || isClosing}
+          clipPath={hasScene && noteState !== 'in' ? partAround(sheets.open) : undefined}
+        />
         <PrivateNote
           ref={note}
           engine={hasScene ? engine : null}

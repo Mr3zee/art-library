@@ -252,8 +252,7 @@ for (const room of ROOMS) test(`the drag puts an item onto a stack, and between 
   expect(await positionOf(page, free.itemId)).toBe('standing')
 })
 
-// An open book that lay before passes through its neighbors (D-F6-3).
-for (const room of ['films'] as const) test(`an open item goes back to its position, and no input turns it while it is open: ${room}`, async ({ page }) => {
+for (const room of ROOMS) test(`an open item goes back to its position, and no input turns it while it is open: ${room}`, async ({ page }) => {
   await openRoom(page, room)
   const [a, b, c] = await seek(page, WIDE[room])
   if (!a || !b || !c) throw new Error('The board has too few items.')

@@ -8,6 +8,8 @@ import { dateText, formatName, statusName, surnames } from './books/text.ts'
 import type { Engine } from './Engine.ts'
 import { StillLines } from './papers/StillLines.tsx'
 import { Bookplate } from './papers/Bookplate.tsx'
+import { partAround } from './papers/partAround.ts'
+import { BOOK_PRINT } from './papers/platePrint.ts'
 import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
 import { useWholeLines } from './papers/useWholeLines.ts'
 import { foldedLines, linesOfCard } from './papers/writing.ts'
@@ -141,7 +143,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
   const [platePlace, titlePage] = usePlatePlace(pages, scale, true)
   const at = (sheet: Sheet): CSSProperties => ({ left: mm(sheet.left + pages.width), top: mm(sheet.top), width: mm(sheet.width), height: mm(sheet.height) })
   const place: CSSProperties = spread ? { left: left - pages.width * scale, top, width: mm(pages.width * 2), height: mm(pages.height) } : {}
-  const freePart = hasScene && noteState !== 'in' ? around(noteSheets(pages).open) : undefined
+  const freePart = hasScene && noteState !== 'in' ? partAround(noteSheets(pages).open) : undefined
   return (
     <div
       ref={root}
@@ -191,8 +193,9 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
       {hasPlate && (
         <Bookplate
           engine={hasScene ? engine : null}
-          book={book}
-          pages={pages}
+          item={book}
+          print={BOOK_PRINT}
+          page={pages}
           place={platePlace}
           scale={scale}
           pixelRatio={pixelRatio}
@@ -232,12 +235,6 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
       </button>
     </div>
   )
-}
-
-/** The page without the part under the private note, because the text is over the 3D scene. */
-function around({ left, top, width, height }: Sheet): string {
-  const [x1, y1, x2, y2] = [left, top, left + width, top + height].map(mm)
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]].map((each) => each.join(' ')).join(', ')}, 0 0)`
 }
 
 const NO_LINES: readonly CrossedOutLineView[] = []

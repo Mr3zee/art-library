@@ -12,6 +12,7 @@ export interface Cell {
 }
 
 interface Slot extends Cell {
+  /** A book with this print. A change of the library makes a new object for a book, and two copies of a book can have the same print. */
   book: BookView
   x: number
   width: number
@@ -20,6 +21,21 @@ interface Slot extends Cell {
   /** The book is visible, so its text comes before the other ones. */
   isUrgent: boolean
 }
+
+/**
+ * Everything that the print of an item shows, for each kind of items. The place, the position, and the notes of an item aren't in it: a move or a
+ * turn keeps the print. `spines.spec.ts` checks that no kind reads more.
+ */
+export const PRINTED = [
+  'title', 'authors', 'isPlaceholder', 'thicknessMm', 'heightMm', 'spineColor', 'textColor', 'binding', 'ornament', 'typeface', 'authorFirst', 'variation',
+  'year', 'runtimeMinutes', 'ribbon', 'shelfRating',
+] as const satisfies readonly (keyof BookView)[]
+
+const keyOf = (book: BookView) => JSON.stringify(PRINTED.map((name) => {
+  if (name === 'ribbon') return book.ribbon && [book.ribbon.status, book.ribbon.name, book.ribbon.color]
+  if (name === 'shelfRating') return book.shelfRating?.quarters
+  return book[name]
+}))
 
 /** The space around a text, so the small versions of the texture don't mix two spines. */
 const GUTTER = MIXED_PX
@@ -50,7 +66,11 @@ const FRAME_PX = 1024
 export class SpineAtlas {
   private readonly renderer: WebGLRenderer
   private readonly face: EdgeFace
-  private readonly slots = new Map<BookView, Slot>()
+  /** The slots by their prints, see `PRINTED`. */
+  private readonly slots = new Map<string, Slot>()
+  private readonly keys = new WeakMap<BookView, string>()
+  /** The last print that each item showed, by the ID of the item. An item with a new print keeps the old one until the new one is in the texture. */
+  private readonly shown = new Map<string, Slot>()
   private readonly queue = new Set<Slot>()
   private strips: Slot[][] = []
   private target: WebGLRenderTarget | null = null
@@ -132,22 +152,36 @@ export class SpineAtlas {
     this.desk.texture.premultiplyAlpha = true
     this.renderer.initRenderTarget(this.desk)
     this.slots.clear()
+    this.shown.clear()
     this.queue.clear()
     this.fresh.clear()
     return true
   }
 
-  /** Asks for the texts of the books near the view. The texts that aren't drawn yet and that nobody needs now are forgotten. */
-  request(visible: readonly BookView[], hidden: readonly BookView[]) {
+  /**
+   * Asks for the texts of the books near the view. The texts that aren't drawn yet and that nobody needs now are forgotten.
+   *
+   * @param passing the books on their way. They keep the texts that they have, and get no new ones.
+   */
+  request(visible: readonly BookView[], hidden: readonly BookView[], passing: readonly BookView[] = []) {
     this.clock++
     // A text without its small versions waits for the end of its group, and this is a new group.
     for (const slot of this.fresh) this.queue.add(slot)
     this.fresh.clear()
+    for (const book of [...passing, ...visible, ...hidden]) {
+      const slot = this.slots.get(this.keyOf(book))
+      if (slot) slot.usedAt = this.clock
+      const shown = this.shown.get(book.itemId)
+      if (shown && !slot?.isPainted) shown.usedAt = this.clock
+    }
+    const urgent = new Set<Slot>()
     for (const books of [visible, hidden]) {
       for (const book of books) {
         const slot = this.slotOf(book)
-        if (!slot) continue
+        // Two copies of a book can have one print, and the visible one counts.
+        if (!slot || urgent.has(slot)) continue
         slot.isUrgent = books === visible
+        if (slot.isUrgent) urgent.add(slot)
         // The order of the queue is the order of the last request.
         if (this.queue.delete(slot)) this.queue.add(slot)
       }
@@ -155,14 +189,28 @@ export class SpineAtlas {
     for (const slot of this.queue) if (slot.usedAt < this.clock && !slot.isPainted) this.remove(slot)
   }
 
-  /** The text of a book when it has a place already. A book that only passes the view doesn't get a new one. */
+  /**
+   * The text of a book when it has a place already. A book that only passes the view doesn't get a new one. A book whose print changed has its old text
+   * until the new one is painted, so no spine is ever empty between them.
+   */
   find(book: BookView): Cell | null {
-    return this.slots.get(book) ?? null
+    const slot = this.slots.get(this.keyOf(book))
+    if (slot?.isPainted) {
+      this.shown.set(book.itemId, slot)
+      return slot
+    }
+    return this.shown.get(book.itemId) ?? slot ?? null
+  }
+
+  private keyOf(book: BookView): string {
+    let key = this.keys.get(book)
+    if (key === undefined) this.keys.set(book, (key = keyOf(book)))
+    return key
   }
 
   /** The place for the text of a book. `null` when the texture is full. */
   private slotOf(book: BookView): Slot | null {
-    const known = this.slots.get(book)
+    const known = this.slots.get(this.keyOf(book))
     if (known) {
       known.usedAt = this.clock
       return known
@@ -205,7 +253,7 @@ export class SpineAtlas {
         ],
       }
       slots.splice(index, 0, slot)
-      this.slots.set(book, slot)
+      this.slots.set(this.keyOf(book), slot)
       this.queue.add(slot)
       return slot
     }
@@ -224,7 +272,8 @@ export class SpineAtlas {
   }
 
   private remove(slot: Slot) {
-    this.slots.delete(slot.book)
+    this.slots.delete(this.keyOf(slot.book))
+    for (const [itemId, shown] of this.shown) if (shown === slot) this.shown.delete(itemId)
     this.queue.delete(slot)
     this.fresh.delete(slot)
     const strip = this.strips[slot.strip]
@@ -235,6 +284,7 @@ export class SpineAtlas {
   forget() {
     this.isBlank = true
     this.slots.clear()
+    this.shown.clear()
     this.queue.clear()
     this.fresh.clear()
     this.strips = this.strips.map(() => [])
@@ -253,7 +303,7 @@ export class SpineAtlas {
 
   /** The books with a text in the texture, for the tests. */
   get books(): BookView[] {
-    return [...this.slots.keys()]
+    return [...this.slots.values()].map(({ book }) => book)
   }
 
   /** The fonts changed, so all texts are out of date. */

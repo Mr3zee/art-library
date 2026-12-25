@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { findProblems, lift, NIGHTLY, objectOf, open, places, pointOf, rest, test, WINDOWS } from './room.ts'
+import { findProblems, lift, NIGHTLY, objectOf, open, openWithoutScene, places, pointOf, rest, test, WINDOWS } from './room.ts'
 
 test('the text of the open book is on its pages at each size of the window', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
@@ -114,6 +114,25 @@ test('without WebGL, the library is a list that opens its books', { tag: NIGHTLY
   await expect(book.getByText('Bantam Books')).toBeVisible()
   await book.getByRole('button', { name: 'Put back' }).click()
   await expect(book).toHaveCount(0)
+})
+
+test('without WebGL, no letter of a title is cut off', { tag: NIGHTLY }, async ({ page }) => {
+  await openWithoutScene(page)
+  for (const title of ['The Fellowship of the Ring', "The Hitchhiker's Guide to the Galaxy", 'Hyperion']) {
+    await page.getByRole('button', { name: title }).first().click()
+    const book = page.getByRole('dialog', { name: title })
+    // The box of the font has all letters with their upper and lower ends. The box of the title cuts what is outside of it.
+    const { below, isWhole } = await book.getByRole('heading', { name: title }).evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      const lowest = Math.max(...[...range.getClientRects()].map(({ bottom }) => bottom))
+      return { below: lowest - element.getBoundingClientRect().bottom, isWhole: element.scrollHeight <= element.clientHeight }
+    })
+    expect(below, title).toBeLessThanOrEqual(0.5)
+    expect(isWhole, title).toBe(true)
+    await book.getByRole('button', { name: 'Put back' }).click()
+    await expect(book).toHaveCount(0)
+  }
 })
 
 test('a book in the hand goes back when the graphics card stops', { tag: NIGHTLY }, async ({ page }) => {
