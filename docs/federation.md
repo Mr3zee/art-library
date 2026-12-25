@@ -2106,11 +2106,14 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
     in each case (`EqualTime`). This is also true for a cancel and for the block of an address, because the block ends a sent request.
   - The 50 ms have an exact end (`EqualTime.kt`). A timer alone wakes 0.3 to 0.8 ms late, and this delay depends on the length of the work. So the
     timer ends 2 ms early, and a loop waits for the rest. One thread does this for all calls, in turns, so it needs one processor core at most. One
-    instance can send 600 calls in 1 minute. With one waiting message for each call, these are 20 waits in 1 second, or 4% of a core.
+    instance can send 600 calls in 1 minute. With one waiting message for each call, these are 30 waits in 1 second, or 6% of a core.
   - The delay of 100 ms after a failed signature (T-138) needs no exact end. The answer is already sent, and the timer starts before the first
     look at the domain, so no work can change its delay.
   - For another instance, a request, a confirmation, an end, and each waiting message have this time. A burst of messages to one name
     needs one time for each of them. With one time for all, the sum of the small differences would be visible.
+  - The search for the next waiting message is in the fixed time too, and the last search, which finds nothing, has its own one. Otherwise this
+    statement runs right after a fixed time, and it is faster when the work before it was longer: 0.05 ms for 20 ms of work. So a
+    confirmation takes at least 100 ms.
   - The messages of one sender have turns, and a turn ends with the fixed time, not with the work. So a read or a confirmation at the same
     time as the job can't see when the work was over.
   - These paths have the fixed time: a request, a cancel, and a block of an address by a user of this instance; a request, a confirmation, and an
