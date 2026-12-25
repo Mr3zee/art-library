@@ -669,6 +669,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `RecordCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `PUT /library/sharing/wings/{wing}` | `SetWingSharedRequest` | `SharingSettings` | `404` with the code `NOT_FOUND` |
 | `DELETE /library/sharing/letter` | | `SharingSettings` | |
 | `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 

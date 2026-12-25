@@ -44,6 +44,7 @@ import kotlinx.rpc.grpc.asException
 class SharingRoutesTest {
     private class FakeSharing : SharingService by unused() {
         var failure: GrpcStatusCode? = null
+        var failureText = "text"
         var stored = SharingSettings {
             switches = SharingSwitches { showRatings = true }
             reviewCount = 3
@@ -51,7 +52,7 @@ class SharingRoutesTest {
 
         private fun check(accountId: String) {
             assertEquals(ACCOUNT_ID, accountId)
-            failure?.let { throw it.asException("text") }
+            failure?.let { throw it.asException(failureText) }
         }
 
         override suspend fun getSharingSettings(message: GetSharingSettingsRequest): GetSharingSettingsResponse {
@@ -147,6 +148,8 @@ class SharingRoutesTest {
             val unknown = answer("MUSIC")
             assertEquals(HttpStatusCode.NotFound, unknown.first)
             sharing.failure = GrpcStatusCode.NOT_FOUND
+            // The text of `library`.
+            sharing.failureText = "This doesn't exist."
             assertEquals(unknown, answer("GAMES"))
         }
     }

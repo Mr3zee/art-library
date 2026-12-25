@@ -750,7 +750,7 @@ M6 decides what a friend gets of films, series, and games. Read in this order. A
 **9. F `remote/RemoteRoom.kt`: `cleaned` and `isOnShownItem`.** They decide what this instance believes of another one.
 
 - What happens with a value outside the limits of the contract? The comments in `shared_library.proto` have the list.
-- Can another instance make a stack go over the end of a shelf? No. The first item of a list lies on nothing.
+- Can another instance make a stack go over the end of a shelf? No. `VisitedRooms` in the client starts each shelf without a stack.
 - Does an unknown kind, medium, or platform break the page? No. It is absent.
 
 **10. G `friends/SharingRoutes.kt`: `PUT /library/sharing/wings/{wing}`.** It is the owner's call.
