@@ -25,17 +25,17 @@ import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePartKind
 import io.github.mr3zee.artlibrary.domain.GamePlatform
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.AccountRequestLimits
-import io.github.mr3zee.artlibrary.gateway.GatewayConfig
+import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
 import io.github.mr3zee.artlibrary.gateway.json
 import io.github.mr3zee.artlibrary.gateway.signedIn
-import io.github.mr3zee.artlibrary.gateway.testConfig
 import io.github.mr3zee.artlibrary.gateway.testGateway
 import io.github.mr3zee.artlibrary.gateway.unused
+import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.ktor.client.HttpClient
 import io.ktor.client.request.request
 import io.ktor.client.statement.HttpResponse
@@ -84,8 +84,8 @@ class RecordsRoutesTest {
     private val records = FakeRecords()
 
     private fun test(
-        limits: AccountRequestLimits = AccountRequestLimits(), config: GatewayConfig = testConfig, block: suspend ApplicationTestBuilder.() -> Unit,
-    ) = testGateway(records = records, recordRequests = limits, config = config, test = block)
+        limits: AccountRequestLimits = AccountRequestLimits(), accounts: AccountService = FakeSessions(), block: suspend ApplicationTestBuilder.() -> Unit,
+    ) = testGateway(records = records, recordRequests = limits, accounts = accounts, test = block)
 
     private suspend fun HttpClient.send(method: HttpMethod, path: String, body: String? = null): HttpResponse = request("$PATH$path") {
         this.method = method
@@ -181,7 +181,7 @@ class RecordsRoutesTest {
     }
 
     @Test
-    fun closedWingDoesNotExist() = test(config = testConfig.copy(openWings = OPEN_WINGS)) {
+    fun closedWingDoesNotExist() = test(accounts = FakeSessions(listOf(Wing.BOOKS))) {
         for ((method, path, body) in requests) client.send(method, path, body).assertError(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND)
         client.send(HttpMethod.Post, "/manual", GAME).assertError(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND)
         // The gateway learns the kind only from the record.

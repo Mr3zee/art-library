@@ -1,11 +1,11 @@
 import { createOldShelvesViewModel } from 'art-library-client'
 import { useState } from 'react'
-import { gateway } from '../gateway.ts'
+import { shelfGateway } from '../gateway.ts'
 import { t } from '../texts/texts.ts'
 import { useViewModel } from '../useViewModel.ts'
 import type { OldLabelsControls } from './objects/RoomObject.ts'
 
-const createOldShelves = () => createOldShelvesViewModel(gateway)
+const createOldShelves = () => createOldShelvesViewModel(shelfGateway)
 
 /** The ring with the labels of the removed shelves, on the wall or in front of the reader. */
 export function useOldLabels(announce: (text: string) => void, onHome: (item: string) => void) {

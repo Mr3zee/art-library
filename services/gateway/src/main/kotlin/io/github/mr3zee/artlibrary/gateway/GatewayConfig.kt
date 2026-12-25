@@ -4,8 +4,6 @@ import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.TrustedProxies
-import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
-import io.github.mr3zee.artlibrary.domain.Wing
 import java.io.File
 
 /**
@@ -18,7 +16,6 @@ import java.io.File
  * @property webDir the directory of the built web app, or `null` to serve only the API
  * @property federationAddress `host:port` of the federation service. Without this service, only the friends don't work.
  * @property trustedProxies the reverse proxies that can name the source of a request in `X-Forwarded-For`
- * @property openWings the wings that clients can use. It has no environment variable, because a wing opens with a release.
  */
 data class GatewayConfig(
     val host: String,
@@ -29,7 +26,6 @@ data class GatewayConfig(
     val webDir: File? = null,
     val federationAddress: String = DEFAULT_FEDERATION_ADDRESS,
     val trustedProxies: TrustedProxies = TrustedProxies.NONE,
-    val openWings: Set<Wing> = OPEN_WINGS,
 ) {
     companion object {
         private const val DEFAULT_PUBLIC_URL = "http://localhost:8480"

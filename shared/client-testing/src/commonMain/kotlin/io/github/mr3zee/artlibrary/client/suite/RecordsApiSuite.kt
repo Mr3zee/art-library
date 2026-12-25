@@ -2,7 +2,6 @@ package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
-import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.records.GameEdition
 import io.github.mr3zee.artlibrary.api.records.GamePart
 import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
@@ -29,7 +28,7 @@ abstract class RecordsApiSuite : GatewaySuite() {
     private val film = RecordDetails.Film()
 
     private fun test(block: suspend () -> Unit) = run {
-        gateway.auth.register(RegisterRequest("reader", "correct horse", "Reader"))
+        gateway.registerReader("reader")
         block()
     }
 
@@ -104,7 +103,7 @@ abstract class RecordsApiSuite : GatewaySuite() {
         // The code of a built-in platform.
         assertError(400, ApiErrorCode.BAD_REQUEST) { records.createManual(ManualRecordRequest("Clone", details = other("Clone", "GB"))) }
 
-        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        gateway.registerReader("ann")
         assertEquals(emptyList(), records.ownPlatforms())
         records.createManual(taken)
     }
@@ -130,7 +129,7 @@ abstract class RecordsApiSuite : GatewaySuite() {
     @Test
     fun recordByHandBelongsToItsCreator() = test {
         val created = records.createManual(ManualRecordRequest("Harbor", details = film))
-        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        gateway.registerReader("ann")
         assertEquals(emptyList(), titles("harbor"))
         assertError(403, ApiErrorCode.FORBIDDEN) { records.updateManual(created.id, ManualRecordRequest("Mine", details = film)) }
         val second = records.createManual(ManualRecordRequest("Harbor", details = film))

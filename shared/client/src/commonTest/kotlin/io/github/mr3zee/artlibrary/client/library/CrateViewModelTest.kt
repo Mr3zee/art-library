@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.ProblemKind
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import kotlin.test.Test

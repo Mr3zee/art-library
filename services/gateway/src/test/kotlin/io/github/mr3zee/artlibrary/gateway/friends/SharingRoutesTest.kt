@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Place
@@ -23,6 +24,7 @@ import io.github.mr3zee.artlibrary.library.v1.SharingSettings
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsResponse
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
@@ -76,10 +78,12 @@ class SharingRoutesTest {
             check(message.accountId)
             return SetItemHiddenResponse {
                 change = LibraryChange {
+                    wing = Wing.BOOKS
                     revision = 5
                     items = listOf(
                         Item {
                             id = message.itemId
+                            kind = ItemKind.BOOK
                             place = Place { kind = Place.Kind.Cart(OnCart {}) }
                             hidden = message.hidden
                         },

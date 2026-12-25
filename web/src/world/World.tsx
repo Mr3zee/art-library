@@ -2,7 +2,7 @@ import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewMod
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
-import { gateway } from '../gateway.ts'
+import { gateway, shelfGateway } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { chooseRegion } from '../texts/region.ts'
@@ -85,9 +85,9 @@ chooseRegion()
 /** The scripts that load after the shutter is gone. */
 const LATE = [bookScript, ...ROOMS.slice(1).filter(({ isOpen }) => isOpen).map(({ load }) => createLateScript(load))]
 
-const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
-const createCrate = () => createCrateViewModel(gateway)
-const createShelves = () => createShelvesViewModel(gateway)
+const createBookcase = () => createBookcaseViewModel(shelfGateway, formats().compare)
+const createCrate = () => createCrateViewModel(shelfGateway)
+const createShelves = () => createShelvesViewModel(shelfGateway)
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
 const createUndo = () => createUndoViewModel(gateway)
 

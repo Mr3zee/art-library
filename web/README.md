@@ -24,7 +24,7 @@ Other parameters start the demo at the front desk:
 | `?signedOut=1` | The front desk without a session. The hint on the card has the demo account. |
 | `?firstRun=1` | A new library without accounts |
 | `?bar=slats` | The light between the slats of the shutter shows the progress of the load. Without it, a knob on the rail does. |
-| `?room=films` | The page starts in the room of the films. It is closed for the readers, and its shelves are empty. |
+| `?room=films` | The page starts in the room of the films. It is closed for the readers, and its shelves are empty. With `&books=2000`, it has many shelves. |
 | `?hold=3000` | The load takes at least 3 seconds: a third for the scripts, and the rest for the library. |
 | `?http=1` | No demo data: the page asks its own server, as a real build does. |
 | `?signedOut=1&registration=INVITE` | A library that needs an invite code. `CLOSED` accepts no new readers. |

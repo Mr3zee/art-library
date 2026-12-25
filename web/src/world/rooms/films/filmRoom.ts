@@ -1,4 +1,5 @@
 import { tokens } from '../../../design/design.ts'
+import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { books } from '../../books/books.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
@@ -28,10 +29,10 @@ export const room: RoomDescription = {
   crated: () => [],
   layout: layOutFilmRoom,
   look: {
-    wall: { surface: arches, color: '#c9ab78' },
-    lowerWall: { surface: plaster, color: '#23484c' },
-    floor: '#3a2114',
-    wood: { light: '#7b452a', base: '#59301c', dark: '#35190d', grain: '#1a0b06' },
+    wall: { surface: arches, color: colors.wall },
+    lowerWall: { surface: plaster, color: colors.lowerWall },
+    floor: colors.floor,
+    wood: colors.wood,
     lampShade: ORANGE,
     label: { holder: buildTapeHolder, metal: PAINTS.chrome, letters: 12.8, tape: TAPE, spareTape: HAND_TAPE },
     cratePaint: PAINTS.ivory.color,
@@ -65,7 +66,7 @@ export const room: RoomDescription = {
   },
   sounds: { row: 'ratchet', stop: 'stop' },
   visit: {
-    colors: { wall: '#b9a98a', lowerWall: '#3a3f44' },
+    colors: colors.visit,
     hidden: ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note', 'waySign'],
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },

@@ -1,5 +1,6 @@
-import { createInMemoryGateway, failFriends, getHttpGateway, hideSomeBooks, turnContactOff, type Gateway } from 'art-library-client'
+import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, turnContactOff, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
+import { askedRoom } from './world/first/askedRoom.ts'
 
 const DEMO_DELAY_MS = 120
 
@@ -47,6 +48,7 @@ function createDemoGateway(): Gateway {
     !hasFriends || count > 0 ? 'NONE' : wanted === 'switches' ? 'EACH_SWITCH' : 'EACH_STATE',
     count,
     crated === 'full' ? ALL_THAT_FIT : Math.max(0, Math.floor(Number(crated)) || 0),
+    [...new Set(['BOOKS', shelfWing])],
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('hidden')) hideSomeBooks(demo)
@@ -54,4 +56,13 @@ function createDemoGateway(): Gateway {
   return demo
 }
 
+/**
+ * The wing whose shelves the first room has. With `?books=2000`, the room of the films has the shelves of the large library of books, because the tests
+ * need more shelves than the few ones of the films.
+ */
+const shelfWing = askedRoom === 'films' && !new URLSearchParams(window.location.search).has('books') ? 'VIDEO' : 'BOOKS'
+
 export const gateway: Gateway = isDemo ? createDemoGateway() : getHttpGateway()
+
+/** For the view models of the shelves, the labels, and the crate. */
+export const shelfGateway: Gateway = getRoomGateway(gateway, shelfWing)

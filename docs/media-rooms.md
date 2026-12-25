@@ -846,7 +846,8 @@ What F2 gives to the next steps, all in `web/src/world`:
 ### The film room as built
 
 The room is in `web/src/world/rooms/films`. It is closed: only the tests (`window.room.enterRoom('films')`) and the demo with `?room=films` open it. Its
-shelves are empty until F3. The shelves keep the names from the library of the reader, so the lever has rows to move.
+shelves are empty until F3. The shelves, their labels, and the crate have the library of the wing `VIDEO` (`getRoomGateway`), so the demo has the shelves "Late shows" and "Long evenings".
+With `?room=films&books=2000`, the room has the shelves of the large library of books: the tests need many rows for the lever.
 
 | Part | As designed | Departure, and why |
 |---|---|---|
@@ -874,7 +875,8 @@ What the next steps need:
 
 - **All:** the contact check compares two things only when one of them is a mover. An object with a moving part needs `isMover: true`, and a small part without a shadow needs the mark `SOLID`.
 - **F3** replaces `library: withoutItems` and `items` in `rooms/films/filmRoom.ts`. `GROOVE` in `rooms/films/furniture.ts` has the place of a can: from 74 mm to 122 mm behind the front, 3 mm deep. The camera sees the boards from the front, so the groove is hidden without a can.
-- **F5** sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
+- **F5** makes the view models of the shelves for each room: today `shelfGateway` in `gateway.ts` has one wing for the page, so `enterRoom` brings the shelves of the first room. The removal of a
+  film shelf has no undo slip, because `SessionStore.undo` knows only the books. F5 also sets `isOpen` in `rooms/rooms.ts`. Then the page of a real server also needs the curtain (`firstPicture.ts` gives it only to the demo), and the last room of the device. A script in the
   page isn't possible with the policy of the gateway, so the choice needs a small file before the first paint, or the server.
 - **F8** gives the sign a use, and fills `extensions`.
 

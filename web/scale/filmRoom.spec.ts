@@ -125,6 +125,18 @@ test('the keyboard reaches each thing of the film room in the order of the roles
   await rest(page)
 })
 
+test('the shelves of the film room have the names from the library of the films', async ({ page }) => {
+  await openFilms(page, '')
+  const names = () => page.evaluate(() => window.room.engine.view?.shelves.map(({ name }) => name))
+  expect(await names()).toEqual(['Late shows', 'Long evenings'])
+  // A new name goes to the same library.
+  await press(page, await labelOf(page, 'Late shows'))
+  await page.getByRole('textbox').fill('After midnight')
+  await page.keyboard.press('Enter')
+  await expect.poll(names).toEqual(['After midnight', 'Long evenings'])
+  await rest(page)
+})
+
 test('a press on a closed drawer of the film room does nothing', async ({ page }) => {
   await openFilms(page, '')
   const { x, y } = await page.evaluate(() => {
@@ -145,7 +157,7 @@ for (const room of ['books', 'films'] as const) {
   test(`the label in front of the reader has the holder of its room, ${room}`, async ({ page }) => {
     await page.goto(`/?room=${room}`)
     await rest(page)
-    await press(page, await labelOf(page, 'Ideas'))
+    await press(page, await labelOf(page, room === 'books' ? 'Ideas' : 'Late shows'))
     await rest(page)
     const holders = await page.evaluate(() => {
       const { engine } = window.room

@@ -12,11 +12,12 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
-import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Clock
 
 /** The index of a book without a read. */
@@ -60,7 +61,7 @@ private const val TWO_PAGES = 700
 internal fun largeRoom(displayName: String, bookCount: Int): VisitedLibrary {
     val state = MemoryState(RegistrationMode.CLOSED, Clock.System)
     state.addGeneratedAccount(signIn = false, bookCount)
-    return state.accounts.values.single().library.visible(displayName, SharingSwitches.DEFAULT) { state.editions[it]?.edition }
+    return state.accounts.values.single().wing(Wing.BOOKS).library.visible(displayName, SharingSwitches.DEFAULT) { state.editions[it]?.edition }
 }
 
 /**
@@ -101,6 +102,7 @@ fun InMemoryGateway.addDemoFriends() {
     val olga = state.createAccount("olga", InMemoryGateway.DEMO_PASSWORD, "Olga Weiss")
     state.createAccount("rosa", InMemoryGateway.DEMO_PASSWORD, "Rosa Klein")
     otherInstances.addUser("ben@b.example", "Ben")
+    // The other ones never opened the app.
     state.addSmallLibrary(mila)
 
     fun send(address: String, invite: InviteTicket? = null) {
@@ -227,13 +229,15 @@ private fun MemoryState.crossedOutLines(title: String) = listOf(
 )
 
 private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
-    val shelf = account.library.shelves.single()
+    val books = openWing(account, Wing.BOOKS)
+    val shelf = books.library.shelves.single()
     val items = seedOtherBooks.take(8).mapIndexed { index, book ->
         val read = Experience(nextId("read"), "2024-0${index + 1}", ratingQuarters = 12 + index * 5, review = "A note about ${book.title}.")
-        account.readNumbers[read.id] = nextNumber()
+        books.readNumbers[read.id] = nextNumber()
         val isOnCart = index >= 6
         LibraryItem(
             id = nextId("item"),
+            kind = ItemKind.BOOK,
             recordId = store(book.toEdition()).id,
             place = if (isOnCart) ItemPlace.Cart else ItemPlace.OnShelf(shelf.id),
             status = if (isOnCart) null else StatusRef.BuiltIn(BuiltInStatus.READ),
@@ -245,9 +249,8 @@ private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
         )
     }
     val (cart, library) = items.partition { it.place == ItemPlace.Cart }
-    account.apply(
-        LibraryChange(
-            revision = 0,
+    books.apply(
+        MemoryChange(
             items = items,
             shelves = listOf(shelf.copy(itemIds = library.map { it.id })),
             cart = cart.map { it.id },

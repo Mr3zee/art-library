@@ -1,23 +1,24 @@
 import type { Material } from 'three'
+import colors from '../../../design/films.colors.json' with { type: 'json' }
 import type { Materials } from '../../materials/materials.ts'
 import type { PaintLook } from '../RoomDescription.ts'
 
 /** The color of the hand: the thing that the reader presses or pulls has it, and nothing else. */
-export const ORANGE = '#dd4f14'
+export const ORANGE = colors.hand
 
 export const PAINTS = {
-  chrome: { color: '#c3c8ca', metalness: 0.9, roughness: 0.34, isBrushed: true },
-  petrol: { color: '#17434a', metalness: 0, roughness: 0.36 },
-  ivory: { color: '#ecdfc0', metalness: 0, roughness: 0.46 },
+  chrome: { color: colors.chrome, metalness: 0.9, roughness: 0.34, isBrushed: true },
+  petrol: { color: colors.petrol, metalness: 0, roughness: 0.36 },
+  ivory: { color: colors.ivory, metalness: 0, roughness: 0.46 },
   /** The pale rail on the wall. */
-  rail: { color: '#ddcba0', metalness: 0, roughness: 0.62 },
+  rail: { color: colors.rail, metalness: 0, roughness: 0.62 },
   /** Developed film with an amber tone. */
-  film: { color: '#8a4514', metalness: 0, roughness: 0.24 },
-  black: { color: '#1b1817', metalness: 0, roughness: 0.42 },
+  film: { color: colors.film, metalness: 0, roughness: 0.24 },
+  black: { color: colors.black, metalness: 0, roughness: 0.42 },
   orange: { color: ORANGE, metalness: 0, roughness: 0.4 },
   /** Each drawer has a color of its own on it. */
-  white: { color: '#ffffff', metalness: 0, roughness: 0.42 },
-  green: { color: '#123528', metalness: 0, roughness: 0.32 },
+  white: { color: colors.white, metalness: 0, roughness: 0.42 },
+  green: { color: colors.green, metalness: 0, roughness: 0.32 },
 } as const satisfies Record<string, PaintLook>
 
 type Paint = keyof typeof PAINTS
@@ -30,6 +31,6 @@ export function paintOf({ paints }: Materials, name: Paint): Material {
 }
 
 /** Embossed tape: the letters are white where the tool stretched it. */
-export const TAPE = { ground: '#171413', ink: '#fbf5e6', roughness: 0.62 }
+export const TAPE = { ...colors.tape, roughness: 0.62 }
 /** White letters are too pale on orange, so they are dark. */
-export const HAND_TAPE = { ground: '#ff9f63', ink: '#160702' }
+export const HAND_TAPE = colors.handTape

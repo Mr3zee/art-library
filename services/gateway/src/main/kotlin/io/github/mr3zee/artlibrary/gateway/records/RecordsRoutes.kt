@@ -15,20 +15,22 @@ import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualRecordRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.ItemKind
-import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.validateRecordYear
 import io.github.mr3zee.artlibrary.domain.validateSearchLimit
 import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.gateway.AccountRequestLimits
-import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.allowCompression
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.badRequest
-import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.library.toProto
+import io.github.mr3zee.artlibrary.gateway.notFound
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.gateway.receiveJson
+import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
@@ -53,11 +55,13 @@ private val manualCodes = mapOf(
 /**
  * The films, the series, and the games of the catalog.
  *
- * Each request counts for [limits]. A kind whose wing isn't in [openWings] doesn't exist for a client: the answer is 404.
+ * Each request counts for [limits]. A kind whose wing the instance doesn't have doesn't exist for a client: the answer is 404. The library has the
+ * setting, and [accounts] tells it.
  */
-internal fun Route.recordsRoutes(records: RecordService, openWings: Set<Wing>, limits: AccountRequestLimits) {
-    fun requireOpen(kind: ItemKind) {
-        if (wingOf(kind) !in openWings) notFound()
+internal fun Route.recordsRoutes(records: RecordService, accounts: AccountService, limits: AccountRequestLimits) {
+    suspend fun requireOpen(kind: ItemKind) {
+        val wings = grpcCall { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }.wings
+        if (wingOf(kind).toProto() !in wings) notFound()
     }
 
     suspend fun ApplicationCall.receiveRecord(): ManualRecordRequest =
@@ -133,6 +137,3 @@ internal fun Route.recordsRoutes(records: RecordService, openWings: Set<Wing>, l
         }
     }
 }
-
-private fun notFound(): Nothing =
-    throw ApiException(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND, defaultMessage(ApiErrorCode.NOT_FOUND))

@@ -327,6 +327,7 @@ The gateway sends the header `Content-Security-Policy` with each response:
 
 The tag of the library:
 
+- Each wing has its own answer, so it also has its own tag. A new film leaves the tag of the books valid.
 - `LibraryStore` keeps the tag of the library that it has. For the next load, it sends the tag in `If-None-Match`. When the JSON is still the same,
   the gateway answers 304 without a body.
 - The tag is a hash of the complete JSON, not the revision. A new cover and a change of a manual edition keep the revision, and after the restore of
@@ -525,8 +526,11 @@ All these routes need a session.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
-| `GET /library` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | |
-| `POST /library/items` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND`, 404 `NOT_FOUND` (shelf), 409 `ALREADY_IN_LIBRARY` |
+| `GET /library/wings` | | `Wings`: the wings that the account opened, in the order of the rooms, and the wings that it can still open | |
+| `PUT /library/wings/{wing}` | | `Wings`. The new wing is the last room. For an open wing, nothing changes. | 404 `NOT_FOUND` |
+| `PUT /library/wings` | `ReorderWingsRequest`: each open wing exactly once | `Wings` | 409 `WINGS_CHANGED` |
+| `GET /library?wing={wing}` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | 404 `NOT_FOUND` |
+| `POST /library/items?wing={wing}` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
 | `POST /library/crate/items` | `PutInCrateRequest`: the item, and all items that the client knows in the crate | `LibraryChange` | 404 `NOT_FOUND`, 409 `CRATE_CHANGED`, 429 `CRATE_FULL` |
 | `POST /library/crate/empty` | `EmptyCrateRequest`: at least one item of the crate. It is deleted for good. | `LibraryChange` | 409 `CRATE_CHANGED` |
@@ -540,7 +544,7 @@ All these routes need a session.
 | `POST /library/reads/{readId}/cross-out` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/crossed-out/{lineId}/restore` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate, and for a read or an opinion also the cart) |
 | `DELETE /library/crossed-out/{lineId}` | | `LibraryChange`. The line is deleted for good. | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
-| `POST /library/shelves` | `CreateShelfRequest` | 201 `CreateShelfResponse` | |
+| `POST /library/shelves?wing={wing}` | `CreateShelfRequest` | 201 `CreateShelfResponse` | 404 `NOT_FOUND` (wing) |
 | `PUT /library/shelves/{shelfId}/name` | `RenameShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/shelves/{shelfId}/index` | `MoveShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/shelves/{shelfId}/items` | `ReorderShelfRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `SHELF_CHANGED` |
@@ -548,7 +552,7 @@ All these routes need a session.
 | `POST /library/shelves/{shelfId}/restore-order` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `SHELF_CHANGED` |
 | `POST /library/old-shelves/{oldShelfId}/restore` | `RestoreShelfRequest`: the place, optional, and all old labels that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `OLD_SHELVES_CHANGED` |
 | `POST /library/old-shelves/{oldShelfId}/discard` | `DeleteOldShelfRequest`: all old labels that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `OLD_SHELVES_CHANGED` |
-| `POST /library/statuses` | `CustomStatusRequest` | 201 `CreateCustomStatusResponse` | 429 `CUSTOM_STATUS_LIMIT` |
+| `POST /library/statuses?wing={wing}` | `CustomStatusRequest` | 201 `CreateCustomStatusResponse` | 404 `NOT_FOUND` (wing), 429 `CUSTOM_STATUS_LIMIT` |
 | `PUT /library/statuses/{statusId}` | `CustomStatusRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `POST /library/statuses/{statusId}/cut` | `DeleteCustomStatusRequest`: the replacement, and all cut statuses that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED`, 429 `CUT_STATUS_LIMIT` |
 | `POST /library/cut-statuses/{cutStatusId}/restore` | `CutStatusRequest`: all cut statuses that the client knows | `LibraryChange` | 404 `NOT_FOUND`, 409 `CUT_STATUSES_CHANGED`, 429 `CUSTOM_STATUS_LIMIT` |
@@ -556,6 +560,15 @@ All these routes need a session.
 
 `Library` has the ID of its account in `accountId`. Another tab of the browser can sign in another account, so a client
 compares the ID with the account that it shows. `LibraryChange` has no account ID.
+
+- `{wing}` is `BOOKS`, `VIDEO`, or `GAMES`.
+- A new account has no wing (P-163). A client that finds no wing in `GET /library/wings` lets the user open the first one.
+- **One answer for each wing that isn't there.** A name that doesn't exist, no name, a wing that the instance doesn't have, and a wing that the account
+  didn't open have the same status, code, and text: 404 `NOT_FOUND`. `WingsApiSuite` and `LibraryRoutesTest` compare them.
+- A route with the ID of an item, a shelf, a status, or a line has no wing, because the entity knows its wing. `LibraryChange.wing` names it.
+- A book has its record in `editions`. Films, series, and games have theirs in `records`.
+- The setting `LIBRARY_OPEN_WINGS` of `library` is the only list of the wings of an instance. `GetInstanceInfo` tells it to the other services. `gateway`
+  asks for each request about records. `federation` asks at its start and then every minute.
 
 ### Books and covers
 
@@ -608,7 +621,7 @@ or `GAME`.
 | `PUT /records/manual/{recordId}` | `ManualRecordRequest` | `RecordResponse` | 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `PLATFORM_CODE_USED`, 409 `COVER_NOT_FOUND` |
 | `GET /records/platforms` | | `OwnPlatformsResponse` | |
 
-- A kind whose wing isn't in `OPEN_WINGS` doesn't exist: each route answers 404 `NOT_FOUND`. Only a release opens a wing.
+- A kind whose wing the instance doesn't have doesn't exist: each route answers 404 `NOT_FOUND`. See `LIBRARY_OPEN_WINGS` in [Library](#library).
 - `RecordLimits` and `validateManualRecord` in `shared/domain` have the limits of the values. The body has at most 512 KiB.
 - A series is one record with all its seasons (P-146). An update sends all seasons again.
 - `GamePlatform` and `GameStore` in `shared/domain` are the list of the platforms with their codes (P-150). For a platform that isn't in the list,
@@ -850,7 +863,7 @@ Each call that changes the library returns a `LibraryChange` with each changed e
 list. The client applies it with `Library.with`.
 
 - Each wing of an account has a revision. It starts at 0, and each successful change of the wing increases it by 1.
-- `Library.with` applies only the change with the next revision. For all other changes it returns
+- `Library.with` applies only the change of the same wing with the next revision. For all other changes it returns
   `ReloadNeeded`, for example when another device changed the library.
 - A view model sends the changes one at a time. It loads the library again after `ReloadNeeded`.
 - A change of a manual edition doesn't change the revision, because the edition is in the catalog.
@@ -950,7 +963,7 @@ Rules for the modules:
 - `shared/*` has no JavaScript-only dependency in the common source set (T-021).
 - `shared/api` uses the enums of `shared/domain`, so the names of their values are part of the HTTP API.
 - An item has a kind (`ItemKind`), and a library has wings (`Wing`) that load alone. `wingOf` in `shared/domain` is the only mapping between them.
-  `OPEN_WINGS` has the wings of this release: only the books. The plan is in [media-model.md](media-model.md).
+  An instance has only the books by default. The plan is in [media-model.md](media-model.md).
 - `shared/api` has neutral names for what all kinds share: `Experience` is a read of a book, `RecordCover` is a cover, and `recordId` of an item is
   the ID of an edition. A name with "Book" is only about books.
 - A service reads and writes only its own database (T-009). All reads go through
@@ -994,6 +1007,11 @@ Rules for the modules:
 - `SessionStore` owns the stores and the drafts of one client. The view models use its `api`, so
   a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
   the library or creates an object first checks that the cookie still has the same account.
+- Each wing has its own `LibraryStore`: one queue of changes, one revision, and one tag. So a slow change of a film doesn't block a book, and no view model
+  needs a wing as a parameter. `SessionStore.library(wing)` returns the store, and `GatewayApi.library(wing)` the calls of one wing.
+- `WingsStore` has the wings of the account in the order of the rooms. It is one small call before the first library loads (P-164). The server doesn't
+  know the last room of a device.
+- The app has no choice of the first room yet. `FIRST_WING_UNTIL_THE_READER_CHOOSES` in `SessionStore` opens the books for an account without a wing.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
 - `CrateViewModel` deletes books only after two calls of the room: `openFloor`, then `empty` or `dropOne`. The second one sends exactly the books of the
   first one. When the crate changes between them, the floor closes. The books stay in the state until the server answers, so no book falls that the
@@ -1088,7 +1106,8 @@ The change happens behind the closed door, and the door opens after 3 frames wit
 | `?visit=<friend>` | The visit starts at once |
 | `?delay=<ms>` | Each answer comes later |
 
- `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
+ `createInMemoryGateway` has the parameters `domain`, `demoFriends`, `friendCount`, and `openWings`. With more wings than the books, the demo
+account has films, series, and games with invented titles. `addDemoFriends` in `shared/client` has the table of
 the demo friends. `simulateFriend` lets something happen on another instance.
 
 ## Data
@@ -1113,8 +1132,8 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `private_notes` | Item, text. The row goes away with its item. |
 | `crossed_out_line` | Item, kind (read, opinion, or notes), the values, the order of the read, the order of the crossings. A row never changes. It goes away with its item. |
 
-- A wing is a room of the library: books, films and series, or games. It has its own shelves, cart, crate, statuses, revision, and sharing counter. Only the
-  books are open. See [Films, series, and video games](media-model.md).
+- A wing is a room of the library: books, films and series, or games. It has its own shelves, cart, crate, statuses, revision, and sharing counter. An
+  instance has only the books by default. See [Films, series, and video games](media-model.md).
 - The kind of an item decides its wing. Foreign keys with the wing reject an item on a shelf of another wing.
 - An item without a shelf is on the cart of its wing (T-063), or in the crate when `crated` is true. The position is the place in its list.
 - An item in the crate has its old position, and its old shelf until somebody deletes the shelf. An item from a shelf has a status, and an item from the
@@ -1202,6 +1221,7 @@ The files are in `web/src/design`:
 | File | Holds |
 |---|---|
 | `warm-study.design.json` | The default design: a name and a value for each token |
+| `films.colors.json` | The colors that only the room of the films has |
 | `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
 | `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
 | `contrast.ts` | The contrast of two colors, for the validation and for the spines |

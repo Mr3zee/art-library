@@ -8,7 +8,7 @@ import { TextSheet } from '../../objects/TextSheet.ts'
 import { turned } from '../../objects/turned.ts'
 import { behind } from '../../room.ts'
 import { SOLID } from '../../solids.ts'
-import { PAINTS, paintOf } from './paints.ts'
+import { PAINTS, paintOf, TAPE } from './paints.ts'
 
 const SIGN = { width: 122, height: 32 }
 /** A narrow window sees the wall from the left bay, so the sign is not at the edge. */
@@ -47,7 +47,7 @@ class WaySign implements Body {
 
   print(density: number) {
     this.dispose(false)
-    this.sheet = new TextSheet([{ width: TEXT.width, height: TEXT.height, text: t('films.sign.books'), size: 17, font: 'font.label', tape: { ground: PAINTS.green.color, ink: '#fbf5e6' }, lines: 1 }], density)
+    this.sheet = new TextSheet([{ width: TEXT.width, height: TEXT.height, text: t('films.sign.books'), size: 17, font: 'font.label', tape: { ground: PAINTS.green.color, ink: TAPE.ink }, lines: 1 }], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.label = new Mesh(createPaper(TEXT.width, TEXT.height, this.sheet.rectOf(0)).translate(-SIGN.width / 2 + TEXT.left + TEXT.width / 2, TEXT.height / 2, 4.05), this.material)
