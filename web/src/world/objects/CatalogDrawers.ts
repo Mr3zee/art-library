@@ -153,9 +153,9 @@ export class CatalogDrawers implements Body {
     return OPEN_MM - (this.slides[index]?.value ?? 0)
   }
 
-  /** The drawer with its middle at `x` is open completely. */
-  isOut(x: number): boolean {
-    const index = this.places.findIndex((place) => Math.abs(place.x + place.width / 2 - x) < 1)
+  /** The drawer with this space is open completely. */
+  isOut({ x, top }: Pick<DrawerSpace, 'x' | 'top'>): boolean {
+    const index = this.places.findIndex((place) => Math.abs(place.x + place.width / 2 - x) < 1 && Math.abs(place.y + place.height - top) < 1)
     return this.restOf(index) < 1
   }
 

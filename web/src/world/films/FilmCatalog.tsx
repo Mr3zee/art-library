@@ -88,6 +88,7 @@ export function FilmCatalog({ engine, catalog, state, view, model, shelves, plac
               hand={found}
               title={found.owned ? t(isOne ? 'films.catalog.own.series' : 'films.catalog.own.film') : t(isOne ? 'films.catalog.new.series' : 'films.catalog.new.film')}
               look={PRINT}
+              places={{ cart: t('films.to-cart'), shelf: t('films.to-shelf') }}
               onShow={onShow}
               onCorrect={catalog.correct}
             />

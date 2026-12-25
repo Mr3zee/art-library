@@ -66,6 +66,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
 | Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. An unwanted book goes into the crate. |
 | Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
+| Correct a book added by hand | The words "Correct the record" on the title page | The book goes back, and its filled card comes out of the drawer. "Write it down" saves the changes, and "Leave it" keeps the record as it was. |
 | Add many books | The card "A list" in the drawer | Write one ISBN on each line. "Stop here" ends the list. Each unwanted book goes into the crate. The books will arrive in the delivery crate (P-095). Until the crate exists, they go to their places one by one. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. Drag it back to take the move back. |

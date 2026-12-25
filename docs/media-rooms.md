@@ -871,7 +871,7 @@ With `?room=films&books=2000`, the room has 2,000 films with invented titles.
 | Cabinet: groove, round posts, dark back, sliding door, legs, cornice | Yes | The door doesn't open yet. |
 | Aisle | 212 mm, in the book room 200 mm | The phone and its label stand between the lever and the trolley. With the smaller aisle, the trolley covers the label. |
 | Lever: crank, film, scale, counter, bracket | Yes | The film goes through two slots into the side of the cabinet. |
-| Drawers | Seven pale ones and an orange one, "+ New film" | Closed. A press does nothing, and the keyboard doesn't stop at them, because the cards of the films don't exist yet. |
+| Drawers | Seven pale ones and an orange one, "+ New film" | They open. See [The card catalog of the films](#the-card-catalog-of-the-films). |
 | Lamp, duster | Yes | The forms are parameters of the objects of the book room. |
 | Phone | Yes, but flatter | It calls the front desk, as the bell of the book room. The back post of the trolley is 62 mm in front of the wall, so the phone ends 55 mm in front of it. |
 | Switch for the sounds | Not in the design | A small loudspeaker on the cabinet. Its knob turns, and a slide closes its openings. |
@@ -980,7 +980,7 @@ HTML on the 3D papers, as in an open book.
 |---|---|---|
 | Leader | The tape of the can becomes the leader | The tape stays on the rim, and the leader comes from the reel in the same color. The tape is a part of the can, and the closed can needs it at each moment of the way. |
 | Lines of the card | Showings only | The card has the forms and the inks of the library card, so both rooms have one way to write. The date, the place, and the review follow each other. |
-| Head of the card | "Correct the record" | Not there: the catalog drawers of the films don't exist yet. |
+| Head of the card | "Correct the record" | Only a film that its reader wrote by hand has the word. A press on the print below it does the same. The head of a film from a source is plain print. |
 | Hide from friends | A mark on the card | Not built yet. See [The mark for friends on the open can](#the-mark-for-friends-on-the-open-can). |
 | Sounds | Tin on wood | The sounds of a book (D-F3-2) |
 | Can from the crate | – | Its card and its note can only be read (P-124). Its leader shows the status, and a press on it does nothing. |
@@ -990,7 +990,35 @@ HTML on the 3D papers, as in an open book.
 - **Crate:** a series has no "Open it" there, because nothing opens it yet.
 - **Late script:** `filmPapers` has the card. It loads after the lift, or with the first press on a can. When it doesn't come, the can goes back, and the slip says so with "Try again".
 - **F7** can use the card, `CardLines`, the note, and the status card. It needs a card for each season, and the punch card. `useOpenItem` needs a third view model, and `opensAs` a third value.
-- **The catalog drawers** need a press on the head of the card. `FilmHead.tsx` has it as plain print.
+
+### The card catalog of the films
+
+The drawers, their cards, and the way of a new item are the ones of the book room. `RoomDescription.catalog` has the differences: the view model, what each drawer
+has, the drawer for a correction, and the words for a new item.
+
+| Object | As built |
+|---|---|
+| Seven pale drawers | Each one has a part of the alphabet. The guide has the tabs "Film" and "Series", and the own films or series with these letters stand behind the card, four at a time. |
+| The line on the card | It searches the own films or series of all letters. No other catalog has films, and the card says so: "These are only your own films. Others need a card by hand." |
+| A found card | It says where the item is. "Show it to me" brings a film to the reader, and gives the focus to a series. An own record has "Correct the record". |
+| Orange drawer "+ New film" | An empty card by hand. The tabs change it into one of a series, and its texts stay. |
+| Card of a film | Title, directors, original title, year, minutes, and a picture |
+| Card of a series | Title, creators, original title, year, and a picture. The other side has one line for each season: number, name, episodes, and year. "+ Season", "+ Specials", and "Many…" add lines. |
+| A new can | It comes out of its drawer, turns, and goes to the trolley or to its shelf. The same steps as for a book, with the sizes of a can. |
+| Correction | The can closes and goes back. Then the filled card comes out of the orange drawer. After "Write it down" or "Leave it", the room shows the item. |
+
+| Part | As designed | Departure, and why |
+|---|---|---|
+| Letters of the drawers | On the labels | In the film room they have a use. A drawer of the book room opens the same card as the one beside it. A title that starts with a digit is in the first drawer, and one in another script is in the last one. |
+| "10 seasons with 22 episodes" | One line | "Many…" has two short lines for the numbers. A sentence that the app must read can be misunderstood. |
+| Original language | A field of the record | No line on the card. No object of the room shows the language, and the card has seven lines. |
+| Years of a series | First and last year | One line for the first year. The record of a series has no last year, and each season has its own one. |
+| A half-written card | It locks the room | It waits in its drawer, also while the reader is in another room. Only a card that is out locks the room, because its paper is in front of the reader. |
+| "+ Season" on the strip | In the open case | Only on the index card. The open case comes with F7. |
+
+- **The page without WebGL** has all eight drawers as buttons, because each one has other cards. The book room has one button.
+- **F7:** a series that the reader adds stands on its board. The only way to its record is a card in a drawer. The head of the strip needs `onCorrect` of `World.tsx`.
+- **The games room** has a door and no drawers. `RoomDescription.catalog` with `records: 'GAMES'` gives it the view model, and `CatalogCardsProps` is the form of its cards.
 
 ### The positions as built
 

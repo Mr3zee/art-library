@@ -52,13 +52,13 @@ export function SeasonLines({ seasons, model, isSaving, noteId, onKeyDown }: Sea
             else setMany(null)
           }}
         >
-          {([['count', t('films.season.many.count')], ['episodes', t('films.season.many.episodes')]] as const).map(([field, name], index) => (
+          {([['count', t('films.season.many.count'), t('films.season.many.count.spoken')], ['episodes', t('films.season.many.episodes'), t('films.season.many.episodes.spoken')]] as const).map(([field, name, spoken], index) => (
             <label key={field}>
               <span>{name}</span>
-              <input type="text" inputMode="numeric" autoComplete="off" autoFocus={index === 0} value={many[field]} onChange={({ target }) => { setMany({ ...many, [field]: target.value }) }} />
+              <input type="text" inputMode="numeric" autoComplete="off" aria-label={spoken} autoFocus={index === 0} value={many[field]} onChange={({ target }) => { setMany({ ...many, [field]: target.value }) }} />
             </label>
           ))}
-          <button type="button" className="paper-word" aria-disabled={count === null || count === 0} onClick={fill}>{t('films.season.many.fill')}</button>
+          <button type="button" className="paper-word" onClick={fill}>{t('films.season.many.fill')}</button>
         </div>
       ) : (
         <div className="film-season-words">

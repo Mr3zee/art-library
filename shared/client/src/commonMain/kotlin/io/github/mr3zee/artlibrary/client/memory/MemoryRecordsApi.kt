@@ -64,6 +64,7 @@ internal class MemoryRecordsApi(
     }
 
     override suspend fun createManual(request: ManualRecordRequest): MediaRecord = call {
+        state.session().failIfAsked()
         val account = state.session().account.id
         val data = check(request)
         val now = state.clock.now()
@@ -75,6 +76,7 @@ internal class MemoryRecordsApi(
     }
 
     override suspend fun updateManual(recordId: String, request: ManualRecordRequest): MediaRecord = call {
+        state.session().failIfAsked()
         val account = state.session().account.id
         val data = check(request)
         val old = find(recordId)

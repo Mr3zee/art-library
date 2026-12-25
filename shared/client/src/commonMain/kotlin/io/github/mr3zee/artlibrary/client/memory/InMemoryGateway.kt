@@ -83,7 +83,7 @@ class InMemoryGateway(
     /** What happens on the other instances. */
     val otherInstances: SimulatedInstances get() = memoryFriends.instances
 
-    /** The next change of the library, or of what friends see, of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
+    /** The next change of the library, of a film, a series, or a game by hand, or of what friends see, of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
     fun failNextChange() {
         state.session().failsNextChange = true
     }

@@ -42,6 +42,14 @@ Use this for a book that the catalog doesn't know.
 
 "Tear it up" forgets the card.
 
+## Correct a book that you added by hand {objects: The words "Correct the record" on the title page}
+
+1. Open the book, and press "Correct the record" on its title page. The book goes back to its place, and its card comes out of a drawer.
+2. Change the lines. "Turn it over" shows the other ones. You can also take the picture off and glue another one.
+3. Press "Write it down". The book has the new title and the new cover.
+
+"Leave it" keeps the record as it was. You can't change a book from Open Library, so its title page doesn't have these words.
+
 ## Add many books {objects: The card "A list" in the drawer}
 
 ![An index card with three ISBNs, one on each line.](card-list.webp "A list of three books")

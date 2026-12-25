@@ -11,6 +11,8 @@ import { PaperLayer } from './PaperLayer.tsx'
 /** The tabs are this much higher than the card in front of them, in CSS pixels. */
 export const TAB_PX = 25
 const SIDE = 12
+/** The found cards stand between the guide and the first card, also in the drawer. */
+const BEHIND_MM = 4
 
 /** One tab of the guide. It brings another card. */
 export interface GuideTab {
@@ -53,8 +55,8 @@ export function GuideCards({ engine, drawer, isOpen, place, tabs, rise }: GuideC
       isOpen={isOpen}
       rect={{ ...rect, top: rect.top - rise }}
       unit={UNIT}
-      z={CARD_Z - 7}
-      {...standIn(engine, drawer, place)}
+      z={CARD_Z - 11}
+      {...standIn(engine, drawer, place, { behind: BEHIND_MM, above: TAB_PX })}
       build={build}
     >
       <div role="group" aria-label={t('catalog.tabs.spoken')} className="catalog-tabs" style={{ top: -TAB_PX, height: TAB_PX, insetInline: SIDE }}>

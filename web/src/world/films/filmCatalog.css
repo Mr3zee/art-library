@@ -1,7 +1,9 @@
 /* The card of a series: the word with the number of seasons, and its other side with one line for each season. */
 .catalog-text .film-seasons-word {
   grid-column: 5 / 10;
+  align-self: end;
   justify-self: start;
+  line-height: var(--line);
 }
 
 .film-seasons {
@@ -14,6 +16,10 @@
   justify-content: space-between;
   gap: calc(var(--size-card-line) * 0.4);
   height: var(--line);
+}
+
+.film-season-words input {
+  width: calc(var(--size-card-line) * 2);
 }
 
 .film-seasons ol {

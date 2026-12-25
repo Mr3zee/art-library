@@ -29,6 +29,11 @@
   position: relative;
 }
 
+/* The upper line has space for the word. */
+.film-head:has(> .film-correct) h2 {
+  text-align: start;
+}
+
 /* The word is at the end of the upper line, and the print below it does the same. */
 .film-correct {
   position: absolute;

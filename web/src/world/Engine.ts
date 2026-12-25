@@ -440,7 +440,7 @@ export class Engine {
     this.papers.isFrontFree = () => this.field.isFrontEmpty && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
     this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
     duster.hasCard = () => this.papers.hasCard
-    this.field.isOut = ({ x }) => this.objects.drawers.isOut(x)
+    this.field.isOut = (drawer) => this.objects.drawers.isOut(drawer)
     this.field.onHidden = (place) => {
       const { area } = place
       const travel = this.travels[area]

@@ -145,13 +145,15 @@ interface FoundSideProps extends CommonProps {
   /** The printed upper line: for an item that the room has, or for a new one. */
   title: string
   look?: PrintLook
+  /** The two places, when they have other names than for a book. */
+  places?: { cart: string; shelf: string }
   onShow: (itemId: string) => void
   /** Opens the card by hand of this item. Without it, the card has no word for this. */
   onCorrect?: (itemId: string) => void
 }
 
 /** The filled card of an item that is still in the drawer. The user says where it goes. */
-export function FoundSide({ catalog, letters, hand, title, look, onShow, onCorrect }: FoundSideProps) {
+export function FoundSide({ catalog, letters, hand, title, look, places, onShow, onCorrect }: FoundSideProps) {
   const { book, owned, problem, facts, canCorrect } = hand
   return (
     <>
@@ -178,7 +180,7 @@ export function FoundSide({ catalog, letters, hand, title, look, onShow, onCorre
             )}
           </>
         ) : (
-          <PlaceTicks catalog={catalog} />
+          <PlaceTicks catalog={catalog} {...places} />
         )}
       </div>
     </>
@@ -186,8 +188,7 @@ export function FoundSide({ catalog, letters, hand, title, look, onShow, onCorre
 }
 
 /** The two places for a new item. */
-function PlaceTicks({ catalog }: Pick<CommonProps, 'catalog'>) {
-  const [cart, shelf] = [t('catalog.to-cart'), t('catalog.to-shelf')]
+function PlaceTicks({ catalog, cart = t('catalog.to-cart'), shelf = t('catalog.to-shelf') }: Pick<CommonProps, 'catalog'> & { cart?: string; shelf?: string }) {
   return (
     <>
       <Tick label={cart} onTick={() => { catalog.place(null) }}>
