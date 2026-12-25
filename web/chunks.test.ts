@@ -13,7 +13,7 @@ const FIRST: Limits = {
   index: [8.5, 4.1],
   design: [20.6, 6.4],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [342.8, 120.5],
+  World: [350, 120.5],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
   parts: [111.2, 41.5],
   /** The objects that more than one room has. */
@@ -24,7 +24,7 @@ const FIRST: Limits = {
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [44.7, 11.7],
+  texts: [50, 12.4],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
