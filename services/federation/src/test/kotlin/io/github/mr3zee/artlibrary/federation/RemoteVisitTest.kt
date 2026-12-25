@@ -4,7 +4,6 @@ import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.domain.VisitLimits
-import io.github.mr3zee.artlibrary.federation.grpc.edition
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
