@@ -24,6 +24,8 @@ export type SoundName =
   | 'paper'
   | 'tear'
   | 'crate'
+  | 'gap'
+  | 'plunge'
   | 'bell'
   | 'door'
 
@@ -163,6 +165,17 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
     knock(stage, { frequency: 172 - weight * 40, release: 0.13, gain: 0.45 + weight * 0.3 })
     knock(stage, { at: 0.055, frequency: 236, release: 0.05, gain: 0.16 })
     rub(stage, { from: 420, sharpness: 1.4, attack: 0.003, release: 0.07, gain: 0.3 })
+  },
+  /** The ring pulls, and the boards under the books go down a little: brass, and wood that creaks. */
+  gap: (stage) => {
+    knock(stage, { frequency: 1420, release: 0.09, gain: 0.05 })
+    for (let part = 0; part < 4; part++) rub(stage, { at: 0.04 + part * 0.045 + around(0, 0.008), from: around(520, 60), to: 380, sharpness: 5, attack: 0.012, release: 0.03, gain: 0.26 })
+    knock(stage, { at: 0.24, frequency: 128, release: 0.12, gain: 0.4 })
+  },
+  /** A book falls through the floor: air and paper, and a dull sound from far below. */
+  plunge: (stage) => {
+    rub(stage, { from: 820, to: 260, attack: 0.05, release: 0.24, gain: 0.26 })
+    knock(stage, { at: 0.5 + around(0, 0.03), frequency: 74 - stage.weight * 14, release: 0.2, gain: 0.34 + stage.weight * 0.2 })
   },
   /** The small bell of the desk: a soft tap, and a tone that dies away. */
   bell: (stage) => {

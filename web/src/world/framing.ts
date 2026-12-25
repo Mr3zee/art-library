@@ -14,6 +14,8 @@ export interface Framing {
   stops: readonly number[]
 }
 
+const ONLY_WALL_MM = 12
+
 /**
  * The camera adapts to the window, and the furniture doesn't. A window that is wide enough shows the bookcase and the
  * cart. When the smallest text of a spine would be too small, the camera comes nearer and shows one bay, and the user
@@ -27,8 +29,8 @@ export function frameRoom(width: number, height: number, room: Room, tokens: Tok
   const side = tokens['size.stile'] + tokens['size.margin']
   const scale = isWhole ? Math.min(byHeight, byWidth) : Math.min(byHeight, width / (room.bayWidth + 2 * side))
   const view = { width: width / scale, height: height / scale }
-  // A high window shows more wall than floor.
-  const spare = view.height - room.height
+  // A high window shows more wall than floor. The first millimeters are only wall: a paper that comes from below the window would pass through the floor.
+  const spare = Math.max(0, view.height - room.height - ONLY_WALL_MM)
   const y = view.height / 2 - spare * 0.36
   if (isWhole) return { width, height, scale, y, stops: [room.width / 2] }
   const limit = (x: number) => Math.max(view.width / 2, Math.min(room.width - view.width / 2, x))

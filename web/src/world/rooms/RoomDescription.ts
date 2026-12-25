@@ -64,6 +64,8 @@ export interface Piece {
   name?: string
   /** See `DRAW_ORDER`. */
   order?: number
+  /** The piece is there only in the own room of the reader, or only in the room of a friend. */
+  onlyFor?: 'reader' | 'guest'
   castsShadow?: boolean
   receivesShadow?: boolean
 }

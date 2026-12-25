@@ -15,7 +15,7 @@ import { useKept } from './useKept.ts'
 import { buttonOf, useFollow } from './useFollow.ts'
 import { useVisibleLine } from './useVisibleLine.ts'
 import { moreWords, useWholeLines } from './useWholeLines.ts'
-import { linesOfCard, OPINION, type Writing } from './writing.ts'
+import { foldedLines, linesOfCard, OPINION, type Writing } from './writing.ts'
 
 interface LibraryCardProps {
   book: BookView
@@ -46,7 +46,7 @@ export function LibraryCard({ book, view, model, stamp, crossed }: LibraryCardPr
   const wantsFocus = useRef(false)
   const [isRefused, setIsRefused] = useState(false)
   /** The crossed-out lines above the newest read, when there are too many for the first look at the card. */
-  const [folded, setFolded] = useState(() => foldedLines(lines))
+  const [folded, setFolded] = useState(() => foldedLines(lines.map(({ read }) => read)))
   const follow = useFollow(list, () => free.current)
 
   const open = entry && !entry.isSaving ? entry : null
@@ -241,15 +241,6 @@ const FORM = ' form'
 
 /** The key of the form for a new read. */
 const NEW = 'new'
-
-/** So many crossed-out lines above the newest read stay in sight when the book opens. */
-const MOST_ABOVE = 2
-
-/** The newest read must be visible at the first look (P-097), so more crossed-out lines than [MOST_ABOVE] share one row. */
-function foldedLines(lines: readonly Line<Writing>[]): ReadonlySet<string> {
-  const newest = lines.findIndex(({ read }) => !read.isCrossed)
-  return new Set(newest > MOST_ABOVE ? lines.slice(0, newest).map(({ key }) => key) : [])
-}
 
 /** The user stopped to read the book, so the offer to write why is in the dark ink of the print. */
 const isStopped = ({ ribbon }: BookView) => ribbon?.status === 'DROPPED' || ribbon?.status === 'POSTPONED'

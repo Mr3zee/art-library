@@ -35,7 +35,7 @@ import org.khronos.webgl.Uint8Array
 @JsName("createCardCatalogViewModel")
 fun createJsCardCatalogViewModel(gateway: JsGateway, dateOrder: String, writeDate: ((String) -> String)? = null): JsCardCatalogViewModel =
     JsCardCatalogViewModel(CardCatalogViewModel(
-        gateway.session.api.books, gateway.library, gateway.session.undo, gateway.session.drafts,
+        gateway.session.api.books, gateway.library, gateway.session.drafts,
         DateOrder.valueOf(dateOrder), writeDate = writerOf(writeDate),
     ))
 
@@ -266,14 +266,12 @@ class CoverStateView internal constructor(cover: CoverState) {
 
 /**
  * @property rowId the ID of the shelf that gets the books, or [getCartRowId]
- * @property waitsForUndo the next book waits for the end of the undo slip
  */
 @JsExport
 class IsbnListView internal constructor(list: IsbnList) {
     val lines: Array<ListLineView> = list.lines.map(::ListLineView).toTypedArray()
     val rowId: String = list.place.rowId
     val isRunning: Boolean = list.isRunning
-    val waitsForUndo: Boolean = list.waitsForUndo
     val problem: ProblemView? = list.problem?.let(::ProblemView)
 }
 

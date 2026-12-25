@@ -27,6 +27,9 @@ class BookcaseViewModel(
     private val textOrder: TextOrder = TextOrder.LATIN,
 ) : ViewModel<BookcaseState>(BookcaseState(shape = shape), dispatcher) {
     private var library: Library? = null
+
+    /** The held book when it comes from the crate. */
+    private var cratedId: String? = null
     private val rows = BookcaseRows(shape)
     private val faces get() = rows.faces
 
@@ -44,14 +47,21 @@ class BookcaseViewModel(
         scope.launch { store.refresh() }
     }
 
+    /**
+     * Takes a book from a shelf, from the cart, or out of the crate. A book from the crate first aims at its old place. Without this place, it has
+     * no target until the user carries it to a shelf.
+     */
     fun pickUp(itemId: String) {
         val library = library ?: return
-        val face = faces[itemId] ?: return
         if (state.value.held != null) return
-        val place = library.item(itemId)?.place ?: return
-        val origin = ItemTarget(place, library.itemIds(place).orEmpty().indexOf(itemId))
-        update { it.copy(held = HeldBook(face, origin, target = origin), duster = Duster.OnHook, notice = null) }
+        val crated = library.cratedBook(itemId)
+        val item = library.item(itemId) ?: crated?.item ?: return
+        val origin = ItemTarget(item.place, library.itemIds(item.place).orEmpty().indexOf(itemId))
+        val target = if (crated == null) origin else crated.from?.let { it.copy(index = it.index.coerceAtMost(library.sizeOf(it.place))) }
+        update { it.copy(held = HeldBook(library.bookFace(item, shape), origin, target), duster = Duster.OnHook, notice = null) }
     }
+
+    private fun Library.sizeOf(place: ItemPlace): Int = itemIds(place).orEmpty().size
 
     /**
      * Moves the held book over a board.
@@ -79,7 +89,14 @@ class BookcaseViewModel(
         val held = state.value.held ?: return
         val from = when {
             held.isRefused -> ItemTarget(ItemPlace.Cart, index = 0)
-            else -> held.target ?: held.origin
+            held.target != null -> held.target
+            held.origin.place != ItemPlace.Crate -> held.origin
+            else -> {
+                // The first step out of the crate goes to a shelf. The next one moves the book from there.
+                val home = library?.cratedBook(held.face.itemId)?.from ?: state.value.shelves.firstOrNull()?.let { ItemTarget(it.place, index = 0) }
+                home?.let { aim(it.copy(index = it.index.coerceAtMost(library?.sizeOf(it.place) ?: 0))) }
+                return
+            }
         }
         when (direction) {
             CarryDirection.LEFT -> aim(from.copy(index = (from.index - 1).coerceAtLeast(0)))
@@ -137,7 +154,7 @@ class BookcaseViewModel(
         release(notice)
     }
 
-    /** Puts the held book back to the place where the user took it. */
+    /** Puts the held book back to the place where the user took it. A book from the crate goes back there. */
     fun putBack() {
         if (state.value.held != null) release(notice = null)
     }
@@ -233,12 +250,17 @@ class BookcaseViewModel(
     /** Changes the state, takes the current library from the store, and computes the changed rows again. */
     private fun update(change: (BookcaseState) -> BookcaseState) {
         val stored = store.state.value
-        if (stored.library !== library) {
+        val changed = change(state.value)
+        // The hand is empty when another action or another device moved the held book into the crate or out of it.
+        val wanted = changed.held?.takeIf { (it.origin.place == ItemPlace.Crate) == (stored.library?.cratedBook(it.face.itemId) != null) }
+        val nextCratedId = wanted?.face?.itemId?.takeIf { wanted.origin.place == ItemPlace.Crate }
+        if (stored.library !== library || nextCratedId != cratedId) {
             library = stored.library
-            rows.updateFaces(stored.library)
+            cratedId = nextCratedId
+            rows.updateFaces(stored.library, nextCratedId)
         }
-        val next = change(state.value).let { it.copy(loading = stored.loading, held = it.held?.let(rows::refreshed)) }
-        val held = next.held
+        val held = wanted?.let(rows::refreshed)
+        val next = changed.copy(loading = stored.loading, held = held, libraryNumber = stored.number)
         val library = library?.let { library ->
             when {
                 held == null -> library
@@ -249,7 +271,7 @@ class BookcaseViewModel(
         if (library == null) {
             // Before the first load, and after the session ends.
             rows.clear()
-            mutableState.value = BookcaseState(loading = next.loading, shape = shape)
+            mutableState.value = BookcaseState(loading = next.loading, shape = shape, libraryNumber = stored.number)
             return
         }
         if (held == null) minBoards = emptyMap()

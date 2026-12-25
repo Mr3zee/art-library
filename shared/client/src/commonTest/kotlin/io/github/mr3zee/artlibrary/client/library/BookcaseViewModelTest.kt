@@ -707,7 +707,7 @@ class BookcaseViewModelTest {
         val store = LibraryStore(api)
         model(store).start().use { bookcase ->
             val dispatcher = UnconfinedTestDispatcher(testScheduler)
-            OpenBookViewModel(store, UndoStore(store, dispatcher), Drafts(dispatcher), DateOrder.DAY_FIRST, gateway.sharing, dispatcher).use { open ->
+            OpenBookViewModel(store, Drafts(dispatcher), DateOrder.DAY_FIRST, gateway.sharing, dispatcher).use { open ->
                 open.subscribe {}
                 val shelf = shelf(0)
                 val ids = saved(shelf)

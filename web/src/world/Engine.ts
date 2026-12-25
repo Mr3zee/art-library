@@ -5,6 +5,7 @@ import { areFontsLoaded, tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
+import type { PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
 import { LinesAhead } from './books/LinesAhead.ts'
 import { CameraRig } from './CameraRig.ts'
@@ -80,7 +81,11 @@ interface Source {
 interface Change {
   view: BookcaseView
   source: Source
+  /** The books in the crate, from the oldest to the newest one. */
+  crate: readonly PlacedInCrate[]
 }
+
+const hasSameBooks = (before: readonly PlacedInCrate[], after: readonly PlacedInCrate[]) => before.length === after.length && before.every(({ book }, index) => book.itemId === after[index]?.book.itemId)
 
 const idsOf = ({ cart, shelves }: BookcaseView) => new Set([cart, ...shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
 
@@ -129,6 +134,7 @@ export class Engine {
   /** A reader signed in before the shelves of the last one were gone. The new library waits for that. */
   private isReturnWaiting = false
   private newLibrary: BookcaseView | null = null
+  private crate: readonly PlacedInCrate[] = []
   private onSwitch: EngineListeners['onSwitch'] = () => undefined
   private deskPlan: DeskPlan | null = null
   private framing: Framing | null = null
@@ -349,6 +355,13 @@ export class Engine {
       this.placeFocusLine()
     }
     duster.frontOf = () => this.field.front
+    this.field.trap = this.objects.crate.trap
+    this.field.crateTop = this.objects.crate.rim
+    this.field.onTrap = () => {
+      this.objects.crate.showTrap()
+    }
+    this.objects.crate.isGapAtRest = () => this.field.isGapOpen
+    this.objects.crate.canTurn = () => !this.field.isInUse(this.objects.crate.tagRegion, false)
     const hook = this.room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
@@ -818,9 +831,9 @@ export class Engine {
     }
   }
 
-  /** Nothing is in front of the room and no change waits, so another room can come. */
+  /** Nothing is in front of the room, no change waits, and the floor below the crate is shut, so another room can come. */
   get canLeaveRoom(): boolean {
-    return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && !this.guest.isFriend && this.absence.value === 0 && this.absence.target === 0
+    return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && this.absence.value === 0 && this.absence.target === 0
   }
 
   /**
@@ -932,7 +945,8 @@ export class Engine {
   }
 
   /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
-  arrange(view: BookcaseView) {
+  arrange(view: BookcaseView, crate: readonly PlacedInCrate[] = this.crate) {
+    this.crate = crate
     if (this.isGoing) {
       this.newLibrary = view
       return
@@ -947,8 +961,8 @@ export class Engine {
     const source = { ...this.source }
     const { back } = source
     // The books of a list that can't start yet come together.
-    if (isSameHand && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list && !last.source.back && !this.field.hasGift))) this.next.pop()
-    this.next.push({ view, source })
+    if (isSameHand && hasSameBooks(last.crate, crate) && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list && !last.source.back))) this.next.pop()
+    this.next.push({ view, source, crate })
     const ids = idsOf(view)
     if (back?.itemIds.every((itemId) => !ids.has(itemId))) this.source.back = null
     this.takeNext()
@@ -977,7 +991,7 @@ export class Engine {
   }
 
   /** @returns `false` when the state must wait */
-  private show({ view, source: { list, book, back } }: Change): boolean {
+  private show({ view, crate, source: { list, book, back } }: Change): boolean {
     const { room } = this
     const plan = planShelving(view, room)
     const boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
@@ -998,9 +1012,13 @@ export class Engine {
     this.field.expectBook(book)
     this.field.expectList(list)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
-    for (const place of this.field.stopsOf({ boards, heldId })) this.revealBoard(place)
+    const kept = this.objects.crate.planFor(crate, (itemId) => this.field.lastPlaceOf(itemId))
+    // The open book from the crate goes back between the books that it left.
+    const { awayId } = this.pulled
+    if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
+    for (const place of this.field.stopsOf({ boards, heldId, kept })) this.revealBoard(place)
     this.field.easeHand()
-    if (!this.field.canArrange({ boards, heldId, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
+    if (!this.field.canArrange({ boards, heldId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
     if (isBack) this.field.sendBack(back.itemIds, back.drawer)
     this.showEmptyShelves(false)
     this.showCart(view.hasCart)
@@ -1015,6 +1033,7 @@ export class Engine {
         boards,
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
         heldId,
+        kept,
         dustedAt: this.objects.duster.passesAt,
       },
       this.density,
@@ -1035,8 +1054,18 @@ export class Engine {
   }
 
   private keepInFront() {
-    const place = this.waitingId === null ? undefined : this.field.placeOf(this.waitingId)
-    if (place) this.field.carry(place.x, this.field.floorOf(place) + tokens['size.headroom'])
+    const { waitingId } = this
+    if (waitingId === null) return
+    const place = this.field.placeOf(waitingId)
+    if (place) {
+      this.field.carry(place.x, this.field.floorOf(place) + tokens['size.headroom'])
+      return
+    }
+    // A book from the crate waits there until the reader chooses a shelf.
+    const crated = this.crate.find(({ book }) => book.itemId === waitingId)
+    if (!crated) return
+    const { x, y } = this.objects.crate.above(crated.book)
+    this.field.carry(x, y)
   }
 
   private applyScroll(area: Area) {
@@ -1151,16 +1180,6 @@ export class Engine {
     this.travels.cart.setLimit(room.row, cart.boards - this.cart.rows)
   }
 
-  /** The next change of the library removes the book, and the crate gets it. */
-  give(itemId: string) {
-    const place = this.field.lastPlaceOf(itemId)
-    if (!place) return
-    const { crate } = this.objects
-    const { pose, leaving } = crate.placeFor(place.book, this.field.inCrate.filter((book) => book.itemId !== itemId))
-    for (const each of leaving) this.field.sink(each, true)
-    this.field.give(place, pose, crate.rim)
-  }
-
   open(book: BookView) {
     if (this.pulled.awayId === book.itemId || this.canPullOut(book)) this.pullOut(book)
     else this.wanted = book
@@ -1170,10 +1189,18 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
+    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
+    if (this.field.crated(itemId)) return this.revealCrate()
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving
+  }
+
+  /** Brings the crate into the view. @returns `false` while the view is on its way */
+  revealCrate(): boolean {
+    const { min, max } = this.objects.crate.hotspot.box
+    this.rig.reveal(min.x, max.x)
+    return this.rig.isStill
   }
 
   private pullOut(book: BookView) {
@@ -1198,7 +1225,7 @@ export class Engine {
 
   /** What the user can use now. React gives the items with each render. */
   setItems(items: readonly RoomItem[]) {
-    this.items = items.flatMap((item) => (item.role === 'menu' ? item.items : [item]))
+    this.items = items.flatMap((item) => (item.role === 'menu' || item.role === 'group' ? item.items : [item]))
   }
 
   itemOf(name: string): Item | undefined {
@@ -1212,7 +1239,8 @@ export class Engine {
     let found: Item | null = null
     let order = -1
     for (const item of this.items) {
-      const hotspot = item.hotspot()
+      // The ray finds a book itself.
+      const hotspot = item.role === 'button' && item.bookId !== undefined ? null : item.hotspot()
       if (!hotspot || hotspot.order < order || !ray.intersectBox(hotspot.box, this.touchPoint)) continue
       found = item
       ;({ order } = hotspot)
@@ -1247,6 +1275,8 @@ export class Engine {
   /** Draws a line of light around an object, for the keyboard. */
   focusItem(name: string | null) {
     this.focusedItem = name
+    const item = name === null ? undefined : this.itemOf(name)
+    this.field.focus((item?.role === 'button' ? item.bookId : null) ?? null)
     if (name !== null) this.itemOf(name)?.onFocus?.()
     const box = this.placeFocusLine()
     if (box) this.rig.reveal(box.min.x, box.max.x)

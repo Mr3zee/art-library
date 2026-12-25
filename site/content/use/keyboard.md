@@ -27,7 +27,7 @@ A line of light shows where you are.
 | Arrow keys | Carry it along the shelf, to another shelf, or to the cart |
 | Space or Enter | Put it down |
 | Escape | Put it back where it was |
-| Delete | Give it away. The book goes into the crate. |
+| Delete | Give it away. The book goes into the crate, and it waits there. |
 
 ## Write on a card
 

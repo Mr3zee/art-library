@@ -140,7 +140,7 @@ class SharingViewModelTest {
         val room = FriendsRoom(this)
         val sharing = room.sharing()
         val session = room.session
-        val open = OpenBookViewModel(session.library, session.undo, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, room.dispatcher)
+        val open = OpenBookViewModel(session.library, session.drafts, DateOrder.DAY_FIRST, session.api.sharing, room.dispatcher)
         open.subscribe {}
         val library = room.server.library.getLibrary()
         for (id in listOf(library.items.first().id, library.cart.first())) {

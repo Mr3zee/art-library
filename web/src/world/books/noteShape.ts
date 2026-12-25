@@ -21,6 +21,11 @@ export function noteSheets(pages: { width: number; height: number; pocket: Rect 
   }
 }
 
+/** The slip in the pocket of a book that isn't on its shelf. It stands out as far as the folded note, at the other side. */
+export function signSheet({ pocket }: { pocket: Rect }): Rect {
+  return { left: pocket.left + pocket.width * 0.52, top: pocket.top - NOTE_CORNER_MM, width: pocket.width * 0.42, height: NOTE_CORNER_MM * 2 }
+}
+
 /**
  * The printed lines of the title page in millimeters, see `.page-title` in `page.css`: the authors are below the head, and the data of the
  * book is above the foot. `legible.spec.ts` compares them with the real lines.

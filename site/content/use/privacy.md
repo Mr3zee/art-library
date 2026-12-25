@@ -36,4 +36,4 @@ But they own the computer. A person with access to the computer or to a backup c
 
 ## Take your data with you, or delete it
 
-There is no export yet. A single book goes away when you put it into the crate. To delete your complete account, ask your administrator. Old backups keep your data until the administrator deletes them.
+There is no export yet. To delete a single book, put it into the crate, and then [empty the crate](room.md#empty-the-crate). To delete your complete account, ask your administrator. Old backups keep your data until the administrator deletes them.

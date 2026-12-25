@@ -7,11 +7,18 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.library
+import io.github.mr3zee.artlibrary.client.library.itemIds
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.session.SessionStore
 import io.github.mr3zee.artlibrary.domain.Wing
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.promise
+import kotlin.js.Promise
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -42,6 +49,7 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param domain the domain of the instance, or `null` when only friends on this instance are possible
  * @param demoFriends `NONE`, `EACH_STATE`, or `EACH_SWITCH`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
  * @param friendCount the number of more friends, for a large address book. They need a [domain].
+ * @param cratedBooks the number of books in the crate. A large number fills the crate.
  * @param openWings the wings that the instance has, for example `BOOKS` and `VIDEO`. The account opened them all.
  */
 @JsExport
@@ -54,6 +62,7 @@ fun createInMemoryGateway(
     domain: String? = null,
     demoFriends: String = DemoFriends.NONE.name,
     friendCount: Int = 0,
+    cratedBooks: Int = 0,
     openWings: Array<String> = arrayOf(Wing.BOOKS.name),
 ): JsGateway = JsGateway(
     InMemoryGateway(
@@ -66,6 +75,7 @@ fun createInMemoryGateway(
         domain = domain,
         demoFriends = DemoFriends.valueOf(demoFriends),
         friendCount = friendCount,
+        cratedBooks = cratedBooks,
         openWings = openWings.map(Wing::valueOf).toSet(),
     ),
 )
@@ -97,6 +107,31 @@ fun endSession(gateway: JsGateway) {
 @JsExport
 fun failNextLookup(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.failNextLookup()
+}
+
+/**
+ * The user changes the crate on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it.
+ *
+ * @param event `PUT` and `TAKE_BACK` need the ID of a book. `EMPTY` lets all books fall, and `DELETE_SHELF` deletes the shelf of a book in
+ *   the crate together with the books on it.
+ */
+@OptIn(DelicateCoroutinesApi::class)
+@JsExport
+fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Promise<Unit> = GlobalScope.promise {
+    val api = checkNotNull((gateway.api as? InMemoryGateway)?.library) { "Only the demo has another device." }
+    val library = api.getLibrary()
+    val crated = library.crate.map { it.item.id }
+    when (event) {
+        "PUT" -> api.putInCrate(checkNotNull(itemId), crated)
+        "TAKE_BACK" -> api.moveItem(checkNotNull(itemId), checkNotNull(library.crate.first { it.item.id == itemId }.from))
+        "EMPTY" -> api.emptyCrate(crated)
+        "DELETE_SHELF" -> {
+            val place = library.crate.first { it.item.id == itemId }.from?.place as ItemPlace.OnShelf
+            for (id in library.itemIds(place).orEmpty()) api.removeItem(id)
+            api.deleteShelf(place.shelfId)
+        }
+        else -> error("The event $event doesn't exist.")
+    }
 }
 
 /**

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLatest } from '../useLatest.ts'
 
-/** The user can take a move of a shelf or new books back in this time, as long as a removal, see `UndoStore`. */
+/** The user can take a move of a shelf or new books back in this time. */
 export const UNDO_MS = 8000
 /** A slip that never comes to rest, for example under the note about a problem, has this time for its way. */
 const REST_LIMIT_MS = 20_000

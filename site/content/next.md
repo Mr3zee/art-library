@@ -9,11 +9,9 @@ This page has no dates, because nobody can promise them. Everything here is in w
 
 Two libraries can already talk to each other behind the scenes. The room has no objects for it yet. They will be an address book, letters, and a door to the room of a friend. [Friends](use/friends.md) explains what a friend will see.
 
-## A crate that waits
+## More things that wait
 
-Today a book that you give away is gone soon after. The crate will become a real place: a book waits in it for as long as you like, and you take it out again when you change your mind. A trapdoor in the floor will empty the crate for good.
-
-Removed shelves will also wait for you, with no hurry.
+A book in the crate and a crossed-out line on a library card wait for you, with no hurry. Removed shelves will do the same.
 
 ## Care for the library, in the room
 

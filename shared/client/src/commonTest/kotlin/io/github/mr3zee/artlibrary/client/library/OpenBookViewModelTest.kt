@@ -51,7 +51,7 @@ class OpenBookViewModelTest {
     private inner class Room(scope: TestScope, val store: LibraryStore = LibraryStore(api.library), order: DateOrder = DateOrder.DAY_FIRST) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
         val undo = UndoStore(store, dispatcher)
-        val model = OpenBookViewModel(store, undo, drafts, order, server.sharing, dispatcher).apply { subscribe {} }
+        val model = OpenBookViewModel(store, drafts, order, server.sharing, dispatcher).apply { subscribe {} }
         val state get() = model.state.value
         val entry get() = state.entry
 
@@ -662,7 +662,6 @@ class OpenBookViewModelTest {
         assertNull(room.entry)
         assertEquals(listOf(reads[0], reads[2]), room.state.book?.reads)
         assertEquals(listOf(reads[1].review to 1), room.lines.map { it.text to it.readsAbove })
-        assertNull(room.undo.state.value.slip)
 
         for (read in listOf(reads[2], reads[0])) room.shownAtOnce("crossOutRead") { crossOut(read.id) }
         assertEquals(emptyList(), room.state.book?.reads)
@@ -1490,7 +1489,6 @@ class OpenBookViewModelTest {
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.POSTPONED), saved(id).status)
         assertEquals("Lent", server.library.getLibrary().cutStatuses.single().name)
         room.model.removeStatus("status-lent")
-        assertNull(room.undo.state.value.slip)
     }
 
     @Test

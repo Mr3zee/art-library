@@ -13,16 +13,16 @@ const FIRST: Limits = {
   index: [7.1, 3.5],
   design: [20.5, 6.2],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [315.7, 111.1],
+  World: [326.4, 115.1],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
-  parts: [94.1, 34.6],
+  parts: [97.5, 36.1],
   /** The room that the reader sees first. */
-  bookRoom: [188.7, 62.9],
+  bookRoom: [203, 67.4],
   client: [1415, 395],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [21.5, 6.6],
+  texts: [26.5, 7.7],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages` and each further room load after the shutter is gone, see
