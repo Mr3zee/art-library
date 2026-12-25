@@ -119,6 +119,7 @@ button.bookplate::after {
 
 /* Without the 3D scene, the plate is a printed line on the plain sheet. */
 .page[data-plain='true'] .plate-layer {
+  position: static;
   padding: calc(var(--mm) * 3);
 }
 
