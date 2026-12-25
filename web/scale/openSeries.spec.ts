@@ -317,6 +317,11 @@ test('a series in the crate opens, and its reader can change nothing', async ({ 
   await openRoom(page)
   await openCrated(page, await crate(page, 5))
   await rest(page)
+  // The papers of a crated series are there before its case.
+  const parts = await page.evaluate(() => window.room.engine.pulled.solids.parts.map(({ object }) => object.visible))
+  expect(parts.length).toBeGreaterThan(3)
+  expect(parts, 'The strip or the can is missing in the case.').not.toContain(false)
+  await rest(page)
   await expect(rows(page)).toHaveCount(5)
   await expect(page.locator('.strip-ring, .strip-dial, .strip-offer')).toHaveCount(0)
   await openCan(page)
