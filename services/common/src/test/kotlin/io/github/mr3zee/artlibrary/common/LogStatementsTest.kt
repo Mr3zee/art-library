@@ -20,7 +20,7 @@ private val allowedArguments = setOf(
     "failure.code", "failure.reason", "failure.isSigned", "key.publicKey.id", "message.kind", "failures", "cause", "interval",
     "method.fullMethodName", "methodDescriptor.fullMethodName",
     // Times, numbers, and HTTP.
-    "pause", "maxSide", "BOOKS_API_CHECK", "DATABASE_PAUSE", "editionIds.size - editions.size", "call.loggedRequest()", "loggedRequest()", "e.status",
+    "pause", "maxSide", "BOOKS_API_CHECK", "DATABASE_PAUSE", "missing.size", "call.loggedRequest()", "loggedRequest()", "e.status",
 )
 
 /** `e.message` where the type of the exception has only fixed texts and the configuration. */
