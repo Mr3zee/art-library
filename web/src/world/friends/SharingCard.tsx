@@ -48,16 +48,6 @@ export function SharingBoxes({ sharing, model }: SharingProps) {
   )
 }
 
-/** The server refused a tick. It stands on the paper with the boxes, and it goes with the paper. */
-export function SharingProblem({ sharing: { problem }, model }: SharingProps) {
-  useEffect(() => () => { model.dismissProblem() }, [model])
-  return problem && (
-    <p className="sharing-problem" role="alert">
-      {problem.text} <button type="button" className="paper-word" onClick={() => { model.dismissProblem() }}>{t('friends.note.leave')}</button>
-    </p>
-  )
-}
-
 /** On a small page, the rooms and the small print have a page of their own. */
 export type SharingPart = 'all' | 'facts' | 'rooms'
 
@@ -65,13 +55,11 @@ interface SharingCardProps extends SharingProps {
   part: SharingPart
   /** Somebody is a friend already, and not only asked. */
   hasFriends: boolean
-  /** Only one page tells a problem. */
-  hasProblem: boolean
   announce: (text: string) => void
 }
 
 /** The printed form: the boxes for the facts, and one box for each room. It is the same for all friends. */
-export function SharingCard({ sharing, model, part, hasFriends, hasProblem, announce }: SharingCardProps) {
+export function SharingCard({ sharing, model, part, hasFriends, announce }: SharingCardProps) {
   const { isLoaded, failure, isSaving, wings } = sharing
   const boxes = useRef<HTMLDivElement>(null)
   const count = wings.length
@@ -111,7 +99,6 @@ export function SharingCard({ sharing, model, part, hasFriends, hasProblem, anno
           {failure && <button type="button" className="paper-word" onClick={() => { model.refresh() }}>{t('friends.sharing.again')}</button>}
         </p>
       )}
-      {hasProblem && <SharingProblem sharing={sharing} model={model} />}
     </section>
   )
 }

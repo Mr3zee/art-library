@@ -128,16 +128,16 @@ const stylesOf = (plan: BookPlan) => ({
   '--pad': `${String(WORDS.pad)}px ${String(WORDS.side)}px`,
 }) as CSSProperties
 
-type SharingPageProps = Pick<BookPagesProps, 'book' | 'announce'> & { plan: BookPlan; part: SharingPart; hasProblem?: boolean }
+type SharingPageProps = Pick<BookPagesProps, 'book' | 'announce'> & { plan: BookPlan; part: SharingPart }
 
 /** The page with the card "What friends see", or with a part of it. */
-function SharingPage({ book: { friends, sharing, sharingModel }, plan, part, hasProblem = true, announce }: SharingPageProps) {
+function SharingPage({ book: { friends, sharing, sharingModel }, plan, part, announce }: SharingPageProps) {
   return (
     <>
       {/* One page in a narrow window doesn't show the cover. */}
       {part !== 'rooms' && !plan.hasTwoPages && !friends.otherInstancesAllowed && <p className="book-pencil">{t('friends.book.alone')}</p>}
       {part !== 'rooms' && friends.failure && <p className="book-pencil">{t('friends.book.old')}</p>}
-      <SharingCard sharing={sharing} model={sharingModel} part={part} hasFriends={friends.cards.some(({ condition }) => condition !== 'SENT')} hasProblem={hasProblem} announce={announce} />
+      <SharingCard sharing={sharing} model={sharingModel} part={part} hasFriends={friends.cards.some(({ condition }) => condition !== 'SENT')} announce={announce} />
     </>
   )
 }
@@ -488,7 +488,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
       case 'sharing':
         return <SharingPage book={book} plan={plan} part={isSplit ? 'facts' : 'all'} announce={announce} />
       case 'rooms':
-        return <SharingPage book={book} plan={plan} part="rooms" hasProblem={!shownPages.includes(sharingPage)} announce={announce} />
+        return <SharingPage book={book} plan={plan} part="rooms" announce={announce} />
       case 'hidden':
         return (
           <div className="book-list">

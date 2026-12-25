@@ -211,7 +211,7 @@ export default function World() {
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const labelActions = useLabels(shelves, shelvesModel, announce)
-  const { problem, ...answers } = useProblem({ shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model }, announce)
+  const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, shelves, shelvesModel, oldLabels, book: openBook.view, bookModel: openBook.model }, announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -813,8 +813,8 @@ export default function World() {
       <CrateStrip engine={hasScene ? engine : null} crate={crate} rect={strip} onClose={closeCrate} onStill={refresh} />
       <ProblemSlip
         engine={hasScene ? engine : null}
-        // At the desk and with the letters, the slip waits below the window.
-        problem={isAtDesk || isOut || isVisiting || letters.isThere ? null : problem}
+        // At the desk and with the letters, the slip waits below the window. A letter itself can only fail with its boxes.
+        problem={isAtDesk || isOut || isVisiting || (letters.isThere && !problem?.isForLetters) ? null : problem}
         rect={slipRect(screen.width, screen.height, slipPlace)}
         onAgain={answers.tryAgain}
         onLeave={answers.leave}

@@ -8,7 +8,7 @@ import { CardInHand } from './CardInHand.tsx'
 import { placeCard } from './cardPlace.ts'
 import { dayOf } from './friendTexts.ts'
 import { progressOf, seenRooms } from './roomWords.ts'
-import { SharingBoxes, SharingProblem } from './SharingCard.tsx'
+import { SharingBoxes } from './SharingCard.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 
 interface CallingCardProps {
@@ -76,7 +76,7 @@ function Blank({ book, onPutBack, announce }: Pick<CallingCardProps, 'book' | 'o
       <div className="friend-says">
         {says !== null && <p className="friend-note" data-problem>{says}</p>}
         <p>{t(friends.otherInstancesAllowed ? 'friends.calling.blank' : 'friends.calling.blank.alone')}</p>
-        {mustReview && <><p>{t('friends.calling.see', { rooms: seenRooms(sharing) })}</p><SharingBoxes sharing={sharing} model={sharingModel} /><SharingProblem sharing={sharing} model={sharingModel} /></>}
+        {mustReview && <><p>{t('friends.calling.see', { rooms: seenRooms(sharing) })}</p><SharingBoxes sharing={sharing} model={sharingModel} /></>}
         {isCreating && <p className="friend-note">{t('friends.calling.writing')}</p>}
       </div>
       <div className="friend-ways">

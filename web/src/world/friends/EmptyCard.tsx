@@ -6,7 +6,7 @@ import type { Rect } from '../papers/rect.ts'
 import { CardInHand, type CardHandle } from './CardInHand.tsx'
 import { placeCard } from './cardPlace.ts'
 import { progressOf, seenRooms } from './roomWords.ts'
-import { SharingBoxes, SharingProblem } from './SharingCard.tsx'
+import { SharingBoxes } from './SharingCard.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 
 interface EmptyCardProps {
@@ -125,7 +125,6 @@ function Back({ book, draft, onSend, onPutBack, announce }: SideProps & { onSend
         {foreignOrigin != null && <p className="friend-note">{t('friends.new.origin', { origin: foreignOrigin, own: window.location.origin })}</p>}
         <p>{t('friends.new.back.text', { rooms: seenRooms(sharing) })}</p>
         {sharing.isLoaded && <SharingBoxes sharing={sharing} model={sharingModel} />}
-        <SharingProblem sharing={sharing} model={sharingModel} />
       </div>
       <div className="friend-ways">
         <button type="button" className="paper-word" onClick={onSend}>{t('friends.new.send')}</button>

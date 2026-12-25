@@ -297,8 +297,7 @@
   margin-top: 0.7em;
 }
 
-.sharing-question,
-.sharing-problem {
+.sharing-question {
   padding-top: 0.4em;
 }
 
@@ -307,21 +306,12 @@
   animation: dry-up var(--motion-write) ease-in-out both;
 }
 
-.sharing-problem {
-  color: var(--color-ink-stamp);
-  font-family: var(--font-handwriting);
-  font-size: 1.21em;
-  line-height: 1.05;
-  animation: letter-signs var(--motion-write) ease-in-out;
-}
-
 [data-motion='reduced'] {
   .ink-box path {
     transition: none;
   }
 
-  .sharing-question[data-dry='true'],
-  .sharing-problem {
+  .sharing-question[data-dry='true'] {
     animation-duration: 1ms;
   }
 }
