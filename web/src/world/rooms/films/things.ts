@@ -1,10 +1,12 @@
 import { Mesh } from 'three'
 import { tokens } from '../../../design/design.ts'
 import { t } from '../../../texts/texts.ts'
-import { CatalogDrawers, type DrawerForm } from '../../objects/CatalogDrawers.ts'
+import { createDrawers, type DrawerForm } from '../../objects/CatalogDrawers.ts'
 import { crate as woodenCrate, CrateObject } from '../../objects/CrateObject.ts'
 import { CRATE } from '../../objects/crateForm.ts'
 import { lettersOf } from '../../objects/drawerLetters.ts'
+import { addOldCards } from '../../objects/furniture.ts'
+import { DRAWER_DEPTH } from '../../objects/plans.ts'
 import { duster as featherDuster, DusterObject } from '../../objects/DusterObject.ts'
 import { lamp as pendantLamp, LampObject, type ShadeForm } from '../../objects/LampObject.ts'
 import { labelSize } from '../../objects/labelForm.ts'
@@ -12,6 +14,7 @@ import { addKnob, addScrew } from '../../objects/parts.ts'
 import { defineObject, type BodyParts } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { SOLID } from '../../solids.ts'
+import { DRAWERS } from './layout.ts'
 import { ORANGE, paintOf, PAINTS } from './paints.ts'
 
 /** A dome of enamel. */
@@ -27,25 +30,36 @@ export const duster = defineObject({ ...featherDuster, create: (parts) => new Du
 
 const DRAWER_LABEL = { width: 78, height: 13.4 }
 const FRONT_MM = 16
+/** The box of a drawer is narrower than its front by this on each side, so the frame of the cabinet hides behind the front. */
+const BOX_MM = 4
 const CARDS: DrawerForm = {
+  frontMm: FRONT_MM,
   build: ({ width, height }) => {
     const front = new SolidBuilder()
     const brass = new SolidBuilder()
+    const paper = new SolidBuilder()
     front.plate({ x: 0.6, y: 0.6, z: -FRONT_MM + 1.6, width: width - 1.2, height: height - 1.2, depth: FRONT_MM - 0.6, bevel: 1.7, round: 3.2, crown: 0.1 })
+    const box = { y: 2.4, width: width - 2 * BOX_MM, height: height * 0.72 }
+    const long = { z: -DRAWER_DEPTH, depth: DRAWER_DEPTH - FRONT_MM + 2, bevel: 0.5, grain: 'z' } as const
+    for (const x of [BOX_MM, width - BOX_MM - 3]) front.block({ ...long, x, y: box.y, width: 3, height: box.height, seed: 43, tint: 0.94 })
+    front.block({ ...long, x: BOX_MM, y: box.y, width: box.width, height: 2, seed: 44, tint: 0.88 })
+    addOldCards(paper, { x: BOX_MM + 4.4, y: box.y + 2, width: box.width - 8.8, height: box.height - 2 }, FRONT_MM)
     const label = { x: (width - DRAWER_LABEL.width) / 2, y: height * 0.56, ...DRAWER_LABEL }
     // The tape is in a flat brass holder.
     brass.plate({ x: label.x - 1.8, y: label.y - 1.6, z: 0.9, width: label.width + 3.6, height: label.height + 3.2, depth: 0.9, bevel: 0.5, round: 2, corners: 2 })
     addKnob(brass, width / 2, height * 0.28, 1, 5)
-    return { wood: front.build(), brass: brass.build(), paper: null, label: { ...label, z: 2 } }
+    return { wood: front.build(), brass: brass.build(), paper: paper.build(), label: { ...label, z: 2 } }
   },
   front: (materials) => paintOf(materials, 'white'),
   // The drawer for new cards has the color of the hand.
   colorOf: (index, count) => (index === count - 1 ? ORANGE : PAINTS.ivory.color),
   textOf: (index, count) => (index === count - 1 ? t('films.drawer.new') : lettersOf(index, count - 1)),
+  describe: (index, count) => (index === count - 1 ? t('films.drawer.new.spoken') : t('films.drawer.spoken', { letters: lettersOf(index, count - 1) })),
+  // Each drawer has other films.
+  plain: DRAWERS,
 }
 
-/** Closed for now: the catalog of the films comes with the films. So a press does nothing, and the keyboard doesn't stop here. */
-export const drawers = defineObject({ create: (parts) => new CatalogDrawers(parts, CARDS) })
+export const drawers = createDrawers(CARDS)
 
 const CORNER = 15
 

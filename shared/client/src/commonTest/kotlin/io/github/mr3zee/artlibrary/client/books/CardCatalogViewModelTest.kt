@@ -385,7 +385,7 @@ class CardCatalogViewModelTest {
 
         // Without a change, the edition stays as it is.
         room.model.correctManual(itemId)
-        assertEquals(edition.id, room.state.manual?.editionId)
+        assertEquals(edition.id to itemId, room.state.manual?.run { editionId to this.itemId })
         room.model.saveManual()
         assertEquals(edition, library().editions.single { it.id == edition.id })
 

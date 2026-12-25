@@ -720,6 +720,11 @@
   cursor: default;
 }
 
+.catalog-tabs button[aria-disabled='true'] {
+  color: var(--color-ink-pencil);
+  cursor: default;
+}
+
 .catalog-results ol {
   margin: 0;
   padding: 0;

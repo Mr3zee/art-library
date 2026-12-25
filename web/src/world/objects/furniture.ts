@@ -10,7 +10,7 @@ import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { cutHoles, FLOOR_MM, SHAFT, trapHoles, type FloorPart } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
-import { CASTER_HEIGHT, DRAWER_FREE_MM, DRAWER_GAP, type CartPlan, type DrawerPlace } from './plans.ts'
+import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -111,10 +111,17 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
 
 const LIP = [[-1, 0.02], [0.8, 0.03], [1.6, 0.08], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.85], [2.9, 0.93], [2, 0.985], [0, 1], [-3, 1]] as const
 
-const DRAWER_DEPTH = 130
-const NEW_CARDS_MM = 14
 /** How far the brass of a post is in the space of the books. */
 const RIM_BESIDE_MM = 0.15
+
+/** The index cards that are in a drawer all the time, with a guide between some of them. @param frontMm the thickness of the front */
+export function addOldCards(paper: SolidBuilder, { x, y, width, height }: DrawerPlace, frontMm: number) {
+  const cards = Math.floor((DRAWER_DEPTH - 6 - frontMm - DRAWER_FREE_MM - NEW_CARDS_MM) / 4.2)
+  for (let card = 0; card < cards; card++) {
+    const isGuide = card % 7 === 3
+    paper.block({ x, y, z: -DRAWER_DEPTH + 6 + card * 4.2, width, height: height + (isGuide ? 3.4 : -1.2) + ((card * 37) % 5) * 0.16, depth: isGuide ? 0.9 : 2.6, bevel: 0.12, grain: 'x', seed: card, tint: isGuide ? 0.72 : 0.98 })
+  }
+}
 
 /** One drawer with its index cards. The origin is the lower left corner of its front. */
 export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
@@ -129,11 +136,7 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   for (const x of [3, w - 6]) wood.block({ x, y: 1.5, z: -DRAWER_DEPTH, width: 4, height: side, depth: DRAWER_DEPTH - 12, bevel: 0.6, grain: 'z', seed: 43, tint: 0.95 })
   wood.block({ x: 3, y: 1.5, z: -DRAWER_DEPTH, width: w - 5, height: 2.5, depth: DRAWER_DEPTH - 12, bevel: 0.4, grain: 'z', seed: 44, tint: 0.9 })
   // The new index cards and their guide stand in front of the old ones.
-  const cards = Math.floor((DRAWER_DEPTH - 6 - 13 - DRAWER_FREE_MM - NEW_CARDS_MM) / 4.2)
-  for (let card = 0; card < cards; card++) {
-    const isGuide = card % 7 === 3
-    paper.block({ x: 8.5, y: 4, z: -DRAWER_DEPTH + 6 + card * 4.2, width: w - 16, height: side + (isGuide ? 3.4 : -1.2) + ((card * 37) % 5) * 0.16, depth: isGuide ? 0.9 : 2.6, bevel: 0.12, grain: 'x', seed: card, tint: isGuide ? 0.72 : 0.98 })
-  }
+  addOldCards(paper, { x: 8.5, y: 4, width: w - 16, height: side }, 13)
   // The holder of the paper label, with the pull below it.
   const labelWidth = Math.min(44, w * 0.5)
   const x = w / 2 - labelWidth / 2

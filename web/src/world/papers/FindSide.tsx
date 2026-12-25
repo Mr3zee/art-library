@@ -1,18 +1,24 @@
-import type { BookInHandView, CardCatalogView, CardCatalogViewModel } from 'art-library-client'
+import type { CardCatalogView, CardCatalogViewModel } from 'art-library-client'
 import { useState, type ReactNode } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Catalog } from '../useCatalog.ts'
-import { CoverPrint } from './CoverPrint.tsx'
+import type { CatalogHand } from './catalogKind.ts'
+import { CoverPrint, type PrintLook } from './CoverPrint.tsx'
 import { nextPage, pageText, type ResultPage } from './resultPages.ts'
 
-export interface SideProps {
+/** What each card gets, in all rooms. */
+export interface CommonProps {
   catalog: Catalog
-  model: CardCatalogViewModel
   /** The shelves of the library. */
   names: { id: string; name: string }[]
   /** The part of the alphabet of the drawer. */
   letters: string
+}
+
+/** The same for a card of the books. */
+export interface SideProps extends CommonProps {
+  model: CardCatalogViewModel
 }
 
 /** The printed upper line of each card. */
@@ -49,6 +55,51 @@ export function Tick({ children, label, isOff = false, isFirst = false, onTick }
   )
 }
 
+interface SearchLineProps {
+  label: string
+  /** The element that says what the search found. */
+  noteId: string
+  text: string
+  isRefused: boolean
+  onType: (text: string) => void
+  onSubmit: () => void
+  /** The pen is on the line, or it left it. */
+  onDone: (isDone: boolean) => void
+}
+
+/** The line on which the reader writes what they look for. */
+export function SearchLine({ label, noteId, text, isRefused, onType, onSubmit, onDone }: SearchLineProps) {
+  return (
+    <input
+      type="text"
+      data-first
+      aria-label={label}
+      aria-describedby={noteId}
+      aria-invalid={isRefused}
+      placeholder={label}
+      autoComplete="off"
+      autoCapitalize="off"
+      spellCheck={false}
+      enterKeyHint="search"
+      dir="auto"
+      value={text}
+      onChange={(event) => {
+        onDone(false)
+        onType(event.target.value)
+      }}
+      onBlur={() => {
+        onDone(true)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+        event.preventDefault()
+        onDone(true)
+        onSubmit()
+      }}
+    />
+  )
+}
+
 interface FindSideProps extends SideProps {
   view: CardCatalogView
   page: ResultPage
@@ -66,33 +117,7 @@ export function FindSide({ catalog, model, letters, view, page, onPage }: FindSi
   return (
     <>
       <CardHead letters={letters}>New book</CardHead>
-      <input
-        type="text"
-        data-first
-        aria-label="ISBN, title, or author"
-        aria-describedby="catalog-note"
-        aria-invalid={isRefused}
-        placeholder="ISBN, title, or author"
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        enterKeyHint="search"
-        dir="auto"
-        value={view.text}
-        onChange={(event) => {
-          setIsDone(false)
-          model.type(event.target.value)
-        }}
-        onBlur={() => {
-          setIsDone(true)
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-          event.preventDefault()
-          setIsDone(true)
-          model.submit()
-        }}
-      />
+      <SearchLine label="ISBN, title, or author" noteId="catalog-note" text={view.text} isRefused={isRefused} onType={(text) => { model.type(text) }} onSubmit={() => { model.submit() }} onDone={setIsDone} />
       <p id="catalog-note" className="card-note" aria-live="polite" data-problem={isRefused}>
         {note}
       </p>
@@ -108,21 +133,32 @@ export function FindSide({ catalog, model, letters, view, page, onPage }: FindSi
       )}
       {view.offersManual && (
         <button type="button" className="paper-word" onClick={() => { catalog.turnTo('hand') }}>
-          Write the card by hand
+          {t('catalog.by-hand')}
         </button>
       )}
     </>
   )
 }
 
-/** The filled card of a book that is still in the drawer. The user says where it goes. */
-export function FoundSide({ catalog, letters, hand, onShowBook }: SideProps & { hand: BookInHandView; onShowBook: (itemId: string) => void }) {
-  const { book, owned, problem } = hand
-  const facts = [book.publisher, book.publishDate?.slice(0, 4), book.pageCount ? t('book.pages', { count: book.pageCount }) : null].filter((fact) => !!fact).join(', ')
+interface FoundSideProps extends CommonProps {
+  hand: CatalogHand
+  /** The printed upper line: for an item that the room has, or for a new one. */
+  title: string
+  look?: PrintLook
+  /** The two places, when they have other names than for a book. */
+  places?: { cart: string; shelf: string }
+  onShow: (itemId: string) => void
+  /** Opens the card by hand of this item. Without it, the card has no word for this. */
+  onCorrect?: (itemId: string) => void
+}
+
+/** The filled card of an item that is still in the drawer. The user says where it goes. */
+export function FoundSide({ catalog, letters, hand, title, look, places, onShow, onCorrect }: FoundSideProps) {
+  const { book, owned, problem, facts, canCorrect } = hand
   return (
     <>
-      <CardHead letters={letters}>{owned ? 'Your book' : 'New book'}</CardHead>
-      <CoverPrint book={book} />
+      <CardHead letters={letters}>{title}</CardHead>
+      <CoverPrint book={book} {...(look ? { look } : {})} />
       <div className="card-facts" aria-live="polite">
         <h4 dir="auto">{book.title}</h4>
         {book.authors.length > 0 && <p dir="auto">{book.authors.join(', ')}</p>}
@@ -130,28 +166,42 @@ export function FoundSide({ catalog, letters, hand, onShowBook }: SideProps & { 
       </div>
       <div className="card-choice">
         <p className="card-note" data-problem={!!problem} data-lines={owned || problem ? 2 : 1} aria-live="polite">
-          {owned?.text ?? problem?.text ?? 'Where does it go?'}
+          {owned?.text ?? problem ?? t('catalog.where')}
         </p>
         {owned ? (
-          <button type="button" className="paper-word" aria-label="Show it to me in the room" onClick={() => { onShowBook(owned.itemId) }}>
-            Show it to me
-          </button>
-        ) : (
           <>
-            <Tick label="On the wishlist cart" onTick={() => { catalog.place(null) }}>
-              On the wishlist cart
-            </Tick>
-            <Tick label="On a shelf, unread" onTick={() => { catalog.turn(true) }}>
-              On a shelf, unread
-            </Tick>
+            <button type="button" className="paper-word" aria-label={t('catalog.show.spoken')} onClick={() => { onShow(owned.itemId) }}>
+              {t('catalog.show')}
+            </button>
+            {canCorrect && onCorrect && (
+              <button type="button" className="paper-word" onClick={() => { onCorrect(owned.itemId) }}>
+                {t('catalog.correct')}
+              </button>
+            )}
           </>
+        ) : (
+          <PlaceTicks catalog={catalog} {...places} />
         )}
       </div>
     </>
   )
 }
 
-interface ShelfSideProps extends SideProps {
+/** The two places for a new item. */
+function PlaceTicks({ catalog, cart = t('catalog.to-cart'), shelf = t('catalog.to-shelf') }: Pick<CommonProps, 'catalog'> & { cart?: string; shelf?: string }) {
+  return (
+    <>
+      <Tick label={cart} onTick={() => { catalog.place(null) }}>
+        {cart}
+      </Tick>
+      <Tick label={shelf} onTick={() => { catalog.turn(true) }}>
+        {shelf}
+      </Tick>
+    </>
+  )
+}
+
+interface ShelfSideProps extends CommonProps {
   title: string
   label: string
   leaveText: string

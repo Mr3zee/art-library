@@ -33,10 +33,11 @@ interface SeriesCardPageProps extends TableCard {
   papers: CardModel
   hasScene: boolean
   pixelRatio: number
+  onCorrect: (itemId: string) => void
 }
 
 /** The inspection card of a season, or of the complete series: its lines, the private note, and what only one of them has. */
-export function SeriesCardPage({ ref, engine, view, row, card: state, model, papers, hasScene, plan, pixelRatio, isReading, isClosing, asksForStatus, onClose }: SeriesCardPageProps) {
+export function SeriesCardPage({ ref, engine, view, row, card: state, model, papers, hasScene, plan, pixelRatio, isReading, isClosing, asksForStatus, onClose, onCorrect }: SeriesCardPageProps) {
   const { card: place, unit } = plan
   const { item: series, shelfOnlyReason } = state
   const handle = useRef<PageHandle>(null)
@@ -107,7 +108,7 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
               inert={isUnderNote}
               style={{ ...atSeries({ left: 0, top: 0, ...SERIES_CARD }), visibility: isUnderNote && hasScene && noteState === 'out' ? 'hidden' : undefined }}
             >
-              <SeriesCardHead series={series} row={row} />
+              <SeriesCardHead series={series} row={row} {...(series.isManual ? { onCorrect: () => { note.current?.putBack(); onCorrect(series.itemId) } } : {})} />
               {row ? <Episodes row={row} model={shelfOnlyReason ? null : model} unit={unit} /> : (
                 <div className="series-facts">
                   <button ref={ribbon} type="button" className="series-status" aria-haspopup="dialog" aria-expanded={isChoosing} aria-label={status ? t('film.card.on-leader.spoken', { status }) : t('film.card.no-status.spoken')} onClick={askForStatus}>
@@ -205,10 +206,19 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
   )
 }
 
+interface SeriesCardHeadProps {
+  series: BookView
+  row: SeasonRowView | null
+  /** Opens the index card of the series. Only a record that the reader wrote by hand has it, and the head of another series is plain print. */
+  onCorrect?: () => void
+}
+
 /** The name of the season or of the series, and what belongs to it. */
-export function SeriesCardHead({ series, row }: { series: BookView; row: SeasonRowView | null }) {
+export function SeriesCardHead({ series, row, onCorrect }: SeriesCardHeadProps) {
+  const isOwn = !row && onCorrect !== undefined
   return (
-    <header className="series-card-head">
+    // A press on the print does the same as the word in it.
+    <header className="series-card-head" {...(isOwn ? { 'data-own': true, onClick: onCorrect } : {})}>
       {row ? <h2>{say(row.title)}</h2> : (
         <div data-original={!!series.originalTitle}>
           <h2 dir="auto" data-clip>{series.title}</h2>
@@ -216,7 +226,10 @@ export function SeriesCardHead({ series, row }: { series: BookView; row: SeasonR
         </div>
       )}
       {row?.year && <small>{String(row.year)}</small>}
-      <span dir="auto" data-clip>{row ? [row.name, series.title].filter(Boolean).join(' · ') : formats().list(series.authors)}</span>
+      <div className="series-card-names">
+        <span dir="auto" data-clip>{row ? [row.name, series.title].filter(Boolean).join(' · ') : formats().list(series.authors)}</span>
+        {isOwn && <button type="button" className="film-correct">{t('catalog.correct')}</button>}
+      </div>
     </header>
   )
 }

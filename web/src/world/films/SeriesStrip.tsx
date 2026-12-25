@@ -19,6 +19,7 @@ interface SeriesStripProps {
   current: number
   isReady: boolean
   isInert: boolean
+  isClosing: boolean
   isBesideCard: boolean
   canTitle: string
   /** `null` for a series that nobody can change. */
@@ -33,7 +34,7 @@ interface SeriesStripProps {
 }
 
 /** The buttons over the strip, the can, and the case. The strip of the 3D scene has the texts; without the scene, a picture of the strip is below them. */
-export function SeriesStrip({ ref, engine, series, print, rows, plan, current, isReady, isInert, isBesideCard, canTitle, model, onRow, onOpenCan, onHead, onStrap, onFinish, onClose }: SeriesStripProps) {
+export function SeriesStrip({ ref, engine, series, print, rows, plan, current, isReady, isInert, isClosing, isBesideCard, canTitle, model, onRow, onOpenCan, onHead, onStrap, onFinish, onClose }: SeriesStripProps) {
   const layer = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   const { scale, strip: place, can } = plan
@@ -122,7 +123,7 @@ export function SeriesStrip({ ref, engine, series, print, rows, plan, current, i
       <button type="button" className="series-can" inert={isInert} aria-label={canWords} style={{ left: can.x - can.radius, top: can.y - can.radius, width: 2 * can.radius, height: 2 * can.radius }} onClick={onOpenCan}>
         {!engine && canWords}
       </button>
-      <button type="button" className="page-back" inert={isInert} onClick={onClose}>{t('page.put-back')}</button>
+      <button type="button" className="page-back" inert={isClosing} onClick={onClose}>{t('page.put-back')}</button>
     </div>
   )
 }

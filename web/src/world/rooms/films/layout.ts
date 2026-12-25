@@ -10,6 +10,8 @@ export const BASE = { below: 17, above: 13 }
 const AISLE_MM = 212
 const COLUMNS = 4
 const ROWS = 2
+/** The last one is for new cards. */
+export const DRAWERS = COLUMNS * ROWS
 /** The film goes from the lever through two slots into the cabinet, so the lever has this distance to its side. */
 export const LEVER_OUT_MM = 18
 export const CART_LEVER_OUT_MM = 8
@@ -44,7 +46,7 @@ export function layOutFilmRoom(shape: Shape, tokens: Tokens): Room {
 function drawersOf({ left, right }: { left: number; right: number }, bottom: number, top: number): DrawerPlace[] {
   const width = (right - left - DRAWER_GAP * (COLUMNS - 1)) / COLUMNS
   const height = (top - bottom - BASE.below - BASE.above - DRAWER_GAP * (ROWS - 1)) / ROWS
-  return Array.from({ length: ROWS * COLUMNS }, (_, index) => ({
+  return Array.from({ length: DRAWERS }, (_, index) => ({
     x: left + (index % COLUMNS) * (width + DRAWER_GAP),
     y: bottom + BASE.below + (ROWS - 1 - Math.floor(index / COLUMNS)) * (height + DRAWER_GAP),
     width,

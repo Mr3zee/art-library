@@ -108,14 +108,12 @@ test('the keyboard reaches each thing of the film room in the order of the roles
   await openFilms(page, '')
   const names: string[] = []
   await page.locator('[data-object="lever"]').focus()
-  for (let count = 0; count < 14; count++) {
-    names.push(await page.evaluate(() => document.activeElement?.getAttribute('data-object')?.replace(/^label .*/, 'label') ?? ''))
+  for (let count = 0; count < 24; count++) {
+    names.push(await page.evaluate(() => document.activeElement?.getAttribute('data-object')?.replace(/^label .*/, 'label').replace(/^drawer-.*/, 'drawer') ?? ''))
     // Safari goes to a button only with the Option key.
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   }
-  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'crate-ring', 'desk-call', 'address-book', 'way-left'])
-  // The drawers have no use yet, so they don't promise one.
-  await expect(page.locator('[data-object^="drawer"]')).toHaveCount(0)
+  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'drawer', 'label', 'spare', 'crate-ring', 'desk-call', 'address-book', 'way-left'])
   await page.locator('[data-object="lamp"]').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => page.evaluate(() => window.room.isLampOn)).toBe(false)
@@ -132,22 +130,6 @@ test('the shelves of the film room have the names from the library of the films'
   await page.keyboard.press('Enter')
   await expect(labels).toHaveText([/Label of the shelf After midnight/, /Label of the shelf Long evenings/])
   await rest(page)
-})
-
-test('a press on a closed drawer of the film room does nothing', async ({ page }) => {
-  await openFilms(page, '')
-  const { x, y } = await page.evaluate(() => {
-    const { engine } = window.room
-    const place = engine.room.drawers.at(-1)
-    return engine.project((place?.x ?? 0) + 20, (place?.y ?? 0) + 8, 0)
-  })
-  await page.mouse.move(x, y)
-  await rest(page)
-  const frames = await page.evaluate(() => window.room.frames)
-  await page.mouse.click(x, y)
-  await rest(page)
-  expect(await page.evaluate(() => window.room.frames)).toBe(frames)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 for (const room of ['books', 'films'] as const) {

@@ -9,10 +9,11 @@ interface SeriesPageProps extends PaperProps {
   model: OpenSeriesViewModel
   /** The same view model with the names of the papers, see `modelOfItem`. */
   papers: CardModel
+  onCorrect: (itemId: string) => void
 }
 
 /** The papers of the open series. */
-export function SeriesPage({ view, card, model, papers, ...room }: SeriesPageProps) {
+export function SeriesPage({ view, card, model, papers, onCorrect, ...room }: SeriesPageProps) {
   const { engine, hasScene, pixelRatio } = room
   return (
     <SeriesTable
@@ -26,7 +27,7 @@ export function SeriesPage({ view, card, model, papers, ...room }: SeriesPagePro
         else model.openSeason(season)
       }}
     >
-      {(table) => <SeriesCardPage key={card.season ?? 'series'} {...table} engine={engine} view={view} card={card} model={model} papers={papers} hasScene={hasScene} pixelRatio={pixelRatio} />}
+      {(table) => <SeriesCardPage key={card.season ?? 'series'} {...table} engine={engine} view={view} card={card} model={model} papers={papers} hasScene={hasScene} pixelRatio={pixelRatio} onCorrect={onCorrect} />}
     </SeriesTable>
   )
 }

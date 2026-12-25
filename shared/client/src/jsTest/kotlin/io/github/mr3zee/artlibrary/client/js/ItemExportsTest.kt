@@ -151,4 +151,23 @@ class ItemExportsTest {
         stop()
         model.close()
     }
+
+    @Test
+    fun theCatalogOfTheFilmsHasDrawersAndCansInTheHand() = runTest {
+        films.library.load()
+        val model = createJsRecordCatalogViewModel(films, "VIDEO")
+        val stop = model.subscribe {}
+        model.chooseLetters("A", "Z")
+        assertEquals(films.library.state.value.library!!.records.count { it.id.startsWith("film") }, model.getSnapshot().cards.size)
+        model.forgetLetters()
+        assertEquals(0, model.getSnapshot().cards.size)
+        model.writeByHand()
+        model.chooseCardKind("SERIES")
+        model.typeField("TITLE", "Tin Garden")
+        model.saveManual()
+        val hand = model.waitFor { it.inHand != null }
+        assertEquals(listOf<Any?>("Tin Garden", "SERIES", hand.inHand!!.record.id, false), hand.inHand.run { listOf(book?.title, book?.kind, book?.itemId, hand.canTryAgain) })
+        stop()
+        model.close()
+    }
 }

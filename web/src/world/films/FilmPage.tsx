@@ -36,10 +36,11 @@ interface FilmPageProps {
   isReading: boolean
   isClosing: boolean
   onClose: () => void
+  onCorrect: (itemId: string) => void
 }
 
 /** The papers of the open can: the inspection card with its lines, the private note, and the leader with the status. */
-export function FilmPage({ ref, engine, view, card: state, model, papers, hasScene, screen, pixelRatio, isReading, isClosing, onClose }: FilmPageProps) {
+export function FilmPage({ ref, engine, view, card: state, model, papers, hasScene, screen, pixelRatio, isReading, isClosing, onClose, onCorrect }: FilmPageProps) {
   const plan = planCan(screen.width, screen.height)
   const { card: place, unit, leader } = plan
   const { item: film, shelfOnlyReason } = state
@@ -99,7 +100,7 @@ export function FilmPage({ ref, engine, view, card: state, model, papers, hasSce
               inert={isUnderNote}
               style={{ ...at({ left: 0, top: 0, width: CARD.width, height: FILM_FOOT.top }), visibility: isUnderNote && hasScene && noteState === 'out' ? 'hidden' : undefined }}
             >
-              <FilmHead film={film}>
+              <FilmHead film={film} {...(film.isManual ? { onCorrect: () => { note.current?.putBack(); onCorrect(film.itemId) } } : {})}>
                 <CopyStamps
                   media={view.media}
                   onStamp={(medium, isOwned, element) => {

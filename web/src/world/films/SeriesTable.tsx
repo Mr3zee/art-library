@@ -138,6 +138,7 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
         current={current}
         isReady={isReady && !isClosing}
         isInert={isClosing || shown !== null}
+        isClosing={isClosing}
         // The holes stay in reach beside a card, but the keyboard is in the card.
         isBesideCard={shown !== null && !isClosing && plan.isCardBeside}
         canTitle={title}
@@ -161,7 +162,11 @@ export function SeriesTable({ ref, engine, series: item, seasons, model, season:
           setAsksForStatus(false)
           setWanted('season')
         }}
-        onClose={onClose}
+        // One press puts the item back, also with a card or its note on the table.
+        onClose={() => {
+          cardPage.current?.leave()
+          onClose()
+        }}
       />
       {shown !== null && isCardOfView && (
         <CardSlot

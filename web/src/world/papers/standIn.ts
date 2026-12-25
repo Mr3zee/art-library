@@ -7,17 +7,22 @@ export const UNIT = tokens['size.slip-grain']
 /** The card rises when the drawer is so far out. Then the card is in front of the ledge above the drawers. */
 const OPEN_ENOUGH = 0.72
 
-/** How each card of the catalog stands in its drawer. */
-export function standIn(engine: Engine | null, drawer: number, { rect, drawerX, drawerY }: CardPlace): { home: (engine: Engine) => ScreenPose; stands: NonNullable<PaperSpec['stands']> } {
+/**
+ * How each card of the catalog stands in its drawer.
+ *
+ * @param behind the distance to the first card in the drawer, in millimeters
+ * @param above the height of the tabs over the card, in CSS pixels. They must fit into the drawer too.
+ */
+export function standIn(engine: Engine | null, drawer: number, { rect, drawerX, drawerY }: CardPlace, { behind = 0, above = 0 } = {}): { home: (engine: Engine) => ScreenPose; stands: NonNullable<PaperSpec['stands']> } {
   const { drawers } = engine?.objects ?? {}
   return {
     home: (scene) => {
       const { x, back, width, bottom, top } = scene.objects.drawers.spaceOf(drawer)
       // The card moves with its drawer.
-      const z = back - 5 - scene.objects.drawers.restOf(drawer)
+      const z = back - 5 - behind - scene.objects.drawers.restOf(drawer)
       const { scale, ...point } = scene.project(x, (bottom + top) / 2, z)
       // The card fits into the drawer.
-      return { ...point, scale: Math.min((width * scale) / rect.width, ((top - bottom - 5) * scale) / rect.height), angle: 0, z }
+      return { ...point, scale: Math.min((width * scale) / rect.width, ((top - bottom - 5) * scale) / (rect.height + 2 * above)), angle: 0, z }
     },
     stands: {
       canRise: () => !drawers || (drawers.opennessOf(drawer) > OPEN_ENOUGH && !drawers.isClosing(drawer)),

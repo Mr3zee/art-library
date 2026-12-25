@@ -118,7 +118,7 @@
 }
 
 /* The original title is below the title, and both have the height of the head. */
-.series-card-head > div {
+.series-card-head > [data-original] {
   align-self: flex-start;
   text-align: start;
   min-width: 0;
@@ -133,26 +133,45 @@
 
 .series-card-head > [data-original='true'] h2 {
   font-size: max(calc(var(--mm) * 6), var(--least));
-  line-height: calc(var(--mm) * 6);
+  line-height: calc(var(--mm) * 7.4);
 }
 
 .series-card-head [data-original='true'] small {
+  /* It lies on the empty space below the letters of the title. */
+  margin-top: calc(var(--mm) * -1.4);
   line-height: calc(var(--mm) * 4.4);
 }
 
 /* The names have two lines of small type beside the title. */
-.page-card .series-card-head > span {
+.series-card-names {
   flex: 1 1 0;
-  display: -webkit-box;
   align-self: center;
   min-width: calc(var(--mm) * 20);
-  overflow: hidden;
   line-height: 1.15;
   text-align: end;
+}
+
+.series-card-names > [data-clip] {
+  display: -webkit-box;
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+/* An own series has the names in one line, and the word for a correction below them. */
+.series-card-head[data-own] {
+  cursor: pointer;
+}
+
+.series-card-head[data-own] .series-card-names > [data-clip] {
+  display: block;
+  white-space: nowrap;
+}
+
+.series-card-names .film-correct {
+  position: static;
+  line-height: 1.1;
 }
 
 .series-episodes {

@@ -11,11 +11,13 @@ import io.github.mr3zee.artlibrary.client.js.books.NewItemView
 import io.github.mr3zee.artlibrary.client.js.items.GameCopyView
 import io.github.mr3zee.artlibrary.client.js.items.ItemFaceView
 import io.github.mr3zee.artlibrary.client.js.items.RecordView
+import io.github.mr3zee.artlibrary.client.js.library.BookView
 import io.github.mr3zee.artlibrary.client.js.library.rowId
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.records.AdditionEntry
 import io.github.mr3zee.artlibrary.client.records.CardField
 import io.github.mr3zee.artlibrary.client.records.EditionEntry
+import io.github.mr3zee.artlibrary.client.records.Letters
 import io.github.mr3zee.artlibrary.client.records.OwnedItem
 import io.github.mr3zee.artlibrary.client.records.PosterState
 import io.github.mr3zee.artlibrary.client.records.RecordCard
@@ -58,6 +60,15 @@ class JsRecordCatalogViewModel internal constructor(private val model: RecordCat
         model.type(text)
     }
 
+    /** Looks through one drawer. Each letter is from A to Z. */
+    fun chooseLetters(first: String, last: String) {
+        model.chooseLetters(Letters(first.single(), last.single()))
+    }
+
+    fun forgetLetters() {
+        model.chooseLetters(null)
+    }
+
     fun submit() {
         model.submit()
     }
@@ -82,6 +93,20 @@ class JsRecordCatalogViewModel internal constructor(private val model: RecordCat
 
     fun putAway() {
         model.putAway()
+    }
+
+    /** Without [RecordCatalogView.canTryAgain], it does nothing. */
+    fun tryAgain() {
+        model.tryAgain()
+    }
+
+    fun dismissProblem() {
+        model.dismissProblem()
+    }
+
+    /** Makes a film of a new card for a series, and the other way round. @param kind `FILM` or `SERIES` */
+    fun chooseCardKind(kind: String) {
+        model.chooseCardKind(ItemKind.valueOf(kind))
     }
 
     fun writeByHand() {
@@ -206,6 +231,7 @@ class RecordCatalogView internal constructor(state: RecordCatalogState) {
     val inHand: RecordInHandView? = state.inHand?.let(::RecordInHandView)
     val lastPlaced: NewItemView? = state.lastPlaced?.let(::NewItemView)
     val problem: MessageProblemView? = state.problem?.let(::MessageProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
 }
 
 /** @property owned the place of the item when the room has it, or `null` */
@@ -226,11 +252,12 @@ class OwnedItemView internal constructor(owned: OwnedItem) {
     val text: MessageView = MessageView(owned.text)
 }
 
-/** See `RecordInHand` in `shared/client`. The `itemId` of [face] is the ID of the record. */
+/** See `RecordInHand` in `shared/client`. The `itemId` of [face] and of [book] is the ID of the record. */
 @JsExport
 class RecordInHandView internal constructor(hand: RecordInHand) {
     val record: RecordView = RecordView(hand.record)
     val face: ItemFaceView = ItemFaceView(hand.face)
+    val book: BookView? = hand.bookFace?.let(::BookView)
     val owned: OwnedItemView? = hand.owned?.let(::OwnedItemView)
     val editions: Array<GameCopyView> = hand.editions.map { GameCopyView(GameCopy(it)) }.toTypedArray()
     val copy: GameCopyView? = hand.copy?.let(::GameCopyView)
@@ -249,6 +276,7 @@ class RecordInHandView internal constructor(hand: RecordInHand) {
 class RecordCardView internal constructor(card: RecordCard) {
     val kind: String = card.kind.name
     val recordId: String? = card.recordId
+    val itemId: String? = card.itemId
     val isReadOnly: Boolean = card.isReadOnly
     val fields: Array<RecordFieldView> = card.fields.map { (field, value) -> RecordFieldView(field.name, value) }.toTypedArray()
     val people: Array<String> = card.people.toTypedArray()

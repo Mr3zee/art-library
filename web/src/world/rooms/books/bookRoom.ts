@@ -19,6 +19,7 @@ import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
 import { createRoom } from '../../room.ts'
+import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { furniture } from './furniture.ts'
 import { readingChair } from './readingChair.ts'
@@ -48,6 +49,12 @@ export const room: RoomDescription = {
     },
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
     nightLight: tokens['light.night'],
+  },
+  catalog: {
+    records: null,
+    opens: () => ({ side: null, letters: null }),
+    correctsIn: (last) => last,
+    added: (shelf, title) => (shelf === null ? t('catalog.added.cart.spoken', { title }) : t('catalog.added.spoken', { shelf, title })),
   },
   shutter: 'slats',
   furniture,

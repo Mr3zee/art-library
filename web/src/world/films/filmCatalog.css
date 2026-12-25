@@ -1,0 +1,93 @@
+/* The card of a series: the word with the number of seasons, and its other side with one line for each season. */
+.catalog-text .film-seasons-word {
+  grid-column: 5 / 10;
+  align-self: end;
+  justify-self: start;
+  line-height: var(--line);
+}
+
+.film-seasons {
+  height: calc(var(--line) * 5);
+}
+
+.film-season-words {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--size-card-line) * 0.4);
+  height: var(--line);
+}
+
+.film-season-words input {
+  width: calc(var(--size-card-line) * 2);
+}
+
+.film-seasons ol {
+  height: calc(var(--line) * 4);
+  margin: 0;
+  /* The scroll bar of Safari lies on the text, so the last button of a line needs free space beside it. */
+  padding: 0 calc(var(--size-card-line) * 0.75) 0 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.film-seasons li {
+  display: flex;
+  gap: calc(var(--size-card-line) * 0.364);
+  height: var(--line);
+  scroll-snap-align: start;
+}
+
+.film-seasons label {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--size-card-line) * 0.2);
+  min-width: 0;
+}
+
+.film-seasons label[data-field='NUMBER'] {
+  flex: 0 0 calc(var(--size-card-line) * 1.25);
+}
+
+.film-seasons label[data-field='NAME'] {
+  flex: 1;
+}
+
+.film-seasons label[data-field='EPISODES'] {
+  flex: 0 0 calc(var(--size-card-line) * 3);
+}
+
+.film-seasons label[data-field='YEAR'] {
+  flex: 0 0 calc(var(--size-card-line) * 3.5);
+}
+
+.film-seasons label span {
+  flex: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-card-line) * 0.56);
+}
+
+.film-seasons input {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(var(--size-card-line) * 0.864);
+}
+
+/* The lines are close to each other. A shadow inside of an input also shows a part at its upper edge on the tilted card. */
+.paper .catalog-text .film-seasons input:is(:focus-visible, [aria-invalid='true']) {
+  background: linear-gradient(currentcolor, currentcolor) bottom / 100% calc(var(--size-card-line) * 0.068) no-repeat;
+  box-shadow: none;
+}
+
+.catalog-text .film-seasons input[aria-invalid='true'] {
+  color: var(--color-ink-stamp);
+}
+
+.film-seasons li .paper-word {
+  flex: none;
+  font-size: calc(var(--size-card-line) * 0.8);
+}

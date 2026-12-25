@@ -35,7 +35,7 @@ internal class MemoryAccount(var account: Account, var password: String, created
 
     val createdAt: Instant = createdAt.withoutNanos()
 
-    /** The next change of a library, or of what friends see, fails as if the server had a problem. */
+    /** The next change of a library, of a record by hand, or of what friends see, fails as if the server had a problem. */
     var failsNextChange = false
 
     /** Each change calls it first. */

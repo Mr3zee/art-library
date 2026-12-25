@@ -3,12 +3,14 @@ import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { onlyItems } from '../../books/emptyShelves.ts'
 import { films } from '../../films/films.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
+import { rangeOf } from '../../objects/drawerLetters.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
+import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
@@ -40,6 +42,13 @@ export const room: RoomDescription = {
     hand: { color: ORANGE, metalness: 0, roughness: 0.3 },
     // The walnut and the black tape are darker than the things of the first room.
     nightLight: tokens['light.night'] * 1.7,
+  },
+  catalog: {
+    records: 'VIDEO',
+    // The orange drawer is for new cards.
+    opens: (drawer, count) => (drawer === count - 1 ? { side: 'hand', letters: null } : { side: 'find', letters: rangeOf(drawer, count - 1) }),
+    correctsIn: (_, count) => count - 1,
+    added: (shelf, title) => (shelf === null ? t('films.added.cart.spoken', { title }) : t('catalog.added.spoken', { shelf, title })),
   },
   shutter: 'curtain',
   furniture,

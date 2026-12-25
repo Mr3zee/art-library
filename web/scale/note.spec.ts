@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { crossedLine, expectDry, writeAgain } from './card.ts'
-import { announced, expectStill, findProblems, item, NIGHTLY, open, openBook, rest, test } from './room.ts'
+import { announced, expectStill, findProblems, item, NIGHTLY, open, openBook, rest, START_LIMIT, test } from './room.ts'
 
 const blank = (book: Locator) => book.getByRole('button', { name: 'Private note', exact: true })
 const written = (book: Locator) => book.getByRole('button', { name: 'Open the private note. Only you see it.' })
@@ -265,6 +265,53 @@ test('the ribbon card and the way back of the book wait for the note', async ({ 
   book = await openBook(page, 'Foundation')
   await expect(written(book)).toBeVisible()
 })
+
+for (const [room, title] of [['books', 'Foundation'], ['films', 'Our Summer at Pebble Quay']] as const) {
+  test(`one press on "Put back" folds the note and then puts the item back, from a shelf and from the crate, ${room}`, async ({ page }) => {
+    await page.goto(`/?room=${room}`)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+    await rest(page)
+    const paper = page.locator('.page')
+    const shut = async () => {
+      await atRest(page, 'out')
+      await page.evaluate(() => {
+        const seen = { early: 0, folding: 0 }
+        Object.assign(window, { seen })
+        const look = () => {
+          const { note, engine } = window.room
+          if (note.way > 0 && note.way < 1) seen.folding++
+          if (note.way > 0 && engine.pulled.openAngle < 0.98) seen.early++
+          if (engine.pulled.awayId !== null) requestAnimationFrame(look)
+        }
+        look()
+      })
+      await paper.getByRole('button', { name: 'Put back', exact: true }).press('Enter')
+      await expect(paper).toHaveCount(0)
+      await rest(page)
+      const seen = await page.evaluate(() => (window as unknown as { seen: { early: number; folding: number } }).seen)
+      expect(seen.folding).toBeGreaterThan(0)
+      expect(seen.early).toBe(0)
+    }
+    const shown = page.locator('.mirror [data-item]', { hasText: title }).first()
+    const itemId = (await shown.getAttribute('data-item')) ?? ''
+    await shown.press('Enter')
+    await expect(paper).toHaveAttribute('data-ready', 'true')
+    await rest(page)
+    await blank(paper).click()
+    await field(paper).fill('Bob has it.')
+    await shut()
+    await shown.focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Delete')
+    await page.locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+    await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+    await expect(paper).toHaveAttribute('data-ready', 'true')
+    await rest(page)
+    await page.locator('.note-corner').click()
+    await expect(page.locator('.note-sheet')).toContainText('Bob has it.')
+    await shut()
+  })
+}
 
 test('the picture of the note has its words on the way, and each frame has one of them', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)

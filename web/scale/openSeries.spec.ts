@@ -106,6 +106,14 @@ for (const [seasons, width] of [[1, 31], [5, 109], [20, 400], [40, 400]] as cons
   })
 }
 
+/** The series of the demo that the reader wrote by hand. */
+const OWN = 'Grandmother'
+async function openOwn(page: Page) {
+  await page.locator('.mirror [data-item]', { hasText: OWN }).first().focus()
+  await page.keyboard.press('Enter')
+  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+}
+
 test('the strip runs with the wheel and the arrow keys, and its buttons stay over the rows', async ({ page }) => {
   await openRoom(page)
   await openSeries(page, 20)
@@ -175,10 +183,7 @@ test('a press on an earlier hole takes the can of its row out', async ({ page })
 test('a season with many episodes has a dial, and the reader can type the number', async ({ page }) => {
   await openRoom(page)
   // It has the specials, a year as the number of a season, and seasons with an unknown number of episodes.
-  const itemId = await page.evaluate(() => window.room.engine.field.places.find(({ book }) => book.title.startsWith('Grandmother'))?.book.itemId ?? '')
-  await place(page, itemId).focus()
-  await page.keyboard.press('Enter')
-  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+  await openOwn(page)
   await rest(page)
   await expect(rows(page).last().locator('.strip-row')).toHaveAccessibleName(/^Specials/)
   await expect(rows(page).nth(1).locator('.strip-row')).toHaveAccessibleName(/^Season 1998/)
@@ -285,6 +290,20 @@ test('Escape goes back one step at a time, and only the keyboard is enough', asy
   await closeCard(page)
   expect((await pulled(page)).away).toBe(itemId)
   await closeSeries(page)
+})
+
+test('one press on "Put back" closes a series, also with a card and its note open', async ({ page }) => {
+  await openRoom(page)
+  const itemId = await openSeries(page, 5)
+  await openCan(page)
+  await page.locator('.note-corner').click()
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+  await rest(page)
+  await table(page).getByRole('button', { name: 'Put back', exact: true }).press('Enter')
+  await expect(table(page)).toHaveCount(0)
+  await rest(page)
+  expect(await pulled(page)).toEqual({ away: null, way: 0, wall: 0 })
+  await expect(place(page, itemId)).toBeFocused()
 })
 
 test('the status of the series changes on its card, and the strap gets its color', async ({ page }) => {
@@ -527,6 +546,13 @@ for (const [width, height] of [[1150, 650], [390, 844]] as const) {
       await rest(page)
       await closeCard(page)
       await closeSeries(page)
+      // Only an own series has a correction.
+      await openOwn(page)
+      await rest(page)
+      await head(page).click()
+      await expect(cardOf(page)).toHaveAttribute('data-ready', 'true')
+      await rest(page)
+      await expectFreeControls(page, 'the card of an own series', /^Correct the record$/, /^VHS/)
     })
 
     test(`without WebGL, the series is a page with its strip and its cards, ${String(width)}x${String(height)}`, async ({ page }) => {
@@ -539,6 +565,12 @@ for (const [width, height] of [[1150, 650], [390, 844]] as const) {
       await page.keyboard.press('Escape')
       await expect(cardOf(page)).toHaveCount(0)
       await table(page).getByRole('button', { name: 'Put back' }).click()
+      await expect(table(page)).toHaveCount(0)
+      await page.locator('.mirror [data-item]', { hasText: OWN }).first().click()
+      await head(page).click()
+      await expect(cardOf(page).getByRole('button', { name: 'Correct the record' })).toBeVisible()
+      await expectFreeControls(page, 'the card of an own series', /^Correct the record$/, /^VHS/)
+      await table(page).getByRole('button', { name: 'Put back', exact: true }).click()
       await expect(table(page)).toHaveCount(0)
     })
   })

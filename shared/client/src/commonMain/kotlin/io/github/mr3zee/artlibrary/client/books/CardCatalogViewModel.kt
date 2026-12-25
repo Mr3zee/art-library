@@ -721,6 +721,7 @@ class CardCatalogViewModel(
                 isSaving = drafts.isManualSaving,
                 problem = drafts.manualProblem,
                 editionId = input.editionId,
+                itemId = input.editionId?.let { id -> store.state.value.library?.owned { it == id }?.itemId },
             )
         },
     )

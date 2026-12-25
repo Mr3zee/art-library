@@ -3,8 +3,15 @@ import type { ReactNode } from 'react'
 import { t } from '../../texts/texts.ts'
 import { COPIES } from './copies.ts'
 
+interface FilmHeadProps {
+  film: BookView
+  children: ReactNode
+  /** Opens the index card of the film. Only a record that the reader wrote by hand has it, and the head of another film is plain print. */
+  onCorrect?: () => void
+}
+
 /** The printed head of the inspection card: the facts of the film in their boxes. */
-export function FilmHead({ film, children }: { film: BookView; children: ReactNode }) {
+export function FilmHead({ film, children, onCorrect }: FilmHeadProps) {
   const { title, authors, year, runtimeMinutes } = film
   const box = (name: string, value: string | null, isWide = false) => (
     <div className="film-box" data-wide={isWide}>
@@ -15,11 +22,15 @@ export function FilmHead({ film, children }: { film: BookView; children: ReactNo
   return (
     <header className="film-head">
       <h2>{t('film.card.head')}</h2>
+      {onCorrect && <button type="button" className="film-correct" onClick={onCorrect}>{t('catalog.correct')}</button>}
+      {/* A press on the print does the same as the word above it. */}
+      <div {...(onCorrect ? { className: 'film-print', onClick: onCorrect } : {})}>
       {box(t('film.card.title'), title, true)}
       <div className="film-boxes">
         {box(t('film.card.director'), authors.join(', ') || null, true)}
         {box(t('film.card.year'), year ? String(year) : null)}
         {box(t('film.card.minutes'), runtimeMinutes ? String(runtimeMinutes) : null)}
+      </div>
       </div>
       {children}
     </header>

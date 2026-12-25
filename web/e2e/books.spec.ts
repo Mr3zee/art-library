@@ -1,6 +1,6 @@
 import { deflateSync, crc32 } from 'node:zlib'
 import { expect } from '@playwright/test'
-import { announced, catalogCard, enter, ENGINE, expectOpen, FAILED_REQUESTS, item, object, ON_CART, ON_SHELF, openDrawer, press, slip, tab, test, word } from './story.ts'
+import { announced, catalogCard, enter, ENGINE, expectOpen, FAILED_REQUESTS, item, object, ON_CART, ON_SHELF, openBook, openDrawer, press, slip, tab, test, word } from './story.ts'
 
 /** A PNG of the given size with one color. */
 function picture(width: number, height: number): Buffer {
@@ -79,6 +79,26 @@ test('a book by hand has its own cover, and the server refuses a file that is no
   // The server stores its own picture and not the bytes of the reader.
   const stored = await api.context.get(edition?.cover?.coverUrl ?? '')
   expect(stored.headers()['content-type']).toBe('image/jpeg')
+})
+
+test('a reader corrects a book that they added by hand, and the correction is there after a reload', { tag: ENGINE }, async ({ page, api }) => {
+  const [shelf] = (await api.library()).shelves
+  const name = shelf?.name ?? ''
+  const id = await api.addBook('The Winter Gardn', name, 'Anna Berg')
+  await enter(page)
+  const book = await openBook(page, 'The Winter Gardn')
+  await book.getByRole('button', { name: 'Correct the record' }).click()
+  await expect(catalogCard(page).getByRole('heading', { name: 'Correct your card' })).toBeVisible()
+  await catalogCard(page).getByLabel('Title', { exact: true }).fill('The Winter Garden')
+  await word(page, 'Write it down').click()
+  await expect(item(page, 'The Winter Garden')).toBeFocused()
+  const { editions, items } = await api.library()
+  expect(editions.map(({ title, authors }) => ({ title, authors }))).toEqual([{ title: 'The Winter Garden', authors: ['Anna Berg'] }])
+  expect(items.map((each) => each.id)).toEqual([id])
+  await page.reload()
+  await expectOpen(page)
+  await expect(item(page, 'The Winter Garden')).toHaveCount(1)
+  await expect(item(page, 'The Winter Gardn')).toHaveCount(0)
 })
 
 test('the card says when no source has the book and when the sources are down', async ({ page, reader, troubles }) => {

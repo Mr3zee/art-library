@@ -25,6 +25,33 @@
   text-transform: uppercase;
 }
 
+.page-card .film-head {
+  position: relative;
+}
+
+/* The upper line has space for the word. */
+.film-head:has(> .film-correct) h2 {
+  text-align: start;
+}
+
+/* The word is at the end of the upper line, and the print below it does the same. */
+.film-correct {
+  position: absolute;
+  inset: 0 0 auto auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: max(var(--size-page-small), var(--least));
+  line-height: 1;
+  cursor: pointer;
+}
+
+.film-print {
+  cursor: pointer;
+}
+
 .film-boxes {
   display: flex;
 }
