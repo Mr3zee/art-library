@@ -136,6 +136,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       close: () => { raise(null); return true },
       pull: () => { act(() => { if (gap?.isAll) { if (engine.objects.crate.isGapOpen) crateModel.empty() } else { raisedId = null; crateModel.openFloor() } }) },
       takeBack: (itemId) => { act(() => { crateModel.takeBack(itemId) }) },
+      canRead: () => true,
       lift: (itemId) => { act(() => { raise(null); model.pickUp(itemId) }) },
     }
   }
@@ -183,6 +184,13 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     carryOver: (rowId, board, offset) => { model.carryOver(rowId, board, offset) },
     carryAway: () => { model.carryAway() },
     drop: () => { const { hasTarget, isRefused } = model.getSnapshot(); if (hasTarget || isRefused) model.drop(); else model.putBack() },
+    turn: (itemId) => {
+      if (isCrated(itemId)) return
+      const before = state.view.refusedTurn?.number
+      model.turn(itemId)
+      const { refusedTurn } = model.getSnapshot()
+      if (refusedTurn && refusedTurn.number !== before) engine.refuseTurn(refusedTurn)
+    },
     give: (itemId) => {
       if (!isCrated(itemId)) crateModel.put(itemId)
       if (state.view.heldItemId) model.putBack()

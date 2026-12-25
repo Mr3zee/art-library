@@ -291,7 +291,7 @@ The gateway protects the user against requests from other sites (CSRF):
 - `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
 - The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
   library again. So two tabs or two devices don't overwrite the changes of each other.
-- The server sends no news. When the page becomes visible again, the room asks for the session and for the library in the background. When the
+- The server sends no news. When the page becomes visible again, the room asks for the session and for the libraries of the opened rooms in the background. When the
   library is still the same, the gateway answers without it, see [Caching and compression](#caching-and-compression). A room that stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
 - When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
   back.
@@ -1019,7 +1019,7 @@ Rules for the modules:
 | `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
 | `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
 | `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
-| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. The card shows four boxes until its web step. |
+| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. `tryAgain` does a failed change again. |
 | `ExportViewModel` | The copy of the own data | The option for the private notes, the progress in MB, the file, and the problem. No object of the room uses it yet. |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
@@ -1366,7 +1366,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 A room is a value:
 
 - `RoomDescription` has everything that differs between two rooms: the wall, the furniture, the objects and what holds them, the color for the hand,
-  the sounds, the light of the night, the differences in the room of a friend, and the budgets. The rooms are `rooms/books/bookRoom.ts` and `rooms/films/filmRoom.ts`.
+  the sounds, the light of the night, the card catalog, the differences in the room of a friend, and the budgets. The rooms are `rooms/books/bookRoom.ts` and `rooms/films/filmRoom.ts`.
 - One engine draws each description. It never asks which room it draws, and `rooms/rooms.test.ts` checks that. A new difference is a new member
   of `RoomDescription`.
 - The materials have three sets. `materials.ts` has the shared ones, `furnitureMaterials.ts` the ones of the furniture and its objects, and
@@ -1391,9 +1391,15 @@ An item on a shelf is a value too:
   board, a height over it, and a lift before the item comes out. `null` is a position that the kind doesn't have.
 - An item that changes its position comes out, turns in front of the shelf, and goes in, like an item that changes its board.
 - While an item comes out of a stack or goes in, the ones above it are in the air. The reader has it, so then they lie on each other.
-- `ItemField.refusalOf` says why an item doesn't fit, and how many millimeters it needs. No control of the room uses it today.
+- `BoardLayout` in `shared/client` is the only owner of the places. It gives each item its board, its place from the left, its position, its stack, and its height
+  in the stack. `ItemPosition.kt` has the widths and the limits of a stack for each kind, and the web kinds read them from there.
+- `BookcaseViewModel.turn` gives an item its next position and saves it. When the board has too little space, nothing changes, and `refusedTurn` has the missing
+  millimeters. Then `ItemField.refuseTurn` moves the item a little out and back, and the labels of the shelf show the number.
+- `PointerControl` and `useKeys` turn an item with the key R, a right click, or a second finger. An item in the hand turns too: its gap gets the new width.
+- An item that lies and then shows its front makes one quarter turn after the other. With both at the same time, a long item would reach back into the shelf.
 - `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.
-- The library stores the position of an item, but `BoardLayout` in the client lays out only standing books. So all books stand (D-F1-2).
+- The cover of an item that shows its front has a larger cell in `CoverShelf`: 224 × 336 px. There are 18 of them.
+- The front has the ribbon of the status and the sticker with the rating as own parts (`books/frontMarks.ts`). An item in another position doesn't draw them.
 
 The film can (`films/`):
 
@@ -1401,10 +1407,21 @@ The film can (`films/`):
 - `canForm.ts` has the measures: the lips, the tape, and the places of the picture, the title, the year, and the rating on the band.
 - The atlas of the edges (`SpineAtlas`) has only the ink of a band: the title, the rule, the year, and the sticker. The paper has the color of the
   instance. The part of the poster comes from the pictures of the covers (`CoverShelf`). So the cans need no texture that the books don't have.
+- A cell of the atlas belongs to a print, not to an object of the client: `PRINTED` in `SpineAtlas.ts` names what a print shows. So an item that moves or turns keeps
+  its cell, and an item with a new print shows the old one until the new one is painted. A kind that prints one more property adds it there.
 - A band has one cell in the atlas. When the can lies, the shader turns the squares of the year and the rating.
 - The color of the tape is one number in `traits`, because the shader has no free attribute.
-- `PulledCan` is the can in front of the reader, with a finer mesh and its paper tag. Both have the same program as the cans on the boards.
-- `opensAs` in the kind says what the DOM shows for the item in front of the reader: the pages of a book, or `CanTag`.
+- `OpenCan` is the can in front of the reader. Its body and its lid have a finer mesh and the program of the cans on the boards. The reel, the leader, and the clip have the one of all solid things.
+- `canPlan.ts` gives the places of the lid, the can, the leader, and the card in CSS pixels. `OpenCan` and the HTML use the same plan, so the words lie on their papers in each window.
+- The leader is one strip along a way (`leaderPath.ts`). Its geometry changes in each frame of its motion, and its memory stays the same.
+- `opensAs` in the kind says which papers the DOM shows for the item in front of the reader: the ones of a book, or the ones of a film. `canOpen` says which items the reader can take.
+
+The papers of the kinds:
+
+- `papers/cardKind.ts` makes one `CardState` from the view of an open book or an open film. The lines, the forms, the note, and the status card take only this state.
+- Each kind has its own words: `BOOK_WORDS` and `FILM_WORDS`, and `BOOK_STATUS_WORDS` and `FILM_STATUS_WORDS` in `papers/statusWords.ts`.
+- `usePages.ts` has the work of the pages for each kind: their picture, the stamp, the rubber, the circle of the Tab key, and the order of Escape.
+- `useOpenItem.ts` chooses the view model by `opensAs`.
 
 How a kind adds its shaders:
 
@@ -1467,6 +1484,7 @@ Scripts:
 | `bookRoom` | What only the first room has: its furniture and its description | Together with the entry |
 | `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
+| `filmPapers` | The card of an open film can, and the index cards of the films and series | At rest after the lift in the room of the films, or with the first press on a can or on a drawer |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
 - `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
@@ -1650,13 +1668,16 @@ Papers in front of the reader:
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
 - `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
-- `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of a shelf, or of the ring. The slip lies
+- `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.
 - `tryAgain` of a view model does the failed action again. `canTryAgain` says when that can help (`Problem.canPass`). It loads the library first, so a
   change that the server saved already isn't sent again.
 - A removed book is in the mode `crate` of its `Actor`. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
-  hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
+  hand, and for a list. `GuideCards` is the guide behind them, and its tabs are a value. `FilmCatalog` has the cards of the films and series.
+- `catalogKind.ts` brings the two view models of the card catalogs into one form, `CatalogState` and `CatalogModel`. `useCatalog`, `ResultCards`, and the common
+  cards read only this form. `RoomDescription.catalog` says which view model a room has and what each drawer brings.
+- The filled index card of an item comes out only after the open item is back at its place (`correct` in `World.tsx`).
 - `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to
   the part of the bookcase with the drawer. The choice of a shelf moves nothing. While the books of a list come out, the
   card stands beside the opening of the drawer.
@@ -1861,7 +1882,7 @@ while the room is at rest, before it moves.
 - The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the
   room is at rest. The page doesn't name them, and no script of the first view needs them at once.
 
-A new late script is a `createLateScript` in the list `LATE` of `World.tsx`. Its object must have a way to wait without it.
+A new late script is a `createLateScript` in the list `late` of `World.tsx`. Its object must have a way to wait without it.
 
 The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured":
 

@@ -1876,8 +1876,8 @@ The objects are the door with the mail slot and the address book (P-048):
   for it: the app draws one for each friend and each sent request with a `newLock`. The confirmation has the key ID that the
   user saw, so the user never confirms a key that arrived later.
 - A declined request has no object. To change the mind, the user writes the address on an empty card.
-- The switches for ratings, dates, reviews, and wishlist are on the card "What friends see". `SharingViewModel` also has the switch for the
-  progress and the rooms that friends see, and the card doesn't show them yet. The switch for a hidden book is on the open book.
+- The five switches and one box for each room are on the card "What friends see". A reader with only books doesn't have the switch for the progress there.
+  The switch for a hidden book is on the open book.
 
 ## Delivery plan
 

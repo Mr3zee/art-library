@@ -2,6 +2,7 @@ import { BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Matrix4, Mesh, Path,
 import type { Materials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { PaperParts } from './PaperLayer.tsx'
+import { THREAD } from './Papers.ts'
 
 const THICKNESS = 0.5
 const CORNER = 2.2
@@ -84,7 +85,7 @@ export class CardSheet {
       new Vector3(x * 0.45, bottom + HOLE.up * 0.5, 0.8),
       new Vector3(x * 0.92, bottom + 0.4, 0.9),
       new Vector3(x, bottom - 4, 1.6),
-      new Vector3(x + 0.6, bottom - 10, 2.6),
+      new Vector3(x + 0.6, bottom - THREAD, 2.6),
     ])
     this.line.geometry.dispose()
     this.line.geometry = new TubeGeometry(line, 40, 0.42, 6)

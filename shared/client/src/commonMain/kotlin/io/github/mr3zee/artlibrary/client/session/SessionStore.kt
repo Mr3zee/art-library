@@ -263,6 +263,11 @@ class SessionStore(
         clearFriends()
     }
 
+    /** Gets the changes from other devices for each room that the reader opened. */
+    internal suspend fun catchUp() {
+        for (library in libraries.values) library.catchUp()
+    }
+
     private fun clearLibraries() {
         export.clear()
         wings.clear()

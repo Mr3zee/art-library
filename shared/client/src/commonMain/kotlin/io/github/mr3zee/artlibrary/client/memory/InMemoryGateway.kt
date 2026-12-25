@@ -85,7 +85,7 @@ class InMemoryGateway(
     /** What happens on the other instances. */
     val otherInstances: SimulatedInstances get() = memoryFriends.instances
 
-    /** The next change of the library of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
+    /** The next change of the library, of a film, a series, or a game by hand, or of what friends see, of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
     fun failNextChange() {
         state.session().failsNextChange = true
     }
@@ -115,6 +115,21 @@ class InMemoryGateway(
         val books = state.session().wing(Wing.BOOKS)
         val ids = listOfNotNull(books.library.shelves.first().itemIds.getOrNull(1), books.library.cart.lastOrNull())
         books.apply(MemoryChange(items = books.library.items.filter { it.id in ids }.map { it.copy(hidden = true) }))
+    }
+
+    /** In each group of 50 items of a shelf, 5 lie in a stack and one shows its front, in all rooms of all users of this instance. For tests of the UI. */
+    fun turnSomeItems() {
+        for (session in state.accounts.values.flatMap { it.wings }) {
+            val items = session.library.items.associateBy { it.id }
+            val turned = session.library.shelves.flatMap { shelf ->
+                shelf.itemIds.chunked(GROUP_OF_POSITIONS).flatMap { group ->
+                    val stackId = state.nextId("stack")
+                    group.drop(2).take(STACK_OF_GROUP).map { items.getValue(it).copy(stackId = stackId) } +
+                        group.take(1).map { items.getValue(it).copy(faceOut = true) }
+                }
+            }
+            session.apply(MemoryChange(items = turned))
+        }
     }
 
     /** The calls of [friends] fail with the HTTP status 503. For tests of the UI. */
@@ -182,6 +197,8 @@ class InMemoryGateway(
 
     companion object {
         /** The user name and the password of the account in [MemorySeed.DEMO]. */
+        private const val GROUP_OF_POSITIONS = 50
+        private const val STACK_OF_GROUP = 5
         const val DEMO_USER_NAME = "reader"
         const val DEMO_PASSWORD = "art-library-demo"
     }

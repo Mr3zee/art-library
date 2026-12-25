@@ -61,10 +61,13 @@ Every function of the app is an object in the room (P-006, P-021):
 | Quarters of a rating | Brass wheel on the rating stamp | A click, the mouse wheel, a drag, or the arrows turn it to .00, .25, .50, or .75. A whole rating stays one press (P-082). |
 | Why a book isn't finished, and the next lines of a long card | Foot of the library card | It offers to write why a book isn't finished. On a long card it shows the next lines. |
 | Private note | Folded note in the pocket of the library card | A press takes it out and unfolds it on the title page. "Fold it back", a press beside it, or Escape saves it and puts it back. Only the owner sees it (P-084). |
+| Hide a book from friends | Bookplate on the title page | One side says "Friends see this book", and the other side "Only for me". Press the plate to turn it over, and press it again to turn it back. It is there also before the first friend, and for a book on the cart. The spine has no sign of it (P-110). |
+| Hide a film from friends | Label on the print inspection card of the open can | One side says "Friends see this film", and the other side "Only for me". It turns over and back as the bookplate of a book. It is there also for a film on the trolley. The can has no sign of it (P-110). |
 | Latest rating | Sticker at the foot of the spine | The whole number in a ring. The filled part of the ring shows the quarters. It is the rating of the latest read, or of the line "Not finished" (P-027, P-083). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
 | Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. An unwanted book goes into the crate. |
 | Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
+| Correct a book added by hand | The words "Correct the record" on the title page | The book goes back, and its filled card comes out of the drawer. "Write it down" saves the changes, and "Leave it" keeps the record as it was. |
 | Add many books | The card "A list" in the drawer | Write one ISBN on each line. "Stop here" ends the list. Each unwanted book goes into the crate. The books will arrive in the delivery crate (P-095). Until the crate exists, they go to their places one by one. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. Drag it back to take the move back. |
@@ -74,6 +77,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
+| Turn an item | Item on its shelf | Press R, right-click it, or hold it and tap with a second finger. It stands, lies in a stack, or shows its front cover. Without space it goes back, and the label shows the missing millimeters. |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. A thin brass rail comes out below its handle, and five paper tags hang from it: author, title, date read, rating, or color. Pick one. The books move to their new positions. |
 | A problem of the room | Note on a pin in the wall above the bookcase | The message is in ink and the cause is in pencil, without a code. The note is readable with the lamp on and off. |
 | Bring a removed shelf back | Ring with old labels on the wall | It keeps the labels of removed shelves, at most 10. Hang a label up again, or throw it away in two steps (P-126). |
@@ -117,8 +121,8 @@ The objects for friends (P-048):
 | End a friendship, block | Card of a friend | "Remove" or "Block" says what happens. A second pull tears the card, without an undo (P-109). |
 | A request on its way | Pencil card of a sent request | The day it was sent, and the day it goes away. The rubber takes the request back with two presses. It looks the same for each result (P-046). |
 | Invite links | Calling cards in the pocket of the address book | Write a link for one person and copy it. The list above the pocket has the cards that you gave away. Two pulls tear a card, and its link stops (P-057). |
-| What friends see | Card "What friends see" in the address book | Four boxes for all friends: ratings, dates, reviews, wishlist. |
-| Hidden books | Page "Only for you" in the address book | Show a book to friends again. |
+| What friends see | Card "What friends see" in the address book | Boxes for all friends: ratings, dates, reviews, and the wishlist, and the progress for a reader with films or games (P-162). One box for each room opens or closes it for friends (P-163). Friends see nothing before the reader confirmed the card one time (P-170). |
+| Hidden books | Page "Only for you" in the address book | Show a book to friends again. The bookplate of the open book hides it. |
 | Add a friend | Empty card in the address book | Write an address on the card, or paste an invite link. An invite link works one time, for 7 days (P-045). |
 | Visit | The door | Go through the door to the room of a friend, and back. |
 | New lock | Letter about a new lock | When the lock of the library of a friend changes, the letter shows both keys and asks the user to confirm the new one (P-053). |

@@ -159,6 +159,7 @@ const partVertexPars = /* glsl */ `
   varying vec4 vTraits;
   varying float vPart;
   varying float vAcross;
+  varying float vFacing;
   varying vec4 vCan;`
 
 const partVertex = /* glsl */ `
@@ -170,6 +171,9 @@ const partVertex = /* glsl */ `
   vTraits = traits;
   vPart = part.x;
   vAcross = anchor.x;
+  // An item that shows its front has the light of the room on its complete side.
+  vec3 sideways = (modelMatrix * vec4(instanceMatrix[0].xyz, 0.0)).xyz;
+  vFacing = max(0.0, sideways.z / length(sideways));
   vNormalMapUv = vec2(0.0);
   vCan = vec4(0.0);
   if (uKind == ${String(CAN_KIND)}) {
@@ -213,6 +217,7 @@ const partFragmentPars = /* glsl */ `
   varying vec4 vCover;
   varying vec2 vShares;
   varying float vAcross;
+  varying float vFacing;
   varying vec4 vCan;
   vec3 toLinear(vec3 color) {
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
@@ -252,7 +257,7 @@ ${canColor}
       ) * uStamp * vShares.y;
       diffuseColor.rgb = mix(diffuseColor.rgb, color * (1.0 - 0.1 * (0.5 - detail.r)), ink);
     }
-    if (vPart > 0.5 && vPart < 1.5 && vShares.x > 0.0) {
+    if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
       vec2 onCover = clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0);
       vec4 image = texture2D(uCover, vCover.xy + onCover * vCover.zw);
       print = image.a * min(1.0, vShares.x);
@@ -348,9 +353,14 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
         // The focus is a warm line of light around the spine.
         if (uKind == ${String(COVER)} && vFocus > 0.5) {
           float toEdge = min(min(vInBook.x, vBookSize.x - vInBook.x), min(vInBook.y, vBookSize.y - vInBook.y));
-          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) + 0.05 : 0.12);
+          // A front that the reader sees has the same line. Light on all of it would change the colors of the cover.
+          float toFrontEdge = min(min(-vInBook.z, vBookSize.z + vInBook.z), min(vInBook.y, vBookSize.y - vInBook.y));
+          float onSide = mix(0.12, vPart < 1.5 ? smoothstep(2.4, 1.2, toFrontEdge) : 0.0, smoothstep(0.1, 0.7, vFacing));
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) + 0.05 : onSide);
         } else if (uKind == ${String(CAN_KIND)} && vFocus > 0.5) {
-          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : 0.12);
+          float toRim = 0.5 * vBookSize.y - length(vec2(vInBook.z + 0.5 * vBookSize.z, vInBook.y - 0.5 * vBookSize.y));
+          float onLid = mix(0.12, vPart < 1.5 ? smoothstep(2.4, 1.2, toRim) : 0.0, smoothstep(0.1, 0.7, vFacing));
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : onLid);
         }`,
       )
       .replace(
@@ -358,7 +368,9 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
         /* glsl */ `
         if (uKind != ${String(RIBBON)}) {
           bool isCover = uKind == ${String(COVER)} || uKind == ${String(CAN_KIND)};
-          float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vInBook, uSpace, isCover ? step(0.5, vPart) : 0.35);
+          float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.xy, vInBook.z * (1.0 - vFacing)), uSpace, isCover ? step(0.5, vPart) : 0.35);
+          // A mark has its own low corner, and not the one of its item.
+          if (uKind == ${String(COVER)} && vPart > 500.0 && vArea < 1.5) occlusion = 0.8;
           // The curve of the spine turns into the gap between two books.
           if (uKind == ${String(COVER)} && vPart < 0.5) {
             float side = abs(vInBook.x / vBookSize.x * 2.0 - 1.0);

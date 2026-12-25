@@ -1,6 +1,6 @@
-import type { CardCatalogView } from 'art-library-client'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -10,7 +10,7 @@ import { PaperLayer } from './PaperLayer.tsx'
 import type { Paper } from './Papers.ts'
 import { standIn, UNIT } from './standIn.ts'
 
-interface IndexCardProps {
+interface IndexCardProps<View> {
   engine: Engine | null
   drawer: number
   place: CardPlace
@@ -18,14 +18,14 @@ interface IndexCardProps {
   /** The part of the text that is in front now. When it changes, the card turns over. */
   face: string
   z: number
-  view: CardCatalogView
+  view: View
   onEscape: () => void
   onGone: () => void
-  children: (view: CardCatalogView, face: string) => ReactNode
+  children: (view: View, face: string) => ReactNode
 }
 
 /** One card of the catalog. It comes up out of its drawer, stands on it, and has two sides. */
-export function IndexCard({ engine, drawer, place, isOut, face, view, z, onEscape, onGone, children }: IndexCardProps) {
+export function IndexCard<View>({ engine, drawer, place, isOut, face, view, z, onEscape, onGone, children }: IndexCardProps<View>) {
   const { rect, drawerX, tilt } = place
   const { width, height } = rect
   const thread = Math.round((drawerX - rect.left - width / 2) / UNIT)
@@ -76,7 +76,7 @@ export function IndexCard({ engine, drawer, place, isOut, face, view, z, onEscap
   }
   return (
     <PaperLayer engine={engine} className="catalog-card" isOpen={isOut} rect={rect} unit={UNIT} z={z} {...standIn(engine, drawer, place)} handleRef={paper} build={build} onGone={onGone}>
-      <div ref={root} key={shown.face} className="catalog-text" role="group" aria-label="Index card" tabIndex={-1} inert={isTurning} onKeyDown={onKeyDown}>
+      <div ref={root} key={shown.face} className="catalog-text" role="group" aria-label={t('catalog.card.spoken')} tabIndex={-1} inert={isTurning} onKeyDown={onKeyDown}>
         {children(shown.view, shown.face)}
       </div>
     </PaperLayer>

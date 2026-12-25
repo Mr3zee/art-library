@@ -1,10 +1,10 @@
-import type { EntryView, OpenBookViewModel } from 'art-library-client'
 import { useLayoutEffect, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
+import type { CardEntry, CardModel } from './cardKind.ts'
 import { RatingStamp } from './RatingStamp.ts'
 
 /** The stamp waits for the last turn of the wheel. */
@@ -13,9 +13,9 @@ const WAIT_MS = 450
 interface RatingStampOptions {
   /** `null` without the 3D scene. The print changes at once then. */
   engine: Engine | null
-  model: OpenBookViewModel
+  model: Pick<CardModel, 'stampRating'>
   /** The line that the user writes, or `null`. */
-  entry: EntryView | null
+  entry: CardEntry | null
   /** The stamp falls on a printed number. */
   onPress: (whole: number) => void
 }
@@ -45,7 +45,7 @@ export function useRatingStamp({ engine, model, entry, onPress }: RatingStampOpt
         fall: tokens['motion.stamp'],
       }),
   )
-  const key = entry && (entry.isOpinion ? 'opinion' : (entry.readId ?? 'new'))
+  const key = entry && (entry.isOpinion ? 'opinion' : (entry.lineId ?? 'new'))
   const rating = entry?.rating?.quarters ?? null
   const hasScene = engine !== null
   useLayoutEffect(() => {

@@ -1,7 +1,7 @@
 {
   "src/world/Mirror.tsx": {
     "texts/catalog-only": {
-      "count": 5
+      "count": 3
     }
   },
   "src/world/Page.tsx": {
@@ -25,11 +25,6 @@
     }
   },
   "src/world/objects/BellObject.ts": {
-    "texts/catalog-only": {
-      "count": 1
-    }
-  },
-  "src/world/objects/CatalogDrawers.ts": {
     "texts/catalog-only": {
       "count": 1
     }
@@ -69,14 +64,9 @@
       "count": 4
     }
   },
-  "src/world/papers/EntryForm.tsx": {
-    "texts/catalog-only": {
-      "count": 20
-    }
-  },
   "src/world/papers/FindSide.tsx": {
     "texts/catalog-only": {
-      "count": 17
+      "count": 6
     }
   },
   "src/world/papers/FormatStamp.tsx": {
@@ -84,19 +74,9 @@
       "count": 3
     }
   },
-  "src/world/papers/GuideCards.tsx": {
-    "texts/catalog-only": {
-      "count": 5
-    }
-  },
   "src/world/papers/HandSide.tsx": {
     "texts/catalog-only": {
-      "count": 25
-    }
-  },
-  "src/world/papers/IndexCard.tsx": {
-    "texts/catalog-only": {
-      "count": 1
+      "count": 12
     }
   },
   "src/world/papers/InkPad.tsx": {
@@ -111,7 +91,7 @@
   },
   "src/world/papers/LibraryCard.tsx": {
     "texts/catalog-only": {
-      "count": 11
+      "count": 1
     }
   },
   "src/world/papers/ListSide.tsx": {
@@ -124,21 +104,6 @@
       "count": 3
     }
   },
-  "src/world/papers/ResultCards.tsx": {
-    "texts/catalog-only": {
-      "count": 1
-    }
-  },
-  "src/world/papers/RibbonCard.tsx": {
-    "texts/catalog-only": {
-      "count": 25
-    }
-  },
-  "src/world/papers/resultPages.ts": {
-    "texts/catalog-only": {
-      "count": 2
-    }
-  },
   "src/world/papers/useWholeLines.ts": {
     "texts/catalog-only": {
       "count": 2
@@ -147,11 +112,6 @@
   "src/world/useAnnouncements.ts": {
     "texts/catalog-only": {
       "count": 3
-    }
-  },
-  "src/world/useBookNews.ts": {
-    "texts/catalog-only": {
-      "count": 7
     }
   },
   "src/world/visit/DoorPapers.tsx": {

@@ -3,7 +3,7 @@ import type { Tokens } from '../../../design/schema.ts'
 import { DRAW_ORDER } from '../../drawOrder.ts'
 import { buildFootShades, buildRoom } from '../../objects/furniture.ts'
 import { addScrew, at, facing, lying, WALL_Z } from '../../objects/parts.ts'
-import type { CartPlan } from '../../objects/plans.ts'
+import { DRAWER_DEPTH, type CartPlan, type DrawerPlace } from '../../objects/plans.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import type { Room } from '../../room.ts'
@@ -20,6 +20,9 @@ const POST = { radius: 8, z: -9.5 }
 export const GROOVE = { front: 74, back: 122, deep: 3 } as const
 /** The tint of the inside of the cabinet: walnut in the shade. */
 const DARK = 0.34
+/** The frame between the drawers goes so far behind their fronts, and less at the lower side: the box of a drawer is low. */
+const BEHIND_FRONT = 2.5
+const BELOW_BOX = 1.5
 
 /** A board with rounded edges and the groove, as a closed outline of [z, y]. Its upper side is at `top`. */
 function boardOutline(back: number, front: number, top: number, thick: number) {
@@ -74,7 +77,24 @@ function buildCabinet(room: Room, tokens: Tokens) {
   // The base: a frame, the dark inside, and a board above it.
   wood.block({ x: left - 4, y: low, z: -depth - 6, width: width + 8, height: 13, depth: depth + 9, bevel: 3.4, grain: 'x', seed: 11 })
   wood.block({ x: left - 4, y: opening.bottom - 9, z: -depth - 6, width: width + 8, height: 9, depth: depth + 7.6, bevel: 3, grain: 'x', seed: 13 })
-  wood.block({ x: left + 4, y: low + 12, z: -depth, width: width - 8, height: opening.bottom - low - 20, depth: depth - 19, bevel: 0.6, grain: 'x', seed: 14, tint: DARK })
+  const inside = { y: low + 12, height: opening.bottom - low - 20, bevel: 0.6, grain: 'x', seed: 14, tint: DARK } as const
+  const hollow = -DRAWER_DEPTH - 2
+  // Behind the drawers, the inside is hollow. The other part has nothing in it.
+  const end = Math.max(left + 4, ...drawers.map(({ x, width: each }) => x + each - BEHIND_FRONT))
+  wood.block({ ...inside, x: left + 4, z: -depth, width: end - left - 4, depth: depth + hollow })
+  wood.block({ ...inside, x: end, z: -depth, width: right - 4 - end, depth: depth - 19 })
+  const frame = { ...inside, z: hollow, depth: -19 - hollow }
+  const edges = (from: (drawer: DrawerPlace) => number, to: (drawer: DrawerPlace) => number) => [new Set(drawers.map(from)), new Set(drawers.map(to))].map((each) => [...each].sort((a, b) => a - b)) as [number[], number[]]
+  const [lefts, rights] = edges(({ x }) => x + BEHIND_FRONT, ({ x, width: each }) => x + each - BEHIND_FRONT)
+  const [lows, tops] = edges(({ y }) => y + BELOW_BOX, ({ y, height }) => y + height - BEHIND_FRONT)
+  lefts.forEach((to, index) => {
+    const from = index === 0 ? left + 4 : (rights[index - 1] ?? 0)
+    wood.block({ ...frame, x: from, width: to - from })
+  })
+  ;[...lows, inside.y + inside.height].forEach((to, index) => {
+    const from = index === 0 ? inside.y : (tops[index - 1] ?? 0)
+    wood.block({ ...frame, x: left + 4, y: from, width: end - left - 4, height: to - from })
+  })
   for (const [index, x] of sides.entries()) wood.block({ x, y: low + 12, z: -22, width: stile, height: opening.bottom - low - 20, depth: 22, bevel: 1.6, grain: 'y', seed: 31 + index })
   const [front] = drawers
   const last = bays.at(-1)

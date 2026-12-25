@@ -50,6 +50,8 @@ const SECONDS = [[0.27, 0.46], [0.22, 0.34], [0.16, 0.25]] as const
 export const IN_SECONDS = 0.36
 /** An item in a groove goes up in this part of its way out. */
 const UP_SHARE = 0.35
+/** Each one of two turns takes this part of the way. */
+const TURN_SHARE = 0.55
 /** The books don't go in all at the same moment. */
 const RIPPLE = 0.16
 
@@ -94,6 +96,9 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
   return { tracks, gateAt: delays.includes(null) ? start : start > 0 ? start + out : 0, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
 }
 
+/** An item changes between lying and showing its front. */
+const isBothTurns = (from: Pose, to: Pose) => Math.abs(from.lean - to.lean) > 1 && Math.abs(from.yaw - to.yaw) > 1
+
 /** Writes where a book is before it goes in. @returns `true` when it waits in front of its gap */
 export function moveOnTrack(pose: Pose, from: Pose, to: Pose, track: Track, { out, across }: Pick<Shuffle, 'out' | 'across'>, time: number): boolean {
   const upAt = track.lift > 0 ? track.outAt + out * UP_SHARE : track.outAt
@@ -107,8 +112,11 @@ export function moveOnTrack(pose: Pose, from: Pose, to: Pose, track: Track, { ou
   pose.z = mix(mix(from.z, track.lane, outShare), track.front, front)
   // A book under the pointer is tipped. It stands up before other ones pass in front of it.
   pose.tip = mix(from.tip, 0, Math.max(outShare, smooth(0, out / 2, time)))
-  pose.lean = mix(from.lean, to.lean, share)
-  pose.yaw = mix(from.yaw, to.yaw, share)
+  // A long lying item that stands up and turns its front at the same time would reach back into the shelf. So one turn comes after the other one.
+  const [upright, turned] = isBothTurns(from, to) ? [smooth(0, TURN_SHARE, share), smooth(1 - TURN_SHARE, 1, share)] : [share, share]
+  const isFrontFirst = from.yaw < to.yaw
+  pose.lean = mix(from.lean, to.lean, isFrontFirst ? turned : upright)
+  pose.yaw = mix(from.yaw, to.yaw, isFrontFirst ? upright : turned)
   return time >= track.inAt
 }
 

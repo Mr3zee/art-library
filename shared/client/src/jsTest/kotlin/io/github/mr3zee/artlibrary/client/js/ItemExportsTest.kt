@@ -1,5 +1,12 @@
 package io.github.mr3zee.artlibrary.client.js
 
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.client.Drafts
+import io.github.mr3zee.artlibrary.client.FaultyGateway
+import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.deleteItem
+import io.github.mr3zee.artlibrary.client.items.OpenFilmViewModel
+import io.github.mr3zee.artlibrary.client.js.items.JsOpenFilmViewModel
 import io.github.mr3zee.artlibrary.client.js.items.createJsItemFacesViewModel
 import io.github.mr3zee.artlibrary.client.js.items.createJsOpenFilmViewModel
 import io.github.mr3zee.artlibrary.client.js.items.createJsOpenGameViewModel
@@ -7,6 +14,8 @@ import io.github.mr3zee.artlibrary.client.js.items.createJsOpenSeriesViewModel
 import io.github.mr3zee.artlibrary.client.js.items.gameCopy
 import io.github.mr3zee.artlibrary.client.js.items.getGamePlatforms
 import io.github.mr3zee.artlibrary.client.js.records.createJsRecordCatalogViewModel
+import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -53,6 +62,27 @@ class ItemExportsTest {
         model.saveEntry()
         val line = model.waitFor { view -> view.card!!.lines.any { it.date == "2015-04-03" && !it.isSaving } }.card!!.lines.single { it.date == "2015-04-03" }
         assertEquals(listOf<Any?>("2015-04-03", 35, "client.item.venue.cinema"), listOf(line.date, line.rating?.quarters, line.venue?.id))
+        model.close()
+    }
+
+    @Test
+    fun aFailedSaveOfAFilmHasASecondTry() = runTest {
+        val itemId = films.itemOf("film-by-hand")
+        val store = LibraryStore(FaultyGateway(films.api).apply { reject("setCopies", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE)) }.library(Wing.VIDEO))
+        store.load()
+        val model = JsOpenFilmViewModel(OpenFilmViewModel(store, Drafts(), DateOrder.DAY_FIRST, films.api.sharing))
+        model.pullOut(itemId)
+        model.waitFor { it.item != null }
+        assertEquals(false, model.getSnapshot().canTryAgain)
+        model.setMedium("VHS", true)
+        val failed = model.waitFor { it.problem != null }
+        assertEquals(true to "client.item.unconfirmed", failed.canTryAgain to failed.problem!!.message.id)
+        model.tryAgain()
+        val saved = model.waitFor { "VHS" in it.media && it.problem == null }
+        assertEquals(false, saved.canTryAgain)
+        films.api.library(Wing.VIDEO).deleteItem(itemId)
+        store.refresh()
+        assertEquals("client.film.given-away-elsewhere", model.waitFor { it.item == null }.whyClosed?.id)
         model.close()
     }
 
@@ -118,6 +148,25 @@ class ItemExportsTest {
         val hand = model.waitFor { it.inHand != null }.inHand!!
         assertEquals("AMI" to "Tin Garden", hand.face.game?.code to hand.face.title)
         assertNotNull(getGamePlatforms().single { it.code == "PS2" })
+        stop()
+        model.close()
+    }
+
+    @Test
+    fun theCatalogOfTheFilmsHasDrawersAndCansInTheHand() = runTest {
+        films.library.load()
+        val model = createJsRecordCatalogViewModel(films, "VIDEO")
+        val stop = model.subscribe {}
+        model.chooseLetters("A", "Z")
+        assertEquals(films.library.state.value.library!!.records.count { it.id.startsWith("film") }, model.getSnapshot().cards.size)
+        model.forgetLetters()
+        assertEquals(0, model.getSnapshot().cards.size)
+        model.writeByHand()
+        model.chooseCardKind("SERIES")
+        model.typeField("TITLE", "Tin Garden")
+        model.saveManual()
+        val hand = model.waitFor { it.inHand != null }
+        assertEquals(listOf<Any?>("Tin Garden", "SERIES", hand.inHand!!.record.id, false), hand.inHand.run { listOf(book?.title, book?.kind, book?.itemId, hand.canTryAgain) })
         stop()
         model.close()
     }

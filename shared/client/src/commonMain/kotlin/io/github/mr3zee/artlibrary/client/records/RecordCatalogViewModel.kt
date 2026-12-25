@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.toApi
 import io.github.mr3zee.artlibrary.api.library.toDomain
@@ -23,9 +24,12 @@ import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
 import io.github.mr3zee.artlibrary.client.items.faceOf
 import io.github.mr3zee.artlibrary.client.items.toItemProblem
+import io.github.mr3zee.artlibrary.client.canPass
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.itemIds
+import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.trySave
 import io.github.mr3zee.artlibrary.client.toMessageProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
@@ -36,6 +40,7 @@ import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.RecordLimits
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.domain.sortTitle
 import io.github.mr3zee.artlibrary.domain.validateGameCopy
 import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import io.github.mr3zee.artlibrary.domain.wingOf
@@ -119,6 +124,12 @@ class RecordCatalogViewModel(
         if (isSame) update() else search(text, wait = true)
     }
 
+    /** Looks through one drawer: without a text, the cards are the own records of the kind with these letters. `null` closes the drawer. */
+    fun chooseLetters(letters: Letters?) {
+        if (isPlacing()) return
+        update { it.copy(letters = letters) }
+    }
+
     /** Starts the search now, for example on Enter. It also repeats a search that failed. */
     fun submit() {
         if (!isPlacing()) search(own.text, wait = false)
@@ -171,7 +182,12 @@ class RecordCatalogViewModel(
         own.inHand = recordInHand(record, editions.singleOrNull()?.let { GameCopy(it) }).copy(editions = editions)
     }
 
-    private fun recordInHand(record: MediaRecord, copy: GameCopy?) = RecordInHand(record, record.newFace(copy), copy = copy)
+    private fun recordInHand(record: MediaRecord, copy: GameCopy?) = RecordInHand(
+        record,
+        record.newFace(copy),
+        bookFace = if (record.kind == ItemKind.GAME) null else record.newBookFace(record.kind, BookcaseShape()),
+        copy = copy,
+    )
 
     /** Chooses the copy of the game in the hand, as the last step before the shelf. `null`: no copy yet. */
     fun chooseCopy(copy: GameCopy?) {
@@ -201,6 +217,7 @@ class RecordCatalogViewModel(
         // The state has the reason in both cases.
         if (hand.isPlacing || hand.owned != null) return
         own.inHand = hand.copy(isPlacing = true, problem = null)
+        own.target = target
         update()
         drafts.scope.launch {
             val problem = add(hand, target.copy(index = target.index.coerceAtLeast(0)))
@@ -245,7 +262,41 @@ class RecordCatalogViewModel(
         update()
     }
 
+    // The problems.
+
+    /** The save of the card, or else the way of the item in the hand. The search repeats with [submit]. */
+    private fun canTryAgain(state: RecordCatalogState): Boolean = when {
+        state.manual != null -> !state.manual.isSaving && state.manual.problem?.kind?.canPass == true
+        else -> state.inHand?.owned == null && state.inHand?.problem?.kind?.canPass == true && own.target != null
+    }
+
+    /**
+     * Saves the card again, or puts the item in the hand on the same place again. Without [RecordCatalogState.canTryAgain], it does nothing. A card or
+     * an item that the server got the last time doesn't come twice.
+     */
+    fun tryAgain() {
+        if (!state.value.canTryAgain) return
+        if (state.value.manual != null) saveManual() else own.target?.let(::place)
+    }
+
+    /** Puts the problem of the last action away. The card and the item in the hand stay. */
+    fun dismissProblem() {
+        own.manualProblem = null
+        own.inHand = own.inHand?.copy(problem = null)
+        update { it.copy(problem = null) }
+    }
+
     // The card by hand.
+
+    /** Makes a film of a new card for a series, and the other way round. All texts stay, also the ones that the other kind doesn't have. */
+    fun chooseCardKind(kind: ItemKind) {
+        if (kind !in state.value.kinds || kind == ItemKind.GAME) return
+        val input = own.manual?.takeIf { it.recordId == null && it.kind != ItemKind.GAME && !own.isSaving } ?: return
+        own.kind = kind
+        own.manual = input.copy(kind = kind)
+        own.manualProblem = null
+        update { it.copy(kind = kind, sourceNote = null) }
+    }
 
     /** Opens a new card by hand for [RecordCatalogState.kind], or continues an unfinished one. A new card has the title from the index card. */
     fun writeByHand() {
@@ -522,14 +573,25 @@ class RecordCatalogViewModel(
         val next = change(state.value)
         val library = store.state.value.library
         fun owned(record: MediaRecord) = library?.ownedItem(record.kind, record.id)
-        mutableState.value = next.copy(
+        val shown = next.copy(
             text = own.text,
-            cards = if (own.text.isBlank()) emptyList() else next.cards.map { it.copy(owned = owned(it.record)) },
-            manual = own.manual?.toCard(own),
+            cards = if (own.text.isBlank()) library?.recordsOf(next).orEmpty() else next.cards.map { it.copy(owned = owned(it.record)) },
+            manual = own.manual?.let { input -> input.toCard(own, itemId = input.recordId?.let { library?.ownedItem(input.kind, it)?.itemId }) },
             // The new item is in the library a moment before the hand is empty.
             inHand = own.inHand?.let { if (it.isPlacing) it else it.copy(owned = owned(it.record)) },
             lastPlaced = own.lastPlaced,
         )
+        mutableState.value = shown.copy(canTryAgain = canTryAgain(shown))
+    }
+
+    /** The records in the open drawer, in the order of their titles. */
+    private fun Library.recordsOf(state: RecordCatalogState): List<RecordResult> {
+        val letters = state.letters ?: return emptyList()
+        return records.filter { it.kind == state.kind }
+            .map { it to sortTitle(it.title) }
+            .filter { (_, title) -> letters.hasTitle(title) }
+            .sortedWith(compareBy({ it.second }, { it.first.id }))
+            .mapNotNull { (record) -> ownedItem(record.kind, record.id)?.let { RecordResult(record, record.people, it) } }
     }
 
     companion object {

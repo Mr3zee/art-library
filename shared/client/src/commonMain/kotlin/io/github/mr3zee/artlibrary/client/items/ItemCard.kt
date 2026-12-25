@@ -12,11 +12,14 @@ import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.Message
 import io.github.mr3zee.artlibrary.client.MessageProblem
+import io.github.mr3zee.artlibrary.client.library.BookFace
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadDraft
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
 import io.github.mr3zee.artlibrary.client.library.StatusInput
+import io.github.mr3zee.artlibrary.client.library.bookFace
 import io.github.mr3zee.artlibrary.client.library.hasStatusLimit
 import io.github.mr3zee.artlibrary.client.library.isUnsaved
 import io.github.mr3zee.artlibrary.client.library.opinionOf
@@ -50,6 +53,9 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property item `null` when nothing is open
  * @property card the open card. A series also has a card for each season.
  * @property parts what only this kind has, or `null` when nothing is open
+ * @property canTryAgain [OpenItemViewModel.tryAgain] can do the failed action again
+ * @property whyClosed the reason why the open item closed without an action of this user, until the next item or [OpenItemViewModel.dismissProblem].
+ *   It says more than a [problem] of the same moment.
  */
 data class OpenItemState<out Parts : Any>(
     val item: OpenItem? = null,
@@ -57,9 +63,12 @@ data class OpenItemState<out Parts : Any>(
     val statuses: ItemStatuses = ItemStatuses(),
     val parts: Parts? = null,
     val problem: MessageProblem? = null,
+    val canTryAgain: Boolean = false,
+    val whyClosed: Message? = null,
 )
 
 /**
+ * @property face the item as it is on its board, with all lines and the status
  * @property record the title, the people, and the other facts. `null` when the catalog doesn't have the record.
  * @property rating the last rating of the complete work, or the rating of its line without an end. The lines of the seasons don't count.
  * @property shelfOnlyReason why the lines and the status can't change now, or `null`. The item is on the wishlist cart then.
@@ -67,6 +76,7 @@ data class OpenItemState<out Parts : Any>(
  */
 data class OpenItem(
     val itemId: String,
+    val face: BookFace,
     val record: MediaRecord?,
     val rating: Rating?,
     val isHidden: Boolean,
@@ -178,6 +188,7 @@ data class ItemStatusDraft(
 )
 
 internal fun Library.openItem(item: LibraryItem) = OpenItem(
+    face = bookFace(item, BookcaseShape()),
     itemId = item.id,
     record = records.find { it.id == item.recordId },
     rating = item.workRating,

@@ -8,25 +8,15 @@ import type { Materials, SharedMaterials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
 import type { CoverShelf } from './CoverShelf.ts'
+import type { ItemBox, ItemSize } from './itemBox.ts'
 import type { ItemField } from './ItemField.ts'
 import type { PulledBook } from './PulledBook.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
+export type { ItemBox, ItemSize }
+
 /** How an item is on its board: its edge looks to the reader, it lies on its side in a stack, or its front looks to the reader (P-158). */
 export type Position = 'standing' | 'lying' | 'face-out'
-
-/**
- * The size of an item on a board, in millimeters. In each kind, X goes from the back to the front, Y goes up, and the edge that looks to the
- * reader in a row is at Z = 0. The item is behind it, so it ends at Z = -depth.
- */
-export interface ItemSize {
-  thickness: number
-  height: number
-  depth: number
-}
-
-/** A box in the coordinates of an item: its lowest and its highest corner. */
-export type ItemBox = readonly [low: readonly [number, number, number], high: readonly [number, number, number]]
 
 /** One of the three positions for one kind. All lengths are in millimeters. */
 export interface PositionOfKind {
@@ -66,8 +56,15 @@ export interface PartOfKind {
   readonly hasPictures?: true
   /** The part is a cloth that hangs down and swings with the item. */
   readonly isCloth?: true
-  /** The part is there only while the item shows its front. It unfolds while the item turns. */
+  /**
+   * A part for `front` is there only while the item shows its front, and it unfolds while the item turns. One for `edge` is out of sight then,
+   * so it goes away.
+   */
+  readonly shownOn?: 'front' | 'edge'
+  /** The item stands on this part while it shows its front. */
   readonly isStand?: true
+  /** The part shows this place of the print on the edge, in millimeters from its left upper corner. */
+  readonly printOf?: (item: BookView) => { x: number; y: number; width: number; height: number }
   /** @returns `null` when the item doesn't have the part */
   readonly of: (item: BookView, size: ItemSize) => PartOfItem | null
 }
@@ -113,8 +110,12 @@ export interface FrontFace {
  */
 export interface ItemKind {
   readonly name: string
-  /** What the reader has on the screen while the item is in front of them: the pages of a book, or only a paper tag with the name. */
-  readonly opensAs: 'pages' | 'tag'
+  /** The papers that the reader has on the screen while the item is in front of them. */
+  readonly opensAs: 'book' | 'film'
+  /** The reader can take this item. The other ones stay on their boards. */
+  readonly canOpen: (item: BookView) => boolean
+  /** The part of the window for the slip with a problem while an item is open. Without it, the slip is beside or below the item. */
+  readonly slipArea?: (width: number, height: number) => { width: number; height: number }
   readonly sizeOf: (item: BookView) => ItemSize
   /** From 0 to 1. It changes the speed of the motions and the sounds. */
   readonly weightOf: (item: BookView) => number
@@ -152,7 +153,9 @@ export interface ItemParts {
 }
 
 /** The item in front of the reader. A book opens, and another kind can have its own motion. */
-export type OpenItem = { [Name in keyof PulledBook]: PulledBook[Name] } & {
+export type OpenItem = { [Name in Exclude<keyof PulledBook, 'plate'>]: PulledBook[Name] } & {
+  /** The bookplate of a book, or the label on the card of a film. */
+  readonly plate?: PulledBook['plate']
   readonly group: Group
   /**
    * Things with the materials that nothing in the room shows before the first item is open. The engine compiles their shaders before the first

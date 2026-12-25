@@ -1,9 +1,10 @@
-import { changeCrateElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { changeCrateElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
-import { gateway } from '../gateway.ts'
+import { gateway, shelfGatewayOf } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
 import type { Area } from './books/Actor.ts'
+import type { Position } from './books/itemKind.ts'
 import { paintSticker, placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
 import { CollisionCheck, type CollisionReport } from './collisions.ts'
@@ -38,6 +39,7 @@ export interface BookProbe extends ScreenBox {
   lean: number
   thickness: number
   height: number
+  position: Position
   hasText: boolean
   /** The sides show a cover: the picture or a drawn title. */
   hasCover: boolean
@@ -400,7 +402,7 @@ function createProbe(engine: Engine) {
     },
     /** The user changes the crate on another device, and then looks at this page again. See `changeCrateElsewhere`. */
     async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF', itemId: string | null = null, isSeen = true) {
-      await changeCrateElsewhere(gateway, event, itemId)
+      await changeCrateElsewhere(shelfGatewayOf(engine.description.wing), event, itemId)
       if (isSeen) document.dispatchEvent(new Event('visibilitychange'))
     },
     /** A friend of the demo ends the friendship. The next request says so. */
@@ -451,6 +453,13 @@ function createProbe(engine: Engine) {
       const seen = seeAsFriend(gateway)
       return seen && { titles: [...seen.titles], hasRatings: seen.hasRatings, hasDates: seen.hasDates, hasReviews: seen.hasReviews, hasWishlist: seen.hasWishlist }
     },
+    /** The card "What friends see", from the server of the demo. */
+    async readSharing() {
+      const { isConfirmed, hasProgress, openRooms } = await sharingOnServer(gateway)
+      return { isConfirmed, hasProgress, openRooms: [...openRooms] }
+    },
+    /** The reader opens or closes a room for friends on another device. */
+    shareRoomElsewhere: (wing: string, isShared: boolean) => shareWingElsewhere(gateway, wing, isShared),
     /** The calls for the friends fail, or they work again. */
     failFriends(isFailing: boolean) {
       failFriends(gateway, isFailing)
@@ -469,6 +478,11 @@ function createProbe(engine: Engine) {
       const { note } = engine.pulled
       const layer = document.querySelector('.note-layer')
       return { way: note.progress, picture: engine.materials.noteInk.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
+    },
+    /** The bookplate or the label of a film: its side from 0 for friends to 1 for a hidden item, and who shows its print. */
+    get plate() {
+      const { plate } = engine.pulled
+      return { side: plate?.progress ?? 0, isMoving: plate?.isMoving ?? false, picture: engine.materials.plateInks[0].uInkShare.value }
     },
     get isLampOn() {
       return engine.objects.lamp.isLampOn

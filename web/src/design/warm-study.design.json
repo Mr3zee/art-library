@@ -172,6 +172,7 @@
     "size.tag-gap": 9,
     "size.tag-inset": 8,
     "size.near-margin": 14,
+    "size.sheet-edge": 8,
     "size.near-card": 360,
     "size.near-card-height": 216,
     "size.near-strip": 41,

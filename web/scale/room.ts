@@ -82,14 +82,14 @@ export async function rest(page: Page) {
 }
 
 /** Opens the library in a browser without WebGL. Behind the shutter, the lists are there but inert, and `press` of Playwright sends a key to nothing then. */
-export async function openWithoutScene(page: Page) {
+export async function openWithoutScene(page: Page, address = '/') {
   await page.addInitScript(() => {
     const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
     Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
       return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
     })
   })
-  await page.goto('/')
+  await page.goto(address)
   await expect(page.locator('.world:not([inert])')).toBeVisible({ timeout: START_LIMIT })
 }
 
@@ -139,9 +139,9 @@ export const paintHidden = (page: Page) => page.evaluate(() => {
   const atlas = engine.atlas as unknown as { slots: Map<unknown, Slot>; queue: Set<Slot>; context: CanvasRenderingContext2D; paint: (seconds: number) => void }
   const shelf = Reflect.get(engine.field, 'covers') as {
     face: { width: number; height: number }
-    free: number[]
-    entries: Map<string, { index: number }>
-    coverOf: (book: Slot['book']) => string | null
+    free: { small: number[]; large: number[] }
+    entries: Map<string, { index: number; isLarge: boolean }>
+    coverOf: (book: Slot['book'], isFront: boolean) => string | null
     paintEntry: (entry: object, hasMipmaps: boolean) => void
   }
   const slots = [...atlas.slots.values()]
@@ -149,13 +149,18 @@ export const paintHidden = (page: Page) => page.evaluate(() => {
   atlas.context.fillText = () => { atlas.context.fillStyle = 'red'; atlas.context.fillRect(-1000, -1000, 5000, 5000) }
   for (const slot of hidden) atlas.queue.add(slot)
   atlas.paint(Infinity)
-  const seen = new Set(slots.filter(({ isUrgent }) => isUrgent).flatMap(({ book }) => shelf.entries.get(shelf.coverOf(book) ?? '')?.index ?? []))
+  const turned = new Set(engine.field.visible.filter(({ position }) => position === 'face-out').map(({ place }) => place.book.itemId))
+  const cellOf = ({ index, isLarge }: { index: number; isLarge: boolean }) => `${isLarge ? 'large' : 'small'} ${String(index)}`
+  const seen = new Set(slots.filter(({ isUrgent }) => isUrgent).flatMap(({ book }) => {
+    const entry = shelf.entries.get(shelf.coverOf(book, turned.has(book.itemId)) ?? '')
+    return entry ? [cellOf(entry)] : []
+  }))
   const { width, height } = shelf.face
   const image = Object.assign(document.createElement('canvas'), { width, height, naturalWidth: width, naturalHeight: height })
   const context = image.getContext('2d')
   if (context) Object.assign(context, { fillStyle: 'red' }).fillRect(0, 0, width, height)
-  const others = [...shelf.free, ...[...shelf.entries.values()].map(({ index }) => index)].filter((index) => !seen.has(index))
-  for (const index of others) shelf.paintEntry({ index, image, title: null }, index === others.at(-1))
+  const others = [...(['small', 'large'] as const).flatMap((size) => shelf.free[size].map((index) => ({ index, isLarge: size === 'large' }))), ...shelf.entries.values()].filter((cell) => !seen.has(cellOf(cell)))
+  for (const { index, isLarge } of others) shelf.paintEntry({ index, isLarge, image, title: null }, index === others.at(-1)?.index)
   return { texts: hidden.length, covers: seen.size }
 })
 
@@ -168,11 +173,21 @@ export async function findProblems(page: Page) {
     const problems: string[] = []
     const boards = new Map<string, typeof books>()
     for (const book of books) {
-      const bay = engine.room.bays.findIndex(({ left, right }) => book.x >= left - tolerance && book.x <= right + tolerance)
-      const key = [book.area, book.board, book.area === 'cart' ? 0 : bay].join()
-      boards.set(key, [...(boards.get(key) ?? []), book])
+      const place = book.position === 'standing' ? undefined : engine.field.visible.find((each) => each.place.book.itemId === book.itemId)?.place
+      const x = place?.x ?? book.x
+      const bay = engine.room.bays.findIndex(({ left, right }) => x >= left - tolerance && x <= right + tolerance)
       const area = book.area === 'cart' ? { left: engine.room.cart.boardLeft, right: engine.room.cart.boardLeft + engine.room.cart.boardWidth } : engine.room.bays[bay]
       const id = `${book.itemId} ${book.title.slice(0, 30)}`
+      if (!book.hasText) problems.push(`${id} has no text.`)
+      if (place) {
+        // The item lies on others, or it shows its front. Its place is a region of the board.
+        const region = engine.field.spaceOf(place)
+        if (!area || region.left < area.left - tolerance || region.right > area.right + tolerance) problems.push(`${id} leaves its board.`)
+        if (region.top > engine.field.floorOf(place) + space) problems.push(`${id} is higher than its board.`)
+        continue
+      }
+      const key = [book.area, book.board, book.area === 'cart' ? 0 : bay].join()
+      boards.set(key, [...(boards.get(key) ?? []), book])
       if (!area || book.x < area.left - tolerance || book.x + book.thickness > area.right + tolerance) problems.push(`${id} leaves its board.`)
       const top = book.area === 'cart' ? engine.cart.top : engine.room.opening.top
       const floor = top - (book.board + 1) * row + plank + window.room.scroll[book.area]
@@ -180,7 +195,6 @@ export async function findProblems(page: Page) {
       const rise = engine.field.kind.positions.standing?.rise ?? 0
       if (Math.abs(book.y - floor - rise) > tolerance) problems.push(`${id} doesn't stand on its board.`)
       if (book.height > space) problems.push(`${id} is higher than its board.`)
-      if (!book.hasText) problems.push(`${id} has no text.`)
       const opening = openings[book.area]
       const isVisible = book.bottom <= opening.bottom + 2 && book.top >= opening.top - 2
       if (isVisible && (book.left < opening.left - 20 || book.right > opening.right + 20)) problems.push(`${id} leaves the furniture.`)

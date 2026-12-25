@@ -230,15 +230,17 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
   return lines
 }
 
-/** The size of the sticker with the rating, and the height of its lower edge. */
-export function stickerOf({ thicknessMm }: Pick<BookView, 'thicknessMm'>): { width: number; height: number; bottom: number } {
+/** The size of the sticker with the rating, the height of its lower edge, and the largest size of its number. */
+export interface Sticker { width: number; height: number; bottom: number; text: number }
+
+export function stickerOf({ thicknessMm }: Pick<BookView, 'thicknessMm'>): Sticker {
   const width = Math.min(13, thicknessMm - 0.9)
-  return { width, height: Math.min(13, width * 1.3), bottom: 5.5 }
+  return { width, height: Math.min(13, width * 1.3), bottom: 5.5, text: tokens['size.sticker-text'] }
 }
 
 /** The paper label at the foot of the spine: the whole part of the rating, and a ring with the quarters (P-083). */
-export function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: RatingView) {
-  const { width, height, bottom } = stickerOf(book)
+export function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: RatingView, sticker = stickerOf(book)) {
+  const { width, height, bottom } = sticker
   // On a thin spine, the strokes are thicker in parts of the sticker. Otherwise nobody sees them on a screen.
   const fill = Math.max(1, width * 0.12)
   const line = Math.max(0.22, width * 0.025)
@@ -258,7 +260,7 @@ export function paintSticker(context: CanvasRenderingContext2D, book: BookView, 
   context.fillStyle = tokens['color.ink.print']
   const text = String(wholeOf(rating))
   // The 10 has no quarters, so it has the complete space in the thin ring.
-  const size = Math.min(tokens['size.sticker-text'], text.length > 1 ? (2 * radius - line) * 0.76 : (2 * radius - fill) * 1.12)
+  const size = Math.min(sticker.text, text.length > 1 ? (2 * radius - line) * 0.76 : (2 * radius - fill) * 1.12)
   context.direction = 'ltr'
   // The title before it can have wide letters.
   context.letterSpacing = '0px'

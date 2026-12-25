@@ -8,12 +8,25 @@ import type { Materials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
 import type { PlacedInCrate } from '../objects/crateForm.ts'
 import type { CartPlan } from '../objects/plans.ts'
+import type { LetterRange } from '../objects/drawerLetters.ts'
 import type { Role, RoomObjects } from '../objects/roles.ts'
 import type { Room, Shape } from '../room.ts'
 import type { Side } from '../ways.ts'
 
 /** The part of the library that a room shows. The server has the same names. */
 export type Wing = 'BOOKS' | 'VIDEO' | 'GAMES'
+
+/** The card catalog of a room. The motion of the drawers, their cards, and the way of a new item are the same in all rooms. */
+export interface CatalogDescription {
+  /** The wing of the records that the drawers have. `null` is the catalog of the books, which has its own view model. */
+  readonly records: 'VIDEO' | 'GAMES' | null
+  /** What a drawer has for the reader. Without a `side`, all drawers have the same cards, and the last one that the reader used comes first. */
+  readonly opens: (drawer: number, count: number) => { side: 'find' | 'hand' | null; letters: LetterRange | null }
+  /** The drawer that brings the filled card of an item. @param last the drawer that the reader opened last */
+  readonly correctsIn: (last: number, count: number) => number
+  /** Says where a new item is. @param shelf `null` for the cart */
+  readonly added: (shelf: string | null, title: string) => string
+}
 
 /**
  * Everything that differs between two rooms. The engine draws a description and never asks which room it is. The value of a room and the code
@@ -31,6 +44,7 @@ export interface RoomDescription {
   /** The places and the measures of the furniture: the bays, the rows, the base, the cart, and the place of each object. */
   readonly layout: (shape: Shape, tokens: Tokens) => Room
   readonly look: RoomLook
+  readonly catalog: CatalogDescription
   /** What hides the room while it loads. The page knows it before this script, see `first/looks.ts`. */
   readonly shutter: ShutterLook
   readonly furniture: FurnitureBuilders

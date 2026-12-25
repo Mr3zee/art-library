@@ -1,7 +1,7 @@
 # Friends in the room
 
-This note is the design of the objects of friends, visits, and the administration. Steps 1 to 5 of the [build steps](#6-build-steps) are built: the address
-book, adding a friend, the letters, the room of a friend, and the sliding door. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
+This note is the design of the objects of friends, visits, and the administration. Steps 1 to 5 and step 8 of the [build steps](#6-build-steps) are built: the address
+book, adding a friend, the letters, the room of a friend, the sliding door, and the bookplate. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
 parentheses point to the [decision log](DECISIONS.md).
 
 ## 1. The idea in one page
@@ -169,7 +169,7 @@ are DOM text on 3D paper.
 | Part | Content |
 |---|---|
 | Pocket in the front cover | Blank calling cards, and the stubs of the own invite links |
-| First leaf | The own address, and the card "What friends see" |
+| First leaf | The own address, and the card "What friends see". On a small page, this card has two pages. |
 | Pages A to Z | One card for each friend, sorted by the display name. Each card has the name and the complete address (T-101). |
 | Pencil cards | Sent requests, in the same pages, sorted by the address |
 | Last leaf | "Not welcome": the blocked addresses and domains |
@@ -226,7 +226,7 @@ The rack, the book, all pages, the removal, the blocks, and the card "What frien
 
 1. The client reads the text with `InviteLink.parse` and `FriendAddress.parse` of `shared/domain`. A text with a mistake gets a pencil note on the
    card. The app never opens the link.
-2. The card turns over. The back shows the complete address, "This person will see your library", and the switches of the card "What friends see".
+2. The card turns over. The back shows the complete address, which rooms this person will see, and the switches of the card "What friends see".
    When the origin of a link without a domain differs from the own one, the back shows both.
 3. The user pushes the card into the book. The call is `sendRequest`, with the `InviteTicket` for a link.
 4. The card gets the print "Sent" and lies on its page in pencil. This print is the same in each case (P-046).
@@ -277,21 +277,77 @@ The empty card, the pencil cards with the rubber, and the calling cards are buil
 
 ### Card "What friends see"
 
-A printed form with four boxes: ratings, dates, reviews, and the wishlist. The user ticks a box with ink.
+A printed form. The reader ticks a box with ink. From the top:
 
-- `getSharing` gives the values. Each tick sends all four values with `setSwitches`.
-- When `reviewed` is false, this card comes first: before the first request, the first acceptance, and the first invite link. It has the number of
-  reviews from `reviewCount`. A push with the ticks as they are also calls `setSwitches`. Until then, the server shows no room to a friend.
-- The printed text under the boxes has these facts:
-  - The switches are the same for all friends.
-  - Friends always see the names of the shelves, also of a shelf with only hidden books.
-  - Friends never see private notes.
-  - A friend can copy the text and the cover of a book that you show (P-091). This closes D-F17-4.
-  - What a friend saw already can't be taken back.
+| Part | Content |
+|---|---|
+| Boxes for the facts | Ratings, dates, reviews, and the wishlist. A reader with films and series, or with games, has a fifth box: "Your progress", with the episodes seen or the hours played (P-162). A book has no progress, so a reader with only books doesn't have this box. |
+| Small print | It names what friends always see, and what they never see. See below. |
+| "Your rooms" | One box for each room of the reader, in the order of the rooms: "Books: friends see this room" (P-163). A reader with one room has one line, because this reader can close the only room. |
+| Question in pencil | Only until the reader confirmed the card one time (P-170) |
+
+- `getSharing` gives the values. A tick for a fact sends all five values with `setSwitches`. A tick for a room calls `setWingShared`.
+- **Before the confirmation**, the book opens at this card. The question says what friends see until then: a reader with friends reads "Your friends see empty rooms",
+  and a reader without friends reads "Friends see nothing of your library". It has the number of reviews from `reviewCount`.
+- **What confirms the card:** "It is right", and each tick for a fact, because both call `setSwitches`. The question says both. "Send the card", "Write a link", and
+  "Accept" confirm it too, because these papers have the same boxes. A tick for a room doesn't confirm it.
+- The question is the last part of the card. Its ink dries up after the confirmation, and no other word moves.
+- **A refused tick** goes back with the same motion. The slip about a problem says why (`useProblem`), with "Try again". It lies in front of the address book and of a
+  letter, and their words have a hole there.
+- **A small page** doesn't have space for the complete card. `BookPages` measures the card when the book opens. When it is too high, the small print and the rooms are on
+  the next page, and the boxes for the facts and the question stay together.
+
+The small print has these facts:
+
+- The switches are the same for all friends, and with several rooms in all rooms.
+- Friends always see the names of the shelves, also of a shelf with only hidden books. With films or games, they also see the kind of each copy, and the store of a game.
+- Friends never see private notes.
+- A friend can copy the text and the cover of a book that you show (P-091). This closes D-F17-4.
+- What a friend saw already can't be taken back.
+- Below the rooms: friends see nothing of a closed room, and nobody tells them that it is closed.
+
+**The other papers with the boxes.** The back of the empty card, a blank calling card before the confirmation, and a friend request get their boxes from the same component,
+`SharingBoxes`. Their sentence has the same end: "… sees your books, and what has a tick here for all your friends". `seenRooms` chooses its words:
+
+| Rooms of the reader | Words |
+|---|---|
+| Only one, and it is open | "your books", "your films and series", or "your games" |
+| Several, all open | "your rooms" |
+| Several, a part of them closed | "your open rooms" |
+| No open room | "nothing while all your rooms are closed" |
 
 **Hidden book.** A small bookplate on the title page of the open book, above the line for the format. One side has the print "Friends see this book", and the
 other side "Only for me". A press turns it over like a card. The call is `setHidden`. A book on the cart has it too.
 The bookplate is there also before the user has a friend, so the user can prepare the library first.
+
+### Built in step 8
+
+The plate is a small printed card of cream paper with an engraved frame. Its picture and its words are printed in the ink of the title page.
+
+| Side | Picture | Print |
+|---|---|---|
+| Friends see the book | An open book with rays of light | "Friends see this book" |
+| Hidden | A shut book with a clasp, in the dark | "Only for me" |
+
+| Part | How it is built |
+|---|---|
+| Place | In the middle between the title and the line for the format. It is measured one time when the book opens, so the plate doesn't move when the stamps or a reason need more space below it. |
+| Press, Enter, or Space | The plate rises, turns over around its vertical middle line, and lies down. It turns on its way when the reader presses again. |
+| Refused change | It turns back with the same motion. The slip says why, with "Try again". |
+| Private note, ribbon card, and a book that goes back | They wait until the plate lies on its page. A book that goes back makes the plate turn faster. |
+| Address book | The page "Only for you" follows without a reload, because both have the same library in the memory. |
+| Reader with a screen reader | The name of the button has the print and what a press does. After the turn, the room says the new print. |
+
+| Design | Built | Why |
+|---|---|---|
+| Above the line for the format | On a small page with a long title, for example "The Hitchhiker's Guide to the Galaxy", the plate is at the head of the page, above the authors. It is flatter there, with its picture beside the words. | There is no space between the title and the format. |
+| Nothing about the crate | A book in the crate "Give away" shows the side of its plate, and the plate can't turn. For a screen reader, it says that friends don't see a book in the crate. | The open book is read-only there (P-124), and the server refuses the change. |
+
+- The paper is `Bookplate3D.ts`, the print is `Bookplate.tsx`, and the place and the motion are in `plateShape.ts`.
+- The two sides have an own picture each, because the motion shows both.
+- Without WebGL, the open book is a plain sheet. The plate has its own place there, below the title page, and it covers no other control.
+- A hidden book has no sign on its spine and none on its front cover (P-110).
+- A friend's book has no plate: `ReadOnlyPage` shows it only with `hasPlate`, and only the crate sets that.
 
 ### Sliding door and visit
 
@@ -524,7 +580,7 @@ The services enforce these rules. The room must not break them. Each line is a c
 | 5. Sliding door. **Done** | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
 | 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the way out of the bag | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
 | 7. Early entry and large libraries | Entry through the gap, the limit of the lever, the number on its plate, cost with two libraries of 2,000 books | `VisitApi.firstPage`, `nextPage` | A library of 20,000 books with slow pages. The rows don't move when a page arrives. Memory after 20 visits. | 5 |
-| 8. Bookplate | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |
+| 8. Bookplate. **Done**, see [Built in step 8](#built-in-step-8). | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |
 | 9. Pages outside the room | `/admin`, `/password`, `/invite`, and the key in the desk drawer | `FederationAdminApi`, `AccountAdminApi`, `AuthApi.usePasswordLink` | Each outcome of the self-test, another role, no WebGL, no session, the code isn't in the address bar | Question 9 |
 
 What can run in parallel:

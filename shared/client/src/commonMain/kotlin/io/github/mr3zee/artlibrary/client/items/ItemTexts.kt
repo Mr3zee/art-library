@@ -65,6 +65,27 @@ internal fun shelfFirst(kind: ItemKind): Message = when (kind) {
     ItemKind.BOOK -> noWords()
 }
 
+internal fun cratedElsewhere(kind: ItemKind): Message = when (kind) {
+    ItemKind.FILM -> ClientMessages.filmCratedElsewhere()
+    ItemKind.SERIES -> ClientMessages.seriesCratedElsewhere()
+    ItemKind.GAME -> ClientMessages.gameCratedElsewhere()
+    ItemKind.BOOK -> noWords()
+}
+
+internal fun cratedWithText(kind: ItemKind): Message = when (kind) {
+    ItemKind.FILM -> ClientMessages.filmCratedWithText()
+    ItemKind.SERIES -> ClientMessages.seriesCratedWithText()
+    ItemKind.GAME -> ClientMessages.gameCratedWithText()
+    ItemKind.BOOK -> noWords()
+}
+
+internal fun givenAwayElsewhere(kind: ItemKind): Message = when (kind) {
+    ItemKind.FILM -> ClientMessages.filmGivenAwayElsewhere()
+    ItemKind.SERIES -> ClientMessages.seriesGivenAwayElsewhere()
+    ItemKind.GAME -> ClientMessages.gameGivenAwayElsewhere()
+    ItemKind.BOOK -> noWords()
+}
+
 internal fun wordsOf(kind: ItemKind): CardWords = when (kind) {
     ItemKind.FILM -> CardWords(ClientMessages.itemNotFinished(), ClientMessages.filmFinishedToday())
     ItemKind.SERIES -> CardWords(ClientMessages.itemNotFinished(), ClientMessages.seriesFinishedToday())

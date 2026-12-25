@@ -9,7 +9,7 @@ import { stepTo, viewOnWay, waysOf, withWays, type Side, type View } from './way
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../design/warm-study.design.json', import.meta.url), 'utf8')))
 const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
-const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoardMm: 186 }
+const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
 const rooms = {
   books: withWays(createRoom(SHAPE, tokens), { left: null, right: 'films' }),
   films: withWays(layOutFilmRoom(SHAPE, tokens), { left: 'books', right: null }),

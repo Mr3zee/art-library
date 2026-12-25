@@ -6,8 +6,11 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.client.items.nameOf
+import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
+import io.github.mr3zee.artlibrary.client.library.depthMm
 import io.github.mr3zee.artlibrary.client.library.isUnsaved
 import io.github.mr3zee.artlibrary.client.library.rating
 import io.github.mr3zee.artlibrary.domain.Rating
@@ -26,14 +29,18 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
  * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
  * @property variation from 0 to 9999, for the small differences between two books
+ * @property depthMm how deep it goes into the shelf when it stands. The front cover can be a little wider, see [widthMm].
+ * @property kind `BOOK`, `FILM`, `SERIES`, or `GAME`
  * @property isInCan it is a film can or a series, and not a book
+ * @property media the copies of a film that the user owns, see `OpenFilmView.media`
  * @property ribbon the status, or `null` for a book on the cart
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
  * @property reads newest first
  * @property opinion the line "Not finished" of the card, or `null`
  * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty for the book of a friend.
  * @property isHidden no friend sees the book. Always `false` for the book of a friend.
- * @property isManual somebody wrote the edition by hand. For a book in the own library, it is the user, and `correctManual` of the catalog changes it.
+ * @property isManual somebody wrote the edition or the record by hand. For an item in the own library, it is the user, and the catalog of the room
+ * corrects it.
  * @property shelfRating the rating on the sticker, or `null` for a book without a sticker. Don't take it from [reads].
  */
 @JsExport
@@ -54,6 +61,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val thicknessMm: Int = face.look.thicknessMm
     val heightMm: Int = face.look.heightMm
     val widthMm: Int = face.look.widthMm
+    val depthMm: Int = face.depthMm
     val spineColor: String = face.look.spineColor.toString()
     val textColor: String = face.look.textColor.toString()
     val binding: String = face.look.binding.name
@@ -61,14 +69,16 @@ class BookView internal constructor(internal val face: BookFace) {
     val typeface: String = face.look.typeface.name
     val authorFirst: Boolean = face.look.authorFirst
     val variation: Int = face.look.variation
+    val kind: String = face.kind.name
     val isInCan: Boolean = face.isCan
+    val media: Array<String> = face.media.map { it.name }.toTypedArray()
     val ribbon: RibbonView? = face.ribbon?.let(::RibbonView)
     val format: String? = face.format?.name
     val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()
     val opinion: OpinionView? = face.opinion?.let(::OpinionView)
     val crossedOut: Array<CrossedOutLineView> = face.crossedOut.map(::CrossedOutLineView).toTypedArray()
     val isHidden: Boolean = face.isHidden
-    val isManual: Boolean = face.edition?.source == BookSource.MANUAL
+    val isManual: Boolean = face.edition?.source == BookSource.MANUAL || face.record?.manual == true
     val shelfRating: RatingView? = face.shelfRating?.let(::RatingView)
 }
 
@@ -86,6 +96,7 @@ class RibbonView internal constructor(ribbon: Ribbon) {
 
 /**
  * @property date `2015`, `2015-03`, or `2015-03-14`, or `null` for a read without a date
+ * @property venue where the user saw the film, in words, or `null`. Always `null` for a book.
  * @property isSaving the server doesn't have the read yet, so the user can't change or remove it
  */
 @JsExport
@@ -94,6 +105,7 @@ class ReadView internal constructor(read: Experience) {
     val date: String? = read.date
     val rating: RatingView? = read.rating?.let(::RatingView)
     val review: String? = read.review
+    val venue: MessageView? = read.venue?.let(::nameOf)?.let(::MessageView)
     val isSaving: Boolean = isUnsaved(read.id)
 }
 
@@ -108,6 +120,7 @@ class OpinionView internal constructor(opinion: Opinion) {
  * See `CrossedOutLine` in `shared/api`.
  *
  * @property kind `READ`, `OPINION`, or `NOTES`
+ * @property venue see [ReadView.venue]
  * @property readsAbove the number of [BookView.reads] above this line on the card
  * @property isSaving the server doesn't have the line yet, so it has no way back for a moment
  */
@@ -118,6 +131,7 @@ class CrossedOutLineView internal constructor(line: CrossedOutLine) {
     val date: String? = line.date
     val rating: RatingView? = line.ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }?.let(::RatingView)
     val text: String? = line.text
+    val venue: MessageView? = line.venue?.let(::nameOf)?.let(::MessageView)
     val readsAbove: Int = line.readsAbove
     val isSaving: Boolean = isUnsaved(line.id)
 }

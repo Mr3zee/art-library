@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { press, rest } from './room.ts'
 
-const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .note-layer *, .paper *'
+const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .note-layer *, .plate-layer *, .paper *'
 const READABLE = 4.5
 /** The floor for a crossed-out line. Its reader doesn't need it, and the open line has readable buttons. */
 const FADED = 3
@@ -55,7 +55,7 @@ export async function readWords(page: Page): Promise<Word[]> {
     document.head.append(hidden)
     // Under another paper, the 3D scene has a picture of the words. In a small box, its ink would count as the paper.
     const { engine } = window.room
-    const inks = [engine.materials.ink.uInk, engine.materials.noteInk.uInk]
+    const inks = [engine.materials.ink.uInk, engine.materials.noteInk.uInk, ...engine.materials.plateInks.map((ink) => ink.uInk)]
     const pictures = inks.map((ink) => ink.value)
     for (const ink of inks) ink.value = null
     engine.changeShadows()

@@ -8,9 +8,12 @@ export interface Library {
   items: {
     id: string
     recordId: string
+    stackId?: string | null
+    faceOut?: boolean
     status?: { type: string; status?: string } | null
     reads: { id: string; date?: string | null; ratingQuarters?: number | null; review?: string | null }[]
     opinion?: { ratingQuarters?: number | null; review?: string | null } | null
+    hidden?: boolean
     privateNotes?: string | null; crossedOut?: { kind: string; text?: string | null }[]
   }[]
   /** The books in the crate. The server leaves an empty list out. */
@@ -91,6 +94,18 @@ export class Api {
   async crate(): Promise<string[]> {
     const { crate = [], editions } = await this.library()
     return crate.map(({ item }) => editions.find(({ id }) => id === item.recordId)?.title ?? '?')
+  }
+
+  /** Puts a book into the crate, as another device does. The server wants the books that this device saw in the crate. */
+  async giveAway(title: string) {
+    const { crate = [] } = await this.library()
+    await this.send('POST', 'library/crate/items', { itemId: (await this.itemOf(title)).id, expectedCrateIds: crate.map(({ item }) => item.id) })
+  }
+
+  /** Lets all books in the crate fall, for good. The server deletes only the books that this device saw. */
+  async emptyCrate() {
+    const { crate = [] } = await this.library()
+    await this.send('POST', 'library/crate/empty', { itemIds: crate.map(({ item }) => item.id) })
   }
 
   async itemOf(title: string) {

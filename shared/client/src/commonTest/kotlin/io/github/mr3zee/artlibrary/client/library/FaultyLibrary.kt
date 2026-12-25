@@ -16,6 +16,13 @@ internal class FaultyLibrary(private val api: LibraryApi) : LibraryApi by api {
     /** The next change is saved, but its response is this error. */
     var lostResponse: GatewayException? = null
 
+    private var refusal: GatewayException? = null
+
+    /** The next change isn't sent. */
+    fun failNext(error: GatewayException) {
+        refusal = error
+    }
+
     /** Each change waits for it. */
     var gate = CompletableDeferred(Unit)
 
@@ -55,6 +62,10 @@ internal class FaultyLibrary(private val api: LibraryApi) : LibraryApi by api {
     private suspend fun change(name: String, send: suspend () -> LibraryChange): LibraryChange {
         changes += name
         gate.await()
+        refusal?.let {
+            refusal = null
+            throw it
+        }
         val change = send()
         lostResponse?.let {
             lostResponse = null

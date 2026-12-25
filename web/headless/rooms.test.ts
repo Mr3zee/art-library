@@ -11,7 +11,7 @@ const { EXTENSION_MM } = await import('../src/world/ways.ts')
 const { SHUTTERS } = await import('../src/world/first/looks.ts')
 const { ROOMS } = await import('../src/world/rooms/rooms.ts')
 
-const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoardMm: 186 }
+const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }
 /** A thing touches its support when the gap is at most this. The pin of a note holds it in front of the picture rail. */
 const GAP_MM: Record<Fixing, number> = { wall: 13, cabinet: 2, cart: 2, boards: 2, floor: 2, ceiling: 2 }
 const rooms = await Promise.all(ROOMS.map(async ({ id, wing, load }) => ({ id, wing, description: (await load()).room })))

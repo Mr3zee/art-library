@@ -4,7 +4,7 @@ import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFaster } from './measure.ts'
-import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, press, rest, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -197,6 +197,70 @@ test('a book by hand has its own cover, and the card explains a wrong file', asy
   await expect(item(page, 'The Winter Garden')).toContainText('Anna Berg')
   await rest(page)
   await expect.poll(() => page.evaluate(() => window.room.books.find(({ title }) => title === 'The Winter Garden')?.hasPicture)).toBe(true)
+})
+
+/** Adds a book by hand to the shelf Ideas, and opens it. */
+async function openOwnBook(page: Page, title: string) {
+  await openDrawer(page)
+  await tab(page, 'By hand').click()
+  await card(page).getByLabel('Title', { exact: true }).fill(title)
+  await card(page).getByLabel('Authors').fill('Anna Berg')
+  await word(page, 'Write it down').click()
+  await word(page, SHELF).click()
+  await card(page).getByRole('button', { name: 'Ideas' }).click()
+  await expect(item(page, title)).toBeFocused()
+  await rest(page)
+  return openBook(page, title)
+}
+
+test('the title page of a book by hand brings its card back, and the spine has the new title', async ({ page }) => {
+  await open(page, 0)
+  const book = await openOwnBook(page, 'The Winter Gardn')
+  await book.getByRole('button', { name: 'Correct the record' }).click()
+  await expect(page.locator('.page')).toHaveCount(0)
+  await expect(card(page).getByRole('heading', { name: 'Correct your card' })).toBeVisible()
+  await expect(card(page).getByLabel('Authors')).toHaveValue(/^Anna Berg/)
+  const title = card(page).getByLabel('Title', { exact: true })
+  await expect(title).toHaveValue('The Winter Gardn')
+  await expect(title).toBeFocused()
+  await title.fill('')
+  await word(page, 'Write it down').click()
+  await expect(card(page).locator('.card-note')).toHaveAttribute('data-problem', 'true')
+  await title.fill('The Winter Garden')
+  await word(page, 'Turn it over').click()
+  await card(page).getByLabel('Pages').fill('321')
+  await word(page, 'Write it down').click()
+  await expect(cards(page)).toHaveCount(0)
+  await expect(item(page, 'The Winter Garden')).toBeFocused()
+  await rest(page)
+  await expect(page.locator('[data-item]', { hasText: 'The Winter Gardn' })).toHaveCount(0)
+  await expect(await openBook(page, 'The Winter Garden')).toContainText('The Winter Garden')
+  await expectStill(page)
+})
+
+test('a book that is saved from the other side of its card shows its places first', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await tab(page, 'By hand').click()
+  await card(page).getByLabel('Title', { exact: true }).fill('The Winter Garden')
+  await word(page, 'Turn it over').click()
+  await card(page).getByLabel('Pages').fill('321')
+  await word(page, 'Write it down').click()
+  await expect(word(page, CART)).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'The Winter Garden' })).toBeVisible()
+})
+
+test('a correction that the reader leaves changes nothing, and the title page of another book has no such word', async ({ page }) => {
+  await open(page, 0)
+  const book = await openOwnBook(page, 'Quiet Rooms')
+  await book.getByRole('button', { name: 'Correct the record' }).click()
+  await card(page).getByLabel('Title', { exact: true }).fill('Loud Rooms')
+  await word(page, 'Leave it').click()
+  await expect(cards(page)).toHaveCount(0)
+  await expect(item(page, 'Quiet Rooms')).toBeFocused()
+  await rest(page)
+  const other = await openBook(page, 'Dune')
+  await expect(other.getByRole('button', { name: 'Correct the record' })).toHaveCount(0)
 })
 
 test('a new book waits in the drawer for its cover, so it comes out with it', async ({ page }) => {

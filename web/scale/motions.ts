@@ -162,8 +162,8 @@ export const FILM_MOTIONS: readonly Motion[] = [
     start: async (page) => {
       const { x, y } = await someBook(page)
       await page.mouse.click(x, y)
-      await waitFor(page, '.can-tag')
+      await waitFor(page, '.film-page[data-ready="true"]')
     },
   },
-  { name: 'can back', start: async (page) => { await page.keyboard.press('Escape'); await waitFor(page, '.can-tag', false) } },
+  { name: 'can back', start: async (page) => { await page.keyboard.press('Escape'); await waitFor(page, '.film-page', false) } },
 ]

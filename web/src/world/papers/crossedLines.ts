@@ -1,4 +1,4 @@
-import type { OpenBookViewModel } from 'art-library-client'
+import type { CardModel } from './cardKind.ts'
 import type { CrossedLineProps } from './CrossedLine.tsx'
 import type { Line } from './lines.ts'
 import type { Rubbing } from './useRubbing.ts'
@@ -8,7 +8,7 @@ import type { Writing } from './writing.ts'
 export interface CrossedLines {
   /** The key of the open line. */
   openKey: string | null
-  props: (line: Line<Writing>, model: OpenBookViewModel, lines: readonly Line<Writing>[], follow: (key: string, isChanging?: boolean) => void) => Omit<CrossedLineProps, 'isHidden' | 'onCrossed' | 'onGone'>
+  props: (line: Line<Writing>, model: CardModel, lines: readonly Line<Writing>[], follow: (key: string, isChanging?: boolean) => void) => Omit<CrossedLineProps, 'isHidden' | 'onCrossed' | 'onGone'>
 }
 
 /** @param rubbingId the line after the first press on "Rub it out" */

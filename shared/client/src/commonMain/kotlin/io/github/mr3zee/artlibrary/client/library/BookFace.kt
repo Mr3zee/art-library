@@ -6,12 +6,14 @@ import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.client.items.media
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -20,19 +22,23 @@ import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.ShelfBook
+import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.shelfRating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
+import kotlin.time.Instant
 
 /**
  * A book, or a film can, as the room shows it.
  *
  * @property edition `null` when the catalog doesn't have the edition. The room shows a plain book. Always `null` for a film.
- * @property isCan the item is a film can and not a book
+ * @property media the copies of a film that the user owns. Always empty for a book.
  * @property record the film or the series, or `null` when the catalog doesn't have it. Always `null` for a book.
  * @property ribbon `null` for a book on the cart
  * @property reads the lines of the complete work. A line of one season isn't here, so it doesn't count for [shelfRating] and [latestRead].
  * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty in the room of a friend.
  * @property isHidden no friend sees the book. Always false in the room of a friend.
+ * @property position on a shelf. On the cart and in the crate, the item stands, and it keeps this position for the next shelf.
+ * @property stackId see [LibraryItem.stackId]
  */
 data class BookFace(
     val itemId: String,
@@ -45,8 +51,13 @@ data class BookFace(
     val isHidden: Boolean = false,
     val crossedOut: List<CrossedOutLine> = emptyList(),
     val record: MediaRecord? = null,
-    val isCan: Boolean = false,
+    val kind: ItemKind = ItemKind.BOOK,
+    val media: List<VideoMedium> = emptyList(),
+    val position: ItemPosition = ItemPosition.STANDING,
+    val stackId: String? = null,
 ) {
+    /** A film can or the cans of a series, and not a book. */
+    val isCan: Boolean get() = kind.isInCan
     val title: String get() = edition?.title ?: record?.title ?: "Unknown book"
 
     /** The directors of a film, and the creators of a series. */
@@ -116,6 +127,10 @@ internal fun Library.bookFace(item: LibraryItem, shape: BookcaseShape): BookFace
 internal fun BookEdition.newBookFace(shape: BookcaseShape) =
     BookFace(itemId = id, edition = this, look = lookOf(this, id, shape), ribbon = null, format = null, reads = emptyList())
 
+/** The face of a film or of a series that isn't in the library yet. It looks the same after the user puts it on a shelf. */
+internal fun MediaRecord.newBookFace(kind: ItemKind, shape: BookcaseShape): BookFace =
+    LibraryItem(id, kind, recordId = id, place = ItemPlace.Cart, addedAt = Instant.DISTANT_PAST).toFace(edition = null, this, emptyMap(), shape)
+
 private fun lookOf(edition: BookEdition?, editionId: String, shape: BookcaseShape) = BookLook.of(
     thicknessMm = edition?.thicknessMm,
     pageCount = edition?.pageCount,
@@ -142,8 +157,14 @@ private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, stat
     isHidden = hidden,
     crossedOut = crossedOut.filter { it.kind != CrossedOutKind.NOTES && it.season == null },
     record = record,
-    isCan = kind.isInCan,
+    kind = kind,
+    media = media,
+    position = position,
+    stackId = stackId,
 )
+
+internal val LibraryItem.position: ItemPosition
+    get() = if (faceOut) ItemPosition.FACE_OUT else if (stackId != null) ItemPosition.LYING else ItemPosition.STANDING
 
 private val ItemKind.isInCan: Boolean get() = this == ItemKind.FILM || this == ItemKind.SERIES
 

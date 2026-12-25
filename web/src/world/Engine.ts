@@ -1,10 +1,11 @@
-import type { BookcaseView, BookView } from 'art-library-client'
+import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
+import { unitOf } from './books/positions.ts'
 import type { Area, DrawerSpace, Place } from './books/Actor.ts'
 import type { PlacedInCrate } from './objects/crateForm.ts'
 import { AREAS } from './books/Boards.ts'
@@ -22,7 +23,7 @@ import type { Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/labelForm.ts'
 import type { StayReason } from './objects/WaySigns.ts'
 import { outlineOf } from './papers/cutOut.ts'
-import { Papers } from './papers/Papers.ts'
+import { Papers, type Paper } from './papers/Papers.ts'
 import { RubberTool } from './papers/RubberTool.ts'
 import { StampTool } from './papers/StampTool.ts'
 import { Picture } from './picture/Picture.ts'
@@ -119,6 +120,8 @@ export class Engine {
   private readonly desk: DeskObject
   /** The papers in front of the reader, and the stamp. */
   readonly papers: Papers
+  /** The slip about a problem, while it is in the window. */
+  private slip: Paper | null = null
   readonly stamp: StampTool
   readonly rubber: RubberTool
   readonly extras = new Map<string, RoomExtra>()
@@ -345,6 +348,26 @@ export class Engine {
   }
 
   /** Connects the current room with the reader, the papers, and the library. */
+  /** The slip about a problem moved, or it is gone. */
+  setSlip(slip: Paper | null) {
+    if (slip === null && this.slip === null) return
+    this.slip = slip
+    this.objects.addressBook.setSlip(slip === null ? [] : [slip.outline])
+    this.uncover()
+  }
+
+  /** The books in motion and the slip are in front of the papers. */
+  private uncover() {
+    const { slip } = this
+    this.papers.uncover([
+      ...this.field.carried.map((corners) => ({
+        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
+        z: Math.min(...corners.map(({ z }) => z)),
+      })),
+      ...(slip ? [{ outline: slip.outline, z: slip.depth }] : []),
+    ])
+  }
+
   private connect() {
     this.desk.group.position.x = this.room.width / 2
     const loadPictures = this.covers.onReady
@@ -357,10 +380,7 @@ export class Engine {
     }
     this.field.onChange = () => {
       this.changeShadows()
-      this.papers.uncover(this.field.carried.map((corners) => ({
-        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
-        z: Math.min(...corners.map(({ z }) => z)),
-      })))
+      this.uncover()
     }
     this.pulled.onChange = this.changeShadows
     const { duster, doors, labels } = this.objects
@@ -420,7 +440,7 @@ export class Engine {
     this.papers.isFrontFree = () => this.field.isFrontEmpty && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
     this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
     duster.hasCard = () => this.papers.hasCard
-    this.field.isOut = ({ x }) => this.objects.drawers.isOut(x)
+    this.field.isOut = (drawer) => this.objects.drawers.isOut(drawer)
     this.field.onHidden = (place) => {
       const { area } = place
       const travel = this.travels[area]
@@ -513,8 +533,8 @@ export class Engine {
     scene.traverse(add)
     // The scene doesn't have them before the reader opens the first item.
     items.pulled.later.forEach(add)
-    const { endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
-    for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
+    const { endpaper, pastedown, card, privateNote, plateShown, plateHidden, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
+    for (const material of [endpaper, pastedown, card, privateNote, plateShown, plateHidden, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
     return target
@@ -1209,9 +1229,9 @@ export class Engine {
     }
     for (const { row, bay, start } of plan.sections) {
       const left = room.bays[bay]?.left ?? 0
-      for (const placed of row.books) put({ book: placed.book, placed, row: row.id, area: 'bookcase', board: start + placed.board, x: left + placed.offsetMm })
+      for (const placed of row.books) put({ ...unitOf(placed), placed, row: row.id, area: 'bookcase', board: start + placed.board, x: left + placed.offsetMm })
     }
-    for (const placed of view.cart.books) put({ book: placed.book, placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
+    for (const placed of view.cart.books) put({ ...unitOf(placed), placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
     this.limitTravels(plan, planCart(view.cart.boards, room, tokens))
@@ -1248,6 +1268,13 @@ export class Engine {
     // The pointer went on while its book was still in the row.
     this.onShift()
     return true
+  }
+
+  /** An item has no space for its next position. The label of its shelf tells how much is missing. */
+  refuseTurn({ itemId, shelfId, missingMm }: RefusedTurnView) {
+    playSound('refusal')
+    this.field.refuseTurn(itemId)
+    this.objects.labels.say(shelfId, t('shelf.turn.missing', { count: missingMm }))
   }
 
   /** Holds the book of the keyboard in front of its place, or `null` when the pointer has it. */

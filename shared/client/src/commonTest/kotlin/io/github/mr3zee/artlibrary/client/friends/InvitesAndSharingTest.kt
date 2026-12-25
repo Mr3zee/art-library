@@ -172,6 +172,39 @@ class SharingViewModelTest {
         assertFalse(model.state.value.isSaving)
     }
 
+    /** The second try changes only its own switch: another device can change the other ones before it. */
+    @Test
+    fun theSecondTryKeepsTheChangesOfAnotherDevice() = runTest {
+        val room = FriendsRoom(this)
+        val model = room.sharing()
+        val before = model.state.value.switches!!
+        room.api.reject("setSwitches", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        model.showProgress(false)
+        assertTrue(model.state.value.canTryAgain)
+        room.server.sharing.setSwitches(before.copy(showDates = false))
+        // The room learns it, and the failure stays visible.
+        room.session.sharing.refresh()
+        assertTrue(model.state.value.canTryAgain)
+        model.tryAgain()
+        val expected = before.copy(showDates = false, showProgress = false)
+        assertEquals(expected, room.server.sharing.getSharing().switches)
+        assertEquals(Triple(expected, null, false), model.state.value.run { Triple(switches, problem, canTryAgain) })
+    }
+
+    @Test
+    fun aFailedRoomClosesWithTheSecondTry() = runTest {
+        val room = FriendsRoom(this)
+        val model = room.sharing()
+        room.api.reject("setWingShared", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        model.shareWing(Wing.BOOKS, false)
+        model.tryAgain()
+        assertEquals(listOf(WingSharing(Wing.BOOKS, false)), room.server.sharing.getSharing().wings)
+        assertNull(model.state.value.problem)
+        // Nothing to do again.
+        model.tryAgain()
+        assertEquals(2, room.api.count("setWingShared"))
+    }
+
     /** A switch that looks off while friends still see the data is a leak. */
     @Test
     fun aFailureShowsTheSwitchesOfTheServer() = runTest {

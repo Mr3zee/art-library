@@ -127,6 +127,10 @@ class JsSharingViewModel internal constructor(private val model: SharingViewMode
         model.setHidden(itemId, isHidden)
     }
 
+    fun tryAgain() {
+        model.tryAgain()
+    }
+
     fun dismissProblem() {
         model.dismissProblem()
     }
@@ -149,6 +153,7 @@ class SharingView internal constructor(state: SharingState) {
     val hiddenBooks: Array<HiddenBookView> = state.hiddenBooks.map(::HiddenBookView).toTypedArray()
     val isSaving: Boolean = state.isSaving
     val problem: ProblemView? = state.problem?.let(::ProblemView)
+    val canTryAgain: Boolean = state.canTryAgain
 }
 
 /** The line "Friends see this room" of an own room. @property wing `BOOKS`, `VIDEO`, or `GAMES` */

@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
@@ -30,7 +31,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class JsGateway internal constructor(
     internal val api: GatewayApi,
     internal val session: SessionStore = SessionStore(api),
-    wing: Wing = Wing.BOOKS,
+    internal val wing: Wing = Wing.BOOKS,
 ) {
     internal val library = session.library(wing)
 }
@@ -100,7 +101,7 @@ fun createInMemoryGateway(
     ),
 )
 
-/** The next change of the library fails as if the server had a problem. Only a gateway of [createInMemoryGateway] can do it. */
+/** The next change of the library, or of what friends see, fails as if the server had a problem. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport
 fun failNextChange(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.failNextChange()
@@ -130,7 +131,7 @@ fun failNextLookup(gateway: JsGateway) {
 }
 
 /**
- * The user changes the crate on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it.
+ * The user changes the crate of the room of [gateway] on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it.
  *
  * @param event `PUT` and `TAKE_BACK` need the ID of a book. `EMPTY` lets all books fall, and `DELETE_SHELF` deletes the shelf of a book in
  *   the crate together with the books on it.
@@ -138,7 +139,7 @@ fun failNextLookup(gateway: JsGateway) {
 @OptIn(DelicateCoroutinesApi::class)
 @JsExport
 fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Promise<Unit> = GlobalScope.promise {
-    val api = checkNotNull((gateway.api as? InMemoryGateway)?.library) { "Only the demo has another device." }
+    val api = checkNotNull((gateway.api as? InMemoryGateway)?.library(gateway.wing)) { "Only the demo has another device." }
     val library = api.getLibrary()
     val crated = library.crate.map { it.item.id }
     when (event) {
@@ -193,6 +194,12 @@ fun hideSomeBooks(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.hideSomeBooks()
 }
 
+/** Lays some items of each shelf on each other, and turns the fronts of others to the reader. Only for the tests of the UI with [createInMemoryGateway]. */
+@JsExport
+fun turnSomeItems(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.turnSomeItems()
+}
+
 /** The calls for friends fail, or they work again. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport
 fun failFriends(gateway: JsGateway, isFailing: Boolean) {
@@ -202,6 +209,28 @@ fun failFriends(gateway: JsGateway, isFailing: Boolean) {
 /** The own library as each friend sees it now. `null` without a gateway of [createInMemoryGateway] and without a session. */
 @JsExport
 fun seeAsFriend(gateway: JsGateway): SeenLibrary? = (gateway.api as? InMemoryGateway)?.seeAsFriend()?.let(::SeenLibrary)
+
+/** The user opens or closes a room for friends on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it. */
+@OptIn(DelicateCoroutinesApi::class)
+@JsExport
+fun shareWingElsewhere(gateway: JsGateway, wing: String, isShared: Boolean): Promise<Unit> = GlobalScope.promise {
+    checkNotNull((gateway.api as? InMemoryGateway)?.sharing) { "Only the demo has another device." }.setWingShared(Wing.valueOf(wing), isShared)
+}
+
+/** What the server of the demo stores for the card "What friends see". For the tests. */
+@OptIn(DelicateCoroutinesApi::class)
+@JsExport
+fun sharingOnServer(gateway: JsGateway): Promise<StoredCard> = GlobalScope.promise {
+    StoredCard(checkNotNull((gateway.api as? InMemoryGateway)?.sharing) { "Only the demo tells it." }.getSharing())
+}
+
+/** @property openRooms the names of the wings that friends see after the confirmation */
+@JsExport
+class StoredCard internal constructor(settings: SharingSettings) {
+    val isConfirmed: Boolean = settings.reviewed
+    val hasProgress: Boolean = settings.switches.showProgress
+    val openRooms: Array<String> = settings.wings.filter { it.isShared }.map { it.wing.name }.toTypedArray()
+}
 
 /** The addresses of the friends that the demo server has. */
 @JsExport

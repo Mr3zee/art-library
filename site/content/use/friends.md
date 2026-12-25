@@ -92,11 +92,42 @@ Any other press puts the card back. Your friend isn't told. A blocked address st
 
 ### Choose what friends see
 
-The first page has the card "What friends see" with four boxes: your ratings, the dates of your reads, your reviews, and your wishlist. A press on a box counts at once and for all friends.
+The card "What friends see" is behind the pocket with the calling cards. It has four boxes: your ratings, the dates of your reads, your reviews, and your wishlist. A press on a box counts at once and for all friends.
 
-Before the first friend, the app asks you if this card is right. Until you answer, your friends see an empty library.
+Below them is one line for each of your rooms, for example "Books: friends see this room". Take the tick away to close the room. Friends then see nothing of it, and nobody tells them. A new tick opens it again.
+
+At first, the card has a question in pencil: is it right for you? Until you answer, your friends see an empty library. "It is right" is the answer. A press on one of the four boxes is an answer too, but closing a room isn't. When you send a card, write an invite link, or accept a request, you also say that the boxes are right.
+
+When the library can't save a tick, the tick goes back, and a slip of paper says why.
+
+On a small screen, the card can go on on the next page.
 
 When you hide books, the next page has a list of them. There you can show a book to your friends again.
+
+### Hide one book {objects: Bookplate on the title page}
+
+Each open book has a small printed plate on its title page. It says "Friends see this book".
+
+1. Open the book.
+2. Press the plate. It turns over and says "Only for me". Your friends don't see this book any more.
+3. To show the book again, press the plate one more time.
+
+With the keyboard, go to the plate with Tab, and press Enter or Space.
+
+- You can hide books before you have a friend, and also books on the wishlist cart.
+- Friends don't see that a book is missing: there is no gap and no number. What a friend saw or copied before stays with them.
+- The spine of a hidden book looks like each other spine. Only the open book shows it.
+- In the crate, the plate can't turn. Friends never see a book in the crate.
+
+### Hide one film {objects: Label on the print inspection card of the open can}
+
+The card of each open film has a small paper label in its upper right corner. It says "Friends see this film".
+
+1. Open the can.
+2. Press the label. It turns over and says "Only for me". Your friends don't see this film any more.
+3. To show the film again, press the label one more time.
+
+The same rules count as for a book. The tape on the can has no sign, and in the crate the label can't turn. The list of hidden books in the address book has no films, so open the can to show a film again.
 
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 
@@ -115,7 +146,7 @@ When somebody asks to be your friend, a letter slides down the brass chute into 
 
 The other person doesn't learn that you declined or blocked them. They see the same as before you read the letter.
 
-The letter also has the four boxes of the card "What friends see". You can change them before you accept. They count for all friends.
+The letter says which of your rooms this person will see. It also has the four boxes of the card "What friends see". You can change them before you accept. They count for all friends.
 
 Look twice when a friend request has a red text. It says when somebody has the address of a friend, or of a person whose invite link you used.
 

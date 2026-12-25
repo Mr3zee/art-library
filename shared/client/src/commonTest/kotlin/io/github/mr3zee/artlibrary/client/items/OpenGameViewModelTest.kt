@@ -109,6 +109,19 @@ class OpenGameViewModelTest {
         assertEquals(300, game.room.saved().ownTotalMinutes)
     }
 
+    /** The total time is a text of the game too. A field that only is open isn't. */
+    @Test
+    fun aTotalThatIsNotSavedStaysInTheCrate() = runTest {
+        for ((typed, reason) in listOf("5" to "client.game.crated-with-text", null to "client.game.crated-elsewhere")) {
+            val game = game()
+            game.model.openTotal()
+            typed?.let(game.model::typeTotal)
+            game.room.other.putInCrate(game.room.itemId, game.room.other.getLibrary().crate.map { it.item.id })
+            game.room.store.refresh()
+            assertEquals(reason, game.state.whyClosed?.id)
+        }
+    }
+
     @Test
     fun theCopiesHaveOneMainCopy() = runTest {
         val game = game()

@@ -3,6 +3,7 @@ import { t } from '../../texts/texts.ts'
 import { inDomain } from './friendDomain.ts'
 import { LockWords } from './FriendCard.tsx'
 import { dayOf, nameIn, nameOnCard, writtenState } from './friendTexts.ts'
+import { seenRooms } from './roomWords.ts'
 import { SharingBoxes } from './SharingCard.tsx'
 import type { AddressBookState } from './useAddressBook.ts'
 
@@ -122,9 +123,11 @@ function Body({ letter, book, onSharing }: LetterWordsProps) {
           {letter.isFriendAlready && <p className="letter-care">{t('friends.letter.request.again', { name })}</p>}
           {letter.hasUnconfirmedInvite && <p className="letter-care">{t('friends.letter.request.invite')}</p>}
           {newLock && <LockWords name={name} lock={newLock} />}
-          <p>{t('friends.letter.request.text', { name })}</p>
-          {sharing.isLoaded && <div className="letter-boxes"><SharingBoxes sharing={sharing} model={sharingModel} /></div>}
-          <p><button type="button" className="paper-word" onClick={onSharing}>{t('friends.letter.sharing')}</button></p>
+          <p>{t('friends.letter.request.text', { name, rooms: seenRooms(sharing) })}</p>
+          <div className="letter-boxes">
+            {sharing.isLoaded && <SharingBoxes sharing={sharing} model={sharingModel} />}
+            <p><button type="button" className="paper-word" onClick={onSharing}>{t('friends.letter.sharing')}</button></p>
+          </div>
         </div>
       )
     case 'NEW_LOCK': return <div className="friend-says">{newLock && <LockWords name={name} lock={newLock} />}</div>

@@ -10,16 +10,27 @@ const MOST = { width: 94, height: 136 }
 /** Sharp also on a screen with two pixels for each CSS pixel. */
 const SHARP = 2
 
-/** The cover of the book, glued to the card. It has the cloth and the title of the book in the room, until its picture is there. */
-export function CoverPrint({ book }: { book: BookView }) {
+/** How the picture on the card looks before the real one is there. */
+export interface PrintLook {
+  /** The size of the print, in millimeters. */
+  sizeOf: (item: BookView) => { width: number; height: number }
+  paint: (context: CanvasRenderingContext2D, item: BookView, width: number, height: number) => void
+}
+
+/** The cloth and the title of the book in the room. */
+const BOOK_COVER: PrintLook = { sizeOf: ({ widthMm: width, heightMm: height }) => ({ width, height }), paint: paintCover }
+
+/** The front of the item, glued to the card. */
+export function CoverPrint({ book, look = BOOK_COVER }: { book: BookView; look?: PrintLook }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [isLoaded, setIsLoaded] = useState(false)
-  const scale = Math.min(MOST.width / book.widthMm, MOST.height / book.heightMm)
-  const [width, height] = [Math.round(book.widthMm * scale), Math.round(book.heightMm * scale)]
+  const size = look.sizeOf(book)
+  const scale = Math.min(MOST.width / size.width, MOST.height / size.height)
+  const [width, height] = [Math.round(size.width * scale), Math.round(size.height * scale)]
   useLayoutEffect(() => {
     const context = canvas.current?.getContext('2d')
-    if (context) paint(context, book, width * SHARP, height * SHARP)
-  }, [book, width, height])
+    if (context) look.paint(context, book, width * SHARP, height * SHARP)
+  }, [book, look, width, height])
   const url = book.mediumCoverUrl ?? book.coverUrl ?? null
   return (
     <div className="catalog-cover" aria-hidden style={{ width, height }}>
@@ -29,7 +40,7 @@ export function CoverPrint({ book }: { book: BookView }) {
   )
 }
 
-function paint(context: CanvasRenderingContext2D, book: BookView, width: number, height: number) {
+function paintCover(context: CanvasRenderingContext2D, book: BookView, width: number, height: number) {
   context.clearRect(0, 0, width, height)
   context.fillStyle = colorsOfBook(book).cloth
   context.fillRect(0, 0, width, height)

@@ -41,8 +41,9 @@ export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }:
   if (isAway && arriving !== null) setArriving(null)
   const isClasped = !friends.isLoaded && !!friends.failure
   const isScriptLost = useLateScript(bookScript).phase === 'failed'
-  // The first load can still be on its way. The book opens when its cards are there.
-  if (isWanted && !isAway && friends.isLoaded && !isScriptLost && phase !== 'open') setPhase('open')
+  // The first load can still be on its way. The book opens when its cards are there, and when it knows if the reader must see "What friends see" first.
+  const isRead = friends.isLoaded && (sharing.isLoaded || !!sharing.failure)
+  if (isWanted && !isAway && isRead && !isScriptLost && phase !== 'open') setPhase('open')
   if ((!isWanted || isScriptLost) && phase === 'open') setPhase('leaving')
   const { goOn } = useLatest({
     goOn: () => {

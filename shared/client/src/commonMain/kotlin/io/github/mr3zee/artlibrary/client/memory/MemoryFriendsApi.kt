@@ -189,12 +189,14 @@ internal class MemorySharingApi(
 
     override suspend fun setSwitches(switches: SharingSwitches): SharingSettings = call {
         val session = state.session()
+        session.failIfAsked()
         friends.switches[session.account.id] = switches
         settings(session)
     }
 
     override suspend fun setWingShared(wing: Wing, isShared: Boolean): SharingSettings = call {
         val session = state.session()
+        session.failIfAsked()
         session.wing(wing).isShared = isShared
         settings(session)
     }

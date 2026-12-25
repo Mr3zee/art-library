@@ -44,7 +44,9 @@ These need no special way back.
 | Make a new shelf | None | "Take the shelf away" | – |
 | Add a book: by ISBN, by title, or by hand | Slip | Drag it to the right place, or into the crate. The announcement names its shelf. | Push it back into the drawer: two places for unwanted books |
 | Add a list of ISBNs | One slip for all | "Stop here" ends a list that runs. Each unwanted book goes into the crate, one by one. Later, in the delivery crate (P-095), it goes on the lid and stays on the packing list. | The whole list into the crate: a list is larger than the crate |
-| Change the status, change the format, or hide a book | None | Do the opposite on the ribbon, the stamp, or the bookplate | – |
+| Change the status, or change the format | None | Do the opposite on the ribbon or the stamp | – |
+| Hide a film from friends | None | Turn the label on the card of the open can over again. The label has no time limit. | A slip: the label itself shows the state |
+| Hide a book from friends | None | Turn the bookplate over again, or press "Show again" on the page "Only for you" of the address book. The plate has no time limit. | A slip: the plate itself shows the state |
 | Copy a book of a friend | Slip (planned) | Until the bag is built: into the crate, as each new book. With the bag: take the copy out of it. The book is still at the friend. | The crate: it fills with books that were never at home |
 | Reader's card: name and password. Desk: sounds and motion. Card in the address book: what friends see. | None | Change it again | – |
 
@@ -397,9 +399,9 @@ comes with the first label (P-038).
 
 ### Problems
 
-`ProblemSlip` is the paper of the old slip, with the reason, "Try again", and "Put away". `useProblem` chooses which problem it shows: first the one of the book, then the one of a shelf, then the one of the ring of old labels.
+`ProblemSlip` is the paper of the old slip, with the reason, "Try again", and "Put away". `useProblem` chooses which problem it shows: first the one of what friends see, then the one of the book, then the one of a shelf, then the one of the ring of old labels.
 
-- **No time limit.** The slip stays until the user answers it, or until the same action works. While the user is at the desk, reads the letters, or visits a friend, it waits below the window.
+- **No time limit.** The slip stays until the user answers it, or until the same action works. While the user is at the desk, reads the letters, or visits a friend, it waits below the window. Only a refused tick for what friends see comes in front of a letter too.
 - **"Try again"** is there when the reason can pass: no connection, no answer, a busy server, or an unknown result. The view model loads the library first and doesn't send a change that the server saved already. A refusal has only "Put away", because it would fail again.
 - **A torn label or ribbon** has no "Try again". Nothing brings it back, so each try needs its two steps.
 - **The other places for a problem** stay: the pinned note for a moved book, a tidy-up, and the crate; the card of the catalog; the label that the user types on; and the slip at the address book.
@@ -449,6 +451,7 @@ Step 8, the clean-up of the catalog after a fall, went away with P-128.
 | **The second pull hits a book that the user didn't see** | `EmptyCrate` has the list of the first pull. A book from another tab stays. |
 | **Two devices:** one takes a book back, and the other one empties the crate | The call fails completely, the library loads again, and the tag shows the new number |
 | **Two devices fill the crate at the same time** | `expected_crate_ids` stops the second one. Its book goes back to its place. |
+| **An open book goes into the crate, or falls, on another device** | The room sees it at the next load or at the next save. The book closes, and the slip says why. The can of a film does the same. A text that the reader didn't save is on the card again when the book comes back from the crate. |
 | **The books in the crate change on another device** | The room sees it at the next load (`catchUp`). Books that fell sink, and books that returned fly to their places. |
 | **An unknown result of the second pull** | The library loads again. The app never sends the call a second time by itself. |
 | **The size of a book grows in the crate**, for example after a new lookup | The books can need more space than the crate has. The crate is then "Full", and the last book lies across the heads of the others until one leaves. |
