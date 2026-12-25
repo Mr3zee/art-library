@@ -46,13 +46,16 @@ const reflectedRoom = /* glsl */ `
    * @param from a point of the coat
    * @param to where it looks
    * @param bend how much the sheet turns in one millimeter: 0.7 on a fold, 0.1 on the hood of a vent, and 0 on a flat face
+   * @param turn how much it turns in one pixel
    */
-  vec3 lookIntoRoom(vec3 from, vec3 to, vec3 around, float bend) {
+  vec3 lookIntoRoom(vec3 from, vec3 to, vec3 around, float bend, float turn) {
     float light = mix(0.3, 0.75, smoothstep(0.16, 0.7, to.y));
     light = mix(light, 0.45, smoothstep(0.1, 0.5, -to.y));
     // The white wall behind the cabinet is near and lit.
     light = mix(max(light, 0.42), light, smoothstep(-0.45, 0.1, to.z));
-    light += LINE_LIGHT * (CEILING_LINE * min(1.0, bend * 5.0) * line(to.y, 0.66, 0.05) + SIDE_LINE * min(1.0, bend * 2.0) * line(abs(to.x), 0.8, 0.07));
+    float sharp = CEILING_LINE * min(1.0, bend * 5.0) * line(to.y, 0.66, 0.05) + SIDE_LINE * min(1.0, bend * 2.0) * line(abs(to.x), 0.8, 0.07);
+    // From far away, a fold is thinner than a pixel. The pixel can't find the line on it, so the complete fold has its middle light.
+    light += LINE_LIGHT * mix(sharp, FAR_LINE * min(1.0, bend * 2.0), smoothstep(0.25, 0.7, turn));
     vec3 seen = around * light;
     if (to.z > 0.2) {
       vec2 at = (from + to * (WALL_AT - from.z) / to.z).xy;
@@ -108,14 +111,14 @@ function readLights(): string {
   if (!chunk.includes(PARTS.own) || !chunk.includes(PARTS.coat)) throw new Error('three.js has another way to read the light around a thing.')
   return chunk
     .replace(PARTS.own, 'lightAround')
-    .replace(PARTS.coat, 'lookIntoRoom(vInRoom, transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), lightAround, sheetBend)')
+    .replace(PARTS.coat, 'lookIntoRoom(vInRoom, transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), lightAround, sheetBend, pixelTurn)')
 }
 
 /** The window and the foot of the wall, by the lamp and by night. The lamp is brighter than the window, so the eye sees less of it. */
 const WINDOW = { lamp: new Color(colors.window).multiplyScalar(4.2), night: new Color(tokens['color.moon']).multiplyScalar(1.6) }
 const FOOT = { lamp: 1.1, night: 1.1 }
 
-const LINES = { ceiling: 8, side: 7, night: 2 }
+const LINES = { ceiling: 8, side: 7, far: 4, night: 2 }
 
 /** Red sheet steel: a matt paint below a hard clear coat. `tint` of the geometry is the part of the light that comes to a point, see `SteelBuilder`. */
 export const createLacquer = (color: string) => ({ night }: SharedMaterials): Material => {
@@ -141,11 +144,13 @@ export const createLacquer = (color: string) => ({ night }: SharedMaterials): Ma
         #define LINE_LIGHT mix(1.0, ${glsl(LINES.night)}, uNight)
         #define CEILING_LINE ${glsl(LINES.ceiling)}
         #define SIDE_LINE ${glsl(LINES.side)}
+        #define FAR_LINE ${glsl(LINES.far)}
         ${reflectedRoom}`)
       .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
         // The skin of the hard paint is visible only from near.
         float skinPixel = length(fwidth(vInRoom));
-        float sheetBend = length(fwidth(vNormal)) / skinPixel;
+        float pixelTurn = length(fwidth(vNormal));
+        float sheetBend = pixelTurn / skinPixel;
         vec4 skin = bumps(vInRoom / SKIN_MM) * (1.0 - smoothstep(0.08, 0.3, skinPixel / SKIN_MM));
         vec4 grain = bumps(vInRoom / GRAIN_MM) * (1.0 - smoothstep(0.3, 0.9, skinPixel / GRAIN_MM));
         clearcoatNormal = normalize(clearcoatNormal + mat3(viewMatrix) * (waves(vInRoom) + skin.xyz * 0.00035));

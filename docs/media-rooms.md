@@ -165,7 +165,7 @@ The sketch shows 1 to 5, 7, and 8. The vents are still too soft: their dark slot
 | Property | Best picture | What the tests check |
 |---|---|---|
 | 1 Round folds | Corner | The radius is 1.5 mm, and the light follows a true curve |
-| 2 A thin line of light | Corner | The line on the lid, on the upper edge of a door, and on its side is brighter than the door at each point |
+| 2 A thin line of light | Corner | The line on the lid, on the upper edge of a door, and on its side is brighter than the door at each point, from near and from far away |
 | 3 An even door | Front | The brightest point of a door is less than 1.15 times as bright as its darkest one, also from the side |
 | 4 A sharp reflection | Front | The window is brighter than the door, and its edge is less than 8 mm wide |
 | 5 Dark gaps | Gap | The gap is 3 mm, the door is 1 mm behind the frame, and the gap has less than half the light of the door |
