@@ -279,6 +279,23 @@ class VisibleFactsTest {
         }
     }
 
+    /** No call gives one stack to two shelves. If the database has it, the first item of a shelf still lies on the board. */
+    @Test
+    fun aStackEndsWithItsShelf() = runBlocking {
+        val room = room(ItemKind.GAME)
+        with(room.calls) {
+            val second = createShelf("Second", 1).shelfId
+            val item = addItem(shelf(second), 0, itemKind = ItemKind.GAME).itemId
+            val last = get().shelves.first().itemIds.last()
+            moveItem(last, shelf(room.shelf), 2, NEW_STACK)
+            moveItem(item, shelf(second), 0, NEW_STACK)
+            assertEquals(1, server.update("UPDATE item SET stack_id = (SELECT stack_id FROM item WHERE id = '$last') WHERE id = '$item'"))
+            val (standing, lying) = SharedPose.STANDING to SharedPose.LYING
+            assertEquals(listOf(standing, standing, lying, lying), room.sharing.visit().library.items.map { it.pose })
+            assertEquals(listOf(lying), room.sharing.items(last).items.map { it.pose })
+        }
+    }
+
     // The table of the facts.
 
     /** A new column fails here until somebody decides who sees it. */

@@ -451,6 +451,19 @@ class WingsTest {
         assertEquals(0L, sharing(Wing.VIDEO).counter())
     }
 
+    /** The answer for each wing has the list of the wings. So a new room must end a visit to another one, and only the counter tells it. */
+    @Test
+    fun aNewWingRaisesTheCounterOfEachOtherOne() = test {
+        val before = sharing(Wing.BOOKS).run { counter() to outline().version }
+        films.openWing()
+        val after = sharing(Wing.BOOKS).run { counter() to outline().version }
+        assertTrue(after.first > before.first, "$before, $after")
+        assertNotEquals(before.second, after.second)
+        // Nothing changes when the wing is open.
+        films.openWing()
+        assertEquals(after.first, sharing(Wing.BOOKS).counter())
+    }
+
     /** An older app doesn't know the kind. For it, the item is absent, as a hidden one. */
     @Test
     fun aFriendGetsOnlyTheKindsThatTheirAppKnows() = test {

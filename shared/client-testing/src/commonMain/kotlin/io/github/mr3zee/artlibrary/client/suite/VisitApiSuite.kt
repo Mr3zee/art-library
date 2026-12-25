@@ -645,21 +645,22 @@ abstract class VisitApiSuite : FriendsSuite() {
     /** A stack without its hidden item looks as a stack that never had it. */
     @Test
     fun showsThePositionsAndNoHiddenItemOfAStack() = test {
-        val items = listOf("Bottom", "Middle", "Top", "Front", "Spine").map { add(it) }
-        val (bottom, middle, top, front) = items
+        val items = listOf("Bottom", "Middle", "Top", "Beside", "Front", "Spine").map { add(it) }
+        val (bottom, middle, top, beside, front) = items
         val shelf = ItemPlace.OnShelf(person("ann") { library.getLibrary() }.shelves.first().id)
         person("ann") {
             library.moveItem(bottom, ItemTarget(shelf, 0, ItemPose.NewStack))
             library.moveItem(middle, ItemTarget(shelf, 1, ItemPose.StackOf(bottom)))
             library.moveItem(top, ItemTarget(shelf, 2, ItemPose.StackOf(middle)))
-            library.moveItem(front, ItemTarget(shelf, 3, ItemPose.FaceOut))
+            library.moveItem(beside, ItemTarget(shelf, 3, ItemPose.NewStack))
+            library.moveItem(front, ItemTarget(shelf, 4, ItemPose.FaceOut))
             library.setCoverCrops(front, SetCoverCropsRequest(standing = CoverCrop(10, 20, 30), lying = null))
             library.setCoverCrops(top, SetCoverCropsRequest(standing = null, lying = CoverCrop(1, 2, 3)))
         }
         suspend fun poses() = room().items.associate { it.edition.title to it.pose }
         val all = mapOf(
             "Bottom" to VisitedPose.LYING, "Middle" to VisitedPose.ON_ITEM_BEFORE, "Top" to VisitedPose.ON_ITEM_BEFORE,
-            "Front" to VisitedPose.FACE_OUT, "Spine" to VisitedPose.STANDING,
+            "Beside" to VisitedPose.LYING, "Front" to VisitedPose.FACE_OUT, "Spine" to VisitedPose.STANDING,
         )
         assertEquals(all, poses())
         val crops = room().items.associate { it.edition.title to (it.standingCrop to it.lyingCrop) }

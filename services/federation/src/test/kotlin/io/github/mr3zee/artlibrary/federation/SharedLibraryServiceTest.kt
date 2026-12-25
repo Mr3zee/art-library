@@ -332,6 +332,18 @@ class SharedLibraryServiceTest {
     @Test
     fun anItemWithoutARecordLeavesNoTraceInAStackInSmallParts() = leavesNoTraceInAStack(itemsOfPart = 1)
 
+    /** The hash of an item from `library` doesn't have the pose, so the version must add it. */
+    @Test
+    fun eachPoseHasItsVersion() = test {
+        val (first, second) = List(2) { FakeBook(pose = LibraryPose.LYING) }
+        val poses = listOf(LibraryPose.STANDING, LibraryPose.FACE_OUT, LibraryPose.LYING, LibraryPose.ON_ITEM_BEFORE)
+        val versions = poses.map { pose ->
+            owner.setBooks { listOf(first, second.copy(pose = pose)) }
+            page().start().version
+        }
+        assertEquals(poses.size, versions.toSet().size)
+    }
+
     /** One item can have 256 KiB of reviews of its seasons without one read. */
     @Test
     fun aLargeItemWithoutReadsIsInOneMessage() = test {
