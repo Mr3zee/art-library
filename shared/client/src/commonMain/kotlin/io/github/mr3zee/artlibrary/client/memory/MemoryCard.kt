@@ -5,9 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
-import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
-import io.github.mr3zee.artlibrary.api.library.SeasonProgress
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.toApi
 import io.github.mr3zee.artlibrary.api.library.toDomain
@@ -21,24 +19,6 @@ import io.github.mr3zee.artlibrary.domain.validateGameCopy
 import io.github.mr3zee.artlibrary.domain.validateSeasonNumber
 
 // The rules of the card for each kind of item, as `library` has them. In each function, a season of `null` is the card of the complete work.
-
-internal fun LibraryItem.opinionOf(season: Int?): Opinion? = if (season == null) opinion else progressOf(season).opinion
-
-internal fun LibraryItem.privateNotesOf(season: Int?): String? = if (season == null) privateNotes else progressOf(season).privateNotes
-
-internal fun LibraryItem.progressOf(season: Int): SeasonProgress = seasons.find { it.season == season } ?: SeasonProgress(season)
-
-internal fun LibraryItem.withOpinion(season: Int?, value: Opinion?): LibraryItem =
-    if (season == null) copy(opinion = value) else with(progressOf(season).copy(opinion = value))
-
-internal fun LibraryItem.withPrivateNotes(season: Int?, value: String?): LibraryItem =
-    if (season == null) copy(privateNotes = value) else with(progressOf(season).copy(privateNotes = value))
-
-/** A season without a value isn't in the list. */
-internal fun LibraryItem.with(progress: SeasonProgress): LibraryItem {
-    val others = seasons.filter { it.season != progress.season }
-    return copy(seasons = if (progress == SeasonProgress(progress.season)) others else (others + progress).sortedBy { it.season })
-}
 
 internal fun checkSeason(season: Int?) {
     season?.let { validateSeasonNumber(it).orBadRequest() }

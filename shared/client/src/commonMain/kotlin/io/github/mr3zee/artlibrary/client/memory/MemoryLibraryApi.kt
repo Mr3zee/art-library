@@ -39,8 +39,14 @@ import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
 import io.github.mr3zee.artlibrary.client.library.WingsApi
 import io.github.mr3zee.artlibrary.client.library.afterDeleteOf
 import io.github.mr3zee.artlibrary.client.library.itemIds
+import io.github.mr3zee.artlibrary.client.library.opinionOf
 import io.github.mr3zee.artlibrary.client.library.partialDate
+import io.github.mr3zee.artlibrary.client.library.privateNotesOf
+import io.github.mr3zee.artlibrary.client.library.progressOf
 import io.github.mr3zee.artlibrary.client.library.statusAt
+import io.github.mr3zee.artlibrary.client.library.with
+import io.github.mr3zee.artlibrary.client.library.withOpinion
+import io.github.mr3zee.artlibrary.client.library.withPrivateNotes
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemFact
