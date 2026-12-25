@@ -1058,7 +1058,18 @@
   inset: 5% auto auto 50%;
   translate: -50% 0;
   width: min(92%, calc(var(--mm) * 260));
+  max-height: 90%;
+  overflow: auto;
   background: var(--color-paper-light);
+}
+
+/* The plain card is as high as its lines. In the room, the card has a fixed height, and the lines take the rest of it. */
+.page[data-plain='true'] .page-lines {
+  container-type: inline-size;
+}
+
+.page[data-plain='true'] .page-card ol {
+  height: auto;
 }
 
 .page[data-plain='true'] .page-text,

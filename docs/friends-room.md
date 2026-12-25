@@ -345,6 +345,7 @@ The plate is a small printed card of cream paper with an engraved frame. Its pic
 
 - The paper is `Bookplate3D.ts`, the print is `Bookplate.tsx`, and the place and the motion are in `plateShape.ts`.
 - The two sides have an own picture each, because the motion shows both.
+- Without WebGL, the open book is a plain sheet. The plate has its own place there, below the title page, and it covers no other control.
 - A hidden book has no sign on its spine and none on its front cover (P-110).
 - A friend's book has no plate: `ReadOnlyPage` shows it only with `hasPlate`, and only the crate sets that.
 
