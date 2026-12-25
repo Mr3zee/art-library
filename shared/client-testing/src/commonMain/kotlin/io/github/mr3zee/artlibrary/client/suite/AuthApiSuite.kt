@@ -6,7 +6,9 @@ import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,9 +35,11 @@ abstract class AuthApiSuite : GatewaySuite() {
     }
 
     @Test
-    fun newAccountHasOneEmptyShelf() = run {
+    fun newAccountHasNoRoomAndThenOneEmptyShelf() = run {
         val gateway = newGateway(RegistrationMode.OPEN)
         gateway.auth.register(request("ann"))
+        assertEquals(emptyList(), gateway.wings.getWings().opened)
+        gateway.wings.openWing(Wing.BOOKS)
         val library = gateway.library.getLibrary()
         assertEquals(listOf(FIRST_SHELF_NAME), library.shelves.map { it.name })
         assertEquals(0, library.items.size + library.cart.size + library.customStatuses.size)

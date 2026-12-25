@@ -14,9 +14,9 @@ import kotlinx.serialization.Serializable
 data class ItemTarget(val place: ItemPlace, val index: Int)
 
 /**
- * The body of `POST /api/v1/library/items`.
+ * The body of `POST /api/v1/library/items?wing=BOOKS`.
  *
- * @property recordId for a book, the ID of an edition in the catalog
+ * @property recordId for the books, the ID of an edition in the catalog. For another wing, the ID of a record of one of its kinds.
  */
 @Serializable
 data class AddItemRequest(val recordId: String, val target: ItemTarget)
@@ -101,7 +101,7 @@ data class PrivateNotesRequest(val text: String?, val shown: String? = null)
 data class AddReadResponse(val readId: String, val change: LibraryChange)
 
 /**
- * The body of `POST /api/v1/library/shelves`.
+ * The body of `POST /api/v1/library/shelves?wing=BOOKS`.
  *
  * @property index the position in the bookcase, with the rules of [ItemTarget.index]
  */
@@ -162,7 +162,7 @@ data class DeleteCustomStatusRequest(val replacement: BuiltInStatus, val expecte
 @Serializable
 data class CutStatusRequest(val expectedCutStatusIds: List<String>)
 
-/** The body of `POST /api/v1/library/statuses` and `PUT /api/v1/library/statuses/{statusId}`. */
+/** The body of `POST /api/v1/library/statuses?wing=BOOKS` and `PUT /api/v1/library/statuses/{statusId}`. */
 @Serializable
 data class CustomStatusRequest(
     val name: String,

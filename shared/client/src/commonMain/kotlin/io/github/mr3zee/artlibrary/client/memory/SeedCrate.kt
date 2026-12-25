@@ -1,10 +1,10 @@
 package io.github.mr3zee.artlibrary.client.memory
 
-import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.CrateShape
 import io.github.mr3zee.artlibrary.client.library.bookFace
 import io.github.mr3zee.artlibrary.client.library.withItemInCrate
+import io.github.mr3zee.artlibrary.domain.Wing
 
 /** With less free space than this, the thickest book that fits goes in. So a crate with many books is really full. */
 private const val LAST_PLACE_MM = 45
@@ -16,7 +16,8 @@ private const val LAST_PLACE_MM = 45
 internal fun MemoryState.fillCrate(count: Int) {
     if (count <= 0) return
     val account = accounts.getValue(InMemoryGateway.DEMO_USER_NAME)
-    val old = account.library
+    val room = account.wing(Wing.BOOKS)
+    val old = room.library
     val bookcase = BookcaseShape()
     val editions = old.items.mapNotNull { editions[it.recordId]?.edition }
     val shelves = old.shelves.map { it.itemIds.asReversed() }
@@ -34,7 +35,7 @@ internal fun MemoryState.fillCrate(count: Int) {
         library = library.withItemInCrate(next.itemId)
         layout = CrateShape().arrange(crated.map(faces::getValue))
     }
-    account.apply(
-        LibraryChange(revision = 0, shelves = library.shelves, removedItemIds = crated.toList(), crate = library.crate),
+    room.apply(
+        MemoryChange(shelves = library.shelves, removedItemIds = crated.toList(), crate = library.crate),
     )
 }

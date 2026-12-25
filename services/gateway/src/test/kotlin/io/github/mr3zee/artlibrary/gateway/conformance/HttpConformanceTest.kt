@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.api.records.OwnPlatform
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.api.records.RecordSearchResponse
 import io.github.mr3zee.artlibrary.api.records.Season
+import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.domain.GameCase
 import io.github.mr3zee.artlibrary.domain.GamePartKind
 import io.github.mr3zee.artlibrary.domain.GamePlatform
@@ -107,13 +108,17 @@ class HttpConformanceTest {
             is MediaRecord -> result.copy(cover = result.cover?.let { withoutCoverUrl(it) as RecordCover })
             is RecordSearchResponse -> result.copy(records = result.records.map { withoutCoverUrl(it) as MediaRecord })
             is AddItemResponse -> result.copy(
-                change = result.change.copy(editions = result.change.editions.map { withoutCoverUrl(it) as BookEdition }),
+                change = result.change.copy(
+                    editions = result.change.editions.map { withoutCoverUrl(it) as BookEdition },
+                    records = result.change.records.map { withoutCoverUrl(it) as MediaRecord },
+                ),
             )
 
-            // The items and the editions have no order.
+            // The items and the records have no order.
             is Library -> result.copy(
                 items = result.items.sortedBy { it.id },
                 editions = result.editions.map { withoutCoverUrl(it) as BookEdition }.sortedBy { it.id },
+                records = result.records.map { withoutCoverUrl(it) as MediaRecord }.sortedBy { it.id },
             )
             else -> result
         }
@@ -203,6 +208,31 @@ class HttpConformanceTest {
         sameError(403, ApiErrorCode.REGISTRATION_CLOSED) {
             auth.register(RegisterRequest("second", "0123456789", "Second"))
         }
+    }
+
+    @Test
+    fun wings() = conformance {
+        val all = same { wings.getWings() }
+        assertEquals(Wing.entries, all.opened)
+        same { wings.openWing(Wing.GAMES) }
+        same { wings.reorderWings(all.opened.reversed()) }
+        sameError(409, ApiErrorCode.WINGS_CHANGED) { wings.reorderWings(listOf(Wing.BOOKS)) }
+
+        for (wing in Wing.entries - Wing.BOOKS) {
+            val library = same { library(wing).getLibrary() }
+            assertTrue(library.records.isNotEmpty() && library.editions.isEmpty())
+            val record = if (wing == Wing.VIDEO) "series-12" else "game-50"
+            val added = same { library(wing).addItem(record, ItemTarget(ItemPlace.OnShelf(library.shelves[0].id), 1)) }
+            sameError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library(wing).addItem(record, ItemTarget(ItemPlace.Cart, 0)) }
+            sameError(404, ApiErrorCode.NOT_FOUND) { library(wing).addItem("no", ItemTarget(ItemPlace.Cart, 0)) }
+            sameError(404, ApiErrorCode.NOT_FOUND) { library(wing).addItem(if (wing == Wing.VIDEO) "game-50" else "film-40", ItemTarget(ItemPlace.Cart, 0)) }
+            sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { library(wing).setFormat(added.itemId, BookFormat.PAPER) }
+            same { library(wing).createShelf("New", 0) }
+            same { library(wing).createCustomStatus(CustomStatusRequest("Mine", "#112233")) }
+            same { library(wing).putInCrate(added.itemId, emptyList()) }
+            same { library(wing).getLibrary() }
+        }
+        same { library.getLibrary() }
     }
 
     @Test

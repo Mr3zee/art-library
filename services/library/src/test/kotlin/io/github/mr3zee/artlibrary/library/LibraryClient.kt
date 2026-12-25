@@ -107,6 +107,8 @@ fun kindOf(wing: Wing): ItemKind = when (wing) {
 class AccountCalls(private val service: LibraryService, private val account: String, private val ownWing: Wing = Wing.BOOKS) {
     suspend fun wings(): List<OpenedWing> = service.listWings(ListWingsRequest { accountId = account }).wings
 
+    suspend fun openableWings(): List<Wing> = service.listWings(ListWingsRequest { accountId = account }).openableWings
+
     suspend fun openWing(opened: Wing = ownWing): List<OpenedWing> = service.openWing(OpenWingRequest {
         accountId = account
         wing = opened

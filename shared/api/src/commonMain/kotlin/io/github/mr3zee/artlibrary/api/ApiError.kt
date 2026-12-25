@@ -44,7 +44,9 @@ enum class ApiErrorCode {
     /** The own instance doesn't use the source of the book. A retry doesn't help. */
     SOURCE_NOT_CONFIGURED,
 
-    /** The account has an item with this edition, in the library, on the cart, or in the crate. */
+    /** The new order doesn't have each opened wing exactly once. Load the wings again. */
+    WINGS_CHANGED,
+    /** The account has an item with this record, in the library, on the cart, or in the crate. */
     ALREADY_IN_LIBRARY,
     /** An item with reads or an opinion can't move to the cart. */
     ITEM_HAS_READS,

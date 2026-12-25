@@ -40,6 +40,7 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             name = info.name
             registrationMode = info.registrationMode.toProto()
             hasAccounts = info.hasAccounts
+            wings = info.wings.map { it.toProto() }
         }
     }
 

@@ -1,9 +1,12 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.test.TestResult
 import kotlin.concurrent.Volatile
 import kotlin.test.assertEquals
@@ -24,6 +27,10 @@ abstract class GatewaySuite {
 
     protected abstract fun run(test: suspend () -> Unit): TestResult
 }
+
+/** Registers a reader and opens the first room, as the app does. A new account has no room. */
+suspend fun GatewayApi.registerReader(userName: String, wing: Wing = Wing.BOOKS, password: String = "correct horse"): Account =
+    auth.register(RegisterRequest(userName, password, userName.replaceFirstChar { it.uppercase() })).also { wings.openWing(wing) }
 
 suspend fun assertError(status: Int, code: ApiErrorCode, call: suspend () -> Unit) {
     val exception = assertFailsWith<GatewayException> { call() }

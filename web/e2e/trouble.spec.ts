@@ -176,7 +176,7 @@ test('on a slow network, a second Enter at the desk and a second click in the dr
 })
 
 test('a new book waits in the drawer when the server fails, and a second try adds it once', async ({ page, api }) => {
-  await page.route('**/api/v1/library/items', (route) => route.fulfill({ status: 500, json: { code: 'INTERNAL', message: 'No.' } }), { times: 1 })
+  await page.route(/\/api\/v1\/library\/items\?/, (route) => route.fulfill({ status: 500, json: { code: 'INTERNAL', message: 'No.' } }), { times: 1 })
   await enter(page)
   await openDrawer(page)
   await page.keyboard.type('9780142410370')

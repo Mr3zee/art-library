@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
 import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
+import io.github.mr3zee.artlibrary.client.library
 import java.awt.Color
 import java.net.http.HttpResponse
 import java.net.URLEncoder
@@ -167,7 +168,7 @@ class PrivateNotesTest {
         assertEquals(library.items.size, ownItems.count { PRIVATE_MARKER in it.privateNotes.orEmpty() })
         val item = library.items.first()
         val paths = listOf(
-            "/instance", "/me", "/library", "/library/sharing", "/friends", "/friends/$friend/library", "/friends/${owner.friends.getFriends().friends.first().id}/library",
+            "/instance", "/me", "/library?wing=BOOKS", "/library/sharing", "/friends", "/friends/$friend/library", "/friends/${owner.friends.getFriends().friends.first().id}/library",
             "/friends/$friend/items/$item/cover", "/library/items/$item", "/library/items/$item/private-notes",
             "/books/search?query=$PRIVATE_MARKER", "/books/lookup?isbn=$FOX_ISBN", "/books/batch",
             "/admin/federation", "/admin/federation/accounts", "/admin/accounts",

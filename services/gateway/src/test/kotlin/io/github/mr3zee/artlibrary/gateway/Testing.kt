@@ -15,12 +15,14 @@ import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
-import io.github.mr3zee.artlibrary.domain.Wing
 import io.grpc.health.v1.Health
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
@@ -68,8 +70,10 @@ internal const val TOKEN = "a+b/c=;%"
 internal const val ACCOUNT_ID = "account-1"
 
 /** Knows only the session [TOKEN]. */
-internal open class FakeSessions : AccountService by unused() {
+internal open class FakeSessions(private val wingsOfInstance: List<Wing> = listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)) : AccountService by unused() {
     val resolved = mutableListOf<String>()
+
+    override suspend fun getInstanceInfo(message: GetInstanceInfoRequest) = GetInstanceInfoResponse { wings = wingsOfInstance }
 
     override suspend fun resolveSession(message: ResolveSessionRequest): ResolveSessionResponse {
         resolved += message.sessionToken
@@ -85,7 +89,7 @@ internal fun testAccount(accountRole: AccountRole) = Account {
     role = accountRole
 }
 
-internal val testConfig = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", openWings = Wing.entries.toSet())
+internal val testConfig = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused")
 
 /** Runs the gateway with fake backends. [extraRoutes] adds routes that exist only in the test. */
 internal fun testGateway(

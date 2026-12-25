@@ -44,6 +44,9 @@ internal fun ApplicationCall.checkContentType(vararg allowed: ContentType): Cont
 internal fun badRequest(message: String): Nothing =
     throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST, message)
 
+internal fun notFound(): Nothing =
+    throw ApiException(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND, defaultMessage(ApiErrorCode.NOT_FOUND))
+
 /** Returns the normalized value. */
 internal fun <T : Any> Validation<T>.orBadRequest(): T = when (this) {
     is Validation.Valid -> value
