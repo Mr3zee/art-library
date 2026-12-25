@@ -20,7 +20,7 @@ class FilmFaceTest {
 
     @Test
     fun theLengthGivesOneOfThreeThicknesses() {
-        assertEquals(listOf(28, 28, 33, 33, 40, 40), listOf(7, 89, 90, 135, 136, 566).map(::canThickness))
+        assertEquals(listOf(30, 30, 33, 33, 40, 40), listOf(7, 89, 90, 135, 136, 566).map(::canThickness))
         assertEquals(33, canThickness(null))
     }
 
@@ -78,7 +78,7 @@ class FilmFaceTest {
         assertEquals(150, library.cart.size)
         assertTrue(library.items.all { it.kind == ItemKind.FILM })
         val faces = library.items.map { library.bookFace(it, shape) }
-        assertEquals(setOf(28, 33, 40), faces.map { it.look.thicknessMm }.toSet())
+        assertEquals(setOf(30, 33, 40), faces.map { it.look.thicknessMm }.toSet())
         assertTrue(faces.any { it.record == null } && faces.any { it.record?.year == null && it.record != null } && faces.any { it.cover == null })
         assertTrue(faces.minOf { it.title.length } == 1 && faces.maxOf { it.title.length } > 120)
         // The wing of the books stays as it is without the films.

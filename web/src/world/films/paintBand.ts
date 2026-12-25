@@ -27,31 +27,33 @@ const LINE = 1
 const CAPITALS = 0.84
 /** The space between the lips and the letters. */
 const AIR_MM = 0.4
-/** Letters of this size have 11 px in a window of 1150 × 650. */
-const GOOD_MM = 14
+/** Letters of this size have 11 px in a window of 1150 × 650. No title and no year has smaller ones (P-172). */
+const LEAST_MM = 14
 /** A larger size only makes a short title noisy. */
 const LARGEST_MM = 17
-/** A title that needs smaller letters than this has three lines, if they are larger then. */
-const TWO_LINES_MM = 11
-/** No title has smaller letters (7 px in the same window). A longer title ends with an ellipsis. */
-const SMALLEST_MM = 8.9
 const STICKER_MM = 2 * BAND.ratingHalf
-/** The width of the four numbers of a year, in parts of their size. Only the thin can of a series has smaller ones. */
-const YEAR_WIDTH = 1.95
+/** A year that needs narrower numbers than this isn't on the band. Only the thin can of a series has no space for it. */
+const NARROWEST_YEAR = 0.8
 
 export interface BandTitle {
   font: FontFamily
   lines: string[]
   /** The size of the letters in millimeters. */
   size: number
+  /** The width of the letters, in parts of their usual width. */
+  narrow: number
 }
 
-/** The first font is the wide one of the design. The narrow one is for the titles that would be small in it. */
-const FONTS = ['font.spine.geometric', 'font.spine.condensed'] as const
-const familyOf = (token: (typeof FONTS)[number]): FontFamily => {
+const familyOf = (token: 'font.spine.geometric' | 'font.spine.condensed'): FontFamily => {
   const family = tokens[token]
   return isFontFamily(family) ? family : 'EB Garamond Variable'
 }
+/** The letters of a title: the wide ones of the design, the narrow ones for a longer title, and the same ones pressed together for a very long one. */
+const STYLES = [
+  { token: 'font.spine.geometric', narrow: 1, lines: 1 }, { token: 'font.spine.condensed', narrow: 1, lines: 1 },
+  { token: 'font.spine.geometric', narrow: 1, lines: 2 }, { token: 'font.spine.condensed', narrow: 1, lines: 2 },
+  { token: 'font.spine.condensed', narrow: 0.85, lines: 2 },
+] as const
 
 function setFont(context: CanvasRenderingContext2D, font: FontFamily, text: string) {
   context.font = `700 ${String(FONT_PX)}px "${font}", ${fontFamilies[font]}`
@@ -64,41 +66,31 @@ export const innerWidth = ({ thicknessMm }: Pick<BookView, 'thicknessMm'>) => th
 
 let known = new WeakMap<BookView, BandTitle>()
 
+const isWhole = (title: string, lines: readonly string[]) => lines.join('').replace(/\s/g, '') === title.replace(/\s/g, '')
+
 /**
- * Finds the lines of a title: one line when its letters have at least 11 px in a window of 1150 × 650, then two lines with the largest letters. The wide
- * font comes first, and the narrow one is for a title that would be too small in it. Only a very long title has three lines, or an ellipsis.
+ * Finds the lines of a title: the first style in which the complete title has letters of 11 px in a window of 1150 × 650. A title that is too long for
+ * all of them ends with an ellipsis. The open can shows it in full.
  */
 export function titleOf(context: CanvasRenderingContext2D, film: BookView): BandTitle {
   const before = known.get(film)
   if (before) return before
   const length = BAND.title.to - BAND.title.from
   const text = film.title.toUpperCase()
-  const words = text.split(/\s+/).filter(Boolean).join(' ')
+  const heightOf = (count: number) => innerWidth(film) / ((count - 1) * LINE + CAPITALS)
+  // Two lines don't fit on the thin can of a series.
+  const styles = STYLES.filter(({ lines }) => heightOf(lines) >= LEAST_MM)
+  let title: BandTitle = { font: familyOf('font.spine.condensed'), lines: [text], size: LEAST_MM, narrow: 1 }
   context.save()
-  const fit = (count: number) => {
-    let best: BandTitle | null = null
-    for (const token of FONTS) {
-      const font = familyOf(token)
-      setFont(context, font, text)
-      const measure = remember((value) => context.measureText(value).width / FONT_PX)
-      const highest = Math.min(LARGEST_MM, innerWidth(film) / ((count - 1) * LINE + CAPITALS))
-      const lines = breakLines(text, length / SMALLEST_MM, count, measure)
-      // A shorter title is worse than small letters.
-      if (lines.join(' ') !== words && token !== FONTS[1]) continue
-      const size = Math.min(highest, length / Math.max(...lines.map(measure), 0.01))
-      if (!best || size > best.size * 1.02) best = { font, lines, size }
-      if (size >= GOOD_MM) break
-    }
-    return best ?? { font: familyOf(FONTS[1]), lines: [text], size: 0 }
-  }
-  const isWhole = ({ lines }: BandTitle) => lines.join(' ') === words
-  let title = fit(1)
-  if (title.size < GOOD_MM || !isWhole(title)) {
-    title = fit(2)
-    if (title.size < TWO_LINES_MM || !isWhole(title)) {
-      const third = fit(3)
-      if (third.size >= SMALLEST_MM && ((isWhole(third) && !isWhole(title)) || (isWhole(third) === isWhole(title) && third.size > title.size))) title = third
-    }
+  for (const { token, narrow, lines: count } of styles) {
+    const font = familyOf(token)
+    setFont(context, font, text)
+    const measure = remember((value) => context.measureText(value).width / FONT_PX)
+    const lines = breakLines(text, length / LEAST_MM / narrow, count, measure, true)
+    const width = Math.max(...lines.map(measure), 0.01)
+    const size = Math.max(LEAST_MM, Math.min(LARGEST_MM, heightOf(lines.length), length / width))
+    title = { font, lines, size, narrow: Math.min(1, length / (width * size)) }
+    if (isWhole(text, lines)) break
   }
   context.restore()
   known.set(film, title)
@@ -108,7 +100,7 @@ export function titleOf(context: CanvasRenderingContext2D, film: BookView): Band
 /** The sticker with the rating. The number in it is as large as the year. */
 export function canSticker(film: Pick<BookView, 'thicknessMm'>): Sticker {
   const size = Math.min(STICKER_MM, innerWidth(film))
-  return { width: size, height: size, bottom: 0, text: GOOD_MM }
+  return { width: size, height: size, bottom: 0, text: LEAST_MM }
 }
 
 /** @returns `false` when the lines of this film are known */
@@ -123,12 +115,12 @@ export function forgetBands() {
   known = new WeakMap()
 }
 
-/** Writes a text in the middle of a point. One unit is one millimeter. */
-function write(context: CanvasRenderingContext2D, font: FontFamily, text: string, size: number, x: number, y: number, angle: number, align: 'left' | 'right' | 'center') {
+/** Writes a text in the middle of a point. One unit is one millimeter. The size is the width and the height of the letters. */
+function write(context: CanvasRenderingContext2D, font: FontFamily, text: string, [wide, high]: readonly [number, number], x: number, y: number, angle: number, align: 'left' | 'right' | 'center') {
   context.save()
   context.translate(x, y)
   context.rotate(angle)
-  context.scale(size / FONT_PX, size / FONT_PX)
+  context.scale(wide / FONT_PX, high / FONT_PX)
   setFont(context, font, text)
   context.textAlign = align
   context.textBaseline = 'alphabetic'
@@ -136,6 +128,15 @@ function write(context: CanvasRenderingContext2D, font: FontFamily, text: string
   const { actualBoundingBoxAscent: ascent } = context.measureText('H')
   context.fillText(text, 0, ascent / 2)
   context.restore()
+}
+
+function writeYear(context: CanvasRenderingContext2D, film: BookView, year: string, y: number) {
+  const font = familyOf('font.spine.condensed')
+  setFont(context, font, year)
+  // The year is below the front of the round can, so the reader sees its height smaller. The letters are higher by the same part.
+  const high = LEAST_MM / Math.cos(BAND.year / (film.heightMm / 2))
+  const narrow = Math.min(1, innerWidth(film) / (LEAST_MM * context.measureText(year).width / FONT_PX))
+  if (narrow >= NARROWEST_YEAR) write(context, font, year, [LEAST_MM * narrow, high], film.thicknessMm / 2, y, 0, 'center')
 }
 
 /**
@@ -149,15 +150,15 @@ export function paintBand(context: CanvasRenderingContext2D, film: BookView) {
   context.rect(0, 0, width, height)
   context.clip()
   context.fillStyle = bandColors(film).ink
-  const { font, lines, size } = titleOf(context, film)
+  const { font, lines, size, narrow } = titleOf(context, film)
   const isRightToLeft = directionOf(film.title) === 'rtl'
   lines.forEach((line, index) => {
     // The first line is at the right, because the text is turned.
     const x = width / 2 - (index - (lines.length - 1) / 2) * size * LINE
-    write(context, font, line, size, x, middle + (isRightToLeft ? BAND.title.to : BAND.title.from), Math.PI / 2, isRightToLeft ? 'right' : 'left')
+    write(context, font, line, [size * narrow, size], x, middle + (isRightToLeft ? BAND.title.to : BAND.title.from), Math.PI / 2, isRightToLeft ? 'right' : 'left')
   })
   context.fillRect(width * 0.2, middle + BAND.rule, width * 0.6, 0.35)
-  if (film.year !== null && film.year !== undefined) write(context, familyOf(FONTS[1]), String(film.year), Math.min(GOOD_MM, innerWidth(film) / YEAR_WIDTH), width / 2, middle + BAND.year, 0, 'center')
+  if (film.year !== null && film.year !== undefined) writeYear(context, film, String(film.year), middle + BAND.year)
   if (!film.shelfRating) return
   const sticker = canSticker(film)
   context.save()
@@ -175,11 +176,11 @@ export function drawLabel(context: CanvasRenderingContext2D, film: BookView, wid
   context.strokeStyle = context.fillStyle = ink
   context.lineWidth = width * 0.012
   context.strokeRect(width * 0.06, width * 0.06, width * 0.88, height - width * 0.12)
-  const font = familyOf(FONTS[0])
+  const font = familyOf('font.spine.geometric')
   setFont(context, font, film.title)
   const size = width * 0.12
   const lines = breakLines(film.title.toUpperCase(), (width * 0.76) / size, 5, remember((value) => context.measureText(value).width / FONT_PX))
-  lines.forEach((line, index) => { write(context, font, line, size, width / 2, height * 0.42 + (index - (lines.length - 1) / 2) * size * 1.2, 0, 'center') })
-  if (film.year !== null && film.year !== undefined) write(context, font, String(film.year), size * 0.8, width / 2, height * 0.84, 0, 'center')
+  lines.forEach((line, index) => { write(context, font, line, [size, size], width / 2, height * 0.42 + (index - (lines.length - 1) / 2) * size * 1.2, 0, 'center') })
+  if (film.year !== null && film.year !== undefined) write(context, font, String(film.year), [size * 0.8, size * 0.8], width / 2, height * 0.84, 0, 'center')
   context.restore()
 }

@@ -10,8 +10,8 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 /** All cans have this size, as the reels in them. */
 internal const val CAN_DIAMETER_MM = 184
 
-/** About 1.5 times as thick as a real can, so that a title on its band is readable in the room (P-172). */
-private const val SHORT_CAN_MM = 28
+/** About 1.5 times as thick as a real can, so that a title on its band is readable in the room (P-172). Two lines of 11 px need the 30 mm. */
+private const val SHORT_CAN_MM = 30
 private const val USUAL_CAN_MM = 33
 private const val LONG_CAN_MM = 40
 

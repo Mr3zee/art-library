@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import type { BookcaseView } from 'art-library-client'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
 import { findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
@@ -133,7 +134,7 @@ test('the cans stand in the groove of their boards, and their thickness fills th
   })
   expect(cans.length).toBeGreaterThan(40)
   for (const { minutes, thickness, height, middle, foot, lean } of cans) {
-    expect(thickness).toBe(minutes === null || minutes === undefined ? 33 : minutes < 90 ? 28 : minutes <= 135 ? 33 : 40)
+    expect(thickness).toBe(minutes === null || minutes === undefined ? 33 : minutes < 90 ? 30 : minutes <= 135 ? 33 : 40)
     expect(height).toBe(184)
     expect(foot).toBeCloseTo(-3, 1)
     expect(Math.abs(middle + 98)).toBeLessThan(0.7)
@@ -293,35 +294,52 @@ for (const language of ['', '&language=test']) {
   })
 }
 
-test('a short title and the rating of a can have letters of 11 pixels, the year has almost the same ones, and no title has smaller ones than 7', async ({ page }) => {
+test('each title, each year, and each rating in a library of 2,000 films has letters of 11 pixels, and a title has at most two lines', async ({ page }) => {
   await openFilms(page)
-  const sizes = await page.evaluate(() => {
+  const bands = await page.evaluate(() => {
     const { engine } = window.room
-    const { scale } = engine.project(0, 0, 0)
     const { kind } = engine.field
-    return engine.field.visible.filter(({ place }) => place.area === 'bookcase').map(({ place: { book } }) => {
-      const drawn: number[] = []
-      const context = document.createElement('canvas').getContext('2d')
-      if (!context) throw new Error('There is no canvas.')
-      const write = context.fillText.bind(context)
-      // The title is the first text, and the canvas scales its font of 100 px.
-      context.fillText = (text, x, y) => { drawn.push(Math.hypot(context.getTransform().a, context.getTransform().b) * 100); write(text, x, y) }
-      kind.edge.paint(context, book)
-      // The year and the rating are the last texts.
-      const others = Number(book.year !== null && book.year !== undefined) + Number(Boolean(book.shelfRating))
-      return { title: book.title, isThin: book.thicknessMm < 30, lines: drawn.length - others, pixels: (drawn[0] ?? 0) * scale, others: (others ? drawn.slice(-others) : []).map((size) => size * scale) }
+    const { shelves, cart } = Reflect.get(engine, 'whole') as BookcaseView
+    const context = document.createElement('canvas').getContext('2d')
+    if (!context) throw new Error('There is no canvas.')
+    let drawn: { text: string; size: number; length: number; down: number }[] = []
+    const write = context.fillText.bind(context)
+    context.fillText = (text, x, y) => {
+      const { a, b, c, d, f } = context.getTransform()
+      // Most fonts of a band have 100 px, and the canvas scales them. Only the rating has its own size.
+      const size = Math.hypot(c, d) * Number.parseFloat(/([\d.]+)px/.exec(context.font)?.[1] ?? '0')
+      drawn.push({ text, size, length: context.measureText(text).width * Math.hypot(a, b), down: f })
+      write(text, x, y)
+    }
+    return [...shelves.flatMap((shelf) => shelf.books), ...cart.books].map(({ book: film }) => {
+      drawn = []
+      kind.edge.paint(context, film)
+      const radius = film.heightMm / 2
+      const scale = engine.project(0, 0, kind.restOf(film)).scale
+      const year = film.year === null || film.year === undefined ? null : String(film.year)
+      const rating = film.shelfRating ? drawn.pop() : undefined
+      const yearDrawn = year === null ? undefined : drawn.pop()
+      return {
+        title: film.title, inner: film.thicknessMm - 3.2, lines: drawn.map(({ text, size, length }) => ({ text, length, pixels: size * scale })),
+        // The rim is round, so the reader sees the height of the year smaller.
+        year, yearText: yearDrawn?.text ?? null, yearLength: yearDrawn?.length ?? 0, yearPixels: (yearDrawn?.size ?? 0) * scale * Math.cos((yearDrawn ? 48 : 0) / radius), ratingPixels: rating && rating.size * scale,
+      }
     })
   })
-  const short = sizes.filter(({ title }) => /^[A-Z ]{3,8}$/i.test(title))
-  expect(short.length, 'The test needs a short title.').toBeGreaterThan(0)
-  for (const { title, pixels, lines } of short) expect.soft({ isLarge: pixels >= 10.95, lines }, title).toEqual({ isLarge: true, lines: 1 })
-  for (const { title, pixels, lines, others, isThin } of sizes) {
-    expect.soft(pixels, title).toBeGreaterThanOrEqual(7)
-    // Three lines are only for a title that has no space in two.
-    if (lines === 3) expect.soft(title.length, title).toBeGreaterThan(20)
-    // Four digits of 11 px are wider than the band of a short film.
-    for (const other of others) expect.soft(other, `the year or the rating of ${title}`).toBeGreaterThanOrEqual(isThin ? 9.7 : 10.95)
-  }
+  expect(bands.length).toBeGreaterThan(2000)
+  const lettersOf = (text: string) => text.toUpperCase().replace(/\s/g, '')
+  const isCut = ({ title, lines }: (typeof bands)[number]) => lettersOf(lines.map(({ text }) => text).join('')) !== lettersOf(title)
+  const cut = bands.filter(isCut)
+  if (process.env['BUDGET_LOG']) console.log(`${String(cut.length)} of ${String(bands.length)} titles are cut, the shortest one has ${String(Math.min(...cut.map(({ title }) => title.length)))} characters`)
+  const wrong = bands.filter((band) => {
+    const { lines, inner, year, yearText, yearLength, yearPixels, ratingPixels } = band
+    const height = lines.length * Math.max(...lines.map(({ pixels }) => pixels))
+    return lines.length < 1 || lines.length > 2 || height === 0 || lines.some(({ pixels, length }) => pixels < 10.95 || length > 89.1) || yearText !== year || (year !== null && yearPixels < 10.95)
+      || yearLength > inner || (ratingPixels !== undefined && ratingPixels < 10.95) || (isCut(band) && !lines.some(({ text }) => text.endsWith('…')))
+  })
+  expect(wrong.slice(0, 5)).toEqual([])
+  // A title of up to 17 Latin letters is always complete.
+  expect(cut.filter(({ title }) => /^[A-Za-z ',]{1,17}$/.test(title)).map(({ title }) => title)).toEqual([])
 })
 
 test('the mirror says the words of each can, and only the keys take one out, move it, and put it back', async ({ page }) => {

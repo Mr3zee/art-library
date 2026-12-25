@@ -927,7 +927,7 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 
 | Value | Film can |
 |---|---|
-| Size | Diameter 184 mm. Thickness 28 mm below 90 minutes, 33 mm to 135 minutes and without a known length, 40 mm above: 1.5 times the first sizes, so that the titles are readable (P-172). A series keeps 19 mm. |
+| Size | Diameter 184 mm. Thickness 30 mm below 90 minutes, 33 mm to 135 minutes and without a known length, 40 mm above (P-172). That is 1.5 times the first sizes, and a little more for the thinnest one: two lines of 11 px need its 30 mm. A series keeps 19 mm. The crate holds 4 cans, or 3 of the thickest ones. |
 | Triangles | 156 on a board. The open can has a finer mesh for the can and one for its lid, 2,788 for the front of the reel, and 3,072 for the film on it. |
 | Place | The foot is 3 mm down in the groove. A can goes up 7 mm before it comes out. |
 | Positions | Standing, lying (184 mm wide, at most 8 in a stack), and face-out (190 mm wide). The layout of the client uses only the first one until F5. |
@@ -937,8 +937,8 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 | Rim, lips, two tones of tin | Yes | The light makes the lips, and they add no triangles. |
 | Tape in the color of the status | Yes | A film on the trolley has no status, so the cloth of its tape has no dye (P-175). |
 | Part of the poster on the band | Yes | The shader cuts it out of the picture of the cover. The design has a picture from the server for it. So the band needs no second download, and a late picture changes no can on a shelf (P-119). |
-| Title | Largest letters that fit, in one to three lines | The band has 89 mm for the title. One line comes first, then two lines, and three only for a title that has no space in two. In a window of 1150 × 650, 1,014 of the 2,150 films of the demo have one line, 926 have two, and 210 have three. The smallest letters have 7 px. 584 very long titles end with dots, and the open can shows them. |
-| Year, rating | Yes | In the same window, both have 11 px. Only the year on a can of 28 mm has 9.8 px, because its band is narrower than four larger digits. |
+| Title | Largest letters that fit, in one to three lines | The band has 89 mm for the title. No title has letters below 11 px in a window of 1150 × 650, and none has more than two lines. The wide letters come first, then the narrow ones, and then the narrow ones pressed to 85 % of their width. Of the 2,150 films of the demo, 587 have one line and 1,563 have two. 851 end with dots: the first cut comes at about 21 to 30 letters. The open can shows each title in full. |
+| Year, rating | Yes | In the same window, both have 11 px. The year is higher on the paper, because the round rim shows it from the side. A year that is too wide for the band is pressed together. The thin can of a series has no space for a year of 11 px, so it has none. |
 | Band of a lying can | Yes | The atlas has one picture for both layouts. The shader turns the squares of the year and the rating, and it cuts another part of the poster. |
 | Can in front of the reader | It opens | See [The open can as built](#the-open-can-as-built). |
 | Series | – | Each one is a plain can of 19 mm until F7. A press on it does nothing. |
