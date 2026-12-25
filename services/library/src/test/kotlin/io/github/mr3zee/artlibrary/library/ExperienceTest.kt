@@ -557,9 +557,8 @@ class ExperienceTest {
             change(film, "standing_crop = '{1,2}'"), change(film, "standing_crop = '{1,2,NULL}'"), change(film, "lying_crop = '{0,1,10000}'"),
             change(film, "lying_crop = '{0,0,0}'"),
         )
-        for (sql in statements) {
-            val failure = runCatching { server.execute(sql) }.exceptionOrNull()
-            assertTrue((failure as? SQLException)?.sqlState?.startsWith("23") == true, "$sql: $failure")
-        }
+        val notRejected = statements.map { sql -> sql to runCatching { server.execute(sql) }.exceptionOrNull() }
+            .filterNot { (_, failure) -> (failure as? SQLException)?.sqlState?.startsWith("23") == true }
+        assertEquals(emptyList(), notRejected)
     }
 }
