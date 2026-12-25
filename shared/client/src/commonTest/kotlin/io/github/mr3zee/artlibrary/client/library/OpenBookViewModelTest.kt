@@ -1344,9 +1344,10 @@ class OpenBookViewModelTest {
         val id = readItem()
         val room = open(id)
         val read = saved(id).reads[0].id
+        val format = BookFormat.entries.first { it != saved(id).format }
         val actions = listOf<Triple<String, () -> Unit, suspend () -> Boolean>>(
             Triple("setStatus", { room.model.setStatus(StatusRef.BuiltIn(BuiltInStatus.UNREAD)) }) { saved(id).status == StatusRef.BuiltIn(BuiltInStatus.UNREAD) },
-            Triple("setFormat", { room.model.setFormat(BookFormat.PAPER) }) { saved(id).format == BookFormat.PAPER },
+            Triple("setFormat", { room.model.setFormat(format) }) { saved(id).format == format },
             Triple("crossOutRead", { room.model.crossOut(read) }) { saved(id).reads.none { it.id == read } },
             Triple("restoreLine", { room.model.writeAgain(room.lines.first().id) }) { saved(id).reads.size == 2 },
             Triple("setPrivateNotes", { room.writeNotes("For me"); room.model.saveNotes() }) { saved(id).privateNotes == "For me" },
@@ -1372,7 +1373,7 @@ class OpenBookViewModelTest {
         assertNotNull(room.state.problem)
         assertFalse(room.state.canTryAgain)
         api.reject("setFormat", noConnection)
-        room.model.setFormat(BookFormat.PAPER)
+        room.model.setFormat(BookFormat.entries.first { it != saved(id).format })
         assertTrue(room.state.canTryAgain)
         room.model.dismissProblem()
         room.model.tryAgain()

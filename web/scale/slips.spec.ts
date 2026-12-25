@@ -11,6 +11,7 @@ const word = (page: Page, name: string) => slip(page).getByRole('button', { name
 const shelves = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
 const failNext = (page: Page) => page.evaluate(() => { window.room.failNextChange() })
 const TEN_MINUTES = 600_000
+const REASON = /^The library didn.t confirm the change\./
 
 /** Each kind of change whose failure comes on the slip. `prepare` ends before the change that fails. */
 const failures: { name: string; prepare?: (page: Page) => Promise<void>; act: (page: Page) => Promise<void>; isSaved: (page: Page) => Promise<boolean> }[] = [
@@ -83,8 +84,8 @@ for (const [index, { name, prepare, act, isSaved }] of failures.entries()) {
     await prepare?.(page)
     await failNext(page)
     await act(page)
-    await expect(slip(page).locator('p')).toHaveText('The server has a problem.')
-    await expect(announced(page)).toHaveText('The server has a problem.')
+    await expect(slip(page).locator('p')).toHaveText(REASON)
+    await expect(announced(page)).toHaveText(REASON)
     await rest(page)
     expect(await isSaved(page)).toBe(false)
     // A second failure shows the slip again.

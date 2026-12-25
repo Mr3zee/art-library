@@ -43,12 +43,12 @@ class CopyViewModelTest {
         // The copies stay after the visit, without a word about the friend.
         room.session.visit.leave()
         assertEquals(2 to null, model.state.value.run { copies.size to last })
-        model.takeBack(onShelf.itemId)
-        assertTrue(room.server.library.getLibrary().items.none { it.id == onShelf.itemId })
+        model.takeBack(added.itemId)
+        assertTrue(room.server.library.getLibrary().items.none { it.id == added.itemId })
         assertEquals(1, model.state.value.copies.size)
         model.unpack()
         assertEquals(CopyState(), model.state.value)
-        assertTrue(room.server.library.getLibrary().items.any { it.id == added.itemId })
+        assertTrue(room.server.library.getLibrary().items.any { it.id == onShelf.itemId })
     }
 
     /** The server keeps a copy that has a place on a shelf, so nothing of the reader gets lost. */
