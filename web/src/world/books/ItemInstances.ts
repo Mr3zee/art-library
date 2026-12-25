@@ -7,7 +7,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import type { ItemBox, ItemKind, PartOfItem, PartOfKind } from './itemKind.ts'
 import { setReach } from '../picture/reach.ts'
 import type { BookUniforms } from '../materials/bookMaterial.ts'
-import { writePose } from './pose.ts'
+import { writePose, type Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
 const CAPACITY = 1024
@@ -160,7 +160,7 @@ export class ItemInstances {
   writeMatrices(actor: Actor) {
     const { pose, isAway } = actor
     for (const { part, rules, look, index } of actor.drawn) {
-      const shown = isAway ? 0 : rules.isStand ? Math.max(0, Math.sin(-pose.yaw)) : 1
+      const shown = isAway ? 0 : rules.isStand ? standShown(pose) : 1
       writePose(part.mesh.instanceMatrix.array, index, pose, shown, ...look.offset)
     }
   }
@@ -184,7 +184,7 @@ export class ItemInstances {
   }
 
   /** The matrix, the size, and the solid parts of the item that the graphics card draws. */
-  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; boxes: readonly ItemBox[]; cut: number } {
+  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; boxes: readonly ItemBox[]; stand: { matrix: number[]; box: ItemBox } | null; cut: number } {
     const { part: { mesh, sizes, traits }, index } = bodyOf(actor)
     const size: [number, number, number] = [sizes.getX(index), sizes.getY(index), sizes.getZ(index)]
     return {
@@ -193,7 +193,16 @@ export class ItemInstances {
       matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)),
       size,
       boxes: this.kind.boxesOf({ thickness: size[0], height: size[1], depth: size[2] }),
+      stand: this.standOf(actor),
     }
+  }
+
+  /** The stand of an item that shows its front or turns, with the size that it has now. */
+  private standOf(actor: Actor): { matrix: number[]; box: ItemBox } | null {
+    const drawn = actor.drawn.find(({ rules }) => rules.isStand)
+    if (!drawn || standShown(actor.pose) === 0) return null
+    const { part: { mesh }, look: { size: [width, height, depth] }, index } = drawn
+    return { matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)), box: [[0, 0, -depth], [width, height, 0]] }
   }
 
   /** Draws the frames without some items, or with all of them again, for the tests. */
@@ -277,3 +286,6 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
     },
   })
 }
+
+/** How much of the stand is there: it unfolds while the item turns its front to the reader. */
+const standShown = ({ yaw }: Pick<Pose, 'yaw'>) => Math.max(0, Math.sin(-yaw))

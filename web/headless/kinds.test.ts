@@ -7,6 +7,8 @@ const { createCanRoom } = await import('../scale/cans/canRoom.ts')
 const { createCans } = await import('../scale/cans/canKind.ts')
 const { CAN } = await import('../scale/cans/canShape.ts')
 const { books } = await import('../src/world/books/books.ts')
+const { noItems } = await import('../src/world/books/noItems.ts')
+const { withoutItems } = await import('../src/world/rooms/films/emptyShelves.ts')
 
 type Cans = ReturnType<typeof createCanRoom>
 
@@ -162,4 +164,26 @@ void test('each part of a kind has the triangles of its description, and only on
     assert.equal(new Set(parts.map((part) => part.name)).size, parts.length)
     assert.ok(parts.some(({ hasPictures }) => hasPictures))
   }
+})
+
+void test('a room without items yet keeps its shelves and draws no item', async () => {
+  const room = await createHeadlessRoom(0, 0, (first) => ({ ...first, id: 'empty', items: noItems, library: withoutItems, crated: () => [] }))
+  assert.notEqual(await room.rest(), Infinity)
+  assert.deepEqual(seen(room), [])
+  assert.equal(room.engine.pulled.awayId, null)
+  await room.close()
+})
+
+void test('the check of the collisions knows the stand of an item that shows its front', async () => {
+  const { room, put } = await createRoom()
+  const [a = ''] = rowOf(room)
+  assert.equal(one(room, a).stand, null)
+  put({ [a]: { position: 'face-out' } })
+  await room.rest()
+  const { stand, pose } = one(room, a)
+  assert.ok(stand)
+  // A strip under the can, over the board.
+  const height = stand.matrix[13] ?? 0
+  assert.ok(height < pose.y && height > pose.y - 7, String(height - pose.y))
+  await room.close()
 })

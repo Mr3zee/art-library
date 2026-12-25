@@ -303,7 +303,7 @@ export class CollisionCheck {
   private addBooks(target: Volume[]) {
     const { field, room, cart } = this.engine
     const drawerBottom = this.engine.materials.book.uDrawer.value
-    for (const { place, mode, isAway, matrix, boxes, cut, isSinking, phase } of field.visible) {
+    for (const { place, mode, isAway, matrix, boxes, stand, cut, isSinking, phase } of field.visible) {
       const id = place.book.itemId
       const key = `book ${id}`
       if (isAway) {
@@ -316,7 +316,9 @@ export class CollisionCheck {
       let volumes = this.cache.get(key)
       if (!volumes || this.marks.get(key) !== mark) {
         const name = `book ${place.book.title.slice(0, 28)} (${id.slice(-4)})`
-        volumes = boxes.map(([low, high]) => ({ ...box(matrix, low, high), name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf', phase }))
+        const solids = boxes.map(([low, high]) => box(matrix, low, high))
+        if (stand) solids.push(box(stand.matrix, ...stand.box))
+        volumes = solids.map((solid): Volume => ({ ...solid, name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf', phase }))
         this.cache.set(key, volumes)
         this.marks.set(key, mark)
       }

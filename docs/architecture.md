@@ -1221,6 +1221,7 @@ The files are in `web/src/design`:
 | File | Holds |
 |---|---|
 | `warm-study.design.json` | The default design: a name and a value for each token |
+| `films.colors.json` | The colors that only the room of the films has |
 | `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
 | `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
 | `contrast.ts` | The contrast of two colors, for the validation and for the spines |
@@ -1317,7 +1318,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 A room is a value:
 
 - `RoomDescription` has everything that differs between two rooms: the wall, the furniture, the objects and what holds them, the color for the hand,
-  the sounds, the light of the night, the differences in the room of a friend, and the budgets. The first one is `rooms/books/bookRoom.ts`.
+  the sounds, the light of the night, the differences in the room of a friend, and the budgets. The rooms are `rooms/books/bookRoom.ts` and `rooms/films/filmRoom.ts`.
 - One engine draws each description. It never asks which room it draws, and `rooms/rooms.test.ts` checks that. A new difference is a new member
   of `RoomDescription`.
 - The materials have three sets. `materials.ts` has the shared ones, `furnitureMaterials.ts` the ones of the furniture and its objects, and
@@ -1325,6 +1326,8 @@ A room is a value:
 - All rooms have the same shaders with other values. So a new room compiles only the shaders that draw the
   pictures of its wall.
 - `items` in the description names the kind of the items, see below.
+- `library` gives the part of the reader's library that stands in the room. The room of the films has empty shelves, and its kind is `noItems`.
+- An entry of `rooms.ts` with `isOpen: false` is a closed room. No script loads it for a reader. Only the tests (`window.room.enterRoom`) and the demo (`?room=films`) go there.
 - The front desk isn't in a description, because the reader takes it from room to room.
 - A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
   with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
@@ -1334,7 +1337,7 @@ An item on a shelf is a value too:
 
 - `ItemKind` (`books/itemKind.ts`) has everything that differs between two kinds: the size of an item, its solid parts with their
   triangles, the texts and pictures on its edge and its front, the marks of the user, the boxes for the pointer and the collisions, the sounds, and the
-  text for a screen reader. `books/books.ts` is the first kind.
+  text for a screen reader. `books/books.ts` is the first kind. `books/noItems.ts` is the kind of a room whose items don't exist yet.
 - The field, the actors, and the instances never ask which kind they have. `books/itemKind.test.ts` checks that.
 - An item has one of three positions (`books/positions.ts`): it stands, it lies in a stack, or it shows its front. Each one has a width on the
   board, a height over it, and a lift before the item comes out. `null` is a position that the kind doesn't have.
@@ -1372,8 +1375,9 @@ Scripts:
 | `index`, `design` | The entry, the shutter, and the design tokens | First |
 | `World`, `three`, `react`, `client`, `texts` | The engine, the papers, the desk, and what they need | Together with the entry |
 | `parts` | The modules that a room shares with the engine or with a late script (`scripts/sharedParts.ts`) | Together with the entry |
-| `bookRoom` | The first room: its furniture, its objects, and its items | Together with the entry |
-| Each further room (none today) | Its own furniture and objects | One after the other, while the first room is at rest after the lift (`useLateScripts.ts`) |
+| `things` | The objects that more than one room has (`scripts/sharedParts.ts`) | Together with the entry |
+| `bookRoom` | What only the first room has: its furniture and its description | Together with the entry |
+| `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
@@ -1434,6 +1438,11 @@ First picture (P-102):
 
 - `web/firstPicture.ts` puts a wooden shutter into `index.html`: HTML and a `<style>` element, without a script and without
   `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
+- Each room has its own shutter (P-164). `first/looks.ts` has the shutter of each room ID, because the page needs it before the script of the room.
+  `headless/rooms.test.ts` compares this list with the descriptions. Only the demo has the curtain of the films today: `/first-bar.js` puts the room of the address on
+  `<html>`, and the style sheet chooses. A real page has no such script and no curtain.
+- The curtain (`web/firstCurtain.ts`, `first/curtain.ts`) has 12 folds. Each one has a part of the hem and a lamp that `--first-progress` lights. In the lift, both sides
+  of a fold follow the same curve as its neighbors, so the hem has no step. Only `transform` changes. With reduced motion, the curtain goes up as one plain piece.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   when one of them ends, and with each part of the shaders that is ready. It never goes back. With reduced motion, it moves only
   when a wait ends.

@@ -11,6 +11,8 @@ export interface PaperText {
   size: number
   font: 'font.label' | 'font.typewriter' | 'font.handwriting' | 'font.print'
   color?: 'color.ink.print' | 'color.ink.stamp' | 'color.ink.pen' | 'color.ink.pencil' | 'color.night-ink.print' | 'color.night-ink.pen'
+  /** The colors of an embossed tape. Without them, the text is a print on paper. */
+  tape?: { ground: string; ink: string } | null
   /** The largest number of lines. */
   lines: number
   /** The free upper edge of the paper. */
@@ -99,11 +101,11 @@ export function widthFor({ text, size, font }: Pick<PaperText, 'text' | 'size' |
   return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', lines, head = 0, below }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, below }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
-  context.fillStyle = tokens['color.leather.light']
+  context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
-  context.fillStyle = tokens[color]
+  context.fillStyle = tape?.ink ?? tokens[color]
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   context.direction = directionOf(text)

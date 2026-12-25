@@ -145,6 +145,8 @@ export class Engine {
   private readonly pointer = new Vector2()
   private readonly touchPoint = new Vector3()
   private view: BookcaseView | null = null
+  /** The library with the things of all rooms. */
+  private whole: BookcaseView | null = null
   /** The next states of the library. They wait until the motions before them end. */
   private readonly next: Change[] = []
   /** The drawer of the new books and of the books that go back. A change of the library keeps it while it waits. */
@@ -675,7 +677,7 @@ export class Engine {
       this.isStale = true
       this.field.sinkAll()
       // A book in the hand goes to its place first.
-      if (this.view?.heldItemId) this.arrange(Object.create(this.view, { heldItemId: { value: null } }) as BookcaseView)
+      if (this.whole?.heldItemId) this.arrange(Object.create(this.whole, { heldItemId: { value: null } }) as BookcaseView)
       // A case without shelves gets the empty boards from below.
       if (!this.view) this.absence.jump(this.isEmpty ? 1 : 2)
       this.showEmptyShelves(false)
@@ -721,7 +723,7 @@ export class Engine {
   private forgetReader() {
     if (!this.isStale) return
     this.isStale = false
-    this.view = null
+    this.view = this.whole = null
     this.next.length = 0
     this.detours.clear()
     this.standing.plan = { sections: [], ends: [], rows: 0 }
@@ -806,7 +808,7 @@ export class Engine {
     this.density = density
     this.fontCount ||= countFonts()
     this.print()
-    if (this.view) this.arrange(this.view)
+    if (this.whole) this.arrange(this.whole)
   }
 
   /** Draws the texts of the objects. */
@@ -870,7 +872,7 @@ export class Engine {
   }
 
   private replaceRoom(old: StandingRoom, next: StandingRoom) {
-    const { travels, rig, root, veil, view, items } = this
+    const { travels, rig, root, veil, whole, items } = this
     this.linesAhead.stop()
     this.leftAt.set(old.description.id, { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: rig.targetX })
     this.hover(null)
@@ -889,7 +891,7 @@ export class Engine {
     this.lightWell()
     if (this.density > 0) this.print()
     this.field.changeLibrary(false)
-    if (view) this.arrange(view)
+    if (whole) this.arrange(whole)
     this.field.reveal()
     if (this.framing) this.frame(this.framing)
     const place = this.leftAt.get(next.description.id)
@@ -914,7 +916,7 @@ export class Engine {
     if (guest.number === number) return
     if (isFriend && !guest.isFriend) this.home = { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: this.rig.targetX }
     this.guest = { isFriend, number }
-    this.view = null
+    this.view = this.whole = null
     this.standing.plan = { sections: [], ends: [], rows: 0 }
     // A change of the last library that still waits belongs to nobody now.
     this.next.length = 0
@@ -948,12 +950,15 @@ export class Engine {
   }
 
   /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
-  arrange(view: BookcaseView, crate: readonly PlacedInCrate[] = this.crate) {
-    this.crate = crate
+  arrange(whole: BookcaseView, wholeCrate: readonly PlacedInCrate[] = this.crate) {
+    this.crate = wholeCrate
     if (this.isGoing) {
-      this.newLibrary = view
+      this.newLibrary = whole
       return
     }
+    this.whole = whole
+    const view = this.description.library(whole)
+    const crate = this.description.crated(wholeCrate)
     this.newLibrary = null
     if (this.absence.target > 0) this.forgetReader()
     this.view = view

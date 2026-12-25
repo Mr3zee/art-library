@@ -10,7 +10,10 @@ export function* objectsOf({ objects }: RoomDescription): Generator<[name: keyof
 }
 
 export function updateBodies({ description, objects }: Pick<StandingRoom, 'description' | 'objects'>, state: RoomState) {
-  for (const [name, object] of objectsOf(description)) object.update?.(objects[name], state)
+  for (const [name, object] of objectsOf(description)) {
+    const body = objects[name]
+    if (body) object.update?.(body, state)
+  }
 }
 
 /** @param description the room, also in a browser without the 3D scene */
