@@ -24,6 +24,7 @@ import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
@@ -32,8 +33,10 @@ import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.library.WingsApi
+import io.github.mr3zee.artlibrary.client.records.RecordsApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -119,6 +122,15 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun getBatch(batchId: String, cursor: String?) = call("getBatch") { api.getBatch(batchId, cursor) }
         override suspend fun listBatches() = call("listBatches") { api.listBatches() }
         override suspend fun cancelBatch(batchId: String) = call("cancelBatch") { api.cancelBatch(batchId) }
+    }
+
+    override val records = object : RecordsApi {
+        private val api = this@FaultyGateway.api.records
+        override suspend fun search(kind: ItemKind, query: String, year: Int?, limit: Int) = call("searchRecords") { api.search(kind, query, year, limit) }
+        override suspend fun get(recordId: String) = call("getRecord") { api.get(recordId) }
+        override suspend fun createManual(request: ManualRecordRequest) = call("createRecord") { api.createManual(request) }
+        override suspend fun updateManual(recordId: String, request: ManualRecordRequest) = call("updateRecord") { api.updateManual(recordId, request) }
+        override suspend fun ownPlatforms() = call("ownPlatforms") { api.ownPlatforms() }
     }
 
     override val wings = object : WingsApi {

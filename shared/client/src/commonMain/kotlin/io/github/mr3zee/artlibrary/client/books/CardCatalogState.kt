@@ -66,6 +66,7 @@ data class NewItem(val itemId: String, val place: ItemPlace, val index: Int, val
 /**
  * The card that the user writes by hand.
  *
+ * @property editionId the book in the room that the card corrects, or `null` for a new book
  * @property problems the problems of the fields that the user left. After a try to save, all fields can have one.
  * @property problem the reason why the server didn't save the card
  * @property understoodAuthors the names that the app reads in the text
@@ -79,6 +80,7 @@ data class ManualCard(
     val cover: CoverState,
     val isSaving: Boolean,
     val problem: Problem?,
+    val editionId: String? = null,
 )
 
 /** `parseAuthors` in `shared/domain` reads the [AUTHORS]. The sizes are in millimeters. */

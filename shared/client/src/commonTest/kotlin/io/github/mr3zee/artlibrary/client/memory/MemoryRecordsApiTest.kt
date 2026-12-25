@@ -36,7 +36,7 @@ class MemoryRecordsApiTest : RecordsApiSuite() {
     fun demoHasRecordsOfEachKind() = runTest {
         val gateway = InMemoryGateway(openWings = allWings)
         val records = gateway.state.records.values.toList()
-        assertEquals(mapOf(ItemKind.FILM to 40, ItemKind.SERIES to 12, ItemKind.GAME to 60), records.groupingBy { it.kind }.eachCount())
+        assertEquals(mapOf(ItemKind.FILM to 41, ItemKind.SERIES to 13, ItemKind.GAME to 61), records.groupingBy { it.kind }.eachCount())
         assertEquals(records.size, records.map { it.data.title }.distinct().size)
         for (record in records) {
             assertEquals(Validation.Valid(record.data), validateManualRecord(record.data), record.data.title)
@@ -44,7 +44,7 @@ class MemoryRecordsApiTest : RecordsApiSuite() {
         }
         val seasons = records.mapNotNull { it.data.details as? DomainDetails.Series }.map { series -> series.seasons.count { it.number > 0 } }
         assertEquals(1 to 40, seasons.min() to seasons.max())
-        assertEquals(11, seasons.count { it in 1..20 })
+        assertEquals(12, seasons.count { it in 1..20 })
         val platforms = records.mapNotNull { it.data.details as? DomainDetails.Game }.flatMap { it.editions }.map { it.platform }
         assertEquals(GamePlatform.entries.toSet(), platforms.toSet())
 

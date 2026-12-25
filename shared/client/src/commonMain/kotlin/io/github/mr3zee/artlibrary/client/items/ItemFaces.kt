@@ -136,14 +136,16 @@ class ItemFacesViewModel(
     }
 }
 
-internal fun Library.itemFace(item: LibraryItem, record: MediaRecord?): ItemFace {
+internal fun Library.itemFace(item: LibraryItem, record: MediaRecord?): ItemFace = faceOf(item, record, clothOf(item))
+
+internal fun faceOf(item: LibraryItem, record: MediaRecord?, cloth: ItemCloth?): ItemFace {
     val facts = FaceFacts(
         itemId = item.id,
         title = record?.title,
         originalTitle = record?.originalTitle?.takeIf { it != record.title },
         year = record?.year,
         cover = record?.cover,
-        status = clothOf(item),
+        status = cloth,
         rating = item.workRating,
         isHidden = item.hidden,
     )

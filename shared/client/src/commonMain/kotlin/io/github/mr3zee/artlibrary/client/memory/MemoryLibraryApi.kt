@@ -704,7 +704,7 @@ private fun MemoryWing.sortedReads(reads: List<Experience>): List<Experience> =
     )
 
 /** Sorts the reads and the crossed-out lines, and counts the reads above each line on its card. A read is above an older text of itself. */
-private fun MemoryWing.inCardOrder(item: LibraryItem): LibraryItem {
+internal fun MemoryWing.inCardOrder(item: LibraryItem): LibraryItem {
     val reads = sortedReads(item.reads)
     val lines = item.crossedOut.sortedWith(
         compareBy<CrossedOutLine, PartialDate?>(newestDateFirst) { it.partialDate }

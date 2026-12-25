@@ -174,7 +174,7 @@ class OpenSeriesViewModel(
     }
 }
 
-private fun Library.recordOf(item: LibraryItem): MediaRecord? = records.find { it.id == item.recordId }
+internal fun Library.recordOf(item: LibraryItem): MediaRecord? = records.find { it.id == item.recordId }
 
 /**
  * The seasons of the record, and the ones that only the cards know: a corrected record can lose a season, and its texts must stay in reach. The
@@ -208,7 +208,7 @@ private fun LibraryItem.ringsOf(season: Season): EpisodeRings {
 private fun LibraryItem.isSeen(season: Season, isJustSeen: Boolean): Boolean =
     ringsOf(season).isComplete && (isJustSeen || reads.none { it.season == season.number })
 
-private fun LibraryItem.row(season: Season, isOpen: Boolean, isJustSeen: Boolean): SeasonRow {
+internal fun LibraryItem.row(season: Season, isOpen: Boolean, isJustSeen: Boolean): SeasonRow {
     val lines = readsOf(season.number)
     val opinion = opinionOf(season.number)
     val rings = ringsOf(season)
