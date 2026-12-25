@@ -17,6 +17,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
+import type { LampLight } from '../rooms/RoomDescription.ts'
 import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { lampBeam, moonBeam, type BeamLight } from './beams.ts'
@@ -103,12 +104,13 @@ export class LampObject implements Body {
   private hasNightInks = true
   private readonly warm = new Color()
   private readonly around = new Color()
+  private readonly even = new Color()
   private readonly materials: Materials
   private readonly motor: Motor
   private readonly drop: number
   /** The color of the hot wire. */
   private readonly lit: Color
-  private readonly lightAround: number
+  private readonly look: LampLight
   private readonly nightLight: number
   onMove: () => void = () => undefined
   private readonly listeners = new Set<() => void>()
@@ -118,7 +120,7 @@ export class LampObject implements Body {
     this.materials = materials
     this.motor = motor
     this.lit = new Color(look.light.color)
-    this.lightAround = look.light.around
+    this.look = look.light
     this.nightLight = look.nightLight
     if (lampBefore) {
       const { isOn, eye, heat } = lampBefore.light
@@ -330,7 +332,10 @@ export class LampObject implements Body {
     const strength = halo.uniforms['uStrength']
     if (strength) strength.value = glow * tokens['light.halo']
     // The last frame of a change always has the right light.
-    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * this.lightAround), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
+    if (this.lightFrames % this.lightEvery === 0) {
+      const { around, fromWalls } = this.look
+      materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * around), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye), this.even.copy(warm).multiplyScalar(light * fromWalls))
+    }
 
     const hasNightInks = light < NIGHT_INKS
     if (this.hasNightInks === hasNightInks) return

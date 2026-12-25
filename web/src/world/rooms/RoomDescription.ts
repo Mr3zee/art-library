@@ -80,8 +80,10 @@ export interface LampLight {
   power: number
   /** The way from the lamp's light to the furniture, in parts of the width of the room. A far light is more even. */
   distance: number
-  /** The light that the walls and the ceiling give back. A white room gives back more of it. */
+  /** The light around the furniture: a dark room with a lamp and a window. Metal shows it. */
   around: number
+  /** The even light that white walls and a white ceiling give back from all sides, in parts of the light of the lamp. */
+  fromWalls: number
 }
 
 /** The names of the shelves: printed paper in a frame, or embossed tape. */

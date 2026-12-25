@@ -7,4 +7,5 @@ export const WARM_LIGHT: LampLight = {
   power: tokens['light.lamp'],
   distance: tokens['light.lamp-distance'],
   around: tokens['light.environment'],
+  fromWalls: 0,
 }
