@@ -273,7 +273,7 @@ class VisibleFactsTest {
             // A page that starts in the stack knows the item before it.
             assertEquals(listOf(above, standing), room.sharing.items(stack[1]).items.map { it.pose })
             val hidden = room.sharing.answersForFriends()
-            for (id in listOf(stack[0], stack[2])) removeItem(id)
+            for (id in listOf(stack[0], stack[2])) deleteItem(id)
             assertEquals(hidden, room.sharing.answersForFriends())
             assertEquals(listOf(standing, lying, above, standing), poses())
         }
