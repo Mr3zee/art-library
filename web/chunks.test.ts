@@ -20,11 +20,11 @@ const FIRST: Limits = {
   things: [202.9, 67.8],
   /** The room that the reader sees first. */
   bookRoom: [29.8, 11.7],
-  client: [1473, 418],
+  client: [1682, 470],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [31.3, 8.8],
+  texts: [39.1, 10.7],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each

@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.FinishOpinionRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
@@ -163,6 +164,8 @@ internal class WatchedGateway(
         override suspend fun setCopies(itemId: String, request: SetCopiesRequest) = watch { api.setCopies(itemId, request) }
         override suspend fun setCoverCrops(itemId: String, request: SetCoverCropsRequest) = watch { api.setCoverCrops(itemId, request) }
         override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?) = watch { api.addRead(itemId, request, season) }
+        override suspend fun finishOpinion(itemId: String, request: FinishOpinionRequest, season: Int?) =
+            watch { api.finishOpinion(itemId, request, season) }
         override suspend fun updateRead(readId: String, request: UpdateReadRequest) = watch { api.updateRead(readId, request) }
         override suspend fun crossOutRead(readId: String) = watch { api.crossOutRead(readId) }
         override suspend fun restoreLine(lineId: String) = watch { api.restoreLine(lineId) }

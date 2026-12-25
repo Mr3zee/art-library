@@ -48,10 +48,10 @@ class CrateViewModel(
     /** Puts a book from a shelf or from the cart into the crate. It is out of the library then. A book without space stays at its place. */
     fun put(itemId: String) {
         val library = store.state.value.library ?: return
-        if (library.item(itemId) == null) return
+        val item = library.item(itemId) ?: return
         if (!fits(itemId)) {
             val isFull = layoutOf(library).isFull
-            update { it.copy(floor = it.floor.closed(), notice = CrateNotice.NoSpace(itemId, isFull)) }
+            update { it.copy(floor = it.floor.closed(), notice = CrateNotice.NoSpace(itemId, item.kind, isFull)) }
             return
         }
         val seen = library.itemIds(ItemPlace.Crate).orEmpty()

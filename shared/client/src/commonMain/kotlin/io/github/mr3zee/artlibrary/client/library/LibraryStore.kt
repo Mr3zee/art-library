@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.toLoadFailure
@@ -201,6 +202,16 @@ class LibraryStore(private val api: LibraryApi, private val access: suspend () -
         turn.withLock {
             if (session != this.session) return
             saved = saved?.let { library -> library.copy(editions = library.editions.map { byId[it.id] ?: it }) }
+            publish()
+        }
+    }
+
+    /** The user corrected a record by hand. The other rooms don't have it. */
+    internal suspend fun replaceRecord(record: MediaRecord) {
+        val session = session
+        turn.withLock {
+            if (session != this.session) return
+            saved = saved?.let { library -> library.copy(records = library.records.map { if (it.id == record.id) record else it }) }
             publish()
         }
     }

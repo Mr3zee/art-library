@@ -263,12 +263,16 @@ service LibraryService {
   // Adds an experience to a library item. When the status is NOT_STARTED or IN_PROGRESS, it becomes FINISHED. Another status
   // stays. An experience of a season doesn't change the status.
   //
+  // With ends_opinion, the opinion of the same card goes away in the same step: its rating and its review are in the content. It leaves no
+  // crossed-out line, except when it isn't the one that the user saw.
+  //
   // Changes: the item.
   //
   // Errors:
   // - INVALID_ARGUMENT: the season or a value of the content is not valid.
   // - NOT_FOUND: no item of the account has the ID.
   // - FAILED_PRECONDITION: the item is on the cart, or its kind doesn't have the season or a value of the content.
+  // - RESOURCE_EXHAUSTED: the card has no space for the crossed-out line of another opinion.
   rpc AddExperience(AddExperienceRequest) returns (AddExperienceResponse);
 
   // Replaces the content of an experience. The season and the status of the item stay.
@@ -1019,6 +1023,10 @@ message AddExperienceRequest {
   ExperienceContent content = 3;
   // Only for a series. Absent: the complete work.
   optional int32 season = 4;
+  // The opinion becomes this experience.
+  bool ends_opinion = 5;
+  // With ends_opinion: the opinion that the user saw. Absent: the user saw none.
+  optional Opinion shown_opinion = 6;
 }
 
 message AddExperienceResponse {

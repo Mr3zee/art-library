@@ -74,6 +74,11 @@ class JsCardCatalogViewModel internal constructor(private val model: CardCatalog
         model.writeByHand()
     }
 
+    /** Opens the card of a book in the room that the user wrote by hand. `isManual` of the book tells it. */
+    fun correctManual(itemId: String) {
+        model.correctManual(itemId)
+    }
+
     /** @param field [FieldView.field] of a field in [ManualCardView.fields] */
     fun typeManual(field: String, text: String) {
         model.typeManual(ManualField.valueOf(field), text)
@@ -231,6 +236,7 @@ class NewItemView internal constructor(item: NewItem) {
  * `HEIGHT`, `WIDTH`, and `THICKNESS`, always in this order
  * @property understoodAuthors the names that the app reads in the text
  * @property understoodDate the date in words, or `null` when the text isn't a date
+ * @property editionId the edition that the card corrects, or `null` for a new book
  */
 @JsExport
 class ManualCardView internal constructor(card: ManualCard) {
@@ -240,6 +246,7 @@ class ManualCardView internal constructor(card: ManualCard) {
     val understoodDate: String? = card.understoodDate
     val cover: CoverStateView = CoverStateView(card.cover)
     val isSaving: Boolean = card.isSaving
+    val editionId: String? = card.editionId
     val problem: ProblemView? = card.problem?.let(::ProblemView)
 }
 

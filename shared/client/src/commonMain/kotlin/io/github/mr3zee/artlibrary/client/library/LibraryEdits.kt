@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.Experience
+import io.github.mr3zee.artlibrary.api.library.Copies
 import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
@@ -42,7 +43,14 @@ internal suspend fun LibraryStore.save(
     preview: (Library) -> Library,
     send: suspend LibraryApi.(Library) -> LibraryChange,
     isSaved: (Library) -> Boolean = { false },
-): Problem? {
+): Problem? = trySave(preview, send, isSaved)?.toProblem()
+
+/** The same as [save], with the result itself. `null`: the library has the change. */
+internal suspend fun LibraryStore.trySave(
+    preview: (Library) -> Library,
+    send: suspend LibraryApi.(Library) -> LibraryChange,
+    isSaved: (Library) -> Boolean = { false },
+): ChangeResult? {
     val result = change(preview, send)
     // The change ends also when another reader took the place of its caller. The rest of the work must not run then.
     currentCoroutineContext().ensureActive()
@@ -50,7 +58,7 @@ internal suspend fun LibraryStore.save(
         val library = state.value.current
         if (library != null && isSaved(library)) return null
     }
-    return result.toProblem()
+    return result.takeIf { it !is ChangeResult.Saved }
 }
 
 /** The next try after a failure of [save]. The server can have saved the change of the first try, and then it isn't sent again. */
@@ -65,9 +73,9 @@ internal suspend fun LibraryStore.saveAgain(
 }
 
 internal fun Experience.matches(request: ReadRequest): Boolean =
-    date == request.date && ratingQuarters == request.ratingQuarters && review == request.review
+    toRequest() == request
 
-private fun Library.withItem(id: String, change: (LibraryItem) -> LibraryItem): Library =
+internal fun Library.withItem(id: String, change: (LibraryItem) -> LibraryItem): Library =
     copy(items = items.map { if (it.id == id) change(it) else it })
 
 internal fun Library.itemWithRead(readId: String): LibraryItem? = items.find { item -> item.reads.any { it.id == readId } }
@@ -91,6 +99,10 @@ internal fun Library.withChangedRead(readId: String, request: ReadRequest): Libr
     }
 }
 
+/** The opinion becomes the new read, so it leaves no crossed-out line. */
+internal fun Library.withFinishedOpinion(itemId: String, request: ReadRequest): Library =
+    withItem(itemId) { it.copy(opinion = null) }.withNewRead(itemId, request)
+
 /** @param opinion `null` crosses the opinion out */
 internal fun Library.withOpinion(itemId: String, opinion: Opinion?): Library = withItem(itemId) {
     if (it.place == ItemPlace.Cart) it else (if (opinion == null) it.withCrossedOutOpinion() else it).copy(opinion = opinion)
@@ -104,7 +116,7 @@ internal fun Library.withCrossedOutRead(readId: String): Library {
     val item = itemWithRead(readId) ?: return this
     return withItem(item.id) {
         val index = it.reads.indexOfFirst { read -> read.id == readId }
-        val line = it.reads[index].run { CrossedOutLine("${UNSAVED}line-$id", CrossedOutKind.READ, date, ratingQuarters, review, readsAbove = index) }
+        val line = it.reads[index].run { CrossedOutLine("${UNSAVED}line-$id", CrossedOutKind.READ, date, ratingQuarters, review, readsAbove = index, venue = venue, extent = extent, minutes = minutes) }
         // The lines above the read stay above its line.
         val above = it.crossedOut.takeWhile { other -> other.kind == CrossedOutKind.READ && other.readsAbove <= index }
         val rest = it.withoutRead(readId)
@@ -162,7 +174,7 @@ private fun LibraryItem.withoutRead(readId: String): LibraryItem {
     )
 }
 
-private fun CrossedOutLine.toRequest() = ReadRequest(date, ratingQuarters, text)
+private fun CrossedOutLine.toRequest() = ReadRequest(date, ratingQuarters, text, venue, extent, minutes)
 
 /** Returns `null` for a line without a rating and a review. */
 internal fun ReadRequest.toOpinion(): Opinion? =
@@ -170,9 +182,9 @@ internal fun ReadRequest.toOpinion(): Opinion? =
 
 internal fun Opinion.toRequest() = ReadRequest(date = null, ratingQuarters, review)
 
-internal fun Experience.toRequest() = ReadRequest(date, ratingQuarters, review)
+internal fun Experience.toRequest() = ReadRequest(date, ratingQuarters, review, venue, extent, minutes)
 
-private fun ReadRequest.toRead(id: String) = Experience(id, date, ratingQuarters, review)
+private fun ReadRequest.toRead(id: String) = Experience(id, date, ratingQuarters, review, season = null, venue, extent, minutes)
 
 /**
  * Adds a read as the last added one. A changed read can be older than another read with the same date. Then the answer of the
@@ -254,3 +266,9 @@ internal fun Library.withRestoredShelf(oldShelfId: String, index: Int?): Library
         oldShelves = oldShelves.takeWhile { it != old } + oldShelves.dropWhile { it != old }.drop(1).map { it.copy(itemIds = it.itemIds - books) },
     )
 }
+
+internal fun Library.withCopies(itemId: String, copies: Copies): Library =
+    withItem(itemId) { it.copy(edition = copies.edition, holdings = copies.holdings) }
+
+/** @param minutes `null`: the total is the sum of the plays again */
+internal fun Library.withTotalMinutes(itemId: String, minutes: Int?): Library = withItem(itemId) { it.copy(ownTotalMinutes = minutes) }

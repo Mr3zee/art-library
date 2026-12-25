@@ -6,7 +6,7 @@ notes and with 26 of the pictures.
 - Section 1 is for the stakeholder.
 - Section 2 is the matrix: each fact, and the object that shows and changes it.
 - Sections 3 to 6 are the gaps, the reverse check, the differences between the kinds, and the questions.
-- Section 7 says what step M4 of `docs/media-model.md` built for the gaps. P-162 answers the questions of section 6.
+- Section 9 says what step M4 of `docs/media-model.md` built for the gaps, and section 10 what step M8 built. P-162 answers the questions of section 6.
 
 ## 1. Summary for the stakeholder
 
@@ -279,7 +279,7 @@ Nothing in the model is a list of the own items by letter. Proposal: a drawer wi
 - It checked the web app only where a fact of a book had no object: hiding a book and changing an entry by hand. No code calls either of them from the room.
 - It didn't measure if the proposals fit on the cards at 11 px.
 
-## 7. What M4 built
+## 9. What M4 built
 
 M4 built the tables, the calls of `library`, and the rules. The objects of the rooms come with the rooms.
 
@@ -294,3 +294,30 @@ M4 built the tables, the calls of `library`, and the rules. The objects of the r
 | MF13 | One number for each season. The call has the new number and the number that the user saw, so it punches one ring, punches several, takes a punch back, and starts the season again with 0. The status stays, also with the last punch. |
 | MF19 | `face_out` on the item. The status and the rating don't change. |
 | MF24 | The server refuses the move to the cart with the reason: a line, a rating, or a review, also of a season, an episode seen, or an own total. Copies, the parts of the cover, notes, and crossed-out lines go along. |
+
+## 10. What M8 built
+
+M8 built the view models in `shared/client`. "Closed" means that the client has the values, the actions, and the words. No row is closed for the user before
+its web object exists. [Architecture](architecture.md#view-models) has the list of the view models.
+
+| Gap | In the client | What a web object still needs |
+|---|---|---|
+| MF1, MF28 | Closed. `RecordCatalogViewModel.openCard` opens the card of an item: to change a record by hand, or to read another one. `addSeason` adds a season. `CardCatalogViewModel.correctManual` does it for a book by hand. The card of a book from a source isn't there: the open book must show its ISBN, language, and size. | The way from the item to the drawer, and the card in the drawer |
+| MF2 | Closed. `chooseCopy` is the last step on the index card, and `chooseMainCopy` changes it later. | The choice on the card, and a press on the sign of the platform |
+| MF3, MF4, MF8 | Closed. `OpenSeriesViewModel` has the card of the series and one for each season, with "So far", private notes, and crossed-out lines. | The card in the can, and the card behind the head |
+| MF5, MF6, MF21 | Closed: the statuses of each kind with their words, also the own ones. | The end of the strap, the ribbon card of each room, and the two new colors |
+| MF7 | Closed: `setHidden` works for each kind. | The bookplate |
+| MF9 | Closed: hours of a play, the own total, or else the sum (P-162). | The fields on the card of a game |
+| MF10 | Closed: the stamps of a film and of a series, and the copies of a game. | The line of stamps, and the ink pad |
+| MF11 | Closed for the picture of a record by hand. A season has no cover, because `catalog` stores none. | The glue on the index card. For the seasons, a field in `catalog` |
+| MF12 | Closed: the place of each showing. | The three stamps |
+| MF13 | Closed: a press on a ring, several rings, a punch back, and "Watch again". The last punch offers "Finished today" and writes nothing. | The strip |
+| MF14 | Closed: the kinds as tabs, the seasons in rows, many rows at once, platforms with their cases, and additions. | The index cards |
+| MF15 | Closed: the specials are the last row, a season can have an unknown number of episodes, and more than 24 rings give a counter. | The can with "S", the sticker for a year, and the dial |
+| MF17 | Closed: the additions of the open game. | The page "Also in this box" |
+| MF18 | Closed: `RecordView` has the original title only when it differs, and the people and the publishers. | The head of each card |
+| MF19, MF20 | The face of each item has its status and its rating, so each pose and each spine can show them. | The drawing |
+| MF22 | The face has the cases of 20 cans, with the seasons of each strap. | A layout for an item with several cases |
+| MF24 | The card of an item on the trolley has a reason in place of its lines. Private notes and copies work. | The card of an item on the trolley |
+
+M8 didn't touch MF16, MF23, and MF25 to MF27. MF29 and MF30 are only objects and drawings.
