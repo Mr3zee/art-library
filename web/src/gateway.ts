@@ -20,7 +20,7 @@ const SELF_TEST_OUTCOMES = ['OK', 'WARNING', 'FAILED', 'NOT_CHECKED', 'PRIVATE_A
  * - `?turned=1` has items that lie in stacks, 10 of 100, and items that show their fronts, 2 of 100, in both rooms, and in the rooms of friends on this instance.
  * - `?signedOut=1` starts at the front desk, without a session.
  * - `?firstRun=1` is a library without accounts.
- * - `?registration=INVITE` or `CLOSED` limits who can register.
+ * - `?registration=INVITE` or `CLOSED` limits who can register, until the administrator changes it.
  * - `?language=test` shows the test language, see `App.tsx`, and `?region=DE` another region, see `texts/region.ts`.
  * - `?friends=1` has friends in each state, and `?friends=0` has none. `?visit=<address>` goes to one of them, see `world/visit/entrance.ts`.
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,

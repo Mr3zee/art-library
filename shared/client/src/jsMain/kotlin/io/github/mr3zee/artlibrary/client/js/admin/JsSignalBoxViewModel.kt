@@ -52,7 +52,6 @@ class JsSignalBoxViewModel internal constructor(private val model: SignalBoxView
  *
  * @property isLoaded false: the other values have no meaning yet
  * @property mode `OFF`, `OPEN`, `ALLOWLIST`, or `UNKNOWN`
- * @property proxy `NO_PROBLEM`, `NOT_TRUSTED`, `CLIENT_NOT_NAMED`, or `UNKNOWN`
  * @property lever its steps are modes
  */
 @JsExport
@@ -61,9 +60,6 @@ class SignalBoxView internal constructor(state: SignalBoxState) {
     val isLoading: Boolean = state.isLoading
     val problem: AdministrationProblemView? = state.problem?.let(::AdministrationProblemView)
     val domain: String? = state.settings?.domain
-    val endpoint: String? = state.settings?.endpoint
-    val endpointsVersion: Double? = state.settings?.endpointsVersion?.toDouble()
-    val proxy: String = state.proxy.name
     val mode: String = (state.settings?.mode ?: FederationMode.UNKNOWN).name
     val lever: StepView<String> = state.lever.toView { it.name }
     val blocked: Array<RuleView> = state.blocked.map(::RuleView).toTypedArray()

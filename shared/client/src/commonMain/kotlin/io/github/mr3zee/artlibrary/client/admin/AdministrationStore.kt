@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.admin
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.federation.AccountFederation
 import io.github.mr3zee.artlibrary.api.federation.FederationSettings
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -41,14 +42,22 @@ internal sealed interface Reply<out T> {
  *
  * This protects nothing. The server checks the role for each call. All code runs on the main thread, as in a view model.
  *
+ * @param onInstance gives the last answer to the reader's card, which shows the registration mode too
  * @param onForbidden asks the server for the current role of the account
  */
-class AdministrationStore internal constructor(private val api: GatewayApi, private val onForbidden: suspend () -> Unit) {
+class AdministrationStore internal constructor(
+    private val api: GatewayApi,
+    onInstance: (InstanceInfo) -> Unit,
+    private val onForbidden: suspend () -> Unit,
+) {
     val accounts: Part<ManagedAccountList> = Part { api.accounts.getAccounts() }
 
     /** Which accounts can have contact with other instances. */
     val contacts: Part<List<AccountFederation>> = Part { api.federation.getAccounts() }
     val settings: Part<FederationSettings> = Part { api.federation.getSettings() }
+
+    /** Everybody can read it. It is a part because the administrator changes its registration mode. */
+    val instance: Part<InstanceInfo> = Part(onInstance) { api.auth.instance() }
 
     /** The ID of the reader, or `null` when the reader isn't an administrator. */
     internal var administratorId: String? = null
@@ -84,7 +93,7 @@ class AdministrationStore internal constructor(private val api: GatewayApi, priv
     /** When this function returns, neither the store nor a view model has data of the administration. */
     private fun clear() {
         visit++
-        for (part in listOf(accounts, contacts, settings)) part.clear()
+        for (part in listOf(accounts, contacts, settings, instance)) part.clear()
         for (viewer in viewers) viewer.forget()
     }
 
@@ -108,7 +117,7 @@ class AdministrationStore internal constructor(private val api: GatewayApi, priv
     }
 
     /** One answer of the server, and the changes that return it. The calls run one after the other. */
-    inner class Part<T : Any> internal constructor(private val request: suspend () -> T) {
+    inner class Part<T : Any> internal constructor(private val onAnswer: (T) -> Unit = {}, private val request: suspend () -> T) {
         private val mutableState = MutableStateFlow(Answer<T>())
         val state: StateFlow<Answer<T>> = mutableState.asStateFlow()
         internal val value: T? get() = state.value.value
@@ -126,7 +135,7 @@ class AdministrationStore internal constructor(private val api: GatewayApi, priv
         internal suspend fun change(send: suspend GatewayApi.() -> T): AdministrationProblem? = inTurn {
             when (val reply = ask(send)) {
                 is Reply.Done -> {
-                    mutableState.value = Answer(reply.value)
+                    store(reply.value)
                     null
                 }
 
@@ -159,10 +168,15 @@ class AdministrationStore internal constructor(private val api: GatewayApi, priv
         private suspend fun reload() {
             mutableState.value = state.value.copy(isLoading = true)
             when (val reply = ask { request() }) {
-                is Reply.Done -> mutableState.value = Answer(reply.value)
+                is Reply.Done -> store(reply.value)
                 is Reply.Failed -> mutableState.value = Answer(value, problem = reply.error.toLoadProblem())
                 Reply.Late -> Unit
             }
+        }
+
+        private fun store(value: T) {
+            mutableState.value = Answer(value)
+            onAnswer(value)
         }
 
         internal fun clear() {

@@ -1,8 +1,6 @@
 package io.github.mr3zee.artlibrary.client.admin
 
-import io.github.mr3zee.artlibrary.api.federation.FederationSettings
 import io.github.mr3zee.artlibrary.api.federation.InstanceKey
-import io.github.mr3zee.artlibrary.api.federation.ProxyState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -20,9 +18,6 @@ enum class KeyAction {
 /** @property keyId the key that the administrator saw at the first motion. The server refuses the action for another key. */
 data class KeyStep(val action: KeyAction, val keyId: String)
 
-/** The most important thing on the keeper's side, for the tag at the brass key. The first cause in this order wins. */
-enum class KeeperTag { KEY_REFUSED, NO_KEY_COPY, PROXY_PROBLEM, NOTHING }
-
 /**
  * @property key `null` before the first answer and without a domain
  * @property isRefused all known instances refuse the key
@@ -31,7 +26,6 @@ enum class KeeperTag { KEY_REFUSED, NO_KEY_COPY, PROXY_PROBLEM, NOTHING }
 data class KeyCabinetState(
     val key: InstanceKey? = null,
     val isRefused: Boolean = false,
-    val tag: KeeperTag = KeeperTag.NOTHING,
     val isLoading: Boolean = false,
     val problem: AdministrationProblem? = null,
     val step: StepState<KeyStep> = StepState(),
@@ -77,16 +71,8 @@ class KeyCabinetViewModel(
         val key = settings?.key
         steps.keepOfferIf { step -> key != null && stepOf(step.action, key) == step }
         mutableState.value = KeyCabinetState(
-            key, settings?.ownKeyRejected == true, tagOf(settings), answer.isLoading, answer.problem, steps.state,
+            key, settings?.ownKeyRejected == true, answer.isLoading, answer.problem, steps.state,
         )
-    }
-
-    private fun tagOf(settings: FederationSettings?): KeeperTag = when {
-        settings == null -> KeeperTag.NOTHING
-        settings.ownKeyRejected -> KeeperTag.KEY_REFUSED
-        settings.key?.backupConfirmed == false -> KeeperTag.NO_KEY_COPY
-        settings.proxy == ProxyState.NOT_TRUSTED || settings.proxy == ProxyState.CLIENT_NOT_NAMED -> KeeperTag.PROXY_PROBLEM
-        else -> KeeperTag.NOTHING
     }
 
     override fun forgetOwnState() = steps.forget()

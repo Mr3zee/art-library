@@ -96,7 +96,7 @@ class SessionStore(
     val sharing = SharingStore(api.sharing)
     val visit = VisitStore(api.visits, friends, dispatcher, clock)
     val copies = CopyStore(api, visit, library, dispatcher)
-    val administration = AdministrationStore(api, onForbidden = ::updateAccount)
+    val administration = AdministrationStore(api, onInstance = ::storeInstance, onForbidden = ::updateAccount)
 
     fun library(wing: Wing): LibraryStore = libraries.getValue(wing)
 
@@ -247,6 +247,10 @@ class SessionStore(
         }
         enter(current)
         throw rejection(409, ApiErrorCode.CONFLICT, Messages.OTHER_READER)
+    }
+
+    private fun storeInstance(instance: InstanceInfo) {
+        mutableState.value = state.value.copy(instance = instance)
     }
 
     /** The server refused a call for the role, so the role of the account in the room can be old. */

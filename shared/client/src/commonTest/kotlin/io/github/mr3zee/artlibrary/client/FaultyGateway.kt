@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
@@ -275,5 +276,6 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun delete(accountId: String) = call("delete") { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = call("createPasswordLink") { api.createPasswordLink(accountId) }
         override suspend fun cancelPasswordLink(accountId: String) = call("cancelPasswordLink") { api.cancelPasswordLink(accountId) }
+        override suspend fun setRegistrationMode(mode: RegistrationMode) = call("setRegistrationMode") { api.setRegistrationMode(mode) }
     }
 }

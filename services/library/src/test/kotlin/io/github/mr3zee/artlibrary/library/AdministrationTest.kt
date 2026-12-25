@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.common.tablesWith
 import io.github.mr3zee.artlibrary.library.account.AttemptLimit
@@ -17,13 +18,16 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsRequest
 import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
+import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
 import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
+import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -483,6 +487,86 @@ class AdministrationTest {
         useLink(code, from = "2")
         assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("bob", NEW_PASSWORD, from = "1") }
         signIn("bob", NEW_PASSWORD, from = "2")
+    }
+
+    // The registration mode.
+
+    private suspend fun TestServer.setMode(administrator: String, mode: ProtoRegistrationMode) {
+        administration.setRegistrationMode(SetRegistrationModeRequest {
+            administratorId = administrator
+            registrationMode = mode
+        })
+    }
+
+    private suspend fun TestServer.mode() = accounts.getInstanceInfo(GetInstanceInfoRequest {}).registrationMode
+
+    @Test
+    fun theRegistrationObeysTheNewModeAtOnce() = test {
+        val ann = register("ann").account.id
+        register("bob")
+        setMode(ann, ProtoRegistrationMode.CLOSED)
+        assertEquals<ProtoRegistrationMode>(ProtoRegistrationMode.CLOSED, mode())
+        assertStatus(GrpcStatusCode.PERMISSION_DENIED) { register("cat") }
+
+        setMode(ann, ProtoRegistrationMode.INVITE)
+        assertStatus(GrpcStatusCode.NOT_FOUND) { register("cat") }
+        val codes = List(2) { invite(ann) }
+        register("cat", codes[0])
+
+        // An open invite stays, and it works only in its mode.
+        setMode(ann, ProtoRegistrationMode.CLOSED)
+        assertStatus(GrpcStatusCode.PERMISSION_DENIED) { register("dan", codes[1]) }
+        setMode(ann, ProtoRegistrationMode.INVITE)
+        register("dan", codes[1])
+        setMode(ann, ProtoRegistrationMode.OPEN)
+        register("eve")
+        assertEquals(5, list(ann).accounts.size)
+    }
+
+    @Test
+    fun theStoredModeWinsAtARestart() {
+        lateinit var database: DatabaseConfig
+        test(RegistrationMode.INVITE) {
+            database = this.database
+            assertEquals<ProtoRegistrationMode>(ProtoRegistrationMode.INVITE, mode())
+            setMode(register("ann").account.id, ProtoRegistrationMode.CLOSED)
+        }
+        TestServer(RegistrationMode.OPEN, database = database).use { server ->
+            runBlocking {
+                assertEquals<ProtoRegistrationMode>(ProtoRegistrationMode.CLOSED, server.mode())
+                assertStatus(GrpcStatusCode.PERMISSION_DENIED) { server.register("bob") }
+            }
+        }
+    }
+
+    @Test
+    fun onlyAnAdministratorChangesTheMode() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob").account.id
+        for (id in listOf(bob, Uuid.random().toString(), "x", "")) {
+            assertStatus(GrpcStatusCode.PERMISSION_DENIED) { setMode(id, ProtoRegistrationMode.CLOSED) }
+        }
+        assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { setMode(ann, ProtoRegistrationMode.UNSPECIFIED) }
+        assertEquals<ProtoRegistrationMode>(ProtoRegistrationMode.OPEN, mode())
+    }
+
+    /** The registration has its lock and checked the old mode. The change waits for its end, so no account comes after the answer. */
+    @Test
+    fun aChangeOfTheModeWaitsForARunningRegistration() = test {
+        val ann = register("ann").account.id
+        repeat(10) { round ->
+            setMode(ann, ProtoRegistrationMode.OPEN)
+            var countAfterChange = 0L
+            inParallel(4) {
+                if (it == 0) {
+                    setMode(ann, ProtoRegistrationMode.CLOSED)
+                    countAfterChange = count("account").toLong()
+                } else {
+                    runCatching { registerWithoutWing("user$round-$it") }
+                }
+            }
+            assertEquals(countAfterChange, count("account").toLong(), "Round $round")
+        }
     }
 
     // The deletion.

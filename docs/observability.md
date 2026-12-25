@@ -497,7 +497,8 @@ The own libraries work during this time.
 ### Sign-in attack
 
 1. Check that the limits for each source work (C1).
-2. Set the registration mode to `closed` for the time of the attack.
+2. Set the registration mode to `CLOSED` for the time of the attack. It needs no restart, see
+   [Who can register](run-an-instance.md#who-can-register).
 3. Block the networks with the most new connections in the host firewall. The proxy writes no access log, so use the counters of the
    firewall.
 
@@ -519,7 +520,7 @@ The app doesn't embed Grafana and doesn't draw charts over time. The compartment
 |---|---|---|---|
 | State | Ready or not for each service, database, sources. Free disk space, with a warning at 80%. | `/ready` with a text, no route for it | New: `GET /admin/status` and a status call in each service |
 | Version | The running release, and a link to the release notes and to the source | None | A field in `GET /admin/status`. No check for updates by itself (Q11). |
-| Registration mode | Open, invite, or closed, and a change without a restart | Only `REGISTRATION_MODE`, read at the start | New: the mode in the `library` database, as for federation. The variable is for the first start. |
+| Registration mode | Open, invite, or closed, and a change without a restart | `PUT /admin/registration`. The mode is in the `library` database, and `REGISTRATION_MODE` is for the first start. | The web part |
 | Accounts | User name, display name, role, day of registration, on or off | `AccountAdministrationService` in `library`, and the routes under `/admin/accounts`: list, turn off, delete, one-time link for a new password | The web part |
 | Invites | Make one, see the number and the expiry of open ones, revoke one | `POST /auth/invites`. The database has only the hash. | New: list by the day of creation, and revoke |
 | Federation of an account | On or off | `ListAccountRules`, `SetAccountFederation`, `PUT /admin/federation/accounts/{accountId}` | F11 |

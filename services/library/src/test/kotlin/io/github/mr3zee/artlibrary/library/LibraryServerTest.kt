@@ -34,10 +34,10 @@ class LibraryServerTest {
             LibraryConfig.fromEnvironment(Environment(mapOf("LIBRARY_DB_PASSWORD" to "x", *variables)))
 
         assertEquals("Art Library", config().instanceName)
-        assertEquals(RegistrationMode.INVITE, config("REGISTRATION_MODE" to "").registrationMode)
+        assertEquals(RegistrationMode.INVITE, config("REGISTRATION_MODE" to "").firstRegistrationMode)
         val custom = config("INSTANCE_NAME" to "Home", "REGISTRATION_MODE" to "closed")
         assertEquals("Home", custom.instanceName)
-        assertEquals(RegistrationMode.CLOSED, custom.registrationMode)
+        assertEquals(RegistrationMode.CLOSED, custom.firstRegistrationMode)
         assertFailsWith<StartupException> { config("REGISTRATION_MODE" to "friends") }
         assertEquals(64, config("CRATE_MAX_BOOKS" to "").maxCrateItems)
         assertEquals(24, config("CRATE_MAX_BOOKS" to "24").maxCrateItems)

@@ -33,14 +33,12 @@ class JsKeyCabinetViewModel internal constructor(private val model: KeyCabinetVi
 /**
  * See `KeyCabinetState` in `shared/client`.
  *
- * @property tag `KEY_REFUSED`, `NO_KEY_COPY`, `PROXY_PROBLEM`, or `NOTHING`
  * @property step its steps are values of `KeyAction`
  */
 @JsExport
 class KeyCabinetView internal constructor(state: KeyCabinetState) {
     val key: InstanceKeyView? = state.key?.let(::InstanceKeyView)
     val isRefused: Boolean = state.isRefused
-    val tag: String = state.tag.name
     val isLoading: Boolean = state.isLoading
     val problem: AdministrationProblemView? = state.problem?.let(::AdministrationProblemView)
     val step: StepView<String> = state.step.toView { it.action.name }

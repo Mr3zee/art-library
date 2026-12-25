@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.gateway.conformance
 import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode as ApiRegistrationMode
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
@@ -195,6 +196,8 @@ import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesResponse
+import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeRequest
+import io.github.mr3zee.artlibrary.library.v1.SetRegistrationModeResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.Shelf
@@ -374,6 +377,12 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 code = link.link.substringAfter("#code=")
                 expiresAt = link.expiresAt.toTimestamp()
             }
+        }
+
+        override suspend fun setRegistrationMode(message: SetRegistrationModeRequest) = call {
+            checkAccount(message.administratorId)
+            val _ = api.setRegistrationMode(ApiRegistrationMode.valueOf(message.registrationMode.toString()))
+            SetRegistrationModeResponse {}
         }
 
         override suspend fun cancelPasswordLink(message: CancelPasswordLinkRequest) = call {

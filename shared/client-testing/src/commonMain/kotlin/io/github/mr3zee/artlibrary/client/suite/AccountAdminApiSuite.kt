@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
@@ -194,6 +195,25 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         assertError(409, ApiErrorCode.CONFLICT) { accounts.delete(bob) }
         assertEquals(before, accounts.getAccounts())
         assertEquals("bob", signIn("bob").userName)
+    }
+
+    /** Each registration obeys the new mode at once, and everybody can read it. */
+    @Test
+    fun setsWhoCanRegister() = test {
+        suspend fun register(name: String, code: String? = null) = auth.register(RegisterRequest(name, "correct horse", name, code))
+
+        assertEquals(RegistrationMode.CLOSED, accounts.setRegistrationMode(RegistrationMode.CLOSED).registrationMode)
+        assertError(403, ApiErrorCode.REGISTRATION_CLOSED) { register("dan") }
+        val answer = accounts.setRegistrationMode(RegistrationMode.INVITE)
+        assertEquals(answer, auth.instance())
+        assertError(404, ApiErrorCode.INVALID_INVITE) { register("dan") }
+        register("dan", auth.createInvite().code)
+        // The new reader is signed in now.
+        assertError(403, ApiErrorCode.FORBIDDEN) { accounts.setRegistrationMode(RegistrationMode.OPEN) }
+        assertEquals(RegistrationMode.INVITE, auth.instance().registrationMode)
+        signIn("ann")
+        accounts.setRegistrationMode(RegistrationMode.OPEN)
+        register("eve")
     }
 
     /** Signs in `ann`, and waits until each service deleted the data. */

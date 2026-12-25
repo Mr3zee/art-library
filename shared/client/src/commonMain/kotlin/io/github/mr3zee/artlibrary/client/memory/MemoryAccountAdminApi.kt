@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
 import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.domain.PasswordLink
 import kotlin.random.Random
@@ -63,6 +65,11 @@ internal class MemoryAccountAdminApi(
     override suspend fun cancelPasswordLink(accountId: String): ManagedAccountList = change(accountId) {
         it.passwordLink = null
         list()
+    }
+
+    override suspend fun setRegistrationMode(mode: RegistrationMode): InstanceInfo = administrator {
+        state.registrationMode = mode
+        state.instance()
     }
 
     private fun list(): ManagedAccountList {

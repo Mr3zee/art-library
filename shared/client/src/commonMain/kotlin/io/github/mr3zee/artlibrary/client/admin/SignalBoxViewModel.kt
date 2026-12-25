@@ -4,7 +4,6 @@ import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationSettings
 import io.github.mr3zee.artlibrary.api.federation.InstanceRule
 import io.github.mr3zee.artlibrary.api.federation.KnownInstance
-import io.github.mr3zee.artlibrary.api.federation.ProxyState
 import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.federation.SelfTestReport
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -59,7 +58,6 @@ data class SignalBoxState(
     val blocked: List<InstanceRule> get() = rules(RuleList.BLOCK)
     val allowed: List<InstanceRule> get() = rules(RuleList.ALLOW)
     val knownInstances: List<KnownInstance> get() = settings?.knownInstances.orEmpty()
-    val proxy: ProxyState get() = settings?.proxy ?: ProxyState.UNKNOWN
 
     private fun rules(list: RuleList) = settings?.rules.orEmpty().filter { it.list == list }
 }
