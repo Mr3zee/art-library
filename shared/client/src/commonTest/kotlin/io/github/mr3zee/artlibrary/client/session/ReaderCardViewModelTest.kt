@@ -510,7 +510,6 @@ class ReaderCardViewModelTest {
         desk.model.checkSession()
         desk.assertShowsBob()
         assertFalse(desk.state.isBusy)
-        assertNull(desk.session.undo.state.value.problem)
     }
 
     /** Without a check, each call that could change the library of the other reader finds the switch. */
@@ -674,11 +673,11 @@ class ReaderCardViewModelTest {
             val drafts = desk.session.drafts
             assertTrue(drafts.reads.isEmpty() && drafts.openReads.isEmpty() && drafts.savingReads.isEmpty())
             assertNull(drafts.status)
-            assertNull(drafts.bookProblem)
-            val labels = drafts.labelsOf(desk.session.library)
-            assertNull(labels.label)
-            assertNull(labels.labelAttempt)
-            assertNull(labels.shelvesProblem)
+            val own = drafts.ofRoom(desk.session.library)
+            assertNull(own.bookProblem)
+            assertNull(own.label)
+            assertNull(own.labelAttempt)
+            assertNull(own.shelvesProblem)
         }
     }
 
@@ -709,7 +708,7 @@ class ReaderCardViewModelTest {
             shelves.commitLabel()
             assertEquals(ProblemKind.UNAVAILABLE to Messages.NOT_SENT, shelves.state.value.problem?.let { it.kind to it.text })
             assertEquals("New", shelves.state.value.draft?.text)
-            assertNull(session.drafts.labelsOf(session.library).labelAttempt)
+            assertNull(session.drafts.ofRoom(session.library).labelAttempt)
             assertEquals(0, desk.api.count("createShelf"))
             assertEquals(1, desk.api.count("getLibrary"))
 

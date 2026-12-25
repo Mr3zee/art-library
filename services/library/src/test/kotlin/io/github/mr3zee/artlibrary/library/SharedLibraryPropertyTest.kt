@@ -88,7 +88,7 @@ class SharedLibraryPropertyTest {
             val hidden = calls.get().itemsInOrder().filter { it.hidden }.map { it.id }.shuffled(random)
             hiddenItems += hidden.size
 
-            for (id in hidden) calls.removeItem(id)
+            for (id in hidden) calls.deleteItem(id)
             val afterDelete = sharing.visit()
             assertEquals(afterDelete.library.itemBytes, withHidden.library.itemBytes, "seed $seed")
             assertEquals(afterDelete.outline.outline, withHidden.outline.outline, "seed $seed")
@@ -375,6 +375,8 @@ class SharedLibraryPropertyTest {
                 // the only ones that keep the counter.
                 val changes = when (action) {
                     "switch" -> 1
+                    // The book goes into the crate, and then it falls. The friends see only the first step.
+                    "remove" -> 1
                     in onlyForOwner -> 0
                     else -> library.revision - revision
                 }

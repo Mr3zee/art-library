@@ -199,11 +199,11 @@ screen reader, and the line of light for the focus then work without more code.
 - A motion is a `Spring` and a function for `motor.start`. It returns `false` when it is at rest.
 - A text that the user types is a DOM layer, not a picture. For a paper that comes to the reader, use `PaperLayer` in
   `src/world/papers`: give it the rectangle on the window, the home of the paper, and a function that builds its 3D parts.
-  `UndoSlip.tsx` is the smallest example.
+  `ProblemSlip.tsx` is the smallest example.
 - The words on a paper sound like the room: "Write it down", "Leave it", "Put away". The accessible name starts with the
   same words and says what happens.
 - A label or another object that a finger must hold first has `needsLongPress`. An earlier move of the finger scrolls.
-- A problem of a view model goes to the slip. Add it to `useSlip.ts`.
+- A problem of a view model goes to the slip. Add it to `useProblem.ts`. When the reason can pass, the view model has `tryAgain`.
 - A color, a roughness, and a time come from a design token.
 
 ## Fonts

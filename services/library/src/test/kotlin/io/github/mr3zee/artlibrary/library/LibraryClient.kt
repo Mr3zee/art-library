@@ -216,6 +216,12 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         itemId = item
     }).change
 
+    /** Deletes an item from each place: through the crate, or out of it. */
+    suspend fun deleteItem(item: String): LibraryChange {
+        if (get().crate.items.none { it.item.id == item }) putInCrate(item)
+        return emptyCrate(listOf(item))
+    }
+
     /** @param expected the items that the client knows. Without a value, the call first reads them. */
     suspend fun putInCrate(item: String, expected: List<String>? = null): LibraryChange {
         val known = expected ?: get().crate.items.map { it.item.id }

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine } from './card.ts'
-import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, failMove, item, labelOf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectSolid } from './watch.ts'
 
@@ -92,10 +92,9 @@ for (const isOn of [true, false]) {
     await look('strip over the open floor')
     await strip.getByRole('button', { name: 'Close the floor' }).click()
     await expect(strip).toHaveCount(0)
-    await moveShelf(page, 'Classics', 'Other worlds')
-    await expect(slip(page)).toHaveAttribute('data-still', 'true')
+    await failMove(page, 'Classics', 'Other worlds')
     pale.push(...(await findPaleWords(page, 'slip')))
-    await slip(page).getByRole('button', { name: 'Take it back' }).click()
+    await slip(page).getByRole('button', { name: 'Put away' }).click()
     const unfinished = await openBook(page, 'Thinking, Fast and Slow')
     await look('book with the line "Not finished"')
     await page.keyboard.press('Escape')
@@ -356,9 +355,8 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
     if (width < height) {
       await page.evaluate(() => { window.room.engine.rig.goTo(0) })
       await rest(page)
-      await moveShelf(page, 'Other worlds', 'Ideas')
-    } else await moveShelf(page, 'Classics', 'Other worlds')
-    await expect(slip(page)).toHaveAttribute('data-still', 'true')
+      await failMove(page, 'Other worlds', 'Ideas')
+    } else await failMove(page, 'Classics', 'Other worlds')
     const { paper, crate } = await page.evaluate(() => {
       const { left, right, top, bottom } = document.querySelector('.slip')?.getBoundingClientRect() ?? new DOMRect()
       return { paper: { left, right, top, bottom }, crate: window.room.object('crate') }
@@ -375,12 +373,12 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
       return [...document.querySelectorAll('.slip-actions button')].some((each) => each.getBoundingClientRect().right > (paper?.right ?? 0) - 6)
     })
     expect(isCut, size).toBe(false)
-    await slip(page).getByRole('button', { name: 'Take it back' }).click()
+    await slip(page).getByRole('button', { name: 'Put away' }).click()
     await expect(slip(page)).toHaveCount(0)
   }
 })
 
-test('a finger on a label scrolls, and after a long press it moves the shelf with a slip to take it back', { tag: NIGHTLY }, async ({ page }) => {
+test('a finger on a label scrolls, and after a long press it moves the shelf, and a second drag moves it back', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
   const before = await order()
@@ -409,8 +407,13 @@ test('a finger on a label scrolls, and after a long press it moves the shelf wit
   await pass(page, 500)
   await drag()
   expect(await order()).not.toEqual(before)
-  await expect(slip(page)).toContainText('The shelf Classics has another place.')
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect(announced(page)).toHaveText('Classics is now after Ideas. It was after Other worlds.')
+  const [back, start] = [await objectOf(page, await labelOf(page, 'Classics')), await objectOf(page, await labelOf(page, 'Ideas'))]
+  await finger('pointerdown', back.x, back.y)
+  await pass(page, 500)
+  await finger('pointermove', (back.x + start.x) / 2, (back.y + start.y) / 2)
+  await finger('pointermove', start.x, start.y)
+  await finger('pointerup', start.x, start.y)
   await expect.poll(order).toEqual(before)
   await expect(slip(page)).toHaveCount(0)
   await expectStill(page)

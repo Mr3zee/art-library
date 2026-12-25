@@ -10,6 +10,7 @@ import { labelPaper, labelSize } from '../objects/labelForm.ts'
 import { at } from '../objects/parts.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
+import { describeMove } from '../useLabels.ts'
 import { fitLabel } from './fitLabel.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
@@ -195,7 +196,10 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
   const move = (step: number, canMove: boolean) => {
     if (!canMove) return
     playSound('label')
-    if (label) model.moveShelf(label.shelfId, index + step)
+    if (!label) return
+    const text = describeMove(shelves.labels, label.shelfId, index + step)
+    model.moveShelf(label.shelfId, index + step)
+    if (text !== null) announce(text)
   }
   const remove = (target: string | null) => {
     if (!label) return

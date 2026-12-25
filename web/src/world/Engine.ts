@@ -67,17 +67,16 @@ export interface EngineListeners {
   onReturned: (itemId: string) => void
   onLanded: (itemId: string) => void
   onShown: () => void
-  /** The last new book left its drawer, or a book is back in it. */
+  /** The last new book left its drawer. */
   onDrawerFree: () => void
   /** The room waits for the shelves of the last reader, or not anymore. See `Engine.isSwitching`. */
   onSwitch: (isSwitching: boolean) => void
 }
 
-/** Where new books come from, and which books go back into a drawer. */
+/** Where new books come from. */
 interface Source {
   list: DrawerSpace | null
   book: { book: BookView; drawer: DrawerSpace } | null
-  back: { itemIds: readonly string[]; drawer: DrawerSpace } | null
 }
 
 /** A change of the library that waits for the motions before it. */
@@ -153,7 +152,7 @@ export class Engine {
   /** The next states of the library. They wait until the motions before them end. */
   private readonly next: Change[] = []
   /** The drawer of the new books and of the books that go back. A change of the library keeps it while it waits. */
-  private readonly source: Source = { list: null, book: null, back: null }
+  private readonly source: Source = { list: null, book: null }
   /** The motions play faster while a state of the library waits for them. */
   private pace = 1
   /** The reader wants this book. It waits until its board has its last state. */
@@ -627,7 +626,7 @@ export class Engine {
     this.field.onLanded = onLanded
     this.field.onDrawerFree = () => {
       // A change that waits can still need the drawer.
-      if (!this.hasBooksInDrawer && !this.source.book && !this.source.back) onDrawerFree()
+      if (!this.hasBooksInDrawer && !this.source.book) onDrawerFree()
     }
   }
 
@@ -1172,12 +1171,9 @@ export class Engine {
     // Only the last place of a book in the hand counts. Each other action has its own motion.
     const isSameHand = last !== undefined && last.view.heldItemId === view.heldItemId
     const source = { ...this.source }
-    const { back } = source
     // The books of a list that can't start yet come together.
-    if (isSameHand && hasSameBooks(last.crate, crate) && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list && !last.source.back))) this.next.pop()
+    if (isSameHand && hasSameBooks(last.crate, crate) && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list))) this.next.pop()
     this.next.push({ view, source, crate })
-    const ids = idsOf(view)
-    if (back?.itemIds.every((itemId) => !ids.has(itemId))) this.source.back = null
     this.takeNext()
   }
 
@@ -1200,11 +1196,11 @@ export class Engine {
 
   /** New books are in the drawer, or a change that waits brings some. */
   get hasBooksInDrawer(): boolean {
-    return this.field.hasBooksInDrawer || this.next.some(({ view, source }) => source.back !== null || ((source.list ?? source.book) !== null && [...idsOf(view)].some((itemId) => !this.field.placeOf(itemId))))
+    return this.field.hasBooksInDrawer || this.next.some(({ view, source }) => (source.list ?? source.book) !== null && [...idsOf(view)].some((itemId) => !this.field.placeOf(itemId)))
   }
 
   /** @returns `false` when the state must wait */
-  private show({ view, crate, source: { list, book, back } }: Change): boolean {
+  private show({ view, crate, source: { list, book } }: Change): boolean {
     const { room } = this
     const plan = planShelving(view, room)
     const boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
@@ -1218,10 +1214,7 @@ export class Engine {
     for (const placed of view.cart.books) put({ book: placed.book, placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
-    const ids = idsOf(view)
-    const isBack = back?.itemIds.every((itemId) => !ids.has(itemId)) === true
-    // The boards stay until the books that go back into the drawer are out of their rows.
-    if (!isBack && !this.field.isReturning) this.limitTravels(plan, planCart(view.cart.boards, room, tokens))
+    this.limitTravels(plan, planCart(view.cart.boards, room, tokens))
     this.field.expectBook(book)
     this.field.expectList(list)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
@@ -1232,7 +1225,6 @@ export class Engine {
     for (const place of this.field.stopsOf({ boards, heldId, kept })) this.revealBoard(place)
     this.field.easeHand()
     if (!this.field.canArrange({ boards, heldId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
-    if (isBack) this.field.sendBack(back.itemIds, back.drawer)
     this.showEmptyShelves(false)
     this.showCart(view.hasCart)
     this.standing.plan = plan
@@ -1317,16 +1309,6 @@ export class Engine {
   /** This new book comes out of a drawer, or `null` when it doesn't come. */
   expectBook(book: BookView | null, drawer: number) {
     this.source.book = book && { book, drawer: this.objects.drawers.spaceOf(drawer) }
-  }
-
-  /** The next change of the library takes the books away. Returns `true` when the reader sees how they go into the drawer. */
-  sendBack(itemIds: readonly string[], drawer: number): boolean {
-    this.field.onOut = () => {
-      this.limitTravels()
-      this.revealDrawer(drawer)
-    }
-    this.source.back = { itemIds, drawer: this.objects.drawers.spaceOf(drawer) }
-    return this.field.isNear(itemIds)
   }
 
   /** Moves the camera to an open drawer. */
