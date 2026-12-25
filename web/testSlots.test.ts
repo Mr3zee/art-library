@@ -161,7 +161,7 @@ void test('a worktree refuses the complete merge check and the complete run as i
   }
 })
 
-void test('the merge check takes slots for its parts only when the room is one of them', () => {
+void test('the merge check takes slots for its parts only when the room is one of them, and it names the slowest specs of the room', () => {
   const { directory: state } = budget(9)
   const [, copy = ''] = checkout(false)
   const directory = join(copy, '../..')
@@ -170,6 +170,7 @@ void test('the merge check takes slots for its parts only when the room is one o
   copyFileSync(join(root, 'tools/verify.mjs'), verify)
   writeFileSync(space, '#!/bin/sh\n', { mode: 0o755 })
   for (const name of ['services', 'shared']) mkdirSync(join(directory, name))
+  const pnpm = join(directory, 'pnpm')
   try {
     // The commands of the parts are missing here, so each part fails at once.
     const slotsOf = (only: string) => {
@@ -180,14 +181,29 @@ void test('the merge check takes slots for its parts only when the room is one o
     assert.equal(slotsOf('ids,site,web'), null)
     assert.equal(slotsOf('gradle,web'), null)
     assert.equal(slotsOf('web,room'), '6')
+
+    mkdirSync(join(directory, 'web'))
+    writeFileSync(pnpm, `#!/bin/sh
+cat <<'END'
+4 tests, 3 at the same time
+  ✓    1 [firefox] › scale/desk.spec.ts:7:1 › the bell (rings) (30.0s)
+  ✓    2 [webkit] › scale/desk.spec.ts:7:1 › the bell (rings) (1.2m)
+  ✘    3 [firefox] › scale/friends-letters.spec.ts:9:3 › at night › a letter (2.0m)
+  -    4 [firefox] › scale/desk.spec.ts:9:1 › a test that did not run
+  ✓    5 [chromium] › scale/lamp.spec.ts:9:1 › the lamp (600ms)
+END
+`, { mode: 0o755 })
+    const env = { ...outside(), TEST_SLOTS_DIR: state, PATH: `${directory}:${process.env['PATH'] ?? ''}` }
+    const { stdout } = spawnSync(process.execPath, [verify, '--only', 'room'], { env, encoding: 'utf8', timeout: LIMIT_MS })
+    assert.match(stdout, /^ +3\.7 min of tests, 3 at the same time\. Slowest specs, in minutes: friends-letters 2\.0, desk 1\.7, lamp 0\.0$/m)
   } finally {
     const logs = join(directory, 'build/verify')
     for (const name of existsSync(logs) ? readdirSync(logs) : []) {
       for (const file of readdirSync(join(logs, name))) unlinkSync(join(logs, name, file))
       rmdirSync(join(logs, name))
     }
-    for (const file of [verify, space]) unlinkSync(file)
-    for (const name of ['build/verify', 'build', 'services', 'shared']) if (existsSync(join(directory, name))) rmdirSync(join(directory, name))
+    for (const file of [verify, space, pnpm]) if (existsSync(file)) unlinkSync(file)
+    for (const name of ['build/verify', 'build', 'services', 'shared', 'web']) if (existsSync(join(directory, name))) rmdirSync(join(directory, name))
   }
 })
 

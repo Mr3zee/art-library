@@ -124,7 +124,9 @@ More facts:
 - Each test task of Gradle asks for its own slots when it starts: up to a quarter of the processors. A task whose result comes from the build cache
   asks for none. `build-logic/src/main/kotlin/TestSlots.kt` does this.
 - `tools/verify.sh` with the part `room` takes two thirds of the budget one time, and its parts share them. It starts with 4 slots or more. It doesn't
-  get more later. Without `room`, it takes no slots itself, and `pnpm test` and the test tasks of Gradle take their own.
+  get more later. The room gets three quarters of these slots, so with 4 or 5 slots it runs 3 tests at the same time, and with 7 slots 5. The summary
+  has the sum of the times of the room tests, this number, and the ten slowest specs. Compare the sums of two runs, not their times.
+  Without `room`, it takes no slots itself, and `pnpm test` and the test tasks of Gradle take their own.
 - The default budget is two thirds of the processors, with at least 3 GB of memory for each slot. `tools/slots.sh set N` changes it for the machine.
 
 Measured with 59 room tests in Firefox (`pnpm test:merge --project=firefox --shard=1/4`) on an Apple M4 Max with 16 processors, while a few other runs

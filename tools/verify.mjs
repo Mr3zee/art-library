@@ -45,8 +45,8 @@ const PARTS = [
 const HELP = `Usage: tools/verify.sh [--nightly] [--only PART[,PART...]] [--fresh] [--one-by-one] [--project NAME]
 
 Checks everything that a merge can break. The coordinator runs it on \`main\` one time after a batch of merges. It needs about 10 to 25
-minutes. At the end, it prints each part with its result and its time, the failed tests, and the log files. It ends with code 1 when a
-part fails.
+minutes. At the end, it prints each part with its result and its time, the slowest specs of the room, the failed tests, and the
+log files. It ends with code 1 when a part fails.
 
   --nightly      All tests of the repository. It needs some hours. Start it when nobody else uses the machine.
   --only PARTS   Only these parts of the lists below. A worktree needs this option: only the main checkout runs the complete check.
@@ -173,6 +173,26 @@ function failedInGradle(since, tasks) {
   })
 }
 
+const SLOWEST_SPECS = 10
+const SECONDS = { ms: 0.001, s: 1, m: 60 }
+
+/**
+ * Where the time of the room tests goes, from the lines of a log, or null without such a test. It adds the times of the tests in all browsers.
+ * With fewer tests at the same time, the part takes longer and the sums don't. So the line has both numbers.
+ */
+function describeSpecs(lines) {
+  const sums = new Map()
+  for (const text of lines) {
+    const [, spec, time, unit] = /^\s+[✓✘]\s+\d+ \[\w+\] › scale\/(\S+?)\.spec\.ts:.* \(([\d.]+)(ms|s|m)\)$/.exec(text) ?? []
+    if (spec) sums.set(spec, (sums.get(spec) ?? 0) + Number(time) * SECONDS[unit])
+  }
+  if (sums.size === 0) return null
+  const inMinutes = (seconds) => (seconds / 60).toFixed(1)
+  const workers = lines.flatMap((text) => /^\d+ tests, (.* at the same time|one after the other)$/.exec(text)?.[1] ?? []).join(', then ')
+  const slowest = [...sums].sort(([, a], [, b]) => b - a).slice(0, SLOWEST_SPECS).map(([spec, seconds]) => `${spec} ${inMinutes(seconds)}`)
+  return `${inMinutes([...sums.values()].reduce((sum, each) => sum + each, 0))} min of tests, ${workers}. Slowest specs, in minutes: ${slowest.join(', ')}`
+}
+
 /** What a log says about the tests of the browsers and of Node, and about the failed tasks of Gradle. */
 function readLog(file) {
   const lines = readFileSync(file, 'utf8').replace(/\u001b\[[0-9;]*m/g, '').split('\n')
@@ -182,6 +202,7 @@ function readLog(file) {
       return test ? [test] : []
     }))],
     notMeasured: lines.filter((text) => text.startsWith('NOT MEASURED ')).map((text) => text.slice('NOT MEASURED '.length)),
+    specs: describeSpecs(lines),
   }
 }
 
@@ -227,12 +248,12 @@ async function check(part) {
   ])
   for (const command of commands) code = Math.max(code, await run(command, part.cwd ?? root, log))
   await new Promise((resolve) => log.end(resolve))
-  const { failed, notMeasured } = readLog(file)
+  const { failed, notMeasured, specs } = readLog(file)
   if (part.commands.some((command) => command.includes('./gradlew'))) {
     const tasks = part.id === 'gradle' ? (task) => !['slowTest', 'timingTest'].includes(task) : (task) => task === `${part.id}Test`
     failed.push(...failedInGradle(start, tasks))
   }
-  results.push({ part, state: code === 0 ? 'passed' : 'FAILED', time: Date.now() - start, file, failed: code === 0 ? [] : failed, notMeasured, note: `load ${load()}` })
+  results.push({ part, state: code === 0 ? 'passed' : 'FAILED', time: Date.now() - start, file, failed: code === 0 ? [] : failed, notMeasured, specs, note: `load ${load()}` })
   console.log(`${part.id}: ${code === 0 ? 'passed' : 'FAILED'} after ${minutes(Date.now() - start).trim()}`)
 }
 
@@ -253,8 +274,9 @@ for (const stage of [...new Set(chosen.map((part) => part.stage))]) {
 }
 
 console.log(`\n${only ? `Parts ${only.join(', ')}` : isNightly ? 'Nightly tier' : 'Merge tier'} on ${commit}`)
-for (const { part, state, time, failed, notMeasured, note, file } of results) {
+for (const { part, state, time, failed, notMeasured, specs, note, file } of results) {
   console.log(`  ${state.padEnd(8)}${minutes(time)}  ${part.id.padEnd(14)} ${note}`)
+  if (specs) console.log(`             ${specs}`)
   for (const test of failed) console.log(`             ${test}`)
   if (state === 'FAILED') console.log(`             log: ${file}`)
   for (const test of notMeasured) console.log(`             not measured: ${test}`)
