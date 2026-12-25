@@ -67,10 +67,20 @@ async function openCans(page: Page): Promise<string[]> {
   return ids
 }
 
+const stateOf = (page: Page) => page.evaluate(() => {
+  const { awayId, progress } = window.room.engine.pulled
+  return { awayId, isOut: progress > 0.99 }
+})
+
 async function openCan(page: Page, itemId: string) {
   const { x, y } = await one(page, itemId)
   await page.mouse.click(x, y)
-  await page.waitForFunction((id) => window.room.engine.pulled.awayId === id && window.room.engine.pulled.progress > 0.99, itemId)
+  await expect.poll(() => stateOf(page), 'The can never comes to the reader.').toEqual({ awayId: itemId, isOut: true })
+}
+
+async function closeCan(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect.poll(() => stateOf(page), 'The can never goes back.').toEqual({ awayId: null, isOut: false })
 }
 
 test('a second kind of items stands, lies, and shows its front, and it touches nothing', { tag: NIGHTLY }, async ({ page }) => {
@@ -86,8 +96,7 @@ test('a second kind of items stands, lies, and shows its front, and it touches n
     await expectSolid(page, `the can ${id} comes out and goes back`, async () => {
       await openCan(page, id)
       await rest(page)
-      await page.evaluate(() => { window.room.engine.close() })
-      await page.waitForFunction(() => window.room.engine.pulled.awayId === null)
+      await closeCan(page)
     })
   }
   await expectSolid(page, 'the hand takes a can out of the stack', async () => {
@@ -112,10 +121,10 @@ test('the shaders of a second kind are ready before its first motion, and it sta
   const programs = await madePrograms(page)
   const motions: { name: string; start: () => Promise<void> }[] = [
     { name: 'the first can out', start: () => openCan(page, e) },
-    { name: 'the first can back', start: async () => { await page.evaluate(() => { window.room.engine.close() }); await page.waitForFunction(() => window.room.engine.pulled.awayId === null) } },
+    { name: 'the first can back', start: () => closeCan(page) },
     { name: 'three positions', start: () => put(page, mixed(ids)) },
     { name: 'a can out that shows its front', start: () => openCan(page, d) },
-    { name: 'its way back', start: async () => { await page.evaluate(() => { window.room.engine.close() }); await page.waitForFunction(() => window.room.engine.pulled.awayId === null) } },
+    { name: 'its way back', start: () => closeCan(page) },
     { name: 'the stack stands up', start: () => put(page, { [a]: { position: 'standing' } }) },
   ]
   for (const { name, start } of motions) {
