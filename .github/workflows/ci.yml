@@ -163,7 +163,7 @@ jobs:
           path: '**/build/reports/tests/'
 
   # The tests that measure real time. Here, nothing else uses the processors at the same time, and a failure doesn't hide the
-  # results of the job `build`. `EqualWorkTest` in `federation` takes about 23 minutes, because it waits for the fixed time in each
+  # results of the job `build`. `EqualWorkTest` in `federation` takes about 27 minutes, because it waits for the fixed time in each
   # measurement. So it has its own runner.
   timing-tests:
     name: timing tests (${{ matrix.part }})
