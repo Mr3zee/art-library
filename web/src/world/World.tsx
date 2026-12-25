@@ -25,6 +25,7 @@ import { crateFront } from './objects/crateForm.ts'
 import { planDesk } from './deskPlan.ts'
 import { isDeskItem } from './objects/DeskObject.ts'
 import { hangDuster, putDuster } from './objects/dusterActions.ts'
+import { keeperScript, useKeeper } from './keeper/index.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
 import type { LabelActions, RoomState } from './objects/RoomObject.ts'
 import { ReadOnlyPage } from './ReadOnlyPage.tsx'
@@ -78,7 +79,7 @@ import { useLetters } from './friends/useLetters.ts'
 import { useEntrance } from './visit/entrance.ts'
 import { DoorPapers } from './visit/DoorPapers.tsx'
 import { loadedText, nameOf, readOnly } from './visit/friendRoom.ts'
-import { describeDoor, POINTER_ONLY, useSlidingDoor } from './visit/useSlidingDoor.ts'
+import { describeDoor, useSlidingDoor } from './visit/useSlidingDoor.ts'
 import { useNameCard } from './visit/useNameCard.ts'
 import { useVisit } from './visit/useVisit.ts'
 import { useVisitManners } from './visit/useVisitManners.ts'
@@ -275,7 +276,8 @@ export default function World() {
   })
   /** The room with the columns of the rooms beside it. */
   const roomInRow = useMemo(() => withWays(room, way.ways), [room, way.ways])
-  const late = useMemo(() => [bookScript, ...(isFilm ? [filmScript] : []), ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [neighbors, isFilm])
+  const { isKeeper } = desk
+  const late = useMemo(() => [bookScript, ...(isKeeper ? [keeperScript] : []), ...(isFilm ? [filmScript] : []), ...neighbors.split(' ').flatMap((id) => ROOM_SCRIPTS.get(id) ?? [])], [neighbors, isFilm, isKeeper])
 
   // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
   const [hasFonts, setHasFonts] = useState(false)
@@ -444,10 +446,13 @@ export default function World() {
   }
   const framing = frameRoom(screen.width, screen.height, roomInRow, tokens)
   const door = useSlidingDoor(engine, framing, visit)
+  const keeper = useKeeper({ engine: hasScene ? engine : null, desk, letters: letters.view.letters, framing })
   const items = [
     ...describeItems(description, state).filter((item) => !isBlocked && (isFriendRoom ? description.visit.usable.includes(item.name) : !isAtDesk || isDeskItem(item.name))),
     ...describeDoor(door, visit),
+    ...(isBlocked || isFriendRoom ? [] : keeper.items),
   ]
+  const mirrorItems = items.filter((item) => !('isPointerOnly' in item && item.isPointerOnly))
   useLayoutEffect(() => {
     engine?.setItems(items)
   })
@@ -616,7 +621,7 @@ export default function World() {
     else if (isFriendRoom && visit.book) return true
     else if (isFriendRoom && !isHeld) visit.goHome()
     else if (isAtDesk) {
-      if (!desk.isDrawerOpen && card.form && !isOut) cardModel.closeForm()
+      if (!desk.isDrawerOpen && !desk.isAtKeeper && card.form && !isOut) cardModel.closeForm()
       else desk.leave()
     } else if (letters.isThere) leaveLetter()
     else if (letters.hasSlip) letters.leaveSlip()
@@ -664,6 +669,7 @@ export default function World() {
       return true
     }
     if (key === 'Escape') return escape()
+    if (desk.isAtKeeper) return keeper.press(key)
     // Some browsers go to the last page with this key. A visit has no text field, so the key does nothing, also in front of the shut door.
     if (key === 'Backspace' && isVisiting) return true
     if (letters.isThere) return false
@@ -740,7 +746,7 @@ export default function World() {
         isCovered={isVisiting}
         onFill={visit.onMirror}
         view={view}
-        items={items.filter(({ name }) => name !== POINTER_ONLY)}
+        items={mirrorItems}
         owner={owner}
         describe={description.items.describe}
         describeRow={description.items.describeRow}

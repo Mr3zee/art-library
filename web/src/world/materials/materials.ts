@@ -103,6 +103,9 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     /** The card with the name of a friend on the bookcase. */
     nameCard: message(),
     deskLabel: paper(undefined, true),
+    /** The words on the tag of the brass key. */
+    keyTag: paper(undefined, true),
+    deskTwine: createPlainMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }, true),
     indexCard: createSolidMaterial(
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },

@@ -17,6 +17,10 @@ export interface PaperText {
   lines: number
   /** The free upper edge of the paper. */
   head?: number
+  /** The free lower part of the paper. */
+  foot?: number
+  /** A colored line along the edge of the paper. */
+  edge?: 'color.ink.stamp' | undefined
   /** Small words in pencil below the text, on lines of their own. */
   below?: { text: string; size: number; lines: number }
 }
@@ -66,6 +70,8 @@ export class TextSheet {
 const LINE = 1.16
 /** The free space at the two sides of a paper, in parts of the size of the text. */
 const SIDES = 0.8
+/** The line along the edge of a paper, in millimeters: its width, and its distance to the edge. */
+const EDGE = { width: 1.1, inset: 1.2 }
 /** Letters with this part of their size look the same on the paper. */
 const SMALLER = 0.85
 
@@ -101,10 +107,16 @@ export function widthFor({ text, size, font }: Pick<PaperText, 'text' | 'size' |
   return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, below }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, below }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
+  if (edge) {
+    const inset = EDGE.inset + EDGE.width / 2
+    context.strokeStyle = tokens[edge]
+    context.lineWidth = EDGE.width
+    context.strokeRect(inset, inset, width - 2 * inset, height - 2 * inset)
+  }
   context.fillStyle = tape?.ink ?? tokens[color]
   context.textAlign = 'center'
   context.textBaseline = 'middle'
@@ -116,7 +128,7 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     setFont(context, font, below.size)
     small.push(...breakLines(below.text, room, below.lines, measure))
   }
-  const free = height - head - small.length * (below?.size ?? 0) * LINE - (head > 0 ? size * SIDES : 0)
+  const free = height - head - foot - small.length * (below?.size ?? 0) * LINE - (head > 0 ? size * SIDES : 0)
   // A long text gets smaller letters first. Then it gets an ellipsis.
   let used = size
   let shown: string[] = []
