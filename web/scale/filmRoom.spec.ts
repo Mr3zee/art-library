@@ -272,7 +272,8 @@ test.describe('the curtain', () => {
   })
 
   test('the curtain has a lamp for each twelfth of the load', async ({ page }) => {
-    await page.goto('/?room=films&hold=3000')
+    // The longest hold: on a busy machine, a short one ends before the room is ready, and the curtain goes up.
+    await page.goto('/?room=films&hold=60000')
     await expect.poll(() => progress(page), { timeout: START_LIMIT }).toBe(0.85)
     // The lamps go on one after the other, and the last one is as bright as its part of the load.
     await expect.poll(async () => (await lamps(page)).reduce((sum, lamp) => sum + lamp, 0)).toBeCloseTo(0.85 * 12, 1)
