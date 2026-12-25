@@ -705,7 +705,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         hide(bottom)
         assertEquals(all - "Bottom" + ("Middle" to VisitedPose.LYING), poses())
         val hidden = visit()
-        person("ann") { library.removeItem(bottom) }
+        person("ann") { library.deleteItem(bottom) }
         assertEquals(hidden, visit())
     }
 
