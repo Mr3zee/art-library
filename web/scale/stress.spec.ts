@@ -19,6 +19,7 @@ const PATIENCE = 4000
 
 function createPlayer(page: Page, books: number): Player {
   let count = 0
+  let at: Point = { x: 0, y: 0 }
   const object = (name: string): Promise<Point | null> => page.evaluate((name) => window.room.object(name), name)
   const isThere = async (action: Promise<void>) => action.then(() => true, () => false)
   return {
@@ -39,11 +40,15 @@ function createPlayer(page: Page, books: number): Player {
       if (await button.isVisible()) await isThere(button.click({ timeout: PATIENCE }))
     },
     object,
-    move: ({ x, y }) => page.mouse.move(x, y),
+    move: async (to) => {
+      at = to
+      await page.mouse.move(to.x, to.y)
+    },
     press: () => page.mouse.down(),
     release: () => page.mouse.up(),
     wheel: (pixels) => wheel(page, pixels),
     escape: () => page.keyboard.press('Escape'),
+    turn: () => page.mouse.click(at.x, at.y, { button: 'right' }),
     failNextChange: () => page.evaluate(() => { window.room.failNextChange() }),
     add: async (number, to) => {
       const drawer = await object('drawer-2')

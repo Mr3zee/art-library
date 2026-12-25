@@ -18,6 +18,8 @@ export interface Player {
   press: () => Promise<void>
   release: () => Promise<void>
   wheel: (pixels: number) => Promise<void>
+  /** A right click at the pointer: the item there gets its next position. */
+  turn: () => Promise<void>
   escape: () => Promise<void>
   failNextChange: () => Promise<void>
   /** Adds new books from a drawer: one with the card of one book, more of them as a list. */
@@ -42,7 +44,7 @@ const MODULUS = 2147483647
 
 /** One of a few names, with the share of each. */
 const ACTIONS = [
-  ['move', 0.25], ['give', 0.16], ['take back', 0.04], ['carry out', 0.04], ['read crated', 0.015], ['empty', 0.025], ['open', 0.09], ['wheel', 0.06], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['rest', 0.05], ['desk', 0.05], ['sign out', 0.02],
+  ['move', 0.2], ['turn', 0.09], ['give', 0.14], ['take back', 0.04], ['carry out', 0.04], ['read crated', 0.015], ['empty', 0.025], ['open', 0.09], ['wheel', 0.04], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['rest', 0.05], ['desk', 0.05], ['sign out', 0.02],
 ] as const
 
 /**
@@ -120,6 +122,13 @@ export async function playRound(player: Player, random: () => number, haste?: nu
       await player.ring()
     } else if (action === 'sign out') {
       await player.changeReader(random() < 0.5)
+    } else if (action === 'turn') {
+      await player.move(from)
+      // One click after the other goes through the positions, and the second one can come in the middle of a motion.
+      for (let times = 1 + Math.floor(random() * 3); times > 0; times--) {
+        await player.turn()
+        await player.wait(random() * 0.8 * pace)
+      }
     } else if (action === 'wheel') {
       await player.move(from)
       await player.wheel(random() < 0.5 ? 240 : -240)

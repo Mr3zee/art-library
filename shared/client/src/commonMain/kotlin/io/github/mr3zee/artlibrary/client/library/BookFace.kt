@@ -35,6 +35,8 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property reads the lines of the complete work. A line of one season isn't here, so it doesn't count for [shelfRating] and [latestRead].
  * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty in the room of a friend.
  * @property isHidden no friend sees the book. Always false in the room of a friend.
+ * @property position on a shelf. On the cart and in the crate, the item stands, and it keeps this position for the next shelf.
+ * @property stackId see [LibraryItem.stackId]
  */
 data class BookFace(
     val itemId: String,
@@ -49,6 +51,8 @@ data class BookFace(
     val record: MediaRecord? = null,
     val kind: ItemKind = ItemKind.BOOK,
     val media: List<VideoMedium> = emptyList(),
+    val position: ItemPosition = ItemPosition.STANDING,
+    val stackId: String? = null,
 ) {
     /** A film can or the cans of a series, and not a book. */
     val isCan: Boolean get() = kind.isInCan
@@ -149,7 +153,12 @@ private fun LibraryItem.toFace(edition: BookEdition?, record: MediaRecord?, stat
     record = record,
     kind = kind,
     media = media,
+    position = position,
+    stackId = stackId,
 )
+
+internal val LibraryItem.position: ItemPosition
+    get() = if (faceOut) ItemPosition.FACE_OUT else if (stackId != null) ItemPosition.LYING else ItemPosition.STANDING
 
 private val ItemKind.isInCan: Boolean get() = this == ItemKind.FILM || this == ItemKind.SERIES
 

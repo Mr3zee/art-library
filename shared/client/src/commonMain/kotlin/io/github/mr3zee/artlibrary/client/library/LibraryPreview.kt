@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -36,18 +37,34 @@ internal fun statusAt(place: ItemPlace, before: StatusRef?): StatusRef? =
 internal fun Library.withMovedItem(itemId: String, target: ItemTarget): Library {
     val item = item(itemId) ?: cratedBook(itemId)?.item ?: return this
     if (target.place == ItemPlace.Crate || itemIds(target.place) == null) return this
-    val moved = item.copy(place = target.place, status = statusAt(target.place, item.status))
     val without = withItemIds(item.place, itemIds(item.place).orEmpty() - itemId)
     val rest = without.itemIds(target.place).orEmpty()
     val index = target.index.coerceIn(0, rest.size)
     val ids = rest.take(index) + itemId + rest.drop(index)
-    // At its old place, the book didn't move, and the shelf keeps everything.
-    if (ids == itemIds(target.place)) return this
+    val moved = posed(item, target.pose, ids).copy(place = target.place, status = statusAt(target.place, item.status))
+    val nextItems = if (item.place == ItemPlace.Crate) items + moved else items.map { if (it.id == itemId) moved else it }
+    // At its old place, the book didn't move, and the shelf keeps everything. It can still turn there.
+    if (ids == itemIds(target.place)) return if (moved == item) this else copy(items = nextItems)
     return without
         .withItemIds(target.place, ids)
         .withoutOldShelvesOf(itemId)
         .let { if (moved.status == item.status) it else it.withoutCutStatusOf(itemId) }
-        .copy(items = if (item.place == ItemPlace.Crate) items + moved else items.map { if (it.id == itemId) moved else it })
+        .copy(items = nextItems)
+}
+
+/** @param ids the list with the item at its new place */
+private fun Library.posed(item: LibraryItem, pose: ItemPose?, ids: List<String>): LibraryItem = when (pose) {
+    null -> item
+    ItemPose.Standing -> item.copy(stackId = null, faceOut = false)
+    ItemPose.FaceOut -> item.copy(stackId = null, faceOut = true)
+    // The server chooses the real ID.
+    ItemPose.NewStack -> item.copy(stackId = "new stack of ${item.id}", faceOut = false)
+    is ItemPose.StackOf -> {
+        val index = ids.indexOf(item.id)
+        val stack = pose.itemId.takeIf { it == ids.getOrNull(index - 1) || it == ids.getOrNull(index + 1) }?.let { item(it)?.stackId }
+        // The server refuses the move then, so the item only keeps what it has.
+        if (stack == null) item else item.copy(stackId = stack, faceOut = false)
+    }
 }
 
 /** Returns the library after [LibraryApi.putInCrate], or the same library when the item isn't in the library any more. */

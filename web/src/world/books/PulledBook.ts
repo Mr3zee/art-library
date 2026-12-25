@@ -19,7 +19,7 @@ import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { HEAD_STIFFNESS, ribbonPlace } from './bookParts.ts'
-import { bindingOf, clothColor, drawnWidth, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
+import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
@@ -354,7 +354,7 @@ export class PulledBook {
     const pose = this.field.poseOf(book.itemId) ?? this.start
     if (!pose) return
     const { x, y, width, height, distance } = this.rig.view
-    const own = drawnWidth(book)
+    const own = book.depthMm
     const nearer = distance / (distance - READING_Z)
     // Straight out of the row first, and then to the reader.
     const out = smooth(this.isCrated ? UP_WAY : 0, OUT_WAY, this.way.value)

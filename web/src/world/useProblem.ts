@@ -1,4 +1,4 @@
-import type { KeptThingsView, KeptThingsViewModel, SharingView, SharingViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
+import type { BookcaseView, createBookcaseViewModel, KeptThingsView, KeptThingsViewModel, SharingView, SharingViewModel, ShelvesView, ShelvesViewModel } from 'art-library-client'
 import { useEffect } from 'react'
 import { useLatest } from '../useLatest.ts'
 import { noticeText } from './papers/noticeText.ts'
@@ -12,6 +12,8 @@ export interface SlipProblem {
 }
 
 interface Sources {
+  bookcase: BookcaseView
+  bookcaseModel: ReturnType<typeof createBookcaseViewModel>
   /** The problem of the open item. */
   item: (Omit<SlipProblem, 'isForLetters'> & { tryAgain: () => void; leave: () => void }) | null | undefined
   shelves: ShelvesView
@@ -22,7 +24,7 @@ interface Sources {
 }
 
 /** The failure that the slip of paper shows now. The next one comes after the user answered it. */
-export function useProblem({ item, shelves, shelvesModel, sharing, sharingModel, oldLabels }: Sources, announce: (text: string) => void) {
+export function useProblem({ item, shelves, shelvesModel, sharing, sharingModel, bookcase, bookcaseModel, oldLabels }: Sources, announce: (text: string) => void) {
   // The label itself shows the problem of its text, and the ring in front of the reader shows its own one.
   const shelfProblem = shelves.draft ? null : shelves.problem
   const ringNotice = oldLabels.isInFront ? null : oldLabels.view.notice
@@ -32,6 +34,7 @@ export function useProblem({ item, shelves, shelvesModel, sharing, sharingModel,
   if (sharing.problem) problem = { text: sharing.problem.text, canTryAgain: sharing.canTryAgain, isForLetters: true }
   else if (item) problem = { text: item.text, canTryAgain: item.canTryAgain, isForLetters: false }
   else if (shelfProblem) problem = { text: shelfProblem.text, canTryAgain: shelves.canTryAgain, isForLetters: false }
+  else if (bookcase.problem) problem = { text: bookcase.problem.text, canTryAgain: bookcase.canTryAgain, isForLetters: false }
   else if (ringText !== null) problem = { text: ringText, canTryAgain: ringNotice?.canTryAgain === true, isForLetters: false }
 
   const latest = useLatest({
@@ -40,12 +43,14 @@ export function useProblem({ item, shelves, shelvesModel, sharing, sharingModel,
       if (sharing.problem) sharingModel.tryAgain()
       else if (item) item.tryAgain()
       else if (shelfProblem) shelvesModel.tryAgain()
+      else if (bookcase.problem) bookcaseModel.tryAgain()
       else oldLabels.model.tryAgain()
     },
     leave: () => {
       if (sharing.problem) sharingModel.dismissProblem()
       else if (item) item.leave()
       else if (shelfProblem) shelvesModel.dismissProblem()
+      else if (bookcase.problem) bookcaseModel.dismissProblem()
       else oldLabels.model.dismissNotice()
     },
   })

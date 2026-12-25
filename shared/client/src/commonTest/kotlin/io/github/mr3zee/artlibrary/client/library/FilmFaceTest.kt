@@ -32,7 +32,7 @@ class FilmFaceTest {
         assertEquals(listOf("Ilario Pestrane"), face.authors)
         assertEquals(1947 to 88, face.record?.year to face.runtimeMinutes)
         assertNotNull(face.cover)
-        assertEquals(Triple(28, 184, 184), face.look.run { Triple(thicknessMm, heightMm, widthMm) })
+        assertEquals(Triple(30, 184, 184), face.look.run { Triple(thicknessMm, heightMm, widthMm) })
         // The faces that the room keeps are the same ones.
         assertEquals(face, BookFaces(shape).update(library)[face.itemId])
         val series = library.bookFace(library.items.first { it.kind == ItemKind.SERIES }, shape)

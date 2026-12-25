@@ -44,7 +44,7 @@ import { ProblemSlip } from './papers/ProblemSlip.tsx'
 import { useProblem } from './useProblem.ts'
 import { MAX_PIXEL_RATIO } from './quality.ts'
 import { Stage } from './Stage.tsx'
-import { useAnnouncements } from './useAnnouncements.ts'
+import { turnedText, useAnnouncements } from './useAnnouncements.ts'
 import { useItemNews } from './useItemNews.ts'
 import { BOOK_WORDS, FILM_WORDS } from './papers/cardKind.ts'
 import { useCatalog } from './useCatalog.ts'
@@ -214,7 +214,7 @@ export default function World() {
   if (isRoomFree !== isFree) setIsRoomFree(isFree)
   const page = useRef<PageHandle>(null)
   const labelActions = useLabels(shelves, shelvesModel, announce)
-  const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, shelves, shelvesModel, oldLabels, item: openBook.problem }, announce)
+  const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem }, announce)
   useItemNews(openBook.card, isFilm ? FILM_WORDS : BOOK_WORDS, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -225,8 +225,8 @@ export default function World() {
   }
 
   // The measures are the same for all friends, so a visit never builds another one.
-  const { bays, boardMm, visibleBoards, spaceMm, cartBoardMm } = ownView.shape
-  const shape = useMemo(() => ({ bays, boardMm, visibleBoards, spaceMm, cartBoardMm }), [bays, boardMm, visibleBoards, spaceMm, cartBoardMm])
+  const { bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm } = ownView.shape
+  const shape = useMemo(() => ({ bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm }), [bays, boardMm, visibleBoards, spaceMm, canSpaceMm, cartBoardMm])
   const room = useMemo(() => description.layout(shape, tokens), [description, shape])
 
   const { way, isGoing, isMisplaced, neighbors } = useRooms({
@@ -440,6 +440,21 @@ export default function World() {
     if (!isFriendRoom && (hasTarget || isRefused)) model.drop()
     else putBack()
   }
+  /** An item of the shelves gets its next position: it stands, lies, or shows its front. */
+  const turn = (itemId: string) => {
+    if (isFriendRoom || isCrated(itemId)) return
+    const before = model.getSnapshot().refusedTurn?.number
+    model.turn(itemId)
+    const next = model.getSnapshot()
+    const { refusedTurn } = next
+    const placed = findBook(next, itemId)?.placed
+    if (!placed) return
+    const { title } = placed.book
+    if (refusedTurn && refusedTurn.number !== before) {
+      engine?.refuseTurn(refusedTurn)
+      announce(t('room.turn.refused.spoken', { title, count: refusedTurn.missingMm }))
+    } else announce(turnedText(title, placed))
+  }
   /** The book goes from the hand into the crate. It stays there until the reader takes it out or lets it fall. */
   const giveAway = (itemId: string) => {
     const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
@@ -521,6 +536,7 @@ export default function World() {
       roomModel.carryAway()
     },
     drop,
+    turn,
     fits: (itemId) => isCrated(itemId) || crateModel.fits(itemId),
     give: giveAway,
     putBack,
@@ -586,6 +602,7 @@ export default function World() {
     ' ': drop,
     Delete: () => { if (view.heldItemId && !isFriendRoom) giveAway(view.heldItemId) },
     Backspace: () => { if (view.heldItemId && !isFriendRoom) giveAway(view.heldItemId) },
+    r: () => { if (view.heldItemId) turn(view.heldItemId) },
     // The focus and the boards stay until the book has a place.
     Tab: () => undefined,
     PageUp: () => undefined,
@@ -614,8 +631,9 @@ export default function World() {
     if (isReadingBook || isAtDesk || isBlocked) return false
     // The pointer carries its book itself. The page keys then move the boards under it.
     if (isHeld && !pointer?.isDragging) {
-      carries[key]?.()
-      return key in carries
+      const name = key === 'R' ? 'r' : key
+      carries[name]?.()
+      return name in carries
     }
     if (key !== 'PageDown' && key !== 'PageUp') return false
     turnPage(key === 'PageDown' ? 1 : -1)
@@ -687,6 +705,7 @@ export default function World() {
         onOpen={(itemId) => {
           if (!isBusy) openOnly(itemId)
         }}
+        onTurn={turn}
         onLift={(itemId) => {
           if (isBusy) return
           roomModel.pickUp(itemId)

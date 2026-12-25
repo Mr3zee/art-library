@@ -48,6 +48,8 @@ export function createItemMaterials({ surfaces }: SharedMaterials, tokens: Token
       LEATHER: createCoverMaterial('LEATHER', surfaces.leather, book, tokens, covers),
       PAPER: createCoverMaterial('PAPER', surfaces.paper, book, tokens, covers),
     },
+    /** The paper of the rating on the front of an item. It shows a part of the texts on the edges. */
+    sticker: createCoverMaterial('PAPER', surfaces.paper, book, tokens, book.uAtlas),
     pages: createPagesMaterial(surfaces.pages, book, tokens),
     ribbon: createRibbonMaterial(book, tokens),
     bookShadow: createBookShadow(book),

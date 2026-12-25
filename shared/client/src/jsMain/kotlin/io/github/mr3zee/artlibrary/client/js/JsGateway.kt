@@ -194,6 +194,12 @@ fun hideSomeBooks(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.hideSomeBooks()
 }
 
+/** Lays some items of each shelf on each other, and turns the fronts of others to the reader. Only for the tests of the UI with [createInMemoryGateway]. */
+@JsExport
+fun turnSomeItems(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.turnSomeItems()
+}
+
 /** The calls for friends fail, or they work again. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport
 fun failFriends(gateway: JsGateway, isFailing: Boolean) {
