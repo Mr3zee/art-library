@@ -139,7 +139,7 @@ export default function World() {
   /** The part of it that stands in this room. */
   const view = useMemo(() => description.library(library), [description, library])
   const roomModel = isFriendRoom ? readOnly(visit) : model
-  const { announcement, announce, explainReturn } = useAnnouncements(view, isFriendRoom)
+  const { announcement, announce, explainReturn } = useAnnouncements(view, isFriendRoom ? 'friend' : description.id)
   const world = useRef<HTMLElement>(null)
   const focus = useFocus(engine, view, world, isFriendRoom)
   const openBook = useOpenBook(engine)

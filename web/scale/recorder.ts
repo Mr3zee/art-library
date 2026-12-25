@@ -22,6 +22,8 @@ export interface FrameRecord {
   programs: number
   /** The pixels for one CSS pixel, see `quality.ts`. */
   ratio: number
+  /** The part of the way to another room that is over, from 0 to 1. */
+  way: number
 }
 
 export interface Recording {
@@ -190,12 +192,19 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
         beforeAnswer = { commits: hook.commits - atInput.commits, layoutReads: layoutReads - atInput.layoutReads }
       }
       if (start === 0) return
-      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio() })
+      frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: cost.drawCalls, triangles: cost.triangles, share: cost.share, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio(), way: engine.rig.wayTime ?? 0 })
       last = engine.motor.isMoving ? time : null
       commits = hook.commits
       bufferBytes = textureBytes = programs = 0
       start = 0
       readQueries()
+    }
+    const { rig } = engine
+    const go = rig.go.bind(rig)
+    // The next room gets its pictures and its forms before the camera moves.
+    rig.go = (...values: Parameters<typeof go>) => {
+      bufferBytes = textureBytes = programs = 0
+      go(...values)
     }
     for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, (event) => {
       if (input !== null) return

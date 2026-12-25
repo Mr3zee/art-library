@@ -37,8 +37,8 @@ const ALL_WINDOWS = [
 export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
 
 /** @param crated the books in the crate at the start, or `full` */
-export async function open(page: Page, books = BOOKS, crated: number | 'full' = 0) {
-  await page.goto(`/?crate=${String(crated)}${books > 0 ? `&books=${String(books)}` : ''}`)
+export async function open(page: Page, books = BOOKS, crated: number | 'full' = 0, { wings = '' } = {}) {
+  await page.goto(`/?crate=${String(crated)}${books > 0 ? `&books=${String(books)}` : ''}${wings && `&wings=${wings}`}`)
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
   await page.evaluate(() => document.fonts.ready)
   await rest(page)

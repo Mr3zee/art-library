@@ -73,8 +73,8 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
   const [row, setRow] = useState(answer)
   if (answer && answer !== row) setRow(answer)
   const { id } = description
-  /** The account doesn't have the room in the view. */
-  const isMisplaced = !isSignedOut && !!row && row.length > 0 && !row.includes(id)
+  /** The account doesn't have the room in the view. A room that only a test knows stays. */
+  const isMisplaced = !isSignedOut && !!row && row.length > 0 && !row.includes(id) && ROOMS.some((room) => room.id === id)
   const ways = useMemo(() => waysOf(row ?? [], id), [row, id])
   const [isGoing, setIsGoing] = useState(false)
   const [, setCount] = useState(0)

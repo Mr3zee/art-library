@@ -2,6 +2,9 @@ import { expect, type Page } from '@playwright/test'
 import { countGraphics, countPrograms, readHeld } from './recorder.ts'
 import { BOOKS, findProblems, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
+/** A reader with one room: a room with a neighbor also has a chair and a sign. */
+const ALONE = { wings: 'BOOKS' }
+
 /** The description of a room that only the tests have: another color and another pattern on the wall. */
 async function enter(page: Page, name: 'the test room' | 'the first room') {
   await page.evaluate(async (name) => {
@@ -38,7 +41,7 @@ test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ 
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(countGraphics)
   await page.addInitScript(countPrograms)
-  await open(page)
+  await open(page, BOOKS, 0, ALONE)
   await restTexts(page)
   const [wall, books, start] = [await wallOf(page), await booksOf(page), await readHeld(page)]
   const madePrograms = () => page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
@@ -72,7 +75,7 @@ test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ 
 })
 
 test('behind an open book is the new room, not the kept picture of the last one', async ({ page }) => {
-  await open(page)
+  await open(page, BOOKS, 0, ALONE)
   await restTexts(page)
   const title = await page.evaluate(() => {
     const { books } = window.room
@@ -105,7 +108,7 @@ test('behind an open book is the new room, not the kept picture of the last one'
 })
 
 test('the things of the new room work, and the lamp stays as it was', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page)
+  await open(page, BOOKS, 0, ALONE)
   const shelf = () => page.evaluate(() => window.room.engine.travels.bookcase.shelf)
   await page.evaluate(() => { window.room.engine.travels.bookcase.goTo(6) })
   await rest(page)

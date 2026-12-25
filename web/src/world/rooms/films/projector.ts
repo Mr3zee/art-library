@@ -46,7 +46,7 @@ function addTable({ wood, brass }: Parts, place: Matrix4, middle: number, floor:
     brass.add(new CylinderGeometry(10.4, 10.4, 5, 24), chain(place, at(x, height - 20, z)))
   }
   // Two cans of film on the lower board.
-  for (const [y, radius] of [[85, 74], [99, 70]] as const) brass.add(turned([[0, 0], [radius, 0], [radius + 0.8, 1.4], [radius + 0.8, 6], [radius + 1.6, 6.4], [radius + 1.6, 11.4], [radius, 13], [radius - 8, 13], [radius - 9, 12.2], [0, 12.2]], 56, 1), chain(place, at(-46, y, -138)), 0.8)
+  for (const [y, radius] of [[85, 74], [99, 70]] as const) brass.add(turned([[0, 0], [radius, 0], [radius + 0.8, 1.4], [radius + 0.8, 6], [radius + 1.6, 6.4], [radius + 1.6, 11.4], [radius, 13], [radius - 8, 13], [radius - 9, 12.2], [0, 12.2]], 48, 1), chain(place, at(-46, y, -138)), 0.8)
 }
 
 /** Two flanges with windows, the film between them, and the hub. */
@@ -57,16 +57,16 @@ function addReel({ steel, film }: Parts, place: Matrix4, full: number) {
     return [radius + Math.cos(angle) * radius * 0.6, radius + Math.sin(angle) * radius * 0.6, radius * 0.255] as const
   })
   for (const z of [0, -17]) {
-    steel.add(slab({ width: 2 * radius, height: 2 * radius, depth: 1.6, round: radius - 0.01, bevel: 0.6, holes, steps: 5 }), chain(place, at(-radius, -radius, z)))
-    steel.add(new TorusGeometry(radius - 0.8, 1.5, 8, 72), chain(place, at(0, 0, z - 0.8)))
+    steel.add(slab({ width: 2 * radius, height: 2 * radius, depth: 1.6, round: radius - 0.01, bevel: 0.6, holes, steps: 2 }), chain(place, at(-radius, -radius, z)))
+    steel.add(new TorusGeometry(radius - 0.8, 1.5, 6, 60), chain(place, at(0, 0, z - 0.8)))
   }
-  film.add(new CylinderGeometry(radius * full, radius * full, 14, 72), chain(place, facing(0, 0, -9.4)))
+  film.add(new CylinderGeometry(radius * full, radius * full, 14, 60), chain(place, facing(0, 0, -9.4)))
   steel.add(new CylinderGeometry(radius * 0.27, radius * 0.27, 20, 40), chain(place, facing(0, 0, -9)))
-  steel.add(turned([[9, 0], [8, 3.4], [4.4, 5], [3.4, 8.6], [0, 9]], 28, 1), chain(place, facing(0, 0, 1)))
+  steel.add(turned([[9, 0], [8, 3.4], [4.4, 5], [3.4, 8.6], [0, 9]], 18, 1), chain(place, facing(0, 0, 1)))
 }
 
 /** A ring with a face to the reader. */
-const cap = (radius: number, high: number) => turned([[radius, 0], [radius * 0.86, high * 0.8], [radius * 0.24, high], [0, high]], 32, 1)
+const cap = (radius: number, high: number) => turned([[radius, 0], [radius * 0.86, high * 0.8], [radius * 0.24, high], [0, high]], 18, 1)
 
 /** The body with its film side to the reader, the lamp house with its slots, and the lens. */
 function addBody(parts: Parts, place: Matrix4) {
@@ -82,8 +82,8 @@ function addBody(parts: Parts, place: Matrix4) {
   add(dark, slab({ width: 42, height: 9, depth: 70, round: 3 }), at(62, 177, FRONT - 18))
 
   const lens = [-66, 116, FRONT - 42] as const
-  add(dark, turned([[0, 0], [27, 0], [27, 12], [21, 15], [21, 34], [24, 36], [24, 52], [21.4, 54], [21.4, 62], [25, 65], [26, 82], [24, 85], [22, 85], [21, 80], [0, 78]], 56, 1), toLeft(...lens))
-  for (const [out, radius] of [[13, 27.4], [35, 24.4], [53, 24.4], [64, 25.4], [84, 26]] as const) add(steel, new TorusGeometry(radius - 0.7, 0.9, 8, 56), chain(at(lens[0] - out, lens[1], lens[2]), new Matrix4().makeRotationY(Math.PI / 2)))
+  add(dark, turned([[0, 0], [27, 0], [27, 12], [21, 15], [21, 34], [24, 36], [24, 52], [21.4, 54], [21.4, 62], [25, 65], [26, 82], [24, 85], [22, 85], [21, 80], [0, 78]], 40, 1), toLeft(...lens))
+  for (const [out, radius] of [[13, 27.4], [35, 24.4], [53, 24.4], [64, 25.4], [84, 26]] as const) add(steel, new TorusGeometry(radius - 0.7, 0.9, 5, 40), chain(at(lens[0] - out, lens[1], lens[2]), new Matrix4().makeRotationY(Math.PI / 2)))
 
   // One knob, two switches, and the gate for the film.
   add(orange, cap(13, 12), facing(84, 50, FRONT + 4))

@@ -23,7 +23,7 @@ const turnZ = (angle: number) => new Matrix4().makeRotationZ(angle)
 /** A cushion between a box and an egg, with shallow folds at its edges. */
 function cushion(width: number, height: number, depth: number): BufferGeometry {
   const soft = 0.3
-  const geometry = new SphereGeometry(1, 72, 44)
+  const geometry = new SphereGeometry(1, 44, 26)
   const points = geometry.getAttribute('position')
   const pull = (value: number, power: number) => Math.sign(value) * Math.abs(value) ** power
   for (let index = 0; index < points.count; index++) {
@@ -48,7 +48,7 @@ function puffAt(x: number, y: number, width: number, height: number): number {
 }
 
 function addTufts(leather: SolidBuilder, place: Matrix4, width: number, height: number) {
-  const geometry = new PlaneGeometry(width, height, 116, 104)
+  const geometry = new PlaneGeometry(width, height, 64, 58)
   const points = geometry.getAttribute('position')
   for (let index = 0; index < points.count; index++) points.setZ(index, puffAt(points.getX(index), points.getY(index), width, height))
   geometry.computeVertexNormals()
@@ -58,7 +58,7 @@ function addTufts(leather: SolidBuilder, place: Matrix4, width: number, height: 
       if ((column + row) % 2 !== 0) continue
       const [x, y] = [(column * TUFT.x) / 2, (row * TUFT.y) / 2 - 4]
       if (Math.abs(x) > width / 2 - 17 || Math.abs(y) > height / 2 - 15 || puffAt(x, y, width, height) < 11) continue
-      leather.add(turned([[4.2, 0], [4, 1], [2.6, 2.8], [0, 3.4]], 16, 1), chain(place, facing(x, y, puffAt(x, y, width, height) - 0.6)), 0.9)
+      leather.add(turned([[4.2, 0], [4, 1], [2.6, 2.8], [0, 3.4]], 9, 1), chain(place, facing(x, y, puffAt(x, y, width, height) - 0.6)), 0.9)
     }
   }
 }
@@ -84,19 +84,19 @@ interface Parts {
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
   const add = (geometry: BufferGeometry, step: Matrix4, tint = 1) => { leather.add(geometry, chain(place, step), tint) }
-  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.4], [1.7, 1.5], [0, 1.9]], 10, 1), chain(place, facing(x, y, z))) }
+  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.4], [1.7, 1.5], [0, 1.9]], 7, 1), chain(place, facing(x, y, z))) }
 
   add(slab({ width: width - 34, height: 62, depth: 168, round: 8, bevel: 7 }), at(-(width - 34) / 2, low, 78), 0.94)
   // The back leans to the wall.
   const back = chain(at(0, low + 92, -52), turnX(-0.13))
-  add(slab({ width: 232, height: 222, depth: 46, round: [64, 64, 10, 10], bevel: 19, steps: 6 }), chain(back, at(-116, -44, 10)))
+  add(slab({ width: 232, height: 222, depth: 46, round: [64, 64, 10, 10], bevel: 19, steps: 4 }), chain(back, at(-116, -44, 10)))
   addTufts(leather, chain(place, back, at(0, 84, 5)), 186, 168)
   add(tube([[-106, -20, 11], [-107, 60, 12], [-104, 116, 12], [-86, 150, 12], [-56, 166, 12], [0, 170, 12], [56, 166, 12], [86, 150, 12], [104, 116, 12], [107, 60, 12], [106, -20, 11]], 2.6), back, 0.9)
 
   const roll = { radius: 29, height: 136 }
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - 12)
-    add(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 5), at(x, low, -75))
+    add(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3), at(x, low, -75))
     for (const { x: across, y } of scroll(roll.radius - 7, roll.height - 9, 11).getSpacedPoints(44)) if (y > 6) nail(x + across, low + y + 2, 84.6)
   }
   add(cushion(190, 50, 168), chain(at(0, low + 80, 16), turnX(0.03)), 1.2)

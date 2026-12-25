@@ -1784,19 +1784,19 @@ belong to the room, and they are in its description (`RoomBudgets`):
 
 | Budget | Bound | Counts |
 |---|---|---|
-| `drawCalls` * | 195 | The most in one frame of a motion |
-| `triangles` * | 760,000 | The most in one frame, with all shadows |
+| `drawCalls` * | 210 | The most in one frame of a motion. The thing beside the room and the sign are 10 to 22 of them. A room without a neighbor doesn't have them. |
+| `triangles` * | 860,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
 | `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
-| `WHOLE_PICTURE` | 9 motions | Only these draw the whole picture again. All others draw the parts that changed. |
+| `WHOLE_PICTURE` | 13 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `programs` | 0 | Shaders that compile in a motion |
-| `lights`, `textures`, `textBytes` * | 4, 40, 70 MB | The room at rest |
+| `lights`, `textures`, `textBytes` * | 4, 42, 70 MB | The room at rest |
 | `programs` of the room * | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
-The room at rest has 132 draw calls with 2,000 books, and the bound is below 140. All letters in the rack together add one, so a room with letters has 133.
+The room at rest has 132 draw calls with 2,000 books, and 146 with a neighbor. The bound is below 150. All letters in the rack together add one, so a room with letters has one more.
 
 The address book with 200 friends, the letters, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.

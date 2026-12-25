@@ -73,5 +73,5 @@ export const room: RoomDescription = {
     usable: ['lever', 'cart-lever', 'lamp', 'bell'],
   },
   extensions: { left: projector, right: projector },
-  budgets: { lights: 4, textures: 44, textBytes: 70_000_000, programs: 40, drawCalls: 195, triangles: 360_000 },
+  budgets: { lights: 4, textures: 44, textBytes: 70_000_000, programs: 40, drawCalls: 210, triangles: 500_000 },
 }

@@ -14,7 +14,7 @@ export interface SlabForm {
 }
 
 /** A plate with round corners and soft edges. Its lower left corner is the origin, and its front is at z = 0. */
-export function slab({ width, height, depth, round = 4, bevel = 0.8, steps = 4, holes = [] }: SlabForm): BufferGeometry {
+export function slab({ width, height, depth, round = 4, bevel = 0.8, steps = 2, holes = [] }: SlabForm): BufferGeometry {
   const edge = Math.min(bevel, depth / 2.2)
   const [upperLeft, upperRight, lowerRight, lowerLeft] = (typeof round === 'number' ? [round, round, round, round] : round).map((radius) => Math.max(0.01, radius - edge)) as [number, number, number, number]
   const [left, bottom, right, top] = [edge, edge, width - edge, height - edge]
@@ -33,8 +33,8 @@ export function slab({ width, height, depth, round = 4, bevel = 0.8, steps = 4, 
 }
 
 /** Pulls an outline along Z. The back is at z = 0. The bevel makes the outline larger by its size. */
-export function extrude(shape: Shape, depth: number, bevel: number, steps = 4): BufferGeometry {
-  return new ExtrudeGeometry(shape, { depth: Math.max(0.05, depth - 2 * bevel), bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: steps, curveSegments: steps * 4 }).translate(0, 0, bevel)
+export function extrude(shape: Shape, depth: number, bevel: number, steps = 2): BufferGeometry {
+  return new ExtrudeGeometry(shape, { depth: Math.max(0.05, depth - 2 * bevel), bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: steps, curveSegments: 4 + steps * 3 }).translate(0, 0, bevel)
 }
 
 /** A round wire, a pipe, or a cable through points of the room. */
