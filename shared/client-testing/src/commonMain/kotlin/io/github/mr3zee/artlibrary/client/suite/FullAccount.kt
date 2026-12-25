@@ -167,4 +167,9 @@ private suspend fun GatewayApi.fillGames(withNotes: Boolean) {
     api.setTotalMinutes(game, SetTotalMinutesRequest(4321))
     api.setStatus(game, StatusRef.BuiltIn(BuiltInStatus.ENDLESS))
     if (withNotes) api.setPrivateNotes(game, PrivateNotesRequest("$SECRET of the game"))
+
+    // The same copies, but the other one is on the shelf.
+    val sequel = records.createManual(ManualRecordRequest("A Second Game", details = RecordDetails.Game()))
+    val second = api.addItem(sequel.id, ItemTarget(ItemPlace.OnShelf(api.shelf()), 1), store).itemId
+    api.setCopies(second, SetCopiesRequest(Copies(store, listOf(Holding.Game(GameCopy(own)))), shown = Copies(store)))
 }

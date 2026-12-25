@@ -74,7 +74,7 @@ abstract class ExportApiSuite : GatewaySuite() {
         assertEquals("manifest.json", files.keys.last())
         val manifest = files.json<ArchiveManifest>("manifest.json")
         assertTrue(manifest.software.isNotEmpty() && manifest.options.privateNotes)
-        assertEquals(listOf(Wing.GAMES to 1, Wing.BOOKS to 9, Wing.VIDEO to 2), manifest.rooms.map { it.wing to it.items })
+        assertEquals(listOf(Wing.GAMES to 2, Wing.BOOKS to 9, Wing.VIDEO to 2), manifest.rooms.map { it.wing to it.items })
         val account = ArchiveAccount(
             "ann", "The ann", ArchiveSharing(ratings = true, dates = false, reviews = true, wishlist = false, progress = true),
             listOf(ArchiveRoomSharing(Wing.GAMES, true), ArchiveRoomSharing(Wing.BOOKS, true), ArchiveRoomSharing(Wing.VIDEO, false)),
@@ -131,7 +131,7 @@ abstract class ExportApiSuite : GatewaySuite() {
         val game = room.item("A Game")
         assertEquals(4321 to 1234, game.totalMinutes to game.history.single().minutes)
         assertEquals("My machine" to "MYM", game.copyOnShelf?.ownPlatform?.let { it.name to it.code })
-        assertEquals("The Addition", room.records.single().game?.additions?.single()?.name)
+        assertEquals("The Addition", room.records.first().game?.additions?.single()?.name)
     }
 
     /** P-147: the option makes the export of an account that never had a private note. */

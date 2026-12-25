@@ -27,6 +27,7 @@ import io.opentelemetry.api.OpenTelemetry
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.Timestamp
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.TimeMark
@@ -42,7 +43,7 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode as LibraryRe
  */
 class RealStack(
     mode: RegistrationMode = RegistrationMode.OPEN,
-    private val clock: TestClock = TestClock(),
+    val clock: TestClock = TestClock(),
     private val postgres: PostgresServer = TestPostgres,
     private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     private val urlParameters: String = "",
@@ -167,6 +168,31 @@ class RealStack(
         mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase)
             .flatMap { (name, database) -> database.connect { it.readTables() }.map { (table, rows) -> "$name.$table" to rows } }
             .toMap()
+
+    /**
+     * Returns the values of each column in the databases of the catalog and the library, as `library.item.format`. A column without a value is there
+     * too. An array has its elements.
+     */
+    fun storedValues(): Map<String, Set<String>> = mapOf("catalog" to catalogDatabase, "library" to libraryDatabase).flatMap { (name, database) ->
+        database.connect { connection ->
+            connection.readTables().keys.flatMap { table -> connection.readColumns(table).map { (column, values) -> "$name.$table.$column" to values } }
+        }
+    }.toMap()
+
+    private fun Connection.readColumns(table: String): Map<String, Set<String>> =
+        createStatement().executeQuery("SELECT * FROM \"$table\"").use { rows ->
+            val columns = (1..rows.metaData.columnCount).associateBy { rows.metaData.getColumnName(it) }
+            val values = columns.keys.associateWith { mutableSetOf<String>() }
+            while (rows.next()) for ((column, index) in columns) values.getValue(column) += texts(rows.getObject(index))
+            values
+        }
+
+    private fun texts(value: Any?): List<String> = when (value) {
+        null -> emptyList()
+        is java.sql.Array -> (value.array as Array<*>).flatMap(::texts)
+        is Timestamp -> listOf(value.toInstant().toString())
+        else -> listOf(value.toString())
+    }
 
     private fun Connection.readTables(): Map<String, List<String>> {
         fun query(sql: String) = createStatement().executeQuery(sql).use { rows ->

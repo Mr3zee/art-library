@@ -100,12 +100,12 @@ class ExportStreamTest {
                 stopped.complete(Unit)
             }
         }) { send ->
-            val body = send().body()
-            body.readNBytes(1_000_000)
-            val before = runBlocking { sent.untilItStands() }
-            assertTrue(before < 1_600, "The catalog sent $before parts of 64 KiB.")
+            send().body().use { body ->
+                body.readNBytes(1_000_000)
+                val before = runBlocking { sent.untilItStands() }
+                assertTrue(before < 200, "The catalog sent $before parts of 64 KiB.")
+            }
             // A browser that leaves stops the work.
-            body.close()
             runBlocking { withTimeout(60.seconds) { stopped.await() } }
         }
     }
