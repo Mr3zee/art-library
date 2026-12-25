@@ -120,8 +120,9 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
             >
               <header className="series-card-head">
                 <h2 dir="auto" data-clip>{title}</h2>
+                {row?.year && <small>{String(row.year)}</small>}
                 {row
-                  ? <span dir="auto" data-clip>{[row.name, series.title].filter(Boolean).join(' · ')}{row.year ? `, ${String(row.year)}` : ''}</span>
+                  ? <span dir="auto" data-clip>{[row.name, series.title].filter(Boolean).join(' · ')}</span>
                   : <span dir="auto" data-clip>{formats().list(series.authors)}</span>}
               </header>
               {row ? <Episodes row={row} model={model} unit={unit} canChange={!shelfOnlyReason} /> : (

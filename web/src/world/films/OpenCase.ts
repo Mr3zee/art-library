@@ -6,7 +6,7 @@ import { playSound } from '../../sound/player.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import type { ItemField } from '../books/ItemField.ts'
 import type { ItemParts, ItemSize, OpenItem } from '../books/itemKind.ts'
-import { smooth } from '../books/pose.ts'
+import { smooth, type Pose } from '../books/pose.ts'
 import { BEFORE_CRATE_MM, FRONT_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
@@ -46,6 +46,8 @@ const TIP = { width: 6, height: 11, air: 3.5 } as const
 /** The loose end of the strap comes out behind the lid. */
 const STRAP_END = { width: 26, height: 13, out: 15, top: 24 } as const
 const MOST_PIXELS = 7
+/** A card without space beside the strip lies in front of the lid of the can, which is on the case then. */
+const CARD_OVER_LID_MM = 9
 /** On the reel, the card is smaller, so its corners stay in the can. */
 const ON_REEL = 0.8
 
@@ -300,7 +302,10 @@ export class OpenCase implements OpenItem {
       const [from, to] = [inside[0], inside.findLast(({ number }) => number !== 0)].map((can) => canLabel(can?.number))
       return { view, home: isApart || index === 0 ? view.itemId : null, cans: inside.length, label: from === to || !from || !to ? t('series.season', { number: from ?? '' }) : t('series.seasons.range', { from, to }) }
     })
-    this.active = caseOfCan(firstOut(cans))
+    const first = caseOfCan(firstOut(cans))
+    const isHere = ({ home }: CaseInHand) => home !== null && this.field.isInView(home)
+    // The case of this season can be on a board that isn't in the view. Then the one in the view opens, and both change their places.
+    this.active = this.cases.some(isHere) && !isHere(this.cases[first] ?? { home: null } as CaseInHand) ? this.cases.findIndex(isHere) : first
     this.other = this.cases.length < 2 ? this.active : this.active === 0 ? 1 : this.active - 1
   }
 
@@ -520,7 +525,8 @@ export class OpenCase implements OpenItem {
     this.place()
     this.onChange()
     const isAtRest = [...Object.values(springs), run, tip].every((each) => each.isAtRest)
-    return !this.isOpen || !this.shown || !isAtRest || way.target !== 1
+    const isWhole = this.shown !== null && this.shown.out === this.current && strip.target === 1
+    return !this.isOpen || !isWhole || !isAtRest || way.target !== 1
   }
 
   /** With more than two cases, only the open one and one beside it are in front of the reader. */
@@ -566,10 +572,10 @@ export class OpenCase implements OpenItem {
     const { item, box, wall, size, field, springs, hand } = this
     if (!item) return
     const home = this.home(item)
-    const start = field.poseOf(home.itemId)
-    if (!start) return
     this.paintStrip()
     const plan = this.planNow(springs.room.value)
+    const start = this.startOf(home.itemId, plan)
+    if (!start) return
     const way = springs.way.value
     const place = field.placeOf(home.itemId)
     const width = mix(this.folded, this.widthOf(this.active), smooth(OUT_WAY, 1, way))
@@ -611,7 +617,7 @@ export class OpenCase implements OpenItem {
     this.placeCard(plan)
     hand.can.updateMatrixWorld()
     const { left, right, bottom, top } = place ? field.spaceOf(place) : { left: 0, right: 0, bottom: 0, top: 0 }
-    const isInRow = !this.isCrated && place !== undefined && way < OUT_WAY + 0.1 && ((turn === 0 && box.position.z - depth < 0) || !this.isOpen)
+    const isInRow = !this.isCrated && place !== undefined && field.isInView(home.itemId) && way < OUT_WAY + 0.1 && ((turn === 0 && box.position.z - depth < 0) || !this.isOpen)
     field.setPulled({
       inRow: isInRow ? { x: left, wantedX: left, lean: 0, wantedLean: 0, thickness: right - left, height: Math.min(top - bottom, height), isFixed: true } : null,
       y: start.y,
@@ -619,14 +625,22 @@ export class OpenCase implements OpenItem {
     })
   }
 
+  /** Where the open case comes from: its board, or the lower edge of the window when its board isn't in the view. */
+  private startOf(itemId: string, plan: SeriesPlan): Pick<Pose, 'x' | 'y' | 'z' | 'yaw' | 'tip' | 'lean'> | null {
+    const { field, size } = this
+    if (field.isInView(itemId)) return field.poseOf(itemId)
+    const { x, y } = this.toRoom(plan.hinge.left, window.innerHeight + 30, READING_Z, this.axis)
+    return { x, y: y - size.height * plan.scale * this.unitAt(READING_Z), z: READING_Z - size.depth, yaw: 0, tip: 0, lean: 0 }
+  }
+
   /** The closed case at the left side. It comes with the open one, and both change their places for a season of the other one. */
   private placeOther(plan: SeriesPlan, out: number, turn: number, scale: number, front: number, near: number) {
     const { beside, box, size: { height, depth }, field, cases, active, other, springs: { swap }, tags } = this
     const { home } = cases[other] ?? {}
-    const from = home ? field.poseOf(home) : undefined
+    const from = home && field.isInView(home) ? field.poseOf(home) : null
     const [ownWidth, width] = [this.widthOf(active), this.widthOf(other)]
     const place = plan.other
-    beside.visible = place !== null && (from !== undefined || turn > 0)
+    beside.visible = place !== null && (from !== null || turn > 0)
     if (!place || !beside.visible) return
     const thin = (wide: number) => Math.min(scale, (front - TABLE_Z) / wide)
     const low = this.toRoom(place.left, place.top + place.height, READING_Z, this.axis)
@@ -706,13 +720,14 @@ export class OpenCase implements OpenItem {
     const scale = plan.unit * this.unitAt(READING_Z)
     const mm = plan.scale * this.unitAt(READING_Z)
     // Between the strip and the lid, so the card passes behind the leather bar.
-    const level = plan.isCardBeside ? READING_Z - 0.3 * mm : READING_Z + 4
-    const end = this.toRoom(left + width / 2, top + height / 2, READING_Z, this.middle)
+    const level = plan.isCardBeside ? READING_Z - 0.3 * mm : READING_Z + CARD_OVER_LID_MM * mm
+    const levelUnit = plan.unit * this.unitAt(level)
+    const end = this.toRoom(left + width / 2, top + height / 2, level, this.middle)
     if (cover.value > 0) {
       const start = hand.cardStart(this.axis)
       const small = Math.min(1, (plan.can.radius * ON_REEL) / (Math.hypot(SERIES_CARD.width, SERIES_CARD.height) / 2) / plan.unit)
       card.position.set(mix(start.x, end.x, across), mix(start.y, end.y, across), mix(start.z + cardLift(rise, across) * mm, level, across))
-      card.scale.setScalar(scale * mix(small, 1, across))
+      card.scale.setScalar(mix(scale * small, levelUnit, across))
       hand.setCardShade(rise > 0)
     } else {
       const out = clamp(whole.value)
@@ -720,7 +735,7 @@ export class OpenCase implements OpenItem {
       const isAbove = !plan.isCardBeside
       const up = smooth(0, isAbove ? 0.8 : 1, out)
       card.position.set(mix(start.x, end.x, isAbove ? smooth(0.5, 1, out) : out), mix(start.y, end.y, up), mix(READING_Z - 0.3 * mm, level, isAbove ? smooth(0.8, 1, out) : out))
-      card.scale.setScalar(scale)
+      card.scale.setScalar(mix(scale, levelUnit, isAbove ? smooth(0.8, 1, out) : out))
       hand.setCardShade(out > 0.9)
     }
     hand.placeNote(SERIES_NOTE)
@@ -826,6 +841,13 @@ export class OpenCase implements OpenItem {
     hand.write([item.variation / 10_000 + current * 0.07, 0, 0], new Color(bandColors(item).paper), cans.rectOf(current % CANS_OF_CASE))
   }
 
+  /** Gives a case the poster that it has on its board. @returns what the poster is, see `shares` in `bookMaterial.ts` */
+  private dress(part: Single, itemId: string): number {
+    const picture = this.field.pictureOf(itemId) ?? (this.item && this.field.pictureOf(this.item.itemId))
+    if (picture) part.setPicture(picture.rect)
+    return picture?.front ?? 0
+  }
+
   private inActive(cans: readonly CanPrint[]): readonly CanPrint[] {
     return cans.slice(this.active * CANS_OF_CASE, (this.active + 1) * CANS_OF_CASE)
   }
@@ -838,7 +860,7 @@ export class OpenCase implements OpenItem {
     const isWide = cans >= TWO_BUCKLES_FROM
     closed[0].mesh.visible = !isWide
     closed[1].mesh.visible = isWide
-    for (const part of closed) part.write([this.widthOf(other), height, depth], [item.variation / 10_000, 0, tapeOf(item), FREE], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null, 1)
+    for (const part of closed) part.write([this.widthOf(other), height, depth], [item.variation / 10_000, 0, tapeOf(item), FREE], new Color(bandColors(item).paper), text?.isPainted ? text.rect : null, this.dress(part, view.itemId))
     tags.paint(cases[active]?.label ?? '', cases[other]?.label ?? '')
   }
 
@@ -850,13 +872,16 @@ export class OpenCase implements OpenItem {
     walls[0].mesh.visible = !isWide
     walls[1].mesh.visible = isWide
     const tape = tapeOf(item)
-    for (const part of [body, ...walls]) part.write([thickness, height, depth], [item.variation / 10_000, 0, tape, FREE], paper, text?.isPainted ? text.rect : null, 1)
+    for (const part of [body, ...walls]) part.write([thickness, height, depth], [item.variation / 10_000, 0, tape, FREE], paper, text?.isPainted ? text.rect : null, this.dress(part, this.home(item).itemId))
     const [red, green, blue] = [Math.floor(tape / 65536), Math.floor(tape / 256) % 256, tape % 256].map((value) => (value / 255) ** 2) as [number, number, number]
     materials.strap.color.setRGB(red, green, blue)
   }
 
   coversChanged() {
-    if (this.item && this.shown && this.hand.coversChanged()) this.cans.setPicture(true)
+    if (!this.item) return
+    this.writeCase(this.item)
+    if (this.cases.length > 1) this.writeOther(this.item)
+    if (this.shown && this.hand.coversChanged()) this.cans.setPicture(true)
   }
 
   private clear() {

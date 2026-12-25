@@ -1859,6 +1859,20 @@ export class ItemField {
     return { ...new Actor(this.kind, place, this.floorOf(place), this.row - tokens['size.plank']).pose }
   }
 
+  /** The board of the item is in the view, or it lies in the crate. */
+  isInView(itemId: string): boolean {
+    if (this.crated(itemId)) return true
+    const place = this.boards.of(itemId)
+    return place !== undefined && place !== null && this.boards.isInView(place)
+  }
+
+  /** The picture of an item for another mesh: its place in the texture of the covers, and what it is, see `shares` in `bookMaterial.ts`. */
+  pictureOf(itemId: string): { rect: readonly number[]; front: number } | null {
+    const { picture } = this.actors.get(itemId) ?? { picture: null }
+    const cell = picture === null ? null : this.covers.cell(picture)
+    return cell && picture !== null ? { rect: cell.rect, front: this.covers.isPicture(picture) ? 2 : 1 } : null
+  }
+
   bookOf(itemId: string): BookView | undefined {
     return this.lastPlaceOf(itemId)?.book
   }

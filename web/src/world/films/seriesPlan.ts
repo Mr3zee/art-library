@@ -66,14 +66,14 @@ export const rowsWidth = ({ width, hasOther }: SeriesShape) => (hasOther ? SIDE_
 
 /** Finds the places in a window. @param isCardOut the group is further to the left, so the card has its space */
 export function planSeries(windowWidth: number, windowHeight: number, shape: SeriesShape, isCardOut: boolean): SeriesPlan {
-  const { width, hasOther } = shape
+  const { hasOther } = shape
   const across = windowWidth - 2 * EDGE
   const rows = rowsWidth(shape)
   const high = (windowHeight - 2 * EDGE) / ROWS_MM
   const scale = Math.min(high, Math.max(across / rows, Math.min(LEAST_SCALE, across / 225)))
   const cardWidth = (HEIGHT_MM / SERIES_CARD.height) * SERIES_CARD.width
   const isCardBeside = (rows + GAP_MM + cardWidth) * scale <= across
-  const isLidOnCase = (width + 2 * (GAP_MM + SEASON_CAN.depth)) * scale > across
+  const isLidOnCase = !isCardBeside && (rows + GAP_MM + SEASON_CAN.depth) * scale > across
   const group = !isCardOut ? rows : isCardBeside ? rows + GAP_MM + cardWidth : isLidOnCase ? rows : rows + GAP_MM + SEASON_CAN.depth
   // In a narrow window, the case goes out of the left side. The can and the strip stay in the window.
   const right = Math.min(windowWidth - EDGE, (windowWidth + group * scale) / 2) - (group - rows) * scale

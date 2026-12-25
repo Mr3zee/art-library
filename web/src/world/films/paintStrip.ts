@@ -86,8 +86,8 @@ export class StripPicture {
     const { plan: { width, head }, least } = this
     const space = width - 2 * 24
     context.fillStyle = tokens['color.ink.print']
-    writeFit(context, title, familyOf('font.print'), { x: width / 2, y: head * 0.36, size: Math.max(least, Math.min(15, width / 18)), least, width: space, weight: 600 })
-    writeFit(context, subtitle, familyOf('font.typewriter'), { x: width / 2, y: head * 0.72, size: Math.max(least, 7.6), least, width: space })
+    writeFit(context, title, familyOf('font.print'), { x: width / 2, y: head * 0.33, size: Math.max(least, Math.min(15, width / 18)), least, width: space, weight: 600 })
+    writeFit(context, subtitle, familyOf('font.typewriter'), { x: width / 2, y: head * 0.74, size: Math.max(least, 7.6), least, width: space })
     if (hasReview) paintIcon(context, width - 15, head * 0.44)
     context.fillStyle = colors.strip.margin
     context.fillRect(4, head - 0.5, width - 8, 0.5)
@@ -138,7 +138,7 @@ export class StripPicture {
     rings.forEach(({ x, y }, index) => {
       const isSeen = index < seen
       const isNext = index === seen
-      context.lineWidth = Math.max(0.35, radius * (isNext ? 0.24 : 0.13))
+      context.lineWidth = Math.max(0.5, radius * (isNext ? 0.26 : 0.16))
       context.strokeStyle = isNext ? colors.strip.next : colors.strip.ring
       if (count === null && !isSeen) context.setLineDash([radius * 0.6, radius * 0.4])
       context.beginPath()
@@ -196,7 +196,7 @@ export function writeFit(context: CanvasRenderingContext2D, text: string, family
 /** A small card with two lines of a pen: a review is there. */
 function paintIcon(context: CanvasRenderingContext2D, x: number, y: number) {
   const { width, height } = ICON
-  context.lineWidth = 0.45
+  context.lineWidth = 0.7
   context.strokeStyle = colors.strip.ring
   context.fillStyle = tokens['color.paper.light']
   context.beginPath()

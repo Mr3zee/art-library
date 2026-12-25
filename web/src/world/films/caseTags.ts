@@ -23,6 +23,7 @@ export class CaseTags {
       const mesh = new Mesh(geometry, material)
       mesh.rotation.y = Math.PI / 2
       mesh.receiveShadow = true
+      mesh.visible = false
       mesh.renderOrder = DRAW_ORDER.openBook
       return mesh
     }

@@ -11,6 +11,8 @@ export interface Single {
   mesh: InstancedMesh
   /** @param text the place of the texts in the atlas @param front see `shares` in `bookMaterial.ts` */
   write: (size: readonly [number, number, number], traits: readonly [number, number, number, number], color: Color, text: readonly number[] | null, front: number) => void
+  /** Another place of the picture. The usual one is a complete texture. */
+  setPicture: (rect: readonly number[]) => void
 }
 
 export function createSingle(geometry: BufferGeometry, material: Material, { materials }: ItemParts): Single {
@@ -29,6 +31,10 @@ export function createSingle(geometry: BufferGeometry, material: Material, { mat
   setItemReach(mesh, bookSize, traits, materials.book)
   return {
     mesh,
+    setPicture: (rect) => {
+      coverRect.set(rect)
+      coverRect.needsUpdate = true
+    },
     write: (size, trait, color, text, front) => {
       bookSize.setXYZ(0, ...size)
       traits.setXYZW(0, ...trait)

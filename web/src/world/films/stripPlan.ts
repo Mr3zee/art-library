@@ -107,7 +107,7 @@ export function partsOfRow({ width, height }: { width: number; height: number },
 }
 
 /** The largest distance between two rings. */
-const PITCH = { usual: 11.4, single: 20 }
+const PITCH = { usual: 11.4, single: 27 }
 
 /** The middles of the rings in their place, line by line. More lines are there when the rings are larger with them. */
 export function ringsOf(area: { width: number; height: number }, count: number, isSingle: boolean): { pitch: number; rings: Ring[] } {
