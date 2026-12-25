@@ -1,7 +1,11 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.Game
+import io.github.mr3zee.artlibrary.catalog.v1.Record
 import io.github.mr3zee.artlibrary.catalog.v1.RecordService
+import io.github.mr3zee.artlibrary.catalog.v1.Series
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
@@ -17,6 +21,8 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 import io.github.mr3zee.artlibrary.friends.v1.AcceptLetterRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.Address
@@ -253,6 +259,34 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
         }).toList().map { checkNotNull(it.part) }
 }
 
+/** An owner with a book, a film, a series, and a game. The rooms of all three wings are open. */
+class OwnerOfAllKinds(private val app: TestFederation, private val owner: FakeOwner) {
+    val book = FakeBook()
+    val film = FakeBook(kind = ItemKind.FILM)
+    val series = FakeBook(kind = ItemKind.SERIES)
+    val game = FakeBook(kind = ItemKind.GAME)
+
+    init {
+        owner.share(LibraryWing.BOOKS, LibraryWing.VIDEO, LibraryWing.GAMES)
+        app.records.records[series.editionId] = FakeRecords.record(series.editionId, Record.Details.Series(Series { creators = listOf("Creator") }))
+        app.records.records[game.editionId] = FakeRecords.record(game.editionId, Record.Details.Game(Game { developers = listOf("Studio") }))
+        fill(Wing.BOOKS)
+    }
+
+    /** The fake library has the same items for each wing. So a test gives it the ones of the next visit. */
+    fun fill(wing: Wing): List<FakeBook> {
+        val items = when (wing) {
+            Wing.VIDEO -> listOf(film, series)
+            Wing.GAMES -> listOf(game)
+            else -> listOf(book)
+        }
+        owner.setBooks { items }
+        return items
+    }
+}
+
+val ALL_WINGS = listOf(LibraryWing.BOOKS, LibraryWing.VIDEO, LibraryWing.GAMES)
+
 /** @property reason `null` for a complete library */
 class VisitResult(val pages: List<FriendLibraryPage>, private val reason: RoomClosedReason?) {
     val version: ByteString get() = pages.first().version
@@ -309,9 +343,10 @@ fun federationTest(
     domain: String? = null,
     mode: FederationMode = FederationMode.OPEN,
     equalTime: Duration = 5.milliseconds,
+    library: FakeLibrary = FakeLibrary(),
     configure: (FederationConfig) -> FederationConfig = { it },
     test: suspend TestFederation.() -> Unit,
-) = TestFederation(domain, mode, equalTime = equalTime, configure = configure).use { runBlocking { it.test() } }
+) = TestFederation(domain, mode, equalTime = equalTime, library = library, configure = configure).use { runBlocking { it.test() } }
 
 suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String? {
     val status = assertFailsWith<GrpcStatusException> { call() }.status

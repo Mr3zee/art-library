@@ -70,7 +70,7 @@ class FriendsFlowTest {
     }
 
     private fun VisitResponse.room(): VisitedLibrary = assertNotNull(library)
-    private fun VisitedLibrary.titles() = items.map { it.edition.title }
+    private fun VisitedLibrary.titles() = items.map { it.record.title }
 
     @Test
     fun requestByAddressOpensBothDoors() = friendsTest { ann, bob ->
@@ -132,16 +132,16 @@ class FriendsFlowTest {
 
         RawBrowser(this).use { browser ->
             browser.signIn("bob")
-            val answer = browser.get("/api/v1/friends/$friend/library")
+            val answer = browser.get("/api/v1/friends/$friend/library?wing=BOOKS")
             assertEquals("no-store", answer.header("Cache-Control"))
             for (hidden in listOf(secret, "Secret", "Review", "Wish", "hidden")) assertFalse(hidden in answer.text, hidden)
             assertEquals(VisitedOpinion(17), room.room().items.single().opinion)
             // With no visible value, the answer is the same as without an opinion.
             ann.sharing.setSwitches(switches.copy(showRatings = false, showReviews = false))
             assertNull(refresh().items.first().opinion)
-            val withOpinion = browser.get("/api/v1/friends/$friend/library").text
+            val withOpinion = browser.get("/api/v1/friends/$friend/library?wing=BOOKS").text
             ann.library.setOpinion(shown, OpinionRequest())
-            assertEquals(withOpinion, browser.get("/api/v1/friends/$friend/library").text)
+            assertEquals(withOpinion, browser.get("/api/v1/friends/$friend/library?wing=BOOKS").text)
         }
         // The owner still sees everything.
         assertEquals(3, ann.library.getLibrary().items.size)
@@ -203,7 +203,7 @@ class FriendsFlowTest {
             for (end in ends) {
                 val friend = befriend(ann, bob)
                 val room = bob.visits.visit(friend)
-                val url = assertNotNull(room.room().items.single().edition.cover).largeUrl
+                val url = assertNotNull(room.room().items.single().record.cover).largeUrl
                 assertEquals(200, browser.get(url).statusCode())
                 end()
                 assertError(404, ApiErrorCode.NOT_FRIENDS) { bob.visits.visit(friend, room.version) }
@@ -223,7 +223,7 @@ class FriendsFlowTest {
         val cover = ann.books.uploadCover(png, "image/png")
         val book = ann.addBook(ManualBookRequest("Mine", coverKey = cover.key))
         val plain = ann.addBook(ManualBookRequest("Without a cover"))
-        val visited = assertNotNull(bob.visits.visit(friend).room().items.first().edition.cover)
+        val visited = assertNotNull(bob.visits.visit(friend).room().items.first().record.cover)
         assertEquals("/api/v1/friends/$friend/items/$book/cover", visited.largeUrl)
         assertEquals(cover.width to cover.height, visited.width to visited.height)
 
@@ -241,7 +241,7 @@ class FriendsFlowTest {
                 assertNull(answer.header("ETag"))
                 assertFalse(cover.key in "${answer.headers().map()}")
             }
-            val room = browser.get("/api/v1/friends/$friend/library").text
+            val room = browser.get("/api/v1/friends/$friend/library?wing=BOOKS").text
             assertFalse(cover.key in room || "/covers/" in room, room)
 
             ann.sharing.setHidden(book, true)
@@ -265,7 +265,7 @@ class FriendsFlowTest {
 
         val copy = WishlistCopy(bob.books, bob.library, bob.visits)
         val (fox, matilda, recipes) = bob.visits.visit(friend).room().items
-        assertNotNull(recipes.edition.cover)
+        assertNotNull(recipes.record.cover)
         for (book in listOf(fox, matilda, recipes)) {
             assertIs<CopyResult.Added>(copy.copy(friend, book, bob.library.getLibrary()))
         }
@@ -297,7 +297,7 @@ class FriendsFlowTest {
 
             val room = bob.visits.visit(friend)
             bob.visits.visit(friend, room.version)
-            assertEquals(200, browser.get(assertNotNull(room.room().items.single().edition.cover).largeUrl).statusCode())
+            assertEquals(200, browser.get(assertNotNull(room.room().items.single().record.cover).largeUrl).statusCode())
             assertEquals(stored, storedData())
         }
         assertEquals(library, ann.library.getLibrary())

@@ -5,6 +5,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
@@ -60,8 +62,9 @@ class VisitServiceTest {
 
     private fun test(
         configure: (FederationConfig) -> FederationConfig = { it },
+        wings: List<LibraryWing> = listOf(LibraryWing.BOOKS),
         block: suspend Visit.() -> Unit,
-    ) = federationTest(configure = configure) {
+    ) = federationTest(library = FakeLibrary().apply { wingsOfInstance = wings }, configure = configure) {
         val (ann, bob, cat) = listOf("ann", "bob", "cat").map { person(it) }
         befriend(ann, bob)
         Visit(this, ann, bob, cat, bob.friendId("ann")).block()
@@ -71,6 +74,41 @@ class VisitServiceTest {
     private fun largeBook() = FakeBook(reviews = List(30) { "x".repeat(10_000) })
 
     // The room.
+
+    @Test
+    fun showsEachRoomOfAFriendOnThisInstance() = test(wings = ALL_WINGS) {
+        val rooms = OwnerOfAllKinds(app, owner)
+        for (wing in listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)) {
+            val items = rooms.fill(wing)
+            val room = bob.visit(friendId, wing = wing)
+            assertEquals(items.map { it.id }, room.items().map { it.id }, "$wing")
+            assertEquals(listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES), room.header().wings)
+            for (item in items) assertEquals(FakeCatalog.CHUNKS + 1, bob.cover(friendId, item.id).size)
+            assertFalse(FakeRecords.PRIVATE in room.content || items.any { it.editionId in room.content } || owner.id in room.content)
+        }
+    }
+
+    /** P-046: a closed room, one that the owner never opened, and a number that no release has. */
+    @Test
+    fun eachReasonForNoRoomLooksTheSame() = test(wings = ALL_WINGS) {
+        fun VisitResult.shown() = pages.single().let { page -> Triple(page.library, page.items, page.version) }
+        val rooms = OwnerOfAllKinds(app, owner)
+        rooms.fill(Wing.VIDEO)
+        owner.share(LibraryWing.BOOKS)
+        val closed = bob.visit(friendId, wing = Wing.VIDEO)
+        assertEquals(emptyList(), closed.items())
+        assertEquals(listOf(Wing.BOOKS), closed.header().wings)
+        for (wing in listOf(Wing.GAMES, Wing.UNRECOGNIZED(9), Wing.UNSPECIFIED)) assertEquals(closed.shown(), bob.visit(friendId, wing = wing).shown(), "$wing")
+    }
+
+    /** `library` gives no closed wing, and this instance asks for no wing that it doesn't have. */
+    @Test
+    fun anInstanceWithOnlyTheBooksShowsNoOtherRoom() = test {
+        OwnerOfAllKinds(app, owner).fill(Wing.VIDEO)
+        val room = bob.visit(friendId, wing = Wing.VIDEO)
+        assertEquals(emptyList(), room.items())
+        assertEquals(listOf(Wing.BOOKS), room.header().wings)
+    }
 
     @Test
     fun showsTheRoom() = test {
@@ -432,6 +470,16 @@ class VisitServiceTest {
             listOf(ByteArray(0), ByteArray(28), ByteArray(100), ByteArray(10_000))
         for (value in wrong) assertEquals(RoomClosedReason.CHANGED, bob.page(friendId, token = ByteString(value)).closed())
         // The token isn't used up, so a retry of the browser works.
+        assertEquals(1, bob.page(friendId, token = token).page().firstItem)
+    }
+
+    @Test
+    fun aTokenWorksOnlyForItsWing() = test(wings = ALL_WINGS) {
+        app.library.maxItemsOfPart = 1
+        owner.share(LibraryWing.BOOKS, LibraryWing.VIDEO)
+        owner.setBooks { List(3) { FakeBook() } }
+        val token = bob.page(friendId).page().nextPageToken
+        assertEquals(RoomClosedReason.CHANGED, bob.page(friendId, token = token, wing = Wing.VIDEO).closed())
         assertEquals(1, bob.page(friendId, token = token).page().firstItem)
     }
 

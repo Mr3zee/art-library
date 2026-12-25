@@ -62,6 +62,7 @@ class RealLibraryTest {
         suspend fun page(token: ByteString?): FriendLibraryPage = visits.readFriendLibrary(ReadFriendLibraryRequest {
             accountId = bob.owner.id
             friendId = friend
+            wing = Wing.BOOKS
             token?.let { from = ReadFriendLibraryRequest.From.PageToken(it) }
         }).result!!.page()
     }

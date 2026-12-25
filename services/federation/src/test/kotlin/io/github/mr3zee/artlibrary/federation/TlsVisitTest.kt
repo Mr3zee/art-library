@@ -169,6 +169,7 @@ class TlsVisitTest {
                         version = ByteString(ByteArray(16))
                         wing = Wing.BOOKS
                         library = SharedLibraryHeader {
+                            wings = listOf(Wing.BOOKS)
                             shelves = listOf(SharedShelf { id = "s"; itemCount = 1 })
                             itemCount = 1
                         }

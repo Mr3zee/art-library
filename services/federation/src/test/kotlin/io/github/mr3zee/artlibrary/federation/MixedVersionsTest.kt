@@ -3,8 +3,13 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.federation.remote.AskedWing
+import io.github.mr3zee.artlibrary.federation.remote.RemotePage
+import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
@@ -13,7 +18,9 @@ import io.github.mr3zee.artlibrary.library.v1.SharedPose
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlinx.coroutines.flow.toList
+import kotlinx.io.Buffer
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
@@ -61,5 +68,51 @@ class MixedVersionsTest {
     @Test
     fun aPageOfBooksHasTheBytesOfTheReleaseBefore() = federationTest(domain = "b.example") {
         assertEquals(pageOfM6, pageOfBooks())
+    }
+
+    /** The owner has all rooms. A reader with the release before asks for the books and names no wing feature. */
+    @Test
+    fun aReaderOfTheReleaseBeforeSeesTheBooksOnly() = federationTest(domain = "b.example") {
+        val ann = person("ann")
+        val rooms = OwnerOfAllKinds(this, ann.owner)
+        val eve = Stranger(this, "evil.example")
+        val id = eve.befriend(ann)
+        suspend fun ask(wing: Wing) = eve.library(id, wing = wing).toList()
+        val start = (ask(Wing.BOOKS).first().part as ReadSharedLibraryResponse.Part.Start).value
+        assertEquals(listOf(Wing.BOOKS), start.library.wings)
+        assertEquals(1, start.library.itemCount)
+        rooms.fill(Wing.VIDEO)
+        for (wing in listOf(Wing.VIDEO, Wing.GAMES)) {
+            val answer = ask(wing)
+            assertEquals(0, (answer.single().part as ReadSharedLibraryResponse.Part.Start).value.library.itemCount, "$wing")
+        }
+    }
+
+    /** This release reads the bytes that an owner with the release before sends, and shows each fact. */
+    @Test
+    fun aReaderOfThisReleaseShowsAPageOfTheReleaseBefore() {
+        val messages = pageOfM6.map { marshaller.decode(Buffer().apply { write(it.hexToByteArray()) }) }
+        val features = listOf("wing-video", "wing-games")
+        val page = assertIs<RemotePage.Open>(readRemotePage(messages, AskedWing(Wing.BOOKS, features), null, null, "ann")).page
+        val sent = messages.flatMap { (it.part as? ReadSharedLibraryResponse.Part.Batch)?.value?.items.orEmpty() }
+        assertEquals(3, page.items.size)
+        // The fake catalog has a title with a space at the end, and the reader cleans it.
+        assertEquals("$sent".replace("title=Title ,", "title=Title,"), "${page.items}")
+        assertEquals(emptyList(), page.unknownItems)
+    }
+
+    /** An owner with a release that has only the books answers each other wing with an empty room that its list of wings lacks. */
+    @Test
+    fun anOwnerWithOnlyTheBooksHasNoOtherRoom() {
+        val start = ReadSharedLibraryResponse {
+            part = ReadSharedLibraryResponse.Part.Start(SharedPageStart {
+                version = ByteString(ByteArray(16))
+                wing = Wing.VIDEO
+                library = SharedLibraryHeader { ownerDisplayName = "Ann"; wings = listOf(Wing.BOOKS) }
+            })
+        }
+        val page = assertIs<RemotePage.Open>(readRemotePage(listOf(start), AskedWing(Wing.VIDEO, listOf("wing-video")), null, null, "ann")).page
+        assertEquals(listOf(Wing.BOOKS), checkNotNull(page.header).wings)
+        assertEquals(emptyList(), page.items)
     }
 }

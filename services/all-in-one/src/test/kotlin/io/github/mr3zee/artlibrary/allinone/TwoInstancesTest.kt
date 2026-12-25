@@ -13,12 +13,20 @@ import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedPose
+import io.github.mr3zee.artlibrary.api.friends.VisitedSeason
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemPose
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.api.records.GameEdition
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.api.records.Season
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.client.GatewayClient
@@ -27,7 +35,10 @@ import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.common.TelemetryRecorder
+import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GamePlatform
 import io.github.mr3zee.artlibrary.domain.InviteLink
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.federation.TestInternet
@@ -164,7 +175,7 @@ class TwoInstancesTest {
         val (visit, time) = measureTimedValue { ann.visits.visit(friend) { pages++ } }
         println("A visit of 50,000 books on another instance: $time, $pages pages, a heap of ${Runtime.getRuntime().maxMemory() / 1_048_576} MiB")
         val library = assertNotNull(visit.library)
-        assertEquals(listOf("Template") + List(49_999) { "Book ${it + 1}" }, library.items.map { it.edition.title })
+        assertEquals(listOf("Template") + List(49_999) { "Book ${it + 1}" }, library.items.map { it.record.title })
         assertEquals(library.items.map { it.id }, library.shelves.single().itemIds)
         assertEquals("Review 49999", library.items.last().reads.single().review)
         assertNull(ann.visits.visit(friend, visit.version).library)
@@ -180,7 +191,7 @@ class TwoInstancesTest {
         val middle = add("Middle", 1, ItemPose.StackOf(bottom))
         add("Top", 2, ItemPose.StackOf(middle))
         val friend = ann.friends.getFriends().friends.single().id
-        suspend fun poses() = ann.visits.visit(friend).library?.items?.map { it.edition.title to it.pose }
+        suspend fun poses() = ann.visits.visit(friend).library?.items?.map { it.record.title to it.pose }
         val (lying, above) = VisitedPose.LYING to VisitedPose.ON_ITEM_BEFORE
         assertEquals(listOf("Bottom" to lying, "Middle" to above, "Top" to above), poses())
         kim.sharing.setHidden(bottom, true)
@@ -200,6 +211,57 @@ class TwoInstancesTest {
         assertEquals(open, ann.visits.visit(friend))
     }
 
+    /** The rooms of films and games with the real services on both sides: records, facts, covers, the switches of a room, and nothing that belongs only to Kim. */
+    @Test
+    fun visitsTheFilmsAndTheGames() = test { own, other, ann, kim ->
+        val image = kim.books.uploadCover(stripes(40, Color.RED to 30, Color.BLUE to 20).encode("png"), "image/png")
+        for (wing in listOf(Wing.VIDEO, Wing.GAMES)) kim.wings.openWing(wing)
+        suspend fun add(wing: Wing, title: String, details: RecordDetails, edition: GameCopy? = null): String {
+            val record = kim.records.createManual(ManualRecordRequest(title, "Canary original", "xx", 1984, image.key, details))
+            val shelf = ItemPlace.OnShelf(kim.library(wing).getLibrary().shelves.first().id)
+            return kim.library(wing).addItem(record.id, ItemTarget(shelf, 99), edition).itemId
+        }
+        val copy = GameCopy(GameEdition(GamePlatform.PC, GameCase.BIG_BOX))
+        val film = add(Wing.VIDEO, "Film", RecordDetails.Film(listOf("Director"), 116))
+        val series = add(Wing.VIDEO, "Series", RecordDetails.Series(listOf("Creator"), listOf(Season(1, "First", 8, 1984))))
+        val game = add(Wing.GAMES, "Game", RecordDetails.Game(listOf("Studio"), listOf("Canary publisher"), listOf(copy.edition)), copy)
+        kim.library(Wing.VIDEO).setEpisodesSeen(series, 1, SetEpisodesRequest(3, shown = 0))
+        kim.library(Wing.GAMES).setTotalMinutes(game, SetTotalMinutesRequest(90))
+
+        val friend = ann.friends.getFriends().friends.single().id
+        suspend fun room(wing: Wing) = assertNotNull(ann.visits.visit(friend, wing = wing).library)
+        val wings = listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)
+        val videos = room(Wing.VIDEO)
+        val games = room(Wing.GAMES)
+        assertEquals(List(3) { wings }, listOf(room(Wing.BOOKS), videos, games).map { it.wings })
+        assertEquals(emptyList(), room(Wing.BOOKS).items)
+        assertEquals(listOf(film to ItemKind.FILM, series to ItemKind.SERIES, game to ItemKind.GAME), (videos.items + games.items).map { it.id to it.kind })
+        assertEquals(listOf("Film", "Series", "Game"), (videos.items + games.items).map { it.record.title })
+        assertEquals(listOf(VisitedSeason(1, 3)), videos.items.last().seasons)
+        assertEquals(copy to 90, games.items.single().let { it.copies.edition to it.ownTotalMinutes })
+
+        RawBrowser(own).use { browser ->
+            browser.signIn("ann")
+            val account = kim.auth.currentAccount().id
+            for (wing in wings) {
+                val text = browser.get("/api/v1/friends/$friend/library?wing=$wing").text
+                for (hidden in listOf(account, image.key, "Canary", "manual", "/covers/")) assertFalse(hidden in text, "$wing: $hidden")
+            }
+            for (item in videos.items + games.items) assertEquals(200, browser.get(assertNotNull(item.record.cover).largeUrl).statusCode())
+            // The same answer for a closed room, one that the owner doesn't have, and an unknown name.
+            kim.sharing.setWingShared(Wing.VIDEO, false)
+            val closed = room(Wing.VIDEO)
+            assertFalse(closed.isThere)
+            assertEquals(emptyList<Any>() to listOf(Wing.BOOKS, Wing.GAMES), closed.items + closed.shelves to closed.wings)
+            val unknown = browser.get("/api/v1/friends/$friend/library?wing=MUSIC").text
+            assertEquals(browser.get("/api/v1/friends/$friend/library?wing=VIDEO").text, unknown)
+            assertEquals(404, browser.get(assertNotNull(videos.items.first().record.cover).largeUrl).statusCode())
+        }
+        assertEquals(emptySet(), own.storedCovers())
+        assertFalse(own.storedData().values.flatten().any { row -> listOf(film, series, game, "Director").any { it in row } })
+        assertTrue(other.storedCovers().isNotEmpty())
+    }
+
     /** A friendship can start before Kim confirms "What friends see", but Ann then gets the answer of a closed room (P-163). */
     @Test
     fun aFriendSeesNoRoomBeforeTheOwnerConfirmsTheCard() = test(isReviewed = false) { _, _, ann, kim ->
@@ -212,7 +274,7 @@ class TwoInstancesTest {
 
         kim.confirmWhatFriendsSee()
         // Ann has the version of the closed room. The confirmation makes it old.
-        assertEquals(listOf("Secret"), ann.visits.visit(friend, unreviewed.version).library?.items?.map { it.edition.title })
+        assertEquals(listOf("Secret"), ann.visits.visit(friend, unreviewed.version).library?.items?.map { it.record.title })
         kim.sharing.setWingShared(Wing.BOOKS, false)
         assertEquals(unreviewed, ann.visits.visit(friend))
     }
@@ -230,7 +292,7 @@ class TwoInstancesTest {
         val before = own.storedData().filterKeys { it != "library.session" }
 
         val both = ann.visits.visit(friend.id)
-        assertEquals(listOf("Shown", "Secret"), both.library?.items?.map { it.edition.title })
+        assertEquals(listOf("Shown", "Secret"), both.library?.items?.map { it.record.title })
         kim.sharing.setHidden(secret, true)
         val room = ann.visits.visit(friend.id, both.version)
         val item = assertNotNull(room.library).items.single()
@@ -240,13 +302,13 @@ class TwoInstancesTest {
 
         RawBrowser(own).use { browser ->
             browser.signIn("ann")
-            val cover = assertNotNull(item.edition.cover)
+            val cover = assertNotNull(item.record.cover)
             val answer = browser.get(cover.largeUrl)
             assertEquals(200, answer.statusCode())
             assertEquals("image/jpeg" to "private, max-age=900", answer.header("Content-Type") to answer.header("Cache-Control"))
             assertEquals(cover.width to cover.height, ImageIO.read(answer.body().inputStream()).let { it.width to it.height })
             assertEquals(404, browser.get(cover.largeUrl.replace(shown, secret)).statusCode())
-            val text = browser.get("/api/v1/friends/${friend.id}/library").text
+            val text = browser.get("/api/v1/friends/${friend.id}/library?wing=BOOKS").text
             for (hidden in listOf(secret, "Secret", image.key, "/covers/")) assertFalse(hidden in text, hidden)
         }
         assertEquals(before, own.storedData().filterKeys { it != "library.session" })
@@ -262,7 +324,7 @@ class TwoInstancesTest {
         val edition = copied.response.change.editions.single()
         assertEquals("Shown" to BookSource.MANUAL, edition.title to edition.source)
         val ownCover = assertNotNull(edition.cover)
-        assertEquals(item.edition.cover?.let { it.width to it.height }, ownCover.width to ownCover.height)
+        assertEquals(item.record.cover?.let { it.width to it.height }, ownCover.width to ownCover.height)
         assertTrue(own.storedCovers().isNotEmpty())
 
         kim.friends.removeFriend(kim.friends.getFriends().friends.single().id)
