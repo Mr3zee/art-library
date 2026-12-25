@@ -20,7 +20,7 @@ const FIRST: Limits = {
   things: [192.7, 64.5],
   /** The room that the reader sees first. */
   bookRoom: [20.3, 7.8],
-  client: [1443, 405],
+  client: [1473, 418],
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],

@@ -21,7 +21,7 @@ import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.PartialDate
-import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.afterNewExperience
 import io.github.mr3zee.artlibrary.domain.newestDateFirst
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -68,7 +68,7 @@ internal fun Library.withoutItem(itemId: String): Library {
 }
 
 internal fun Library.withNewRead(itemId: String, request: ReadRequest): Library = withItem(itemId) { item ->
-    item.withRead(request.toRead(UNSAVED_READ_ID)).copy(status = item.status?.toDomain()?.afterNewRead()?.toApi())
+    item.withRead(request.toRead(UNSAVED_READ_ID)).copy(status = item.status?.toDomain()?.afterNewExperience()?.toApi())
 }.let { if (it.item(itemId)?.status == item(itemId)?.status) it else it.withoutCutStatusOf(itemId) }
 
 internal fun Library.withChangedRead(readId: String, request: ReadRequest): Library {

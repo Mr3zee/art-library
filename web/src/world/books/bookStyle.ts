@@ -5,7 +5,7 @@ import { hash } from '../../design/noise.ts'
 import type { Binding } from './caseGeometry.ts'
 import { colorsOfBook } from './paintSpine.ts'
 
-type BuiltInStatus = 'unread' | 'reading' | 'read' | 'postponed' | 'dropped'
+type BuiltInStatus = 'not_started' | 'in_progress' | 'finished' | 'postponed' | 'dropped'
 
 export function bindingOf(book: BookView): Binding {
   return book.binding === 'LEATHER' || book.binding === 'PAPER' ? book.binding : 'CLOTH'
@@ -45,11 +45,11 @@ export function clothColor(book: BookView, target: Color): Color {
 export function ribbonColor(book: BookView, target: Color): Color | null {
   const { ribbon } = book
   if (!ribbon) return null
-  const name = `color.ribbon.${(ribbon.status ?? 'unread').toLowerCase()}`
+  const name = `color.ribbon.${(ribbon.status ?? 'NOT_STARTED').toLowerCase()}`
   return target.set(ribbon.color ?? (tokens[name as `color.ribbon.${BuiltInStatus}`]))
 }
 
 /** The length of the ribbon in front of the spine. An unread book shows only a short end. */
 export function ribbonLength(book: BookView): number {
-  return book.ribbon?.status === 'UNREAD' ? tokens['size.ribbon-drop'] * 0.22 : tokens['size.ribbon-drop']
+  return book.ribbon?.status === 'NOT_STARTED' ? tokens['size.ribbon-drop'] * 0.22 : tokens['size.ribbon-drop']
 }

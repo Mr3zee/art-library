@@ -158,6 +158,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.CUSTOM_STATUS_LIMIT -> "You have the maximum number of your own statuses. Delete one first."
     ApiErrorCode.CRATE_CHANGED -> "The books in the crate changed. Look at them before you try again."
     ApiErrorCode.CRATE_FULL -> "The crate is full. Empty it, or take a book out."
+    ApiErrorCode.ITEM_CHANGED -> "This changed on another device. Look at it before you try again."
     ApiErrorCode.OLD_SHELVES_CHANGED -> "The labels on the ring changed. Look at them before you try again."
     ApiErrorCode.OLD_SHELF_LIMIT -> "The ring is full. Throw an old label away first."
     ApiErrorCode.CUT_STATUSES_CHANGED -> "The cut ribbons changed. Look at them before you try again."

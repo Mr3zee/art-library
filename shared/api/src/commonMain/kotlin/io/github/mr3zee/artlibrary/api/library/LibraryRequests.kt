@@ -2,6 +2,10 @@ package io.github.mr3zee.artlibrary.api.library
 
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ExperienceLimits
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -9,17 +13,47 @@ import kotlinx.serialization.Serializable
  *
  * @property index the position in the list after the request, from 0. For a move inside one list, it
  * refers to the list without the item. An index after the end of the list means the end of the list.
+ * @property pose only for a shelf. `null`: an item keeps how it stands or lies, and a new item stands.
  */
 @Serializable
-data class ItemTarget(val place: ItemPlace, val index: Int)
+data class ItemTarget(val place: ItemPlace, val index: Int, val pose: ItemPose? = null)
+
+/** How the user puts an item on a shelf (P-140, P-158). [LibraryItem.stackId] and [LibraryItem.faceOut] have the result. */
+@Serializable
+sealed interface ItemPose {
+    /** The spine is to the reader. */
+    @Serializable
+    @SerialName("STANDING")
+    data object Standing : ItemPose
+
+    /** The item lies on the board and starts a stack, also beside another stack. */
+    @Serializable
+    @SerialName("NEW_STACK")
+    data object NewStack : ItemPose
+
+    /**
+     * The item joins the stack of another one.
+     *
+     * @property itemId a lying item directly before or after the target. Otherwise the request fails with `SHELF_CHANGED`.
+     */
+    @Serializable
+    @SerialName("STACK_OF")
+    data class StackOf(val itemId: String) : ItemPose
+
+    /** The front cover is to the reader. */
+    @Serializable
+    @SerialName("FACE_OUT")
+    data object FaceOut : ItemPose
+}
 
 /**
  * The body of `POST /api/v1/library/items?wing=BOOKS`.
  *
  * @property recordId for the books, the ID of an edition in the catalog. For another wing, the ID of a record of one of its kinds.
+ * @property edition only for a game: the copy whose case is on the shelf
  */
 @Serializable
-data class AddItemRequest(val recordId: String, val target: ItemTarget)
+data class AddItemRequest(val recordId: String, val target: ItemTarget, val edition: GameCopy? = null)
 
 @Serializable
 data class AddItemResponse(val itemId: String, val change: LibraryChange)
@@ -57,7 +91,10 @@ data class SetStatusRequest(val status: StatusRef)
 @Serializable
 data class SetFormatRequest(val format: BookFormat?)
 
-/** The body of `POST /api/v1/library/items/{itemId}/reads`, and the values of a read in [UpdateReadRequest]. */
+/**
+ * The body of `POST /api/v1/library/items/{itemId}/reads` and `POST /api/v1/library/items/{itemId}/seasons/{season}/reads`, and the values of a
+ * read in [UpdateReadRequest]. A read never changes its season.
+ */
 @Serializable
 data class ReadRequest(
     /** `2015`, `2015-03`, or `2015-03-14`. `null`: the user doesn't know the date. */
@@ -66,6 +103,12 @@ data class ReadRequest(
     val ratingQuarters: Int? = null,
     /** At most 10,000 characters. A blank review becomes `null`. */
     val review: String? = null,
+    /** Only for a film and a series. */
+    val venue: Venue? = null,
+    /** Only for a game. */
+    val extent: PlayExtent? = null,
+    /** Only for a game. [ExperienceLimits.MINUTES] has the limits. */
+    val minutes: Int? = null,
 )
 
 /**
@@ -76,7 +119,7 @@ data class ReadRequest(
 @Serializable
 data class UpdateReadRequest(val content: ReadRequest, val shown: ReadRequest)
 
-/** The body of `PUT /api/v1/library/items/{itemId}/opinion`. Without a rating and a review, it crosses the opinion out. */
+/** The body of `PUT /api/v1/library/items/{itemId}/opinion` and `.../seasons/{season}/opinion`. Without a rating and a review, it crosses the opinion out. */
 @Serializable
 data class OpinionRequest(
     /** 4 to 40: the rating times 4. */
@@ -88,7 +131,7 @@ data class OpinionRequest(
 )
 
 /**
- * The body of `PUT /api/v1/library/items/{itemId}/private-notes`.
+ * The body of `PUT /api/v1/library/items/{itemId}/private-notes` and `.../seasons/{season}/private-notes`.
  *
  * @property text at most 10,000 characters. `null` or a blank text crosses the notes out. The property has no default, so a body without
  * it is an error.

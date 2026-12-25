@@ -71,9 +71,9 @@ private fun SharedStatus.toApi(): StatusRef? = when (val kind = kind) {
 }
 
 private fun SharedBuiltInStatus.toApi(): BuiltInStatus? = when (this) {
-    SharedBuiltInStatus.UNREAD -> BuiltInStatus.UNREAD
-    SharedBuiltInStatus.READING -> BuiltInStatus.READING
-    SharedBuiltInStatus.READ -> BuiltInStatus.READ
+    SharedBuiltInStatus.UNREAD -> BuiltInStatus.NOT_STARTED
+    SharedBuiltInStatus.READING -> BuiltInStatus.IN_PROGRESS
+    SharedBuiltInStatus.READ -> BuiltInStatus.FINISHED
     SharedBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
     SharedBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
     SharedBuiltInStatus.UNSPECIFIED, is SharedBuiltInStatus.UNRECOGNIZED -> null

@@ -530,8 +530,8 @@ All these routes need a session.
 | `PUT /library/wings/{wing}` | | `Wings`. The new wing is the last room. For an open wing, nothing changes. | 404 `NOT_FOUND` |
 | `PUT /library/wings` | `ReorderWingsRequest`: each open wing exactly once | `Wings` | 409 `WINGS_CHANGED` |
 | `GET /library?wing={wing}` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | 404 `NOT_FOUND` |
-| `POST /library/items?wing={wing}` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY` |
-| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
+| `POST /library/items?wing={wing}` | `AddItemRequest`. A game can have its main edition, and a target on a shelf can have a pose. | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND` (book), 404 `NOT_FOUND` (wing, shelf, or record of another kind), 409 `ALREADY_IN_LIBRARY`, 409 `SHELF_CHANGED` (the stack of the pose) |
+| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. `target.pose` lets the item stand, starts a stack, joins a stack, or turns the front cover to the reader. Without a pose, the item keeps it. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS`, 409 `SHELF_CHANGED` (the stack of the pose) |
 | `POST /library/crate/items` | `PutInCrateRequest`: the item, and all items that the client knows in the crate | `LibraryChange` | 404 `NOT_FOUND`, 409 `CRATE_CHANGED`, 429 `CRATE_FULL` |
 | `POST /library/crate/empty` | `EmptyCrateRequest`: at least one item of the crate. It is deleted for good. | `LibraryChange` | 409 `CRATE_CHANGED` |
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
@@ -541,6 +541,13 @@ All these routes need a session.
 | `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text crosses the notes out. `shown` is the text that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `UpdateReadRequest`: the new values, and the values that the user saw in `shown` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
+| `POST /library/items/{itemId}/seasons/{season}/reads` | `ReadRequest`: a line on the card of one season of a series. 0 is the specials. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, also for another kind |
+| `PUT /library/items/{itemId}/seasons/{season}/opinion` | `OpinionRequest`: "So far", the rating and the review of a season that isn't finished | `LibraryChange` | As above, and 429 `CROSSED_OUT_LIMIT` |
+| `PUT /library/items/{itemId}/seasons/{season}/private-notes` | `PrivateNotesRequest` | `LibraryChange` | As above, and 429 `CROSSED_OUT_LIMIT` |
+| `PUT /library/items/{itemId}/seasons/{season}/episodes` | `SetEpisodesRequest`: the number of episodes seen, and the number that the user saw before | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 409 `ITEM_CHANGED` |
+| `PUT /library/items/{itemId}/total-minutes` | `SetTotalMinutesRequest`: the own total of a game, or `null` for the sum of the plays | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 409 `ITEM_CHANGED` |
+| `PUT /library/items/{itemId}/copies` | `SetCopiesRequest`: the main edition of a game, and the other copies | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate, or a copy of another kind), 409 `ITEM_CHANGED` |
+| `PUT /library/items/{itemId}/cover-crops` | `SetCoverCropsRequest`: the part of the cover for a standing and for a lying item | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `POST /library/reads/{readId}/cross-out` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/crossed-out/{lineId}/restore` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate, and for a read or an opinion also the cart) |
 | `DELETE /library/crossed-out/{lineId}` | | `LibraryChange`. The line is deleted for good. | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
@@ -791,18 +798,19 @@ for shelves:
 | Add an item to a shelf | Unread |
 | Add an item to the cart | None |
 | Move from the cart to a shelf | Unread |
-| Move from a shelf to the cart | None. Rejected when the item has a read or an opinion (T-041, T-103). |
+| Move from a shelf to the cart | None. Rejected when the item has a read or an opinion (T-041, T-103), also of one season, an episode seen, or an own total of the hours. |
 | Move between shelves or inside a list | No change |
 | Put an item into the crate | No change. An item from the cart still has none. |
 | Move from the crate to a shelf | No change. An item without a status gets unread. |
 | Move from the crate to the cart | None. Rejected as from a shelf. |
 | Add a read when the status is unread or reading | Read |
+| Add a line of one season, or punch an episode | No change |
 | Add a read when the status is another one | No change |
 | Change a read, cross it out, or write it again | No change |
 | Set, change, cross out, or write again the opinion or the private notes | No change |
 | Delete a custom status | The built-in status that the user selects |
 
-The format stays in all these actions.
+The format, the copies, and the position (standing, in a stack, or face-out) stay in all these actions.
 
 ### The crate
 
@@ -1125,12 +1133,14 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `wing_state` | The wings that an account opened: account, wing, position in the order of the rooms, revision, sharing counter, shared with friends or not. An empty value for "shared" means that the owner has no answer yet. |
 | `shelf` | Account, wing, name, position in the bookcase |
 | `custom_status` | Account, wing, name, color, order of creation |
-| `item` | Account, wing, kind, ID of the record in the catalog, shelf, position, ID of its stack or null when it stands, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion |
+| `item` | Account, wing, kind, ID of the record in the catalog, shelf, position, ID of its stack or null when it stands, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion, face-out or not, the main edition and the own total of the minutes of a game, the part of the cover for each position |
 | `old_shelf`, `old_shelf_item` | The labels of the deleted shelves that had books: account, wing, name, position, order of deletion. The items that come back, with their old positions. |
 | `cut_status`, `cut_status_item` | The deleted own statuses: account, wing, name, color, order of creation, order of deletion. The items that get the status back. |
-| `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
-| `private_notes` | Item, text. The row goes away with its item. |
-| `crossed_out_line` | Item, kind (read, opinion, or notes), the values, the order of the read, the order of the crossings. A row never changes. It goes away with its item. |
+| `experience` | A read, a showing, or a play. Item and its kind, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation. Series: season. Film and series: venue. Game: extent and minutes. |
+| `season_progress` | Item, season, episodes seen, rating and review of a season that isn't finished |
+| `holding` | A copy that the user owns: item, order of the stamps, medium, or platform with case and store |
+| `private_notes` | Item, season or null, text. The row goes away with its item. |
+| `crossed_out_line` | Item, kind (experience, opinion, or notes), the season of the card, the values, the order of the experience, the order of the crossings. A row never changes. It goes away with its item. |
 
 - A wing is a room of the library: books, films and series, or games. It has its own shelves, cart, crate, statuses, revision, and sharing counter. An
   instance has only the books by default. See [Films, series, and video games](media-model.md).
@@ -1142,6 +1152,8 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 - `old_shelf` and `cut_status` with their lists of items, and `item.hand_position`, are for the owner only ([Ways back](ways-back.md#4-the-other-ways-back)). No query for a friend reads
   them. An old shelf isn't a row of `shelf`, and a cut status isn't a row of `custom_status`, so no other query needs a condition.
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
+- `season_progress`, `holding`, the lines of one season, and the new columns of `item` and `experience` are for the owner only until step M6 of
+  [Films, series, and video games](media-model.md). `experiencesForFriends` in `VisibleItems.kt` is the condition for the lines.
 - An item on a shelf or on the cart can have private notes. Only the calls of the owner read `private_notes`. The filter for friends doesn't use
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
@@ -1345,7 +1357,7 @@ An item on a shelf is a value too:
 - While an item comes out of a stack or goes in, the ones above it are in the air. The reader has it, so then they lie on each other.
 - `ItemField.refusalOf` says why an item doesn't fit, and how many millimeters it needs. No control of the room uses it today.
 - `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.
-- The client lays out only standing books. So all books stand.
+- The library stores the position of an item, but `BoardLayout` in the client lays out only standing books. So all books stand (D-F1-2).
 
 How a kind adds its shaders:
 

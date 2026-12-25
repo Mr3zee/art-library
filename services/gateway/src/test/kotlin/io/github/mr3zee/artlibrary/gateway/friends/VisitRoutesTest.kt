@@ -273,12 +273,15 @@ class VisitRoutesTest {
 
     @Test
     fun mapsAllKnownStatusesAndFormats() {
-        val statuses = listOf(
-            SharedBuiltInStatus.UNREAD, SharedBuiltInStatus.READING, SharedBuiltInStatus.READ,
-            SharedBuiltInStatus.POSTPONED, SharedBuiltInStatus.DROPPED,
+        val statuses = mapOf(
+            SharedBuiltInStatus.UNREAD to BuiltInStatus.NOT_STARTED,
+            SharedBuiltInStatus.READING to BuiltInStatus.IN_PROGRESS,
+            SharedBuiltInStatus.READ to BuiltInStatus.FINISHED,
+            SharedBuiltInStatus.POSTPONED to BuiltInStatus.POSTPONED,
+            SharedBuiltInStatus.DROPPED to BuiltInStatus.DROPPED,
         )
         val formats = listOf(SharedBookFormat.PAPER, SharedBookFormat.EBOOK, SharedBookFormat.AUDIOBOOK)
-        val items = statuses.mapIndexed { index, value ->
+        val items = statuses.keys.mapIndexed { index, value ->
             SharedItem {
                 id = "i$index"
                 record = SharedItem.Record.Edition(SharedEdition { title = "T" })
@@ -288,8 +291,8 @@ class VisitRoutesTest {
         }
         testGateway(visits = FakeVisits(page(*items.toTypedArray()))) {
             val visited = client.visit().read<VisitPage>().items
-            assertEquals(statuses.map { StatusRef.BuiltIn(BuiltInStatus.valueOf("$it")) }, visited.map { it.status })
-            assertEquals(statuses.indices.map { BookFormat.valueOf("${formats[it % 3]}") }, visited.map { it.format })
+            assertEquals(statuses.values.map { StatusRef.BuiltIn(it) }, visited.map { it.status })
+            assertEquals(items.indices.map { BookFormat.valueOf("${formats[it % 3]}") }, visited.map { it.format })
         }
     }
 
