@@ -48,6 +48,7 @@ type Prepare = (field: ItemField) => void
 export function createCans(prepare: Prepare): ItemKind {
   const cans: ItemKind = {
     name: 'test can',
+    opensAs: 'tag',
     sizeOf: () => ({ thickness: CAN.thickness, height: CAN.diameter, depth: CAN.diameter }),
     weightOf: () => 0.4,
     restOf: () => 6,
@@ -63,7 +64,7 @@ export function createCans(prepare: Prepare): ItemKind {
         name: 'can',
         createGeometry: () => createCan(32, 8),
         triangles: 156,
-        materialOf: (materials) => (materials as unknown as { can: MeshPhysicalMaterial }).can,
+        materialOf: (materials) => (materials as unknown as { testCan: MeshPhysicalMaterial }).testCan,
         hasPictures: true,
         of: ({ variation }, { thickness, height, depth }) => ({ size: [thickness, height, depth], offset: [0, 0, 0], color: TIN, traits: [variation / 10_000, 0.2, 0] }),
       },
@@ -118,11 +119,12 @@ export function createCans(prepare: Prepare): ItemKind {
     },
     sounds: { lift: 'lift', land: 'thud', plunge: 'plunge' },
     describe: (item) => `Can: ${describeBook(item)}`,
+    describeRow: (name, count) => `${name ?? 'Cart'}, ${String(count)} cans`,
     createMaterials: (shared, all) => {
       const { materials, dispose } = createItemMaterials(shared, all)
       const { surfaces } = shared
       const own = {
-        can: withOwnShader(createCoverMaterial('PAPER', surfaces.paper, materials.book, all, materials.covers), 'test can', 'vec3(0.30, 0.28, 0.23) * (0.8 + 0.4 * detail.r)'),
+        testCan: withOwnShader(createCoverMaterial('PAPER', surfaces.paper, materials.book, all, materials.covers), 'test can', 'vec3(0.30, 0.28, 0.23) * (0.8 + 0.4 * detail.r)'),
         canInHand: withOwnShader(createCoverMaterial('PAPER', surfaces.paper, materials.book, all, materials.covers), 'test can in the hand', 'vec3(0.42, 0.38, 0.30) * (0.8 + 0.4 * detail.r)'),
       }
       return { materials: { ...materials, ...own }, dispose: () => { dispose(); for (const each of Object.values(own)) each.dispose() } }

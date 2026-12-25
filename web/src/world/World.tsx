@@ -29,6 +29,7 @@ import { describeItems, updateBodies } from './objects/index.ts'
 import type { LabelActions, RoomState } from './objects/RoomObject.ts'
 import { ReadOnlyPage } from './ReadOnlyPage.tsx'
 import { Page, type PageHandle } from './Page.tsx'
+import { CanTag } from './films/CanTag.tsx'
 import { CatalogCard } from './papers/CatalogCard.tsx'
 import { placeCard } from './papers/catalogRect.ts'
 import { CrateStrip } from './papers/CrateStrip.tsx'
@@ -89,7 +90,7 @@ const createBookcase = () => createBookcaseViewModel(shelfGateway, formats().com
 const createCrate = () => createCrateViewModel(shelfGateway)
 const createShelves = () => createShelvesViewModel(shelfGateway)
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
-const createUndo = () => createUndoViewModel(gateway)
+const createUndo = () => createUndoViewModel(shelfGateway)
 
 /**
  * The room. It gives the state of the view models to the engine, and the inputs of the user to the view models. An object
@@ -578,7 +579,9 @@ export default function World() {
   // is there before the cover opens.
   const pageId = shown && (isAfterStart || !hasScene || prefersReducedMotion()) ? shown.itemId : null
   const isPageThere = useDeferredValue(pageId) === pageId && pageId !== null
-  const spreadFor = (book: BookView | null) => (book && hasScene ? spreadOf(book, screen.width, screen.height) : null)
+  const { describe: describeItem } = description.items
+  const hasPages = description.items.opensAs === 'pages'
+  const spreadFor = (book: BookView | null) => (book && hasScene && hasPages ? spreadOf(book, screen.width, screen.height) : null)
   const spread = spreadFor(shown)
   const owner = isFriendRoom ? { name: nameOf(visit.visit), address: visit.visit.address ?? '', status: loadedText(visit.visit) } : null
   if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
@@ -610,6 +613,7 @@ export default function World() {
         items={items.filter(({ name }) => name !== POINTER_ONLY)}
         owner={owner}
         describe={description.items.describe}
+        describeRow={description.items.describeRow}
         tabStops={focus.tabStops}
         // The rack gets the focus while the address book is still on its way back.
         isInert={visit.book !== null || addressBook.isOpen || (shown !== null && (isRoomInert || !hasScene))}
@@ -636,7 +640,18 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {shownView && shown && isPageThere && (
+      {shown && !hasPages && (
+        <CanTag
+          key={shown.itemId}
+          film={shown}
+          label={shownView ? describeItem(shown) : t('film.crated.spoken', { title: shown.title })}
+          hasScene={hasScene}
+          screen={screen}
+          isClosing={isClosing}
+          onClose={() => { closeBook() }}
+        />
+      )}
+      {hasPages && shownView && shown && isPageThere && (
         <Page
           key={shown.itemId}
           ref={page}
@@ -654,7 +669,7 @@ export default function World() {
           }}
         />
       )}
-      {cratedBook.shown && !shownView && (
+      {hasPages && cratedBook.shown && !shownView && (
         <ReadOnlyPage
           key={cratedBook.shown.itemId}
           ref={page}
