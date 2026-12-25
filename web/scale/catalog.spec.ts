@@ -238,6 +238,18 @@ test('the title page of a book by hand brings its card back, and the spine has t
   await expectStill(page)
 })
 
+test('a book that is saved from the other side of its card shows its places first', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await tab(page, 'By hand').click()
+  await card(page).getByLabel('Title', { exact: true }).fill('The Winter Garden')
+  await word(page, 'Turn it over').click()
+  await card(page).getByLabel('Pages').fill('321')
+  await word(page, 'Write it down').click()
+  await expect(word(page, CART)).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'The Winter Garden' })).toBeVisible()
+})
+
 test('a correction that the reader leaves changes nothing, and the title page of another book has no such word', async ({ page }) => {
   await open(page, 0)
   const book = await openOwnBook(page, 'Quiet Rooms')

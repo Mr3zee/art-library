@@ -985,7 +985,7 @@ HTML on the 3D papers, as in an open book.
 | Sounds | Tin on wood | The sounds of a book (D-F3-2) |
 | Can from the crate | – | Its card and its note can only be read (P-124). Its leader shows the status, and a press on it does nothing. |
 
-- **Closing:** a press beside the papers, "Put back", or Escape. Escape first puts away the status card, a stamp, an open line, the note, or the form, one after the other. A line that isn't ready waits in its can.
+- **Closing:** a press beside the papers, "Put back", or Escape. "Put back" needs one press for a book and a film, on a shelf and in the crate, also with the private note open: the note folds, and then the item closes and goes back. Escape and a press beside the papers first put away the status card, a stamp, an open line, the note, or the form, one after the other. A line that isn't ready waits in its can.
 - **Another device** puts the open film into the crate or gives it away: the can closes, and the slip says why. An unsaved text is on the card again when the film comes back.
 - **Crate:** a series has no "Open it" there, because nothing opens it yet.
 - **Without WebGL,** the card is a plain sheet. The card, the private note, the status, and "Put back" have their own places there, one after the other, and none covers another. A sheet that is too long scrolls.

@@ -9,7 +9,8 @@ const blockedControls = (page: Page) => page.evaluate(() => {
   const names: string[] = []
   const blocked: string[] = []
   for (const control of controls) {
-    const name = (control.getAttribute('aria-label') ?? control.textContent).trim()
+    const label = control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.labels?.[0] : null
+    const name = (control.getAttribute('aria-label') ?? (label ?? control).textContent).trim()
     names.push(name)
     control.scrollIntoView({ block: 'nearest' })
     const { left, top, width, height } = control.getBoundingClientRect()

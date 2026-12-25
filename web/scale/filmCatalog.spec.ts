@@ -1,8 +1,9 @@
 import { crc32, deflateSync } from 'node:zlib'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
+import { expectFreeControls } from './controls.ts'
 import { installRecorder, record } from './recorder.ts'
-import { announced, expectStill, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { announced, expectStill, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -473,11 +474,7 @@ test('without motion, a new film is on the trolley at once', async ({ page }) =>
 })
 
 test('without WebGL, the drawers of the films are buttons, and a film gets its card and its correction', async ({ page }) => {
-  await page.addInitScript(() => {
-    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (...values: unknown[]) => unknown
-    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...more: unknown[]) { return type.startsWith('webgl') ? null : getContext.call(this, type, ...more) })
-  })
-  await page.goto('/?room=films')
+  await openWithoutScene(page, '/?room=films')
   await expect(page.locator('[data-object^="drawer"]')).toHaveCount(8)
   await page.locator(`[data-object="drawer-${String(NEW)}"]`).click()
   await line(page, 'Title').fill('Plain Paper')
@@ -641,3 +638,60 @@ for (const [width, height, options] of [[1150, 650, ''], [820, 600, ''], [820, 6
     expect(lost).toEqual([])
   })
 }
+
+for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
+  test.describe(`window ${String(width)}x${String(height)}`, () => {
+    test.use({ viewport: { width, height } })
+
+    /** Goes through all cards of the drawers. @param open opens a drawer, or closes it */
+    async function checkCards(page: Page, open: (drawer: number) => Promise<void>, settle: () => Promise<void>) {
+      /** @param control a control that is there only when the card is complete */
+      const check = async (when: string, control: Locator, ...expected: (string | RegExp)[]) => {
+        await expect(control).toBeVisible()
+        await settle()
+        await expectFreeControls(page, when, ...expected)
+      }
+      await open(4)
+      await check('the drawer', word(page, 'Write the card by hand'), /^Film/, /^Series/, /by hand/)
+      await results(page).filter({ hasText: OWN }).getByRole('button').click()
+      await check('a found film', word(page, 'Correct the record'), /^Show it to me/, /^Correct the record/)
+      await open(4)
+      await expect(cards(page)).toHaveCount(0)
+      await open(NEW)
+      await check('the card of a film', line(page, 'Title'), /^Title/, /^Minutes/, /^Write it down/, /^Tear it up/)
+      await tab(page, 'Series').click()
+      await line(page, 'Title').fill('Free Hands')
+      await check('the card of a series', word(page, 'Seasons…'), /^Title/, /^Seasons/)
+      await word(page, 'Seasons…').click()
+      await word(page, 'Many…').click()
+      await check('many seasons', word(page, 'Fill in'), /^Fill in/)
+      await card(page).getByLabel('Number of seasons').fill('5')
+      await word(page, 'Fill in').click()
+      await word(page, '+ Specials').click()
+      await check('the seasons', season(page, 5, 'Year'), /^\+ Season/, /^Season 5, Year/, /^Turn it over/)
+      await word(page, 'Write it down').click()
+      await check('the new series', word(page, TROLLEY), /trolley/, /shelf/)
+    }
+
+    test(`no control on the cards of the films lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openRoom(page)
+      await checkCards(page, (drawer) => press(page, `drawer-${String(drawer)}`), () => rest(page))
+    })
+
+    test(`without WebGL, no control on the cards of the films lies under another thing, ${String(width)}x${String(height)}`, async ({ page }) => {
+      await openWithoutScene(page, '/?room=films')
+      await checkCards(page, (drawer) => page.locator(`[data-object="drawer-${String(drawer)}"]`).click(), () => Promise.resolve())
+    })
+  })
+}
+
+test('the correction of a film with its private note open needs one press', async ({ page }) => {
+  await openRoom(page)
+  await openCan(page, OWN)
+  await page.locator('.note-corner').click()
+  await rest(page)
+  await page.locator('.note-sheet textarea').fill('Bob has it.')
+  await filmPage(page).getByRole('button', { name: 'Correct the record' }).press('Enter')
+  await expect(filmPage(page)).toHaveCount(0)
+  await expect(line(page, 'Title')).toHaveValue(OWN)
+})

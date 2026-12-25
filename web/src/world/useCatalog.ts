@@ -59,15 +59,17 @@ export function useCatalog(
   const isPlacing = hand?.isPlacing === true
   const isListRunning = list?.isRunning === true
   const placedNumber = lastPlaced?.number ?? 0
-  const [last, setLast] = useState({ model, isPlacing, placedNumber, isListRunning, correctedId })
+  const [last, setLast] = useState({ model, isPlacing, placedNumber, isListRunning, correctedId, hasManual })
   /** The item whose card the reader saved or tore up. The room shows it. */
   const [corrected, setCorrected] = useState<{ itemId: string } | null>(null)
   // The catalog of the next room has its own state.
-  if (last.model !== model) setLast({ model, isPlacing, placedNumber, isListRunning, correctedId })
+  if (last.model !== model) setLast({ model, isPlacing, placedNumber, isListRunning, correctedId, hasManual })
   /** The answer is new. This render still has the old state of the card. */
   const isJustPlaced = last.model === model && last.placedNumber !== placedNumber
-  if (last.model === model && (last.isPlacing !== isPlacing || last.placedNumber !== placedNumber || last.isListRunning !== isListRunning || last.correctedId !== correctedId)) {
-    setLast({ model, isPlacing, placedNumber, isListRunning, correctedId })
+  if (last.model === model && (last.isPlacing !== isPlacing || last.placedNumber !== placedNumber || last.isListRunning !== isListRunning || last.correctedId !== correctedId || last.hasManual !== hasManual)) {
+    setLast({ model, isPlacing, placedNumber, isListRunning, correctedId, hasManual })
+    // The card of the saved item starts with its first side.
+    if (last.hasManual && !hasManual) setIsTurned(false)
     if (last.correctedId !== null && !hasManual && isOpen) {
       setIsOpen(false)
       setKind('find')

@@ -246,17 +246,19 @@ export default function World() {
   const labelActions = useLabels(shelves, shelvesModel, announce)
   const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem, catalog: catalog.problem }, announce)
   useItemNews(openBook.card, isFilm ? FILM_WORDS : BOOK_WORDS, announce)
-  /** @param isKey the Escape key closes one thing after the other */
-  const closeBook = (isKey = false): boolean => {
-    if (page.current?.dismiss(isKey)) return false
+  /** The open item goes back at once. Its private note folds first, as a part of the same motion. */
+  const putItemBack = () => {
     page.current?.paint()
     openBook.close()
     cratedBook.close()
-    return true
+  }
+  /** Closes the innermost thing in the item, or the item. @param isKey the Escape key closes one thing after the other */
+  const closeBook = (isKey = false) => {
+    if (!page.current?.dismiss(isKey)) putItemBack()
   }
   /** The open item goes back, and then its filled index card comes out of the drawer. */
   const correct = (itemId: string) => {
-    if (!closeBook()) return
+    putItemBack()
     if (engine && hasScene) setCorrectedId(itemId)
     else catalog.correct(itemId)
   }
@@ -712,7 +714,7 @@ export default function World() {
     },
   }
   /** All that the papers of an open film get, from a shelf or from the crate. */
-  const filmProps = { ref: page, engine: hasScene ? engine : null, hasScene, screen, pixelRatio: settledRatio, isReading: openBook.isReading, isClosing, onClose: () => { closeBook() } }
+  const filmProps = { ref: page, engine: hasScene ? engine : null, hasScene, screen, pixelRatio: settledRatio, isReading: openBook.isReading, isClosing, onClose: putItemBack }
   return (
     <main className="world" ref={world} tabIndex={-1} inert={!isOpen}>
       <h1 className="visually-hidden">Art Library</h1>
@@ -801,10 +803,7 @@ export default function World() {
           pixelRatio={settledRatio}
           isReading={openBook.isReading}
           onCorrect={correct}
-          onClose={() => {
-            page.current?.paint()
-            openBook.close()
-          }}
+          onClose={putItemBack}
         />
       )}
       {!isFilm && cratedBook.shown && !openBook.shown && (
@@ -823,10 +822,7 @@ export default function World() {
           spread={spread}
           pixelRatio={settledRatio}
           isReading={openBook.isReading}
-          onClose={() => {
-            page.current?.paint()
-            cratedBook.close()
-          }}
+          onClose={putItemBack}
         />
       )}
       {visit.book && (
