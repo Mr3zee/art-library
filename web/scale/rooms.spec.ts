@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { countPrograms } from './recorder.ts'
-import { BOOKS, findProblems, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
+import { BOOKS, findProblems, logDifference, MOST_DIFFERENT, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
 /** Counts what the page holds on the graphics card. three.js knows only the things that it made itself. */
 function countGraphics() {
@@ -48,18 +48,10 @@ async function enter(page: Page, name: 'the test room' | 'the first room') {
 
 const wallOf = (page: Page) => page.evaluate(() => window.room.engine.materials.wall.color.getHexString())
 const booksOf = (page: Page) => page.evaluate(() => window.room.books.map(({ itemId, x, y, z }) => [itemId, ...[x, y, z].map((each) => each.toFixed(1))].join(' ')).sort())
+/** See `MOST_DIFFERENT`. After a jump of the shelves over many rows, more hidden texts come at rest. In six jumps, the largest difference was 4 of 255. */
+const MOST_AFTER_JUMP = 4
 /** The largest difference between the picture on the screen and a complete new one. */
-const difference = (page: Page) => page.evaluate(() => {
-  const { count, most } = window.room.engine.comparePicture()
-  return count === 0 ? 0 : most
-})
-/**
- * The texts of the hidden boards come at rest, without a frame, and they change the visible spines a little, see `picture.spec.ts`. After a jump of the
- * shelves over 6 rows, the difference is 6 of 255, also without another room.
- */
-const MOST_AFTER_JUMP = 8
-/** Thin lines of the shadows, see `picture.spec.ts`. */
-const THIN_LINES = 24
+const difference = async (page: Page) => logDifference(await page.evaluate(() => window.room.engine.comparePicture())).most
 
 test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
   const errors: string[] = []
@@ -128,7 +120,7 @@ test('behind an open book is the new room, not the kept picture of the last one'
   const second = await lookBehind()
   await enter(page, 'the first room')
   const third = await lookBehind()
-  for (const { most } of [first, second, third]) expect(most, 'The picture on the screen is not the room.').toBeLessThanOrEqual(THIN_LINES)
+  for (const { most } of [first, second, third]) expect(most, 'The picture on the screen is not the room.').toBeLessThanOrEqual(MOST_DIFFERENT)
   expect([first, second, third].map(({ isRed }) => isRed)).toEqual([false, true, false])
 })
 
