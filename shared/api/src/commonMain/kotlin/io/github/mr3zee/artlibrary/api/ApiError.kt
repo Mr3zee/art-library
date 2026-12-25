@@ -44,6 +44,9 @@ enum class ApiErrorCode {
     /** The own instance doesn't use the source of the book. A retry doesn't help. */
     SOURCE_NOT_CONFIGURED,
 
+    /** The pictures that the user uploaded are too large for one export. A retry doesn't help. */
+    EXPORT_TOO_LARGE,
+
     /** The new order doesn't have each opened wing exactly once. Load the wings again. */
     WINGS_CHANGED,
     /** The account has an item with this record, in the library, on the cart, or in the crate. */

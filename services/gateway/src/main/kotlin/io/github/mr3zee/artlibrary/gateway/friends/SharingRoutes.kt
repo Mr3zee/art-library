@@ -85,7 +85,7 @@ internal fun Route.sharingRoutes(sharing: SharingService) {
     }
 }
 
-private fun ProtoSharingSettings.toApi() = SharingSettings(
+internal fun ProtoSharingSettings.toApi() = SharingSettings(
     switches = SharingSwitches(
         showRatings = switches.showRatings,
         showDates = switches.showDates,

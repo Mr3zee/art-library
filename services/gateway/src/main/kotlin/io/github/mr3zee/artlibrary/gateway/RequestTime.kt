@@ -20,6 +20,7 @@ import java.io.IOException
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -33,6 +34,7 @@ import kotlin.time.TimeSource
  * @property friendCover the same limit for the cover of a friend. It is also the limit for each message of the stream.
  * @property selfTest the same limit for the self-test of the instance
  * @property answer for the browser to read a complete library, after the calls to the services
+ * @property export for the browser to read the export of the own data, with all calls to the services
  * @property body for the body of a request
  * @property uploadBody for the image in the upload of a cover
  * @property rest for the rest of a body that the gateway doesn't need, for example after an error
@@ -46,6 +48,7 @@ internal class TimeLimits(
     val friendCover: Duration = 17.seconds,
     val selfTest: Duration = 32.seconds,
     val answer: Duration = 30.seconds,
+    val export: Duration = 30.minutes,
     val body: Duration = 10.seconds,
     val uploadBody: Duration = 40.seconds,
     val rest: Duration = 10.seconds,

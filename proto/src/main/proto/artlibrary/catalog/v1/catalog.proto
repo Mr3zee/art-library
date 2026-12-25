@@ -174,9 +174,16 @@ service CatalogService {
   // Returns the jobs of an account without their results, newest first.
   rpc ListIsbnBatches(ListIsbnBatchesRequest) returns (ListIsbnBatchesResponse);
 
-  // Returns the IDs of the manual records of an account: its editions, films, series, and games. Only `federation` calls it, before
-  // DeleteAccountData.
+  // Returns the IDs of the manual records of an account: its editions, films, series, and games. `federation` calls it before
+  // DeleteAccountData, and `gateway` for the export of the own data.
   rpc ListManualRecords(ListManualRecordsRequest) returns (ListManualRecordsResponse);
+
+  // Returns the covers that the account uploaded, for the export of the own data. A cover of a source isn't one, and a copy of a friend's cover
+  // isn't one either, see `UploadCoverRequest.copied_from_friend`.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: `account_id` is empty.
+  rpc ListUploadedCovers(ListUploadedCoversRequest) returns (ListUploadedCoversResponse);
 
   // Deletes the manual records of an account, its uploaded covers with all their sizes, and its jobs. Only `federation` calls it, when
   // `library` deleted the account.
@@ -199,6 +206,22 @@ message ListManualRecordsRequest {
 
 message ListManualRecordsResponse {
   repeated string record_ids = 1;
+}
+
+message ListUploadedCoversRequest {
+  string account_id = 1;
+}
+
+message ListUploadedCoversResponse {
+  // In the order of their keys.
+  repeated UploadedCover covers = 1;
+}
+
+message UploadedCover {
+  // See `Cover.key`.
+  string key = 1;
+  // The size of the stored image.
+  int64 bytes = 2;
 }
 
 message DeleteAccountDataRequest {
@@ -365,6 +388,9 @@ message UploadCoverRequest {
   string content_type = 2;
   // The account that uploads the cover.
   string account_id = 3;
+  // The image is the cover of a friend's item. The account can use it, but it isn't in the export of its data. When the account also uploads the
+  // same image itself, the image is its own.
+  bool copied_from_friend = 4;
 }
 
 message UploadCoverResponse {

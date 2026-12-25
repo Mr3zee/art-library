@@ -10,6 +10,8 @@ import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.withSession
 import io.github.mr3zee.artlibrary.gateway.books.booksRoutes
 import io.github.mr3zee.artlibrary.gateway.covers.coverRoutes
+import io.github.mr3zee.artlibrary.gateway.export.ExportLimits
+import io.github.mr3zee.artlibrary.gateway.export.exportRoutes
 import io.github.mr3zee.artlibrary.gateway.friends.friendsRoutes
 import io.github.mr3zee.artlibrary.gateway.friends.instanceDocumentRoute
 import io.github.mr3zee.artlibrary.gateway.friends.sharingRoutes
@@ -94,6 +96,7 @@ internal fun Application.gatewayModule(
     visitAnswers: AnswerLimits = AnswerLimits(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     recordRequests: AccountRequestLimits = AccountRequestLimits(),
+    exports: ExportLimits = ExportLimits(),
 ) {
     val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
     timeLimits = limits
@@ -116,6 +119,7 @@ internal fun Application.gatewayModule(
                 recordsRoutes(backends.records, backends.accounts, recordRequests)
                 coverRoutes(backends.catalog)
                 sharingRoutes(backends.sharing)
+                exportRoutes(backends, exports)
                 friendsRoutes(backends.friends, config.publicUrl)
                 visitRoutes(backends.visits, backends.catalog, visitAnswers)
                 federationAdminRoutes(backends.instanceSettings, backends.accounts)

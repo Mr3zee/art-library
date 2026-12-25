@@ -24,11 +24,11 @@ import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
-import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import io.github.mr3zee.artlibrary.api.records.toDomain
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetRecordsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.Record
 import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -108,7 +108,7 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
     route("/library") {
         get {
             val wing = call.wing()
-            call.respondLibrary(answers, tagged = true) { readLibrary(library, catalog, records, call.accountId, wing) }
+            call.respondLibrary(answers, tagged = true) { readOwnLibrary(library, catalog, records, call.accountId, wing).library }
         }
         wingRoutes(library)
         itemRoutes(library, catalog, records)
@@ -162,7 +162,16 @@ private fun Route.wingRoutes(library: LibraryService) = route("/wings") {
     }
 }
 
-private suspend fun readLibrary(library: LibraryService, catalog: CatalogService, records: RecordService, account: String, room: Wing): Library {
+/**
+ * @property recordIds the records of all items, also the ones that the catalog doesn't have
+ * @property records the records of the films, the series, and the games as the catalog has them
+ */
+internal class OwnLibrary(val library: Library, val recordIds: List<String>, val records: List<Record>)
+
+/** @param account the account of the session */
+internal suspend fun readOwnLibrary(
+    library: LibraryService, catalog: CatalogService, records: RecordService, account: String, room: Wing,
+): OwnLibrary {
     val response = grpcCall {
         library.getLibrary(
             GetLibraryRequest {
@@ -180,7 +189,7 @@ private suspend fun readLibrary(library: LibraryService, catalog: CatalogService
         log.debug("The catalog doesn't have the records {}", missing)
     }
     // The services return the items and the records in no specific order. The same library must give the same JSON, and so the same tag.
-    return Library(
+    val own = Library(
         wing = room,
         shelves = response.shelves.map { it.toApi() },
         cart = response.cart.itemIds,
@@ -193,8 +202,9 @@ private suspend fun readLibrary(library: LibraryService, catalog: CatalogService
         crate = response.crate.toApi(),
         oldShelves = response.oldShelves.toApi(),
         cutStatuses = response.cutStatuses.toApi(),
-        records = media.sortedBy { it.id },
+        records = media.map { it.toApi() }.sortedBy { it.id },
     )
+    return OwnLibrary(own, recordIds, media)
 }
 
 /** The lying item that the pose names isn't beside the target any more. */
@@ -212,7 +222,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService, r
             ApiErrorCode.EDITION_NOT_FOUND,
             defaultMessage(ApiErrorCode.EDITION_NOT_FOUND),
         )
-        val record = if (wing == Wing.BOOKS) null else records.records(listOf(request.recordId)).singleOrNull() ?: notFound()
+        val record = if (wing == Wing.BOOKS) null else records.records(listOf(request.recordId)).singleOrNull()?.toApi() ?: notFound()
         val itemKind = record?.details?.toDomain()?.kind ?: ItemKind.BOOK
         if (wingOf(itemKind) != wing) notFound()
         val response = grpcCall(mapOf(GrpcStatusCode.ALREADY_EXISTS to ApiErrorCode.ALREADY_IN_LIBRARY) + stackChanged) {
@@ -570,7 +580,7 @@ private fun CustomStatusRequest.valid() = CustomStatusRequest(
 )
 
 /** Returns the editions that the catalog has. */
-private suspend fun CatalogService.editions(editionIds: List<String>): List<BookEdition> = coroutineScope {
+internal suspend fun CatalogService.editions(editionIds: List<String>): List<BookEdition> = coroutineScope {
     val responses = editionIds.chunked(MAX_RECORDS)
         .map { chunk -> async { grpcCall { getEditions(GetEditionsRequest { ids = chunk }) } } }
         .awaitAll()
@@ -578,9 +588,9 @@ private suspend fun CatalogService.editions(editionIds: List<String>): List<Book
 }
 
 /** Returns the records that the catalog has. */
-private suspend fun RecordService.records(recordIds: List<String>): List<MediaRecord> = coroutineScope {
+internal suspend fun RecordService.records(recordIds: List<String>): List<Record> = coroutineScope {
     val responses = recordIds.chunked(MAX_RECORDS)
         .map { chunk -> async { grpcCall { getRecords(GetRecordsRequest { ids = chunk }) } } }
         .awaitAll()
-    responses.flatMap { response -> response.records.map { it.toApi() } }
+    responses.flatMap { response -> response.records }
 }
