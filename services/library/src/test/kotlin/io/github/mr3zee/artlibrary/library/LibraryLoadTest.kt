@@ -26,7 +26,7 @@ class LibraryLoadTest {
             val calls = AccountCalls(server.library, account)
             val sharing = SharingCalls(server.sharing, account)
             val library = calls.get()
-            assertEquals(listOf(2_000, 4_000, 11), listOf(library.items.size, library.items.sumOf { it.reads.size }, library.shelves.size))
+            assertEquals(listOf(2_000, 4_000, 11), listOf(library.items.size, library.items.sumOf { it.experiences.size }, library.shelves.size))
             assertEquals(2_000, sharing.outline().outline.itemHashes.size / 16)
 
             println("GetLibrary with 2,000 books: ${queriesOfLoad(server, Uuid.parse(account))} queries, ${times { calls.get() }}")
@@ -62,14 +62,14 @@ class LibraryLoadTest {
     private fun library(account: String) = """
         INSERT INTO shelf (id, account_id, wing, name, position) SELECT gen_random_uuid(), '$account', 'BOOKS', 'Shelf ' || n, n FROM generate_series(1, 10) n;
         INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at)
-            SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(), shelf.id, n, 'READ', now()
+            SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(), shelf.id, n, 'FINISHED', now()
             FROM shelf, generate_series(0, 189) n WHERE shelf.position > 0;
         INSERT INTO item (id, account_id, wing, kind, record_id, position, added_at)
             SELECT gen_random_uuid(), '$account', 'BOOKS', 'BOOK', gen_random_uuid(), n, now() FROM generate_series(0, 99) n;
-        INSERT INTO read (id, item_id, date, rating_quarters, review)
-            SELECT gen_random_uuid(), item.id, '202' || n, 32, repeat('Good. ', 10) FROM item, generate_series(1, 2) n;
-        INSERT INTO private_notes SELECT id, 'Mine' FROM item WHERE position % 10 = 0;
-        INSERT INTO crossed_out_line (id, item_id, kind, text) SELECT gen_random_uuid(), id, 'NOTES', 'Old' FROM item WHERE position % 20 = 0;
+        INSERT INTO experience (id, item_id, kind, date, rating_quarters, review)
+            SELECT gen_random_uuid(), item.id, item.kind, '202' || n, 32, repeat('Good. ', 10) FROM item, generate_series(1, 2) n;
+        INSERT INTO private_notes (item_id, kind, text) SELECT id, kind, 'Mine' FROM item WHERE position % 10 = 0;
+        INSERT INTO crossed_out_line (id, item_id, item_kind, kind, text) SELECT gen_random_uuid(), id, kind, 'NOTES', 'Old' FROM item WHERE position % 20 = 0;
         ANALYZE;
     """.trimIndent()
 

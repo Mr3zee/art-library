@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.library
+import io.github.mr3zee.artlibrary.client.suite.CardApiSuite
 import io.github.mr3zee.artlibrary.client.suite.LibraryApiSuite
 import io.github.mr3zee.artlibrary.client.suite.WingsApiSuite
 import io.github.mr3zee.artlibrary.domain.ItemKind
@@ -19,6 +20,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+
+class MemoryCardApiTest : CardApiSuite() {
+    override fun newGateway(mode: RegistrationMode) = newGateway(Wing.entries.toSet())
+    override fun newGateway(wings: Set<Wing>) = InMemoryGateway(MemorySeed.EMPTY, clock = clock, openWings = wings)
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+}
 
 class MemoryWingsApiTest : WingsApiSuite() {
     override fun newGateway(mode: RegistrationMode) = newGateway(Wing.entries.toSet())

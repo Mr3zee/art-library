@@ -143,7 +143,7 @@ private fun RecordCheck.game(game: RecordDetails.Game): RecordDetails.Game {
     )
 }
 
-private fun RecordCheck.ownPlatform(edition: GameEdition): OwnPlatform? {
+internal fun RecordCheck.ownPlatform(edition: GameEdition): OwnPlatform? {
     val platform = edition.ownPlatform ?: return null
     if (edition.platform != GamePlatform.OTHER) stop(ValidationError.WRONG_FORMAT, "Platform")
     val code = platform.code.trim().uppercase()
@@ -157,7 +157,7 @@ private fun RecordCheck.ownPlatform(edition: GameEdition): OwnPlatform? {
 }
 
 /** The first problem ends the check. */
-private class RecordCheck {
+internal class RecordCheck {
     class Stop(val problem: Validation.Invalid) : Exception()
 
     fun stop(error: ValidationError, name: String): Nothing = throw Stop(Validation.Invalid(error, "$name: $error"))
@@ -188,7 +188,7 @@ private class RecordCheck {
     }
 }
 
-private fun <T> checked(check: RecordCheck.() -> T): Validation<T> = try {
+internal fun <T> checked(check: RecordCheck.() -> T): Validation<T> = try {
     Validation.Valid(RecordCheck().check())
 } catch (e: RecordCheck.Stop) {
     e.problem

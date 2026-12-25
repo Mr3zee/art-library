@@ -208,7 +208,7 @@ class FakeOwner(val id: String, val userName: String) {
         id = book.id
         recordId = book.editionId
         if (!book.isOnCart) status = ItemStatus {
-            kind = book.statusId?.let { ItemStatus.Kind.CustomStatusId(it) } ?: ItemStatus.Kind.BuiltIn(BuiltInStatus.UNREAD)
+            kind = book.statusId?.let { ItemStatus.Kind.CustomStatusId(it) } ?: ItemStatus.Kind.BuiltIn(BuiltInStatus.NOT_STARTED)
         }
         reads = someReads ?: book.reviews.map { text ->
             SharedRead {

@@ -1,18 +1,27 @@
 package io.github.mr3zee.artlibrary.library.collection
 
+import io.github.mr3zee.artlibrary.domain.Copies
+import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.GameCopy
+import io.github.mr3zee.artlibrary.domain.GameEdition
+import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.OwnPlatform
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.CrossedOutLineTable
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
 import io.github.mr3zee.artlibrary.library.CutStatusItemTable
 import io.github.mr3zee.artlibrary.library.CutStatusTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
+import io.github.mr3zee.artlibrary.library.GameCopyColumns
+import io.github.mr3zee.artlibrary.library.HoldingTable
 import io.github.mr3zee.artlibrary.library.ItemTable
 import io.github.mr3zee.artlibrary.library.OldShelfItemTable
 import io.github.mr3zee.artlibrary.library.OldShelfTable
 import io.github.mr3zee.artlibrary.library.PrivateNotesTable
-import io.github.mr3zee.artlibrary.library.ReadTable
+import io.github.mr3zee.artlibrary.library.ExperienceTable
+import io.github.mr3zee.artlibrary.library.SeasonProgressTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.WingTable
 import io.github.mr3zee.artlibrary.library.fail
@@ -22,9 +31,11 @@ import io.github.mr3zee.artlibrary.library.toKotlin
 import io.github.mr3zee.artlibrary.library.toSql
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ArrayColumnType
+import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.UuidColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.anyFrom
@@ -33,13 +44,13 @@ import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.Query
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
-import org.jetbrains.exposed.v1.jdbc.upsert
 
 /**
  * One wing of the stored library of an account, inside a transaction. It never returns an entity of another account or of another wing.
@@ -47,7 +58,7 @@ import org.jetbrains.exposed.v1.jdbc.upsert
  * The positions of a list are always 0, 1, 2, and so on. A change of a list writes only the positions
  * that differ.
  */
-internal class AccountLibrary(private val transaction: JdbcTransaction, private val accountId: Uuid, private val wing: Wing) {
+internal class AccountLibrary(private val transaction: JdbcTransaction, private val accountId: Uuid, val wing: Wing) {
     private fun WingTable.isOwn(): Op<Boolean> = isIn(this@AccountLibrary.accountId, this@AccountLibrary.wing)
 
     // The library. The number of queries doesn't depend on the number of entities.
@@ -84,27 +95,64 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     /** The items in the crate, the oldest one first. */
     fun crate(): List<Item> = items(ItemTable.isOwn() and (ItemTable.crated eq true))
 
+    /**
+     * A user can have thousands of books, and each column costs time in each row. So the wing of the books doesn't read [notForBooks], and the
+     * conversion of a row must not need these columns for a book.
+     */
+    private fun Table.selectFactsOfWing(notForBooks: List<Column<*>>): Query = if (wing == Wing.BOOKS) select(columns - notForBooks) else selectAll()
+
     /** Returns the items in the order of their positions. */
     private fun items(condition: Op<Boolean>): List<Item> {
-        val rows = ItemTable.selectAll().where { condition }.orderBy(ItemTable.position).toList()
+        val rows = ItemTable.selectFactsOfWing(ItemTable.notForBooks).where { condition }.orderBy(ItemTable.position).toList()
         val ids = rows.map { it[ItemTable.id] }
-        val reads = ReadTable.selectAll()
-            .where { ReadTable.itemId eq anyFrom(ids) }
-            .orderBy(*ReadTable.newestFirst)
-            .groupBy { it[ReadTable.itemId] }
+        val experiences = ExperienceTable.selectFactsOfWing(ExperienceTable.notForBooks)
+            .where { ExperienceTable.itemId eq anyFrom(ids) }
+            .orderBy(*ExperienceTable.newestFirst)
+            .groupBy { it[ExperienceTable.itemId] }
         val notes = PrivateNotesTable.selectAll()
             .where { PrivateNotesTable.itemId eq anyFrom(ids) }
-            .associate { it[PrivateNotesTable.itemId] to it[PrivateNotesTable.text] }
-        val crossedOut = CrossedOutLineTable.selectAll()
+            .groupBy({ it[PrivateNotesTable.itemId] }) { it[PrivateNotesTable.season] to it[PrivateNotesTable.text] }
+        val crossedOut = CrossedOutLineTable.selectFactsOfWing(CrossedOutLineTable.notForBooks)
             .where { CrossedOutLineTable.itemId eq anyFrom(ids) }
             .orderBy(*CrossedOutLineTable.inCardOrder)
             .groupBy { it[CrossedOutLineTable.itemId] }
+        val holdings = holdingsOf(if (wing == Wing.BOOKS) emptyList() else ids)
+        val progress = progressOf(if (wing == Wing.VIDEO) rows.filter { it[ItemTable.kind] == ItemKind.SERIES }.map { it[ItemTable.id] } else emptyList())
         return rows.map { row ->
             val id = row[ItemTable.id]
-            val ownReads = reads[id].orEmpty()
-            row.toItem(ownReads.map { it.toRead() }, notes[id])
-                .copy(crossedOut = crossedOut[id].orEmpty().map { line -> line.toCrossedOutLine(ownReads) })
+            val ownExperiences = experiences[id].orEmpty()
+            val ownNotes = notes[id].orEmpty().toMap()
+            val item = row.toItem(ownExperiences.map { it.toExperience() }, ownNotes[null])
+            item.copy(
+                crossedOut = crossedOut[id].orEmpty().map { line -> line.toCrossedOutLine(ownExperiences) },
+                holdings = holdings[id].orEmpty(),
+                seasons = if (item.kind == ItemKind.SERIES) progress[id].orEmpty().withNotes(ownNotes) else emptyList(),
+            )
         }
+    }
+
+    /** Without an item that can have copies, it needs no query. */
+    private fun holdingsOf(ids: List<Uuid>): Map<Uuid, List<Holding>> = if (ids.isEmpty()) emptyMap() else HoldingTable.selectAll()
+        .where { HoldingTable.itemId eq anyFrom(ids) }
+        .orderBy(HoldingTable.position)
+        .groupBy({ it[HoldingTable.itemId] }) { row ->
+            row[HoldingTable.medium]?.let(Holding::Video) ?: Holding.Game(checkNotNull(row.toGameCopy(HoldingTable.game)))
+        }
+
+    /** Without a series, it needs no query. */
+    private fun progressOf(ids: List<Uuid>): Map<Uuid, List<SeasonProgress>> = if (ids.isEmpty()) emptyMap() else SeasonProgressTable.selectAll()
+        .where { SeasonProgressTable.itemId eq anyFrom(ids) }
+        .groupBy({ it[SeasonProgressTable.itemId] }) {
+            SeasonProgress(
+                season = it[SeasonProgressTable.season],
+                episodes = it[SeasonProgressTable.episodes],
+                opinion = opinionOf(it[SeasonProgressTable.opinionRatingQuarters]?.toInt(), it[SeasonProgressTable.opinionReview]),
+            )
+        }
+
+    private fun List<SeasonProgress>.withNotes(notes: Map<Int?, String>): List<SeasonProgress> {
+        val withoutProgress = notes.keys.filterNotNull() - map { it.season }.toSet()
+        return (this + withoutProgress.map { SeasonProgress(it) }).map { it.copy(privateNotes = notes[it.season]) }.sortedBy { it.season }
     }
 
     /** The item with this record, also in the crate, or `null`. */
@@ -133,6 +181,8 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             it[addedAt] = item.addedAt.toSql()
             it[hidden] = item.hidden
             it[stackId] = item.stackId
+            it[faceOut] = item.faceOut
+            it.setGameCopy(edition, item.edition)
         }
     }
 
@@ -140,18 +190,50 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         ItemTable.update({ ItemTable.id eq id }) { body(it) }
     }
 
-    /** @param opinion `null` deletes the opinion */
-    fun setOpinion(itemId: Uuid, opinion: Opinion?) = updateItem(itemId) {
-        it[opinionRatingQuarters] = opinion?.ratingQuarters?.toShort()
-        it[opinionReview] = opinion?.review
+    /** @param opinion `null` deletes the opinion. @param season `null` for the complete work */
+    fun setOpinion(item: Item, season: Int?, opinion: Opinion?) {
+        if (season != null) setProgress(item, SeasonProgress(season, item.episodesSeen(season), opinion))
+        else updateItem(item.id) {
+            it[opinionRatingQuarters] = opinion?.ratingQuarters?.toShort()
+            it[opinionReview] = opinion?.review
+        }
     }
 
-    /** @param text `null` deletes the notes */
-    fun setPrivateNotes(itemId: Uuid, text: String?) {
-        if (text == null) PrivateNotesTable.deleteWhere { PrivateNotesTable.itemId eq itemId }
-        else PrivateNotesTable.upsert(PrivateNotesTable.itemId) {
-            it[PrivateNotesTable.itemId] = itemId
-            it[PrivateNotesTable.text] = text
+    fun setEpisodesSeen(item: Item, season: Int, episodes: Int) = setProgress(item, SeasonProgress(season, episodes, item.opinionOf(season)))
+
+    /** A season without a value has no row. The notes of the season are in their own table and stay. */
+    private fun setProgress(item: Item, progress: SeasonProgress) {
+        SeasonProgressTable.deleteWhere { (itemId eq item.id) and (season eq progress.season) }
+        if (progress.episodes == 0 && progress.opinion == null) return
+        SeasonProgressTable.insert {
+            it[itemId] = item.id
+            it[season] = progress.season
+            it[episodes] = progress.episodes
+            it[opinionRatingQuarters] = progress.opinion?.ratingQuarters?.toShort()
+            it[opinionReview] = progress.opinion?.review
+        }
+    }
+
+    /** @param notes `null` deletes the notes. @param season `null` for the complete work */
+    fun setPrivateNotes(item: Item, season: Int?, notes: String?) {
+        PrivateNotesTable.deleteWhere { (itemId eq item.id) and (PrivateNotesTable.season eq season) }
+        if (notes != null) PrivateNotesTable.insert {
+            it[itemId] = item.id
+            it[kind] = item.kind
+            it[PrivateNotesTable.season] = season
+            it[text] = notes
+        }
+    }
+
+    fun setCopies(item: Item, copies: Copies) {
+        updateItem(item.id) { it.setGameCopy(edition, copies.edition) }
+        HoldingTable.deleteWhere { itemId eq item.id }
+        HoldingTable.batchInsert(copies.holdings.withIndex(), shouldReturnGeneratedValues = false) { (index, holding) ->
+            this[HoldingTable.itemId] = item.id
+            this[HoldingTable.kind] = item.kind
+            this[HoldingTable.position] = index
+            this[HoldingTable.medium] = (holding as? Holding.Video)?.medium
+            setGameCopy(HoldingTable.game, (holding as? Holding.Game)?.copy)
         }
     }
 
@@ -167,28 +249,30 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     fun setItemOrder(ids: List<Uuid>) = setPositions("item", ids)
 
-    // Reads.
+    // Experiences.
 
-    fun itemWithRead(readId: String): Pair<Item, Read> {
-        val id = parseId(readId)
-        val itemId = id?.let { ReadTable.select(ReadTable.itemId).where { ReadTable.id eq it }.singleOrNull() }
-        val item = itemId?.let { items(listOf(it[ReadTable.itemId])).singleOrNull() }
-            ?: readNotFound()
-        return item to item.reads.single { it.id == id }
+    fun itemWithExperience(experienceId: String): Pair<Item, Experience> {
+        val id = parseId(experienceId)
+        val itemId = id?.let { ExperienceTable.select(ExperienceTable.itemId).where { ExperienceTable.id eq it }.singleOrNull() }
+        val item = itemId?.let { items(listOf(it[ExperienceTable.itemId])).singleOrNull() }
+            ?: experienceNotFound()
+        return item to item.experiences.single { it.id == id }
     }
 
-    /** @param sequence the place among the reads with the same date, or `null` for the first one */
-    fun insertRead(id: Uuid, itemId: Uuid, values: ReadValues, sequence: Long? = null) {
-        ReadTable.insert {
-            it[ReadTable.id] = id
-            it[ReadTable.itemId] = itemId
-            it.setRead(values)
-            if (sequence != null) it[ReadTable.sequence] = sequence
+    /** @param sequence the place among the experiences with the same date, or `null` for the first one */
+    fun insertExperience(item: Item, experience: Experience, sequence: Long? = null) {
+        ExperienceTable.insert {
+            it[id] = experience.id
+            it[itemId] = item.id
+            it[kind] = item.kind
+            it[season] = experience.season
+            it.setExperience(experience.values)
+            if (sequence != null) it[ExperienceTable.sequence] = sequence
         }
     }
 
-    private fun sequenceOf(readId: Uuid): Long =
-        ReadTable.select(ReadTable.sequence).where { ReadTable.id eq readId }.single()[ReadTable.sequence]
+    private fun sequenceOf(experienceId: Uuid): Long =
+        ExperienceTable.select(ExperienceTable.sequence).where { ExperienceTable.id eq experienceId }.single()[ExperienceTable.sequence]
 
     // Crossed-out lines.
 
@@ -202,28 +286,31 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         return item to item.crossedOut.single { it.id == id }
     }
 
-    fun countOfLines(itemId: Uuid): Long =
-        CrossedOutLineTable.select(CrossedOutLineTable.id).where { CrossedOutLineTable.itemId eq itemId }.count()
-
-    fun insertLine(itemId: Uuid, read: Read) = insertLine(itemId, CrossedOutKind.READ) {
-        it[date] = read.date
-        it[ratingQuarters] = read.ratingQuarters?.toShort()
-        it[text] = read.review
-        it[readSequence] = sequenceOf(read.id)
+    fun insertLine(item: Item, experience: Experience) = insertLine(item, CrossedOutKind.EXPERIENCE, experience.season) {
+        val values = experience.values
+        it[date] = values.date
+        it[ratingQuarters] = values.ratingQuarters?.toShort()
+        it[text] = values.review
+        it[venue] = values.venue
+        it[extent] = values.extent
+        it[minutes] = values.minutes
+        it[experienceSequence] = sequenceOf(experience.id)
     }
 
-    fun insertLine(itemId: Uuid, opinion: Opinion) = insertLine(itemId, CrossedOutKind.OPINION) {
+    fun insertLine(item: Item, season: Int?, opinion: Opinion) = insertLine(item, CrossedOutKind.OPINION, season) {
         it[ratingQuarters] = opinion.ratingQuarters?.toShort()
         it[text] = opinion.review
     }
 
-    fun insertLine(itemId: Uuid, privateNotes: String) = insertLine(itemId, CrossedOutKind.NOTES) { it[text] = privateNotes }
+    fun insertLine(item: Item, season: Int?, privateNotes: String) = insertLine(item, CrossedOutKind.NOTES, season) { it[text] = privateNotes }
 
-    private fun insertLine(itemId: Uuid, kind: CrossedOutKind, content: CrossedOutLineTable.(UpdateBuilder<*>) -> Unit) {
+    private fun insertLine(item: Item, kind: CrossedOutKind, season: Int?, content: CrossedOutLineTable.(UpdateBuilder<*>) -> Unit) {
         CrossedOutLineTable.insert {
             it[id] = Uuid.random()
-            it[CrossedOutLineTable.itemId] = itemId
+            it[itemId] = item.id
+            it[itemKind] = item.kind
             it[CrossedOutLineTable.kind] = kind
+            it[CrossedOutLineTable.season] = season
             content(it)
         }
     }
@@ -232,13 +319,13 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         CrossedOutLineTable.deleteWhere { CrossedOutLineTable.id eq id }
     }
 
-    /** The old sequence of a crossed-out read. `null` when the card still has the read: then the line is an older text of it. */
+    /** The old sequence of a crossed-out experience. `null` when the card still has the experience: then the line is an older text of it. */
     fun freeSequenceOf(lineId: Uuid): Long? {
-        val line = CrossedOutLineTable.select(CrossedOutLineTable.itemId, CrossedOutLineTable.readSequence)
+        val line = CrossedOutLineTable.select(CrossedOutLineTable.itemId, CrossedOutLineTable.experienceSequence)
             .where { CrossedOutLineTable.id eq lineId }.single()
-        val sequence = line[CrossedOutLineTable.readSequence] ?: return null
-        val isTaken = ReadTable.select(ReadTable.id)
-            .where { (ReadTable.itemId eq line[CrossedOutLineTable.itemId]) and (ReadTable.sequence eq sequence) }
+        val sequence = line[CrossedOutLineTable.experienceSequence] ?: return null
+        val isTaken = ExperienceTable.select(ExperienceTable.id)
+            .where { (ExperienceTable.itemId eq line[CrossedOutLineTable.itemId]) and (ExperienceTable.sequence eq sequence) }
             .count() > 0
         return sequence.takeUnless { isTaken }
     }
@@ -465,7 +552,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
 internal fun itemNotFound(): Nothing = notFound("This book isn't in your library.")
 
-internal fun readNotFound(): Nothing = notFound("This read doesn't exist.")
+internal fun experienceNotFound(): Nothing = notFound("This read doesn't exist.")
 
 internal fun lineNotFound(): Nothing = notFound("This crossed-out line doesn't exist.")
 
@@ -480,7 +567,7 @@ internal fun UpdateBuilder<*>.setStatus(status: ItemStatus?) {
     this[ItemTable.customStatusId] = (status as? ItemStatus.Custom)?.let { Uuid.parse(it.id) }
 }
 
-private fun ResultRow.toItem(reads: List<Read>, privateNotes: String?) = Item(
+private fun ResultRow.toItem(experiences: List<Experience>, privateNotes: String?) = Item(
     id = this[ItemTable.id],
     kind = this[ItemTable.kind],
     recordId = this[ItemTable.recordId],
@@ -488,14 +575,37 @@ private fun ResultRow.toItem(reads: List<Read>, privateNotes: String?) = Item(
     status = this[ItemTable.builtInStatus]?.let(ItemStatus::BuiltIn)
         ?: this[ItemTable.customStatusId]?.let { ItemStatus.Custom(it.toString()) },
     format = this[ItemTable.format],
-    reads = reads,
+    experiences = experiences,
     addedAt = this[ItemTable.addedAt].toKotlin(),
     hidden = this[ItemTable.hidden],
     opinion = opinionOf(this[ItemTable.opinionRatingQuarters]?.toInt(), this[ItemTable.opinionReview]),
     privateNotes = privateNotes,
     cratedFrom = this[ItemTable.cratedFromPosition]?.let { index -> oldPlace()?.let { OldPlace(it, index) } },
     stackId = this[ItemTable.stackId],
+    faceOut = this[ItemTable.faceOut],
+    edition = toGameCopy(ItemTable.edition),
+    totalMinutes = getOrNull(ItemTable.totalMinutes),
+    standingCrop = this[ItemTable.standingCrop]?.toCrop(),
+    lyingCrop = this[ItemTable.lyingCrop]?.toCrop(),
 )
+
+/** Returns `null` for a row without a copy. */
+private fun ResultRow.toGameCopy(columns: GameCopyColumns): GameCopy? = getOrNull(columns.platform)?.let { platform ->
+    val own = this[columns.ownCode]?.let { OwnPlatform(checkNotNull(this[columns.ownName]), it) }
+    GameCopy(GameEdition(platform, checkNotNull(this[columns.case]), own), this[columns.store])
+}
+
+private fun UpdateBuilder<*>.setGameCopy(columns: GameCopyColumns, copy: GameCopy?) {
+    this[columns.platform] = copy?.edition?.platform
+    this[columns.case] = copy?.edition?.case
+    this[columns.store] = copy?.store
+    this[columns.ownName] = copy?.edition?.ownPlatform?.name
+    this[columns.ownCode] = copy?.edition?.ownPlatform?.code
+}
+
+private fun List<Short>.toCrop() = CoverCrop(left = this[0].toInt(), top = this[1].toInt(), height = this[2].toInt())
+
+internal fun CoverCrop.toSql(): List<Short> = listOf(left.toShort(), top.toShort(), height.toShort())
 
 /** Only an item from the cart has no status, so a status without a shelf means that the shelf is gone. */
 private fun ResultRow.oldPlace(): Place? {
@@ -507,31 +617,40 @@ private fun ResultRow.oldPlace(): Place? {
 internal fun opinionOf(ratingQuarters: Int?, review: String?): Opinion? =
     if (ratingQuarters == null && review == null) null else Opinion(ratingQuarters, review)
 
-private fun ResultRow.toRead() = Read(
-    id = this[ReadTable.id],
-    date = this[ReadTable.date],
-    ratingQuarters = this[ReadTable.ratingQuarters]?.toInt(),
-    review = this[ReadTable.review],
-)
-
-internal fun UpdateBuilder<*>.setRead(values: ReadValues) {
-    this[ReadTable.date] = values.date
-    this[ReadTable.ratingQuarters] = values.ratingQuarters?.toShort()
-    this[ReadTable.review] = values.review
+private fun ResultRow.toExperience(): Experience {
+    val ofBook = ExperienceValues(this[ExperienceTable.date], this[ExperienceTable.ratingQuarters]?.toInt(), this[ExperienceTable.review])
+    if (!hasValue(ExperienceTable.season)) return Experience(this[ExperienceTable.id], season = null, ofBook)
+    val values = ofBook.copy(venue = this[ExperienceTable.venue], extent = this[ExperienceTable.extent], minutes = this[ExperienceTable.minutes])
+    return Experience(this[ExperienceTable.id], this[ExperienceTable.season], values)
 }
 
-/** @param reads the reads of the same item */
-private fun ResultRow.toCrossedOutLine(reads: List<ResultRow>) = CrossedOutLine(
+internal fun UpdateBuilder<*>.setExperience(values: ExperienceValues) {
+    this[ExperienceTable.date] = values.date
+    this[ExperienceTable.ratingQuarters] = values.ratingQuarters?.toShort()
+    this[ExperienceTable.review] = values.review
+    this[ExperienceTable.venue] = values.venue
+    this[ExperienceTable.extent] = values.extent
+    this[ExperienceTable.minutes] = values.minutes
+}
+
+/** @param experiences the experiences of the same item */
+private fun ResultRow.toCrossedOutLine(experiences: List<ResultRow>) = CrossedOutLine(
     id = this[CrossedOutLineTable.id],
     kind = this[CrossedOutLineTable.kind],
+    season = getOrNull(CrossedOutLineTable.season),
     date = this[CrossedOutLineTable.date],
     ratingQuarters = this[CrossedOutLineTable.ratingQuarters]?.toInt(),
     text = this[CrossedOutLineTable.text],
-    readsAbove = this[CrossedOutLineTable.readSequence]?.let { sequence -> reads.count { it.isAbove(this[CrossedOutLineTable.date], sequence) } } ?: 0,
+    venue = getOrNull(CrossedOutLineTable.venue),
+    extent = getOrNull(CrossedOutLineTable.extent),
+    minutes = getOrNull(CrossedOutLineTable.minutes),
+    experiencesAbove = this[CrossedOutLineTable.experienceSequence]?.let { sequence ->
+        experiences.count { it.getOrNull(ExperienceTable.season) == getOrNull(CrossedOutLineTable.season) && it.isAbove(this[CrossedOutLineTable.date], sequence) }
+    } ?: 0,
 )
 
-/** The order of [ReadTable.newestFirst]. A read is above an older text of itself. */
+/** The order of [ExperienceTable.newestFirst]. An experience is above an older text of itself. */
 private fun ResultRow.isAbove(date: String?, sequence: Long): Boolean {
-    val order = compareValues(this[ReadTable.date], date)
-    return if (order == 0) this[ReadTable.sequence] >= sequence else order > 0
+    val order = compareValues(this[ExperienceTable.date], date)
+    return if (order == 0) this[ExperienceTable.sequence] >= sequence else order > 0
 }

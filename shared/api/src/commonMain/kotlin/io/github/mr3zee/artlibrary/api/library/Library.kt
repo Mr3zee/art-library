@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -117,9 +119,25 @@ data class LibraryItem(
     val privateNotes: String? = null,
     /** The crossed-out reads in the order of the card, then the opinions and the private notes, the last crossed-out one first. Only the owner gets them. */
     val crossedOut: List<CrossedOutLine> = emptyList(),
+    /** Items beside each other on a shelf with the same value lie in one stack, and the first one is at the bottom. `null`: the item doesn't lie. */
+    val stackId: String? = null,
+    /** The front cover is to the reader. Never together with [stackId]. Without both, the item stands. */
+    val faceOut: Boolean = false,
+    /** See [Copies.edition]. */
+    val edition: GameCopy? = null,
+    /** See [Copies.holdings]. */
+    val holdings: List<Holding> = emptyList(),
+    /** Only for a series: the seasons with a value, in the order of their numbers. */
+    val seasons: List<SeasonProgress> = emptyList(),
+    /** Only for a game: the total that the user wrote. [shownMinutes] is the time on the card. */
+    val ownTotalMinutes: Int? = null,
+    /** The part of the cover on a standing item. `null`: the user chose none. */
+    val standingCrop: CoverCrop? = null,
+    /** The same for a lying item. */
+    val lyingCrop: CoverCrop? = null,
 ) {
-    /** The first read. The function `shelfRating` in `shared/domain` tells which rating the shelf shows. */
-    val latestRead: Experience? get() = reads.firstOrNull()
+    /** The first read of the complete work. The function `shelfRating` in `shared/domain` tells which rating the shelf shows. */
+    val latestRead: Experience? get() = reads.firstOrNull { it.season == null }
 }
 
 /**
@@ -130,7 +148,7 @@ data class LibraryItem(
 @Serializable
 data class Opinion(val ratingQuarters: Int? = null, val review: String? = null)
 
-/** One complete time through a work. For a book, it is a read. */
+/** One complete time through a work or a season: a read, a showing, or a play. It has the day when it ended. No kind has a start date. */
 @Serializable
 data class Experience(
     val id: String,
@@ -139,6 +157,14 @@ data class Experience(
     /** 4 to 40: the rating times 4. */
     val ratingQuarters: Int? = null,
     val review: String? = null,
+    /** Only for a series: the line is about one season. 0 is the specials. `null`: the complete series. */
+    val season: Int? = null,
+    /** Only for a film and a series. */
+    val venue: Venue? = null,
+    /** Only for a game. */
+    val extent: PlayExtent? = null,
+    /** Only for a game: the time of this play. */
+    val minutes: Int? = null,
 )
 
 enum class CrossedOutKind { READ, OPINION, NOTES }
@@ -153,6 +179,7 @@ enum class CrossedOutKind { READ, OPINION, NOTES }
  * @property ratingQuarters 4 to 40: the rating times 4. Always `null` for private notes.
  * @property text the review or the private notes
  * @property readsAbove the number of [LibraryItem.reads] above this line on the card. 0 for an opinion and for private notes.
+ * @property season the season of the card. `null`: the card of the item. Each season has its own card.
  */
 @Serializable
 data class CrossedOutLine(
@@ -162,6 +189,10 @@ data class CrossedOutLine(
     val ratingQuarters: Int? = null,
     val text: String? = null,
     val readsAbove: Int = 0,
+    val season: Int? = null,
+    val venue: Venue? = null,
+    val extent: PlayExtent? = null,
+    val minutes: Int? = null,
 )
 
 /** The list that an item is in. */

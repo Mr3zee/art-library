@@ -1,0 +1,83 @@
+package io.github.mr3zee.artlibrary.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ExperiencesTest {
+    private val pc = GameCopy(GameEdition(GamePlatform.PC, GameCase.DIGITAL), GameStore.GOG)
+    private val amiga = GameCopy(GameEdition(GamePlatform.OTHER, GameCase.BIG_BOX, OwnPlatform("Amiga", "AMI")))
+
+    private fun isValid(result: Validation<Any>) = result.valueOrNull() != null
+
+    private fun games(edition: GameCopy?, vararg copies: GameCopy) = Copies(edition, copies.map(Holding::Game))
+
+    @Test
+    fun eachKindHasItsOwnStatuses() {
+        val shared = listOf(BuiltInStatus.NOT_STARTED, BuiltInStatus.IN_PROGRESS, BuiltInStatus.FINISHED, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)
+        assertEquals(shared, builtInStatusesOf(ItemKind.BOOK))
+        assertEquals(shared, builtInStatusesOf(ItemKind.FILM))
+        assertEquals(shared + BuiltInStatus.WAITING, builtInStatusesOf(ItemKind.SERIES))
+        assertEquals(shared + BuiltInStatus.ENDLESS, builtInStatusesOf(ItemKind.GAME))
+        // The wing of the films also has the series.
+        assertEquals(listOf(shared, shared, shared + BuiltInStatus.ENDLESS), listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES).map { builtInStatusesOf(it) })
+    }
+
+    @Test
+    fun theOwnTotalReplacesTheSumOfThePlays() {
+        assertNull(totalMinutes(own = null, plays = listOf(null, null)))
+        assertEquals(90, totalMinutes(own = null, plays = listOf(60, null, 30)))
+        assertEquals(45, totalMinutes(own = 45, plays = listOf(60, 30)))
+        assertEquals(0, totalMinutes(own = 0, plays = listOf(60)))
+        // The sum has space for more than the limit of one number.
+        assertEquals(6_000_000_000, totalMinutes(own = null, plays = List(1_000) { 6_000_000 }))
+    }
+
+    @Test
+    fun checksTheNumbers() {
+        assertEquals(listOf(false, true, true, false), listOf(-1, 0, 6_000_000, 6_000_001).map { isValid(validatePlayMinutes(it)) })
+        assertEquals(listOf(false, true, true, false), listOf(-1, 0, 9_999, 10_000).map { isValid(validateSeasonNumber(it)) })
+        assertEquals(listOf(false, true, true, false), listOf(-1, 0, 10_000, 10_001).map { isValid(validateEpisodesSeen(it)) })
+    }
+
+    @Test
+    fun aCropStaysOnTheCover() {
+        for (crop in listOf(CoverCrop(0, 0, 10_000), CoverCrop(10_000, 9_999, 1))) assertTrue(isValid(validateCoverCrop(crop)), "$crop")
+        for (crop in listOf(CoverCrop(-1, 0, 1), CoverCrop(10_001, 0, 1), CoverCrop(0, -1, 1), CoverCrop(0, 0, 0), CoverCrop(0, 1, 10_000))) {
+            assertTrue(!isValid(validateCoverCrop(crop)), "$crop")
+        }
+    }
+
+    @Test
+    fun cleansTheCopies() {
+        val typed = GameCopy(GameEdition(GamePlatform.OTHER, GameCase.BIG_BOX, OwnPlatform(" Amiga ", "ami")))
+        assertEquals(games(amiga, pc), validateCopies(games(typed, pc)).valueOrNull())
+        assertEquals(Copies(), validateCopies(Copies()).valueOrNull())
+    }
+
+    @Test
+    fun theSameCopyIsThereOnlyOnce() {
+        val named = amiga.copy(edition = amiga.edition.copy(ownPlatform = OwnPlatform("Amiga 500", "AMI")))
+        for (copies in listOf(games(pc, pc), games(null, pc, pc), games(amiga, named))) assertTrue(!isValid(validateCopies(copies)), "$copies")
+        assertTrue(isValid(validateCopies(games(pc, pc.copy(store = GameStore.STEAM), pc.copy(store = null)))))
+        assertTrue(!isValid(validateCopies(Copies(holdings = List(2) { Holding.Video(VideoMedium.DVD) }))))
+    }
+
+    @Test
+    fun onlyAGameForThePcHasAStore() {
+        val console = GameCopy(GameEdition(GamePlatform.PLAYSTATION_5, GameCase.BLU_RAY_CASE), GameStore.STEAM)
+        assertTrue(!isValid(validateGameCopy(console)))
+        assertTrue(isValid(validateGameCopy(console.copy(store = null))))
+    }
+
+    @Test
+    fun theCopiesSuitTheKind() {
+        val video = Copies(holdings = listOf(Holding.Video(VideoMedium.VHS)))
+        fun kinds(copies: Copies) = ItemKind.entries.filter { copies.suit(it) }
+        assertEquals(listOf(ItemKind.FILM, ItemKind.SERIES), kinds(video))
+        assertEquals(listOf(ItemKind.GAME), kinds(games(pc)))
+        assertEquals(listOf(ItemKind.GAME), kinds(games(null, pc)))
+        assertEquals(ItemKind.entries, kinds(Copies()))
+    }
+}

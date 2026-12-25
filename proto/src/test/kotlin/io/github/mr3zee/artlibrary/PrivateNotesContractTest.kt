@@ -54,7 +54,7 @@ class PrivateNotesContractTest {
     @Test
     fun findsTheFieldInTheMessagesOfTheOwner() {
         for ((name, message) in mapOf("GetLibraryResponse" to "GetLibraryResponse", "SetItemHiddenResponse" to "LibraryChange")) {
-            val fields = listOf("Item.private_notes", "Item.crossed_out", "Place.crate", "Shelf.hand_item_ids", "$message.crate", "$message.old_shelves", "$message.cut_statuses").map { ".artlibrary.library.v1.$it" }
+            val fields = listOf("Item.private_notes", "SeasonProgress.private_notes", "Item.crossed_out", "Place.crate", "Shelf.hand_item_ids", "$message.crate", "$message.old_shelves", "$message.cut_statuses").map { ".artlibrary.library.v1.$it" }
             assertEquals(fields.sorted(), privateFields(listOf(".artlibrary.library.v1.$name")).sorted(), name)
         }
     }

@@ -1,0 +1,329 @@
+package io.github.mr3zee.artlibrary.client.suite
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.Copies
+import io.github.mr3zee.artlibrary.api.library.CoverCrop
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.GameCopy
+import io.github.mr3zee.artlibrary.api.library.Holding
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.SeasonProgress
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
+import io.github.mr3zee.artlibrary.api.library.copies
+import io.github.mr3zee.artlibrary.api.library.shownMinutes
+import io.github.mr3zee.artlibrary.api.records.GameEdition
+import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
+import io.github.mr3zee.artlibrary.api.records.OwnPlatform
+import io.github.mr3zee.artlibrary.api.records.RecordDetails
+import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GamePlatform
+import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.ItemKind
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
+import io.github.mr3zee.artlibrary.domain.VideoMedium
+import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
+import io.github.mr3zee.artlibrary.domain.wingOf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** The card of a film, a series, and a game: showings, plays, seasons, episodes, hours, copies, and the position of the item. */
+abstract class CardApiSuite : GatewaySuite() {
+    protected abstract fun newGateway(wings: Set<Wing>): GatewayApi
+
+    private val pc = GameCopy(GameEdition(GamePlatform.PC, GameCase.DIGITAL), GameStore.GOG)
+    private val console = GameCopy(GameEdition(GamePlatform.SWITCH, GameCase.CARD_CASE))
+    private fun games(edition: GameCopy?, vararg others: GameCopy) = Copies(edition, others.map(Holding::Game))
+    private fun videos(vararg media: VideoMedium) = Copies(holdings = media.map(Holding::Video))
+
+    /** One item of each kind on a shelf. */
+    private class Room(val gateway: GatewayApi, val ids: Map<ItemKind, String>) {
+        fun calls(kind: ItemKind): LibraryApi = gateway.library(wingOf(kind))
+        fun id(kind: ItemKind): String = ids.getValue(kind)
+        suspend fun item(kind: ItemKind): LibraryItem = calls(kind).getLibrary().items.single { it.id == id(kind) }
+        suspend fun shelf(kind: ItemKind) = ItemPlace.OnShelf(calls(kind).getLibrary().shelves.first().id)
+        suspend fun toCart(kind: ItemKind) = calls(kind).moveItem(id(kind), ItemTarget(ItemPlace.Cart, 0))
+        suspend fun back(kind: ItemKind) = calls(kind).moveItem(id(kind), ItemTarget(shelf(kind), 0))
+    }
+
+    private fun test(block: suspend Room.() -> Unit) = run {
+        val gateway = newGateway(Wing.entries.toSet())
+        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        for (wing in Wing.entries) gateway.wings.openWing(wing)
+        val ids = ItemKind.entries.associateWith { kind ->
+            val library = gateway.library(wingOf(kind))
+            library.addItem(gateway.newRecord(kind), ItemTarget(ItemPlace.OnShelf(library.getLibrary().shelves.first().id), 0)).itemId
+        }
+        Room(gateway, ids).block()
+    }
+
+    private suspend fun GatewayApi.newRecord(kind: ItemKind): String = when (kind) {
+        ItemKind.BOOK -> books.createManual(ManualBookRequest("B")).id
+        ItemKind.FILM -> records.createManual(ManualRecordRequest("F", details = RecordDetails.Film())).id
+        ItemKind.SERIES -> records.createManual(ManualRecordRequest("S", details = RecordDetails.Series())).id
+        ItemKind.GAME -> records.createManual(ManualRecordRequest("G", details = RecordDetails.Game())).id
+    }
+
+    private suspend fun wrongKind(call: suspend () -> Any?) = assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { val _ = call() }
+    private suspend fun changed(call: suspend () -> Any?) = assertError(409, ApiErrorCode.ITEM_CHANGED) { val _ = call() }
+    private suspend fun badRequest(call: suspend () -> Any?) = assertError(400, ApiErrorCode.BAD_REQUEST) { val _ = call() }
+
+    @Test
+    fun aLineHasTheFactsOfItsKind() = test {
+        val facts = mapOf(
+            ReadRequest("2020", venue = Venue.CINEMA) to setOf(ItemKind.FILM, ItemKind.SERIES),
+            ReadRequest(extent = PlayExtent.STORY) to setOf(ItemKind.GAME),
+            ReadRequest(minutes = 90) to setOf(ItemKind.GAME),
+        )
+        for (kind in ItemKind.entries) for ((request, kinds) in facts) {
+            if (kind !in kinds) {
+                wrongKind { calls(kind).addRead(id(kind), request) }
+                continue
+            }
+            val added = calls(kind).addRead(id(kind), request)
+            val read = item(kind).reads.single { it.id == added.readId }
+            assertEquals(listOf(request.date, request.venue, request.extent, request.minutes), listOf(read.date, read.venue, read.extent, read.minutes))
+            assertEquals(item(kind), added.change.items.single())
+        }
+        val read = item(ItemKind.FILM).reads.single()
+        wrongKind { calls(ItemKind.FILM).updateRead(read.id, UpdateReadRequest(ReadRequest(minutes = 1), ReadRequest())) }
+        calls(ItemKind.FILM).updateRead(read.id, UpdateReadRequest(ReadRequest("2021", venue = Venue.HOME), ReadRequest("2020", venue = Venue.CINEMA)))
+        assertEquals(listOf(read.copy(date = "2021", venue = Venue.HOME)), item(ItemKind.FILM).reads)
+        assertEquals(emptyList(), item(ItemKind.FILM).crossedOut)
+        badRequest { calls(ItemKind.GAME).addRead(id(ItemKind.GAME), ReadRequest(minutes = -1)) }
+    }
+
+    @Test
+    fun aSeasonHasItsOwnCard() = test {
+        val kind = ItemKind.SERIES
+        val (series, api) = id(kind) to calls(kind)
+        api.setOpinion(series, OpinionRequest(20, "The series"))
+        api.addRead(series, ReadRequest("2020", 36, "Good", venue = Venue.HOME), season = 1)
+        api.setOpinion(series, OpinionRequest(30, "So far"), season = 2)
+        api.setPrivateNotes(series, PrivateNotesRequest("Mine"), season = 2)
+        api.setEpisodesSeen(series, 2, SetEpisodesRequest(3, shown = 0))
+        api.setEpisodesSeen(series, 0, SetEpisodesRequest(1, shown = 0))
+        val item = item(kind)
+        assertEquals(listOf<Int?>(1), item.reads.map { it.season })
+        assertNull(item.latestRead)
+        assertEquals(StatusRef.BuiltIn(BuiltInStatus.NOT_STARTED), item.status)
+        assertEquals(Opinion(20, "The series") to null, item.opinion to item.privateNotes)
+        assertEquals(listOf(SeasonProgress(0, 1), SeasonProgress(2, 3, Opinion(30, "So far"), "Mine")), item.seasons)
+
+        for (other in ItemKind.entries - kind) {
+            wrongKind { calls(other).addRead(id(other), ReadRequest(), season = 1) }
+            wrongKind { calls(other).setOpinion(id(other), OpinionRequest(20), season = 1) }
+            wrongKind { calls(other).setPrivateNotes(id(other), PrivateNotesRequest("Mine"), season = 1) }
+            wrongKind { calls(other).setEpisodesSeen(id(other), 1, SetEpisodesRequest(1, 0)) }
+        }
+        for (season in listOf(-1, 10_000)) badRequest { api.addRead(series, ReadRequest(), season) }
+        for (episodes in listOf(-1, 10_001)) badRequest { api.setEpisodesSeen(series, 1, SetEpisodesRequest(episodes, 0)) }
+    }
+
+    @Test
+    fun aCrossedOutLineOfASeasonComesBackWithAllItsFacts() = test {
+        val kind = ItemKind.SERIES
+        val (series, api) = id(kind) to calls(kind)
+        val read = api.addRead(series, ReadRequest("2020", 36, "Good", venue = Venue.CINEMA), season = 3).readId
+        api.addRead(series, ReadRequest("2021"), season = 3)
+        api.addRead(series, ReadRequest("2022"))
+        api.setOpinion(series, OpinionRequest(30, "Old"), season = 3)
+        api.setPrivateNotes(series, PrivateNotesRequest("Mine"), season = 3)
+        val before = item(kind)
+        api.crossOutRead(read)
+        api.setOpinion(series, OpinionRequest(shown = Opinion(30, "Old")), season = 3)
+        api.setPrivateNotes(series, PrivateNotesRequest(null, shown = "Mine"), season = 3)
+        val lines = item(kind).crossedOut
+        assertEquals(listOf(CrossedOutKind.READ, CrossedOutKind.NOTES, CrossedOutKind.OPINION), lines.map { it.kind })
+        assertEquals(List(3) { 3 as Int? }, lines.map { it.season })
+        // Only the lines of the same season are on this card.
+        assertEquals(1 to Venue.CINEMA, lines.first().let { it.readsAbove to it.venue })
+        for (line in lines) api.restoreLine(line.id)
+        val after = item(kind)
+        assertEquals(before.reads.map { it.copy(id = "") }, after.reads.map { it.copy(id = "") })
+        assertEquals(before.seasons to emptyList(), after.seasons to after.crossedOut)
+    }
+
+    @Test
+    fun episodesHoursAndCopiesChangeOnlyFromTheValueThatTheUserSaw() = test {
+        val (videos, games) = calls(ItemKind.SERIES) to calls(ItemKind.GAME)
+        val (series, game) = id(ItemKind.SERIES) to id(ItemKind.GAME)
+        videos.setEpisodesSeen(series, 1, SetEpisodesRequest(5, shown = 0))
+        changed { videos.setEpisodesSeen(series, 1, SetEpisodesRequest(3, shown = 2)) }
+        videos.setEpisodesSeen(series, 1, SetEpisodesRequest(5, shown = 4))
+        videos.setEpisodesSeen(series, 1, SetEpisodesRequest(0, shown = 5))
+        assertEquals(emptyList(), item(ItemKind.SERIES).seasons)
+
+        games.addRead(game, ReadRequest(minutes = 60))
+        games.addRead(game, ReadRequest(minutes = 30))
+        assertEquals(90L, item(ItemKind.GAME).shownMinutes)
+        games.setTotalMinutes(game, SetTotalMinutesRequest(500))
+        changed { games.setTotalMinutes(game, SetTotalMinutesRequest(400, shown = null)) }
+        assertEquals(500L, item(ItemKind.GAME).shownMinutes)
+        games.setTotalMinutes(game, SetTotalMinutesRequest(null, shown = 500))
+        assertEquals(90L, item(ItemKind.GAME).shownMinutes)
+        badRequest { games.setTotalMinutes(game, SetTotalMinutesRequest(6_000_001)) }
+        wrongKind { videos.setTotalMinutes(series, SetTotalMinutesRequest(1)) }
+
+        games.setCopies(game, SetCopiesRequest(games(console, pc), shown = games(null)))
+        changed { games.setCopies(game, SetCopiesRequest(games(null), shown = games(console))) }
+        games.setCopies(game, SetCopiesRequest(games(pc, console), shown = games(console, pc)))
+        assertEquals(games(pc, console), item(ItemKind.GAME).copies)
+    }
+
+    @Test
+    fun theCopiesSuitTheItem() = test {
+        val media = videos(VideoMedium.UHD_BLU_RAY, VideoMedium.VHS)
+        for (kind in listOf(ItemKind.FILM, ItemKind.SERIES)) {
+            calls(kind).setCopies(id(kind), SetCopiesRequest(media, videos()))
+            assertEquals(media, item(kind).copies)
+            wrongKind { calls(kind).setCopies(id(kind), SetCopiesRequest(games(pc), media)) }
+        }
+        for (kind in listOf(ItemKind.BOOK, ItemKind.GAME)) wrongKind { calls(kind).setCopies(id(kind), SetCopiesRequest(media, videos())) }
+        val games = calls(ItemKind.GAME)
+        for (wrong in listOf(games(pc, pc), games(console.copy(store = GameStore.GOG)))) {
+            badRequest { games.setCopies(id(ItemKind.GAME), SetCopiesRequest(wrong, videos())) }
+        }
+        fun own(name: String, code: String) = GameCopy(GameEdition(GamePlatform.OTHER, GameCase.BIG_BOX, OwnPlatform(name, code)))
+        games.setCopies(id(ItemKind.GAME), SetCopiesRequest(games(own(" Amiga ", "ami")), videos()))
+        assertEquals(games(own("Amiga", "AMI")), item(ItemKind.GAME).copies)
+
+        val cart = ItemTarget(ItemPlace.Cart, 0)
+        val added = games.addItem(gateway.newRecord(ItemKind.GAME), cart, console)
+        assertEquals(console, added.change.items.single().edition)
+        badRequest { calls(ItemKind.FILM).addItem(gateway.newRecord(ItemKind.FILM), cart, console) }
+        badRequest { calls(ItemKind.BOOK).addItem(gateway.newRecord(ItemKind.BOOK), cart, console) }
+    }
+
+    @Test
+    fun eachKindHasItsOwnStatuses() = test {
+        for (kind in ItemKind.entries) for (status in BuiltInStatus.entries) {
+            if (status in builtInStatusesOf(kind)) calls(kind).setStatus(id(kind), StatusRef.BuiltIn(status))
+            else wrongKind { calls(kind).setStatus(id(kind), StatusRef.BuiltIn(status)) }
+        }
+        // A new line of the complete work keeps these two.
+        for (kind in listOf(ItemKind.SERIES, ItemKind.GAME)) {
+            val special = StatusRef.BuiltIn(builtInStatusesOf(kind).last())
+            calls(kind).setStatus(id(kind), special)
+            calls(kind).addRead(id(kind), ReadRequest())
+            assertEquals(special, item(kind).status)
+        }
+        val own = calls(ItemKind.FILM).createCustomStatus(CustomStatusRequest("Lent", "#aabbcc")).statusId
+        assertError(409, ApiErrorCode.CONFLICT) { calls(ItemKind.FILM).deleteCustomStatus(own, BuiltInStatus.WAITING) }
+        calls(ItemKind.FILM).deleteCustomStatus(own, BuiltInStatus.DROPPED)
+    }
+
+    @Test
+    fun anItemKeepsItsPosition() = test {
+        for (kind in ItemKind.entries) {
+            val (item, api) = id(kind) to calls(kind)
+            val shelf = shelf(kind)
+            assertEquals(true, api.moveItem(item, ItemTarget(shelf, 0, ItemPose.FaceOut)).items.single().faceOut)
+            toCart(kind)
+            back(kind)
+            api.putInCrate(item, emptyList())
+            back(kind)
+            assertEquals(true, item(kind).faceOut)
+            api.moveItem(item, ItemTarget(shelf, 0, ItemPose.Standing))
+            assertEquals(false, item(kind).faceOut)
+            badRequest { api.moveItem(item, ItemTarget(ItemPlace.Cart, 0, ItemPose.FaceOut)) }
+        }
+    }
+
+    @Test
+    fun itemsLieInStacks() = test {
+        val kind = ItemKind.GAME
+        val (first, api, shelf) = Triple(id(kind), calls(kind), shelf(kind))
+        suspend fun poses() = api.getLibrary().run { shelves.first().itemIds.map { id -> items.single { it.id == id }.let { it.stackId to it.faceOut } } }
+        suspend fun shelfChanged(pose: ItemPose, index: Int = 1) =
+            assertError(409, ApiErrorCode.SHELF_CHANGED) { api.moveItem(first, ItemTarget(shelf, index, pose)) }
+
+        shelfChanged(ItemPose.StackOf("nobody"))
+        val second = api.addItem(gateway.newRecord(kind), ItemTarget(shelf, 1, ItemPose.NewStack)).itemId
+        val stack = checkNotNull(poses().last().first)
+        assertEquals(listOf(null to false, stack to false), poses())
+        api.moveItem(first, ItemTarget(shelf, 0, ItemPose.StackOf(second)))
+        assertEquals(listOf<Pair<String?, Boolean>>(stack to false, stack to false), poses())
+        // An item that turns its front to the reader leaves the stack, and nothing can lie on it.
+        api.moveItem(second, ItemTarget(shelf, 1, ItemPose.FaceOut))
+        assertEquals(listOf(stack to false, null to true), poses())
+        shelfChanged(ItemPose.StackOf(second), index = 0)
+        // A stack beside another one is a stack of its own.
+        api.moveItem(second, ItemTarget(shelf, 1, ItemPose.NewStack))
+        assertEquals(2, poses().mapNotNull { it.first }.toSet().size)
+        assertError(409, ApiErrorCode.SHELF_CHANGED) {
+            api.addItem(gateway.newRecord(kind), ItemTarget(shelf, 2, ItemPose.StackOf(first)))
+        }
+    }
+
+    @Test
+    fun eachPositionHasItsPartOfTheCover() = test {
+        val (film, api) = id(ItemKind.FILM) to calls(ItemKind.FILM)
+        val (standing, lying) = CoverCrop(0, 2_500, 7_500) to CoverCrop(10_000, 0, 1)
+        api.setCoverCrops(film, SetCoverCropsRequest(standing, lying))
+        assertEquals(standing to lying, item(ItemKind.FILM).let { it.standingCrop to it.lyingCrop })
+        badRequest { api.setCoverCrops(film, SetCoverCropsRequest(CoverCrop(0, 1, 10_000), null)) }
+        api.setCoverCrops(film, SetCoverCropsRequest(null, lying))
+        assertEquals(null to lying, item(ItemKind.FILM).let { it.standingCrop to it.lyingCrop })
+    }
+
+    @Test
+    fun whatTheUserDidKeepsAnItemOffTheCart() = test {
+        suspend fun refused(kind: ItemKind) = assertError(409, ApiErrorCode.ITEM_HAS_READS) { toCart(kind) }
+        val (videos, games) = calls(ItemKind.SERIES) to calls(ItemKind.GAME)
+        val (series, game) = id(ItemKind.SERIES) to id(ItemKind.GAME)
+        val read = videos.addRead(series, ReadRequest(), season = 1).readId
+        refused(ItemKind.SERIES)
+        videos.crossOutRead(read)
+        videos.setOpinion(series, OpinionRequest(20), season = 1)
+        refused(ItemKind.SERIES)
+        videos.setOpinion(series, OpinionRequest(shown = Opinion(20)), season = 1)
+        videos.setEpisodesSeen(series, 1, SetEpisodesRequest(1, 0))
+        refused(ItemKind.SERIES)
+        videos.setEpisodesSeen(series, 1, SetEpisodesRequest(0, 1))
+        videos.setPrivateNotes(series, PrivateNotesRequest("Mine"), season = 1)
+        videos.setCopies(series, SetCopiesRequest(videos(VideoMedium.DVD), videos()))
+        toCart(ItemKind.SERIES)
+        assertEquals("Mine" to videos(VideoMedium.DVD), item(ItemKind.SERIES).let { it.seasons.single().privateNotes to it.copies })
+        wrongKind { videos.setEpisodesSeen(series, 1, SetEpisodesRequest(1, 0)) }
+
+        games.setTotalMinutes(game, SetTotalMinutesRequest(0))
+        refused(ItemKind.GAME)
+        games.setTotalMinutes(game, SetTotalMinutesRequest(null, shown = 0))
+        toCart(ItemKind.GAME)
+        wrongKind { games.setTotalMinutes(game, SetTotalMinutesRequest(5)) }
+    }
+
+    @Test
+    fun anItemInTheCrateDoesNotChange() = test {
+        val (series, api) = id(ItemKind.SERIES) to calls(ItemKind.SERIES)
+        api.setEpisodesSeen(series, 1, SetEpisodesRequest(2, 0))
+        val before = item(ItemKind.SERIES)
+        api.putInCrate(series, emptyList())
+        wrongKind { api.setEpisodesSeen(series, 1, SetEpisodesRequest(3, 2)) }
+        wrongKind { api.setCopies(series, SetCopiesRequest(videos(VideoMedium.DVD), videos())) }
+        wrongKind { api.setCoverCrops(series, SetCoverCropsRequest(null, null)) }
+        back(ItemKind.SERIES)
+        assertEquals(before, item(ItemKind.SERIES))
+    }
+}

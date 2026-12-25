@@ -4,7 +4,6 @@ import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.collection.Libraries
-import io.github.mr3zee.artlibrary.library.collection.ReadValues
 import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,14 +35,14 @@ class DateMigrationTest {
 
         ServiceDatabase.open("library", config).use { database ->
             val libraries = Libraries(database, Clock.System, instanceWings = BOOKS_ONLY)
-            suspend fun saved() = libraries.get("$account", Wing.BOOKS).items.single().reads
+            suspend fun saved() = libraries.get("$account", Wing.BOOKS).items.single().experiences
             val before = saved()
-            assertEquals(listOf(2, 3, 0, 1).map { Triple(dates[it], it + 4, "Review $it") }, before.map { Triple(it.date, it.ratingQuarters, it.review) })
+            assertEquals(listOf(2, 3, 0, 1).map { Triple(dates[it], it + 4, "Review $it") }, before.map { Triple(it.values.date, it.values.ratingQuarters, it.values.review) })
 
             val newest = before.first()
-            val shown = ReadValues(newest.date, newest.ratingQuarters, newest.review)
-            libraries.updateRead("$account", "${newest.id}", shown.copy(date = null), shown)
-            assertEquals(before.drop(1) + newest.copy(date = null), saved())
+            val shown = newest.values
+            libraries.updateExperience("$account", "${newest.id}", shown.copy(date = null), shown)
+            assertEquals(before.drop(1) + newest.copy(values = shown.copy(date = null)), saved())
         }
     }
 }

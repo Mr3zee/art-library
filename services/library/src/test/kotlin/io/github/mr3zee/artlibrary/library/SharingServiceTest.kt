@@ -266,7 +266,7 @@ class SharingServiceTest {
     @Test
     fun aQuarterChangesTheVersionOnlyWhenTheRatingsAreOn() = test {
         val item = calls.addItem(shelf(shelf), 0).itemId
-        val read = calls.addRead(item, content("2025", ratingQuarters = 32)).readId
+        val read = calls.addRead(item, content("2025", ratingQuarters = 32)).experienceId
         suspend fun versions() = listOf(32, 33, 34, 35).map { quarters ->
             calls.updateRead(read, content("2025", quarters))
             sharing.visit().version
@@ -280,7 +280,7 @@ class SharingServiceTest {
     @Test
     fun aMissingDateIsTheSameAsAHiddenDate() = test {
         val item = add(review = "Good")
-        val read = calls.addRead(item, content("2025", ratingQuarters = 32)).readId
+        val read = calls.addRead(item, content("2025", ratingQuarters = 32)).experienceId
         suspend fun visits() = listOf("2025", "2026-01", null).map { date ->
             calls.updateRead(read, content(date, 32))
             checkFilter()
@@ -292,7 +292,7 @@ class SharingServiceTest {
 
         sharing.setSwitches(switches(dates = false))
         // The order of the reads stays visible, so this read has to be alone.
-        calls.crossOutRead(calls.get().items.single().reads.last { it.id != read }.id)
+        calls.crossOutRead(calls.get().items.single().experiences.last { it.id != read }.id)
         assertEquals(1, visits().distinct().size)
     }
 
@@ -383,14 +383,24 @@ class SharingServiceTest {
         assertNotEquals(before.version, sharing.outline().version)
     }
 
-    /** A query for friends can't return what the package doesn't know. `Item` and `Libraries` have the notes and the crossed-out lines too (P-125). */
+    /**
+     * A query for friends can't return what the package doesn't know. `Item` and `Libraries` have the notes and the crossed-out lines too (P-125).
+     *
+     * Step M6 of `docs/media-model.md` shows some facts of films, series, and games to friends, behind the switches. It removes them from this test.
+     */
     @Test
-    fun filterForFriendsDoesNotKnowThePrivateNotesAndTheCrossedOutLines() {
+    fun filterForFriendsDoesNotKnowWhatOnlyTheOwnerSees() {
         val directory = File("src/main/kotlin/io/github/mr3zee/artlibrary/library/sharing")
         val sources = directory.walk().filter { it.extension == "kt" }.associate { it.name to it.readText() }
         assertTrue("VisibleItems.kt" in sources, "$sources")
         for ((name, text) in sources) {
             assertFalse(Regex("private_?notes|crossed_?out", RegexOption.IGNORE_CASE) in text, name)
+            assertFalse(Regex("HoldingTable|SeasonProgressTable|\\b(season_progress|holding)\\b") in text, name)
+            assertFalse(Regex("Table\\.(venue|extent|minutes|totalMinutes|edition|faceOut|stackId|standingCrop|lyingCrop)\\b") in text, name)
+            // The season is only a condition.
+            assertEquals(if (name == "VisibleItems.kt") 1 else 0, Regex("Table\\.season\\b").findAll(text).count(), name)
+            // A query with all columns can return each of them.
+            assertFalse(Regex("(ItemTable|ExperienceTable|[iI]temsOnShelves)\\s*\\.selectAll") in text, name)
             val imports = text.lines().filter { it.startsWith("import io.github.mr3zee.artlibrary.library.") }.map { it.substringAfter("library.") }
             assertFalse("*" in imports, name)
             assertEquals(emptyList(), imports.filter { it.startsWith("collection.") } - "collection.CustomStatus", name)
@@ -435,7 +445,7 @@ class SharingServiceTest {
         val item = raises("addItem") { calls.addItem(shelf(shelf), 0) }.itemId
         val second = raises("createShelf") { calls.createShelf("Second", 1) }.shelfId
         val status = raises("createStatus") { calls.createStatus("Lent", "#aabbcc") }.statusId
-        val read = raises("addRead") { calls.addRead(item, content("2020")) }.readId
+        val read = raises("addRead") { calls.addRead(item, content("2020")) }.experienceId
         val changes = listOf<Pair<String, suspend () -> Unit>>(
             "moveItem" to { calls.moveItem(item, shelf(second), 0) },
             "reorderShelf" to { calls.reorderShelf(second, listOf(item)) },
@@ -449,7 +459,7 @@ class SharingServiceTest {
             "renameShelf" to { calls.renameShelf(shelf, "First") },
             "moveShelf" to { calls.moveShelf(shelf, 1) },
             "updateStatus" to { calls.updateStatus(status, "Lent out", "#aabbcc") },
-            "deleteStatus" to { calls.deleteStatus(status, BuiltInStatus.READ) },
+            "deleteStatus" to { calls.deleteStatus(status, BuiltInStatus.FINISHED) },
             "restoreStatus" to { calls.restoreStatus(calls.get().cutStatuses.statuses.single().id) },
             "deleteShelf" to { calls.deleteShelf(shelf) },
             "createShelf again" to { calls.createShelf("Third", 0) },
@@ -489,7 +499,7 @@ class SharingServiceTest {
         // Changes that take data away from the friends.
         val item = add()
         assertFalse(endsStream { calls.setPrivateNotes(item, "Text") })
-        val read = calls.addRead(item, content("2020")).readId
+        val read = calls.addRead(item, content("2020")).experienceId
         assertTrue(endsStream { calls.crossOutRead(read) })
         assertTrue(endsStream { calls.removeItem(item) })
         sharing.setSwitches(switches(wishlist = false))
@@ -528,10 +538,10 @@ class SharingServiceTest {
             calls.setFormat(item, null),
             calls.moveItem(item, shelf(shelf), 0),
             read().change,
-            calls.updateRead(read().readId, content("2021")),
-            calls.crossOutRead(read().readId),
+            calls.updateRead(read().experienceId, content("2021")),
+            calls.crossOutRead(read().experienceId),
             calls.setStatus(item, custom(status)),
-            calls.deleteStatus(status, BuiltInStatus.READ),
+            calls.deleteStatus(status, BuiltInStatus.FINISHED),
             calls.deleteShelf(shelf, second),
         )
         for (change in changes) assertTrue(change.items.single().hidden)
@@ -658,7 +668,7 @@ class SharingServiceTest {
                     sharing.setHidden(hidden, index % 2 == 0)
                     val status = calls.createStatus("Lent", "#aabbcc").statusId
                     calls.setStatus(item, custom(status))
-                    val cut = calls.deleteStatus(status, BuiltInStatus.READ).cutStatuses.statuses.single()
+                    val cut = calls.deleteStatus(status, BuiltInStatus.FINISHED).cutStatuses.statuses.single()
                     // It doesn't raise the counter.
                     calls.deleteCutStatus(cut.id)
                 }

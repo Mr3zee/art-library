@@ -40,8 +40,8 @@ class LibraryServiceTest {
         fun stop() = server.close()
     }
 
-    private val unread = builtIn(BuiltInStatus.UNREAD)
-    private val read = builtIn(BuiltInStatus.READ)
+    private val unread = builtIn(BuiltInStatus.NOT_STARTED)
+    private val read = builtIn(BuiltInStatus.FINISHED)
     private val unknown = Uuid.random().toString()
 
     private lateinit var calls: AccountCalls
@@ -93,7 +93,7 @@ class LibraryServiceTest {
     private suspend fun move(itemId: String, place: Place, index: Int) = calls.moveItem(itemId, place, index).applied()
 
     private suspend fun addRead(itemId: String, date: String?, ratingQuarters: Int? = null, review: String? = null): String =
-        calls.addRead(itemId, content(date, ratingQuarters, review)).also { it.change.applied() }.readId
+        calls.addRead(itemId, content(date, ratingQuarters, review)).also { it.change.applied() }.experienceId
 
     private suspend fun addStatus(name: String = "Lent", color: String = "#aabbcc"): String =
         calls.createStatus(name, color).also { it.change.applied() }.statusId
@@ -252,7 +252,7 @@ class LibraryServiceTest {
     @Test
     fun setsEveryStatus() = test {
         val item = add()
-        for (status in BuiltInStatus.entries - BuiltInStatus.UNSPECIFIED) {
+        for (status in BuiltInStatus.entries - setOf(BuiltInStatus.UNSPECIFIED, BuiltInStatus.WAITING, BuiltInStatus.ENDLESS)) {
             calls.setStatus(item, builtIn(status)).applied()
             assertEquals(builtIn(status), item(item).status)
         }
@@ -299,7 +299,7 @@ class LibraryServiceTest {
     fun setsAndDeletesTheOpinion() = test {
         val item = add()
         assertFalse(item(item).presence.hasOpinion)
-        for (status in listOf(BuiltInStatus.UNREAD, BuiltInStatus.READING, BuiltInStatus.READ, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) {
+        for (status in listOf(BuiltInStatus.NOT_STARTED, BuiltInStatus.IN_PROGRESS, BuiltInStatus.FINISHED, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) {
             calls.setStatus(item, builtIn(status)).applied()
             calls.setOpinion(item, opinion(16, " Too slow.\nToo long. ")).applied().assertParts(items = listOf(item))
             assertEquals(opinion(16, "Too slow.\nToo long."), item(item).opinion)
@@ -324,7 +324,7 @@ class LibraryServiceTest {
         val readId = addRead(item, "2020", ratingQuarters = 36)
         assertEquals(opinion(16, "Too slow"), item(item).opinion)
         calls.setOpinion(item, opinion(20)).applied()
-        assertEquals(content("2020", 36), item(item).reads.single().content)
+        assertEquals(content("2020", 36), item(item).experiences.single().content)
         calls.updateRead(readId, content("2021")).applied()
         calls.crossOutRead(readId).applied()
         assertEquals(opinion(20), item(item).opinion)
@@ -332,7 +332,7 @@ class LibraryServiceTest {
         val other = add()
         addRead(other, "2020")
         calls.setOpinion(other, opinion(8)).applied()
-        assertEquals(1, item(other).reads.size)
+        assertEquals(1, item(other).experiences.size)
     }
 
     @Test
@@ -384,7 +384,7 @@ class LibraryServiceTest {
         val readId = addRead(item, "2020")
         calls.updateRead(readId, content("2021")).applied()
         calls.crossOutRead(readId).applied()
-        calls.deleteStatus(status, BuiltInStatus.READ).applied()
+        calls.deleteStatus(status, BuiltInStatus.FINISHED).applied()
         calls.deleteShelf(second, firstShelf()).applied()
         assertEquals("Mine", item(item).privateNotes)
         // The notes don't keep a book away from the cart.
@@ -430,7 +430,7 @@ class LibraryServiceTest {
         val dropped = builtIn(BuiltInStatus.DROPPED)
         val expected = listOf(
             unread to read,
-            builtIn(BuiltInStatus.READING) to read,
+            builtIn(BuiltInStatus.IN_PROGRESS) to read,
             read to read,
             postponed to postponed,
             dropped to dropped,
@@ -453,22 +453,22 @@ class LibraryServiceTest {
         val day = addRead(item, "2020-03-01")
         val old = addRead(item, "2019-12-31")
         val secondMarch = addRead(item, "2020-03")
-        assertEquals(listOf(day, secondMarch, march, year, old), item(item).reads.map { it.id })
+        assertEquals(listOf(day, secondMarch, march, year, old), item(item).experiences.map { it.id })
 
         calls.updateRead(old, content("2020-03")).applied()
-        assertEquals(listOf(day, secondMarch, old, march, year), item(item).reads.map { it.id })
+        assertEquals(listOf(day, secondMarch, old, march, year), item(item).experiences.map { it.id })
     }
 
     @Test
     fun readWithoutADateIsTheOldest() = test {
         val item = add()
         val first = addRead(item, null)
-        assertEquals(content(null), item(item).reads.single().content)
+        assertEquals(content(null), item(item).experiences.single().content)
         val old = addRead(item, "0001")
         val second = addRead(item, null)
-        assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
+        assertEquals(listOf(old, second, first), item(item).experiences.map { it.id })
         calls.updateRead(old, content(null)).applied()
-        assertEquals(listOf(second, old, first), item(item).reads.map { it.id })
+        assertEquals(listOf(second, old, first), item(item).experiences.map { it.id })
         // The library after a new start has the same order.
         assertEquals(item(item), calls.get().items.single { it.id == item })
     }
@@ -477,16 +477,16 @@ class LibraryServiceTest {
     fun updateAndCrossOutOfReadKeepStatus() = test {
         val item = add()
         val readId = addRead(item, "2020", ratingQuarters = 32, review = " Good.\nVery. ")
-        assertEquals(content("2020", 32, "Good.\nVery."), item(item).reads.single().content)
+        assertEquals(content("2020", 32, "Good.\nVery."), item(item).experiences.single().content)
         calls.setStatus(item, unread).applied()
 
         calls.updateRead(readId, content("2021", review = " ")).applied().assertParts(items = listOf(item))
-        assertEquals(content("2021"), item(item).reads.single().content)
+        assertEquals(content("2021"), item(item).experiences.single().content)
         assertEquals(unread, item(item).status)
 
         calls.setStatus(item, read).applied()
         calls.crossOutRead(readId).applied().assertParts(items = listOf(item))
-        assertEquals(emptyList(), item(item).reads)
+        assertEquals(emptyList(), item(item).experiences)
         assertEquals(read, item(item).status)
         for (id in listOf(readId, "x")) {
             notFound { calls.crossOutRead(id) }
@@ -500,7 +500,7 @@ class LibraryServiceTest {
         val readId = addRead(item, "2020")
         for (quarters in 4..40) {
             calls.updateRead(readId, content("2020", quarters)).applied()
-            assertEquals(content("2020", quarters), item(item).reads.single().content)
+            assertEquals(content("2020", quarters), item(item).experiences.single().content)
         }
     }
 
@@ -638,8 +638,8 @@ class LibraryServiceTest {
         assertEquals(builtIn(BuiltInStatus.DROPPED), item(lent).status)
         assertEquals(unread, item(other).status)
         assertEquals(emptyList(), client.statuses)
-        notFound { calls.deleteStatus(status, BuiltInStatus.READ) }
-        calls.deleteStatus(addStatus(), BuiltInStatus.READ).applied().assertParts(statuses = true)
+        notFound { calls.deleteStatus(status, BuiltInStatus.FINISHED) }
+        calls.deleteStatus(addStatus(), BuiltInStatus.FINISHED).applied().assertParts(statuses = true)
     }
 
     @Test
@@ -729,8 +729,8 @@ class LibraryServiceTest {
             { putInCrate(item, emptyList()) },
             { setStatus(item, unread) },
             { setFormat(item, null) },
-            { setOpinion(item, opinion(8), null) },
-            { setPrivateNotes(item, "Text", null) },
+            { setOpinion(item, opinion(8), seen = null) },
+            { setPrivateNotes(item, "Text", seen = null) },
             { addRead(item, content("2020")) },
             { updateRead(read, content("2020"), content("2020")) },
             { crossOutRead(read) },
@@ -741,7 +741,7 @@ class LibraryServiceTest {
             { reorderShelf(shelf, listOf(item)) },
             { deleteShelf(shelf) },
             { updateStatus(status, "A", "#aabbcc") },
-            { deleteStatus(status, BuiltInStatus.READ) },
+            { deleteStatus(status, BuiltInStatus.FINISHED) },
         )
 
     // Changes at the same time.
@@ -841,10 +841,10 @@ class LibraryServiceTest {
             "UPDATE item SET shelf_id = '$bobsShelf' WHERE id = '$item'",
             "UPDATE item SET built_in_status = NULL WHERE id = '$item'",
             "UPDATE item SET custom_status_id = '$status' WHERE id = '$item'",
-            "UPDATE read SET rating_quarters = 3 WHERE id = '$readId'",
-            "UPDATE read SET rating_quarters = 41 WHERE id = '$readId'",
-            "UPDATE read SET date = '2020-3' WHERE id = '$readId'",
-            "UPDATE read SET date = '' WHERE id = '$readId'",
+            "UPDATE experience SET rating_quarters = 3 WHERE id = '$readId'",
+            "UPDATE experience SET rating_quarters = 41 WHERE id = '$readId'",
+            "UPDATE experience SET date = '2020-3' WHERE id = '$readId'",
+            "UPDATE experience SET date = '' WHERE id = '$readId'",
             "UPDATE item SET opinion_rating_quarters = 3 WHERE id = '$second'",
             "UPDATE item SET opinion_rating_quarters = 41 WHERE id = '$second'",
             "UPDATE item SET opinion_review = '' WHERE id = '$second'",

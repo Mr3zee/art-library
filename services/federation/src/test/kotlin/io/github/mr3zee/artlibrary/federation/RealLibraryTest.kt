@@ -195,7 +195,7 @@ class RealLibraryTest {
 
     private fun insertLibrary(account: String, items: List<String>): String {
         val shelf = Uuid.random()
-        val rows = items.withIndex().joinToString { (index, id) -> "('$id', '$account', 'BOOKS', 'BOOK', '${Uuid.random()}', '$shelf', $index, 'READ', now())" }
+        val rows = items.withIndex().joinToString { (index, id) -> "('$id', '$account', 'BOOKS', 'BOOK', '${Uuid.random()}', '$shelf', $index, 'FINISHED', now())" }
         return """
             INSERT INTO account VALUES ('$account', 'ann', 'Ann', 'x', 'MEMBER', now());
             INSERT INTO wing_state (account_id, wing, position, is_shared) VALUES ('$account', 'BOOKS', 0, true);

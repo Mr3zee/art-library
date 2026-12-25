@@ -12,7 +12,12 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
+import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
+import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
+import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -127,7 +132,9 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
     private inner class Library(private val api: LibraryApi) : LibraryApi {
         override suspend fun getLibrary() = call("getLibrary") { api.getLibrary() }
         override suspend fun loadLibrary(known: String?) = call("getLibrary") { api.loadLibrary(known) }
-        override suspend fun addItem(recordId: String, target: ItemTarget) = call("addItem") { api.addItem(recordId, target) }
+        override suspend fun addItem(recordId: String, target: ItemTarget, edition: GameCopy?) =
+            call("addItem") { api.addItem(recordId, target, edition) }
+
         override suspend fun moveItem(itemId: String, target: ItemTarget) = call("moveItem") { api.moveItem(itemId, target) }
         override suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>) =
             call("putInCrate") { api.putInCrate(itemId, expectedCrateIds) }
@@ -136,11 +143,25 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun removeItem(itemId: String) = call("removeItem") { api.removeItem(itemId) }
         override suspend fun setStatus(itemId: String, status: StatusRef) = call("setStatus") { api.setStatus(itemId, status) }
         override suspend fun setFormat(itemId: String, format: BookFormat?) = call("setFormat") { api.setFormat(itemId, format) }
-        override suspend fun setOpinion(itemId: String, request: OpinionRequest) = call("setOpinion") { api.setOpinion(itemId, request) }
-        override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest) =
-            call("setPrivateNotes") { api.setPrivateNotes(itemId, request) }
+        override suspend fun setOpinion(itemId: String, request: OpinionRequest, season: Int?) =
+            call("setOpinion") { api.setOpinion(itemId, request, season) }
 
-        override suspend fun addRead(itemId: String, request: ReadRequest) = call("addRead") { api.addRead(itemId, request) }
+        override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest, season: Int?) =
+            call("setPrivateNotes") { api.setPrivateNotes(itemId, request, season) }
+
+        override suspend fun addRead(itemId: String, request: ReadRequest, season: Int?) =
+            call("addRead") { api.addRead(itemId, request, season) }
+
+        override suspend fun setEpisodesSeen(itemId: String, season: Int, request: SetEpisodesRequest) =
+            call("setEpisodesSeen") { api.setEpisodesSeen(itemId, season, request) }
+
+        override suspend fun setTotalMinutes(itemId: String, request: SetTotalMinutesRequest) =
+            call("setTotalMinutes") { api.setTotalMinutes(itemId, request) }
+
+        override suspend fun setCopies(itemId: String, request: SetCopiesRequest) = call("setCopies") { api.setCopies(itemId, request) }
+        override suspend fun setCoverCrops(itemId: String, request: SetCoverCropsRequest) =
+            call("setCoverCrops") { api.setCoverCrops(itemId, request) }
+
         override suspend fun updateRead(readId: String, request: UpdateReadRequest) = call("updateRead") { api.updateRead(readId, request) }
         override suspend fun crossOutRead(readId: String) = call("crossOutRead") { api.crossOutRead(readId) }
         override suspend fun restoreLine(lineId: String) = call("restoreLine") { api.restoreLine(lineId) }

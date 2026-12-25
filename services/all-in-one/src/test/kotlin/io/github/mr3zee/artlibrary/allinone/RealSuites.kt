@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.suite.CardApiSuite
 import io.github.mr3zee.artlibrary.client.suite.AccountAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.AuthApiSuite
 import io.github.mr3zee.artlibrary.client.suite.BooksApiSuite
@@ -89,6 +90,17 @@ class RealFilmsApiTest : LibraryApiSuite(Wing.VIDEO) {
     private val stacks = Stacks()
 
     override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    override fun run(test: suspend () -> Unit) = runBlocking { test() }
+
+    @AfterTest
+    fun stop() = stacks.close()
+}
+
+class RealCardApiTest : CardApiSuite() {
+    private val stacks = Stacks()
+
+    override fun newGateway(mode: RegistrationMode) = newGateway(Wing.entries.toSet())
+    override fun newGateway(wings: Set<Wing>) = stacks.newClient(RegistrationMode.OPEN, clock, wings = wings)
     override fun run(test: suspend () -> Unit) = runBlocking { test() }
 
     @AfterTest
