@@ -227,7 +227,7 @@ test('a can on the wishlist trolley has a tape without a dye, and a can with a s
   await openFilms(page, '')
   const tapes = await page.evaluate(() => {
     const { field } = window.room.engine
-    return field.visible.map(({ place }) => {
+    return field.visible.filter(({ place }) => !place.book.case).map(({ place }) => {
       const [can] = field.kind.parts
       return { area: place.area, status: place.book.ribbon?.status ?? place.book.ribbon?.name ?? null, tape: can?.of(place.book, field.kind.sizeOf(place.book))?.traits[2] ?? 0 }
     })
@@ -245,7 +245,7 @@ test('a can on the wishlist trolley has a tape without a dye, and a can with a s
 
 test('the sticker of a can has its rating, and only a rated can has one', async ({ page }) => {
   await openFilms(page)
-  const cans = await page.evaluate(() => window.room.engine.field.visible.map(({ place: { book }, position }) => {
+  const cans = await page.evaluate(() => window.room.engine.field.visible.filter(({ place }) => !place.book.case).map(({ place: { book }, position }) => {
     const { kind } = window.room.engine.field
     const { rating, status } = kind.marksOf(book, kind.sizeOf(book), position)
     const canvas = document.createElement('canvas')
@@ -274,7 +274,7 @@ for (const language of ['', '&language=test']) {
       await page.mouse.move(3, 3)
       const clips = await page.evaluate(() => {
         const { engine } = window.room
-        return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase').map(({ place: { book }, pose }) => {
+        return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase' && !place.book.case).map(({ place: { book }, pose }) => {
           const [start, end] = [25, -30].map((up) => engine.project(pose.x + 2.6, pose.y + book.heightMm / 2 + up, pose.z))
           const right = engine.project(pose.x + book.thicknessMm - 2.6, 0, pose.z)
           return { title: book.title, x: start?.x ?? 0, y: start?.y ?? 0, width: right.x - (start?.x ?? 0), height: (end?.y ?? 0) - (start?.y ?? 0) }
@@ -312,7 +312,7 @@ test('each title, each year, and each rating in a library of 2,000 films has let
       drawn.push({ text, size, length: context.measureText(text).width * Math.hypot(a, b), down: f })
       write(text, x, y)
     }
-    return [...shelves.flatMap((shelf) => shelf.books), ...cart.books].map(({ book: film }) => {
+    return [...shelves.flatMap((shelf) => shelf.books), ...cart.books].filter(({ book }) => !book.case).map(({ book: film }) => {
       drawn = []
       kind.edge.paint(context, film)
       const radius = film.heightMm / 2
@@ -327,7 +327,7 @@ test('each title, each year, and each rating in a library of 2,000 films has let
       }
     })
   })
-  expect(bands.length).toBeGreaterThan(2000)
+  expect(bands.length).toBeGreaterThan(1900)
   const lettersOf = (text: string) => text.toUpperCase().replace(/\s/g, '')
   const isCut = ({ title, lines }: (typeof bands)[number]) => lettersOf(lines.map(({ text }) => text).join('')) !== lettersOf(title)
   const cut = bands.filter(isCut)

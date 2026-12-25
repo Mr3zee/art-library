@@ -180,6 +180,7 @@ test('a season with many episodes has a dial, and the reader can type the number
   await expect(table(page)).toHaveAttribute('data-ready', 'true')
   await rest(page)
   await expect(rows(page).last().locator('.strip-row')).toHaveAccessibleName(/^Specials/)
+  await expect(rows(page).nth(1).locator('.strip-row')).toHaveAccessibleName(/^Season 1998/)
   const dial = rows(page).nth(1).locator('.strip-dial')
   await expect(dial).toHaveAttribute('aria-valuenow', '30')
   await dial.click()

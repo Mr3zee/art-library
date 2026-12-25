@@ -1409,6 +1409,17 @@ The film can (`films/`):
 - The leader is one strip along a way (`leaderPath.ts`). Its geometry changes in each frame of its motion, and its memory stays the same.
 - `opensAs` in the kind says which papers the DOM shows for the item in front of the reader: the ones of a book, or the ones of a film. `canOpen` says which items the reader can take.
 
+The travel case of a series (`films/`):
+
+- A series is one item of the library, and `BookcaseRows.kt` gives it one case for each 20 seasons. Each case is an item of the field with its own ID, and `ownerId` is the ID of the series.
+  The cases of a series move together.
+- A case is one instance of an own mesh, and the shader of the items has a branch for it (`travelCaseShader.ts`). `OpenFilmItem` gives the item in the hand to `OpenCan` or to `OpenCase`.
+- `OpenCase` has one spring for each part of a motion. `step` starts a spring only when the parts in its way are at rest, so the motions follow each other in both directions.
+- The strip is one mesh with folds (`stripGeometry.ts`) and one texture (`paintStrip.ts`). The rows run by the coordinates of the texture. The cans of the seasons are one mesh.
+- `SeriesOnTable` connects the case with the DOM: `show` says what is on the table, and `listen` says which part is at rest. `SeriesTable.tsx` has the state of the papers: the can that is out, and the card.
+- The buttons lie over the strip in the DOM. `stripPlan.ts` gives the places for them and for the painter.
+- `papers/cardKind.ts` makes the same `CardState` for the card of a season as for the one of a film.
+
 The papers of the kinds:
 
 - `papers/cardKind.ts` makes one `CardState` from the view of an open book or an open film. The lines, the forms, the note, and the status card take only this state.
@@ -1472,12 +1483,13 @@ Scripts:
 |---|---|---|
 | `index`, `design` | The entry, the shutter, and the design tokens | First |
 | `World`, `three`, `react`, `client`, `texts` | The engine, the papers, the desk, and what they need | Together with the entry |
-| `parts` | The modules that a room shares with the engine or with a late script (`scripts/sharedParts.ts`) | Together with the entry |
+| `parts` | The modules that a room shares with the engine, and that the room of the books shares with a late script (`scripts/sharedParts.ts`) | Together with the entry |
 | `things` | The objects that more than one room has (`scripts/sharedParts.ts`) | Together with the entry |
 | `bookRoom` | What only the first room has: its furniture and its description | Together with the entry |
 | `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
-| `filmPapers` | The card of an open film can | At rest after the lift in the room of the films, or with the first press on a can |
+| `filmParts` | What the film room shares only with `filmPapers`: the plans of the can, the case, and the strip | Together with `filmRoom` |
+| `filmPapers` | The papers of an open film can and of an open series | At rest after the lift in the room of the films, or with the first press on a can |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
 - `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.

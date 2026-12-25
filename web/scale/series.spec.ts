@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { BookcaseView, BookView } from 'art-library-client'
+import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
 import { announced, findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
@@ -100,6 +101,33 @@ test('the front of a case has the title, the seasons, and the year in letters of
     expect.soft(texts.filter(({ text }) => /^\d+([.,]\d+)?$/.test(text)).length >= Number(year !== null) + Number(hasRating), title).toBe(true)
   }
 })
+
+for (const language of ['', 'language=test']) {
+  test.describe(`with "${language}"`, () => {
+    test.use({ deviceScaleFactor: 2 })
+    test(`the words on the front of a case are readable by day and at night, with "${language}"`, { tag: NIGHTLY }, async ({ page }) => {
+      await openRoom(page, language)
+      for (const time of ['day', 'night'] as const) {
+        if (time === 'night') await turnLampOff(page)
+        for (const seasons of [1, 5, 10, 20, 40]) {
+          const { itemId, title } = await caseWith(page, seasons)
+          await page.mouse.move(3, 3)
+          await rest(page)
+          // The lower part of the front has the number of seasons, the year, and the rating, and no poster.
+          const clip = await page.evaluate((itemId) => {
+            const { engine } = window.room
+            const { front } = engine.field.visible.find(({ place }) => place.book.itemId === itemId) ?? { front: { left: 0, right: 0, bottom: 0 } }
+            const [low, high] = [engine.project(front.left + 6, front.bottom + 14, 0), engine.project(front.right - 6, front.bottom + 52, 0)]
+            return { x: low.x, y: high.y, width: high.x - low.x, height: low.y - high.y }
+          }, itemId)
+          const contrast = Math.max((await readSheet(page, clip)).contrast, (await readSheet(page, clip, true)).contrast)
+          if (process.env['BUDGET_LOG']) console.log(time, title, contrast.toFixed(2))
+          expect.soft(contrast, `${time}: ${title}`).toBeGreaterThan(time === 'day' ? 4.5 : 1.45)
+        }
+      }
+    })
+  })
+}
 
 test('the strap of a case has the color of the status', async ({ page }) => {
   await openRoom(page)

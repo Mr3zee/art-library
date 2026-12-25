@@ -17,7 +17,7 @@ const blockedControls = (page: Page) => page.evaluate(() => {
     const hit = document.elementFromPoint(left + width / 2, top + height / 2)
     // The rings of a season are on its row, and the rest of the row is free.
     const isRow = control.matches('.strip-row') && control.closest('li')?.contains(hit) === true
-    const isFree = isRow || control.matches('div') ? !hit?.closest('button, input, textarea') : !!hit && control.contains(hit)
+    const isFree = isRow || (control.matches('div') ? !hit?.closest('button, input, textarea') : !!hit && control.contains(hit))
     if (!isFree) blocked.push(`${name}: ${hit?.outerHTML.slice(0, 90) ?? 'nothing'}`)
   }
   return { names, blocked }

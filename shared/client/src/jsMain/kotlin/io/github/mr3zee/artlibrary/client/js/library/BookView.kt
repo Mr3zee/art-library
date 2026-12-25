@@ -29,6 +29,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  * @property case what the travel case of a series shows, or `null` for everything else
  * @property isPlaceholder the catalog doesn't have the edition of the book, or the film
  * @property authors the directors of a film
+ * @property originalTitle the title of a film or a series in its own language, or `null` when it is the [title]
  * @property year the year of a film, or `null`. A book has [publishDate].
  * @property runtimeMinutes the length of a film, or `null`
  * @property coverUrl the large image of the cover. [smallCoverUrl] and [mediumCoverUrl] have the smaller ones. All three
@@ -59,6 +60,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val isPlaceholder: Boolean = face.edition == null && face.record == null
     val title: String = face.title
     val subtitle: String? = face.edition?.subtitle
+    val originalTitle: String? = face.record?.originalTitle?.takeIf { it != face.title }
     val authors: Array<String> = face.authors.toTypedArray()
     val publisher: String? = face.edition?.publisher
     val publishDate: String? = face.edition?.publishDate

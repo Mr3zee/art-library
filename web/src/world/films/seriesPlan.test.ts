@@ -41,8 +41,7 @@ void test('the strip shows at most eight rows, and the run brings each season in
 })
 
 void test('a year as the number of a season has more space', () => {
-  const [usual, wide] = [['1', '20'], ['1', '1998']].map((labels) => planStrip(300, labels))
-  assert.ok((wide?.numberWidth ?? 0) > (usual?.numberWidth ?? 0))
+  assert.ok(planStrip(300, ['1', '1998']).numberWidth > planStrip(300, ['1', '20']).numberWidth)
 })
 
 void test('each episode has a ring in its place, and no ring lies on another one', () => {

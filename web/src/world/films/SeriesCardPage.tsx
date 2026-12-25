@@ -209,7 +209,12 @@ export function SeriesCardPage({ ref, engine, view, row, card: state, model, pap
 export function SeriesCardHead({ series, row }: { series: BookView; row: SeasonRowView | null }) {
   return (
     <header className="series-card-head">
-      <h2 dir="auto" data-clip>{row ? say(row.title) : series.title}</h2>
+      {row ? <h2>{say(row.title)}</h2> : (
+        <div data-original={!!series.originalTitle}>
+          <h2 dir="auto" data-clip>{series.title}</h2>
+          {series.originalTitle && <small dir="auto" data-clip>{series.originalTitle}</small>}
+        </div>
+      )}
       {row?.year && <small>{String(row.year)}</small>}
       <span dir="auto" data-clip>{row ? [row.name, series.title].filter(Boolean).join(' · ') : formats().list(series.authors)}</span>
     </header>

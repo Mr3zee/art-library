@@ -643,13 +643,13 @@ export class OpenCase implements OpenItem {
     return READING_Z - behind * scale * this.unitAt(READING_Z)
   }
 
-  /** Where the open case comes from: its board, or the lower edge of the window when its board isn't in the view. */
+  /** Where the open case comes from: its board, or the right edge of the window when its board isn't in the view. The closed one beside it has the left edge. */
   private startOf(itemId: string, plan: SeriesPlan): Pick<Pose, 'x' | 'y' | 'z' | 'yaw' | 'tip' | 'lean'> | null {
     const { field, size } = this
     if (field.isInView(itemId)) return field.poseOf(itemId)
     const level = this.levelOf(plan)
-    const { x, y } = this.toRoom(plan.hinge.left, window.innerHeight + 30, level, this.axis)
-    return { x, y: y - size.height * plan.scale * this.unitAt(level), z: level - size.depth, yaw: 0, tip: 0, lean: 0 }
+    const { x, y } = this.toRoom(window.innerWidth + 30, plan.hinge.top, level, this.axis)
+    return { x, y, z: BEFORE_CRATE_MM + size.depth, yaw: 0, tip: 0, lean: 0 }
   }
 
   /** The closed case at the left side. It comes with the open one, and both change their places for a season of the other one. */

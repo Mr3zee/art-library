@@ -117,8 +117,31 @@
   white-space: nowrap;
 }
 
+/* The original title is below the title, and both have the height of the head. */
+.series-card-head > div {
+  align-self: flex-start;
+  text-align: start;
+  min-width: 0;
+}
+
+.series-card-head [data-clip] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-card-head > [data-original='true'] h2 {
+  font-size: max(calc(var(--mm) * 6), var(--least));
+  line-height: calc(var(--mm) * 6);
+}
+
+.series-card-head [data-original='true'] small {
+  line-height: calc(var(--mm) * 4.4);
+}
+
 /* The names have two lines of small type beside the title. */
-.series-card-head span {
+.page-card .series-card-head > span {
   flex: 1 1 0;
   display: -webkit-box;
   align-self: center;
@@ -126,6 +149,7 @@
   overflow: hidden;
   line-height: 1.15;
   text-align: end;
+  white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
