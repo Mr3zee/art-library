@@ -11,6 +11,7 @@ import type { DeskControls } from '../useDesk.ts'
 import type { RoomLook } from '../rooms/RoomDescription.ts'
 import type { LampObject } from './LampObject.ts'
 import type { CartPlan } from './plans.ts'
+import type { WaitingLetter } from './Letters.ts'
 
 /** The place where an item reacts to the pointer, in millimeters of the room. The focus draws a line of light around it. */
 export interface Hotspot {
@@ -89,6 +90,8 @@ export interface RoomState {
   desk: DeskControls
   /** The address book "Friends" in its rack. */
   addressBook: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
+  /** The letters in the rack, the front one first. */
+  letters: { waiting: readonly WaitingLetter[]; isOpen: boolean; open: () => void }
   /** The library and the fonts are there. */
   isReady: boolean
   /** The book that had the focus last. */

@@ -111,7 +111,8 @@ The objects for friends (P-048):
 
 | Function | Object | Action |
 |---|---|---|
-| Friend requests | Door with a mail slot | A friend request is a letter on the floor under the slot. Open the letter, and accept or decline. The sender doesn't learn about a decline (P-046). |
+| Friend requests | Letters in the brass rack | A letter slides down the chute into the rack beside the address book, without a sound and without a number (P-048). A press takes the front letter. |
+| Answer a friend request | Friend request | Accept it, and it becomes a card in the address book. Decline it or block the address with two pulls: the first one says what happens, the second one tears the letter. The sender doesn't learn about it (P-046). |
 | Friends | Address book in the brass rack | Press the book beside the bell. Each friend has one card. A sent request is a card in pencil, and it disappears after 30 days. |
 | End a friendship, block | Card of a friend | "Remove" or "Block" says what happens. A second pull tears the card, without an undo (P-109). |
 | A request on its way | Pencil card of a sent request | The day it was sent, and the day it goes away. The rubber takes the request back with two presses. It looks the same for each result (P-046). |
@@ -120,7 +121,8 @@ The objects for friends (P-048):
 | Hidden books | Page "Only for you" in the address book | Show a book to friends again. |
 | Add a friend | Empty card in the address book | Write an address on the card, or paste an invite link. An invite link works one time, for 7 days (P-045). |
 | Visit | The door | Go through the door to the room of a friend, and back. |
-| New lock | Letter | When the lock of the library of a friend changes, a letter asks the user to confirm the new lock (P-053). |
+| New lock | Letter about a new lock | When the lock of the library of a friend changes, the letter shows both keys and asks the user to confirm the new one (P-053). |
+| News about friends and the account | Other letters | A used invite, an invite that isn't valid, the first news that friends exist, a new password with a link, and the key of the library. "Put it back" keeps a letter. "Put away" removes it, where its kind allows this. |
 
 What friends see (P-042 to P-044):
 

@@ -1602,7 +1602,7 @@ Papers in front of the reader:
 Address book:
 
 - `FriendsRack` and `AddressBook` are two objects in `web/src/world/objects`. `planRack` gives their places from the place of the bell, so they move
-  with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is empty until the letters come.
+  with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is for the letters.
 - One body has all states of the book: in the rack, on its way, open, and with a turning leaf. Three springs move it: the way, the cover, and the
   leaf. The book leaves its rack only when no other thing is in front of the shelves (`canLeave`).
 - The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
@@ -1621,7 +1621,23 @@ Address book:
 - A sent card gets its place while a leaf turns: `BookPages` keeps the old layout for the pages that the leaf doesn't uncover yet, and `followCards`
   keeps the tabs.
 - When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.
-- `Engine` hides the rack and the book in the room of a friend (`visit.hidden` in the description of the room).
+- `Engine` hides the rack, the book, and the letters in the room of a friend (`visit.hidden` in the description of the room).
+
+Letters:
+
+- The letters are a role of a room (`letters` in `objects/roles.ts`), so another room can show them as another object. The film room has no such role: its rack has no chute, and the letters wait in the
+  room of the books. `useLetters` has the logic for all rooms.
+- `FriendsRack` of the book room also builds the chute, in the same mesh as the rack. `Letters` has the envelopes. While they stand still, all of them are one mesh. So a room with
+  letters needs one more draw call than a room without them, for any number of letters.
+- `useLetters` keeps the order in the rack and the phase of the letter in the hand. The order changes only while no letter is in the hand.
+- `Letters.settle` brings the rack to the last list. It does this only while the room is calm (`isCalm`), so a letter never comes during another motion. The engine calls
+  it at each rest.
+- `LetterPaper`, `LetterWords`, and `Envelope3D` are in the late script of the address book, because an accepted letter always needs its pages. The way of the paper
+  begins at the envelope of the rack (`placeOf`).
+- The height of a sheet comes from its words. `LetterPaper` measures them before the paper comes.
+- `useAddressBook.openForCard` opens the book for the card of a new friend. The book opens without this card. Then a leaf turns to its page, and `onSlot` gives the
+  place where the card goes.
+- An accept is complete when the letter is gone and the friend has a card. A letter that is gone without an answer of the reader isn't valid any more.
 
 Front desk:
 
@@ -1662,6 +1678,8 @@ Test hook:
 - `room.addressBook` has the state of the address book, `room.friendsOnServer` the addresses on the server of the demo, and `room.seenByFriends` what a
   friend gets. `failFriends` makes the friends fail. `requestsOnServer` has the addresses of the sent requests, `openInvitesOnServer` only the number
   of the open invite links, and `declineRequest` declines a request on the other side.
+- `room.letters` has the envelopes in the rack. `requestFromMany`, `simulateFriend`, and `askForLetters` bring a letter or take it back, and `knownBySender` has what a reader
+  of the own instance knows about the demo account.
 - `window.desk` has the moving parts of the front desk. `failNextEntry` makes the next sign-in or registration fail, and
   `endSession` ends the session.
 - `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
@@ -1750,13 +1768,15 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
-The address book with 200 friends, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
+The room at rest has 132 draw calls with 2,000 books, and the bound is below 140. All letters in the rack together add one, so a room with letters has 133.
+
+The address book with 200 friends, the letters, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
 `web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip. It has two lists:
 
 - The scripts of the first view. The page names all of them, so they load at the same time.
-- The late scripts, for example `BookPages` with the open address book. `useLateScripts` loads them one after the other when the shutter is gone and the
+- The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the
   room is at rest. The page doesn't name them, and no script of the first view needs them at once.
 
 A new late script is a `createLateScript` in the list `LATE` of `World.tsx`. Its object must have a way to wait without it.

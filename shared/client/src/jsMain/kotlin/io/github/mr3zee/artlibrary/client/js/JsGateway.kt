@@ -150,7 +150,8 @@ fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Pr
 /**
  * Something happens on another instance. The app finds it with its next request. Only a gateway of [createInMemoryGateway] with a domain can do it.
  *
- * @param event `REQUEST` and `ACCEPT` need a user of the demo, and `END` a friend. `DECLINE` needs a user of the own instance. `OFFLINE`, `ONLINE`, `PAUSED`, and `NEW_LOCK` are about the
+ * @param event `REQUEST` and `ACCEPT` need a user of the demo, and a request can also come from a user name of the own instance. `END` needs a friend or a
+ *   request: the sender takes it back. `DECLINE` needs a user of the own instance. `OFFLINE`, `ONLINE`, `PAUSED`, and `NEW_LOCK` are about the
  *   complete instance.
  * @param address the complete address of the user, for example `kim@b.example`
  */
@@ -159,7 +160,7 @@ fun simulateFriend(gateway: JsGateway, event: String, address: String) {
     val instances = (gateway.api as? InMemoryGateway)?.otherInstances ?: return
     val domain = address.substringAfter('@')
     when (event) {
-        "REQUEST" -> instances.sendRequest(address, InMemoryGateway.DEMO_USER_NAME)
+        "REQUEST" -> if ('@' in address) instances.sendRequest(address, InMemoryGateway.DEMO_USER_NAME) else gateway.api.requestFrom(address)
         "ACCEPT" -> instances.acceptRequest(address, InMemoryGateway.DEMO_USER_NAME)
         "DECLINE" -> gateway.api.declineRequest(address.substringBefore('@'))
         "END" -> instances.end(address, InMemoryGateway.DEMO_USER_NAME)
@@ -204,6 +205,17 @@ fun requestsOnServer(gateway: JsGateway): Array<String> = (gateway.api as? InMem
 /** The number of the open invite links that the demo server has. */
 @JsExport
 fun openInvitesOnServer(gateway: JsGateway): Int = (gateway.api as? InMemoryGateway)?.openInviteCount() ?: 0
+
+/** So many people ask for a friendship. Only a gateway of [createInMemoryGateway] with a domain can do it. */
+@JsExport
+fun requestFromMany(gateway: JsGateway, count: Int) {
+    (gateway.api as? InMemoryGateway)?.requestFromMany(count)
+}
+
+/** What a user of the own instance knows about the demo account. See `InMemoryGateway.knownBySender`. */
+@JsExport
+fun knownBySender(gateway: JsGateway, userName: String): Array<String> =
+    (gateway.api as? InMemoryGateway)?.knownBySender(userName).orEmpty().toTypedArray()
 
 /** Which data of the own library a friend sees. For the tests. */
 @JsExport

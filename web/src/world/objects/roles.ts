@@ -8,6 +8,7 @@ import type { DusterObject } from './DusterObject.ts'
 import type { FriendsRack } from './FriendsRack.ts'
 import type { LabelRing } from './LabelRing.ts'
 import type { LampObject } from './LampObject.ts'
+import type { Letters } from './Letters.ts'
 import type { LeverObject } from './LeverObject.ts'
 import type { CartSign, PinnedNote } from './PaperSigns.ts'
 import type { Body, Public, RoomObject } from './RoomObject.ts'
@@ -38,6 +39,8 @@ interface RoleBodies {
   deskBell: Public<DeskBell>
   friendsRack: Public<FriendsRack>
   addressBook: Public<AddressBook>
+  /** The letters that wait for the reader. A room without this role has no letters, and they wait in the room that has it. */
+  letters?: Public<Letters>
   /** The way to the next room. */
   waySign?: Body
 }

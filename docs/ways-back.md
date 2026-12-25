@@ -399,7 +399,7 @@ comes with the first label (P-038).
 
 `ProblemSlip` is the paper of the old slip, with the reason, "Try again", and "Put away". `useProblem` chooses which problem it shows: first the one of the book, then the one of a shelf, then the one of the ring of old labels.
 
-- **No time limit.** The slip stays until the user answers it, or until the same action works. While the user is at the desk or with a friend, it waits below the window.
+- **No time limit.** The slip stays until the user answers it, or until the same action works. While the user is at the desk, reads the letters, or visits a friend, it waits below the window.
 - **"Try again"** is there when the reason can pass: no connection, no answer, a busy server, or an unknown result. The view model loads the library first and doesn't send a change that the server saved already. A refusal has only "Put away", because it would fail again.
 - **A torn label or ribbon** has no "Try again". Nothing brings it back, so each try needs its two steps.
 - **The other places for a problem** stay: the pinned note for a moved book, a tidy-up, and the crate; the card of the catalog; the label that the user types on; and the slip at the address book.
