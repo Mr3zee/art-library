@@ -48,8 +48,31 @@
   cursor: pointer;
 }
 
-.film-print {
+.film-print[data-press] {
   cursor: pointer;
+}
+
+/* The label for friends lies right of these words, see `LABEL_PLACE`. The row of the copies is below it. */
+.film-head[data-label='true'] :is(h2, .film-print) {
+  margin-inline-end: calc(var(--mm) * 29.4);
+}
+
+/* The upper line is full, so the word is in the line "Title". */
+.film-head[data-label='true']:has(> .film-correct) h2 {
+  text-align: center;
+}
+
+.film-head[data-label='true'] .film-correct {
+  inset: calc(var(--mm) * 7.9) calc(var(--mm) * 30.8) auto auto;
+}
+
+.film-page .bookplate {
+  font-family: var(--font-typewriter);
+}
+
+.film-page .plate-print {
+  font-size: max(var(--size-page-small), var(--least));
+  font-weight: 400;
 }
 
 .film-boxes {
@@ -84,6 +107,17 @@
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.film-box span[data-long='true'] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-height: calc(var(--mm) * 6.5);
+  font-size: max(var(--size-page-small), var(--least));
+  line-height: 1.15;
+  white-space: normal;
 }
 
 .film-box span[data-unknown='true'] {

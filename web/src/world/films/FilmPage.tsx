@@ -1,14 +1,16 @@
 import type { OpenFilmView, OpenFilmViewModel } from 'art-library-client'
-import type { Ref } from 'react'
+import { useRef, useState, type Ref } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { say, t } from '../../texts/texts.ts'
 import type { Sheet } from '../books/spread.ts'
 import { localDay } from '../dates.ts'
 import type { Engine } from '../Engine.ts'
+import { Bookplate, type PlateHandle } from '../papers/Bookplate.tsx'
 import { CardLines } from '../papers/CardLines.tsx'
 import { CardWordsContext, FILM_WORDS, type CardModel, type CardState } from '../papers/cardKind.ts'
 import { createCrossedLines } from '../papers/crossedLines.ts'
 import { InkPad } from '../papers/InkPad.tsx'
+import { partAround } from '../papers/partAround.ts'
 import { PrivateNote } from '../papers/PrivateNote.tsx'
 import { RibbonCard } from '../papers/RibbonCard.tsx'
 import { FILM_STATUS_WORDS } from '../papers/statusWords.ts'
@@ -16,6 +18,7 @@ import { useRubbing } from '../papers/useRubbing.ts'
 import { usePages, type PageHandle } from '../usePages.ts'
 import { CARD, planCan } from './canPlan.ts'
 import { CopyStamps, FilmHead } from './FilmHead.tsx'
+import { FILM_PRINT, LABEL_PLACE } from './filmLabel.ts'
 import { at, filmLayer } from './filmLayer.ts'
 import { FILM_FOOT, filmNote } from './filmSheets.ts'
 import { filmStatus } from './filmText.ts'
@@ -39,15 +42,19 @@ interface FilmPageProps {
   onCorrect: (itemId: string) => void
 }
 
-/** The papers of the open can: the inspection card with its lines, the private note, and the leader with the status. */
+/** The papers of the open can: the inspection card with its lines and its label for friends, the private note, and the leader with the status. */
 export function FilmPage({ ref, engine, view, card: state, model, papers, hasScene, screen, pixelRatio, isReading, isClosing, onClose, onCorrect }: FilmPageProps) {
   const plan = planCan(screen.width, screen.height)
   const { card: place, unit, leader } = plan
   const { item: film, shelfOnlyReason } = state
+  const label = useRef<PlateHandle>(null)
+  const [isLabelTurning, setIsLabelTurning] = useState(false)
   const {
-    refs: { ink, root, card, ribbon, note }, isNight, paint, isWriting, isWritingNote, isChoosing, setIsChoosing, canChoose, closeCard, setIsCardThere, isRefused, setIsRefused,
+    refs: { ink, root, card, ribbon, note }, isWhole, isNight, paint, isWriting, isWritingNote, isChoosing, setIsChoosing, canChoose, closeCard, setIsCardThere, isRefused, setIsRefused,
     isStampBusy, rubber, isCovered, openLine, setOpenLine, closeLine, noteState, setNoteState, stamp, ratingStamp,
-  } = usePages({ ref, engine, card: state, model: papers, spread: hasScene ? { x: place.left, y: place.top, scale: unit } : null, pixelRatio, isReading, isClosing })
+  } = usePages({ ref, engine, card: state, model: papers, spread: hasScene ? { x: place.left, y: place.top, scale: unit } : null, pixelRatio, isReading, isClosing,
+    isPartMoving: isLabelTurning, paintPart: () => label.current?.paint(),
+  })
   const onWindow = ({ left, top, width, height }: Sheet) => ({ left: place.left + left * unit, top: place.top + top * unit, width: width * unit, height: height * unit })
   const foot = onWindow(FILM_FOOT)
   const sheets = filmNote(plan)
@@ -100,7 +107,7 @@ export function FilmPage({ ref, engine, view, card: state, model, papers, hasSce
               inert={isUnderNote}
               style={{ ...at({ left: 0, top: 0, width: CARD.width, height: FILM_FOOT.top }), visibility: isUnderNote && hasScene && noteState === 'out' ? 'hidden' : undefined }}
             >
-              <FilmHead film={film} {...(film.isManual ? { onCorrect: () => { note.current?.putBack(); onCorrect(film.itemId) } } : {})}>
+              <FilmHead film={film} hasLabel={hasScene} {...(film.isManual ? { onCorrect: () => { note.current?.putBack(); onCorrect(film.itemId) } } : {})}>
                 <CopyStamps
                   media={view.media}
                   onStamp={(medium, isOwned, element) => {
@@ -150,6 +157,22 @@ export function FilmPage({ ref, engine, view, card: state, model, papers, hasSce
             </div>
           </div>
         </div>
+        <Bookplate
+          ref={label}
+          engine={hasScene ? engine : null}
+          item={film}
+          print={FILM_PRINT}
+          page={CARD}
+          place={isWhole ? LABEL_PLACE : null}
+          scale={unit}
+          pixelRatio={pixelRatio}
+          isNight={isNight}
+          isInert={isInert || isUnderNote || noteState === 'moving'}
+          isCovered={isCovered || isClosing}
+          clipPath={hasScene && noteState !== 'in' ? partAround(sheets.open) : undefined}
+          onTurn={() => { model.setHidden(!film.isHidden) }}
+          onTurning={setIsLabelTurning}
+        />
         <PrivateNote
           ref={note}
           engine={hasScene ? engine : null}
@@ -161,7 +184,7 @@ export function FilmPage({ ref, engine, view, card: state, model, papers, hasSce
           pixelRatio={pixelRatio}
           canOpen={(isReading || !hasScene) && !isClosing}
           isClosing={isClosing}
-          isToolBusy={isStampBusy || !rubber.isAway}
+          isToolBusy={isStampBusy || isLabelTurning || !rubber.isAway}
           isRubberAway={rubber.isAway}
           crossed={crossedOnNote}
           isInert={isInert}

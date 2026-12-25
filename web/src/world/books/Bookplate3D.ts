@@ -10,33 +10,33 @@ import { platePose } from './plateShape.ts'
 import type { Sheet } from './spread.ts'
 
 const THICKNESS = 0.3
-/** The distance between the page and the middle of the plate. */
+/** The distance between the paper and the middle of the plate. */
 const ABOVE_PAGE = 0.36
 const TURN = { duration: tokens['motion.turn'] / 1000, bounce: 0 }
-/** A book that goes back doesn't wait for a slow plate. */
+/** An item that goes back doesn't wait for a slow plate. */
 const HURRIED = 0.6
 const TILE = 325
 const EDGE = 2.4
 
 /**
- * The bookplate of the reader: a small printed card on the title page. One side is for a book that friends see, and the other one for a hidden
- * book. One spring turns it over, so it can turn back at each point of its way.
+ * The bookplate on the title page of a book, or the label on the card of a film: a small printed card. One side is for an item that friends see,
+ * and the other one for a hidden item. One spring turns it over, so it can turn back at each point of its way.
  */
 export class Bookplate3D {
-  /** Its origin is at the fold and at the foot of the page, and it bends with the upper sheet of the block. */
+  /** Its origin is at the left lower corner of the paper, which looks along X. In a book, it bends with the upper sheet of the block. */
   readonly group = new Group()
   /** Its two sides, for the collision check of the tests. */
   readonly card = new Group()
-  /** The print of the side for friends, and of the side of a hidden book. */
+  /** The print of the side for friends, and of the side of a hidden item. */
   readonly inks: readonly [InkPicture, InkPicture]
   layer: HTMLElement | null = null
   private readonly materials: Materials
   private readonly motor: Motor
   private readonly side = new Spring(0, 0.0004, TURN)
   private readonly owned: { dispose: () => void }[] = []
-  /** The elements tell the place, and they can come before the book. */
+  /** The elements tell the place, and they can come before the item. */
   private place: { itemId: string; sheet: Sheet } | null = null
-  private book: { itemId: string; height: number } | null = null
+  private item: { itemId: string; height: number } | null = null
   private faces: [Mesh, Mesh] | null = null
   private shade: Mesh | null = null
   private isTurning = false
@@ -55,14 +55,14 @@ export class Bookplate3D {
     return this.isTurning
   }
 
-  /** From 0 for the side "Friends see this book" to 1 for the side of a hidden book. */
+  /** From 0 for the side for friends to 1 for the side of a hidden item. */
   get progress(): number {
     return this.side.value
   }
 
   /**
    * @param layer the elements with the real print, or `null` when they go away
-   * @param onTurning tells when the plate starts to turn, and when it lies on its page again
+   * @param onTurning tells when the plate starts to turn, and when it lies on its paper again
    */
   attach(layer: HTMLElement | null, onTurning: (isTurning: boolean) => void = () => undefined) {
     this.layer = layer
@@ -70,7 +70,7 @@ export class Bookplate3D {
     if (!layer) this.place = null
   }
 
-  /** Lays the plate on the title page of a book. @param sheet its place on the pages */
+  /** Lays the plate on the paper of an item. @param sheet its place there */
   lay(itemId: string, sheet: Sheet, isHidden: boolean) {
     this.place = { itemId, sheet }
     if (!this.isTurning) this.side.jump(isHidden ? 1 : 0)
@@ -78,9 +78,9 @@ export class Bookplate3D {
     this.motor.redraw()
   }
 
-  /** The book comes to the reader. */
+  /** The item comes to the reader. @param height the height of the paper */
   start(itemId: string, height: number) {
-    this.book = { itemId, height }
+    this.item = { itemId, height }
     this.build()
   }
 
@@ -98,7 +98,7 @@ export class Bookplate3D {
     this.motor.start(this.step)
   }
 
-  /** The book waits for the plate, so the same motion is faster. */
+  /** The item waits for the plate, so the same motion is faster. */
   hurry() {
     this.side.configure({ ...TURN, duration: TURN.duration * HURRIED })
   }
@@ -115,8 +115,8 @@ export class Bookplate3D {
   }
 
   private build() {
-    const { place, book, group, card } = this
-    if (!place || !book || place.itemId !== book.itemId) return
+    const { place, item, group, card } = this
+    if (!place || !item || place.itemId !== item.itemId) return
     this.empty()
     const { left, top, width, height } = place.sheet
     const paper = (geometry: BufferGeometry, material: Material) => {
@@ -135,7 +135,7 @@ export class Bookplate3D {
     this.faces = faces
     this.shade = shade
     card.add(...faces)
-    for (const part of [card, shade]) part.position.set(ABOVE_PAGE, book.height - top - height / 2, -left - width / 2)
+    for (const part of [card, shade]) part.position.set(ABOVE_PAGE, item.height - top - height / 2, -left - width / 2)
     shade.position.x = ABOVE_PAGE / 2
     shade.position.y -= 0.4
     shade.rotation.y = Math.PI / 2
@@ -171,12 +171,12 @@ export class Bookplate3D {
     for (const each of this.owned.splice(0)) each.dispose()
   }
 
-  /** The book is back. The place stays, because it can be the one of the next book. */
+  /** The item is back. The place stays, because it can be the one of the next item. */
   clear() {
     this.motor.stop(this.step)
     this.side.jump(this.side.target)
     this.isTurning = false
-    this.book = null
+    this.item = null
     this.empty()
   }
 

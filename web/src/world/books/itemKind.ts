@@ -154,7 +154,7 @@ export interface ItemParts {
 
 /** The item in front of the reader. A book opens, and another kind can have its own motion. */
 export type OpenItem = { [Name in Exclude<keyof PulledBook, 'plate'>]: PulledBook[Name] } & {
-  /** The bookplate. Only a book has one. */
+  /** The bookplate of a book, or the label on the card of a film. */
   readonly plate?: PulledBook['plate']
   readonly group: Group
   /**
