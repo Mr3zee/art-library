@@ -19,7 +19,7 @@ export interface Rect {
 export interface Selection {
   /**
    * The 3D parts, each one as the path from the engine: `objects.lever`, or `objects.desk.parts.cap`. `piece:cart` is a piece of the furniture
-   * with this name. `objects.drawers[2]` is only the third one of the things that the graphics card draws together.
+   * with this name, and `paper:.slip` the sheet of a paper by its CSS selector. `objects.drawers[2]` is only the third one of the things that the graphics card draws together.
    */
   parts: readonly string[]
   /** The items that stay, by their IDs. */
@@ -28,8 +28,9 @@ export interface Selection {
   papers: readonly string[]
 }
 
-/** What the element stands on. `floor` is a ground below it, `wall` is a wall behind it, and `air` has only the wall of the room far behind it. */
-export type Ground = 'floor' | 'wall' | 'air'
+/** What the element stands on. `floor` is a ground below it, `wall` is a wall behind it, and `air` has only the wall of the room far behind it.
+ * `none` is for the walls and the floors themselves. */
+export type Ground = 'floor' | 'wall' | 'air' | 'none'
 
 interface Part {
   object: Object3D
@@ -76,7 +77,8 @@ export class Stand {
     }
     Object.assign(this.canvas.style, { position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh', pointerEvents: 'none', display: 'none' })
     this.canvas.id = 'stand'
-    document.body.prepend(this.canvas)
+    // After the page: other code looks for the first canvas.
+    document.body.append(this.canvas)
   }
 
   private get scene(): Scene {
@@ -106,6 +108,11 @@ export class Stand {
       room.traverse((object) => { if (object instanceof Mesh && object.name === wanted) found.push({ object, index }) })
       if (found.length === 0) throw new Error(`The room has no piece "${wanted}".`)
       return found
+    }
+    if (name.startsWith('paper:')) {
+      const selector = name.slice('paper:'.length)
+      const found = this.engine.papers.all.filter(({ element }) => element.matches(selector) || element.querySelector(selector) !== null)
+      return found.map(({ group }) => ({ object: group, index }))
     }
     let value: unknown = this.engine
     for (const key of name.split('.')) value = value instanceof Map ? value.get(key) : typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
@@ -139,9 +146,14 @@ export class Stand {
     const corners: Vector3[] = []
     const box = new Box3()
     const matrix = new Matrix4()
-    const add = (own: Box3, world: Matrix4) => {
+    const add = (own: Box3, world: Matrix4, range?: readonly [bottom: number, top: number]) => {
       if (own.isEmpty()) return
-      for (const x of [own.min.x, own.max.x]) for (const y of [own.min.y, own.max.y]) for (const z of [own.min.z, own.max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(world))
+      for (const x of [own.min.x, own.max.x]) for (const y of [own.min.y, own.max.y]) for (const z of [own.min.z, own.max.z]) {
+        const corner = new Vector3(x, y, z).applyMatrix4(world)
+        // The furniture cuts the boards that are out of its opening.
+        if (range) corner.y = Math.min(range[1], Math.max(range[0], corner.y))
+        corners.push(corner)
+      }
     }
     const books = this.engine.pulled.group
     for (const { mesh, index } of this.meshes) {
@@ -150,7 +162,7 @@ export class Stand {
       const reach = reachOf(mesh) ?? reachOf(mesh.material as Material)
       if (!(mesh instanceof InstancedMesh)) {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
-        if (mesh.geometry.boundingBox) add(mesh.geometry.boundingBox, mesh.matrixWorld)
+        if (mesh.geometry.boundingBox) add(mesh.geometry.boundingBox, mesh.matrixWorld, reach?.range?.value)
         continue
       }
       const many = mesh as InstancedMesh
@@ -162,7 +174,7 @@ export class Stand {
           box.copy(many.geometry.boundingBox ?? new Box3())
         }
         many.getMatrixAt(at, matrix)
-        if (matrix.determinant() !== 0) add(box, matrix.premultiply(many.matrixWorld))
+        if (matrix.determinant() !== 0) add(box, matrix.premultiply(many.matrixWorld), reach?.range?.value)
       }
     }
     for (const { matrix: own, size } of this.itemPlaces) corners.push(...boxFrom(own, size).corners)
@@ -199,8 +211,8 @@ export class Stand {
     const [width, height, depth] = [max.x - min.x, max.y - min.y, max.z - min.z]
     const middle = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }
     this.floor.visible = ground === 'floor'
-    this.wall.visible = true
-    this.contact.visible = ground !== 'air'
+    this.wall.visible = ground !== 'none'
+    this.contact.visible = ground === 'floor' || ground === 'wall'
     this.floor.position.set(middle.x, min.y - 0.4, middle.z)
     this.wall.position.set(middle.x, middle.y, ground === 'wall' ? min.z - 0.4 : Math.min(WALL_Z, min.z - depth))
     if (ground === 'floor') {
@@ -336,7 +348,7 @@ export class Stand {
     }
     for (const child of document.body.children) if (child instanceof HTMLElement) visit(child)
     const root = document.getElementById('root')
-    if (root && zoom > 0) Object.assign(root.style, { position: 'fixed', inset: '0', transformOrigin: '0 0', transform: `scale(${String(zoom)}) translate(${String(-left)}px, ${String(-top)}px)` })
+    if (root && zoom > 0) Object.assign(root.style, { position: 'fixed', inset: '0', zIndex: '1', transformOrigin: '0 0', transform: `scale(${String(zoom)}) translate(${String(-left)}px, ${String(-top)}px)` })
   }
 
   /** The page is as before, so the next action of the reader finds everything at its place. */
@@ -346,7 +358,7 @@ export class Stand {
       else element.style.removeProperty('opacity')
     }
     const root = document.getElementById('root')
-    if (root) Object.assign(root.style, { position: '', inset: '', transformOrigin: '', transform: '' })
+    if (root) Object.assign(root.style, { position: '', inset: '', zIndex: '', transformOrigin: '', transform: '' })
     this.canvas.style.display = 'none'
   }
 }
