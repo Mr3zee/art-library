@@ -2,9 +2,40 @@ package io.github.mr3zee.artlibrary.api
 
 import kotlinx.serialization.Serializable
 
-/** The body of every response with a 4xx or 5xx status. */
+/**
+ * The body of every response with a 4xx or 5xx status.
+ *
+ * @property message an English text for `curl`. With a [reason], the app shows its own text.
+ * @property reason more exact than [code], for the errors that need different actions of the user. Also `null` for a reason that a newer
+ * server added.
+ */
 @Serializable
-data class ApiError(val code: ApiErrorCode = ApiErrorCode.UNKNOWN, val message: String)
+data class ApiError(val code: ApiErrorCode = ApiErrorCode.UNKNOWN, val message: String, val reason: ApiErrorReason? = null)
+
+/** Why the server refused a change of the instance key, with [ApiErrorCode.CONFLICT]. Nothing changed. */
+@Serializable
+enum class ApiErrorReason {
+    /** The instance has no domain, so it has no key. The self-test and the change of the mode fail with it too. */
+    NO_DOMAIN,
+
+    /** In the mode "off", the instance has no public document, and no friend could check the new key. */
+    MODE_OFF,
+
+    /** The key in the call isn't the one that the instance has now, for example because a rotation ended. Load the settings again. */
+    KEY_CHANGED,
+
+    /** The instance can't load its own published document. It must reach its own public address. */
+    DOCUMENT_NOT_LOADED,
+
+    /** The published document has another key than the instance. The administrator must publish the current document first. */
+    DOCUMENT_HAS_OTHER_KEY,
+
+    /** The key file doesn't have the current key. The administrator must check the file and its directory. */
+    KEY_FILE_WRONG,
+
+    /** No new key waits, so there is no rotation to finish. */
+    NO_ROTATION,
+}
 
 @Serializable
 enum class ApiErrorCode {

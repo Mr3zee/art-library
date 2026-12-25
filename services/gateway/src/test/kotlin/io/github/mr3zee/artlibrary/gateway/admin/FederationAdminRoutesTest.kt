@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.gateway.admin
 
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.federation.AccountFederation
 import io.github.mr3zee.artlibrary.api.federation.AccountFederationList
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
@@ -18,6 +20,8 @@ import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
 import io.github.mr3zee.artlibrary.api.federation.SelfTestReason
 import io.github.mr3zee.artlibrary.api.federation.SelfTestReport
 import io.github.mr3zee.artlibrary.api.federation.SelfTestResult
+import io.github.mr3zee.artlibrary.common.RefusalReason
+import io.github.mr3zee.artlibrary.common.asRefusal
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleResponse
 import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest
@@ -94,13 +98,14 @@ class FederationAdminRoutesTest {
 
     private class FakeSettings(private val time: Duration = Duration.ZERO) : InstanceSettingsService by unused() {
         var failure: GrpcStatusCode? = null
+        var reason: RefusalReason? = null
         val received = mutableListOf<Any>()
         private var disabled = emptyList<String>()
 
         private suspend fun answer(message: Any): InstanceSettings {
             received += message
             delay(time)
-            failure?.let { throw it.asException("text") }
+            failure?.let { code -> throw reason?.let { code.asRefusal("text", it) } ?: code.asException("text") }
             return InstanceSettings {
                 domain = "a.example"
                 mode = ProtoFederationMode.ALLOWLIST
@@ -238,6 +243,22 @@ class FederationAdminRoutesTest {
         testGateway(accounts = Administrator(), instanceSettings = service) {
             assertErrors(errors, { service.failure = it }) { client.send("POST", "/key/rotation/finish", """{"keyId":"x"}""") }
             assertErrors(errors, { service.failure = it }) { client.send("POST", "/self-test") }
+        }
+    }
+
+    /** The app makes its text from the reason, so each one must arrive. An error without a reason has none. */
+    @Test
+    fun sendsTheReasonOfARefusal() {
+        val service = FakeSettings()
+        testGateway(accounts = Administrator(), instanceSettings = service) {
+            suspend fun error() = client.send("POST", "/key/rotation", """{"keyId":"x"}""").read<ApiError>()
+            for (reason in RefusalReason.entries) {
+                service.failure = GrpcStatusCode.FAILED_PRECONDITION
+                service.reason = reason
+                assertEquals(ApiError(ApiErrorCode.CONFLICT, "text", ApiErrorReason.valueOf(reason.name)), error())
+            }
+            service.reason = null
+            assertEquals(ApiError(ApiErrorCode.CONFLICT, "text"), error())
         }
     }
 

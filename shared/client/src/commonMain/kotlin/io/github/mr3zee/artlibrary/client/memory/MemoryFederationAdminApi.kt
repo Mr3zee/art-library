@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.ApiErrorReason
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.federation.AccountFederation
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
@@ -74,21 +75,21 @@ internal class MemoryFederationAdminApi(
 
     override suspend fun rotateKey(keyId: String): FederationSettings = administrator {
         domain()
-        if (friends.mode == FederationMode.OFF) conflict(ApiErrorCode.CONFLICT, "In the mode \"off\", the key can't change.")
-        if (keyId != friends.ownKeyId) conflict(ApiErrorCode.CONFLICT, "This isn't the current key. Load the settings again.")
+        if (friends.mode == FederationMode.OFF) refuse(ApiErrorReason.MODE_OFF, "In the mode \"off\", the key can't change.")
+        if (keyId != friends.ownKeyId) refuse(ApiErrorReason.KEY_CHANGED, "This isn't the current key. Load the settings again.")
         friends.ownKeyNumber++
         settings()
     }
 
     override suspend fun finishKeyRotation(keyId: String): FederationSettings = administrator {
         domain()
-        if (keyId != friends.ownKeyId) conflict(ApiErrorCode.CONFLICT, "No new key waits.")
+        if (keyId != friends.ownKeyId) refuse(ApiErrorReason.NO_ROTATION, "No new key waits.")
         settings()
     }
 
     override suspend fun confirmKeyBackup(keyId: String): FederationSettings = administrator {
         domain()
-        if (keyId != friends.ownKeyId) conflict(ApiErrorCode.CONFLICT, "The key changed. Save the new key.")
+        if (keyId != friends.ownKeyId) refuse(ApiErrorReason.KEY_CHANGED, "The key changed. Save the new key.")
         savedKeyId = keyId
         settings()
     }
@@ -116,7 +117,7 @@ internal class MemoryFederationAdminApi(
     }
 
     private fun domain(): String =
-        friends.ownDomain ?: conflict(ApiErrorCode.CONFLICT, "This instance has no domain. Set FEDERATION_DOMAIN first.")
+        friends.ownDomain ?: refuse(ApiErrorReason.NO_DOMAIN, "This instance has no domain. Set FEDERATION_DOMAIN first.")
 
     private fun settings(): FederationSettings {
         val key = friends.ownKeyId?.let { id ->

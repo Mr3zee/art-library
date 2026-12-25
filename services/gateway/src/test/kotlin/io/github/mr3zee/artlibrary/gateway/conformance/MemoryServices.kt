@@ -65,6 +65,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.common.RefusalReason
+import io.github.mr3zee.artlibrary.common.asRefusal
 import io.github.mr3zee.artlibrary.domain.ItemKind as DomainItemKind
 import io.github.mr3zee.artlibrary.domain.Wing as DomainWing
 import io.github.mr3zee.artlibrary.domain.wingOf
@@ -705,7 +707,8 @@ internal suspend fun <T> call(block: suspend () -> T): T = try {
         429 -> GrpcStatusCode.RESOURCE_EXHAUSTED
         else -> throw e
     }
-    throw code.asException(e.message)
+    val reason = e.error?.reason ?: throw code.asException(e.message)
+    throw code.asRefusal(e.message, RefusalReason.valueOf(reason.name))
 }
 
 private fun DomainWing.toProto(): Wing = Wing.entries.single { it.toString() == name }
