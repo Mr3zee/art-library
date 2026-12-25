@@ -1,7 +1,9 @@
 import { expect, type Page } from '@playwright/test'
 import { readSheet } from './contrast.ts'
+import { compareFrames, result, tooLarge } from './keptPicture.ts'
 import { countPrograms, installRecorder, record } from './recorder.ts'
 import { announced, findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, pass, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { openHome, visit } from './visits.ts'
 import { expectSolid } from './watch.ts'
 
 /** Both rooms have the same rules, and each one has the widths and the parts of its own kind. */
@@ -194,9 +196,8 @@ for (const room of ROOMS) test(`turned items stay right in all that the room doe
   await expectSolid(page, 'the lever', async () => { await press(page, 'lever'); await rest(page); await press(page, 'lever') })
   await expectSolid(page, 'the lamp', async () => { await press(page, 'lamp'); await rest(page); await press(page, 'lamp') })
   await rest(page)
-  const all = (await itemsOf(page)).filter(({ position }) => position !== 'standing')
   for (const wanted of ['lying', 'face-out'] as const) {
-    const one = all.find(({ position }) => position === wanted) ?? (await seek(page, { free: [0, Infinity], items: 1, position: wanted })).find(({ position }) => position === wanted)
+    const one = (await itemsOf(page)).find(({ position }) => position === wanted) ?? (await seek(page, { free: [0, Infinity], items: 1, position: wanted })).find(({ position }) => position === wanted)
     if (!one) throw new Error(`Nothing is ${wanted}.`)
     await expectSolid(page, `${wanted}: to the crate`, async () => {
       const { x, y } = middleOf(await find(page, one.itemId))
@@ -248,9 +249,47 @@ test('tidying up keeps each position, and the way back restores the order', asyn
     await rest(page)
   }
   await dust(/title/i)
-  expect([await positionOf(page, a.itemId), await positionOf(page, c.itemId)]).toEqual(['lying', 'face-out'])
+  const tidy = await placesOf(page)
+  expect(tidy, 'The order of the user was the one of the titles.').not.toEqual(before)
+  for (const [{ itemId }, position] of [[a, 'lying'], [c, 'face-out']] as const) expect(tidy[itemId]).toMatch(new RegExp(` ${position}$`))
   await expectWhole(page)
-  expect(Object.keys(before).length).toBeGreaterThan(100)
+  await dust(/^As it was/)
+  expect(await placesOf(page)).toEqual(before)
+  await expectWhole(page)
+})
+
+for (const room of ROOMS) test(`each frame of a turn is the same as a complete new picture: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page, room)
+  const chosen = (await seek(page, WIDE))[2]
+  if (!chosen) throw new Error('The board is empty.')
+  await compareFrames(page)
+  for (const name of ['to lying', 'to its front', 'to standing']) {
+    await turn(page, chosen.itemId)
+    const { checked, differences } = await result(page)
+    expect(checked, name).toBeGreaterThan(10)
+    expect(differences.filter(tooLarge), name).toEqual([])
+  }
+})
+
+test('a guest sees how the items of a friend are, and no key and no press turns them', async ({ page }) => {
+  await openHome(page, 'turned=1')
+  await visit(page, 'mila', 'Mila Stern, mila@a.example')
+  const before = await placesOf(page)
+  const items = await itemsOf(page)
+  expect(new Set(items.map(({ position }) => position))).toEqual(new Set(['standing', 'lying', 'face-out']))
+  const lying = items.filter(({ position }) => position === 'lying')
+  await expect(mirrored(page, lying[0]?.itemId ?? '')).toHaveText(/, lying, at the bottom/)
+  for (const wanted of ['standing', 'lying', 'face-out']) {
+    const one = items.find(({ position }) => position === wanted)
+    if (!one) throw new Error(`Nothing is ${wanted}.`)
+    await WAYS.key(page, one)
+    await rest(page)
+    await WAYS['right click'](page, one)
+    await rest(page)
+    expect(await placesOf(page), wanted).toEqual(before)
+  }
+  await expect(page.locator('.page')).toHaveCount(0)
+  await expectWhole(page)
 })
 
 for (const room of ROOMS) test(`the mirror says how each item is, and the keys are enough: ${room}`, async ({ page }) => {
@@ -302,6 +341,8 @@ for (const room of ROOMS) test(`a large library with stacks and fronts keeps the
     expect.soft(most('drawCalls'), name).toBeLessThanOrEqual(budgets.drawCalls)
     expect.soft(most('triangles'), name).toBeLessThanOrEqual(budgets.triangles)
   }
+  await restTexts(page)
+  await rest(page)
   const stats = await page.evaluate(() => window.room.stats)
   if (process.env['BUDGET_LOG']) console.log(room, JSON.stringify(stats), JSON.stringify(budgets))
   for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], key).toBeLessThanOrEqual(budgets[key])
@@ -310,46 +351,50 @@ for (const room of ROOMS) test(`a large library with stacks and fronts keeps the
   expect(await page.evaluate(() => window.room.frames), 'Items at rest draw nothing.').toBe(frames)
 })
 
-for (const room of ROOMS) test(`the rating on a front and the number on the label are readable: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
-  await openRoom(page, room, 'books=2000&turned=1')
-  /** The stickers with a rating on the fronts of the view. */
-  const stickers = () => page.evaluate(() => {
-    const { engine } = window.room
-    const { kind, visible } = engine.field
-    return visible.flatMap(({ place, position, mode, pose }) => {
-      const size = kind.sizeOf(place.book)
-      const box = position === 'face-out' && mode === 'shelf' && place.area === 'bookcase' ? kind.marksOf(place.book, size, position).rating : null
-      if (!box) return []
-      const [[, low, far], [, high, near]] = box
-      const [start, end] = [engine.project(pose.x - near, pose.y + high, pose.z + size.thickness), engine.project(pose.x - far, pose.y + low, pose.z + size.thickness)]
-      const inset = (end.x - start.x) * 0.15
-      return [{ title: place.book.title, x: start.x + inset, y: start.y + inset, width: end.x - start.x - 2 * inset, height: end.y - start.y - 2 * inset }]
+for (const room of ROOMS) test.describe(() => {
+  test.use({ deviceScaleFactor: 2 })
+
+  test(`the rating on a front and the number on the label are readable: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
+    await openRoom(page, room, 'books=2000&turned=1')
+    /** The stickers with a rating on the fronts of the view. */
+    const stickers = () => page.evaluate(() => {
+      const { engine } = window.room
+      const { kind, visible } = engine.field
+      return visible.flatMap(({ place, position, mode, pose }) => {
+        const size = kind.sizeOf(place.book)
+        const box = position === 'face-out' && mode === 'shelf' && place.area === 'bookcase' ? kind.marksOf(place.book, size, position).rating : null
+        if (!box) return []
+        const [[, low, far], [, high, near]] = box
+        const [start, end] = [engine.project(pose.x - near, pose.y + high, pose.z + size.thickness), engine.project(pose.x - far, pose.y + low, pose.z + size.thickness)]
+        const inset = (end.x - start.x) * 0.15
+        return [{ title: place.book.title, x: start.x + inset, y: start.y + inset, width: end.x - start.x - 2 * inset, height: end.y - start.y - 2 * inset }]
+      })
     })
-  })
-  let found: Awaited<ReturnType<typeof stickers>> = []
-  for (let step = 0; step < 20 && found.length === 0; step++) {
-    found = (await stickers()).filter(({ y, height }) => y > 60 && y + height < 560)
-    if (found.length > 0) break
-    await page.evaluate(() => { window.room.engine.travels.bookcase.stepBy(window.room.engine.room.visibleRows) })
+    let found: Awaited<ReturnType<typeof stickers>> = []
+    for (let step = 0; step < 20 && found.length === 0; step++) {
+      found = (await stickers()).filter(({ y, height }) => y > 60 && y + height < 560)
+      if (found.length > 0) break
+      await page.evaluate(() => { window.room.engine.travels.bookcase.stepBy(window.room.engine.room.visibleRows) })
+      await rest(page)
+    }
+    expect(found.length, 'No front in the library has a rating.').toBeGreaterThan(0)
+    for (const { title, ...clip } of found) {
+      const { contrast } = await readSheet(page, clip)
+      if (process.env['BUDGET_LOG']) console.log(room, title, contrast.toFixed(2), clip.width.toFixed(1))
+      expect.soft(contrast, title).toBeGreaterThan(4.5)
+    }
+    const chosen = (await seek(page, FULL))[2]
+    if (!chosen) throw new Error('The board is empty.')
+    await WAYS['right click'](page, chosen)
     await rest(page)
-  }
-  expect(found.length, 'No front in the library has a rating.').toBeGreaterThan(0)
-  for (const { title, ...clip } of found) {
-    const { contrast } = await readSheet(page, clip)
-    if (process.env['BUDGET_LOG']) console.log(room, title, contrast.toFixed(2), clip.width.toFixed(1))
-    expect.soft(contrast, title).toBeGreaterThan(4.5)
-  }
-  const chosen = (await seek(page, FULL))[2]
-  if (!chosen) throw new Error('The board is empty.')
-  await WAYS['right click'](page, chosen)
-  await rest(page)
-  const label = await page.evaluate((shelfId) => window.room.object(`label ${shelfId}`), chosen.row)
-  if (!label) throw new Error('The label is out of the view.')
-  const scale = await page.evaluate(() => window.room.engine.project(0, 0, 0).scale)
-  const place = { x: label.x - 40 * scale, y: label.y - 5 * scale, width: 80 * scale, height: 10 * scale }
-  // One room has dark letters on paper, and the other one has light letters on dark tape.
-  const contrast = Math.max((await readSheet(page, place)).contrast, (await readSheet(page, place, true)).contrast)
-  expect(contrast, 'the number on the label').toBeGreaterThan(4.5)
+    const label = await page.evaluate((shelfId) => window.room.object(`label ${shelfId}`), chosen.row)
+    if (!label) throw new Error('The label is out of the view.')
+    const scale = await page.evaluate(() => window.room.engine.project(0, 0, 0).scale)
+    const place = { x: label.x - 40 * scale, y: label.y - 5 * scale, width: 80 * scale, height: 10 * scale }
+    // One room has dark letters on paper, and the other one has light letters on dark tape.
+    const contrast = Math.max((await readSheet(page, place)).contrast, (await readSheet(page, place, true)).contrast)
+    expect(contrast, 'the number on the label').toBeGreaterThan(4.5)
+  })
 })
 
 test('in a narrow window, a finger holds an item and another one turns it', async ({ page }) => {

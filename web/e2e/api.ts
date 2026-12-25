@@ -8,6 +8,8 @@ export interface Library {
   items: {
     id: string
     recordId: string
+    stackId?: string | null
+    faceOut?: boolean
     status?: { type: string; status?: string } | null
     reads: { id: string; date?: string | null; ratingQuarters?: number | null; review?: string | null }[]
     opinion?: { ratingQuarters?: number | null; review?: string | null } | null

@@ -54,6 +54,27 @@ ring to a place in the bookcase.
 
 To throw a label away, choose "Throw it away", and then "Tear it up". The books stay where they are, but this shelf can't come back. The ring has space for 10 labels.
 
+## Turn a book or a film
+
+A book can stand, lie, or show its front cover. In the film room, a can does the same.
+
+![A shelf with a stack of lying books, standing books, and one book that shows its front cover.](positions.webp "Three books lie in a stack, and one shows its cover")
+
+| With | Turn the item |
+|---|---|
+| Mouse | Click it with the right button. |
+| Finger | Hold it with one finger, and tap with a second one. |
+| Keyboard | Go to it and press R. |
+
+The first turn lays it down. The second one shows its cover, and the third one lets it stand again.
+
+- A lying item goes onto the stack at its left, or it starts a new stack. A stack has at most 8 items.
+- You can also drag an item onto a stack.
+- A front cover needs more space than a spine. When the shelf has too little, the item goes back, and the label shows how many millimeters are missing. Move an item away, and try again.
+- To take a turn back, turn the item again.
+
+The library remembers how each item is, also when you sort the shelf. Your friends see it too. On the wishlist cart and in the crate, all items stand.
+
 ## Tidy up a shelf
 
 The feather duster sorts one shelf.

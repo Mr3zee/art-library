@@ -1386,9 +1386,15 @@ An item on a shelf is a value too:
   board, a height over it, and a lift before the item comes out. `null` is a position that the kind doesn't have.
 - An item that changes its position comes out, turns in front of the shelf, and goes in, like an item that changes its board.
 - While an item comes out of a stack or goes in, the ones above it are in the air. The reader has it, so then they lie on each other.
-- `ItemField.refusalOf` says why an item doesn't fit, and how many millimeters it needs. No control of the room uses it today.
+- `BoardLayout` in `shared/client` is the only owner of the places. It gives each item its board, its place from the left, its position, its stack, and its height
+  in the stack. `ItemPosition.kt` has the widths and the limits of a stack for each kind, and the web kinds read them from there.
+- `BookcaseViewModel.turn` gives an item its next position and saves it. When the board has too little space, nothing changes, and `refusedTurn` has the missing
+  millimeters. Then `ItemField.refuseTurn` moves the item a little out and back, and the labels of the shelf show the number.
+- `PointerControl` and `useKeys` turn an item with the key R, a right click, or a second finger. An item in the hand turns too: its gap gets the new width.
+- An item that lies and then shows its front makes one quarter turn after the other. With both at the same time, a long item would reach back into the shelf.
 - `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.
-- The library stores the position of an item, but `BoardLayout` in the client lays out only standing books. So all books stand (D-F1-2).
+- The cover of an item that shows its front has a larger cell in `CoverShelf`: 224 × 336 px. There are 18 of them.
+- The front has the ribbon of the status and the sticker with the rating as own parts (`books/frontMarks.ts`). An item in another position doesn't draw them.
 
 The film can (`films/`):
 

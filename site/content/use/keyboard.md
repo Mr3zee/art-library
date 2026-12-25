@@ -17,6 +17,7 @@ A line of light shows where you are.
 | Arrow keys | From book to book |
 | Page Up, Page Down | Move the shelves of the bookcase |
 | Enter | Open the book, or use the object |
+| R | Turn the book: it stands, lies, or shows its front cover |
 | Escape | One step back: close the book, put the card away, send the desk away |
 
 ## Move a book

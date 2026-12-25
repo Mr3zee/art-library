@@ -16,7 +16,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * The address changes the demo data:
  * - `?books=2000` creates a large library with difficult books. The room of the films gets the same number of films.
  * - `?crate=5` starts with 5 books in the crate, and `?crate=full` with as many as fit.
- * - `?turned=1` has items that lie in stacks, 10 of 100, and items that show their fronts, 2 of 100, in both rooms.
+ * - `?turned=1` has items that lie in stacks, 10 of 100, and items that show their fronts, 2 of 100, in both rooms, and in the rooms of friends on this instance.
  * - `?signedOut=1` starts at the front desk, without a session.
  * - `?firstRun=1` is a library without accounts.
  * - `?registration=INVITE` or `CLOSED` limits who can register.

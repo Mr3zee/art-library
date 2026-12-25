@@ -1238,7 +1238,7 @@ export class ItemField {
     }
     const next = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
     // The sharper picture of a front that the reader sees can come at rest.
-    if (isFront && picture !== null && next !== picture) this.motor.redraw()
+    if (isFront && picture !== null && next !== picture && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) this.motor.redraw()
     actor.picture = next
   }
 

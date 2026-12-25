@@ -115,15 +115,15 @@ class InMemoryGateway(
         books.apply(MemoryChange(items = books.library.items.filter { it.id in ids }.map { it.copy(hidden = true) }))
     }
 
-    /** In each group of 50 items of a shelf, 5 lie in a stack and one shows its front, in all rooms. For tests of the UI. */
+    /** In each group of 50 items of a shelf, 5 lie in a stack and one shows its front, in all rooms of all users of this instance. For tests of the UI. */
     fun turnSomeItems() {
-        for (session in state.session().wings) {
+        for (session in state.accounts.values.flatMap { it.wings }) {
             val items = session.library.items.associateBy { it.id }
             val turned = session.library.shelves.flatMap { shelf ->
                 shelf.itemIds.chunked(GROUP_OF_POSITIONS).flatMap { group ->
                     val stackId = state.nextId("stack")
                     group.drop(2).take(STACK_OF_GROUP).map { items.getValue(it).copy(stackId = stackId) } +
-                        listOfNotNull(group.getOrNull(GROUP_OF_POSITIONS / 2)).map { items.getValue(it).copy(faceOut = true) }
+                        group.take(1).map { items.getValue(it).copy(faceOut = true) }
                 }
             }
             session.apply(MemoryChange(items = turned))

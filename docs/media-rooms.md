@@ -829,7 +829,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | F2 (done) | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
 | F3 (done, closed) | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
 | F4 (done, closed) | Wall, cabinet, and functional objects of the film room | M | F2 |
-| F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
+| F5 (done, without the separators) | Standing, lying, and face-out, and stacks, for films and books. See [The positions as built](#the-positions-as-built). | M | F3 |
 | F6 | The open can: lid, reel, leader, inspection card | M | F3 |
 | F7 | The travel case, the cans with stickers, the punch card | M | F6 |
 | F8 (done) | The extensions, the column, the signs, the move | M | F2 |
@@ -849,7 +849,7 @@ round can that only the tests have (`web/scale/cans`) goes through all of it: it
 | Step | Is there | Is missing |
 |---|---|---|
 | F3, the film can on the shelf (done) | A solid that isn't a box, the lift out of the groove, boxes inside of a round shape, the textures for the edge and the front, the marks on the edge and on the lid, shaders that are ready before the first frame | The final shape and look, the band and its painter, the crop, the size of a film from its record, and the crate for cans (D-F1-1) |
-| F5, standing, lying, and face-out | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the refusal with the missing millimeters | The positions in the layout and in the views of the client, because only the API and the stores have them (D-F1-2), the control that turns an item, the label with the missing millimeters, the separators, and the sticker on the front of a book (D-F1-3) |
+| F5, standing, lying, and face-out (done) | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the refusal with the missing millimeters | The separators (D-F5-1) |
 | F6, the open can | `create` of a kind can bring its own thing in front of the reader (`OpenItem`), and `later` names its shaders for `Engine.compile` | The lid, the reel, and the card. The members of `OpenItem` still have the names of the book. |
 | G1, the games | The same as for F3. Each case is a part, as each binding of a book is one | The cases, their painter, and the open case |
 
@@ -930,7 +930,7 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 | Size | Diameter 184 mm. Thickness 19 mm below 90 minutes, 22 mm to 135 minutes and without a known length, 27 mm above |
 | Triangles | 156 on a board, 1,724 in front of the reader |
 | Place | The foot is 3 mm down in the groove. A can goes up 7 mm before it comes out. |
-| Positions | Standing, lying (184 mm wide, at most 8 in a stack), and face-out (190 mm wide). The layout of the client uses only the first one until F5. |
+| Positions | Standing, lying (184 mm wide, at most 8 in a stack), and face-out (190 mm wide). See [The positions as built](#the-positions-as-built). |
 
 | Part | As designed | Departure, and why |
 |---|---|---|
@@ -958,9 +958,38 @@ The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds
 
 What the next steps find:
 
-- **F5:** the three positions of the can are ready, and `scale/kinds.spec.ts` checks them with the real can. `canLean` is `false`, because the separators don't exist yet.
+- **F5 (done):** `scale/positions.spec.ts` checks the positions in both rooms. `canLean` is still `false`, because the separators don't exist (D-F5-1).
 - **F6:** `PulledCan` is the thing in front of the reader. `opensAs: 'tag'` in the kind chooses `CanTag` in place of the pages. The open can needs a third value, or the pages.
 - **F7:** `canLook` in `shared/client` gives the size of a series, and `ItemKind.isInCan` says which items have a can.
+
+### The positions as built
+
+A reader turns an item with the key R, a right click, or a tap with a second finger, in the film room and in the book room. The server saves the position.
+A friend sees it and can't change it.
+
+| Rule | As built |
+|---|---|
+| Width on the board | `ItemPosition.kt` in `shared/client` has it for each kind. The room reads the same values. |
+| Where a lying item goes | On top of the stack at its left, when it is on the same board and has space in number and height. If not, it starts a stack at its place. |
+| Largest stack | 8 items, and the height of the board without 6 mm of air |
+| An item that leaves a stack | It goes directly to the right of the stack. |
+| No space | The free space counts on the board of the item only. The item comes out a little and goes back, and all labels of the shelf show "152 mm missing" for 2.6 seconds. No other item moves. |
+| The turn after a refusal | The next position. So an item that has no space to lie still tries to show its front. |
+| Drag | An item keeps its position. Over a stack, it goes onto the stack. Between two items, a lying item starts its own stack there. |
+| In the hand | The item stays upright. A turn changes the width of the gap where it lands. |
+| Trolley, crate | All items stand. An item that comes back from there stands too. |
+
+**Departures from the design**
+
+- The separators don't exist (D-F5-1).
+- An item that goes from lying to face-out makes two quarter turns, one after the other. The design has one. A long book would touch the stack above its place.
+- There is no undo of a turn (P-117). Three turns bring an item back to its position, but an item that left a stack doesn't go back into the middle of it.
+
+**What the next steps find**
+
+- **F7, the series case, and G1, the games:** add the widths and the limits to `ItemPosition.kt`, and the marks of the front to `frontMarks.ts`. A series case with more than 9 seasons has no face-out.
+- `positionsOf` of the kind can be `null` for a position. The turn then goes to the next one.
+- `ROOMS` in `scale/positions.spec.ts` is the list of rooms for all tests of the positions. Add the room there.
 
 ### New and reused
 
