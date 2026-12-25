@@ -315,13 +315,7 @@ test('the status of the series changes on its card, and the strap gets its color
 
 test('a series in the crate opens, and its reader can change nothing', async ({ page }) => {
   await openRoom(page)
-  const itemId = await find(page, 5)
-  await place(page, itemId).focus()
-  await page.keyboard.press('Space')
-  await page.keyboard.press('Delete')
-  await page.locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
-  await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
-  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+  await openCrated(page, await crate(page, 5))
   await rest(page)
   await expect(rows(page)).toHaveCount(5)
   await expect(page.locator('.strip-ring, .strip-dial, .strip-offer')).toHaveCount(0)
@@ -353,6 +347,23 @@ test('a punch that isn\'t saved comes on the slip, and "Try again" makes it', as
   await expect.poll(() => onServer(page, 0)).toBe(1)
 })
 
+async function crate(page: Page, seasons: number): Promise<string> {
+  const itemId = await find(page, seasons)
+  await place(page, itemId).focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Delete')
+  return itemId
+}
+
+async function openCrated(page: Page, itemId: string) {
+  await page.locator(`[data-object="crate-book ${itemId}"]`).press('Enter')
+  await page.locator('.crate-strip').getByRole('button', { name: 'Open it' }).click()
+  await expect(table(page)).toHaveAttribute('data-ready', 'true')
+}
+
+/** The series that the last motion put into the crate. */
+let inCrate = ''
+
 /** All ways of the open case, in an order that works. Each one ends at rest. */
 const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'a case opens', run: async (page) => { await openSeries(page, 5) } },
@@ -377,6 +388,10 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'they go back', run: closeSeries },
   { name: 'a folded case of the trolley opens', run: async (page) => { await openSeries(page, 13, 'cart') } },
   { name: 'it folds and goes back', run: closeSeries },
+  { name: 'a case goes into the crate', run: async (page) => { inCrate = await crate(page, 5) } },
+  { name: 'a case of the crate opens', run: (page) => openCrated(page, inCrate) },
+  { name: 'it goes back into the crate', run: closeSeries },
+  { name: 'a long case folds into the crate', run: async (page) => { await crate(page, 10) } },
 ]
 
 test('nothing goes through another thing while a case opens, and its papers come out', { tag: NIGHTLY }, async ({ page }) => {
