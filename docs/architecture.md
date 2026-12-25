@@ -1399,6 +1399,7 @@ The app calls it when the account doesn't have the room in the view: behind the 
    view models of its wing in the same frame.
 3. The old room goes into a second `Scene`, at its place beside the new one. `Picture.setBeside` draws both scenes into the same picture.
 4. `warm` draws the start, the middle, and the end of the way without showing them. So no picture and no form goes to the graphics card in the motion.
+   Before this, it waits for the covers of the visible things, at most 0.8 s.
 5. `CameraRig` moves the camera on `viewOnWay` (`ways.ts`). A wide window comes nearer in the middle, so two cabinets are never in the view together.
 6. The old room releases everything. The kept picture is drawn again, and the room is at rest.
 
@@ -1410,7 +1411,7 @@ What stands beside a room is in its description (`extensions`), and `StandingRoo
 the half of the column on its side. A room without a neighbor has the same picture as before these steps.
 
 `useRooms.ts` connects the row with the app: the wings of the account, the last room, the reasons to stay, and the announcements. Each wing has its own view models
-(`roomModels.ts`). They stay until the page closes.
+(`roomModels.ts`). They stay until the page closes. The item in front of the reader is an exception: its view model closes with the room (`useViewModel` with `room`).
 
 Scripts:
 

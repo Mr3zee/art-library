@@ -945,11 +945,11 @@ The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds
 
 | Value | Measured | Bound |
 |---|---|---|
-| Draw calls at rest | 142 | 145 |
-| Draw calls in a motion | 146 with a can, 187 when the lamp goes on | 195 |
-| Triangles in a motion | 302,014 with a can, 426,234 when the lamp goes on | 605,000 |
-| Textures at rest | 42, the same as with empty shelves | 44 |
-| Textures with a can in front of the reader | 44: its lid and its tag | 44 |
+| Draw calls at rest | 142, and 10 more with the projector and the sign | 160 |
+| Draw calls in a motion | 146 with a can, 187 when the lamp goes on, both without the projector | 215 |
+| Triangles in a motion | 302,014 with a can, 426,234 when the lamp goes on, both without the projector | 800,000 |
+| Textures at rest | 42, the same as with empty shelves | 46 |
+| Textures with a can in front of the reader | 44: its lid and its tag | 46 |
 | Shaders that compile in a motion | 0 | 0 |
 | Bytes in one frame, buffers and textures | 105 kB, 238 kB | No bound |
 
