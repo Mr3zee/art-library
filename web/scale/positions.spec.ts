@@ -169,7 +169,8 @@ for (const room of ROOMS) test(`an item without space keeps its position, and th
 })
 
 for (const room of ROOMS) test(`lying items make a stack, and the largest stack takes no more: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
-  await openRoom(page, room)
+  // Among 300 films, each board with this space has the case of a series too.
+  await openRoom(page, room, room === 'films' ? 'books=2000' : 'books=300')
   const items = await seek(page, { free: [190, Infinity], items: 7, hasCases: false })
   for (const [index, { itemId }] of items.entries()) {
     await expectSolid(page, `item ${String(index + 1)} lies down`, () => turn(page, itemId))
