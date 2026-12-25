@@ -84,7 +84,7 @@ class WaysBackPrivacyTest {
         val oldShelf = owner.oldShelfIds().single()
         val cutStatus = owner.cutStatusIds().single()
         val paths = listOf(
-            "/instance", "/me", "/library?wing=BOOKS", "/library/crate", "/library/sharing", "/friends", "/friends/$friend/library", "/library/old-shelves/$oldShelf",
+            "/instance", "/me", "/library?wing=BOOKS", "/library/crate", "/library/sharing", "/friends", "/friends/$friend/library?wing=BOOKS", "/library/old-shelves/$oldShelf",
             "/library/cut-statuses/$cutStatus", "/books/search?query=$KEPT_MARKER", "/admin/federation", "/admin/federation/accounts", "/admin/accounts",
         )
         for (name in listOf("ann", "bob", "dan", null)) RawBrowser(this).use { browser ->

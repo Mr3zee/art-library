@@ -1,0 +1,5 @@
+# For deploy/two-instances-test.sh --b-from: the image of b.test comes from another checkout.
+services:
+  all-in-one:
+    build:
+      context: ${OTHER_BUILD:?}

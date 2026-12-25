@@ -1,0 +1,16 @@
+{
+  "name": "art-library-root",
+  "private": true,
+  "description": "No package. It stops pnpm and npm here: without it, they use a package.json in a folder above the repository.",
+  "engines": {
+    "pnpm": "0.0.0-run-pnpm-in-web-or-site"
+  },
+  "scripts": {
+    "preinstall": "node -e \"console.error('Run pnpm in web/ (or site/): cd web && pnpm install'); process.exit(1)\"",
+    "dev": "node -e \"console.error('Run pnpm in web/ (or site/): cd web && pnpm dev'); process.exit(1)\"",
+    "build": "node -e \"console.error('Run pnpm in web/ (or site/): cd web && pnpm build'); process.exit(1)\"",
+    "lint": "node -e \"console.error('Run pnpm in web/ (or site/): cd web && pnpm lint'); process.exit(1)\"",
+    "typecheck": "node -e \"console.error('Run pnpm in web/ (or site/): cd web && pnpm typecheck'); process.exit(1)\"",
+    "test": "node -e \"console.error('Run pnpm in web/ (or site/): cd web && pnpm test'); process.exit(1)\""
+  }
+}

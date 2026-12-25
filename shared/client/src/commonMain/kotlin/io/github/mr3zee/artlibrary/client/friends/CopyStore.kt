@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -107,7 +108,8 @@ class CopyStore(
     /** @param target the place in the own library. Without a value, the copy goes to the wishlist (P-047). */
     fun copy(visitedItemId: String, target: ItemTarget = WishlistCopy.END_OF_CART) {
         val host = visit.visit.value.host ?: return
-        val item = visit.item(visitedItemId) ?: return
+        // Films, series, and games have no copy yet.
+        val item = visit.item(visitedItemId)?.takeIf { it.record is VisitedEdition } ?: return
         if (visitedItemId in state.value.copying) return
         mutableState.value = state.value.copy(copying = state.value.copying + visitedItemId)
         scope.launch {

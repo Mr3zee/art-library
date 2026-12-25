@@ -179,12 +179,12 @@ class TelemetryPrivacyTest {
         ann.send("DELETE", "/api/v1/friends/invites/$invite").also(::mark)
         val friend = kim.send("POST", "/api/v1/friends/requests", """{"address":"canaryann","invite":{"code":"$code"}}""")
             .also(::mark).text("friends", "0", "id")
-        val room = kim.send("GET", "/api/v1/friends/$friend/library").also(::mark)
+        val room = kim.send("GET", "/api/v1/friends/$friend/library?wing=BOOKS").also(::mark)
         val version = room.text("version")
-        kim.send("GET", "/api/v1/friends/$friend/library?version=$version")
+        kim.send("GET", "/api/v1/friends/$friend/library?wing=BOOKS&version=$version")
         val page = "Q2FuYXJ5cGFnZQ"
         secrets += "page of a visit" to page
-        kim.send("GET", "/api/v1/friends/$friend/library?page=$page", expected = 409..409)
+        kim.send("GET", "/api/v1/friends/$friend/library?wing=BOOKS&page=$page", expected = 409..409)
         kim.send("GET", "/api/v1/friends/$friend/items/$item/cover?size=small", expected = 200..404)
         kim.send("POST", "/api/v1/friends/$friend/items/$item/cover/copy", expected = 201..404)
         val account = ann.send("GET", "/api/v1/admin/federation/accounts").also(::mark).text("accounts", "0", "accountId")
@@ -196,7 +196,7 @@ class TelemetryPrivacyTest {
         return listOf(
             "GET" to "/api/v1/library?wing=BOOKS", "GET" to "/api/v1/books/lookup?isbn=$MATILDA_ISBN", "GET" to "/api/v1/books/search?query=$SEARCH",
             "GET" to "/api/v1/covers/$key?size=small", "DELETE" to "/api/v1/library/items/$item",
-            "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/library?page=$page",
+            "GET" to "/api/v1/friends/$friend/library?wing=BOOKS&version=$version", "GET" to "/api/v1/friends/$friend/library?wing=BOOKS&page=$page",
             "GET" to "/api/v1/friends/$friend/items/$item/cover",
             "POST" to "/api/v1/friends/$friend/items/$item/cover/copy", "DELETE" to "/api/v1/friends/invites/$invite",
             "DELETE" to "/api/v1/friends/$friend",

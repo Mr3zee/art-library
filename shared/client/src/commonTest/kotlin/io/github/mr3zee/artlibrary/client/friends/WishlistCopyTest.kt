@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.seedOtherBooks
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,8 +44,8 @@ class WishlistCopyTest {
 
     /** Fails the test when a copy without a cover asks for one. */
     private object NoVisits : VisitApi {
-        override suspend fun firstPage(friendId: String, knownVersion: String?) = error("No visit.")
-        override suspend fun nextPage(friendId: String, page: String) = error("No visit.")
+        override suspend fun firstPage(friendId: String, wing: Wing, knownVersion: String?) = error("No visit.")
+        override suspend fun nextPage(friendId: String, wing: Wing, page: String) = error("No visit.")
         override suspend fun copyCover(friendId: String, itemId: String): RecordCover = error("No cover.")
     }
 

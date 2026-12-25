@@ -21,9 +21,11 @@ import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
+import io.github.mr3zee.artlibrary.client.suite.VisitRoomsSuite
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.InviteLink
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
@@ -46,6 +48,12 @@ class MemoryVisitApiTest : VisitApiSuite() {
     override fun newGateway(mode: RegistrationMode) =
         InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock, openWings = Wing.entries.toSet())
 
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+}
+
+class MemoryVisitRoomsTest : VisitRoomsSuite() {
+    override fun newGateway(mode: RegistrationMode) = newGateway(Wing.entries.toSet())
+    override fun newGateway(wings: Set<Wing>) = InMemoryGateway(MemorySeed.EMPTY, clock = clock, openWings = wings)
     override fun run(test: suspend () -> Unit) = runTest { test() }
 }
 
@@ -380,6 +388,27 @@ class SimulatedInstancesTest {
         assertEquals(8, rooms.count { it.cart == null })
     }
 
+    /** The table of `addFriendsWithRooms`. */
+    @Test
+    fun hasAFriendForEachCaseOfTheRooms() = runTest {
+        val gateway = InMemoryGateway(domain = "a.example", demoFriends = DemoFriends.EACH_ROOM, openWings = Wing.entries.toSet())
+        val friends = gateway.friends.getFriends().friends.associateBy { it.address.substringBefore('@') }
+        suspend fun room(name: String, wing: Wing) = assertNotNull(gateway.visits.visit(friends.getValue(name).id, wing = wing).library)
+        val rooms = listOf("vera", "theo", "nina", "otto", "rike").associateWith { room(it, Wing.BOOKS).wings }
+        val expected = mapOf(
+            "vera" to listOf(Wing.VIDEO, Wing.BOOKS, Wing.GAMES), "theo" to Wing.entries, "nina" to listOf(Wing.BOOKS, Wing.GAMES), "otto" to listOf(Wing.VIDEO),
+            "rike" to emptyList(),
+        )
+        assertEquals(expected, rooms)
+        val (films, games) = listOf(Wing.VIDEO, Wing.GAMES).map { room("vera", it).items }
+        assertEquals(setOf(ItemKind.FILM, ItemKind.SERIES), films.map { it.kind }.toSet())
+        assertEquals(12 to 11, films.size to games.size)
+        assertTrue(films.any { it.seasons.isNotEmpty() } && games.any { it.ownTotalMinutes != null } && games.any { item -> item.reads.any { it.minutes != null } })
+        // Theo hides the progress.
+        val hidden = room("theo", Wing.VIDEO).items + room("theo", Wing.GAMES).items
+        assertTrue(hidden.all { item -> item.seasons.isEmpty() && item.ownTotalMinutes == null && item.reads.all { it.minutes == null && it.extent == null } })
+    }
+
     @Test
     fun demoHasEachCase() = runTest {
         gateway.addDemoFriends()
@@ -424,14 +453,14 @@ class SimulatedInstancesTest {
             assertEquals(code, assertFailsWith<GatewayException>(address) { gateway.visits.visit(id) }.error?.code, address)
         }
         val large = state.friends.single { it.address == "bea@large.example" }.id
-        assertNotNull(gateway.visits.firstPage(large).nextPage)
+        assertNotNull(gateway.visits.firstPage(large, Wing.BOOKS).nextPage)
         assertTrue(assertNotNull(gateway.visits.visit(large).library).items.size > 2_000)
         val room = assertNotNull(gateway.visits.visit(state.friends.first().id).library)
         assertEquals(7, room.items.size)
         // A missing edition is absent everywhere, also from the shelf.
         val mila = gateway.state.accounts.getValue("mila").wing(Wing.BOOKS).library
         val missing = mila.items.first().recordId
-        val visible = mila.visible("Mila", SharingSwitches.DEFAULT) { id -> gateway.state.editions[id]?.edition?.takeIf { id != missing } }
+        val visible = mila.visible("Mila", SharingSwitches.DEFAULT) { item -> gateway.state.visitedRecord(item).takeIf { item.recordId != missing } }
         assertEquals(6, visible.items.size)
         assertEquals(visible.items.map { it.id }, visible.shelves.flatMap { it.itemIds } + visible.cart.orEmpty())
         // The own library is the same with and without friends.

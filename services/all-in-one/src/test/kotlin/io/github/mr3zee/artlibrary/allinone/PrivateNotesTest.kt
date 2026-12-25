@@ -80,7 +80,7 @@ fun RawBrowser.pagesOfVisit(friend: String): List<List<Any>> = buildList {
 }
 
 fun RawBrowser.visitPage(friend: String, page: String?): HttpResponse<ByteArray> =
-    get("/api/v1/friends/$friend/library${page?.let { "?page=" + URLEncoder.encode(it, Charsets.UTF_8) }.orEmpty()}")
+    get("/api/v1/friends/$friend/library?wing=BOOKS${page?.let { "&page=" + URLEncoder.encode(it, Charsets.UTF_8) }.orEmpty()}")
 
 fun nextPage(answer: HttpResponse<ByteArray>): String? {
     assertEquals(200, answer.statusCode(), answer.text)
@@ -92,7 +92,7 @@ fun RawBrowser.friendAnswers(friend: String, library: PrivateLibrary): List<List
     val pages = pagesOfVisit(friend)
     assertTrue(pages.size > 1, "${pages.size}")
     val version = Json.parseToJsonElement(visitPage(friend, null).text).jsonObject.getValue("version").jsonPrimitive.content
-    val others = listOf("/api/v1/friends", "/api/v1/friends/$friend/library?version=${URLEncoder.encode(version, Charsets.UTF_8)}") +
+    val others = listOf("/api/v1/friends", "/api/v1/friends/$friend/library?wing=BOOKS&version=${URLEncoder.encode(version, Charsets.UTF_8)}") +
         library.items.take(5).flatMap { item -> listOf("small", "medium", "large").map { "/api/v1/friends/$friend/items/$item/cover?size=$it" } }
     val copies = library.items.take(5).map { post("/api/v1/friends/$friend/items/$it/cover/copy", "").parts() }
     return pages + others.map { get(it).parts() } + copies
@@ -100,7 +100,7 @@ fun RawBrowser.friendAnswers(friend: String, library: PrivateLibrary): List<List
 
 /** The answer to the copy of a book, with a number for each random ID. */
 suspend fun GatewayClient.copyText(friend: String, title: String): String {
-    val item = assertNotNull(visits.visit(friend).library).items.single { it.edition.title == title }
+    val item = assertNotNull(visits.visit(friend).library).items.single { it.record.title == title }
     val copy = assertIs<CopyResult.Added>(WishlistCopy(books, library, visits).copy(friend, item, library.getLibrary()))
     val ids = mutableListOf<String>()
     return Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}").replace(Json.encodeToString(AddItemResponse.serializer(), copy.response)) {
@@ -169,7 +169,7 @@ class PrivateNotesTest {
         assertEquals(library.items.size, ownItems.count { PRIVATE_MARKER in it.privateNotes.orEmpty() })
         val item = library.items.first()
         val paths = listOf(
-            "/instance", "/me", "/library?wing=BOOKS", "/library/sharing", "/friends", "/friends/$friend/library", "/friends/${owner.friends.getFriends().friends.first().id}/library",
+            "/instance", "/me", "/library?wing=BOOKS", "/library/sharing", "/friends", "/friends/$friend/library?wing=BOOKS", "/friends/${owner.friends.getFriends().friends.first().id}/library?wing=BOOKS",
             "/friends/$friend/items/$item/cover", "/library/items/$item", "/library/items/$item/private-notes",
             "/books/search?query=$PRIVATE_MARKER", "/books/lookup?isbn=$FOX_ISBN", "/books/batch",
             "/admin/federation", "/admin/federation/accounts", "/admin/accounts",

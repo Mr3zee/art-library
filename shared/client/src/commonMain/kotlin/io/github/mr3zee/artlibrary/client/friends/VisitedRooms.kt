@@ -3,17 +3,20 @@ package io.github.mr3zee.artlibrary.client.friends
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.RecordCover
+import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedMedia
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedPose
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
-import io.github.mr3zee.artlibrary.domain.ItemKind
-import io.github.mr3zee.artlibrary.domain.Wing
+import io.github.mr3zee.artlibrary.api.library.SeasonProgress
+import io.github.mr3zee.artlibrary.api.records.MediaRecord
 import kotlin.time.Instant
 
 /**
@@ -23,7 +26,12 @@ import kotlin.time.Instant
  * It returns the same objects for the items that didn't change, so a new page computes only the new books.
  */
 internal class VisitedRooms {
-    private class Known(val visited: VisitedItem, val item: LibraryItem, val edition: BookEdition)
+    /** One of [edition] and [record] is `null`. */
+    private class Known(val visited: VisitedItem, place: ItemPlace, stackId: String?) {
+        val item: LibraryItem = visited.toItem(place, stackId)
+        val edition: BookEdition? = (visited.record as? VisitedEdition)?.toEdition(visited.id)
+        val record: MediaRecord? = (visited.record as? VisitedMedia)?.toRecord(visited.id)
+    }
 
     private var known = emptyMap<String, Known>()
 
@@ -38,18 +46,17 @@ internal class VisitedRooms {
         known = room.items.associate { visited ->
             val place = places[visited.id] ?: ItemPlace.Cart
             val old = known[visited.id]?.takeIf { it.visited == visited && it.item.place == place && it.item.stackId == stacks[visited.id] }
-            visited.id to (old ?: Known(visited, visited.toItem(place, stacks[visited.id]), visited.edition.toEdition(visited.id)).also { new ->
-                new.edition.cover?.run { coverUrls += listOf(smallUrl, mediumUrl, coverUrl) }
-            })
+            visited.id to (old ?: Known(visited, place, stacks[visited.id]).also { visited.record.cover?.run { coverUrls += listOf(smallUrl, mediumUrl, largeUrl) } })
         }
         return Library(
-            wing = Wing.BOOKS,
+            wing = room.wing,
             shelves = room.shelves,
             cart = room.cart.orEmpty(),
             items = known.values.map { it.item },
             customStatuses = room.customStatuses,
-            editions = known.values.map { it.edition },
+            editions = known.values.mapNotNull { it.edition },
             revision = 0,
+            records = known.values.mapNotNull { it.record },
         )
     }
 }
@@ -73,20 +80,29 @@ private fun VisitedLibrary.stacks(): Map<String, String> = buildMap {
 
 private fun VisitedItem.toItem(place: ItemPlace, stackId: String?) = LibraryItem(
     id = id,
-    // A visit shows only the books.
-    kind = ItemKind.BOOK,
+    kind = kind,
     recordId = id,
     place = place,
     status = status,
     format = format,
-    reads = reads.mapIndexed { index, read -> Experience("$id-read-$index", read.date, read.ratingQuarters, read.review) },
+    reads = reads.mapIndexed { index, read ->
+        Experience("$id-read-$index", read.date, read.ratingQuarters, read.review, read.season, read.venue, read.extent, read.minutes)
+    },
     addedAt = Instant.DISTANT_PAST,
-    opinion = opinion?.let { Opinion(it.ratingQuarters, it.review) },
+    opinion = opinion?.toOwn(),
     stackId = stackId,
     faceOut = pose == VisitedPose.FACE_OUT,
     standingCrop = standingCrop,
     lyingCrop = lyingCrop,
+    edition = copies.edition,
+    holdings = copies.holdings,
+    seasons = seasons.map { SeasonProgress(it.season, it.episodes, it.opinion?.toOwn()) },
+    ownTotalMinutes = ownTotalMinutes,
 )
+
+private fun VisitedOpinion.toOwn() = Opinion(ratingQuarters, review)
+
+private fun VisitedMedia.toRecord(id: String) = MediaRecord(id = id, title = title, year = year, cover = cover?.toOwn(), details = details)
 
 private fun VisitedEdition.toEdition(id: String) = BookEdition(
     id = id,
@@ -101,8 +117,10 @@ private fun VisitedEdition.toEdition(id: String) = BookEdition(
     widthMm = widthMm,
     thicknessMm = thicknessMm,
     isbn13 = isbn13,
-    // The cover of a friend has no key in the own catalog.
-    cover = cover?.let { RecordCover(key = "", it.largeUrl, it.width, it.height, it.dominantColors, it.smallUrl, it.mediumUrl) },
+    cover = cover?.toOwn(),
     source = sourceKey?.source ?: BookSource.MANUAL,
     sourceKey = sourceKey?.key.orEmpty(),
 )
+
+/** The cover of a friend has no key in the own catalog. */
+private fun VisitedCover.toOwn() = RecordCover(key = "", largeUrl, width, height, dominantColors, smallUrl, mediumUrl)

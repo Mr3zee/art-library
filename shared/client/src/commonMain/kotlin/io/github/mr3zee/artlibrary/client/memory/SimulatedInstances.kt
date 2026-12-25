@@ -22,7 +22,7 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         var changesLeft = 0
     }
 
-    private class User(val displayName: String, var library: VisitedLibrary) {
+    private class User(val displayName: String, var rooms: RoomsForFriends) {
         var isTooLarge = false
 
         /** The user names of this gateway that the user is a friend of, on the side of the other instance. */
@@ -32,7 +32,7 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
 
     /** The result of a read of a library. */
     internal sealed interface Answer {
-        class Room(val displayName: String, val library: VisitedLibrary) : Answer
+        class Rooms(val rooms: RoomsForFriends) : Answer
         data object NotFriends : Answer
         data object Paused : Answer
         data object Offline : Answer
@@ -57,10 +57,15 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         return result
     }
 
-    /** Adds a user, or changes the library of a user. */
-    fun addUser(address: String, displayName: String, library: VisitedLibrary = sampleRoom(displayName)) {
+    /**
+     * Adds a user, or changes the library of a user.
+     *
+     * @param rooms the rooms that friends see, in their order. No room: the user closed them all, or never confirmed the card "What friends see".
+     */
+    fun addUser(address: String, displayName: String, vararg rooms: VisitedLibrary = arrayOf(sampleRoom(displayName))) {
         val key = parse(address)
-        users[key]?.let { it.library = library } ?: users.put(key, User(displayName, library))
+        val shown = RoomsForFriends(users[key]?.displayName ?: displayName, rooms.asList())
+        users[key]?.let { it.rooms = shown } ?: users.put(key, User(displayName, shown))
     }
 
     /** The user accepts the request of [userName]. Nothing happens without a request. */
@@ -169,7 +174,7 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
             user == null || friends.account(record.accountId).account.userName !in user.friends -> Answer.NotFriends
             instance.isPaused -> Answer.Paused
             user.isTooLarge -> Answer.TooLarge
-            else -> Answer.Room(user.displayName, user.library)
+            else -> Answer.Rooms(user.rooms)
         }
     }
 

@@ -20,6 +20,7 @@ in a 3D room. The license is AGPL, and the repository is public.
 
 ## Safety
 
+- Run `pnpm` and `npm` only in `web/` or `site/`. The `package.json` in the root is no package: it only stops them there.
 - Delete only single files by their literal path. No recursive delete: no `rm -r`, `find -delete`, or `rsync --delete`.
 - Stop only processes that you started, by their saved process ID. Never stop a process by name, pattern, or port.
 - Use Docker only for Testcontainers and for your own Compose project. Run no command on another container, image, or volume,

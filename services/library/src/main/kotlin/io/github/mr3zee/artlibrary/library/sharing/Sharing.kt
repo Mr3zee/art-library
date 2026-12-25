@@ -103,7 +103,7 @@ class Sharing(private val database: ServiceDatabase, private val instanceWings: 
     }
 
     /** Returns the record of an item that friends see in one of the wings. */
-    suspend fun sharedRecord(accountId: String, itemId: String): Uuid = database.snapshot {
+    suspend fun sharedRecord(accountId: String, itemId: String): SharedRecord = database.snapshot {
         val item = parseId(itemId)
         val account = visitedAccount(accountId)
         val record = if (item == null || account == null) null else {
