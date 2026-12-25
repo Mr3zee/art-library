@@ -149,6 +149,24 @@ test('the key leads along the desk to the keeper’s side, and back to the card'
   await expectStill(page)
 })
 
+test('an open drawer closes before the desk moves', async ({ page }) => {
+  await openDesk(page)
+  const frontOf = () => page.evaluate(() => window.desk.parts.drawer.max[2])
+  const shut = await frontOf()
+  await press(page, 'desk-drawer')
+  await rest(page)
+  expect(await frontOf()).toBeGreaterThan(shut + 20)
+  // The front of the drawer in the first frame of the walk.
+  const first = page.evaluate(() => new Promise<number>((resolve) => {
+    const look = () => { if (window.desk.walk < 0) resolve(window.desk.parts.drawer.max[2]); else requestAnimationFrame(look) }
+    look()
+  }))
+  await press(page, 'keeper-key')
+  expect(await first).toBeCloseTo(shut, 3)
+  await rest(page)
+  expect(await walkOf(page)).toBe(-900)
+})
+
 test('the keyboard goes to the keeper’s side, Escape goes back step by step, and a held key counts one time', async ({ page }) => {
   await openDesk(page)
   await keyButton(page).focus()
