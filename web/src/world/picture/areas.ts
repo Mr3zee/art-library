@@ -45,6 +45,11 @@ export class Areas {
     if (!isEmpty(next)) this.put(next)
   }
 
+  addFrom(other: Areas) {
+    if (other.isWhole) this.addAll()
+    else for (const area of other.list) this.add(area)
+  }
+
   private put(next: PixelArea) {
     const { list } = this
     let area = next
