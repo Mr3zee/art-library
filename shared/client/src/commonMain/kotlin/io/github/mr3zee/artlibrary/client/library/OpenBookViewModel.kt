@@ -85,6 +85,7 @@ class OpenBookViewModel(
     private val shape: BookcaseShape = BookcaseShape(),
     private val writeDate: (PartialDate) -> String = PartialDate::toWords,
 ) : ViewModel<OpenBookState>(OpenBookState(), dispatcher) {
+    private val own = drafts.ofRoom(store)
     private var itemId: String? = null
 
     /** See [OpenBookState.rubbingId]. Each action except the second [rubOut] ends it. */
@@ -117,7 +118,7 @@ class OpenBookViewModel(
 
     /** Does the failed action again, also for a book that is closed now. Without [OpenBookState.canTryAgain], it does nothing. */
     fun tryAgain() {
-        val retry = drafts.bookRetry ?: return
+        val retry = own.bookRetry ?: return
         show(problem = null)
         retry()
     }
@@ -750,15 +751,15 @@ class OpenBookViewModel(
 
     /** Ends work that can be older than the view model that shows its result. @param retry does the work again when it can work later */
     private fun finish(problem: Problem?, retry: () -> Unit) {
-        drafts.bookProblem = problem
-        if (problem?.canPass == true) drafts.bookRetry = retry
+        own.bookProblem = problem
+        if (problem?.canPass == true) own.bookRetry = retry
         show()
         drafts.touch()
     }
 
     /** Computes the state from the library and the drafts. */
-    private fun show(problem: Problem? = drafts.bookProblem) {
-        drafts.bookProblem = problem
+    private fun show(problem: Problem? = own.bookProblem) {
+        own.bookProblem = problem
         store.state.value.current?.let(::settle)
         val library = library()
         val item = openItem()
@@ -776,8 +777,8 @@ class OpenBookViewModel(
             notesDraft = item?.let { drafts.notes[it.id]?.toDraft(isSaving = it.id in drafts.savingNotes) },
             statuses = library?.takeIf { item != null }?.statusPicker(item, drafts.status) ?: StatusPicker(),
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
-            problem = drafts.bookProblem,
-            canTryAgain = drafts.bookRetry != null,
+            problem = own.bookProblem,
+            canTryAgain = own.bookRetry != null,
         )
     }
 
@@ -812,7 +813,7 @@ class OpenBookViewModel(
     }
 
     private fun confirm() {
-        if (drafts.bookProblem?.kind == ProblemKind.UNCONFIRMED) drafts.bookProblem = null
+        if (own.bookProblem?.kind == ProblemKind.UNCONFIRMED) own.bookProblem = null
     }
 
     /** When another device removes the read that the user changes, the text becomes a new line. */
@@ -825,7 +826,7 @@ class OpenBookViewModel(
         drafts.reads[newLine] = drafts.reads.getValue(key)
         forget(key)
         drafts.openReads[item.id] = newLine
-        drafts.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
+        own.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
     }
 }
 

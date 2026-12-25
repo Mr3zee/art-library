@@ -23,6 +23,8 @@ export interface PictureCost {
  * The canvas can't do this: a browser takes its picture away after each frame.
  */
 export class Picture {
+  /** The room that leaves, during the way to the next one. */
+  private beside: Scene | null = null
   readonly watch = new SceneWatch()
   /** For a comparison: each frame draws the complete picture. */
   isPlain = false
@@ -58,6 +60,26 @@ export class Picture {
   }
 
   /**
+   * Draws this scene too, in the same picture, until the next call. It has the same number of lights as the room, so all things keep their shaders.
+   * three.js connects a material with the lights of a scene when their version is another one, and each scene has its own version.
+   */
+  setBeside(scene: Scene | null) {
+    this.beside = scene
+    this.watch.forget()
+  }
+
+  /** Gives everything in the view of the camera to the graphics card before a motion shows it. The canvas keeps its picture. */
+  warm(scene: Scene, camera: Camera) {
+    if (this.size.x === 0) return
+    camera.updateMatrixWorld()
+    scene.updateMatrixWorld()
+    this.watch.areas.start(this.size.x, this.size.y)
+    this.watch.areas.addAll()
+    this.work(scene, camera, false)
+    this.watch.forget()
+  }
+
+  /**
    * Draws the parts that changed.
    *
    * @param isEmptied the canvas lost its picture, for example after a new size, so it needs it again
@@ -72,6 +94,8 @@ export class Picture {
     if (this.isPlain) watch.forget()
     watch.compare(scene, camera, next.x, next.y, renderer.toneMappingExposure)
     const { areas, hasNewShadows } = watch
+    // It comes first, so a frame that leaves out the shadows notes the complete picture as late.
+    if (this.beside) areas.addAll()
     if (hasNewShadows && this.keepsShadows) {
       if (!this.areShadowsOld) this.late.start(next.x, next.y)
       this.late.addFrom(areas)
@@ -133,8 +157,18 @@ export class Picture {
     renderer.setRenderTarget(target)
     if (!watch.areas.isWhole) watch.showOnly(area)
     renderer.render(scene, camera)
+    if (this.beside) this.drawBeside(this.beside, camera)
     if (!watch.areas.isWhole) watch.showAll()
     renderer.setRenderTarget(null)
+  }
+
+  private drawBeside(scene: Scene, camera: Camera) {
+    const { renderer } = this
+    // The room that leaves keeps its last shadows, because nothing moves in it.
+    renderer.shadowMap.needsUpdate = false
+    renderer.autoClear = false
+    renderer.render(scene, camera)
+    renderer.autoClear = true
   }
 
   private resize(size: Vector2) {

@@ -8,6 +8,7 @@ import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
 import type { CrateControls } from '../useCrate.ts'
 import type { Travel } from '../Travel.ts'
+import type { Side, Ways } from '../ways.ts'
 import type { DeskControls } from '../useDesk.ts'
 import type { RoomLook } from '../rooms/RoomDescription.ts'
 import type { LampObject } from './LampObject.ts'
@@ -75,6 +76,16 @@ export interface OldLabelsControls {
   hangUp: (id: string, index: number | null) => void
 }
 
+/** The ways to the rooms beside this one. */
+export interface WayControls {
+  ways: Ways
+  /** The next room can come at once. */
+  isReady: (side: Side) => boolean
+  /** The reader is near the sign, so the next room gets ready. */
+  prepare: (side: Side) => void
+  go: (side: Side) => void
+}
+
 /** What an object knows about the app, for each render of React. */
 export interface RoomState {
   /** `null` in a browser without WebGL, and while the graphics card starts again. */
@@ -95,6 +106,7 @@ export interface RoomState {
   addressBook: { isOpen: boolean; /** The friends didn't load. */ isClasped: boolean; open: () => void }
   /** The letters in the rack, the front one first. */
   letters: { waiting: readonly WaitingLetter[]; isOpen: boolean; open: () => void }
+  way: WayControls
   /** The library and the fonts are there. */
   isReady: boolean
   /** The book that had the focus last. */

@@ -32,6 +32,7 @@ export function layOutFilmRoom(shape: Shape, tokens: Tokens): Room {
   return {
     ...room,
     width: room.width + CART_LEVER_MORE_MM,
+    ends: { ...room.ends, right: room.ends.right + CART_LEVER_MORE_MM },
     drawers: drawersOf(bays[0] ?? { left: 0, right: 0 }, floor + LEG_MM, opening.bottom),
     bell: { x: free, y: 405 },
     spare: { x: free, y: 290 },

@@ -11,15 +11,15 @@ type Limits = Record<string, [raw: number, gzip: number]>
  */
 const FIRST: Limits = {
   index: [8.5, 4.1],
-  design: [20.5, 6.2],
+  design: [20.6, 6.4],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [332.3, 117],
+  World: [342.8, 120.5],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
-  parts: [100.1, 37.1],
+  parts: [111.2, 41.5],
   /** The objects that more than one room has. */
-  things: [200.5, 66.8],
+  things: [202.9, 67.8],
   /** The room that the reader sees first. */
-  bookRoom: [25.5, 9.7],
+  bookRoom: [29.8, 11.7],
   client: [1473, 418],
   three: [980, 255],
   react: [230, 71],
@@ -32,9 +32,9 @@ const FIRST: Limits = {
  */
 const LATE: Limits = {
   NoCard: [2, 1],
-  BookPages: [52.7, 17.1],
-  /** The room is closed, so nothing loads it. */
-  filmRoom: [39.1, 15.7],
+  BookPages: [52.8, 17.2],
+  /** Only a reader with films loads it. */
+  filmRoom: [42.7, 17.5],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']

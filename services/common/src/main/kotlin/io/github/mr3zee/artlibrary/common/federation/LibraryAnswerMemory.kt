@@ -19,10 +19,16 @@ private const val COPIES = 8L
 /** `ReadSharedLibraryResponse` of `artlibrary.federation.v1`. */
 private val LIBRARY_ANSWER = run {
     val value = Shape(330)
+    val read = Shape(480)
     val edition = Shape(700, 1 to value, 13 to value)
-    val item = Shape(440, 2 to edition, 3 to value, 5 to value, 6 to value)
+    val gameCopy = Shape(330, 4 to value)
+    val copy = Shape(330, 2 to gameCopy)
+    val season = Shape(330, 3 to value)
+    val item = Shape(
+        660, 2 to edition, 3 to value, 5 to read, 6 to value, 11 to gameCopy, 12 to copy, 13 to season, 15 to value, 16 to value,
+    )
     val library = Shape(420, 2 to value, 3 to value, 4 to value)
-    Shape(1_000, 1 to Shape(420, 3 to library), 2 to Shape(420, 1 to item, 2 to Shape(420, 2 to value)))
+    Shape(1_000, 1 to Shape(420, 3 to library), 2 to Shape(420, 1 to item, 2 to Shape(420, 2 to read)))
 }
 
 /**

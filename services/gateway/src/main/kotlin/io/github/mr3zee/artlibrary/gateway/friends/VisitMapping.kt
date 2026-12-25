@@ -5,10 +5,12 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
+import io.github.mr3zee.artlibrary.api.friends.VisitedPose
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
+import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
@@ -16,12 +18,14 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
+import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.presence
@@ -46,7 +50,19 @@ internal fun SharedItem.toApi(friendId: String) = VisitedItem(
     format = if (presence.hasFormat) format.toApi() else null,
     reads = reads.map { it.toApi() },
     opinion = if (presence.hasOpinion) opinion.toApi() else null,
+    pose = pose.toApi(),
+    standingCrop = if (presence.hasStandingCrop) standingCrop.toApi() else null,
+    lyingCrop = if (presence.hasLyingCrop) lyingCrop.toApi() else null,
 )
+
+private fun SharedPose.toApi(): VisitedPose = when (this) {
+    SharedPose.FACE_OUT -> VisitedPose.FACE_OUT
+    SharedPose.LYING -> VisitedPose.LYING
+    SharedPose.ON_ITEM_BEFORE -> VisitedPose.ON_ITEM_BEFORE
+    SharedPose.STANDING, SharedPose.UNSPECIFIED, is SharedPose.UNRECOGNIZED -> VisitedPose.STANDING
+}
+
+private fun SharedCoverCrop.toApi() = CoverCrop(left, top, height)
 
 private fun SharedOpinion.toApi() = VisitedOpinion(
     ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
@@ -76,6 +92,8 @@ private fun SharedBuiltInStatus.toApi(): BuiltInStatus? = when (this) {
     SharedBuiltInStatus.READ -> BuiltInStatus.FINISHED
     SharedBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
     SharedBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
+    SharedBuiltInStatus.WAITING -> BuiltInStatus.WAITING
+    SharedBuiltInStatus.ENDLESS -> BuiltInStatus.ENDLESS
     SharedBuiltInStatus.UNSPECIFIED, is SharedBuiltInStatus.UNRECOGNIZED -> null
 }
 

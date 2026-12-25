@@ -5,8 +5,8 @@ package io.github.mr3zee.artlibrary.federation
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
-import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceWings
+import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
@@ -18,12 +18,43 @@ import io.github.mr3zee.artlibrary.federation.remote.SharedLibraryServiceImpl
 import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
+import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
+import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
+import io.github.mr3zee.artlibrary.federation.v1.SharedItem
+import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
+import io.github.mr3zee.artlibrary.federation.v1.SharedOwnPlatform
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
+import io.github.mr3zee.artlibrary.federation.v1.SharedPlayExtent
+import io.github.mr3zee.artlibrary.federation.v1.SharedPose
+import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeason
+import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
+import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
 import io.github.mr3zee.artlibrary.federation.v1.Wing
+import io.github.mr3zee.artlibrary.federation.v1.copy
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CoverCrop
+import io.github.mr3zee.artlibrary.library.v1.GameCopy
+import io.github.mr3zee.artlibrary.library.v1.Holding
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.OwnPlatform
+import io.github.mr3zee.artlibrary.library.v1.PlayExtent
+import io.github.mr3zee.artlibrary.library.v1.SharedOpinion as LibraryOpinion
+import io.github.mr3zee.artlibrary.library.v1.SharedPose as LibraryPose
+import io.github.mr3zee.artlibrary.library.v1.SharedRead as LibraryRead
+import io.github.mr3zee.artlibrary.library.v1.SharedSeason as LibrarySeason
+import io.github.mr3zee.artlibrary.library.v1.Venue
+import io.github.mr3zee.artlibrary.library.v1.VideoMedium
+import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
+import io.github.mr3zee.artlibrary.library.v1.invoke
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,7 +83,6 @@ import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import org.junit.jupiter.api.Tag
-import io.github.mr3zee.artlibrary.library.v1.Wing as LibraryWing
 
 /** What another instance gets from this one. Eve is a friend of Ann and writes her calls by hand. */
 class SharedLibraryServiceTest {
@@ -173,20 +203,153 @@ class SharedLibraryServiceTest {
         }
     }
 
-    /** `library` has the second check of the wing. So it must get the wing of the request in each call of a page. */
+    /** `library` has the rule for the wings. So it must get the wing of the request in each call of a page, and never one that the friend doesn't know. */
     @Test
     fun theLibraryGetsTheWingOfTheRequest() = test {
         owner.setBooks { listOf(FakeBook()) }
+        val features = listOf("wing-video", "wing-games")
         val wings = mapOf(
             Wing.BOOKS to LibraryWing.BOOKS, Wing.VIDEO to LibraryWing.VIDEO, Wing.GAMES to LibraryWing.GAMES,
             Wing.UNSPECIFIED to LibraryWing.UNSPECIFIED, Wing.UNRECOGNIZED(9) to LibraryWing.UNSPECIFIED,
         )
-        for ((wing, expected) in wings) {
+        for ((wing, expected) in wings) for (known in listOf(features, emptyList())) {
             app.library.askedWings.clear()
-            page(wing = wing)
+            app.library.askedKinds.clear()
+            page(wing = wing, features = known)
             val calls = if (wing == Wing.BOOKS) setOf("outline", "items", "counter") else setOf("outline", "counter")
-            assertEquals(calls.map { it to expected }.toSet(), app.library.askedWings.toSet(), "$wing")
+            val ofLibrary = if (known.isEmpty() && wing != Wing.BOOKS) LibraryWing.UNSPECIFIED else expected
+            assertEquals(calls.map { it to ofLibrary }.toSet(), app.library.askedWings.toSet(), "$wing, $known")
+            val kinds = if (known.isEmpty()) listOf(ItemKind.BOOK) else listOf(ItemKind.BOOK, ItemKind.FILM, ItemKind.SERIES, ItemKind.GAME)
+            assertEquals(setOf(kinds), app.library.askedKinds.toSet(), "$wing, $known")
         }
+    }
+
+    /** The list has the shared wings in the order of the rooms. A wing that the friend's instance doesn't know changes nothing for it, also not the version. */
+    @Test
+    fun theHeaderNamesTheSharedWings() = test {
+        val features = listOf("wing-games", "wing-video")
+        suspend fun start(features: List<String>) = page(features = features).start().let { it.library.wings to it.version }
+        val (books, version) = start(emptyList())
+        assertEquals(listOf(Wing.BOOKS), books)
+        owner.share(LibraryWing.GAMES, LibraryWing.BOOKS, LibraryWing.VIDEO)
+        assertEquals(listOf(Wing.GAMES, Wing.BOOKS, Wing.VIDEO), start(features).first)
+        assertEquals(listOf(Wing.BOOKS) to version, start(emptyList()))
+        assertEquals(listOf(Wing.GAMES, Wing.BOOKS), start(listOf("wing-games")).first)
+        // The books are closed now, and the friend still gets the list.
+        owner.share(LibraryWing.GAMES)
+        owner.setBooks { listOf(FakeBook()) }
+        val closed = page(features = features).start().library
+        assertEquals(listOf(Wing.GAMES) to 0, closed.wings to closed.itemCount)
+        assertEquals(0, closed.shelves.size)
+    }
+
+    /** The owner closes the wing between two pages. */
+    @Test
+    fun aClosedWingEndsAVisit() = test {
+        owner.setBooks { List(2) { largeBook() } }
+        val token = page().token()
+        owner.share()
+        assertEquals("ABORTED", eve.outcome(eve.library(id, token = token)))
+    }
+
+    // The facts of an item.
+
+    private suspend fun Visit.sentItems(): List<SharedItem> =
+        page().flatMap { (it.part as? ReadSharedLibraryResponse.Part.Batch)?.value?.items.orEmpty() }
+
+    /** What the reader of the other instance shows, after its checks. */
+    private suspend fun Visit.shownItems(): List<SharedItem> = read(pages()).flatMap { it.items }
+
+    /** Each fact of `library` has its place in the contract. */
+    @Test
+    fun aFriendGetsEachFactOfAnItem() = test {
+        val book = FakeBook(facts = {
+            seasons = listOf(LibrarySeason { season = 2; episodes = 3; opinion = LibraryOpinion { ratingQuarters = 16; review = "So far" } })
+            edition = GameCopy { platform = "OTHER"; caseFamily = "OTHER"; ownPlatform = OwnPlatform { name = "Vectrex"; code = "VX" } }
+            copies = listOf(
+                Holding { kind = Holding.Kind.Video(VideoMedium.UHD_BLU_RAY) },
+                Holding { kind = Holding.Kind.Game(GameCopy { platform = "PC"; caseFamily = "DIGITAL"; store = "GOG" }) },
+            )
+            totalMinutes = 90
+            standingCrop = CoverCrop { left = 1; top = 2; height = 3 }
+            lyingCrop = CoverCrop { left = 4; top = 5; height = 6 }
+            reads = listOf(LibraryRead { date = "2020"; season = 0; venue = Venue.HOME; extent = PlayExtent.EVERYTHING; minutes = 0 })
+            status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.WAITING) }
+        })
+        owner.setBooks { listOf(book) }
+        val item = sentItems().single()
+        val expected = SharedItem {
+            id = book.id
+            record = item.record
+            pose = SharedPose.STANDING
+            seasons = listOf(SharedSeason { season = 2; episodes = 3; opinion = SharedOpinion { ratingQuarters = 16; review = "So far" } })
+            mainCopy = SharedGameCopy { platform = "OTHER"; caseFamily = "OTHER"; ownPlatform = SharedOwnPlatform { name = "Vectrex"; code = "VX" } }
+            copies = listOf(
+                SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.UHD_BLU_RAY) },
+                SharedCopy { kind = SharedCopy.Kind.Game(SharedGameCopy { platform = "PC"; caseFamily = "DIGITAL"; store = "GOG" }) },
+            )
+            totalMinutes = 90
+            standingCrop = SharedCoverCrop { left = 1; top = 2; height = 3 }
+            lyingCrop = SharedCoverCrop { left = 4; top = 5; height = 6 }
+            reads = listOf(SharedRead { date = "2020"; season = 0; venue = SharedVenue.HOME; extent = SharedPlayExtent.EVERYTHING; minutes = 0 })
+            status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.WAITING) }
+        }
+        assertEquals(expected, item)
+        // The other side keeps all of them, and cleans the title.
+        val shown = shownItems().single()
+        assertEquals(expected.copy { record = shown.record }, shown)
+        owner.setBooks { listOf(book.copy(facts = { status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.ENDLESS) } })) }
+        assertEquals(SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.ENDLESS), sentItems().single().status.kind)
+    }
+
+    /** An item without a record is absent. So it must not matter that it is the bottom of a stack, and that the owner hides it. */
+    private fun leavesNoTraceInAStack(itemsOfPart: Int) = test {
+        val (lying, above) = LibraryPose.LYING to LibraryPose.ON_ITEM_BEFORE
+        val books = listOf(LibraryPose.STANDING, lying, above, above, lying, LibraryPose.FACE_OUT).map { FakeBook(pose = it) }
+        app.library.maxItemsOfPart = itemsOfPart
+        for (missing in books.indices) {
+            app.catalog.missing.clear()
+            app.catalog.missing += books[missing].editionId
+            owner.setBooks { books }
+            val before = shownItems()
+            val version = page().start().version
+            // `library` gives the poses among the items that aren't hidden.
+            owner.setBooks {
+                val next = books.getOrNull(missing + 1)?.takeIf { books[missing].pose == lying && it.pose == above }
+                books.filter { it != books[missing] }.map { if (it == next) it.copy(pose = lying) else it }
+            }
+            val after = shownItems()
+            assertEquals(before, after, "$missing")
+            assertEquals(version, page().start().version, "$missing")
+            assertTrue(before.zipWithNext().none { (first, second) -> first.pose == SharedPose.STANDING && second.pose == SharedPose.ON_ITEM_BEFORE })
+        }
+    }
+
+    /** A part of the answer of `library` can start in a stack. Two tests, because one friend can have only 30 reads. */
+    @Test
+    fun anItemWithoutARecordLeavesNoTraceInAStack() = leavesNoTraceInAStack(itemsOfPart = 500)
+
+    @Test
+    fun anItemWithoutARecordLeavesNoTraceInAStackInSmallParts() = leavesNoTraceInAStack(itemsOfPart = 1)
+
+    /** The hash of an item from `library` doesn't have the pose, so the version must add it. */
+    @Test
+    fun eachPoseHasItsVersion() = test {
+        val (first, second) = List(2) { FakeBook(pose = LibraryPose.LYING) }
+        val poses = listOf(LibraryPose.STANDING, LibraryPose.FACE_OUT, LibraryPose.LYING, LibraryPose.ON_ITEM_BEFORE)
+        val versions = poses.map { pose ->
+            owner.setBooks { listOf(first, second.copy(pose = pose)) }
+            page().start().version
+        }
+        assertEquals(poses.size, versions.toSet().size)
+    }
+
+    /** One item can have 256 KiB of reviews of its seasons without one read. */
+    @Test
+    fun aLargeItemWithoutReadsIsInOneMessage() = test {
+        val text = "ж".repeat(10_000)
+        owner.setBooks { List(2) { FakeBook(facts = { seasons = List(13) { LibrarySeason { season = it; episodes = 1; opinion = LibraryOpinion { review = text } } } }) } }
+        assertEquals(listOf(13, 13), shownItems().map { it.seasons.size })
     }
 
     /** The checks of the friendship come first, so a stranger learns nothing from the wing. */

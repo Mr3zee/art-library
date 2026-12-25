@@ -451,20 +451,45 @@ hide this, and that is out of scope.
 
 | Data | Default | Control of the owner |
 |---|---|---|
-| Shelves with their names and the order | Yes | None. This is the room. |
-| Books on the shelves, in the order of the owner | Yes | Hide one book (P-044) |
-| Status, custom statuses, format | Yes | Hide one book |
-| Reads: ratings, as a number of quarters from 4 to 40 (T-102) | Yes | One switch for the library (P-043) |
-| Reads: dates | Yes | One switch for the library (P-043) |
-| Reads: reviews | Yes | One switch for the library (P-043) |
-| Opinion of a book without a finished read (P-086): rating and review | Yes | The switches for the ratings and for the reviews |
-| Wishlist cart | Yes | One switch for the library (P-042) |
+| Each opened room (wing) and the order of the rooms | Yes, at once (P-163) | Close the room for all friends |
+| Shelves with their names and the order | Yes | Close the room |
+| Items on the shelves, in the order of the owner | Yes | Hide one item (P-044) |
+| Wishlist cart | Yes | One switch for all rooms (P-042) |
 | Metadata and cover of each visible book, also for a manual edition | Yes | Hide one book |
 | Display name | Yes | None |
 | Design of the room | In milestone 3 | |
 
-A friend never gets these data: hidden books and their number, the time when a book was added, the revision of the
-library, account IDs, sessions, the account that made a manual edition, and other friends.
+#### What a friend gets
+
+The table has each fact of a visible item. The owner has five switches: ratings, dates, reviews, wishlist, and progress (P-162). They count for all
+rooms and all friends. `VisibleFacts.kt` in `library` is the only place of the rule.
+
+| Fact | Books | Films and series | Games | A friend gets it |
+|---|---|---|---|---|
+| Kind, status with its name and color, format | Yes | Yes | Yes | Always |
+| Stands, face-out, starts a stack, or lies on the item before it (P-158) | Yes | Yes | Yes | Always |
+| The part of the cover on a standing and on a lying item (P-141) | Yes | Yes | Yes | Always |
+| Copies: medium | – | Yes | – | Always |
+| Main edition and copies: platform, case, store, own name and code | – | – | Yes | Always |
+| Number and order of the lines (reads, watches, plays), and the season of each line | Yes | Yes | Yes | Always |
+| Date of a line (T-102 has the rating of a line as a number of quarters from 4 to 40) | Yes | Yes | Yes | Switch "dates" (P-043) |
+| Place of a showing: cinema, home, elsewhere | – | Yes | – | Switch "dates" |
+| Rating of a line, and of an opinion without a finished line (P-086) | Yes | Yes | Yes | Switch "ratings" (P-043) |
+| Review of a line and of an opinion | Yes | Yes | Yes | Switch "reviews" (P-043) |
+| "Story" or "everything", and the minutes of a play | – | – | Yes | Switch "progress" |
+| Total time that the owner wrote | – | – | Yes | Switch "progress" |
+| Episodes seen in a season | – | Series | – | Switch "progress" |
+| "So far" of a season that isn't finished | – | Series | – | "Progress" together with "ratings" for the rating, and with "reviews" for the review |
+
+- An owner hides the opinion "so far" of a complete series with the ratings and the reviews only, as the one of a book.
+- No answer says that a switch is off. A hidden value looks the same as a missing one.
+- A season whose visible values are all gone is absent.
+- A visit shows only the books until step M7 of [Films, series, and video games](media-model.md#10-steps). Instances already have the fields.
+
+#### What a friend never gets
+
+A friend never gets these data: hidden items and their number, that a room is closed or how many other rooms exist, the ID of a stack, the time when an
+item was added, the revision of the library, account IDs, sessions, the account that made a manual edition, and other friends.
 
 A book in the crate is out of the library. A friend gets the same answers as for a deleted book, and nothing says that the crate exists.
 
@@ -490,9 +515,10 @@ A friend never gets a crossed-out line, and no switch shows it (P-125):
   gets no hidden data.
 - The switches and the hidden books exist only on the instance of the owner. For the design of the filter, see
   [Hidden data](#hidden-data).
-- The app shows the four switches and the number of reviews before the first friend request, the first acceptance, and
+- The app shows the switches and the number of reviews before the first friend request, the first acceptance, and
   the first invite link of a user. The defaults stay on (P-043). Users wrote their reviews in a private app before
-  friends existed, so they must see this choice first.
+  friends existed, so they must see this choice first. `library` stores the confirmation and makes the rule true: until the user confirmed, a friend gets
+  the answer of a closed room for each room. No server rejects a request, an acceptance, or a link without it.
 - The switches are the same for all friends. Rules for single friends need groups, and groups are a step to a
   social network.
 - When the owner hides the dates, the reads keep their order. A read without a date (P-069) then looks the same as each other
@@ -1188,7 +1214,7 @@ sequenceDiagram
   loop Each page, until a page has no token
     A->>B: ReadSharedLibrary with the token of the page before, signed
     Note over B: Checks the signature and the friendship, then the token
-    Note over B: Removes hidden books, applies the switches for ratings, dates, reviews, wishlist
+    Note over B: Removes hidden books, applies the switches for ratings, dates, reviews, wishlist, progress
     B-->>A: At most 500 books, signed. The first page also has the shelves.
     Note over A: Checks the signature of the answer and the values, stores nothing
     A-->>U: The page
@@ -1274,12 +1300,14 @@ A library of any size comes in pages, so its size never stops a visit. A friend 
 
 ### Wings and kinds
 
-A library has wings: the books, films with series, and games. Today, only the books are open. `AskedWing` in `remote/SharedWings.kt` is the only rule for
-which wings a friend sees.
+A library has wings: the books, films with series, and games. By default, an instance has only the books. `wingsForFriends` in `library` is the only rule for
+which wings a friend sees: none until the owner confirmed "What friends see", and then each opened wing that the owner didn't close (P-163). `AskedWing` in `remote/SharedWings.kt` only leaves out the ones that the
+friend's instance doesn't know.
 
-- **A closed wing** is an empty library with the name of the owner. The answer is the same for a wing that this release doesn't have, a wing that
-  no release has, and a request without a wing (P-046). A later step adds the wings that the owner doesn't show, with the same answer.
-- **`wings` in the first page** has the wings that the friend can ask for. An absent wing has no reason.
+- **A closed wing** is an empty library with the name of the owner. The answer is the same for a wing that the owner closed, each wing before the
+  owner confirmed "What friends see", a wing that the owner never opened, a wing that this instance doesn't have, a wing that no release has, and a request without a wing (P-046).
+- **`wings` in the first page** has the wings that the friend can ask for, in the order of the rooms. An absent wing has no reason. The answer for a closed wing
+  has the same list, so its owner can still show the others.
 - **The features** of the reader in the request limit the wings and the kinds. Nobody trusts them: a false list shows only what the same friend can see
   with another release. The features are `wing-video` and `wing-games`. An instance names a feature only when the wing is open.
 - **An unknown kind** is an item without a known `record`. The reader's `federation` counts it for the structure and removes its data. The client
@@ -1312,7 +1340,7 @@ The rules P-042, P-043, and P-044 apply before the data leaves the instance of t
 1. `library` reads the library of the owner in one transaction.
 2. It removes the hidden items from the shelves, the cart, and the list of items. An item in the crate isn't in one of these lists, and it goes away
    with the same condition (`itemsForFriends` in `library`). This is the only place of the rule.
-3. It removes the ratings, the dates, the reviews, and the cart when their switch is off. The switches for the ratings and the reviews
+3. It removes each fact whose switch is off, and the cart: see [What a friend gets](#what-a-friend-gets). The switches for the ratings and the reviews
    also apply to the opinions. An opinion without a value that is left goes away.
 4. It keeps only the custom statuses that a visible item has.
 5. It returns the type `SharedLibrary`. This type has no field for "hidden", a stored position, or a revision. So
@@ -1333,6 +1361,9 @@ owner has isn't in the answer.
 | Custom status that only a hidden item has | Not in the answer |
 | Edition or cover of a hidden item | The edition is only inside a visible item. The cover returns the same `NOT_FOUND` as an unknown item. |
 | Error for a library that is too large | The limit counts only the visible data. It applies to a friend on the same instance too. |
+| Stack with a hidden item | A pose for each item, without the ID of the stack. Without the hidden item, the stack has no gap. |
+| Closed room | The same answer as for a room that the owner never opened. Its sharing counter is always 0, and the one of an open room never is. |
+| Owner who didn't confirm "What friends see" | The same answer as for an owner who closed all rooms. The confirmation raises the counters of all rooms, so a friend gets the open rooms at the next visit. |
 | Item with an edition that the catalog doesn't have | Absent everywhere, as a hidden item. A visit logs nothing about it (P-049). The gateway logs an error when the owner loads the own library. |
 | Order of the items in the batches | The order of the visible lists, not the order in the database |
 | Time when an item was added | Not in the answer |
@@ -1356,7 +1387,7 @@ What stays visible:
 - With the dates, the ratings, or the reviews off, a hidden value looks the same as a missing one.
 
 `library` has a counter for each wing of an account. It increases with each change of the wing, of the switches, of the display
-name, and of the order of the rooms, also when a friend can't see the change. A change of the private notes, rubbing a crossed-out line out, and emptying the crate are the only exceptions: see below. `federation` reads the state of the friendship and this counter
+name, and of the rooms (a new one, a closed one, an open one, their order), also when a friend can't see the change. A change of the private notes, rubbing a crossed-out line out, and emptying the crate are the only exceptions: see below. `federation` reads the state of the friendship and this counter
 (`GetSharingCounter`) before a page leaves and before its signature. After a change of the counter, it filters the library again and compares the
 `version` of the visible data:
 
@@ -1823,8 +1854,8 @@ The objects are the door with the mail slot and the address book (P-048):
   for it: the app draws one for each friend and each sent request with a `newLock`. The confirmation has the key ID that the
   user saw, so the user never confirms a key that arrived later.
 - A declined request has no object. To change the mind, the user writes the address on an empty card.
-- The switches for ratings, dates, reviews, and wishlist are in the desk drawer. The switch for a hidden book is on the
-  open book.
+- The switches for ratings, dates, reviews, and wishlist are on the card "What friends see". `SharingViewModel` also has the switch for the
+  progress and the rooms that friends see, and the card doesn't show them yet. The switch for a hidden book is on the open book.
 
 ## Delivery plan
 

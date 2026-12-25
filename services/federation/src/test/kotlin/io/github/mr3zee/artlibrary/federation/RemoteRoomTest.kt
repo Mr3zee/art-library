@@ -13,20 +13,29 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
+import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
+import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
+import io.github.mr3zee.artlibrary.federation.v1.SharedOwnPlatform
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
+import io.github.mr3zee.artlibrary.federation.v1.SharedPlayExtent
+import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeason
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
+import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
 import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
@@ -177,7 +186,7 @@ class RemoteRoomTest {
         // One item on the shelf and three on the cart.
         val first = open(first(4, listOf(shelf("s", 1)), 3, next = token), batch(item("1", reads = List(400) { SharedRead {} })))
         val place = assertNotNull(first.next)
-        assertEquals(RemotePlace(version, 4, 1, 1, "1", 400, pages = 1, size = 100L + "1Title".length + 400 * 50, token), place)
+        assertEquals(RemotePlace(version, 4, 1, 1, "1", 400, pages = 1, size = 100L + "1Title".length + 400 * 50, isOnShownItem = false, token), place)
         assertEquals(place, RemotePlace.parse(place.toBytes()))
         fun next(token: ByteString? = this.token, change: SharedPageStart.Builder.() -> Unit = {}) = start {
             firstItem = 1
@@ -263,18 +272,20 @@ class RemoteRoomTest {
 
     /** An item as a later release can send it: a record with a field number that this release doesn't have. The bytes are written by hand. */
     @OptIn(ExperimentalRpcApi::class)
-    private fun itemOfUnknownKind(id: String, number: Int = 10, reads: Int = 0): SharedItem {
+    private fun itemOfUnknownKind(id: String, number: Int = 17, reads: Int = 0, pose: SharedPose = SharedPose.STANDING): SharedItem {
         val marshaller = grpcMarshallerOf<SharedItem>()
-        val rest = marshaller.encode(SharedItem { this.id = id; this.reads = List(reads) { SharedRead { review = "Later" } } }).readByteArray()
+        val rest = marshaller.encode(SharedItem { this.id = id; this.pose = pose; this.reads = List(reads) { SharedRead { review = "Later" } } }).readByteArray()
         val title = "Later".encodeToByteArray()
         // The tag of a field with bytes, its length, and a message with one text.
-        val record = byteArrayOf((number shl 3 or 2).toByte(), (title.size + 2).toByte(), 0x0A, title.size.toByte()) + title
+        val tag = number shl 3 or 2
+        val tagBytes = if (tag < 128) byteArrayOf(tag.toByte()) else byteArrayOf((tag and 127 or 128).toByte(), (tag shr 7).toByte())
+        val record = tagBytes + byteArrayOf((title.size + 2).toByte(), 0x0A, title.size.toByte()) + title
         return marshaller.decode(Buffer().apply { write(rest + record) })
     }
 
     @Test
     fun dropsAnItemOfAnUnknownKindAndCountsItsPlace() {
-        for (number in 7..10) {
+        for (number in listOf(7, 8, 9, 17)) {
             val room = open(
                 first(4, listOf(shelf("s", 3)), 1),
                 batch(item("1"), itemOfUnknownKind("2", number, reads = 3), item("3"), itemOfUnknownKind("4", number)),
@@ -308,6 +319,72 @@ class RemoteRoomTest {
         assertNull(read(first(1, listOf(shelf("s", 1))), batch(itemOfUnknownKind("1"), itemOfUnknownKind("1"))))
         assertNull(read(first(1, listOf(shelf("s", 1))), batch(itemOfUnknownKind("1"), item("2"))))
         assertNull(read(first(2, listOf(shelf("s", 2))), batch(itemOfUnknownKind("1"))))
+    }
+
+    /** The friend can't see that an unknown item is at the bottom of a stack. */
+    @Test
+    fun anUnknownItemLeavesNoGapInAStack() {
+        val (lying, above) = SharedPose.LYING to SharedPose.ON_ITEM_BEFORE
+        fun known(id: String, pose: SharedPose) = item(id) { this.pose = pose }
+        val items = listOf(itemOfUnknownKind("1", pose = lying), known("2", above), itemOfUnknownKind("3", pose = above), known("4", above), known("5", lying))
+        val all = open(first(5, listOf(shelf("s", 5))), batch(*items.toTypedArray())).page
+        assertEquals(listOf("2" to lying, "4" to above, "5" to lying), all.items.map { it.id to it.pose })
+        // The same with one item in each page.
+        var place: RemotePlace? = null
+        val poses = items.flatMapIndexed { index, item ->
+            val next = token.takeIf { index < 4 }
+            val start = if (index == 0) first(5, listOf(shelf("s", 5)), next = next) else start { firstItem = index; next?.let { nextPageToken = it } }
+            val page = open(start, batch(item), place = place)
+            place = page.next
+            page.next?.let { assertEquals(it, RemotePlace.parse(it.toBytes())) }
+            page.page.items.map { it.pose }
+        }
+        assertEquals(listOf(lying, above, lying), poses)
+    }
+
+    @Test
+    fun usesAFallbackForAWrongFact() {
+        assertEquals(SharedPose.STANDING, single(item("1")).pose)
+        assertEquals(SharedPose.STANDING, single(item("1") { pose = SharedPose.UNRECOGNIZED(9) }).pose)
+        assertEquals(SharedPose.LYING, single(item("1") { pose = SharedPose.ON_ITEM_BEFORE }).pose)
+        fun game(platform: String, case: String = "OTHER", change: SharedGameCopy.Builder.() -> Unit = {}) =
+            SharedGameCopy { this.platform = platform; caseFamily = case; change() }
+        fun own(name: String, code: String) = game("OTHER") { ownPlatform = SharedOwnPlatform { this.name = name; this.code = code } }
+        val wrong = single(item("1", reads = listOf(SharedRead { season = 10_000; venue = SharedVenue.UNRECOGNIZED(9); extent = SharedPlayExtent.UNSPECIFIED; minutes = -1 })) {
+            mainCopy = game("PS9")
+            copies = listOf(
+                SharedCopy {}, SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.UNRECOGNIZED(9)) }, SharedCopy { kind = SharedCopy.Kind.Game(game("PC", "ROUND")) },
+                SharedCopy { kind = SharedCopy.Kind.Game(game("PC") { store = "Shop"; ownPlatform = SharedOwnPlatform { name = "N"; code = "NN" } }) },
+                SharedCopy { kind = SharedCopy.Kind.Game(own("\u200B", "VX")) }, SharedCopy { kind = SharedCopy.Kind.Game(own("x".repeat(61), "V!")) },
+                SharedCopy { kind = SharedCopy.Kind.Game(own("x".repeat(61), "VX")) },
+            )
+            totalMinutes = 6_000_001
+            standingCrop = SharedCoverCrop { left = 0; top = 5_000; height = 5_001 }
+            lyingCrop = SharedCoverCrop { left = -1; top = 0; height = 1 }
+            seasons = listOf(
+                SharedSeason { season = 5; episodes = 1 }, SharedSeason { season = 1 }, SharedSeason { season = -1; episodes = 1 }, SharedSeason { season = 5; episodes = 2 },
+                SharedSeason { season = 2; episodes = 10_001 }, SharedSeason { season = 0; opinion = SharedOpinion { ratingQuarters = 41; review = "Good" } },
+                SharedSeason { season = 3; opinion = SharedOpinion { ratingQuarters = 41 } },
+            )
+        })
+        assertFalse(wrong.presence.run { hasMainCopy || hasTotalMinutes || hasStandingCrop || hasLyingCrop })
+        assertFalse(wrong.reads.single().presence.run { hasSeason || hasVenue || hasExtent || hasMinutes })
+        val copies = wrong.copies.map { (it.kind as SharedCopy.Kind.Game).value }
+        assertEquals(listOf(game("PC"), game("OTHER"), game("OTHER"), own("x".repeat(60), "VX")), copies)
+        assertEquals(listOf(SharedSeason { season = 0; opinion = SharedOpinion { review = "Good" } }, SharedSeason { season = 5; episodes = 1 }), wrong.seasons)
+        // Too long lists are cut.
+        val many = single(item("1") {
+            this.copies = List(51) { SharedCopy { kind = SharedCopy.Kind.Video(SharedVideoMedium.VHS) } }
+            seasons = List(1_001) { SharedSeason { season = it; episodes = 1 } }
+        })
+        assertEquals(50 to 1_000, many.copies.size to many.seasons.size)
+    }
+
+    /** A release before the new facts sends none of them, and the books look as before. */
+    @Test
+    fun anOwnerWithoutTheNewFactsHasASimpleRoom() {
+        val old = single(item("1", reads = listOf(SharedRead { date = "2020" })) { opinion = SharedOpinion { ratingQuarters = 8 } })
+        assertEquals(item("1", reads = listOf(SharedRead { date = "2020" })) { opinion = SharedOpinion { ratingQuarters = 8 }; pose = SharedPose.STANDING }, old)
     }
 
     @Test
@@ -414,6 +491,15 @@ class RemoteRoomTest {
         assertFalse(shown.presence.hasRatingQuarters)
     }
 
+    /** So do the reviews of the seasons. */
+    @Test
+    fun aVisitWithLongReviewsOfSeasonsEndsAboveItsSize() {
+        val own = List(13) { SharedSeason { season = it; opinion = SharedOpinion { review = "x".repeat(10_000) } } }
+        val (pages, end) = readUntilTheEnd(200_000) { page -> batch(*Array(8) { item("$page-$it") { seasons = own } }) }
+        assertEquals(RemotePage.TooLarge, end)
+        assertTrue(pages in 90..104, "$pages")
+    }
+
     /** The opinions count for the size of a visit, as the reads do. */
     @Test
     fun aVisitWithLongOpinionsEndsAboveItsSize() {
@@ -442,6 +528,7 @@ class RemoteRoomTest {
             format = SharedBookFormat.EBOOK
             status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READING) }
             opinion = SharedOpinion { ratingQuarters = 4; review = "Three\nFour" }
+            pose = SharedPose.FACE_OUT
         }
         assertEquals(valid.toString(), single(valid).toString())
         // An item on the cart has no status.

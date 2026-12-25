@@ -114,6 +114,7 @@ class PrivateNotesTest {
     /** The administrator is not the owner. Bob and Cat are friends of the owner, and Dan is a stranger. */
     private fun test(block: suspend RealStack.(owner: GatewayClient, others: Map<String, GatewayClient>) -> Unit) = stackTest { administrator ->
         val owner = client().also { it.register("olga") }
+        owner.confirmWhatFriendsSee()
         val others = mapOf("ann" to administrator) + listOf("bob", "cat", "dan").associateWith { name -> client().also { it.register(name) } }
         for (name in listOf("bob", "cat")) {
             others.getValue(name).friends.sendRequest("olga")

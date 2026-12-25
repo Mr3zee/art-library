@@ -3,16 +3,14 @@ package io.github.mr3zee.artlibrary.client.friends
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.FriendLimits
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +19,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InvitesViewModelTest {
@@ -100,7 +102,8 @@ class SharingViewModelTest {
         model.showDates(false)
         model.showReviews(true)
         model.showWishlist(false)
-        val expected = SharingSwitches(showRatings = false, showDates = false, showReviews = true, showWishlist = false)
+        model.showProgress(false)
+        val expected = SharingSwitches(showRatings = false, showDates = false, showReviews = true, showWishlist = false, showProgress = false)
         assertEquals(expected, model.state.value.switches)
         assertEquals(expected, room.server.sharing.getSharing().switches)
     }
@@ -117,7 +120,55 @@ class SharingViewModelTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals(2, room.api.count("setSwitches"))
-        assertEquals(SharingSwitches(false, false, model.state.value.switches!!.showReviews, false), room.server.sharing.getSharing().switches)
+        assertEquals(model.state.value.switches!!.copy(showRatings = false, showDates = false, showWishlist = false), room.server.sharing.getSharing().switches)
+        assertFalse(model.state.value.isSaving)
+    }
+
+    /** One line for each open room. The user can close a room before the review of the switches ends. */
+    @Test
+    fun opensAndClosesTheRoomsForFriends() = runTest {
+        val room = FriendsRoom(this, openWings = setOf(Wing.BOOKS, Wing.GAMES))
+        val model = room.sharing()
+        assertEquals(listOf(WingSharing(Wing.BOOKS, true), WingSharing(Wing.GAMES, true)), model.state.value.wings)
+        model.shareWing(Wing.GAMES, false)
+        assertEquals(listOf(WingSharing(Wing.BOOKS, true), WingSharing(Wing.GAMES, false)), model.state.value.wings)
+        assertEquals(model.state.value.wings, room.server.sharing.getSharing().wings)
+        assertTrue(model.state.value.mustReview)
+        // Nothing to change, and a room that isn't open.
+        model.shareWing(Wing.GAMES, false)
+        model.shareWing(Wing.VIDEO, false)
+        assertEquals(1, room.api.count("setWingShared"))
+        model.shareWing(Wing.GAMES, true)
+        assertEquals(true, room.server.sharing.getSharing().wings.last().isShared)
+    }
+
+    @Test
+    fun fastTogglesOfRoomsAndSwitchesSendTheLastState() = runTest {
+        val room = FriendsRoom(this, openWings = setOf(Wing.BOOKS, Wing.GAMES))
+        val model = room.sharing()
+        val gate = room.api.stop("setWingShared")
+        model.shareWing(Wing.BOOKS, false)
+        model.shareWing(Wing.GAMES, false)
+        model.shareWing(Wing.BOOKS, true)
+        model.showRatings(false)
+        val expected = listOf(WingSharing(Wing.BOOKS, true), WingSharing(Wing.GAMES, false))
+        assertEquals(expected to true, model.state.value.run { wings to isSaving })
+        gate.complete(Unit)
+        runCurrent()
+        val stored = room.server.sharing.getSharing()
+        assertEquals(expected to false, stored.wings to stored.switches.showRatings)
+        assertEquals(expected to false, model.state.value.run { wings to isSaving })
+    }
+
+    /** A room that looks closed while friends still see it is a leak. */
+    @Test
+    fun aFailureShowsTheRoomsOfTheServer() = runTest {
+        val room = FriendsRoom(this)
+        val model = room.sharing()
+        room.api.reject("setWingShared", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        model.shareWing(Wing.BOOKS, false)
+        assertEquals(listOf(WingSharing(Wing.BOOKS, true)), model.state.value.wings)
+        assertNotNull(model.state.value.problem)
         assertFalse(model.state.value.isSaving)
     }
 

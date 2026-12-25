@@ -85,7 +85,6 @@ import io.github.mr3zee.artlibrary.library.v1.Target as ProtoTarget
 import io.github.mr3zee.artlibrary.library.v1.Venue as ProtoVenue
 import io.github.mr3zee.artlibrary.library.v1.VideoMedium as ProtoVideoMedium
 import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
-import io.github.mr3zee.artlibrary.library.v1.WingSharing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.time.Instant
@@ -141,12 +140,14 @@ internal fun ProtoWing.toCoreOrNull(): Wing? = when (this) {
     ProtoWing.UNSPECIFIED, is ProtoWing.UNRECOGNIZED -> null
 }
 
-internal fun ProtoItemKind.toCore(): ItemKind = when (this) {
+internal fun ProtoItemKind.toCore(): ItemKind = toCoreOrNull() ?: invalid("The kind is unknown.")
+
+internal fun ProtoItemKind.toCoreOrNull(): ItemKind? = when (this) {
     ProtoItemKind.BOOK -> ItemKind.BOOK
     ProtoItemKind.FILM -> ItemKind.FILM
     ProtoItemKind.SERIES -> ItemKind.SERIES
     ProtoItemKind.GAME -> ItemKind.GAME
-    ProtoItemKind.UNSPECIFIED, is ProtoItemKind.UNRECOGNIZED -> invalid("The kind is unknown.")
+    ProtoItemKind.UNSPECIFIED, is ProtoItemKind.UNRECOGNIZED -> null
 }
 
 internal fun ProtoItemStatus.toCore(): ItemStatus = when (val kind = kind) {
@@ -263,7 +264,7 @@ internal fun Wing.toProto(): ProtoWing = when (this) {
     Wing.GAMES -> ProtoWing.GAMES
 }
 
-private fun ItemKind.toProto(): ProtoItemKind = when (this) {
+internal fun ItemKind.toProto(): ProtoItemKind = when (this) {
     ItemKind.BOOK -> ProtoItemKind.BOOK
     ItemKind.FILM -> ProtoItemKind.FILM
     ItemKind.SERIES -> ProtoItemKind.SERIES
@@ -273,11 +274,7 @@ private fun ItemKind.toProto(): ProtoItemKind = when (this) {
 internal fun WingState.toProto() = OpenedWing {
     val state = this@toProto
     wing = state.wing.toProto()
-    sharing = when (state.isShared) {
-        null -> WingSharing.NOT_ASKED
-        false -> WingSharing.CLOSED
-        true -> WingSharing.SHARED
-    }
+    shared = state.isShared
 }
 
 internal fun LibraryChange.toProto() = ProtoLibraryChange {
@@ -327,7 +324,7 @@ private fun SeasonProgress.toProto() = ProtoSeasonProgress {
     progress.privateNotes?.let { privateNotes = it }
 }
 
-private fun Holding.toProto() = ProtoHolding {
+internal fun Holding.toProto() = ProtoHolding {
     kind = when (val holding = this@toProto) {
         is Holding.Video -> ProtoHolding.Kind.Video(holding.medium.toProto())
         is Holding.Game -> ProtoHolding.Kind.Game(holding.copy.toProto())
@@ -342,7 +339,7 @@ private fun VideoMedium.toProto(): ProtoVideoMedium = when (this) {
     VideoMedium.DIGITAL -> ProtoVideoMedium.DIGITAL
 }
 
-private fun GameCopy.toProto() = ProtoGameCopy {
+internal fun GameCopy.toProto() = ProtoGameCopy {
     val copy = this@toProto
     platform = copy.edition.platform.name
     caseFamily = copy.edition.case.name
@@ -355,19 +352,19 @@ private fun GameCopy.toProto() = ProtoGameCopy {
     }
 }
 
-private fun CoverCrop.toProto() = ProtoCoverCrop {
+internal fun CoverCrop.toProto() = ProtoCoverCrop {
     left = this@toProto.left
     top = this@toProto.top
     height = this@toProto.height
 }
 
-private fun Venue.toProto(): ProtoVenue = when (this) {
+internal fun Venue.toProto(): ProtoVenue = when (this) {
     Venue.CINEMA -> ProtoVenue.CINEMA
     Venue.HOME -> ProtoVenue.HOME
     Venue.ELSEWHERE -> ProtoVenue.ELSEWHERE
 }
 
-private fun PlayExtent.toProto(): ProtoPlayExtent = when (this) {
+internal fun PlayExtent.toProto(): ProtoPlayExtent = when (this) {
     PlayExtent.STORY -> ProtoPlayExtent.STORY
     PlayExtent.EVERYTHING -> ProtoPlayExtent.EVERYTHING
 }

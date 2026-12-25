@@ -47,6 +47,7 @@ class WaysBackTest {
         account = newAccount()
         calls = AccountCalls(server.library, account)
         sharing = SharingCalls(server.sharing, account)
+        sharing.confirm()
         first = calls.get().shelves.single().id
         second = calls.createShelf("Second", 1).shelfId
         third = calls.createShelf("Third", 2).shelfId

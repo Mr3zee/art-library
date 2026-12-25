@@ -10,30 +10,16 @@ export interface Announcement {
 }
 
 /** The text for a screen reader: where the held book is, and the result of each action. */
-export function useAnnouncements(view: BookcaseView, isFriendRoom = false) {
+export function useAnnouncements(view: BookcaseView, library: string) {
   const [last, setLast] = useState<Announcement>({ text: '', number: 0 })
   const [lastView, setLastView] = useState(view)
-  const [wasFriendRoom, setWasFriendRoom] = useState(isFriendRoom)
+  const [lastLibrary, setLastLibrary] = useState(library)
   /** The place where the user took the held book. */
   const [origin, setOrigin] = useState<string | null>(null)
   /** Why the hand gives the book back. It is more important than the place of the book. */
   const [reason, setReason] = useState<string | null>(null)
-
-  const announce = (text: string) => {
-    setLast((before) => ({ text, number: before.number + 1 }))
-  }
-
-  if (lastView !== view) {
-    setLastView(view)
-    if (view.heldItemId !== lastView.heldItemId) setOrigin(view.heldItemId ? placeOf(lastView, view.heldItemId) : null)
-    const isReturn = lastView.heldItemId && !view.heldItemId
-    // Another library isn't a change of this one.
-    const change = wasFriendRoom === isFriendRoom ? describeChange(lastView, view, origin) : null
-    const text = isReturn && reason !== null ? reason : change
-    if (isReturn) setReason(null)
-    if (wasFriendRoom !== isFriendRoom) setWasFriendRoom(isFriendRoom)
-    if (text) announce(text)
-  }
+  /** The place of the held book at the last announcement. */
+  const [placeBefore, setPlaceBefore] = useState<string | null>(null)
 
   const held = view.heldItemId
   const heldText = view.isRefused
@@ -41,7 +27,26 @@ export function useAnnouncements(view: BookcaseView, isFriendRoom = false) {
     : held && view.hasTarget
       ? t('room.book.over.spoken', { title: titleOf(view, held), place: placeOf(view, held) ?? '' })
       : null
-  const announcement: Announcement = heldText ? { text: heldText, number: -1 } : last
+
+  const announce = (text: string) => {
+    setLast((before) => ({ text, number: before.number + 1 }))
+    setPlaceBefore(heldText)
+  }
+
+  if (lastView !== view) {
+    setLastView(view)
+    if (view.heldItemId !== lastView.heldItemId) setOrigin(view.heldItemId ? placeOf(lastView, view.heldItemId) : null)
+    const isReturn = lastView.heldItemId && !view.heldItemId
+    // Another library isn't a change of this one.
+    const change = lastLibrary === library ? describeChange(lastView, view, origin) : null
+    const text = isReturn && reason !== null ? reason : change
+    if (isReturn) setReason(null)
+    if (lastLibrary !== library) setLastLibrary(library)
+    if (text) announce(text)
+  }
+
+  // An announcement about something else, for example a sign, stays until the book has another place.
+  const announcement: Announcement = heldText && heldText !== placeBefore ? { text: heldText, number: -1 } : last
   return { announcement, announce, explainReturn: setReason }
 }
 

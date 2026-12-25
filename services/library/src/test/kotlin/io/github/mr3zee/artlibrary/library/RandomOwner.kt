@@ -70,8 +70,8 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 done("hide", index, hidden)
             }
             10, 11 -> {
-                val on = List(4) { random.nextInt(3) > 0 }
-                sharing.setSwitches(switches(on[0], on[1], on[2], on[3]))
+                val on = List(5) { random.nextInt(3) > 0 }
+                sharing.setSwitches(switches(on[0], on[1], on[2], on[3], on[4]))
                 done("switch", on)
             }
             12, 13 -> {
@@ -206,7 +206,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         }
     }
 
-    /** The facts that only films, series, and games have. Friends see none of them before step M6 of `docs/media-model.md`. */
+    /** The facts that only films, series, and games have. */
     private suspend fun media(items: List<Item>, action: Int): String {
         val onShelves = items.indices.filter { items[it].place.kind is Place.Kind.ShelfId }
         val series = onShelves.filter { items[it].kind == ItemKind.SERIES }.randomOrNull(random)

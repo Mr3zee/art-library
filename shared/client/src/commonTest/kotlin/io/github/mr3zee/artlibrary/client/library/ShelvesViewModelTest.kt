@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -91,6 +92,48 @@ class ShelvesViewModelTest {
         room.model.editLabel("unknown")
         assertNull(room.state.draft)
         assertEquals(0, api.count("renameShelf"))
+    }
+
+    @Test
+    fun theLabelOfARoomDoesNotDependOnAnotherRoom() = runTest {
+        val server = InMemoryGateway(openWings = setOf(Wing.BOOKS, Wing.VIDEO))
+        val books = Room(this, LibraryStore(server.library)).apply { store.load() }
+        val films = Room(this, LibraryStore(server.library(Wing.VIDEO)), books.drafts)
+        books.model.editLabel(books.id(1))
+        films.store.load()
+        books.drafts.touch()
+        assertEquals("Classics", books.state.draft?.text)
+        assertNull(films.state.draft)
+        assertNull(films.state.problem)
+        books.model.cancelLabel()
+        assertNull(books.state.draft)
+    }
+
+    /** The slip about a failed save belongs to its room, and "Try again" changes this room only. */
+    @Test
+    fun aFailedChangeBelongsToItsRoom() = runTest {
+        val server = InMemoryGateway(openWings = setOf(Wing.BOOKS, Wing.VIDEO))
+        val books = Room(this, LibraryStore(server.library)).apply { store.load() }
+        val films = Room(this, LibraryStore(server.library(Wing.VIDEO)), books.drafts).apply { store.load() }
+        val (bookNames, filmNames) = books.names to films.names
+        server.failNextChange()
+        books.model.moveShelf(books.id(2), 0)
+        assertTrue(books.state.canTryAgain)
+        assertNull(films.state.problem)
+        assertFalse(films.state.canTryAgain)
+        films.model.tryAgain()
+        assertEquals(bookNames, books.names)
+
+        // The other room has its own failure, and an answer to it leaves the first one.
+        server.failNextChange()
+        films.model.moveShelf(films.id(1), 0)
+        films.model.tryAgain()
+        assertNull(films.state.problem)
+        assertEquals(filmNames[1], films.names.first())
+        assertTrue(books.state.canTryAgain)
+        books.model.tryAgain()
+        assertNull(books.state.problem)
+        assertEquals(bookNames[2], books.names.first())
     }
 
     @Test

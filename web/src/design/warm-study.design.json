@@ -214,6 +214,7 @@
     "motion.follow": { "duration": 0.14, "bounce": 0.18 },
     "motion.shelf": { "duration": 0.62, "bounce": 0 },
     "motion.camera": { "duration": 0.6, "bounce": 0 },
+    "motion.way": 1900,
     "motion.door": { "duration": 0.78, "bounce": 0 },
     "motion.door-fast": { "duration": 0.5, "bounce": 0 },
     "motion.ribbon": { "duration": 0.7, "bounce": 0.6 },

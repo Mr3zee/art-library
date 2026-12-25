@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -67,6 +68,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         signIn("bob")
         val book = books.createManual(ManualBookRequest("The book of bob", authors = listOf("Bob")))
         library.addItem(book.id, ItemTarget(ItemPlace.OnShelf(library.getLibrary().shelves.single().id), 0))
+        sharing.setSwitches(SharingSwitches.DEFAULT)
         friends.sendRequest("cat")
         signIn("cat")
         friends.acceptLetter(friends.getFriends().letters.single().id)

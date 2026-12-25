@@ -104,6 +104,7 @@ fun InMemoryGateway.addDemoFriends() {
     otherInstances.addUser("ben@b.example", "Ben")
     // The other ones never opened the app.
     state.addSmallLibrary(mila)
+    memoryFriends.switches[mila.account.id] = SharingSwitches.DEFAULT
 
     fun send(address: String, invite: InviteTicket? = null) {
         // The demo has more requests than a user can send in one day.
@@ -175,7 +176,7 @@ fun InMemoryGateway.addDemoFriends() {
 }
 
 /**
- * Adds one friend on this instance for each combination of the sharing switches. The name has the visible parts: `see-ratings-dates`, or
+ * Adds one friend on this instance for each combination of four sharing switches. The room of the books shows nothing of the progress. The name has the visible parts: `see-ratings-dates`, or
  * `see-nothing`. The libraries are equal.
  */
 internal fun InMemoryGateway.addFriendsWithEachSwitch() {
@@ -185,6 +186,7 @@ internal fun InMemoryGateway.addFriendsWithEachSwitch() {
             showDates = number and 2 != 0,
             showReviews = number and 4 != 0,
             showWishlist = number and 8 != 0,
+            showProgress = true,
         )
         val parts = listOfNotNull(
             "ratings".takeIf { switches.showRatings },

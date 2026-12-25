@@ -2,9 +2,13 @@ package io.github.mr3zee.artlibrary.federation.remote
 
 import io.github.mr3zee.artlibrary.common.cleanLines
 import io.github.mr3zee.artlibrary.common.cleanName
+import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GamePlatform
+import io.github.mr3zee.artlibrary.domain.GameStore
 import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
+import io.github.mr3zee.artlibrary.federation.grpc.VisibleStacks
 import io.github.mr3zee.artlibrary.federation.grpc.bytesOf
 import io.github.mr3zee.artlibrary.federation.grpc.edition
 import io.github.mr3zee.artlibrary.federation.grpc.parseBytes
@@ -12,18 +16,27 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
+import io.github.mr3zee.artlibrary.federation.v1.SharedCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedCover
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverCrop
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
+import io.github.mr3zee.artlibrary.federation.v1.SharedGameCopy
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
+import io.github.mr3zee.artlibrary.federation.v1.SharedOwnPlatform
+import io.github.mr3zee.artlibrary.federation.v1.SharedPlayExtent
+import io.github.mr3zee.artlibrary.federation.v1.SharedPose
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.SharedSeason
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.SharedVenue
+import io.github.mr3zee.artlibrary.federation.v1.SharedVideoMedium
 import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
@@ -55,6 +68,7 @@ internal sealed interface RemotePage {
  * @property readsOfLastItem the number of its reads in the pages before
  * @property pages the number of pages before
  * @property size their size by the rules of [VisitLimits]
+ * @property isOnShownItem the first item of the next page can lie on the last one of this page, see [VisibleStacks]
  * @property token the token of the other instance
  */
 internal data class RemotePlace(
@@ -66,6 +80,7 @@ internal data class RemotePlace(
     val readsOfLastItem: Int,
     val pages: Int,
     val size: Long,
+    val isOnShownItem: Boolean,
     val token: ByteString,
 ) {
     fun toBytes(): ByteArray = bytesOf {
@@ -77,6 +92,7 @@ internal data class RemotePlace(
         writeInt(readsOfLastItem)
         writeInt(pages)
         writeLong(size)
+        writeBoolean(isOnShownItem)
         writeShort(token.size)
         write(token.toByteArray())
     }
@@ -92,6 +108,7 @@ internal data class RemotePlace(
                 readsOfLastItem = readInt(),
                 pages = readInt(),
                 size = readLong(),
+                isOnShownItem = readBoolean(),
                 token = ByteString(readNBytes(readUnsignedShort())),
             )
         }
@@ -114,6 +131,13 @@ private const val MAX_AUTHOR = 200
 private const val MAX_PUBLISHER = 200
 private const val MAX_REVIEW = 10_000
 private const val MAX_COLORS = 5
+private const val MAX_COPIES = 50
+private const val MAX_SEASONS = 1_000
+private const val CROP_UNITS = 10_000
+private val OWN_CODE_LENGTH = 2..3
+private val SEASON_NUMBERS = 0..9_999
+private val EPISODES = 0..10_000
+private val MINUTES = 0..6_000_000
 private val PAGES = 1..100_000
 private val MILLIMETERS = 1..2_000
 private val RATING_QUARTERS = 4..40
@@ -170,13 +194,14 @@ internal fun readRemotePage(
     if (!batches.all(content::add)) return null
     val sentItems = start.firstItem + content.items.size
     if (sentItems > itemCount || token == null && sentItems < itemCount || !content.hasContent && (itemCount > 0 || token != null)) return null
+    val stacks = VisibleStacks(isOnShownItem = place?.isOnShownItem ?: false)
     val page = LibraryPage(
         version = start.version,
         header = header?.cleaned(ownerName),
         firstItem = start.firstItem,
         continuedItem = place?.lastItem,
         continuedReads = content.continuedReads.map { it.cleaned() },
-        items = content.knownItems(isOnCart = { index -> start.firstItem + index >= cartStart }),
+        items = content.knownItems(stacks, isOnCart = { index -> start.firstItem + index >= cartStart }),
         hasNext = token != null,
         unknownItems = content.unknownItems,
     )
@@ -184,7 +209,9 @@ internal fun readRemotePage(
     val size = (place?.size ?: 0) + page.visitSize
     if (size > VisitLimits.maxSize(itemCount)) return RemotePage.TooLarge
     if (token != null && !VisitLimits.allowsNextPage(pages, size)) return null
-    val next = token?.let { RemotePlace(start.version, itemCount, cartStart, sentItems, content.lastItem, content.readsOfLastItem, pages, size, it) }
+    val next = token?.let {
+        RemotePlace(start.version, itemCount, cartStart, sentItems, content.lastItem, content.readsOfLastItem, pages, size, stacks.isOnShownItem, it)
+    }
     return RemotePage.Open(page, next)
 }
 
@@ -207,8 +234,12 @@ private class PageContent(place: RemotePlace?) {
     val unknownItems: List<Int> get() = items.indices.filter { items[it].first.edition == null }
 
     /** The items with a known kind, with clean texts and only known values. */
-    fun knownItems(isOnCart: (index: Int) -> Boolean): List<SharedItem> = items.mapIndexedNotNull { index, (item, reads) ->
-        item.edition?.let { item.cleaned(it, isOnCart(index), reads) }
+    fun knownItems(stacks: VisibleStacks, isOnCart: (index: Int) -> Boolean): List<SharedItem> = items.mapIndexedNotNull { index, (item, reads) ->
+        val edition = item.edition
+        if (edition == null) {
+            stacks.leaveOut(item.pose.cleaned())
+            null
+        } else item.cleaned(edition, stacks.show(item.pose.cleaned()), isOnCart(index), reads)
     }
 
     /** Returns `false` for an error in the structure. */
@@ -264,17 +295,73 @@ private fun SharedLibraryHeader.cleaned(ownerName: String) = SharedLibraryHeader
     wings = header.wings.filter { it != Wing.UNSPECIFIED && it !is Wing.UNRECOGNIZED }.distinct()
 }
 
-private fun SharedItem.cleaned(edition: SharedEdition, isOnCart: Boolean, allReads: List<SharedRead>) = SharedItem {
+private fun SharedItem.cleaned(edition: SharedEdition, shownPose: SharedPose, isOnCart: Boolean, allReads: List<SharedRead>) = SharedItem {
     val item = this@cleaned
     id = item.id
     record = SharedItem.Record.Edition(edition.cleaned())
+    pose = shownPose
     if (item.presence.hasStatus && !isOnCart) item.status.takeIf { it.isKnown() }?.let { status = it }
     if (item.presence.hasFormat && item.format != SharedBookFormat.UNSPECIFIED && item.format !is SharedBookFormat.UNRECOGNIZED) {
         format = item.format
     }
     reads = allReads.map { it.cleaned() }
     if (item.presence.hasOpinion && !isOnCart) item.opinion.cleaned()?.let { opinion = it }
+    if (item.presence.hasMainCopy) item.mainCopy.cleaned()?.let { mainCopy = it }
+    copies = item.copies.take(MAX_COPIES).mapNotNull { it.cleaned() }
+    if (!isOnCart) seasons = item.seasons.take(MAX_SEASONS).mapNotNull { it.cleaned() }.distinctBy { it.season }.sortedBy { it.season }
+    if (item.presence.hasTotalMinutes && !isOnCart && item.totalMinutes in MINUTES) totalMinutes = item.totalMinutes
+    if (item.presence.hasStandingCrop) item.standingCrop.takeIf { it.isValid() }?.let { standingCrop = it }
+    if (item.presence.hasLyingCrop) item.lyingCrop.takeIf { it.isValid() }?.let { lyingCrop = it }
 }
+
+private fun SharedPose.cleaned(): SharedPose = when (this) {
+    SharedPose.FACE_OUT, SharedPose.LYING, SharedPose.ON_ITEM_BEFORE -> this
+    SharedPose.STANDING, SharedPose.UNSPECIFIED, is SharedPose.UNRECOGNIZED -> SharedPose.STANDING
+}
+
+/** Returns `null` for a copy of an unknown kind. */
+private fun SharedCopy.cleaned(): SharedCopy? = when (val copy = kind) {
+    is SharedCopy.Kind.Game -> copy.value.cleaned()?.let { SharedCopy { kind = SharedCopy.Kind.Game(it) } }
+    is SharedCopy.Kind.Video -> when (copy.value) {
+        SharedVideoMedium.UNSPECIFIED, is SharedVideoMedium.UNRECOGNIZED -> null
+        else -> SharedCopy { kind = copy }
+    }
+    null -> null
+}
+
+/** Returns `null` for an unknown platform or case. */
+private fun SharedGameCopy.cleaned(): SharedGameCopy? {
+    val copy = this
+    if (GamePlatform.entries.none { it.name == copy.platform } || GameCase.entries.none { it.name == copy.caseFamily }) return null
+    return SharedGameCopy {
+        platform = copy.platform
+        caseFamily = copy.caseFamily
+        if (copy.presence.hasStore && copy.platform == GamePlatform.PC.name && GameStore.entries.any { it.name == copy.store }) store = copy.store
+        if (copy.presence.hasOwnPlatform && copy.platform == GamePlatform.OTHER.name) copy.ownPlatform.cleaned()?.let { ownPlatform = it }
+    }
+}
+
+private fun SharedOwnPlatform.cleaned(): SharedOwnPlatform? {
+    val shownName = line(name, MAX_NAME) ?: return null
+    if (code.length !in OWN_CODE_LENGTH || !code.all(Char::isLetterOrDigit)) return null
+    return SharedOwnPlatform {
+        name = shownName
+        code = this@cleaned.code
+    }
+}
+
+/** Returns `null` for a season without a valid number or without a visible value. */
+private fun SharedSeason.cleaned(): SharedSeason? {
+    val shown = if (presence.hasOpinion) opinion.cleaned() else null
+    if (season !in SEASON_NUMBERS || episodes !in EPISODES || episodes == 0 && shown == null) return null
+    return SharedSeason {
+        season = this@cleaned.season
+        episodes = this@cleaned.episodes
+        shown?.let { opinion = it }
+    }
+}
+
+private fun SharedCoverCrop.isValid(): Boolean = left in 0..CROP_UNITS && top in 0..CROP_UNITS && height in 1..CROP_UNITS - top
 
 /** Returns `null` when no valid value is left. */
 private fun SharedOpinion.cleaned(): SharedOpinion? {
@@ -298,6 +385,10 @@ private fun SharedRead.cleaned() = SharedRead {
     if (read.presence.hasDate && isDate(read.date)) date = read.date
     if (read.presence.hasRatingQuarters && read.ratingQuarters in RATING_QUARTERS) ratingQuarters = read.ratingQuarters
     if (read.presence.hasReview) cut(cleanLines(read.review), MAX_REVIEW)?.let { review = it }
+    if (read.presence.hasSeason && read.season in SEASON_NUMBERS) season = read.season
+    if (read.presence.hasVenue && read.venue != SharedVenue.UNSPECIFIED && read.venue !is SharedVenue.UNRECOGNIZED) venue = read.venue
+    if (read.presence.hasExtent && read.extent != SharedPlayExtent.UNSPECIFIED && read.extent !is SharedPlayExtent.UNRECOGNIZED) extent = read.extent
+    if (read.presence.hasMinutes && read.minutes in MINUTES) minutes = read.minutes
 }
 
 private fun SharedEdition.cleaned() = SharedEdition {

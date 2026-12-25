@@ -2,8 +2,10 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.WingSharing
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,15 +17,18 @@ import kotlinx.coroutines.withContext
 /**
  * @property settings the last answer of the server, or `null`
  * @property wanted the switches that the user chose and the server doesn't have yet, or `null`
+ * @property wantedWings the rooms that the user opened or closed for friends and that the server doesn't have yet
  * @property owner increases when the reader changes
  */
 data class StoredSharing(
     val settings: SharingSettings? = null,
     val wanted: SharingSwitches? = null,
+    val wantedWings: Map<Wing, Boolean> = emptyMap(),
     val loading: Loading = Loading.NotStarted,
     val owner: Int = 0,
 ) {
     val switches: SharingSwitches? get() = wanted ?: settings?.switches
+    val wings: List<WingSharing> get() = settings?.wings.orEmpty().map { it.copy(isShared = wantedWings[it.wing] ?: it.isShared) }
 }
 
 /** What the friends of the reader see. All code runs on the main thread, as in a view model. */
@@ -55,6 +60,20 @@ class SharingStore(private val api: SharingApi) {
             val error = send(owner) { setSwitches(wanted) }
             if (owner == state.value.owner && (error != null || state.value.wanted == wanted)) {
                 mutableState.value = state.value.copy(wanted = null)
+            }
+            error
+        }
+    }
+
+    /** Opens a room for friends, or closes it. It works as [setSwitches]. */
+    internal suspend fun setWingShared(wing: Wing, isShared: Boolean): GatewayException? {
+        val owner = state.value.owner
+        mutableState.value = state.value.run { copy(wantedWings = wantedWings + (wing to isShared)) }
+        return inTurn(owner) {
+            val wanted = state.value.wantedWings[wing] ?: return@inTurn null
+            val error = send(owner) { setWingShared(wing, wanted) }
+            if (owner == state.value.owner && (error != null || state.value.wantedWings[wing] == wanted)) {
+                mutableState.value = state.value.run { copy(wantedWings = wantedWings - wing) }
             }
             error
         }

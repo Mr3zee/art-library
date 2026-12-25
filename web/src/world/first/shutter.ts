@@ -18,6 +18,9 @@ const SHADOW = 60
 /** The shutter is a part of `index.html`, see `firstPicture.ts`. After the lift, it is gone. */
 const findShutter = () => document.getElementById('first')
 
+/** The shutter is in front of the room, so nobody sees what happens there. */
+export const isCovered = () => findShutter() !== null
+
 const progress = createProgress((share) => {
   findShutter()?.style.setProperty('--first-progress', String(share))
 })

@@ -21,7 +21,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',
     tests: [
-      'the keyboard reaches, opens, and moves each book', 'the keyboard reaches each thing of the film room', 'the mirror says the words of each can', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
+      'the keyboard reaches, opens, and moves each book', 'the keyboard reaches each thing of the film room', 'the mirror says the words of each can', 'the sign on the wall and the keys', 'a finger that moves over the wall', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
       'the focus goes with a line', 'a long card stands still', 'the buttons of a new line', 'only the second press', 'the keyboard crosses a line out', 'the private note is crossed out', 'the private note comes out', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label', 'the keyboard sets, changes, and hears', 'the mouse wheel, a drag, and a finger',
       'the keyboard finds the crate', 'the next key after Escape', 'a paper that opens right after Escape', 'only the keys: remove a book', 'Delete puts a book of a shelf',
     ],
@@ -32,7 +32,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine reads files, stores the settings, writes dates in a language, plays the audio, and sends the requests.',
-    tests: ['a book by hand has its own cover', 'a reload and another window', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'each browser engine has the same dates', 'the library card and the invite have the dates', 'an ISBN brings its book without Enter', 'a page gets nothing from another host', 'a page of a script gets nothing'],
+    tests: ['a book by hand has its own cover', 'a reload and another window', 'the page starts in the last room', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'each browser engine has the same dates', 'the library card and the invite have the dates', 'an ISBN brings its book without Enter', 'a page gets nothing from another host', 'a page of a script gets nothing'],
   },
   {
     reason: 'One contact check for each engine shows that the check itself works there.',

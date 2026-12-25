@@ -673,10 +673,11 @@ class ReaderCardViewModelTest {
             val drafts = desk.session.drafts
             assertTrue(drafts.reads.isEmpty() && drafts.openReads.isEmpty() && drafts.savingReads.isEmpty())
             assertNull(drafts.status)
-            assertNull(drafts.label)
-            assertNull(drafts.labelAttempt)
-            assertNull(drafts.bookProblem)
-            assertNull(drafts.shelvesProblem)
+            val own = drafts.ofRoom(desk.session.library)
+            assertNull(own.bookProblem)
+            assertNull(own.label)
+            assertNull(own.labelAttempt)
+            assertNull(own.shelvesProblem)
         }
     }
 
@@ -707,7 +708,7 @@ class ReaderCardViewModelTest {
             shelves.commitLabel()
             assertEquals(ProblemKind.UNAVAILABLE to Messages.NOT_SENT, shelves.state.value.problem?.let { it.kind to it.text })
             assertEquals("New", shelves.state.value.draft?.text)
-            assertNull(session.drafts.labelAttempt)
+            assertNull(session.drafts.ofRoom(session.library).labelAttempt)
             assertEquals(0, desk.api.count("createShelf"))
             assertEquals(1, desk.api.count("getLibrary"))
 

@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedPose
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -32,11 +33,12 @@ internal class VisitedRooms {
     fun item(itemId: String): VisitedItem? = known[itemId]?.visited
 
     fun toLibrary(room: VisitedLibrary): Library {
+        val stacks = room.stacks()
         val places = room.shelves.flatMap { shelf -> shelf.itemIds.map { it to ItemPlace.OnShelf(shelf.id) } }.toMap()
         known = room.items.associate { visited ->
             val place = places[visited.id] ?: ItemPlace.Cart
-            val old = known[visited.id]?.takeIf { it.visited == visited && it.item.place == place }
-            visited.id to (old ?: Known(visited, visited.toItem(place), visited.edition.toEdition(visited.id)).also { new ->
+            val old = known[visited.id]?.takeIf { it.visited == visited && it.item.place == place && it.item.stackId == stacks[visited.id] }
+            visited.id to (old ?: Known(visited, visited.toItem(place, stacks[visited.id]), visited.edition.toEdition(visited.id)).also { new ->
                 new.edition.cover?.run { coverUrls += listOf(smallUrl, mediumUrl, coverUrl) }
             })
         }
@@ -52,7 +54,24 @@ internal class VisitedRooms {
     }
 }
 
-private fun VisitedItem.toItem(place: ItemPlace) = LibraryItem(
+/** The own library has an ID for each stack. Here it is the ID of the item at the bottom, so it tells the visitor nothing new. */
+private fun VisitedLibrary.stacks(): Map<String, String> = buildMap {
+    val poses = items.associate { it.id to it.pose }
+    for (list in shelves.map { it.itemIds } + listOf(cart.orEmpty())) {
+        var bottom: String? = null
+        for (id in list) {
+            bottom = when (poses[id]) {
+                VisitedPose.LYING -> id
+                // The first item of a list lies on nothing, also when a hostile instance tells something else.
+                VisitedPose.ON_ITEM_BEFORE -> bottom ?: id
+                VisitedPose.STANDING, VisitedPose.FACE_OUT, null -> null
+            }
+            bottom?.let { put(id, it) }
+        }
+    }
+}
+
+private fun VisitedItem.toItem(place: ItemPlace, stackId: String?) = LibraryItem(
     id = id,
     // A visit shows only the books.
     kind = ItemKind.BOOK,
@@ -63,6 +82,10 @@ private fun VisitedItem.toItem(place: ItemPlace) = LibraryItem(
     reads = reads.mapIndexed { index, read -> Experience("$id-read-$index", read.date, read.ratingQuarters, read.review) },
     addedAt = Instant.DISTANT_PAST,
     opinion = opinion?.let { Opinion(it.ratingQuarters, it.review) },
+    stackId = stackId,
+    faceOut = pose == VisitedPose.FACE_OUT,
+    standingCrop = standingCrop,
+    lyingCrop = lyingCrop,
 )
 
 private fun VisitedEdition.toEdition(id: String) = BookEdition(

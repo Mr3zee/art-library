@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.random.Random
@@ -1363,6 +1364,25 @@ class OpenBookViewModelTest {
             assertFalse(room.state.canTryAgain, call)
             assertTrue(isSaved(), call)
         }
+    }
+
+    /** The reader can be in the next room when the save fails. The failure waits in the room of the book. */
+    @Test
+    fun aFailedActionBelongsToItsRoom() = runTest {
+        val id = readItem()
+        val books = open(id)
+        val films = Room(this, LibraryStore(InMemoryGateway(openWings = setOf(Wing.VIDEO)).library(Wing.VIDEO))).apply { store.load() }
+        val format = BookFormat.entries.first { it != saved(id).format }
+        api.reject("setFormat", noConnection)
+        books.model.setFormat(format)
+        assertTrue(books.state.canTryAgain)
+        assertNull(films.state.problem)
+        films.model.tryAgain()
+        films.model.putBack()
+        assertTrue(books.state.canTryAgain)
+        books.model.tryAgain()
+        assertNull(books.state.problem)
+        assertEquals(format, saved(id).format)
     }
 
     @Test

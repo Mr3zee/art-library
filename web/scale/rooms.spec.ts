@@ -1,34 +1,9 @@
 import { expect, type Page } from '@playwright/test'
-import { countPrograms } from './recorder.ts'
+import { countGraphics, countPrograms, readHeld } from './recorder.ts'
 import { BOOKS, findProblems, logDifference, MOST_DIFFERENT, NIGHTLY, open, openBook, press, rest, restTexts, test } from './room.ts'
 
-/** Counts what the page holds on the graphics card. three.js knows only the things that it made itself. */
-function countGraphics() {
-  const held = { textures: 0, buffers: 0, programs: 0, framebuffers: 0 }
-  Object.assign(window, { held })
-  const { prototype } = WebGL2RenderingContext
-  for (const [key, name] of Object.entries({ textures: 'Texture', buffers: 'Buffer', programs: 'Program', framebuffers: 'Framebuffer' }) as [keyof typeof held, string][]) {
-    const [create, remove] = [`create${name}`, `delete${name}`]
-    const [make, drop] = [create, remove].map((method) => Reflect.get(prototype, method) as (this: unknown, ...args: unknown[]) => unknown) as [() => unknown, (each: unknown) => unknown]
-    const alive = new WeakSet()
-    Reflect.set(prototype, create, function (this: unknown) {
-      held[key]++
-      const made = make.call(this) as object
-      alive.add(made)
-      return made
-    })
-    Reflect.set(prototype, remove, function (this: unknown, each: object | null) {
-      if (each && alive.delete(each)) held[key]--
-      return drop.call(this, each)
-    })
-  }
-}
-
-const readHeld = (page: Page) =>
-  page.evaluate(() => {
-    const { memory, programs } = window.room.engine.renderer.info
-    return { ...(Reflect.get(window, 'held') as Record<'textures' | 'buffers' | 'programs' | 'framebuffers', number>), geometriesOfScene: memory.geometries, texturesOfScene: memory.textures, programsOfScene: programs?.length ?? 0 }
-  })
+/** A reader with one room: a room with a neighbor also has a chair and a sign. */
+const ALONE = { wings: 'BOOKS' }
 
 /** The description of a room that only the tests have: another color and another pattern on the wall. */
 async function enter(page: Page, name: 'the test room' | 'the first room') {
@@ -58,7 +33,7 @@ test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ 
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(countGraphics)
   await page.addInitScript(countPrograms)
-  await open(page)
+  await open(page, BOOKS, 0, ALONE)
   await restTexts(page)
   const [wall, books, start] = [await wallOf(page), await booksOf(page), await readHeld(page)]
   const madePrograms = () => page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
@@ -92,7 +67,7 @@ test('another room comes and leaves nothing behind', { tag: NIGHTLY }, async ({ 
 })
 
 test('behind an open book is the new room, not the kept picture of the last one', async ({ page }) => {
-  await open(page)
+  await open(page, BOOKS, 0, ALONE)
   await restTexts(page)
   const title = await page.evaluate(() => {
     const { books } = window.room
@@ -125,7 +100,7 @@ test('behind an open book is the new room, not the kept picture of the last one'
 })
 
 test('the things of the new room work, and the lamp stays as it was', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page)
+  await open(page, BOOKS, 0, ALONE)
   const shelf = () => page.evaluate(() => window.room.engine.travels.bookcase.shelf)
   await page.evaluate(() => { window.room.engine.travels.bookcase.goTo(6) })
   await rest(page)
@@ -176,7 +151,11 @@ test('the room of the films comes in place of the books and leaves nothing behin
   expect(count).toBeGreaterThan(0)
   await go('films')
   expect(await wallOf(page)).not.toBe(wall)
-  expect(await booksOf(page), 'The books stay in their own room.').toEqual([])
+  // The first word is the ID of the item.
+  const known = new Set(books.map((book) => book.split(' ')[0]))
+  const films = await booksOf(page)
+  expect(films.length).toBeGreaterThan(20)
+  expect(films.filter((film) => known.has(film.split(' ')[0])), 'The books stay in their own room.').toEqual([])
   await press(page, 'lever')
   await rest(page)
   await go('books')

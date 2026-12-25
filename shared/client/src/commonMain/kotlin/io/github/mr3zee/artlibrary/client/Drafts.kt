@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.books.ManualInput
 import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
 import io.github.mr3zee.artlibrary.client.library.LabelDraft
+import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
@@ -49,25 +50,8 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal val notes = mutableMapOf<String, NotesInput>()
     internal val savingNotes = mutableSetOf<String>()
     internal var status: StatusInput? = null
-    internal var bookProblem: Problem? = null
-        set(value) {
-            if (value != field) bookRetry = null
-            field = value
-        }
 
-    /** Does the action of [bookProblem] again. Without it, a second try makes no sense. */
-    internal var bookRetry: (() -> Unit)? = null
-
-    internal var label: LabelDraft? = null
-    internal var labelAttempt: Attempt<String>? = null
-    internal var shelvesProblem: Problem? = null
-        set(value) {
-            if (value != field) shelvesRetry = null
-            field = value
-        }
-
-    /** Does the action of [shelvesProblem] again, as [bookRetry]. */
-    internal var shelvesRetry: (() -> Unit)? = null
+    private val rooms = mutableMapOf<LibraryStore, RoomDrafts>()
 
     internal var catalogText = ""
 
@@ -84,6 +68,12 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal var inHand: BookInHand? = null
     internal var lastPlaced: NewItem? = null
 
+    /**
+     * Each room has its own labels and its own problems. A room doesn't have the shelves of another one, so it would forget the label of that room, and
+     * it can't show what went wrong there.
+     */
+    internal fun ofRoom(store: LibraryStore): RoomDrafts = rooms.getOrPut(store, ::RoomDrafts)
+
     internal fun touch() {
         mutableChanges.value++
     }
@@ -98,10 +88,7 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
         notes.clear()
         savingNotes.clear()
         status = null
-        bookProblem = null
-        label = null
-        labelAttempt = null
-        shelvesProblem = null
+        rooms.values.forEach(RoomDrafts::clear)
         catalogText = ""
         listText = ""
         forgetManual()
@@ -120,6 +107,35 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     }
 
     private fun newScope() = CoroutineScope(SupervisorJob() + dispatcher)
+}
+
+/** The label that the user writes on in one room, and the failed actions of this room. */
+internal class RoomDrafts {
+    var label: LabelDraft? = null
+    var labelAttempt: Attempt<String>? = null
+    var shelvesProblem: Problem? = null
+        set(value) {
+            if (value != field) shelvesRetry = null
+            field = value
+        }
+
+    /** Does the action of [shelvesProblem] again. Without it, a second try makes no sense. */
+    var shelvesRetry: (() -> Unit)? = null
+    var bookProblem: Problem? = null
+        set(value) {
+            if (value != field) bookRetry = null
+            field = value
+        }
+
+    /** Does the action of [bookProblem] again. Without it, a second try makes no sense. */
+    var bookRetry: (() -> Unit)? = null
+
+    fun clear() {
+        label = null
+        labelAttempt = null
+        shelvesProblem = null
+        bookProblem = null
+    }
 }
 
 /**

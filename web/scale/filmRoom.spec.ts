@@ -20,8 +20,8 @@ const roomOf = (page: Page) => page.evaluate(() => window.room.engine.descriptio
 /** The largest difference between the picture on the screen and a complete new one, from 0 to 255. */
 const difference = async (page: Page) => logDifference(await page.evaluate(() => window.room.engine.comparePicture())).most
 
-/** The most that the room costs at rest. The room of the books has 130. */
-const DRAW_CALLS_AT_REST = 145
+/** The most that the room costs at rest, with the projector. The room of the books has 146. */
+const DRAW_CALLS_AT_REST = 160
 
 /** The motions of the things of this room, in an order that works. `films.spec.ts` has the ones of the cans. */
 const MOTIONS: { name: string; start: (page: Page) => Promise<void> }[] = [
@@ -108,14 +108,14 @@ test('the keyboard reaches each thing of the film room in the order of the roles
   await openFilms(page, '')
   const names: string[] = []
   await page.locator('[data-object="lever"]').focus()
-  for (let count = 0; count < 13; count++) {
+  for (let count = 0; count < 14; count++) {
     names.push(await page.evaluate(() => document.activeElement?.getAttribute('data-object')?.replace(/^label .*/, 'label') ?? ''))
     // Safari goes to a button only with the Option key.
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   }
-  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'crate-ring', 'desk-call', 'address-book'])
-  // The drawers and the sign have no use yet, so they don't promise one.
-  await expect(page.locator('[data-object^="drawer"], [data-object="way-sign"]')).toHaveCount(0)
+  expect(names.filter((name, index) => name !== '' && name !== names[index - 1])).toEqual(['lever', 'cart-lever', 'lamp', 'bell', 'duster', 'label', 'spare', 'crate-ring', 'desk-call', 'address-book', 'way-left'])
+  // The drawers have no use yet, so they don't promise one.
+  await expect(page.locator('[data-object^="drawer"]')).toHaveCount(0)
   await page.locator('[data-object="lamp"]').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => page.evaluate(() => window.room.isLampOn)).toBe(false)
@@ -192,7 +192,7 @@ for (const language of ['', 'language=test']) {
           const { camera } = engine.rig
           return Object.entries(texts).flatMap(([material, role]) => {
             const found: { name: string; x: number; y: number; width: number; height: number }[] = []
-            engine.objects[role]?.group.traverseVisible((mesh: Shown) => {
+            engine.objects[role].group.traverseVisible((mesh: Shown) => {
               if (!mesh.geometry || mesh.material !== Reflect.get(engine.materials, material)) return
               mesh.geometry.computeBoundingBox()
               const box = mesh.geometry.boundingBox
@@ -206,7 +206,8 @@ for (const language of ['', 'language=test']) {
               const [low, high] = [box.min, box.max].map((corner) => corner.clone().applyMatrix4(place).project(camera))
               if (!low || !high) return
               const [left, right, top, bottom] = [((low.x + 1) / 2) * innerWidth, ((high.x + 1) / 2) * innerWidth, ((1 - high.y) / 2) * innerHeight, ((1 - low.y) / 2) * innerHeight]
-              if (right - left > 20 && right - left < 300) found.push({ name: role, x: left + 2, y: top + 1, width: right - left - 4, height: bottom - top - 2 })
+              // The second sign to the books is on the column, outside of the window.
+              if (left > 0 && right < innerWidth && right - left > 20 && right - left < 300) found.push({ name: role, x: left + 2, y: top + 1, width: right - left - 4, height: bottom - top - 2 })
             })
             return found
           })
@@ -236,10 +237,10 @@ test('a new size of the window moves only the camera of the film room', { tag: N
   }
 })
 
-test('nothing loads the closed film room for a reader', async ({ page }) => {
+test('nothing loads the film room for a reader without films', async ({ page }) => {
   const scripts: string[] = []
   page.on('request', (request) => scripts.push(new URL(request.url()).pathname))
-  await open(page, 0)
+  await open(page, 0, 0, { wings: 'BOOKS' })
   // The late scripts come one after the other, while the room is at rest.
   await expect.poll(() => scripts.some((script) => /\/BookPages-/.test(script)), { timeout: START_LIMIT }).toBe(true)
   await rest(page)

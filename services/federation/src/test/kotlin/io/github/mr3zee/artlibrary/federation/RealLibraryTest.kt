@@ -137,6 +137,7 @@ class RealLibraryTest {
                     showDates = true
                     showReviews = true
                     showWishlist = true
+                    showProgress = true
                 }
             })
         }
@@ -197,7 +198,8 @@ class RealLibraryTest {
         val shelf = Uuid.random()
         val rows = items.withIndex().joinToString { (index, id) -> "('$id', '$account', 'BOOKS', 'BOOK', '${Uuid.random()}', '$shelf', $index, 'FINISHED', now())" }
         return """
-            INSERT INTO account VALUES ('$account', 'ann', 'Ann', 'x', 'MEMBER', now());
+            INSERT INTO account (id, user_name, display_name, password_hash, role, created_at, sharing_reviewed)
+                VALUES ('$account', 'ann', 'Ann', 'x', 'MEMBER', now(), true);
             INSERT INTO wing_state (account_id, wing, position, is_shared) VALUES ('$account', 'BOOKS', 0, true);
             INSERT INTO shelf (id, account_id, wing, name, position) VALUES ('$shelf', '$account', 'BOOKS', 'S', 0);
             INSERT INTO item (id, account_id, wing, kind, record_id, shelf_id, position, built_in_status, added_at) VALUES $rows

@@ -65,6 +65,7 @@ class WaysBackPrivacyTest {
     @Test
     fun onlyTheOwnerGetsOldLabelsAndCutStatuses() = stackTest {
         val owner = client().also { it.register("olga") }
+        owner.confirmWhatFriendsSee()
         val bob = client().also { it.register("bob") }
         client().register("dan")
         bob.friends.sendRequest("olga")
@@ -110,6 +111,7 @@ class WaysBackPrivacyTest {
     @Test
     fun aFriendGetsOnlyTheOrderOfNow() = stackTest {
         val owner = client().also { it.register("olga") }
+        owner.confirmWhatFriendsSee()
         val bob = client().also { it.register("bob") }
         bob.friends.sendRequest("olga")
         owner.friends.acceptLetter(owner.friends.getFriends().letters.single().id)

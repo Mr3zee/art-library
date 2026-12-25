@@ -7,6 +7,7 @@ import { DRAW_ORDER } from './drawOrder.ts'
 import { createFurnitureMaterials } from './materials/furnitureMaterials.ts'
 import type { Materials, SharedMaterials } from './materials/materials.ts'
 import type { PatientCompiler } from './materials/patience.ts'
+import { buildHalfColumn } from './objects/column.ts'
 import { planCart, type CartPlan } from './objects/plans.ts'
 import type { Bodies, Role } from './objects/roles.ts'
 import type { DeskObject } from './objects/DeskObject.ts'
@@ -16,6 +17,7 @@ import type { Room, Shape } from './room.ts'
 import type { Shelving } from './sections.ts'
 import type { Motor } from './springs.ts'
 import type { Travel } from './Travel.ts'
+import { hasSameWays, middleOf, NO_WAYS, SIDES, withWays, type Ways } from './ways.ts'
 
 /** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
 const BOARDS_STEP = 8
@@ -40,7 +42,7 @@ export class StandingRoom {
   readonly group = new Group()
   readonly description: RoomDescription
   readonly shape: Shape
-  readonly room: Room
+  room: Room
   readonly materials: Materials
   readonly items: ItemsOnBoards
   /** The objects of the room and the desk, which goes from room to room. */
@@ -56,7 +58,12 @@ export class StandingRoom {
   builds = 0
   private readonly cartParts: Mesh[] = []
   /** The pieces that only one of the two kinds of readers sees. */
-  private readonly guarded: { mesh: Mesh; onlyFor: 'reader' | 'guest' }[] = []
+  private guarded: { mesh: Mesh; onlyFor: 'reader' | 'guest' }[] = []
+  /** The rooms beside this one. */
+  ways: Ways = NO_WAYS
+  /** The walls and the things beside the room. Another neighbor changes them. */
+  private readonly surroundings: Mesh[] = []
+  private isGuest = false
   private readonly geometries = new Set<BufferGeometry>()
   private readonly sets: { finish?: () => void; dispose: () => void }[]
   private boards: { mesh: Mesh; rows: number } | null = null
@@ -108,7 +115,7 @@ export class StandingRoom {
     mesh.castShadow = castsShadow
     mesh.receiveShadow = receivesShadow
     if (onlyFor) {
-      mesh.visible = onlyFor === 'reader'
+      mesh.visible = (onlyFor === 'guest') === this.isGuest
       this.guarded.push({ mesh, onlyFor })
     }
     parent.add(mesh)
@@ -117,11 +124,36 @@ export class StandingRoom {
 
   private buildFurniture() {
     const { room, materials, cart, description: { furniture } } = this
-    for (const piece of [...furniture.walls(room, materials), ...furniture.cabinet(room, materials, tokens)]) this.add(piece)
+    this.surroundings.push(...furniture.walls(room, materials).map((piece) => this.add(piece)))
+    for (const piece of furniture.cabinet(room, materials, tokens)) this.add(piece)
     this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
     this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
     this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows)
     for (const piece of furniture.shades(room, materials, tokens)) this.add(piece)
+  }
+
+  /**
+   * Opens or closes the ways to other rooms. On the side of a way, the wall ends at the column, and the thing of the extension stands in front of it.
+   *
+   * @returns `false` when the room was like this before
+   */
+  setWays(ways: Ways): boolean {
+    if (hasSameWays(this.ways, ways)) return false
+    const { description: { furniture, extensions, layout }, materials, objects, shape } = this
+    this.ways = ways
+    const room = withWays(layout(shape, tokens), ways)
+    this.room = room
+    for (const mesh of this.surroundings.splice(0)) this.remove(mesh)
+    this.guarded = this.guarded.filter(({ mesh }) => mesh.parent !== null)
+    this.surroundings.push(...furniture.walls(room, materials).map((piece) => this.add(piece)))
+    for (const side of SIDES) {
+      if (ways[side] === null) continue
+      const column: Piece = { geometry: buildHalfColumn(room, side), material: materials.wood, name: 'column' }
+      this.surroundings.push(...[column, ...extensions[side].build(middleOf(room, side), room, materials)].map((piece) => this.add(piece)))
+    }
+    objects.waySign.setWays(room, ways)
+    objects.lamp.reachTo(room)
+    return true
   }
 
   private addBoards(area: Area, geometry: BufferGeometry, name = '', order = 0): Mesh {
@@ -171,6 +203,7 @@ export class StandingRoom {
   /** The room is the one of a friend now, or the own one again. */
   receiveGuest(isFriend: boolean) {
     const { description: { look, visit }, objects, materials } = this
+    this.isGuest = isFriend
     materials.paintWalls(isFriend ? visit.colors : { wall: look.wall.color, lowerWall: look.lowerWall.color })
     objects.drawers.setBlank(isFriend)
     for (const { mesh, onlyFor } of this.guarded) mesh.visible = (onlyFor === 'guest') === isFriend

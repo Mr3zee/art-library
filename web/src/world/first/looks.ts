@@ -9,6 +9,3 @@ export const SHUTTERS: Readonly<Record<string, ShutterLook>> = { books: 'slats',
 
 /** @param room the ID on the page, or `undefined` for the first room */
 export const shutterOf = (room: string | undefined): ShutterLook => SHUTTERS[room ?? 'books'] ?? 'slats'
-
-/** @param asked the value that `?room=<id>` gave to the page, see `firstPicture.ts`. A real server ignores it, so no address opens a closed room there. */
-export const roomFor = (isDemo: boolean, asked: string | undefined): string | undefined => (isDemo ? asked : undefined)

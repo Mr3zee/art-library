@@ -1,5 +1,5 @@
-import { isDemo } from '../../demo.ts'
-import { roomFor } from './looks.ts'
-
-/** The closed room that the address of the demo asks for. */
-export const askedRoom = roomFor(isDemo, document.documentElement.dataset['room'])
+/**
+ * The room that this browser showed last (P-164), or `undefined` on a first visit. The script in `firstPicture.ts` put it on the page. The account can be
+ * without this room, see `useRooms.ts`.
+ */
+export const askedRoom = document.documentElement.dataset['room']

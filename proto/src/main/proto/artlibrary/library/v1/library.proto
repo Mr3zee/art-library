@@ -108,8 +108,8 @@ service LibraryService {
   // - NOT_FOUND: no account has the ID.
   rpc ListWings(ListWingsRequest) returns (ListWingsResponse);
 
-  // Opens a wing as the last one. It gets an empty cart, an empty crate, and its first shelf. Friends don't see it until the owner agrees. One
-  // exception: friends see the books at once when they are the first wing of the account. A second call changes nothing.
+  // Opens a wing as the last one. It gets an empty cart, an empty crate, and its first shelf. Friends see it at once (P-163), and
+  // `SharingService.SetWingShared` closes it for them. So the sharing counter of each wing increases. A second call changes nothing.
   //
   // Errors:
   // - INVALID_ARGUMENT: the wing is unspecified or unknown.
@@ -505,18 +505,10 @@ enum ItemKind {
   ITEM_KIND_GAME = 4;
 }
 
-// The owner's answer to "Can your friends see this room?".
-enum WingSharing {
-  WING_SHARING_UNSPECIFIED = 0;
-  // Nobody asked the owner yet. Friends don't see the wing.
-  WING_SHARING_NOT_ASKED = 1;
-  WING_SHARING_CLOSED = 2;
-  WING_SHARING_SHARED = 3;
-}
-
 message OpenedWing {
   Wing wing = 1;
-  WingSharing sharing = 2;
+  // False: the owner closed the wing for friends.
+  bool shared = 2;
 }
 
 message Item {
@@ -552,7 +544,7 @@ message Item {
   // Only for a game: the edition whose case is on the shelf. The size, the color, and the code of the spine depend on it. Absent: the user didn't
   // choose it yet.
   optional GameCopy edition = 15;
-  // The copies of a film or of a series, and the ones of a game beside `edition`, in the order of the stamps. Only the owner gets them.
+  // The copies of a film or of a series, and the ones of a game beside `edition`, in the order of the stamps.
   repeated Holding holdings = 16;
   // Only for a series: the seasons with a value, in the order of their numbers. The experiences of a season are in `experiences`.
   repeated SeasonProgress seasons = 17;

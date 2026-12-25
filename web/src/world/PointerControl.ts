@@ -1,6 +1,7 @@
 import type { Engine, Target } from './Engine.ts'
 import type { Area } from './books/Actor.ts'
 import type { ButtonItem, GrabPoint, Grip, Item } from './objects/RoomObject.ts'
+import type { Side } from './ways.ts'
 
 /** A mouse lifts a book after this distance. */
 const DRAG_PX = 6
@@ -14,6 +15,8 @@ const EDGE_PULL = 0.5
 /** A book that starts at the edge moves the boards only after the hand goes this much further to the edge. */
 const EDGE_START_PX = 14
 const LINE_PX = 18
+/** A shorter way of the finger isn't a decision for the next room. */
+const SWIPE_PX = 60
 /** A longer press of an object that the hand can pull isn't a click. */
 const CLICK_MS = 350
 
@@ -42,6 +45,10 @@ export interface PointerActions {
   putBack: () => void
   /** The duster goes from the hand to a shelf, or back to its hook. */
   putDuster: (point: GrabPoint) => void
+  /** A finger went far enough over the wall, so the reader goes to the room beside this one. */
+  go: (side: Side) => void
+  /** The finger starts to move there. */
+  prepare: (side: Side) => void
 }
 
 interface Press {
@@ -52,8 +59,8 @@ interface Press {
   lastX: number
   lastY: number
   target: Target | null
-  /** `dragging` is a book in the hand, `panning` is a finger that moves the camera, and `holding` is a grip. */
-  state: 'pressed' | 'scrolling' | 'panning' | 'dragging' | 'holding'
+  /** `dragging` is a book in the hand, `panning` is a finger that moves the camera, `holding` is a grip, and `leaving` is a finger that pulls the next room in. */
+  state: 'pressed' | 'scrolling' | 'panning' | 'dragging' | 'holding' | 'leaving'
   /** The furniture under the start of the press. */
   area: Area
   grip: Grip | null
@@ -315,10 +322,22 @@ export class PointerControl {
     if (Math.hypot(this.x - press.startX, this.y - press.startY) <= DRAG_PX || this.actions.isAtDesk()) return
     clearTimeout(press.timer)
     if (press.isTouch) {
-      const isSideways = this.engine.rig.canPan && Math.abs(this.x - press.startX) > Math.abs(this.y - press.startY)
-      press.state = isSideways ? 'panning' : 'scrolling'
+      const isSideways = Math.abs(this.x - press.startX) > Math.abs(this.y - press.startY)
+      const side = this.x < press.startX ? 'right' : 'left'
+      if (isSideways && this.isAtEnd(side)) {
+        press.state = 'leaving'
+        this.actions.prepare(side)
+        return
+      }
+      press.state = isSideways && this.engine.rig.canPan ? 'panning' : 'scrolling'
       this.scrollWithFinger(press)
     } else if (press.target?.kind === 'book') this.lift(press)
+  }
+
+  /** The camera is at the last bay of this side, and the finger can only mean the next room. */
+  private isAtEnd(side: Side): boolean {
+    const { ways, rig } = this.engine
+    return ways[side] !== null && (!rig.canPan || rig.isAtEnd(side))
   }
 
   private pickUp(press: Press) {
@@ -448,6 +467,11 @@ export class PointerControl {
     if (press.state === 'dragging') this.carry()
     const given = this.isOverCrate && press.state === 'dragging' && press.target?.kind === 'book' ? press.target.place.book.itemId : null
     this.end()
+    const way = event.clientX - press.startX
+    if (press.state === 'leaving') {
+      if (Math.abs(way) >= SWIPE_PX) this.actions.go(way < 0 ? 'right' : 'left')
+      return
+    }
     const isStill = Math.hypot(event.clientX - press.startX, event.clientY - press.startY) <= DRAG_PX
     if (given !== null) this.actions.give(given)
     else if (press.state === 'dragging') this.actions.drop()

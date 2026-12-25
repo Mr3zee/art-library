@@ -81,7 +81,6 @@ class Libraries(
         wings
     }
 
-    /** No friend can see a new wing, so this step doesn't raise a sharing counter (T-092). */
     suspend fun openWing(accountId: String, wing: Wing): WingsOfAccount = changeWings(accountId) { open(wing) }
 
     suspend fun reorderWings(accountId: String, wings: List<Wing>): WingsOfAccount = changeWings(accountId) { reorder(wings) }

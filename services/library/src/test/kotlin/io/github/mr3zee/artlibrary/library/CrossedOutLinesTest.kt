@@ -44,6 +44,7 @@ class CrossedOutLinesTest {
         val account = newAccount()
         calls = AccountCalls(server.library, account)
         sharing = SharingCalls(server.sharing, account)
+        sharing.confirm()
         client = ClientLibrary(calls.get())
         shelf = shelf(client.shelves.single().id)
         block()

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.api.friends
 
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.library.CoverCrop
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -93,7 +94,27 @@ data class VisitedItem(
     val reads: List<VisitedRead> = emptyList(),
     /** `null`: the friend has none, or hides all its values. */
     val opinion: VisitedOpinion? = null,
+    val pose: VisitedPose = VisitedPose.STANDING,
+    /** The part of the cover on a standing item. `null`: the friend chose none. */
+    val standingCrop: CoverCrop? = null,
+    /** The same for a lying item. */
+    val lyingCrop: CoverCrop? = null,
 )
+
+/** How an item stands or lies in the room of a friend. A stack has no ID, because the ID can show that a hidden item is in it. */
+@Serializable
+enum class VisitedPose {
+    STANDING,
+
+    /** The front cover is to the reader. */
+    FACE_OUT,
+
+    /** On the board. It starts a stack. */
+    LYING,
+
+    /** On the item before it in the same list. */
+    ON_ITEM_BEFORE,
+}
 
 /**
  * The rating and the review of a book that the friend didn't finish. At least one of them isn't `null`.

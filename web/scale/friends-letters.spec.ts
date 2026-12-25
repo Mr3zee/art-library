@@ -457,7 +457,8 @@ test('a room without the rack for letters says nothing about them', async ({ pag
   await press(page, 'address-book')
   await rest(page)
   expect((await page.evaluate(() => Reflect.get(window, 'said') as string[])).filter((text) => text.includes('A letter came.'))).toEqual([])
-  await openHome(page, `${QUIET}&letters=3`)
+  // The browser remembers the last room.
+  await openHome(page, `${QUIET}&letters=3&room=books`)
   expect(await topOfRack()).toBeGreaterThan(500)
 })
 

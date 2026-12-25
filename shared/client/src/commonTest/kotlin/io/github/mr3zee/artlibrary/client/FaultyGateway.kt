@@ -14,13 +14,13 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.GameCopy
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.SetCopiesRequest
 import io.github.mr3zee.artlibrary.api.library.SetCoverCropsRequest
 import io.github.mr3zee.artlibrary.api.library.SetEpisodesRequest
 import io.github.mr3zee.artlibrary.api.library.SetTotalMinutesRequest
-import io.github.mr3zee.artlibrary.api.library.OpinionRequest
-import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
-import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
@@ -228,6 +228,7 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         private val api = this@FaultyGateway.api.sharing
         override suspend fun getSharing() = call("getSharing") { api.getSharing() }
         override suspend fun setSwitches(switches: SharingSwitches) = call("setSwitches") { api.setSwitches(switches) }
+        override suspend fun setWingShared(wing: Wing, isShared: Boolean) = call("setWingShared") { api.setWingShared(wing, isShared) }
         override suspend fun removeFriendsLetter() = call("removeFriendsLetter") { api.removeFriendsLetter() }
         override suspend fun setHidden(itemId: String, hidden: Boolean) = call("setHidden") { api.setHidden(itemId, hidden) }
     }

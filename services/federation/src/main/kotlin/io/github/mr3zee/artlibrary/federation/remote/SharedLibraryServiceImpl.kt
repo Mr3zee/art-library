@@ -158,7 +158,7 @@ internal class SharedLibraryServiceImpl(
         // The token has no effect before this check. So a caller without a friendship gets the same answer with each token.
         val allowed = reader.authorize()
         val friendship = reader.friendshipWith(allowed)
-        val asked = AskedWing(message.wing, message.features, libraries.wings.open)
+        val asked = AskedWing(message.wing, message.features)
         val visit = reader.visitTo(allowed, asked)
         val owner = OwnLibraries.Owner(allowed.ownerId, allowed.ownerName, asked)
         val knownVersion = if (message.presence.hasKnownVersion) message.knownVersion.takeIf { it.size == VERSION_BYTES } else null

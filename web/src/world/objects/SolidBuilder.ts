@@ -52,6 +52,12 @@ const FACES = [
 ] as const
 type Axis = readonly [number, number, number]
 
+/** The `crown` of a plate. */
+export const PLATE_CROWN = 0.16
+
+/** The normal on the front of a plate. @param x from -0.5 at the left edge to 0.5. @param y from -0.5 at the lower edge to 0.5 */
+export const crownNormal = (x: number, y: number, crown = PLATE_CROWN) => new Vector3(x * 2 * crown, y * 2 * crown, 1).normalize()
+
 /** The vertices of one piece in the merged geometry. The collision check makes its volumes from them. */
 export interface SolidPart {
   start: number
@@ -152,7 +158,7 @@ export class SolidBuilder {
   }
 
   /** Adds a brass plate: a round outline, a bevel around the front, and a face that is a little crowned. */
-  plate({ x, y, z, width, height, depth, bevel, round, tint = 1, crown = 0.16, corners = 4 }: Plate) {
+  plate({ x, y, z, width, height, depth, bevel, round, tint = 1, crown = PLATE_CROWN, corners = 4 }: Plate) {
     const middle = [x + width / 2, y + height / 2] as const
     const outline = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sideX = 1, sideY = 1], corner) =>
       Array.from({ length: corners + 1 }, (_, step) => {
@@ -167,7 +173,7 @@ export class SolidBuilder {
       this.uvs.push(localY / GRAIN_TILE.length, localX / GRAIN_TILE.width)
       this.tints.push(tint)
     }
-    const face = (localX: number, localY: number) => new Vector3((localX / width) * 2 * crown, (localY / height) * 2 * crown, 1).normalize()
+    const face = (localX: number, localY: number) => crownNormal(localX / width, localY / height, crown)
     const back = new Vector3(0, 0, -1)
     push(0, 0, 0, back)
     push(0, 0, depth, face(0, 0))

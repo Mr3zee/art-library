@@ -39,6 +39,8 @@ export interface Room {
   /** The levers that move the shelves: the axis, the upper end of the chain, and the size. */
   lever: LeverPlace
   cartLever: LeverPlace
+  /** Where the wall and the floor end, far outside of a usual window or at the column of the next room. */
+  ends: { left: number; right: number }
 }
 
 export interface LeverPlace {
@@ -68,6 +70,8 @@ const LENS = 0.14
 const CART_LEVER_SIZE = 0.52
 const CART_LEVER_MM = 26
 const CART_ROWS = 2
+/** The wall and the floor go on beyond the furniture, for a very wide window. */
+const BESIDE_MM = 2600
 /** The note stands completely above the first bay and not in front of the bell. */
 /** The picture rail is this far below the upper edge of the room. */
 export const PICTURE_RAIL_MM = 18
@@ -99,8 +103,10 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
   })
   // An upright between two bays is in the view from each of them.
   const upright = (bays[Math.max(0, Math.ceil(shape.bays / 2) - 1)]?.right ?? 0) + stile / 2
+  const width = cartRight + CART_LEVER_MM + margin
   return {
-    width: cartRight + CART_LEVER_MM + margin,
+    width,
+    ends: { left: -BESIDE_MM, right: width + BESIDE_MM },
     height,
     row,
     space: shape.spaceMm,
@@ -126,6 +132,9 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     lamp: { x: (cartLeft + cartRight) / 2, top: height + 150 },
   }
 }
+
+/** The wall ends at a column on this side. */
+export const isCut = ({ width, ends }: Room, side: 'left' | 'right') => (side === 'left' ? ends.left > -BESIDE_MM : ends.right < width + BESIDE_MM)
 
 /** The place where an object at the depth `z` must be, so the reader sees it at [x, y] of the plane z = 0. */
 export function behind(room: Room, x: number, y: number, z: number): Vector3 {

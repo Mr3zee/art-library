@@ -37,6 +37,11 @@ class JsSettingsViewModel internal constructor(private val model: SettingsViewMo
     fun setRegion(region: String?) {
         model.setRegion(region)
     }
+
+    /** @param room the ID of the room in the view, for example `books`. The next start of the app on this device shows it. */
+    fun setRoom(room: String) {
+        model.setRoom(room)
+    }
 }
 
 /**

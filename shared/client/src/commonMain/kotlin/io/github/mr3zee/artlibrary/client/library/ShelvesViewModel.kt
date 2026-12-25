@@ -68,21 +68,23 @@ class ShelvesViewModel(
     private val drafts: Drafts,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel<ShelvesState>(ShelvesState(), dispatcher) {
+    private val own = drafts.ofRoom(store)
+
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { show() } }
         scope.launch { drafts.changes.collect { show() } }
     }
 
     /** Computes the state from the library and the drafts. Without a library, the draft stays for the next sign-in. */
-    private fun show(problem: Problem? = drafts.shelvesProblem) {
-        drafts.shelvesProblem = problem
+    private fun show(problem: Problem? = own.shelvesProblem) {
+        own.shelvesProblem = problem
         store.state.value.current?.let(::settle)
         val library = library()
         // Another device can remove the shelf while the user types.
-        val shelfId = drafts.label?.shelfId
+        val shelfId = own.label?.shelfId
         if (library != null && shelfId != null && library.indexOfShelf(shelfId) < 0) {
-            drafts.label = null
-            drafts.shelvesProblem = Problem(ProblemKind.NOT_FOUND, Messages.CHANGED_ELSEWHERE)
+            own.label = null
+            own.shelvesProblem = Problem(ProblemKind.NOT_FOUND, Messages.CHANGED_ELSEWHERE)
         }
         mutableState.value = ShelvesState(
             labels = library?.shelves.orEmpty().map { shelf ->
@@ -95,22 +97,22 @@ class ShelvesViewModel(
                     keepReason = if (library?.shelves?.size == 1) Messages.LAST_SHELF else null,
                 )
             },
-            draft = drafts.label,
-            problem = drafts.shelvesProblem,
-            canTryAgain = drafts.shelvesRetry != null,
+            draft = own.label,
+            problem = own.shelvesProblem,
+            canTryAgain = own.shelvesRetry != null,
         )
     }
 
     /** Ends a new label with an unknown result when the loaded library has its shelf. */
     private fun settle(library: Library) {
-        val draft = drafts.label?.takeIf { !it.isSaving } ?: return
-        val attempt = drafts.labelAttempt ?: return
+        val draft = own.label?.takeIf { !it.isSaving } ?: return
+        val attempt = own.labelAttempt ?: return
         val shelfId = library.findShelf(attempt) ?: return
-        drafts.labelAttempt = null
-        drafts.label = if (draft.text.trim() == attempt.request) null
+        own.labelAttempt = null
+        own.label = if (draft.text.trim() == attempt.request) null
         // The user changed the text after the first try, so it is a new name for this shelf.
         else draft.copy(shelfId = shelfId, index = library.indexOfShelf(shelfId), problem = null)
-        if (drafts.shelvesProblem?.kind == ProblemKind.UNCONFIRMED) drafts.shelvesProblem = null
+        if (own.shelvesProblem?.kind == ProblemKind.UNCONFIRMED) own.shelvesProblem = null
     }
 
     /** Starts to type on the label of a shelf. */
@@ -132,18 +134,18 @@ class ShelvesViewModel(
     }
 
     private fun startLabel(draft: LabelDraft) {
-        if (drafts.label?.isSaving == true) return refuse(Messages.STILL_SAVING)
-        drafts.label = draft
-        drafts.labelAttempt = null
+        if (own.label?.isSaving == true) return refuse(Messages.STILL_SAVING)
+        own.label = draft
+        own.labelAttempt = null
         show(problem = null)
     }
 
     fun typeLabel(text: String) {
-        val draft = drafts.label ?: return refuse(Messages.NO_OPEN_LABEL)
+        val draft = own.label ?: return refuse(Messages.NO_OPEN_LABEL)
         if (draft.isSaving) return refuse(Messages.STILL_SAVING)
         val isTooLong = text.trim().length > LibraryLimits.SHELF_NAME_MAX_LENGTH
         val problem = if (isTooLong) (validateShelfName(text) as? Validation.Invalid)?.message else null
-        drafts.label = draft.copy(text = text, problem = problem)
+        own.label = draft.copy(text = text, problem = problem)
         show()
     }
 
@@ -152,11 +154,11 @@ class ShelvesViewModel(
      * problem. Without a draft and while the label is saved, there is nothing to do, so the UI can call it two times.
      */
     fun commitLabel() {
-        val draft = drafts.label?.takeIf { !it.isSaving } ?: return
+        val draft = own.label?.takeIf { !it.isSaving } ?: return
         val name = when (val result = validateShelfName(draft.text)) {
             is Validation.Valid -> result.value
             is Validation.Invalid -> {
-                drafts.label = draft.copy(problem = result.message)
+                own.label = draft.copy(problem = result.message)
                 show()
                 return
             }
@@ -166,28 +168,28 @@ class ShelvesViewModel(
             cancelLabel()
             return
         }
-        drafts.label = draft.copy(problem = null, isSaving = true)
+        own.label = draft.copy(problem = null, isSaving = true)
         show(problem = null)
         drafts.scope.launch {
             val problem = saveLabel(draft, name)
             if (problem == null) {
-                drafts.label = null
-                drafts.labelAttempt = null
-            } else drafts.label = drafts.label?.copy(problem = problem.text, isSaving = false)
+                own.label = null
+                own.labelAttempt = null
+            } else own.label = own.label?.copy(problem = problem.text, isSaving = false)
             show(problem)
             drafts.touch()
         }
     }
 
     private suspend fun saveLabel(draft: LabelDraft, name: String): Problem? {
-        val oldAttempt = drafts.labelAttempt
+        val oldAttempt = own.labelAttempt
         if (oldAttempt != null) {
             store.load()
             // Another reader can have signed in, and this work belongs to the last one.
             currentCoroutineContext().ensureActive()
             val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
             val savedId = library.findShelf(oldAttempt)
-            drafts.labelAttempt = null
+            own.labelAttempt = null
             if (savedId != null) return if (oldAttempt.request == name) null else rename(savedId, name)
         }
         if (draft.shelfId != null) return rename(draft.shelfId, name)
@@ -202,12 +204,12 @@ class ShelvesViewModel(
             },
             isSaved = { it.findShelf(attempt) != null },
         )
-        if (problem?.kind == ProblemKind.UNCONFIRMED) drafts.labelAttempt = attempt
+        if (problem?.kind == ProblemKind.UNCONFIRMED) own.labelAttempt = attempt
         return problem
     }
 
     private suspend fun rename(shelfId: String, name: String): Problem? {
-        drafts.label = drafts.label?.copy(shelfId = shelfId)
+        own.label = own.label?.copy(shelfId = shelfId)
         return store.save(
             preview = { it.withShelfName(shelfId, name) },
             send = { renameShelf(shelfId, name) },
@@ -217,10 +219,10 @@ class ShelvesViewModel(
 
     /** Forgets the text that the user typed, for example on Escape. */
     fun cancelLabel() {
-        val draft = drafts.label ?: return
+        val draft = own.label ?: return
         if (draft.isSaving) return refuse(Messages.STILL_SAVING)
-        drafts.label = null
-        drafts.labelAttempt = null
+        own.label = null
+        own.labelAttempt = null
         show()
     }
 
@@ -251,10 +253,10 @@ class ShelvesViewModel(
         if (library.shelves.size == 1) return refuse(Messages.LAST_SHELF)
         if (shelf.itemIds.isNotEmpty() && target == null) return refuse(Messages.CHOOSE_SHELF_FOR_BOOKS)
         if (library.needsRingSpace(shelf)) return
-        val draft = drafts.label
+        val draft = own.label
         if (draft?.shelfId == shelfId) {
             if (draft.isSaving) return refuse(Messages.STILL_SAVING)
-            drafts.label = null
+            own.label = null
         }
         show(problem = null)
         change(
@@ -273,8 +275,8 @@ class ShelvesViewModel(
         drafts.scope.launch {
             val problem = if (isRetry) store.saveAgain(preview, send, isSaved) else store.save(preview, send, isSaved)
             if (problem == null) return@launch
-            drafts.shelvesProblem = problem
-            if (problem.canPass) drafts.shelvesRetry = { change(preview, send, isSaved, isRetry = true) }
+            own.shelvesProblem = problem
+            if (problem.canPass) own.shelvesRetry = { change(preview, send, isSaved, isRetry = true) }
             show()
             drafts.touch()
         }
@@ -282,7 +284,7 @@ class ShelvesViewModel(
 
     /** Does the failed action again. Without [ShelvesState.canTryAgain], it does nothing. */
     fun tryAgain() {
-        val retry = drafts.shelvesRetry ?: return
+        val retry = own.shelvesRetry ?: return
         show(problem = null)
         retry()
     }

@@ -1,6 +1,7 @@
 import type { Material } from 'three'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
 import type { Materials } from '../../materials/materials.ts'
+import { paintNamed } from '../../materials/paintNamed.ts'
 import type { PaintLook } from '../RoomDescription.ts'
 
 /** The color of the hand: the thing that the reader presses or pulls has it, and nothing else. */
@@ -18,17 +19,14 @@ export const PAINTS = {
   orange: { color: ORANGE, metalness: 0, roughness: 0.4 },
   /** Each drawer has a color of its own on it. */
   white: { color: colors.white, metalness: 0, roughness: 0.42 },
-  green: { color: colors.green, metalness: 0, roughness: 0.32 },
+  /** The projector: painted cast metal, and its lamp behind the slots. */
+  sage: { color: colors.sage, metalness: 0, roughness: 0.46 },
 } as const satisfies Record<string, PaintLook>
 
 type Paint = keyof typeof PAINTS
 
 /** The paints of this room among the materials of the engine. */
-export function paintOf({ paints }: Materials, name: Paint): Material {
-  const paint = paints[name]
-  if (!paint) throw new Error(`The room has no paint "${name}".`)
-  return paint
-}
+export const paintOf = (materials: Pick<Materials, 'paints'>, name: Paint): Material => paintNamed(materials, name)
 
 /** Embossed tape: the letters are white where the tool stretched it. */
 export const TAPE = { ...colors.tape, roughness: 0.62 }

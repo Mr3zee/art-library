@@ -2,7 +2,8 @@ import { expect } from '@playwright/test'
 import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, restTexts, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
-const MAX_DRAW_CALLS = 140
+/** 10 of them are the chair and the sign, which only a room with a neighbor has. */
+const MAX_DRAW_CALLS = 150
 const MAX_TRIANGLES = 1_500_000
 const MAX_TEXT_BYTES = 120_000_000
 
