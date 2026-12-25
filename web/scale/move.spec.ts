@@ -203,6 +203,28 @@ for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844
   })
 }
 
+test('the way starts with the picture that the reader saw before', { tag: NIGHTLY }, async ({ page }) => {
+  await openRoom(page)
+  for (const [side, id] of [['right', 'films'], ['left', 'books']] as const) {
+    // The old room is in another scene now. Its lights must look the same there.
+    await page.evaluate(() => {
+      const { picture, rig } = window.room.engine
+      const before = picture.read()
+      const go = rig.go.bind(rig)
+      rig.go = (...values) => {
+        rig.go = go
+        const start = picture.read()
+        Object.assign(window, { changedShare: start.filter((value, index) => Math.abs(value - (before[index] ?? 0)) > 12).length / start.length })
+        go(...values)
+      }
+    })
+    await page.keyboard.press(keyOf[side])
+    await arrive(page, id)
+    // Only the lamp of the sign is another one.
+    expect(await page.evaluate(() => Reflect.get(window, 'changedShare') as number), `on the way to ${id}`).toBeLessThan(0.002)
+  }
+})
+
 test('nothing goes through another thing on the way between two rooms', async ({ page }) => {
   await openRoom(page, 'crate=4')
   await page.evaluate(() => { window.room.watchCollisions() })
