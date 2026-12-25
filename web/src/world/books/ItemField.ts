@@ -1236,7 +1236,10 @@ export class ItemField {
       this.plain.delete(book.itemId)
       this.covers.drawTitle(book, true)
     }
-    actor.picture = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
+    const next = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
+    // The sharper picture of a front that the reader sees can come at rest.
+    if (isFront && picture !== null && next !== picture) this.motor.redraw()
+    actor.picture = next
   }
 
   /** Notes the books that the reader sees without their pictures. Behind the shutter, the reader sees none. */
@@ -1503,17 +1506,23 @@ export class ItemField {
   private rowOf(place: Pick<Place, 'area' | 'board'>): { book: RowBook & { owner: Actor | null }; placeX: number }[] {
     const row: { book: RowBook & { owner: Actor | null }; placeX: number }[] = []
     const floor = this.floorOf(place)
-    const stacks = new Set<string>()
+    const stacks = new Map<string, RowBook>()
     for (const actor of this.actors.values()) {
       if (actor.isAway) continue
       if (actor.mode === 'shelf' ? actor.place.area === place.area && actor.place.board === place.board : isInBoard(actor, floor)) {
-        // A stack is one block in its row, and all its items move with it.
         const { stack } = actor.place
-        if (stack && actor.stance === 'lying' && stacks.size === stacks.add(stack.id).size) continue
-        const book = actor.rowBook
-        // A book that falls the last millimeters onto its board reaches higher until then.
-        if (actor.mode !== 'shelf') book.height += Math.max(0, actor.pose.y - floor)
-        row.push({ book: { ...book, owner: actor }, placeX: actor.mode === 'shelf' ? actor.place.x : book.x })
+        const block = stack && actor.stance === 'lying' ? stacks.get(stack.id) : undefined
+        const book: RowBook & { owner: Actor | null } = { ...actor.rowBook, owner: actor }
+        // An item in a stack is over the board, and so is a book that falls the last millimeters onto it.
+        if (actor.mode !== 'shelf' || actor.stance === 'lying') book.height += Math.max(0, actor.pose.y - floor)
+        if (block) {
+          // A stack is one block in its row, as wide as its widest item, and all its items move with it.
+          block.thickness = Math.max(block.thickness, book.thickness)
+          block.height = Math.max(block.height, book.height)
+          continue
+        }
+        if (stack && actor.stance === 'lying') stacks.set(stack.id, book)
+        row.push({ book, placeX: actor.mode === 'shelf' ? actor.place.x : book.x })
       }
     }
     const inRow = this.pulled?.inRow
@@ -1725,7 +1734,9 @@ export class ItemField {
   refuseTurn(itemId: string) {
     const actor = this.actors.get(itemId)
     if (actor?.mode !== 'shelf') return
-    actor.pull.push(REFUSED_TURN_SPEED)
+    // A thing in a groove can only go up, as under the pointer.
+    if (actor.rules.hover.up > 0) actor.level.push(REFUSED_TURN_SPEED / 3)
+    else actor.pull.push(REFUSED_TURN_SPEED)
     this.wake(actor)
   }
 

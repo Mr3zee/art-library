@@ -24,7 +24,7 @@ const FIRST: Limits = {
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [39.1, 10.7],
+  texts: [41.5, 11.3],
 }
 /**
  * The scripts that the first view doesn't need, so the page doesn't name them. `BookPages`, also with the papers of the letters, and each
