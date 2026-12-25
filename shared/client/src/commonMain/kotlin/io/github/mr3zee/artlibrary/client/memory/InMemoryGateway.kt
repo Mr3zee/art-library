@@ -169,6 +169,7 @@ class InMemoryGateway(
             if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
             state.fillCrate(cratedBooks)
             state.addDemoWings(state.accounts.getValue(DEMO_USER_NAME), openWings)
+            if (Wing.BOOKS !in openWings) state.accounts.getValue(DEMO_USER_NAME).leaveOut(Wing.BOOKS)
             if (demoFriends != DemoFriends.NONE) addDemoFriends()
             if (demoFriends == DemoFriends.EACH_SWITCH) addFriendsWithEachSwitch()
             addManyFriends(friendCount)

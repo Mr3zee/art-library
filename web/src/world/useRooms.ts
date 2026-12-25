@@ -93,6 +93,8 @@ export function useRooms({ engine, description, hasScene, setDescription, isSign
         setDescription(next)
         return
       }
+      // At the start, the shaders of the first room come first. After a sign-in, the card goes back to the desk first.
+      if (!(await engine.whenFree())) return
       const { domElement } = engine.renderer
       const fade = (from: number, to: number) => domElement.animate([{ opacity: from }, { opacity: to }], { duration: tokens['motion.fade'], fill: 'forwards' })
       const out = isHidden ? null : fade(1, 0)

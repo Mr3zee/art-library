@@ -56,6 +56,11 @@ internal class MemoryAccount(var account: Account, var password: String, created
         wings = wings + MemoryWing(this, library, isShared = wings.isEmpty() && wing == Wing.BOOKS)
     }
 
+    /** The demo has an account without this wing. No reader can close a wing. */
+    fun leaveOut(wing: Wing) {
+        wings = wings.filter { it.wing != wing }
+    }
+
     /** @param order each opened wing exactly once */
     fun reorder(order: List<Wing>) {
         wings = order.map(::wing)

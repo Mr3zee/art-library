@@ -861,6 +861,15 @@ export class Engine {
     return !this.isPreparing && !this.isChanging && this.next.length === 0 && this.pulled.awayId === null && this.papers.all.length === 0 && this.field.isCrateAtRest && !this.guest.isFriend && this.absence.value === 0 && this.absence.target === 0
   }
 
+  /** @returns `false` when the engine stopped before the room was free, see `canLeaveRoom` */
+  async whenFree(): Promise<boolean> {
+    while (!this.canLeaveRoom) {
+      if (this.isDisposed) return false
+      await nextFrame()
+    }
+    return true
+  }
+
   /** The rooms beside this one. */
   get ways(): Ways {
     return this.standing.ways
