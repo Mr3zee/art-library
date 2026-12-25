@@ -290,6 +290,7 @@ test('another device puts the open film into the crate: the can closes, the slip
   await slip(page).getByRole('button', { name: 'Put away' }).click()
   await expect(slip(page)).toHaveCount(0)
   await page.evaluate((id) => window.room.changeElsewhere('TAKE_BACK', id), itemId)
+  await expect.poll(async () => (await cansOf(page)).map((can) => can.itemId)).toContain(itemId)
   await rest(page)
   await page.mouse.click(x, y)
   await expect(cardOf(page).getByRole('textbox', { name: 'Review' })).toHaveValue('Too late')
