@@ -389,7 +389,7 @@ comes with the first label (P-038).
 
 ### New books, moved shelves, and copies
 
-- **New book:** the shelves travel to its place (P-118), and the room announces "On the shelf Poetry: Emma" when the book is there. There is no paper.
+- **New book:** the shelves travel to its place (P-118), and the room announces "On the shelf Poetry: Emma" when the library has the book. There is no paper.
 - **List:** the room announces "On the shelf Poetry: 24 new books." when the last book left the drawer. The card says how many books are in, and it keeps the lines without a book. It doesn't show the place of each book (`D-WB7-1`). Nothing blocks the next book.
 - **Moved shelf:** the announcement names the shelf before the old place: "Poetry is now after Travel. It was after History." The first place has its own words: "It was the first shelf." The words are the same for a drag and for "Earlier" and "Later".
 - **Moved book:** the announcement names the old place: "Emma is on Poetry, position 2 of 9. It was on Travel, position 4 of 7." This replaces a mark for a keyboard user.
