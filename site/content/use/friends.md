@@ -3,9 +3,6 @@ title: Friends
 description: After this page, you know what a friend will see, and what they never see.
 ---
 
-> [!COMING]
-> You can't answer a friend request in the room yet. The letters will do this. You can already send a request, give away an invite link, and visit a friend.
-
 ## Who can visit
 
 Only a person whom you accepted as a friend can see your library. A friend can have an account in the same library as you, or in another one. Their address looks like an e-mail address: `ann@library.example`.
@@ -99,16 +96,48 @@ The first page has the card "What friends see" with four boxes: your ratings, th
 
 When you hide books, the next page has a list of them. There you can show a book to your friends again.
 
+## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
+
+When somebody asks to be your friend, a letter slides down the brass chute into the rack beside the address book. It makes no sound, and it has no number. A letter that you didn't open yet stands on one corner.
+
+1. Press the letters. The front one comes to you, and its envelope opens.
+2. Read who asks. The name is only what this person wrote, so check the complete address below it.
+3. Choose one of the words on the letter, or put it back. Escape and a press beside the letter put it back too.
+
+| Word on a friend request | What happens |
+|---|---|
+| Accept | You are friends now. The letter becomes a card, and the card goes into your address book. |
+| Decline | The letter says what happens. "Tear the letter" is final. |
+| Block this address | The letter says what happens. "Tear the letter" is final, and no request from this address comes again. You can also block everybody of the other library. |
+| Put it back | Nothing changes. The letter goes behind the others, so you can read the next one. |
+
+The other person doesn't learn that you declined or blocked them. They see the same as before you read the letter.
+
+The letter also has the four boxes of the card "What friends see". You can change them before you accept. They count for all friends.
+
+Look twice when a friend request has a red text. It says when somebody has the address of a friend, or of a person whose invite link you used.
+
+| Other letter | What to do |
+|---|---|
+| A new lock | The library of a friend changed its key. Ask your friend, by phone for example, if the new letters are right. Only then press "It is right". |
+| Somebody used your invite | This person is your friend now. Put the letter away, or remove the friend. |
+| Not valid | An invite link that you used doesn't work any more. Ask for a new one. |
+| A new password | Somebody set a new password for you with a link from your administrator. |
+| The key of this library | Only an administrator gets this letter. It stays until the cause is gone. |
+
+The rack holds eight letters. One more waits above them, and the next one comes down when you answer a letter. At most 100 friend requests wait for you.
+
+When the other person takes the request back, the letter goes away. If you hold it at this moment, it says that there is nothing to answer any more.
+
+No letter tells you that a friendship is over. The card in the address book then says "Doesn't know you any more".
+
 ## When a friendship ends
 
 You can end a friendship at any time. The other person can't visit you from this moment on. What they saw before, they can remember or have copied.
 
-## The objects that will come {objects: Door with a mail slot; The door; Letter; Wide sliding door; Edge of the door with a brass handle; Folded card on the bookcase; Note pinned to the shut door}
+## The way to a friend {objects: The door; Wide sliding door; Edge of the door with a brass handle; Folded card on the bookcase; Note pinned to the shut door}
 
-- **Letters**: a friend request arrives as a letter. You open it and accept or decline. Another letter comes when something about the library of a friend changed and you should ask them about it.
 - A **wide sliding door** to the room of a friend. It comes from the right and covers your room. Then it opens as far as the library of your friend is loaded. Press the gap to go in early.
 - In the room of a friend, a **folded card on the bookcase** has the name and the address of your friend. The wallpaper is blue, so that you never take their books for yours. You can take a book and read its card. You can't change anything.
 - The **edge of the door** stays in view. Pull it, or press Escape, to go home. Your room is as you left it.
 - When a visit isn't possible, the door stays shut, and a **note pinned to the door** has the reason.
-
-The door and the room of a friend are built. The letters aren't built yet.

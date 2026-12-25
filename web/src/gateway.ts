@@ -1,4 +1,4 @@
-import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, turnContactOff, type Gateway } from 'art-library-client'
+import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, requestFromMany, turnContactOff, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 import { askedRoom } from './world/first/askedRoom.ts'
 
@@ -24,6 +24,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * - `?friends=1` has friends in each state, and `?friends=0` has none. `?visit=<address>` goes to one of them, see `world/visit/entrance.ts`.
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
  *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two own books from them.
+ * - `?letters=20` has requests of 20 more people, at most 100 with all others.
  * - `?room=films` starts in the room of the films. It isn't open for the readers yet. See `world/rooms/rooms.ts`.
  * - `?delay=1500` makes each answer slower, in milliseconds. So the sliding door shows the load of a large library.
  * - `?http=1` asks the server of the page, and has no demo data. A test gives the answers.
@@ -52,6 +53,8 @@ function createDemoGateway(): Gateway {
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('hidden')) hideSomeBooks(demo)
+  const letters = Number(address.get('letters'))
+  if (hasFriends && Number.isInteger(letters) && letters > 0) requestFromMany(demo, Math.min(letters, 200))
   if (address.has('friendsFail')) failFriends(demo, true)
   return demo
 }

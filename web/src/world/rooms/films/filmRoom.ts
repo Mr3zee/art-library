@@ -42,6 +42,7 @@ export const room: RoomDescription = {
   },
   shutter: 'curtain',
   furniture,
+  // No role `letters`: the letters wait in the room of the books, so the rack has no chute.
   objects: { lever, cartLever, lamp, bell: speaker, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell: phone, friendsRack, addressBook, waySign },
   fixings: {
     lever: 'cabinet',
