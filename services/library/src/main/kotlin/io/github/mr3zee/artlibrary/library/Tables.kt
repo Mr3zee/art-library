@@ -151,6 +151,9 @@ internal object ItemTable : WingTable("item") {
     /** The left edge, the upper edge, and the height. */
     val standingCrop = array<Short>("standing_crop").nullable()
     val lyingCrop = array<Short>("lying_crop").nullable()
+
+    /** The constraint `item_edition` and the one of the total reject a value for a book. */
+    val neverOfBook: List<Column<*>> = edition.all + totalMinutes
 }
 
 /** The columns of a copy of a game. Two tables have them. */
@@ -160,6 +163,7 @@ internal class GameCopyColumns(table: Table, platform: String, case: String, pre
     val store: Column<GameStore?> = with(table) { enumerationByName<GameStore>("${prefix}store", 30).nullable() }
     val ownName: Column<String?> = with(table) { text("${prefix}own_name").nullable() }
     val ownCode: Column<String?> = with(table) { text("${prefix}own_code").nullable() }
+    val all: List<Column<*>> get() = listOf(platform, case, store, ownName, ownCode)
 }
 
 /** The copies that the user owns. An own table for the same reason as [OldShelfTable]. */
@@ -237,6 +241,9 @@ internal object CrossedOutLineTable : Table("crossed_out_line") {
     val experienceSequence = long("experience_sequence").nullable()
     val sequence = long("sequence").databaseGenerated()
 
+    /** The constraint `crossed_out_line_facts_of_kind` rejects a value for a book. */
+    val neverOfBook: List<Column<*>> = listOf(season, venue, extent, minutes)
+
     /** The crossed-out experiences in the order of the card, then the opinions and the notes. For equal places, the line that was crossed out last is first. */
     val inCardOrder: Array<Pair<Expression<*>, SortOrder>> =
         arrayOf(date to SortOrder.DESC_NULLS_LAST, experienceSequence to SortOrder.DESC_NULLS_LAST, sequence to SortOrder.DESC)
@@ -257,6 +264,9 @@ internal object ExperienceTable : Table("experience") {
     val extent = enumerationByName<PlayExtent>("extent", 10).nullable()
     val minutes = integer("minutes").nullable()
     val sequence = long("sequence").databaseGenerated()
+
+    /** The constraint `experience_facts_of_kind` rejects a value for a book. */
+    val neverOfBook: List<Column<*>> = listOf(season, venue, extent, minutes)
 
     /** The order of the experiences of one item. All queries use it. Postgres has null first in a descending order without `NULLS LAST`. */
     val newestFirst: Array<Pair<Expression<*>, SortOrder>> =

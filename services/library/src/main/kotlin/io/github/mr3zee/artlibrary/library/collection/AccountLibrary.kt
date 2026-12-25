@@ -31,9 +31,11 @@ import io.github.mr3zee.artlibrary.library.toKotlin
 import io.github.mr3zee.artlibrary.library.toSql
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ArrayColumnType
+import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.UuidColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.anyFrom
@@ -42,6 +44,7 @@ import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.Query
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -92,18 +95,24 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     /** The items in the crate, the oldest one first. */
     fun crate(): List<Item> = items(ItemTable.isOwn() and (ItemTable.crated eq true))
 
+    /**
+     * A user can have thousands of books, and each column costs time in each row. So the wing of the books doesn't read [neverOfBook]. The conversion of a
+     * row uses `getOrNull` for these columns.
+     */
+    private fun Table.selectFactsOfWing(neverOfBook: List<Column<*>>): Query = if (wing == Wing.BOOKS) select(columns - neverOfBook) else selectAll()
+
     /** Returns the items in the order of their positions. */
     private fun items(condition: Op<Boolean>): List<Item> {
-        val rows = ItemTable.selectAll().where { condition }.orderBy(ItemTable.position).toList()
+        val rows = ItemTable.selectFactsOfWing(ItemTable.neverOfBook).where { condition }.orderBy(ItemTable.position).toList()
         val ids = rows.map { it[ItemTable.id] }
-        val experiences = ExperienceTable.selectAll()
+        val experiences = ExperienceTable.selectFactsOfWing(ExperienceTable.neverOfBook)
             .where { ExperienceTable.itemId eq anyFrom(ids) }
             .orderBy(*ExperienceTable.newestFirst)
             .groupBy { it[ExperienceTable.itemId] }
         val notes = PrivateNotesTable.selectAll()
             .where { PrivateNotesTable.itemId eq anyFrom(ids) }
             .groupBy({ it[PrivateNotesTable.itemId] }) { it[PrivateNotesTable.season] to it[PrivateNotesTable.text] }
-        val crossedOut = CrossedOutLineTable.selectAll()
+        val crossedOut = CrossedOutLineTable.selectFactsOfWing(CrossedOutLineTable.neverOfBook)
             .where { CrossedOutLineTable.itemId eq anyFrom(ids) }
             .orderBy(*CrossedOutLineTable.inCardOrder)
             .groupBy { it[CrossedOutLineTable.itemId] }
@@ -116,7 +125,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             row.toItem(ownExperiences.map { it.toExperience() }, ownNotes[null]).copy(
                 crossedOut = crossedOut[id].orEmpty().map { line -> line.toCrossedOutLine(ownExperiences) },
                 holdings = holdings[id].orEmpty(),
-                seasons = progress[id].orEmpty().withNotes(ownNotes),
+                seasons = if (row[ItemTable.kind] == ItemKind.SERIES) progress[id].orEmpty().withNotes(ownNotes) else emptyList(),
             )
         }
     }
@@ -580,13 +589,13 @@ private fun ResultRow.toItem(experiences: List<Experience>, privateNotes: String
     stackId = this[ItemTable.stackId],
     faceOut = this[ItemTable.faceOut],
     edition = toGameCopy(ItemTable.edition),
-    totalMinutes = this[ItemTable.totalMinutes],
+    totalMinutes = getOrNull(ItemTable.totalMinutes),
     standingCrop = this[ItemTable.standingCrop]?.toCrop(),
     lyingCrop = this[ItemTable.lyingCrop]?.toCrop(),
 )
 
 /** Returns `null` for a row without a copy. */
-private fun ResultRow.toGameCopy(columns: GameCopyColumns): GameCopy? = this[columns.platform]?.let { platform ->
+private fun ResultRow.toGameCopy(columns: GameCopyColumns): GameCopy? = getOrNull(columns.platform)?.let { platform ->
     val own = this[columns.ownCode]?.let { OwnPlatform(checkNotNull(this[columns.ownName]), it) }
     GameCopy(GameEdition(platform, checkNotNull(this[columns.case]), own), this[columns.store])
 }
@@ -615,14 +624,14 @@ internal fun opinionOf(ratingQuarters: Int?, review: String?): Opinion? =
 
 private fun ResultRow.toExperience() = Experience(
     id = this[ExperienceTable.id],
-    season = this[ExperienceTable.season],
+    season = getOrNull(ExperienceTable.season),
     values = ExperienceValues(
         date = this[ExperienceTable.date],
         ratingQuarters = this[ExperienceTable.ratingQuarters]?.toInt(),
         review = this[ExperienceTable.review],
-        venue = this[ExperienceTable.venue],
-        extent = this[ExperienceTable.extent],
-        minutes = this[ExperienceTable.minutes],
+        venue = getOrNull(ExperienceTable.venue),
+        extent = getOrNull(ExperienceTable.extent),
+        minutes = getOrNull(ExperienceTable.minutes),
     ),
 )
 
@@ -639,15 +648,15 @@ internal fun UpdateBuilder<*>.setExperience(values: ExperienceValues) {
 private fun ResultRow.toCrossedOutLine(experiences: List<ResultRow>) = CrossedOutLine(
     id = this[CrossedOutLineTable.id],
     kind = this[CrossedOutLineTable.kind],
-    season = this[CrossedOutLineTable.season],
+    season = getOrNull(CrossedOutLineTable.season),
     date = this[CrossedOutLineTable.date],
     ratingQuarters = this[CrossedOutLineTable.ratingQuarters]?.toInt(),
     text = this[CrossedOutLineTable.text],
-    venue = this[CrossedOutLineTable.venue],
-    extent = this[CrossedOutLineTable.extent],
-    minutes = this[CrossedOutLineTable.minutes],
+    venue = getOrNull(CrossedOutLineTable.venue),
+    extent = getOrNull(CrossedOutLineTable.extent),
+    minutes = getOrNull(CrossedOutLineTable.minutes),
     experiencesAbove = this[CrossedOutLineTable.experienceSequence]?.let { sequence ->
-        experiences.count { it[ExperienceTable.season] == this[CrossedOutLineTable.season] && it.isAbove(this[CrossedOutLineTable.date], sequence) }
+        experiences.count { it.getOrNull(ExperienceTable.season) == getOrNull(CrossedOutLineTable.season) && it.isAbove(this[CrossedOutLineTable.date], sequence) }
     } ?: 0,
 )
 
