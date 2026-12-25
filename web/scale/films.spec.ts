@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
-import { findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { findProblems, lift, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** The film cans in their room. Only the demo has its address, see `src/world/rooms/rooms.ts`. */
@@ -172,9 +172,9 @@ test('each frame of a can on its ways is a part of the complete picture', { tag:
     await rest(page)
     await restTexts(page)
     const log = await page.evaluate(() => (Reflect.get(window, 'pictures') as { count: number; most: number }[]).splice(0))
+    logDifference({ count: Math.max(0, ...log.map(({ count }) => count)), most: Math.max(0, ...log.map(({ most }) => most)) })
     expect(log.length, name).toBeGreaterThan(3)
-    // The same limits as in `picture.spec.ts`.
-    expect.soft(log.filter(({ count, most }) => most > 24 || count > 4000), name).toEqual([])
+    expect.soft(log.filter(({ count, most }) => most > MOST_DIFFERENT || count > MOST_VALUES), name).toEqual([])
   }
 })
 

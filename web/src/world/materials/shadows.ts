@@ -7,6 +7,12 @@ import { MeshDepthMaterial, ShaderChunk, ShaderLib, type WebGLProgramParametersW
 const PLACES = [[-2, -1], [-1, 2], [0, 0], [1, -2], [2, 1]] as const
 /** The step for a softness of 1, in texels. The outer places are near the edge of the softness. */
 const STEP = 0.4
+/**
+ * At a smooth edge, the middle of a pixel can be outside of the triangle. On a side that the reader sees from its edge, the place in the picture
+ * of the shadow is then wrong, and the pixel gets the shadow of another place. `centroid` reads the place inside of the triangle.
+ */
+const PLACE = 'varying vec4 vSpotLightCoord['
+const INSIDE = `centroid ${PLACE}`
 
 /**
  * Makes the soft edge of a shadow smooth. three.js turns the places by another angle in each pixel. On a small thing, for example the top of a
@@ -14,14 +20,16 @@ const STEP = 0.4
  * reads is the same, and there is no noise to compute.
  */
 export function smoothShadows() {
-  const { shadowmap_pars_fragment: chunk } = ShaderChunk
+  const { shadowmap_pars_fragment: chunk, shadowmap_pars_vertex: vertex } = ShaderChunk
   if (chunk.includes('stepSize')) return
   const reads = PLACES.map(([x, y]) => `texture( shadowMap, vec3( shadowCoord.xy + vec2( ${x.toFixed(1)}, ${y.toFixed(1)} ) * stepSize, shadowCoord.z ) )`)
   const changed = chunk
+    .replace(PLACE, INSIDE)
     .replace('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', `vec2 stepSize = radius * ${STEP.toFixed(2)};`)
     .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[^;]*;/, `shadow = ( ${reads.join(' + ')} ) * 0.2;`)
-  if (!changed.includes('stepSize') || changed.includes(', phi ) * radius')) throw new Error('three.js has another filter for its shadows.')
+  if (!changed.includes('stepSize') || changed.includes(', phi ) * radius') || !changed.includes(INSIDE) || !vertex.includes(PLACE)) throw new Error('three.js has another filter for its shadows.')
   ShaderChunk.shadowmap_pars_fragment = changed
+  ShaderChunk.shadowmap_pars_vertex = vertex.replace(PLACE, INSIDE)
 }
 
 /**

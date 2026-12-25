@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { InstancedMesh, Mesh, Object3D } from 'three'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
-import { labelOf, NIGHTLY, objectOf, open, pass, press, rest, restTexts, START_LIMIT, test } from './room.ts'
+import { labelOf, logDifference, NIGHTLY, objectOf, open, pass, press, rest, restTexts, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** Any object of the scene. Only a mesh has a shape and a material. */
@@ -18,10 +18,7 @@ async function openFilms(page: Page, options = 'books=2000') {
 
 const roomOf = (page: Page) => page.evaluate(() => window.room.engine.description.id)
 /** The largest difference between the picture on the screen and a complete new one, from 0 to 255. */
-const difference = (page: Page) => page.evaluate(() => {
-  const { count, most } = window.room.engine.comparePicture()
-  return count === 0 ? 0 : most
-})
+const difference = async (page: Page) => logDifference(await page.evaluate(() => window.room.engine.comparePicture())).most
 
 /** The most that the room costs at rest, with the projector. The room of the books has 146. */
 const DRAW_CALLS_AT_REST = 160

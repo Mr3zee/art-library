@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { countDrawing } from '../picture/reach.ts'
 import type { FrontFace } from './itemKind.ts'
+import { INSET_PX, limitVersions, WHOLE_PX } from './smallVersions.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
 export interface CoverCell {
@@ -57,6 +58,7 @@ export class CoverShelf {
   onReady: () => void = () => undefined
 
   constructor(renderer: WebGLRenderer, face: FrontFace) {
+    if (face.width % WHOLE_PX > 0 || face.height % WHOLE_PX > 0) throw new Error(`The sides of a front picture must be multiples of ${String(WHOLE_PX)} pixels.`)
     this.renderer = renderer
     this.face = face
     this.columns = Math.floor(SIDE / face.width)
@@ -76,6 +78,7 @@ export class CoverShelf {
     })
     this.target.texture.anisotropy = 4
     renderer.initRenderTarget(this.target)
+    limitVersions(renderer, this.target.texture)
   }
 
   get texture(): Texture {
@@ -161,10 +164,10 @@ export class CoverShelf {
       state: 'waiting',
       image: null,
       rect: [
-        ((index % this.columns) * this.face.width + 0.5) / SIDE,
-        (Math.floor(index / this.columns) * this.face.height + 0.5) / SIDE,
-        (this.face.width - 1) / SIDE,
-        (this.face.height - 1) / SIDE,
+        ((index % this.columns) * this.face.width + INSET_PX) / SIDE,
+        (Math.floor(index / this.columns) * this.face.height + INSET_PX) / SIDE,
+        (this.face.width - 2 * INSET_PX) / SIDE,
+        (this.face.height - 2 * INSET_PX) / SIDE,
       ],
     }
     this.entries.set(url, entry)
