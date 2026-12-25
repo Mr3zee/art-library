@@ -8,7 +8,7 @@ const { createCans } = await import('../scale/cans/canKind.ts')
 const { CAN } = await import('../scale/cans/canShape.ts')
 const { books } = await import('../src/world/books/books.ts')
 const { noItems } = await import('../src/world/books/noItems.ts')
-const { withoutItems } = await import('../src/world/rooms/films/emptyShelves.ts')
+const { withoutItems } = await import('../src/world/books/emptyShelves.ts')
 
 type Cans = ReturnType<typeof createCanRoom>
 

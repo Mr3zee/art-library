@@ -1,7 +1,7 @@
 # The speed of the film room
 
 This note answers one question: can the room draw 2,000 round film cans with the full picture, at 30 frames per second or more, on an average laptop
-of 2015? It is for the builders of step F3 in `docs/media-rooms.md`. The code of the measurements is in `web/spikes/cans`, and its README has the commands.
+of 2015? It is for the builders of step F3 in `docs/media-rooms.md`. The cans of F3 are in the product now (`web/src/world/films`), and the code of these measurements is only in the history of `web/spikes/cans`.
 
 ## 1. The answer
 
@@ -241,10 +241,6 @@ Risks that stay open:
 
 ## 7. How to repeat the measurement
 
-`web/spikes/cans/window.sh` has all timed comparisons in one script and needs about 12 minutes. Start the two servers as the README of the spike says, and run it in a quiet window:
+Use `pnpm frames` with the real room (`?room=films&books=2000`), see "Performance budgets" in [Architecture](architecture.md). The spike was the comparison before the product had cans, and F3 deleted it.
 
-```sh
-../tools/heavy-run.sh --quiet-window --no-docker --name NAME -- spikes/cans/window.sh DIRECTORY
-```
-
-Repeat it when round three of the performance work is in `main`, and on a real laptop of 2015 when one is there.
+Repeat it on a real laptop of 2015 when one is there.
