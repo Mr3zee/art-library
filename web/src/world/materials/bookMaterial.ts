@@ -244,7 +244,7 @@ ${canVertex}
     } else if (part.y > ${glsl(SILK.open - 0.5)}) {
       float past = free * drop - bookSize.z * drop;
       float hangs = clamp(past / max(1.0, drop - bookSize.z * drop), 0.0, 1.0);
-      inBook.x += 0.9 * sin(free * 5.0 + traits.w) * min(1.0, free * 6.0) * (1.0 - hangs) + traits.y * hangs * hangs * 34.0;
+      inBook.x += 0.5 * (1.0 + sin(free * 5.0 + traits.w)) * min(1.0, free * 6.0) * (1.0 - hangs) + traits.y * hangs * hangs * 34.0;
       inBook.z += 0.35 * (1.0 + sin(free * 11.0)) * (1.0 - hangs) + (past > 0.0 ? -1.9 * (1.0 - exp(-past / 3.0)) + 1.2 * sin(hangs * 4.0) * hangs : 0.0);
     }
   } else {
