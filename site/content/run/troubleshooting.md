@@ -88,6 +88,16 @@ The instance must reach `openlibrary.org` on the internet. The log of the servic
 docker compose logs --tail 50 catalog
 ```
 
+## Other libraries refuse the key
+
+The tag of the brass key says "Key refused", and a letter in the room says the same. All other libraries that yours knows refuse the key of your instance. Most likely, the instance runs with an old key, for example from an old backup.
+
+1. Look for a newer copy of the key: on the old computer, in a newer backup, or in a directory that `backup-keys` made.
+2. If you find one, stop `federation`, put the file in place of `instance.key` in the volume `federation-key`, and run `accept-key`.
+3. If no newer copy exists, run `new-identity`. Then each friend on another instance must confirm the new key.
+
+[The key of the instance](backup.md#the-key-of-the-instance) has the commands.
+
 ## The self-test
 
 The [self-test](server.md#6-test-the-connection) checks the way from the internet to your instance.
