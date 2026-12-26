@@ -464,6 +464,16 @@ for (const [width, height] of [[1150, 650], [820, 460], [390, 844]] as const) {
   })
 }
 
+test('a hidden item whose title is one very long word has all its letters on the page', async ({ page }) => {
+  await openHome(page, 'books=2000&hidden=300')
+  await openBook(page)
+  await turnToHidden(page)
+  await turnPage(page, 'ArrowRight')
+  const long = listOf(page, 'BOOKS').locator('li > span', { hasText: 'Donaudampfschifffahrt' }).first()
+  await expect(long).toBeVisible()
+  expect(await long.evaluate((words) => [words.scrollWidth - words.clientWidth, words.scrollHeight - words.clientHeight])).toEqual([0, 0])
+})
+
 test('without contact to other libraries, the book is there and says it', async ({ page }) => {
   await openHome(page, 'contact=off')
   await openBook(page)

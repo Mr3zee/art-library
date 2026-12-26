@@ -239,6 +239,8 @@
   /* The letters reach below the last line. */
   padding-block: 0.15em;
   overflow: hidden auto;
+  /* Some titles are one very long word. */
+  overflow-wrap: anywhere;
   scrollbar-width: none;
 }
 
