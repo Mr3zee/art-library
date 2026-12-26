@@ -40,7 +40,7 @@ export interface Motion extends Shown {
   frames?: number
 }
 
-export const ROOMS = ['books', 'films', 'both'] as const
+export const ROOMS = ['books', 'films', 'games', 'both'] as const
 
 export interface WorldElement extends Selection {
   /** It never changes, because the audit names it. */

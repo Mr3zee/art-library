@@ -21,7 +21,7 @@ export interface Build {
   before: { commit: string; date: string } | null
 }
 
-const ROOM_NAMES = { books: 'Room of the books', films: 'Room of the films', both: 'All rooms' } as const
+const ROOM_NAMES = { books: 'Room of the books', films: 'Room of the films', games: 'Games', both: 'All rooms' } as const
 const VIEWS = { front: 'As the reader sees it', side: 'From the side', near: 'Near' } as const
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')

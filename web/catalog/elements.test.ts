@@ -8,7 +8,7 @@ import { ROOMS } from './types.ts'
 const SOURCES = new URL('../src/', import.meta.url)
 const WORLD = new URL('world/', SOURCES)
 /** The folders with the things, the items, and the papers of the world. */
-const FOLDERS = ['objects', 'books', 'films', 'papers', 'friends', 'visit', 'rooms/books', 'rooms/films']
+const FOLDERS = ['objects', 'books', 'films', 'papers', 'friends', 'visit', 'keeper', 'rooms/books', 'rooms/films', 'rooms/games']
 
 /** These have a class or words, but the reader never sees them as a thing of their own. */
 const NO_ELEMENT: Readonly<Record<string, string>> = {
@@ -19,8 +19,8 @@ const NO_ELEMENT: Readonly<Record<string, string>> = {
   'world/papers/PaperLayer.tsx': 'It is the empty sheet of each paper.',
 }
 
-/** A module that adds something to the world: an object of a room, a 3D class, or a component with words on a paper. */
-const isPart = (file: string, text: string) => /\bdefineObject\(/.test(text) || /^(export )?class \w+/m.test(text) || (file.endsWith('.tsx') && /className=/.test(text))
+/** A module that adds something to the world: an object of a room, the furniture of a room, a 3D class, or a component with words on a paper. */
+const isPart = (file: string, text: string) => /\bdefineObject\(/.test(text) || (file.startsWith('world/rooms/') && /^export (const|function) (build\w*|\w+Pieces)\b/m.test(text)) || /^(export )?class \w+/m.test(text) || (file.endsWith('.tsx') && /className=/.test(text))
 
 const parts = FOLDERS.flatMap((folder) => readdirSync(new URL(`${folder}/`, WORLD)).map((name) => `world/${folder}/${name}`))
   .filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.'))
