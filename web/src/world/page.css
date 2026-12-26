@@ -674,13 +674,16 @@
   line-height: var(--line);
 }
 
-.note-sheet textarea:focus-visible,
-.entry textarea:focus-visible {
-  /* A stroke of the pen in the margin. */
+.note-sheet textarea:focus-visible {
   outline: 0.14em solid transparent;
+}
+
+/* A stroke of the pen in the margin. The rows cut off what is outside of them, so the stroke belongs to the rows. */
+.note-rows:has(textarea:focus-visible) {
   box-shadow: calc(var(--line) * -0.17) 0 0 calc(var(--line) * -0.1) var(--color-ink-pen);
 }
 
+.entry textarea:focus-visible,
 .entry input:focus-visible {
   /* The pen is on the line. */
   background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--line) * 0.075) no-repeat;
