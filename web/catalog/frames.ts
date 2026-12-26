@@ -15,7 +15,8 @@ export interface FrameSheet {
   frames: Frame[]
 }
 
-const QUALITY = 0.74
+/** At this quality, the smallest title on a spine still reads as in the picture before the compression. A higher one makes the page larger than its limit. */
+const QUALITY = 0.5
 /** A smaller difference of a color comes from the compression, and nobody sees it. */
 const SAME_COLOR = 3
 /** The compression mixes a pixel with its neighbors, so each rectangle has some of its own surroundings around it. */

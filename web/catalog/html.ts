@@ -163,7 +163,6 @@ small,.stamp,figcaption,dt,.notes,.motion p{color:var(--quiet);font-size:14px;fo
 code{font-size:13px;overflow-wrap:anywhere}a{color:inherit}h3 a{text-decoration:none}
 fieldset{border:0;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:4px 16px}legend{float:left;margin-right:16px;font-weight:600}
 label{padding:4px 0}
-article:not(.fault){content-visibility:auto;contain-intrinsic-size:auto 1200px}
 article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin:16px 0;scroll-margin-top:8px}
 .fault{padding:10px 16px;margin:8px 0}.fault p{margin:4px 0}.states dt{flex:0 0 240px}.shared{color:var(--quiet);font-size:14px;margin:6px 0}
 article[data-red]{border-color:var(--red)}.errors{color:var(--red)}

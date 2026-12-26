@@ -39,5 +39,6 @@ void test('a motion that starts one step later is the same motion, and a longer 
   assert.ok(isSameMotion(motion, motion, 50))
   assert.ok(isSameMotion(motion, [timed(150), ...motion.slice(1)], 50))
   assert.ok(!isSameMotion(motion, [timed(300), ...motion.slice(1)], 50), 'It starts later.')
+  assert.ok(!isSameMotion(motion, [...motion.slice(0, 3), timed(1600, 600)], 50), 'It ends later.')
   assert.ok(!isSameMotion(motion, [timed(100), timed(50, 200), timed(50, 800), timed(1400, 600)], 50), 'One frame is another one.')
 })
