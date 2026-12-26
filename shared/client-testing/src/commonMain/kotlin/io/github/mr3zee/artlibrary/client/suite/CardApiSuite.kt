@@ -33,6 +33,7 @@ import io.github.mr3zee.artlibrary.api.records.OwnPlatform
 import io.github.mr3zee.artlibrary.api.records.RecordDetails
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.library.BookSlot
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
 import io.github.mr3zee.artlibrary.client.library.ItemPosition
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
@@ -330,8 +331,30 @@ abstract class CardApiSuite : GatewaySuite() {
         }
     }
 
-    private suspend fun <T> Room.visit(kind: ItemKind, block: suspend (BookcaseViewModel) -> T): T =
-        BookcaseViewModel(LibraryStore(calls(kind)), Dispatchers.Unconfined).use { model ->
+    /** The server saves the turn as one move, and each device computes the same boards from it (P-184). */
+    @Test
+    fun aTurnOnAFullBoardPushesTheSameItemsOnEachDevice() = test {
+        for (kind in listOf(ItemKind.BOOK, ItemKind.FILM)) {
+            val api = calls(kind)
+            val place = shelf(kind)
+            repeat(3) { api.addItem(gateway.newRecord(kind), ItemTarget(place, 0)) }
+            fun rowOf(model: BookcaseViewModel) = checkNotNull(model.state.value.row(place)).books.map { it.slot }
+            val end = visit(kind) { model -> rowOf(model).last().let { it.offsetMm + it.widthMm } }
+            val shape = BookcaseShape(boardMm = end + 1)
+            val turned = visit(kind, shape) { model ->
+                val first = rowOf(model).first().itemId
+                assertEquals(setOf(0), rowOf(model).map { it.board }.toSet())
+                model.turn(first)
+                waitUntil { api.getLibrary().items.single { it.id == first }.stackId != null }
+                rowOf(model)
+            }
+            assertEquals(listOf(0, 1), listOf(turned.first().board, turned.last().board))
+            assertEquals(turned, visit(kind, shape) { rowOf(it) })
+        }
+    }
+
+    private suspend fun <T> Room.visit(kind: ItemKind, shape: BookcaseShape = BookcaseShape(), block: suspend (BookcaseViewModel) -> T): T =
+        BookcaseViewModel(LibraryStore(calls(kind)), Dispatchers.Unconfined, shape).use { model ->
             model.subscribe {}
             model.state.first { it.loading == Loading.Done }
             block(model)

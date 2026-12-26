@@ -40,8 +40,6 @@ class BookcaseViewModel(
     private val rows = BookcaseRows(shape)
     private val faces get() = rows.faces
 
-    private var refusals = 0
-
     /** The boards don't disappear while the user holds a book. Otherwise the shelves move under the hand. */
     private var minBoards: Map<ItemPlace, Int> = emptyMap()
 
@@ -68,7 +66,7 @@ class BookcaseViewModel(
         val item = library.item(itemId) ?: crated?.item ?: return
         val origin = ItemTarget(item.place, library.itemIds(item.place).orEmpty().indexOf(itemId))
         val target = if (crated == null) origin else crated.from?.let { it.copy(index = it.index.coerceAtMost(library.sizeOf(it.place))) }
-        update { it.copy(held = HeldBook(library.bookFace(item, shape), origin, target), duster = Duster.OnHook, notice = null, refusedTurn = null) }
+        update { it.copy(held = HeldBook(library.bookFace(item, shape), origin, target), duster = Duster.OnHook, notice = null) }
     }
 
     private fun Library.sizeOf(place: ItemPlace): Int = itemIds(place).orEmpty().size
@@ -178,7 +176,7 @@ class BookcaseViewModel(
      * Turns a book to its next position: standing, lying, face-out, and standing again (P-158). A lying book goes on the stack at its left, or it
      * starts a stack. A book that leaves a stack goes to the place after the stack.
      *
-     * Without space, the book keeps its position, and [BookcaseState.refusedTurn] says why. The next turn then tries the position after it.
+     * The board makes space for the new width as it does for a dropped book: its last books go to the next board (P-184).
      */
     fun turn(itemId: String) {
         val held = state.value.held
@@ -191,16 +189,12 @@ class BookcaseViewModel(
         val place = item.place as? ItemPlace.OnShelf ?: return
         val face = rows.faces[itemId] ?: return
         val slots = rows.arrange(place, library.itemIds(place).orEmpty())
-        val position = nextPosition(itemId, face.position)
-        val target = turnTarget(slots, face, place, position)
-        val missingMm = rows.missingFor(slots, itemId, place, library.withMovedItem(itemId, target))
-        if (missingMm != null) {
-            refuse(itemId, place, slots.first { it.itemId == itemId }.board, position, missingMm)
-            return
-        }
+        val position = face.position.next
         own.turnProblem = null
-        update { it.copy(refusedTurn = null, notice = null) }
-        saveTurn(itemId, target, position)
+        update { it.copy(notice = null) }
+        saveTurn(itemId, turnTarget(slots, face, place, position), position)
+        // The room follows the book to its board, as after a drop.
+        store.markPlaced(itemId)
     }
 
     private fun saveTurn(itemId: String, target: ItemTarget, position: ItemPosition, isRetry: Boolean = false) {
@@ -225,16 +219,6 @@ class BookcaseViewModel(
     fun dismissProblem() {
         own.turnProblem = null
         update { it }
-    }
-
-    private fun nextPosition(itemId: String, now: ItemPosition): ItemPosition {
-        val refused = state.value.refusedTurn?.takeIf { it.itemId == itemId }?.position
-        return (refused ?: now).next.let { if (it == now) it.next else it }
-    }
-
-    private fun refuse(itemId: String, place: ItemPlace.OnShelf, board: Int, position: ItemPosition, missingMm: Int) {
-        val number = ++refusals
-        update { it.copy(refusedTurn = RefusedTurn(itemId, place.shelfId, board, position, missingMm, number), notice = null) }
     }
 
     private fun turnTarget(slots: List<BookSlot>, face: BookFace, place: ItemPlace, position: ItemPosition): ItemTarget {

@@ -46,8 +46,6 @@ const NEW_Z = 60
 const HAND_Z = 82
 /** The hand holds a label almost at `HAND_Z` before it goes in front of the crate. */
 const CLEAR_MM = 1
-/** A label tells the missing space for this time. */
-const NOTE_MILLIS = 2600
 /** How fast a late label comes to the pointer, for each second. */
 const CATCH_UP = 28
 /** A label from the ring goes to the side when it is this far in front of the furniture. */
@@ -100,9 +98,6 @@ export class ShelfLabels implements Body {
   private names = ''
   private rows: readonly RowView[] = []
   private density = 1
-  /** What the labels of a shelf show for a moment in place of its name. */
-  private note: { shelfId: string; text: string } | null = null
-  private noteTimer: ReturnType<typeof setTimeout> | undefined
   private sections: readonly Section[] = []
   private readonly materials: Materials
   private readonly room: Room
@@ -158,7 +153,7 @@ export class ShelfLabels implements Body {
           x: new Spring(origin?.x ?? x, 0.1, settle), y: new Spring(origin?.y ?? y, 0.1, settle), z: new Spring(origin?.z ?? 0, 0.1, settle),
           in: new Spring(isFirst || origin ? 1 : 0, 0.002, settle), holder: new Spring(origin ? 0 : 1, 0.002, settle),
         }
-        label.picture = pictures.get(this.textOf(row)) ?? -1
+        label.picture = pictures.get(row.name) ?? -1
         label.in.aim(1)
         label.isLeaving = false
         if (label.x.target !== x || label.y.target !== y) label.isWaiting = true
@@ -181,7 +176,7 @@ export class ShelfLabels implements Body {
   /** Prints the texts of all labels. @returns the picture of each text */
   private printTexts(): ReadonlyMap<string, number> {
     // The picture doesn't depend on the order of the shelves, so a new order prints nothing.
-    const names = [...new Set([...this.rows.map((row) => row.name), ...(this.note ? [this.note.text] : [])])].sort()
+    const names = [...new Set(this.rows.map((row) => row.name))].sort()
     const key = JSON.stringify([this.density, names])
     if (key !== this.names) {
       this.names = key
@@ -196,25 +191,6 @@ export class ShelfLabels implements Body {
       this.materials.label.map = this.sheet.texture
     }
     return new Map(names.map((name, index) => [name, index]))
-  }
-
-  private textOf({ id, name }: RowView): string {
-    return this.note?.shelfId === id ? this.note.text : name
-  }
-
-  /** The labels of a shelf show another text for a moment, and then the name of the shelf again. */
-  say(shelfId: string, text: string) {
-    clearTimeout(this.noteTimer)
-    this.noteTimer = setTimeout(() => { this.show(null) }, NOTE_MILLIS)
-    this.show({ shelfId, text })
-  }
-
-  private show(note: { shelfId: string; text: string } | null) {
-    this.note = note
-    const pictures = this.printTexts()
-    const texts = new Map(this.rows.map((row) => [row.id, this.textOf(row)]))
-    for (const label of this.labels.values()) if (!label.isLeaving) label.picture = pictures.get(texts.get(label.shelfId) ?? '') ?? -1
-    this.motor.start(this.step)
   }
 
   /** The label of a shelf comes from this place of the room when the shelf is in the next plan. */
@@ -401,7 +377,6 @@ export class ShelfLabels implements Body {
   }
 
   dispose() {
-    clearTimeout(this.noteTimer)
     this.motor.stop(this.step)
     this.sheet?.texture.dispose()
     for (const mesh of [this.brass, this.paper]) {
