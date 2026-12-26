@@ -296,7 +296,7 @@ An item has three positions now: standing, lying, and face-out.
 1. **Anywhere.** An item can be face-out at each place of a row. A display part, as in your picture, comes when the user puts several beside each other. We build no special shelf for it.
 2. **The same control.** The key R, a right click, or a tap with a second finger goes from standing to lying to face-out, and back to standing.
 3. **Nothing is behind it.** The room says no place for a second item there, because the user would forget it.
-4. **No space, no turn.** When the shelf has too little free space, the item goes back to its old position, and the shelf label shows the missing millimeters. No other item leaves the shelf (P-037).
+4. **A full board makes space.** When an item needs more width than its board has free, the last items of the board go to the next board of the same named shelf, as after a drop (P-061, P-184). The order doesn't change. A turn is never refused for missing space.
 5. **The tidy-up** keeps the position and the order. It only closes the gaps.
 6. **Sorting** treats a face-out item as all others.
 7. A new item stands. The lower shelf of the trolley and the crate don't have face-out.
@@ -866,7 +866,7 @@ round can that only the tests have (`web/scale/cans`) goes through all of it: it
 | Step | Is there | Is missing |
 |---|---|---|
 | F3, the film can on the shelf (done) | A solid that isn't a box, the lift out of the groove, boxes inside of a round shape, the textures for the edge and the front, the marks on the edge and on the lid, shaders that are ready before the first frame | The final shape and look, the band and its painter, the crop, the size of a film from its record, and the crate for cans (D-F1-1) |
-| F5, standing, lying, and face-out (done) | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the refusal with the missing millimeters | The separators (D-F5-1) |
+| F5, standing, lying, and face-out (done) | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the full board that makes space | The separators (D-F5-1) |
 | F6, the open can (done) | `create` of a kind can bring its own thing in front of the reader (`OpenItem`), and `later` names its shaders for `Engine.compile` | Nothing. The members of `OpenItem` still have the names of the book. |
 | G1, the games | The same as for F3. Each case is a part, as each binding of a book is one | The cases, their painter, and the open case |
 
@@ -1050,8 +1050,10 @@ A friend sees it and can't change it.
 | Largest stack | 8 items, and the height of the board without 6 mm of air. The film room has lower rows than the book room (`canSpaceMm` in `BookcaseShape`), so the thick cans reach the height first: 6 of up to 33 mm, or 4 of 40 mm. |
 | An open item | No input turns it. It goes back to its position, also into the middle of a stack. The items above it lie on each other until it comes back. |
 | An item that leaves a stack | It goes directly to the right of the stack. |
-| No space | The free space counts on the board of the item only. The item comes out a little and goes back, and all labels of the shelf show "152 mm missing" for 2.6 seconds. No other item moves. |
-| The turn after a refusal | The next position. So an item that has no space to lie still tries to show its front. |
+| A full board | The same rule and the same motions as for a drop (P-184). The last items go to the next board, also a complete stack, and the boards after it make space in the same way. A named shelf gets one more board when its last one is full. With less width, the items come back. |
+| An item that has no space at the end of its board | It goes to the next board itself, as a dropped item does. The shelves move until that board is in the view. |
+| Refusal | None for space. A drop on a named shelf isn't refused either, because each item is narrower than a board, and a shelf always gets one more board. |
+| Another device | The server saves the turn as one move of one item. Each device computes the boards from it, so no device sees a half of it. While an item is open there, the others move after it is back. |
 | Drag | An item keeps its position. Over a stack, it goes onto the stack. Between two items, a lying item starts its own stack there. |
 | In the hand | The item stays upright. A turn changes the width of the gap where it lands. |
 | Trolley, crate | All items stand. An item that comes back from there stands too. |
