@@ -252,6 +252,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
         engine.objects.addressBook.setCovered([])
       },
       onWay: (value: number) => { latest.onWay(value) },
+      onPeek: (share: number) => { envelope.peek(share) },
       // The rack is behind the front edge of the bookcase, so the letter first comes straight to the reader.
       route: (value: number) => (flight.isAtRack ? fromWall(value) : { across: value, deep: value }),
       onPlace: () => {

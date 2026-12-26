@@ -70,7 +70,11 @@
   container-type: inline-size;
 }
 
-.page .page-card:focus-visible,
+/* The card itself has the focus: a stroke of the pen in its margin. */
+.page .page-card:focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) calc(var(--mm) * 1.6) 50% / calc(var(--mm) * 0.8) 90% no-repeat;
+}
+
 .page .page-back:focus {
   outline: calc(var(--mm) * 0.7) solid var(--color-focus);
   outline-offset: calc(var(--mm) * 0.8);
@@ -506,15 +510,9 @@
   }
 }
 
-.page button:focus-visible {
-  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
-  outline-offset: calc(var(--mm) * -0.7);
-}
-
-/* The text that the user selects, as if a pen marked it. */
-.page ::selection,
-.paper ::selection {
-  background: color-mix(in srgb, var(--color-ink-pen) 28%, transparent);
+/* The marks of the pen are in `world.css`. The words of the book back are invisible, so it keeps its line of light. */
+.page .page-back:focus-visible {
+  background: none;
 }
 
 /* The private note. Its layer is as large as the pages, so its picture has the same places. */
@@ -1024,8 +1022,8 @@
 }
 
 .page-format[data-open='true'] .page-stamp[data-set='false'] {
-  border-color: var(--color-ink-faded);
-  border-style: dashed;
+  /* The stamp isn't on the paper yet: only its light outline in pencil. */
+  border-color: color-mix(in srgb, var(--color-ink-pencil) 45%, transparent);
   color: var(--color-ink-pencil);
 }
 

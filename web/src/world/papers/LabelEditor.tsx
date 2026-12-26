@@ -1,5 +1,5 @@
 import type { LabelDraftView, ShelvesView, ShelvesViewModel } from 'art-library-client'
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
 import { CylinderGeometry, Group, Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
@@ -7,6 +7,7 @@ import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { labelPaper, labelSize } from '../objects/labelForm.ts'
+import { SheetCrop } from '../objects/paperSheet.ts'
 import { at } from '../objects/parts.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
@@ -245,7 +246,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, announce, on
             model.typeLabel(event.target.value)
           }}
         />
-        <div className="label-tag" style={{ top: holderPx + TAG.gap, insetInline: TAG.inset, height: tag }}>
+        <div className="label-tag" style={{ top: holderPx + TAG.gap, insetInline: TAG.inset, height: tag, '--tag-gap': `${String(TAG.gap)}px` } as CSSProperties}>
           <p id="label-note" aria-live="polite" data-problem={!!note}>
             {note ?? (isChoosing ? `Where ${label?.bookCount === 1 ? 'does its book' : `do its ${String(label?.bookCount ?? 0)} books`} go?` : draft.isSaving ? 'The label goes back to its shelf…' : 'Enter puts the label on the shelf.')}
           </p>
@@ -325,17 +326,26 @@ function buildParts(materials: Materials, look: LabelLook, unit: number, height:
   const twine = new Mesh(threads.build(), materials.twine)
   const hanging = new Group()
   hanging.add(...sheet.parts, twine)
-  // The tag folds up at its upper edge on the way back.
-  const hinge = new Group()
-  hanging.position.y = -tag / 2 - TAG.gap / unit
-  hinge.add(hanging)
-  hinge.position.set(0, height / 2 - holderHeight, -0.6)
+  // The tag is behind the holder. The hand pulls it down from there, and on the way back it goes up again. Its words ride on it, see `papers.css`.
+  const pull = new Group()
+  pull.add(hanging)
+  pull.position.set(0, height / 2 - holderHeight, -0.6)
+  const down = tag / 2 + TAG.gap / unit
+  const { shade } = sheet
+  const crop = new SheetCrop(sheet.sheet.geometry)
   return {
-    parts: [brass, paperGroup, hinge],
+    parts: [brass, paperGroup, pull],
     onWay: (value) => {
       const open = Math.max(0, Math.min(1, (value - 0.35) / 0.65))
-      hinge.scale.y = Math.max(0.001, open)
-      hinge.visible = open > 0.01
+      const up = (1 - open) * (tag + TAG.gap / unit)
+      hanging.position.y = up - down
+      // The part behind the holder isn't there for the reader.
+      crop.show(-Infinity, Math.max(-tag / 2, Math.min(tag / 2, down - up)))
+      const out = Math.max(0.001, Math.min(1, (tag - up + TAG.gap / unit) / tag))
+      shade.scale.y = out
+      shade.position.y = (-tag / 2) * (1 - out)
+      twine.visible = open > 0.9
+      pull.visible = open > 0.01
       // The holder stays with the reader, and only the paper goes to the ring.
       brass.scale.setScalar(flight.isToRing ? Math.max(0.001, open) : 1)
     },

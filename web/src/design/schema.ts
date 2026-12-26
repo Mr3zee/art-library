@@ -307,6 +307,8 @@ export const tokenSchema = {
   'motion.ribbon': spring,
   /** A paper that comes to the reader. */
   'motion.paper': spring,
+  /** A hand takes a paper before it moves: the time until the full force. */
+  'motion.take': number('ms', 80, 500),
   /** The folded note comes out of its pocket and unfolds. */
   'motion.note': spring,
   /** The brass wheel of the stamp goes to its next face. */

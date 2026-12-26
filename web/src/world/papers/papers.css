@@ -44,16 +44,21 @@
   }
 }
 
-.paper button:focus-visible,
+/* The marks of the pen for the keyboard are in `world.css`. */
 .paper input:focus-visible {
-  outline: 0.14em solid var(--color-ink-pen);
-  outline-offset: 0.1em;
+  outline: none;
 }
 
-/* The rows cut everything outside of them. */
-.paper .targets button:focus-visible,
-.paper .ribbon-pick:focus-visible {
-  outline-offset: -0.14em;
+/* A roll of ribbon has no space below it, so the pen goes around it. */
+.paper .ribbon-roll:focus-visible {
+  background: none;
+  border-color: var(--color-ink-pen);
+  border-width: calc(var(--mm) * 1);
+}
+
+.paper .stamp-wheel button:focus-visible {
+  background: none;
+  box-shadow: 0 0.2em 0 -0.05em var(--color-ink-pen);
 }
 
 .slip-text {
@@ -378,8 +383,10 @@
   box-sizing: border-box;
   padding: 0.7em 1.1em 0.5em;
   font-size: var(--size-slip-note);
-  /* The words come when the tag is open. */
-  opacity: calc((var(--way) - 0.8) * 5);
+  /* The tag slides down from behind its label, and the words are on it from the start. The paper of the 3D scene has the same way. */
+  --up: calc((1 - clamp(0, (var(--way) - 0.35) / 0.65, 1)) * (100% + var(--tag-gap, 0px)));
+  transform: translateY(calc(var(--up) * -1));
+  clip-path: inset(max(0px, var(--up) - var(--tag-gap, 0px)) -2px -2px);
 }
 
 .label-tag > div {
@@ -466,10 +473,6 @@
 .old-label[data-half='right'] {
   clip-path: inset(0 0 0 50%);
   transform-origin: 75% center;
-}
-
-.paper .old-label:focus-visible {
-  outline-offset: -0.14em;
 }
 
 .targets {
@@ -588,10 +591,6 @@
 
 .catalog-text .paper-word[data-quiet='true'] {
   color: var(--color-ink-print);
-}
-
-.paper .catalog-text button:focus-visible {
-  outline-offset: -0.14em;
 }
 
 /* A longer text ends with dots, so nothing goes over the edge of the card. */
@@ -893,7 +892,15 @@
   box-sizing: border-box;
   margin: calc(var(--size-card-line) * 0.227) 0 calc(var(--size-card-line) * 0.182);
   overflow: hidden;
-  border: 1px dashed var(--color-ink-pencil);
+  /* Four pencil corners show where the picture goes, as in an album. */
+  --corner: linear-gradient(var(--color-ink-pencil) 0 0);
+  --long: calc(var(--size-card-line) * 0.42);
+  background:
+    var(--corner) 0 0 / var(--long) 1px, var(--corner) 0 0 / 1px var(--long),
+    var(--corner) 100% 0 / var(--long) 1px, var(--corner) 100% 0 / 1px var(--long),
+    var(--corner) 0 100% / var(--long) 1px, var(--corner) 0 100% / 1px var(--long),
+    var(--corner) 100% 100% / var(--long) 1px, var(--corner) 100% 100% / 1px var(--long);
+  background-repeat: no-repeat;
   color: var(--color-ink-pencil);
   font-family: var(--font-handwriting);
   font-size: calc(var(--size-card-line) * 0.727);
@@ -906,7 +913,7 @@
 }
 
 .catalog-picture[data-state='READY'] {
-  border-color: transparent;
+  background: none;
 }
 
 .catalog-picture img {

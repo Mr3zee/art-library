@@ -22,7 +22,7 @@ export interface SheetForm {
 }
 
 /** The cut edge catches the light at the top and at the left, and it is dark at the other sides. So a sheet has an edge from the front too. */
-const EDGE = { width: 0.24, light: 1.07, dark: 0.7, side: 0.8, back: 0.95 }
+const EDGE = { width: 0.32, light: 1.09, dark: 0.62, side: 0.8, back: 0.95 }
 /** The rows inside of a round corner, in parts of its radius. */
 const CORNER_ROWS = [0, 0.06, 0.2, 0.42, 0.7, 1]
 const COLUMNS = [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1]
@@ -147,4 +147,34 @@ export function buildSheet({ width, height, thickness = 0, corner = 0.7, curl = 
 /** A sheet that shows a part of a picture. The middle of its upper edge is the origin. */
 export function createPaper(width: number, height: number, rect: readonly [number, number, number, number], form: Pick<SheetForm, 'thickness' | 'corner' | 'curl' | 'seed'> = {}): BufferGeometry {
   return buildSheet({ width, height, rect, ...form }).translate(-width / 2, -height, 0)
+}
+
+/** Hides the part of a sheet that is still in a pocket or behind another thing. The rest keeps its size, its fibers, and its edges. */
+export class SheetCrop {
+  private readonly geometry: BufferGeometry
+  private readonly heights: Float32Array
+  private readonly grains: Float32Array
+  private last = ''
+
+  /** @param geometry a sheet that isn't turned, with its height along Y */
+  constructor(geometry: BufferGeometry) {
+    this.geometry = geometry
+    const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+    this.heights = Float32Array.from({ length: position.count }, (_, index) => position.getY(index))
+    this.grains = Float32Array.from({ length: uv.count }, (_, index) => uv.getY(index))
+  }
+
+  /** Shows only the part between two heights of the geometry. */
+  show(low: number, high: number) {
+    const key = `${low.toFixed(3)} ${high.toFixed(3)}`
+    if (key === this.last) return
+    this.last = key
+    const [position, uv] = [this.geometry.getAttribute('position'), this.geometry.getAttribute('uv')]
+    this.heights.forEach((own, index) => {
+      const y = Math.max(low, Math.min(high, own))
+      position.setY(index, y)
+      uv.setY(index, (this.grains[index] ?? 0) + (y - own) / GRAIN_TILE.width)
+    })
+    position.needsUpdate = uv.needsUpdate = true
+  }
 }

@@ -3,8 +3,9 @@ import { tokens } from '../../design/design.ts'
 import { LENS } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { at } from '../objects/parts.ts'
-import { buildLoop, hangOf, RING } from '../objects/ringForm.ts'
+import { buildLoop, hangOf, RING, threadAt } from '../objects/ringForm.ts'
 import { labelPaper } from '../objects/labelForm.ts'
+import { SheetCrop } from '../objects/paperSheet.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { FAN, type FanPlan } from './fan.ts'
@@ -62,6 +63,7 @@ export class LabelFan3D {
   private readonly brass: Mesh
   private readonly tag = new Group()
   private readonly tagSheet: ReturnType<typeof createPaperSheet>
+  private readonly tagCrop: SheetCrop
   private readonly threads: Mesh
   private plan: FanPlan
   private readonly unit: number
@@ -91,7 +93,7 @@ export class LabelFan3D {
     const reach = width / 2 - 5
     for (const left of lefts) {
       for (const x of [left / unit - width / 2 + 5, (left + plan.label.width) / unit - width / 2 - 5]) {
-        const from = -2 * RING.radius - (RING.twine * Math.abs(x)) / reach
+        const from = threadAt(Math.abs(x) / reach)
         const to = -(plan.tag.top / unit) - 3
         threads.add(new CylinderGeometry(0.5, 0.5, from - to, 8), at(x, (from + to) / 2, 1.6))
       }
@@ -100,6 +102,7 @@ export class LabelFan3D {
     this.threads.position.y = top
     this.tagSheet = createPaperSheet(materials, plan.tag.width / unit, plan.tag.height / unit)
     this.tag.add(...this.tagSheet.parts)
+    this.tagCrop = new SheetCrop(this.tagSheet.sheet.geometry)
     for (const part of this.tagSheet.parts) part.position.y = -plan.tag.height / unit / 2
     this.tag.position.set((plan.tag.left + plan.tag.width / 2) / unit - width / 2, top - plan.tag.top / unit, 0)
     this.group.add(this.brass, this.twine, this.threads, this.tag)
@@ -207,8 +210,13 @@ export class LabelFan3D {
     this.twine.scale.x = own / rect.width + (1 - own / rect.width) * open
     this.threads.visible = this.tag.visible = open > 0.01
     this.threads.scale.y = Math.max(0.001, open)
-    this.tag.scale.y = Math.max(0.001, open)
-    this.tag.position.y = rect.height / unit / 2 - (RING.radius * 2 + RING.twine) * (1 - open) - (plan.tag.top / unit) * open
+    // The tag slides down from behind the labels, and its words ride on it, see `papers.css`.
+    const tall = plan.tag.height / unit
+    this.tag.position.y = rect.height / unit / 2 - plan.tag.top / unit + (1 - open) * tall
+    this.tagCrop.show(-Infinity, tall / 2 - (1 - open) * tall)
+    const { shade } = this.tagSheet
+    shade.scale.y = Math.max(0.001, open)
+    shade.position.y = -tall + (tall * open) / 2
     const mix = (from: number, to: number) => from + (to - from) * open
     const poses: LabelPose[] = []
     for (const label of this.labels.values()) {

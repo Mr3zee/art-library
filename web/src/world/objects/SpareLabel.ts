@@ -6,7 +6,8 @@ import { Spring, type Motor } from '../springs.ts'
 import { at, facing, WALL_Z } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
-import { labelPaper, labelSize } from './labelForm.ts'
+import { HOLDER_SIDE, labelPaper, labelSize } from './labelForm.ts'
+import { buildThread, PIN_MM, THREAD_MM } from './ringForm.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
@@ -48,14 +49,17 @@ export class SpareLabel implements Body {
     const { width, height } = labelSize()
     this.place = nail.clone().add(new Vector3(0, -TWINE, 5))
     const pin = new SolidBuilder()
-    pin.add(new CylinderGeometry(1, 1, 8, 16), facing(0, 0, 0))
-    pin.add(new SphereGeometry(2.2, 18, 12), at(0, 0, 4.4))
+    pin.add(new CylinderGeometry(PIN_MM, PIN_MM, 8, 24), facing(0, 0, 0))
+    pin.add(new SphereGeometry(2.2, 32, 20), at(0, 0, 4.9))
+    // One thread goes around the screw at each end of the holder and over the nail.
     const twine = new SolidBuilder()
-    // Two threads go down to the ends of the holder.
-    const reach = width / 2 - 7
-    const length = Math.hypot(reach, TWINE)
-    for (const side of [-1, 1]) twine.add(new CylinderGeometry(0.5, 0.5, length, 8), at((side * reach) / 2, -TWINE / 2, 2).multiply(at(0, 0, 0).makeRotationZ(side * Math.atan2(reach, TWINE))))
-    twine.add(new TorusGeometry(1.7, 0.6, 8, 20), at(0, 0, 2))
+    const reach = width / 2 - HOLDER_SIDE / 2
+    const [over, front] = [PIN_MM + THREAD_MM, 6.4]
+    twine.add(buildThread([
+      [-reach, -TWINE + 2.6, front], [-reach * 0.9, -TWINE * 0.86, front - 0.2], [-reach * 0.4, -TWINE * 0.36, 4], [-over * 1.6, -over * 0.5, 2.4], [-over * 0.75, over * 0.72, 2.2],
+      [0, over, 2.2], [over * 0.75, over * 0.72, 2.2], [over * 1.6, -over * 0.5, 2.4], [reach * 0.4, -TWINE * 0.36, 4], [reach * 0.9, -TWINE * 0.86, front - 0.2], [reach, -TWINE + 2.6, front],
+    ]), at(0, 0, 0))
+    for (const side of [-1, 1]) twine.add(new TorusGeometry(2.5, THREAD_MM, 10, 36), at(side * reach, -TWINE, front))
     // One more holder behind the first one, so a spare one is always there.
     const second = new Mesh(holder(), materials.holder)
     second.position.set(1.6, -TWINE - 1.8, 1.4)
@@ -89,7 +93,7 @@ export class SpareLabel implements Body {
     this.sheet = new TextSheet(['New shelf', ...this.names].map((text, index) => ({ ...size, text, size: this.letters, font: 'font.label', tape: (index === 0 ? this.spareTape : null) ?? this.tape, lines: 1 })), density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
-    this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, size.height / 2, 0), this.material)
+    this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0), { corner: 0.4 }).translate(0, size.height / 2, 0), this.material)
     this.paper.position.set(0, -TWINE, 5.2)
     this.paper.receiveShadow = true
     this.swinging.add(this.paper)

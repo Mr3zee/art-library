@@ -67,6 +67,9 @@ export class Spring {
     return this.value === this.target && this.velocity === 0
   }
 
+  /** Where the force of the spring pulls now. A spring with a soft start needs the time of the step. */
+  protected goal: (seconds: number) => number = () => this.target
+
   /** Returns `false` when the value is at rest. */
   step(seconds: number): boolean {
     if (this.isAtRest) return false
@@ -76,13 +79,44 @@ export class Spring {
     }
     for (let left = Math.min(seconds, LONGEST_STEP); left > 0; left -= STEP) {
       const part = Math.min(STEP, left)
-      this.velocity += (this.stiffness * (this.target - this.value) - this.damping * this.velocity) * part
+      this.velocity += (this.stiffness * (this.goal(part) - this.value) - this.damping * this.velocity) * part
       this.value += this.velocity * part
     }
     if (Math.abs(this.target - this.value) < this.precision && Math.abs(this.velocity) < this.precision * 8) {
       this.jump(this.target)
     }
     return true
+  }
+}
+
+/**
+ * A spring that starts softly: a hand takes the thing before it moves. A usual spring has its largest force in its first moment, so a paper
+ * would be at a half of its way after a few frames.
+ */
+export class SoftSpring extends Spring {
+  private readonly takeSeconds: number
+  private from: number
+  private time = 0
+
+  /** @param takeMs the time until the full force */
+  constructor(value: number, precision: number, token: SpringToken, takeMs: number) {
+    super(value, precision, token)
+    this.from = value
+    this.takeSeconds = takeMs / 1000
+  }
+
+  override aim(target: number) {
+    if (target !== this.target) {
+      this.from = this.value
+      this.time = 0
+    }
+    super.aim(target)
+  }
+
+  protected override readonly goal = (seconds: number): number => {
+    this.time = Math.min(this.takeSeconds, this.time + seconds)
+    const share = this.time / this.takeSeconds
+    return this.from + (this.target - this.from) * share * share * (3 - 2 * share)
   }
 }
 

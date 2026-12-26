@@ -13,6 +13,8 @@ export function createPaperSheet(materials: Materials, width: number, height: nu
   const shade = new Mesh(under, materials.shade)
   return {
     parts: [shade, sheet] as Object3D[],
+    sheet,
+    shade,
     dispose: () => {
       paper.dispose()
       under.dispose()

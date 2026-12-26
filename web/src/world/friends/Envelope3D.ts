@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { ENVELOPE } from '../objects/plans.ts'
+import { SheetCrop } from '../objects/paperSheet.ts'
 import type { Point } from '../papers/cutOut.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { cutPaper, TornCard3D, type HalfPlace, type Layer } from './TornCard3D.ts'
@@ -48,6 +49,7 @@ export class Envelope3D {
   private readonly flap = new Group()
   private readonly sheet: Mesh
   private readonly shade: Mesh
+  private readonly crop: SheetCrop
   private readonly open = new Spring(0, 0.002, OPEN)
   private onEnd: (() => void) | null = null
   private readonly size
@@ -64,6 +66,7 @@ export class Envelope3D {
       return made
     }
     this.sheet = mesh(cutPaper(WHOLE, width, height, 1))
+    this.crop = new SheetCrop(this.sheet.geometry)
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.7), materials.shade)
     const back = mesh(piece(WHOLE, TINT.inside, -0.4))
     // The dark line at the opening shows where the sheet goes in.
@@ -81,6 +84,14 @@ export class Envelope3D {
     for (const part of this.torn.parts) part.visible = false
     this.parts = [this.shade, this.sheet, this.envelope, ...this.torn.parts]
     this.place()
+  }
+
+  /** The sheet goes into the slits of a page, and only this upper part of it is out, from 0 to 1. */
+  peek(share: number) {
+    const { height } = this.spec
+    this.crop.show((0.5 - share) * height, Infinity)
+    this.shade.scale.y = share
+    this.shade.position.y = (height * (1 - share)) / 2
   }
 
   /** The sheet comes out. */

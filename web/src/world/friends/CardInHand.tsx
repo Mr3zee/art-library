@@ -144,6 +144,7 @@ const builder = (engine: Engine | null, width: number, height: number, seed: num
   const own = () => engine.papers.all.find(({ group }) => group === sheet.parts[0]?.parent)
   return {
     parts: sheet.parts,
+    onPeek: (share: number) => { sheet.peek(share) },
     dispose: () => {
       sheet.dispose()
       // Only here: until the card is gone, the rubber can still move and make a new hole.

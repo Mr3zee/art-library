@@ -1,8 +1,9 @@
 import { Group, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { setNear, type SharedMaterials } from '../materials/materials.ts'
-import { Spring, type Motor } from '../springs.ts'
+import { SoftSpring, Spring, type Motor } from '../springs.ts'
 import { smooth } from '../books/pose.ts'
+import { LENS } from '../CameraRig.ts'
 import { cutOut, outlineOf, type Placement, type Point } from './cutOut.ts'
 import type { Rect } from './rect.ts'
 
@@ -16,8 +17,13 @@ export interface ScreenPose {
   angle: number
   /** The depth in millimeters of the room. */
   z: number
-  /** The paper lies down on its way home until it looks so high, in parts of its height. So a high card goes into low slits. */
+  /** The paper lies down on its way home until it looks so high, in parts of its height. So a high sheet goes into a low envelope. */
   flat?: number
+  /**
+   * The paper is in a pocket or in slits, and only this upper part of its height is out of them. `x` and `y` are the middle of this part. The paper
+   * first slides up out of the pocket, and then it comes to the reader.
+   */
+  peek?: number
 }
 
 export interface PaperSpec {
@@ -45,6 +51,8 @@ export interface PaperSpec {
   route?: (value: number) => { across: number; deep: number }
   /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
   onPlace?: (x: number, y: number, z: number) => void
+  /** Shows only the upper part of the 3D paper, because the rest is still in its pocket. @param share from 0 to 1 */
+  onPeek?: (share: number) => void
   /** Called with the part of the way, from 0 at the home to 1 in front of the reader. */
   onWay?: (value: number) => void
   /** Called when the paper comes to rest in front of the reader, and when it moves again. */
@@ -54,6 +62,12 @@ export interface PaperSpec {
 
 /** The part of the way after which the lower edge of a paper is above its drawer. */
 const RISEN = 0.4
+/** The part of the way after which a paper is out of its pocket. */
+const SLID = 0.5
+/** On its way, the upper edge of a paper leans back by this angle, in radians. So the reader sees that it is a sheet and not a picture that grows. */
+const LEAN = 0.2
+/** A paper of the same size for the whole way: nearly all of its way is in the depth, so it looks larger by the same factor in each moment. */
+const nearer = (value: number, from: number) => (value >= 1 || Math.abs(1 - from) < 0.02 ? value : (from ** (1 - value) - from) / (1 - from))
 const TURN = { duration: tokens['motion.turn'] / 1000, bounce: 0 }
 
 /** What the papers need from the engine. */
@@ -207,7 +221,7 @@ export class Paper {
   private readonly spec: PaperSpec
   private readonly stage: PaperStage
   private readonly row: CardRow
-  private readonly way = new Spring(0, 0.0006, tokens['motion.paper'])
+  private readonly way = new SoftSpring(0, 0.0006, tokens['motion.paper'], tokens['motion.take'])
   private onGone: (() => void) | null = null
   /** A half turn of the paper, from 0 to 1. The other side is in front from the middle on. */
   private readonly turn = new Spring(0, 0.002, TURN)
@@ -217,6 +231,7 @@ export class Paper {
   private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
   private edge: number | null = null
   private isStill = false
+  private isInPocket = false
   private window = { width: window.innerWidth, height: window.innerHeight }
 
   private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
@@ -364,8 +379,8 @@ export class Paper {
     const path = cutOut(rect, this.at, outlines)
     // The paper itself has no hole, so a click on the book in front of a card doesn't go through to the room.
     const text = element.querySelector<HTMLElement>('.catalog-text') ?? element
-    // The desk cuts the paper already.
-    if (text === element && this.edge !== null) return
+    // The desk or the pocket cuts the paper already.
+    if (text === element && (this.edge !== null || this.isInPocket)) return
     if (text.style.clipPath !== path) text.style.clipPath = path
   }
 
@@ -373,7 +388,10 @@ export class Paper {
     const { rect, element, z, home, unit, tilt = 0, stands, route, drift: follow = stands?.drift } = this.spec
     const start = home()
     const { value } = this.way
-    const { across: share, deep } = route?.(value) ?? { across: stands ? smooth(RISEN * 0.9, 1, value) : value, deep: null }
+    const { peek } = start
+    const isSliding = peek !== undefined && value < SLID
+    const { across, deep } = route?.(value) ?? { across: stands ? smooth(RISEN * 0.9, 1, value) : peek === undefined ? value : isSliding ? 0 : value >= 1 ? value : smooth(SLID, 1, value), deep: null }
+    const share = nearer(across, start.scale)
     const depthShare = deep ?? share
     const mix = (from: number, to: number) => from + (to - from) * share
     const { x: aside, y: down } = follow?.() ?? { x: 0, y: 0 }
@@ -382,30 +400,44 @@ export class Paper {
     const scale = Math.max(0.001, mix(start.scale, 1))
     const rise = Math.min(1, value / RISEN)
     const half = rect.height / 2
+    /** The part of the paper that is out of its pocket. */
+    const shown = peek === undefined ? 1 : peek + (1 - peek) * smooth(0, SLID, value)
+    // The mouth of the pocket stays where it is.
+    const startY = peek === undefined ? start.y : start.y + half * start.scale * (1 + peek - 2 * shown)
     const y = stands
       ? (start.y + half * start.scale) * (1 - rise) + (rect.top + rect.height + this.shiftY.value + sink) * rise - half * scale
-      : mix(start.y, rect.top + half + this.shiftY.value + sink)
+      : mix(startY, rect.top + half + this.shiftY.value + sink)
     const angle = mix(start.angle, tilt)
-    const turn = this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI
-    const high = Math.cos(turn) * Math.max(0.01, mix(start.flat ?? 1, 1))
+    const lean = LEAN * Math.sin(Math.PI * Math.max(0, Math.min(1, across)))
+    const turn = (this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI) + lean
+    const flat = Math.max(0.01, mix(start.flat ?? 1, 1))
+    const high = Math.cos(turn) * flat
     placeOnScreen(this.group, this.stage, x, y, start.z + (z - start.z) * depthShare + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
     // A paper that turns over comes to the reader, so its edge and the thread of a card don't touch the things behind it.
     const depth = this.group.position.z + (half / unit + (stands ? THREAD : 0)) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
-    this.group.scale.y *= Math.max(0.01, mix(start.flat ?? 1, 1))
+    this.group.scale.y *= flat
+    this.spec.onPeek?.(shown)
     this.group.rotation.set(-turn, 0, -angle)
     const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0 && turn === 0 && drift === 0 && sink === 0
     element.style.transform =
       isStill
         ? tilt === 0 ? 'none' : `rotate(${tilt.toFixed(4)}rad)`
-        : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * high).toFixed(4)})`
-    if (this.edge !== null) element.style.clipPath = cutAt((this.edge - y) / scale, rect, angle)
+        : turn === 0
+          ? `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - half).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * flat).toFixed(4)})`
+          : inPerspective(x, y, rect, turn, angle, scale, flat)
+    // The desk hides the words below its edge, and a pocket hides the ones below its mouth.
+    const mouth = shown < 1 ? y + half * scale * (2 * shown - 1) : Infinity
+    const end = Math.min(this.edge ?? Infinity, mouth)
+    if (end < Infinity) element.style.clipPath = cutAt((end - y) / scale, rect, angle)
+    else if (this.isInPocket) element.style.clipPath = ''
+    this.isInPocket = shown < 1
     element.dataset['still'] = String(isStill)
     if (isStill !== this.isStill) {
       this.isStill = isStill
       this.spec.onStill?.(isStill)
     }
-    this.at = { x, y, angle, scaleX: scale, scaleY: Math.max(0.001, scale * high) }
+    this.at = { x, y: y - half * scale * (1 - shown), angle, scaleX: scale, scaleY: Math.max(0.001, scale * high * shown) }
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)
     this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, depth)
@@ -415,6 +447,14 @@ export class Paper {
     this.stage.motor.stop(this.step)
     this.spec.dispose()
   }
+}
+
+/** The same lens as the one of the camera, so the words stay on a paper that leans back or turns over. */
+function inPerspective(x: number, y: number, { left, top, width, height }: Rect, turn: number, angle: number, scale: number, flat: number): string {
+  const { innerWidth, innerHeight } = window
+  const [middleX, middleY] = [innerWidth / 2, innerHeight / 2]
+  const px = (value: number) => `${value.toFixed(2)}px`
+  return `translate(${px(middleX - left - width / 2)}, ${px(middleY - top - height / 2)}) perspective(${px(innerHeight / 2 / LENS)}) translate(${px(x - middleX)}, ${px(y - middleY)}) rotateX(${turn.toFixed(4)}rad) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * flat).toFixed(4)})`
 }
 
 const FAR = 5000
