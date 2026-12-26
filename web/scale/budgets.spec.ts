@@ -253,7 +253,7 @@ test.describe('on the stand-in for the average laptop from 2015', () => {
     const card = await measureCard(browser)
     test.skip(card.isBusy, `${NOT_MEASURED}: other programs use the graphics card.`)
     await slowGraphics(context, copiesFor(CARDS['from 2015'], card))
-    await open(page)
+    await open(page, BOOKS, 'full')
     const { p95, ratios } = await measureMotions(page)
     expect(ratios, 'A slow card draws fewer pixels.').toEqual([1])
     // The screen has 60 pictures in a second, so a frame that comes in time needs 33.4 ms, and the next longer one 50 ms.

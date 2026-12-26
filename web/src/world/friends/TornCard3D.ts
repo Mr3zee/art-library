@@ -4,6 +4,7 @@ import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { PAPER_MM, SheetCrop } from '../objects/paperSheet.ts'
 import { within, type Point } from '../papers/cutOut.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { halfOf, tearLine } from './tearLine.ts'
 
@@ -98,6 +99,7 @@ export class TornCard3D {
       this.crops.push(new SheetCrop(geometry))
       const mesh = new Mesh(geometry, materials.indexCard)
       mesh.receiveShadow = true
+      mesh.userData[SOLID] = true
       const group = new Group()
       group.add(mesh)
       return group

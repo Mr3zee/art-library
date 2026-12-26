@@ -34,7 +34,7 @@ export const FRIENDS: readonly WorldElement[] = [
     ],
   },
   {
-    ...FLAT, id: 'friends-pages', name: 'Pages of the address book with the cards of friends', files: ['world/friends/BookPages.tsx', 'world/friends/OpenBook.tsx', 'world/friends/addressPages.ts'], url: HOME, parts: BOOK, papers: ['.address-book'],
+    ...FLAT, id: 'friends-pages', name: 'Pages of the address book with the cards of friends', files: ['world/friends/BookPages.tsx', 'world/friends/OpenBook.tsx', 'world/friends/addressPages.ts', 'world/friends/HiddenPage.tsx'], url: HOME, parts: BOOK, papers: ['.address-book'],
     states: [{ name: 'A page with friends', near: [0.3, 0.3], go: inTurn(openAddressBook, keyed('k')) }, { name: 'With 200 friends', near: [0.7, 0.3], url: '/?friends=200&each=0', go: inTurn(openAddressBook, keyed('m')) }, { name: 'Without friends', near: [0.7, 0.2], url: '/?friends=0', go: openAddressBook }],
     motions: [{ name: 'A page turns', how: 'Press the right arrow.', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight') }],
   },

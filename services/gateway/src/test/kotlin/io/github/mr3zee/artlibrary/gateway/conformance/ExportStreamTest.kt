@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway.conformance
 
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
+import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
@@ -12,8 +13,10 @@ import io.github.mr3zee.artlibrary.gateway.export.pictureKey
 import io.github.mr3zee.artlibrary.gateway.export.pictureOf
 import io.github.mr3zee.artlibrary.gateway.loggedEvents
 import io.ktor.http.encodeURLParameter
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -155,6 +158,41 @@ class ExportStreamTest {
             delay(1.seconds)
         }
         last
+    }
+
+    /** Ktor ends the answer for such a client in another way. Some proxies send this header with each request. */
+    @Test
+    fun aFailureNeverSendsTheEndToAClientThatClosesToo() {
+        val fakes = ExportFakes()
+        val picture = flow {
+            pictureOf(CANARY).collect(::emit)
+            error("The disk broke.")
+        }
+        RunningGateway(
+            fakes.Catalog(picture = picture), fakes.Library(), FakeSessions(), sharing = fakes.Sharing(), exports = ExportLimits(pause = Duration.ZERO),
+        ).use { gateway ->
+            val body = """{"privateNotes":true}"""
+            val request = "POST /api/v1/library/export HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\n" +
+                "Cookie: art_library_session=${TOKEN.encodeURLParameter()}\r\nContent-Length: ${body.length}\r\n\r\n$body"
+            repeat(TIMES) {
+                val answer = Socket(LOOPBACK, gateway.port).use { socket ->
+                    socket.soTimeout = 60_000
+                    socket.getOutputStream().run {
+                        write(request.encodeToByteArray())
+                        flush()
+                    }
+                    val bytes = ByteArrayOutputStream()
+                    try {
+                        socket.getInputStream().copyTo(bytes)
+                    } catch (_: IOException) {
+                        // The gateway broke the connection.
+                    }
+                    bytes.toString(Charsets.ISO_8859_1)
+                }
+                assertTrue(answer.isEmpty() || answer.startsWith("HTTP/1.1 200"), answer.take(200))
+                assertFalse(answer.endsWith("\r\n0\r\n\r\n"), "The answer looks complete.")
+            }
+        }
     }
 
     private companion object {

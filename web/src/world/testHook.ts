@@ -1,4 +1,4 @@
-import { changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway, shelfGatewayOf } from '../gateway.ts'
@@ -14,6 +14,7 @@ import { ROOMS } from './rooms/rooms.ts'
 import { progressSums } from './first/shutter.ts'
 import { createExactFeathers } from './materials/featherMaterial.ts'
 import { readLetters } from './spineProbe.ts'
+import { SOLID } from './solids.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */
@@ -335,7 +336,7 @@ function createProbe(engine: Engine) {
     /** The solid things between the reader and the front of an object of the room, looked for at its corners, its edges, and its middle. */
     coversOf(name: keyof Engine['objects']): string[] {
       const { group = new Group() } = engine.objects[name] ?? {}
-      const { min, max } = new Box3().setFromObject(group)
+      const { min, max } = solidBox(group)
       const casters: Object3D[] = []
       topOf(group).traverseVisible((object) => {
         if (object instanceof Mesh && object.castShadow) casters.push(object)
@@ -356,12 +357,7 @@ function createProbe(engine: Engine) {
     /** The papers in front of the reader: the place of the 3D parts and of the text on them. */
     get papers() {
       return engine.papers.all.map((paper) => {
-        const box = new Box3()
-        // The soft shadow is larger than its paper.
-        paper.group.traverse((object) => {
-          if (object.castShadow) box.expandByObject(object)
-        })
-        const { min, max } = box
+        const { min, max } = solidBox(paper.group)
         const { left, right, top, bottom } = paper.element.getBoundingClientRect()
         return { name: paper.element.className, sheet: boxOf(min.x, min.y, (min.z + max.z) / 2, max.x - min.x, max.y - min.y), text: { left, right, top, bottom } }
       })
@@ -459,6 +455,12 @@ function createProbe(engine: Engine) {
       const seen = seeAsFriend(gateway)
       return seen && { titles: [...seen.titles], hasRatings: seen.hasRatings, hasDates: seen.hasDates, hasReviews: seen.hasReviews, hasWishlist: seen.hasWishlist }
     },
+    /** The titles that each friend sees in an own room, from the server of the demo. */
+    titlesForFriends: (wing: string) => [...(seeAsFriend(shelfGatewayOf(wing))?.titles ?? [])],
+    /** The library of a room doesn't load, or it loads again. */
+    failRoom(wing: string, isFailing: boolean) {
+      failRoom(shelfGatewayOf(wing), isFailing)
+    },
     /** The card "What friends see", from the server of the demo. */
     async readSharing() {
       const { isConfirmed, hasProgress, openRooms } = await sharingOnServer(gateway)
@@ -535,6 +537,15 @@ function countLights(engine: Engine): number {
   // The lights and the room have the same scene.
   topOf(engine.papers.group).traverse((object) => { if (object instanceof Light) count++ })
   return count
+}
+
+/** The box around the things of a group. Their soft shadows are larger. */
+function solidBox(group: Object3D): Box3 {
+  const box = new Box3()
+  group.traverse((object) => {
+    if (object.castShadow || object.userData[SOLID] === true) box.expandByObject(object)
+  })
+  return box
 }
 
 function topOf(object: Object3D): Object3D {

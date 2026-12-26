@@ -154,14 +154,20 @@ test('the feathers look as if each pixel had its own light', async ({ page }) =>
   }
 })
 
-test('a new text or a new cover of a hidden book changes nothing in the room', async ({ page }) => {
-  await open(page)
-  await restTexts(page)
-  const { texts, covers } = await paintHidden(page)
-  expect(texts).toBeGreaterThan(10)
-  expect(covers).toBeGreaterThan(10)
-  expect(await differenceNow(page)).toBe('none')
-})
+// The filter of the graphics card must not read the texts of other books at the edge of a spine. Each stop has other edges, and some books lean.
+for (const shelf of [0, 2, 6, 10]) {
+  test(`a new text or a new cover of a hidden book changes nothing in the room, at shelf ${String(shelf)}`, async ({ page }) => {
+    await open(page)
+    await page.evaluate((shelf) => { window.room.engine.travels.bookcase.goTo(shelf) }, shelf)
+    await rest(page)
+    await restTexts(page)
+    expect(await differenceNow(page), 'the texts that came at rest').toBe('none')
+    const { texts, covers } = await paintHidden(page)
+    expect(texts).toBeGreaterThan(10)
+    expect(covers).toBeGreaterThan(10)
+    expect(await differenceNow(page), 'other texts and covers').toBe('none')
+  })
+}
 
 test('the light of the lamp and the size of the window draw a new picture', async ({ page }) => {
   await open(page)

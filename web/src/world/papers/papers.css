@@ -73,7 +73,9 @@
 
 .slip-text p {
   flex: 1;
+  /* The first letter of the handwriting starts a little inside of its box, and it stands over the typed letters. */
   margin: 0;
+  margin-inline-start: -0.16em;
   min-height: 0;
   overflow: auto;
   color: var(--color-ink-pen);
@@ -95,7 +97,7 @@
 
 /* The strip of a book in the crate. */
 .strip-actions {
-  row-gap: 0.2em;
+  gap: 0.2em 1em;
 }
 
 /* The words of the actions have room around them for the finger. Their letters start on the line of the title. */

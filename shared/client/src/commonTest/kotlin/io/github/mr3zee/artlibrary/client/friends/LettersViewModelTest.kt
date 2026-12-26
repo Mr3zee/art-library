@@ -143,6 +143,28 @@ class LettersViewModelTest {
         assertEquals(2, room.api.count("getFriends"))
     }
 
+    /** The letters come in one answer for the friends, one for the sharing, and one for the instance. The room announces only a letter that comes later. */
+    @Test
+    fun isCompleteWhenAllWaitingLettersAreThere() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val gates = listOf("getSharing", "getSettings").map(room.api::stop)
+        val model = room.letters()
+        assertTrue(model.state.value.letters.any { it is MailLetter.Request })
+        for (gate in gates) {
+            assertEquals(false, model.state.value.isComplete)
+            gate.complete(Unit)
+            runCurrent()
+        }
+        assertTrue(model.state.value.isComplete)
+        val waiting = model.state.value.letters
+        assertTrue(waiting.any { it is MailLetter.FriendsExist } && waiting.any { it is MailLetter.InstanceKey })
+
+        room.expire()
+        assertEquals(false, model.state.value.isComplete)
+        room.signInAs()
+        assertTrue(model.state.value.isComplete)
+        assertEquals(waiting.map { it.id }.toSet(), model.state.value.letters.map { it.id }.toSet())
+    }
+
     @Test
     fun asksNothingWithoutASession() = roomTest(DemoFriends.EACH_STATE) { room ->
         val model = room.letters()

@@ -847,23 +847,22 @@
   pointer-events: none;
 }
 
-/* The ink is there when the stamp hits the paper, and it is a little too much at first. */
-.page-rating [data-change='lands'] {
-  animation: ink-lands var(--motion-light) var(--motion-stamp) backwards;
-}
-
-.page-ring[data-change='lands'] {
-  animation-name: ring-lands;
-}
-
-/* The next print takes the place of the old one in the moment in which the stamp hits the paper. */
-.page-ring[data-change='covered'] {
+/* The stamp is in the air, so only the old print is on the paper. */
+.page-ring[data-change='falls'] {
   opacity: 0;
-  animation: ring-goes var(--motion-stamp) step-end;
+}
+
+.entry .page-rating button[data-change='falls'] {
+  color: var(--color-ink-faded);
 }
 
 .page-rating button[data-change='covered'] {
-  animation: number-goes var(--motion-stamp) step-end;
+  color: var(--color-ink-stamp);
+}
+
+/* The ink is there when the stamp hits the paper, and it is a little too much at first. */
+.page-rating [data-change='lands'] {
+  animation: ink-lands var(--motion-light);
 }
 
 /* A removed print fades. */
@@ -878,24 +877,6 @@
 
 @keyframes ink-lands {
   from {
-    color: var(--color-ink-faded);
-  }
-
-  1% {
-    color: var(--color-ink-stamp);
-    filter: contrast(1.6) saturate(1.5);
-  }
-}
-
-@keyframes ring-lands {
-  /* Without the step, the ring needs a few milliseconds to appear, and in some frames no ring is there. */
-  from {
-    opacity: 0;
-    animation-timing-function: step-start;
-  }
-
-  1% {
-    opacity: 1;
     filter: contrast(1.6) saturate(1.5);
   }
 }

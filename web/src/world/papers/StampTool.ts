@@ -62,7 +62,11 @@ export class StampTool {
   /** The height at the start of the way back. It isn't 0 when the stamp didn't reach the paper. */
   private liftFrom = 0
 
+  /** The stamp is on its way to the paper, and nothing is printed yet. */
+  private isFalling = false
+
   private onBusy: (isBusy: boolean) => void = () => undefined
+  private onPrint: () => void = () => undefined
 
   constructor(stage: PaperStage) {
     this.stage = stage
@@ -107,9 +111,14 @@ export class StampTool {
     return group
   }
 
-  /** @param onBusy tells when the stamp passes over the text of the page, and when it is gone */
-  listen(onBusy: (isBusy: boolean) => void) {
+  /**
+   * @param onBusy tells when the stamp passes over the text of the page, and when it is gone
+   * @param onPrint the foot is on the paper. The ink must be in the picture of the page when it returns: a slow computer can lift the stamp in the
+   *   next frame.
+   */
+  listen(onBusy: (isBusy: boolean) => void, onPrint: () => void) {
     this.onBusy = onBusy
+    this.onPrint = onPrint
   }
 
   /** Does the slow work for the first line of the reader. */
@@ -137,22 +146,28 @@ export class StampTool {
     this.show('rating', { x: this.rest.x + offsetX, y: this.rest.y + offsetY, height: PAD_MM, tilt: REST_TILT })
   }
 
-  /** Presses the stamp on a point of the window. The ink must appear after `motion.stamp`. */
-  press(foot: StampFoot, x: number, y: number, unit: number) {
+  /**
+   * Presses the stamp on a point of the window.
+   *
+   * @returns `true` when the stamp falls, and `onPrint` of `listen` follows. `false` without motion: the ink is there at once.
+   */
+  press(foot: StampFoot, x: number, y: number, unit: number): boolean {
     this.unit = unit
     if (prefersReducedMotion()) {
       playSound('stamp')
-      return
+      return false
     }
     // A second press starts where the hand is now.
     this.from = this.target && this.group.visible ? { ...this.now } : this.away()
     this.target = { x, y }
     this.time = 0
     this.liftFrom = 0
+    this.isFalling = true
     this.choose(foot)
     playSound('stamp', { delay: tokens['motion.stamp'] / 1000 })
     this.onBusy(true)
     this.stage.motor.start(this.step)
+    return true
   }
 
   /**
@@ -215,6 +230,10 @@ export class StampTool {
     this.time += seconds * 1000
     const fall = tokens['motion.stamp']
     const share = this.time / fall
+    if (this.isFalling && share >= 1) {
+      this.isFalling = false
+      this.onPrint()
+    }
     if (share < 1) {
       // The hand brings the stamp over the place, and then it falls with all its weight.
       const across = ease(Math.min(1, share / 0.72))

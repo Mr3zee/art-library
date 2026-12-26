@@ -127,7 +127,7 @@ const PIN_MM = 7
 const HEAD_MM = 13
 /** The pin is in the wall above the picture rail, and the note hangs down in front of the rail. The cornice doesn't cover its lower edge. */
 const NOTE_Z = WALL_Z + 13
-const OVER_RAIL_MM = 36
+const OVER_RAIL_MM = 40
 /** The note starts so far above the upper edge of the room. */
 const ABOVE = 60
 /** Nobody pins a note exactly level. */

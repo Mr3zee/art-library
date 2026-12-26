@@ -194,6 +194,24 @@
   margin-inline-end: auto;
 }
 
+/* `addressPages.ts` counts with these heights. */
+.book-list h3 {
+  display: flex;
+  align-items: flex-end;
+  height: var(--room-line);
+  margin: 0;
+  font-family: var(--font-typewriter);
+  font-size: 1em;
+  font-weight: 400;
+}
+
+.book-list section > p {
+  height: var(--note-line);
+  margin: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
 .book-list ul {
   margin: 0;
   padding: 0;
@@ -209,9 +227,14 @@
 }
 
 .book-list li > span {
+  box-sizing: border-box;
   min-width: 0;
   max-height: var(--line);
+  /* The letters reach below the last line. */
+  padding-block: 0.15em;
   overflow: hidden auto;
+  /* Some titles are one very long word. */
+  overflow-wrap: anywhere;
   scrollbar-width: none;
 }
 

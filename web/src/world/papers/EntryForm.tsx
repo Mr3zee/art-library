@@ -16,13 +16,13 @@ const RING = { radius: 0.86, line: 0.07, fill: 0.27 }
 /** The rubber doesn't press the same everywhere, so some parts of the ring have more ink: where they start and end, in turns, and their width. */
 const PRESSED = [[0.06, 0.41, 0.115], [0.15, 0.32, 0.14], [0.62, 0.8, 0.1]] as const
 
-const onRing = (turns: number) => `${(RING.radius * Math.cos(turns * 2 * Math.PI)).toFixed(3)} ${(RING.radius * Math.sin(turns * 2 * Math.PI)).toFixed(3)}`
+const AROUND = 2 * Math.PI * RING.radius
 
 interface RingProps {
   /** A rating in quarters. */
   rating: number
-  /** `lands`: the ink comes with the stamp. `covered`: the next print takes its place then. `fades`: the user removed it. */
-  change?: 'lands' | 'covered' | 'fades'
+  /** `falls`: the stamp is on its way with the ink. `lands`: the ink is on the paper. `fades`: the user removed it. */
+  change?: 'falls' | 'lands' | 'fades'
 }
 
 /**
@@ -67,7 +67,7 @@ function Ring({ rating, change }: RingProps) {
   return (
     <svg className="page-ring" viewBox="-1 -1 2 2" aria-hidden data-change={change} ref={ref}>
       <circle r={RING.radius} strokeWidth={RING.line} />
-      {PRESSED.map(([from, to, width]) => <path key={from} d={`M${onRing(from)}A${String(RING.radius)} ${String(RING.radius)} 0 0 1 ${onRing(to)}`} strokeWidth={width} strokeLinecap="round" />)}
+      {PRESSED.map(([from, to, width]) => <circle key={from} r={RING.radius} strokeWidth={width} strokeLinecap="round" strokeDasharray={`${String((to - from) * AROUND)} ${String(AROUND)}`} strokeDashoffset={-from * AROUND} />)}
       {fill && <path d={fill} strokeWidth={RING.fill} />}
     </svg>
   )
@@ -321,7 +321,7 @@ function Stamps({ rating, stamp }: { rating: CardEntry['rating']; stamp: RatingS
               tabIndex={value === active ? 0 : -1}
               data-stamped={isShown}
               // The number under a print that changes stays red.
-              data-change={isShown === isOld ? undefined : isShown ? change : change === 'lands' ? 'covered' : change}
+              data-change={isShown === isOld ? undefined : isShown ? change : change === 'falls' ? 'covered' : change === 'lands' ? undefined : change}
               onFocus={() => {
                 setActive(value)
               }}
@@ -331,7 +331,7 @@ function Stamps({ rating, stamp }: { rating: CardEntry['rating']; stamp: RatingS
               }}
             >
               {value}
-              {isOld && has(print.old) && <Ring key={`old ${String(print.old)}`} rating={print.old} change={change === 'lands' ? 'covered' : 'fades'} />}
+              {isOld && has(print.old) && change !== 'lands' && <Ring key={`old ${String(print.old)}`} rating={print.old} {...(change === 'fades' ? { change } : {})} />}
               {isShown && has(print.shown) && <Ring key={print.shown} rating={print.shown} {...(change ? { change } : {})} />}
             </button>
           )

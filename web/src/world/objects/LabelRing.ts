@@ -22,7 +22,7 @@ const HAND_Z = 82
 const FREE_Z = 60
 const NEAR_MM = 1
 /** The part of the way of the ring after which it is in front of its pin. */
-const RAISED = 0.6
+const LOWERED = 0.6
 /** A shorter way of the hand is a click. */
 const DRAG_MM = 9
 
@@ -50,8 +50,8 @@ export class LabelRing implements Body {
   private readonly swing = new Spring(0, 0.002, tokens['motion.swing'])
   /** From 0 without labels to 1. */
   private readonly there = new SoftSpring(0, 0.002, tokens['motion.paper'], tokens['motion.take'])
-  /** A hand brings the ring from below the window, and takes the empty one away there. */
-  private readonly below: number
+  /** A hand brings the ring from above the window, and takes the empty one away there. The furniture is below it. */
+  private readonly above: number
   private readonly x = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly y = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly z = new Spring(0, 0.1, { ...tokens['motion.settle'], bounce: 0 })
@@ -88,9 +88,10 @@ export class LabelRing implements Body {
     this.box = new Box3(this.hook.clone().add(new Vector3(-width / 2 - 3, -RING_HANG_MM, -4)), this.hook.clone().add(new Vector3(width / 2 + 3, 6, 10)))
     const pin = new SolidBuilder()
     pin.add(new CylinderGeometry(PIN_MM, PIN_MM, 8, 24), facing(0, 0, 0))
-    pin.add(new SphereGeometry(2.2, 32, 20), at(0, 0, 4.9))
+    // The head is flat, so the ring lies behind it, and the ring in the hand passes in front of it.
+    pin.add(new SphereGeometry(2.2, 32, 20).scale(1, 1, 0.7), at(0, 0, 4.5))
     const loop = buildLoop(width, FRONT_Z + 0.3)
-    this.below = y - room.floor + 2 * RING_HANG_MM
+    this.above = room.height - y + 2 * RING_HANG_MM
     this.front = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.older = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.leavingPaper = new Mesh(new BufferGeometry(), materials.spareLabel)
@@ -282,11 +283,11 @@ export class LabelRing implements Body {
     return isMoving || [this.x, this.y, this.z].some(({ isAtRest }) => !isAtRest)
   }
 
-  /** The hand carries the ring up in front of the furniture, and then hangs it on its pin. */
+  /** The hand brings the ring down in front of the wall, and then hangs it on its pin. */
   private placeRing() {
     const { value } = this.there
-    const [up, back] = [smooth(0, RAISED, value), smooth(RAISED, 1, value)]
-    this.swinging.position.set(0, (up - 1) * this.below, (1 - back) * (HAND_Z - this.hook.z))
+    const [down, back] = [smooth(0, LOWERED, value), smooth(LOWERED, 1, value)]
+    this.swinging.position.set(0, (1 - down) * this.above, (1 - back) * (HAND_Z - this.hook.z))
     this.onHook.visible = value > 0.001
     this.pin.visible = this.isAway || value < 1
   }

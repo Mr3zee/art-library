@@ -24,12 +24,12 @@ export const BLANK = { height: 4.5, aside: 6 }
 export const CALLING_CARD = 'calling'
 
 /**
- * Which page and which tabs are on each side. During a turn, the leaf lies between `from` and `to`.
+ * Which page and which tabs are on each side. During a turn, the leaf lies between the pair of pages at its left and the one at its right.
  *
- * @param isRelaid the cards get new places with this turn. The leaf then turns also when both pairs of pages have the same number.
+ * @param low the number of the left pair, and `high` of the right one. In a relaid book, each number counts in the pages of its own pair.
+ * @param isRelaid the pages get new places with this turn. The leaf then turns also when both pairs of pages have the same number.
  */
-export function sidesOf(from: number, to: number, hasTwoPages: boolean, isRelaid = false) {
-  const [low, high] = [Math.min(from, to), Math.max(from, to)]
+export function sidesOf(low: number, high: number, hasTwoPages: boolean, isRelaid = false) {
   const [first, last] = [pagesOfSpread(low, hasTwoPages), pagesOfSpread(high, hasTwoPages)]
   const isTurning = low !== high || isRelaid
   return {
@@ -48,7 +48,7 @@ export function sidesOf(from: number, to: number, hasTwoPages: boolean, isRelaid
   }
 }
 
-/** The pages of the lower and of the higher pair. They differ only while a leaf turns to cards that got new places. */
+/** The pages of the lower and of the higher pair. They differ only while a leaf turns to pages that got new places. */
 export interface TurnedPages {
   low: AddressPages
   high: AddressPages
@@ -58,13 +58,13 @@ export interface TurnedPages {
 export const pagesOn = (side: Side, { low, high }: TurnedPages) => (side === 'left' || side === 'front' ? low : high)
 
 /** @param taken the cards that aren't in their slits */
-export function facesOf(turned: TurnedPages, from: number, to: number, { unit, hasTwoPages }: BookPlan, taken: ReadonlySet<string>): Faces {
+export function facesOf(turned: TurnedPages, low: number, high: number, { unit, hasTwoPages }: BookPlan, taken: ReadonlySet<string>): Faces {
   const isRelaid = turned.low !== turned.high
-  const { page, hasTab } = sidesOf(from, to, hasTwoPages, isRelaid)
+  const { page, hasTab } = sidesOf(low, high, hasTwoPages, isRelaid)
   const { tabs } = turned.low
   const face = (side: Side): Face | null => {
     const isLeaf = side === 'front' || side === 'back'
-    if (isLeaf && from === to && !isRelaid) return null
+    if (isLeaf && low === high && !isRelaid) return null
     const index = page[side]
     const isLeftHand = side === 'left' || side === 'back'
     return {

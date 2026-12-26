@@ -1,6 +1,7 @@
 import { Mesh, PlaneGeometry, type Material, type Object3D } from 'three'
 import type { Materials } from '../materials/materials.ts'
 import { buildSheet, PAPER_MM } from '../objects/paperSheet.ts'
+import { SOLID } from '../solids.ts'
 
 /** The parts of a flat paper with its middle at the origin: the sheet, and the soft shadow under it. */
 export function createPaperSheet(materials: Materials, width: number, height: number, material: Material = materials.slip, thickness = PAPER_MM.slip) {
@@ -10,6 +11,7 @@ export function createPaperSheet(materials: Materials, width: number, height: nu
   const sheet = new Mesh(paper, material)
   // The paper is far in front of the room, so a real shadow would be a hard block on the wall. The soft one is under the paper.
   sheet.receiveShadow = true
+  sheet.userData[SOLID] = true
   const shade = new Mesh(under, materials.shade)
   return {
     parts: [shade, sheet] as Object3D[],

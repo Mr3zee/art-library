@@ -49,6 +49,8 @@ export interface PaperSpec {
   }
   /** How far the paper is on its way across the window and in the depth, for a home between the furniture. Without it, both go together. */
   route?: (value: number) => { across: number; deep: number }
+  /** Something stands on it, so it doesn't lean back on its way. */
+  isLevel?: boolean
   /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
   onPlace?: (x: number, y: number, z: number) => void
   /** Shows only the upper part of the 3D paper, because the rest is still in its pocket. @param share from 0 to 1 */
@@ -385,7 +387,7 @@ export class Paper {
   }
 
   readonly place = () => {
-    const { rect, element, z, home, unit, tilt = 0, stands, route, drift: follow = stands?.drift } = this.spec
+    const { rect, element, z, home, unit, tilt = 0, stands, route, isLevel = false, drift: follow = stands?.drift } = this.spec
     const start = home()
     const { value } = this.way
     const { peek } = start
@@ -409,7 +411,7 @@ export class Paper {
       : mix(startY, rect.top + half + this.shiftY.value + sink)
     const angle = mix(start.angle, tilt)
     // Exactly 0 at both ends, because the paper is still only without a turn.
-    const lean = across > 0 && across < 1 ? LEAN * Math.sin(Math.PI * across) : 0
+    const lean = !isLevel && across > 0 && across < 1 ? LEAN * Math.sin(Math.PI * across) : 0
     const turn = (this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI) + lean
     const flat = Math.max(0.01, mix(start.flat ?? 1, 1))
     const high = Math.cos(turn) * flat

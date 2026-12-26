@@ -14,6 +14,9 @@ const HOME_Z = 700
 /** The dark air at the edge of the pad ends this far from it. The lamp is at the upper right, so it is a little wider at the lower left. */
 const CONTACT_MM = 1.9
 
+/** The hand lifts the pad off the page before it takes it to the side, because the cover can turn at the same time. */
+const offThePage = (value: number) => ({ across: value, deep: Math.min(1, value ** 4) })
+
 /** The ink pad with the stamp. It lies on the pocket of the card while the reader writes a line. */
 export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine; stamp: RatingStamp; isOpen: boolean; pocket: Rect; unit: number }) {
   const size = { width: PAD.width * unit, height: PAD.height * unit }
@@ -27,6 +30,8 @@ export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine
     const parts = createPad(materials)
     return {
       ...parts,
+      isLevel: true,
+      route: offThePage,
       onPlace: (offsetX, offsetY, z) => {
         engine.stamp.follow(offsetX, offsetY, z)
       },

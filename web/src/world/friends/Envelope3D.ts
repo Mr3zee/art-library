@@ -5,6 +5,7 @@ import type { Materials } from '../materials/materials.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
 import type { Point } from '../papers/cutOut.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { cutPaper, TornCard3D, type HalfPlace, type Layer } from './TornCard3D.ts'
 
@@ -63,6 +64,7 @@ export class Envelope3D {
     const mesh = (geometry: Mesh['geometry']) => {
       const made = new Mesh(geometry, materials.indexCard)
       made.receiveShadow = true
+      made.userData[SOLID] = true
       return made
     }
     this.sheet = mesh(cutPaper(WHOLE, width, height, 1))

@@ -98,9 +98,11 @@ function paintPicture(context: CanvasRenderingContext2D, picture: SVGSVGElement)
   for (const shape of picture.children) {
     const path = new Path2D(shape instanceof SVGPathElement ? (shape.getAttribute('d') ?? '') : undefined)
     if (shape instanceof SVGCircleElement) path.arc(shape.cx.baseVal.value, shape.cy.baseVal.value, shape.r.baseVal.value, 0, Math.PI * 2)
-    const { strokeWidth, strokeLinecap } = getComputedStyle(shape)
+    const { strokeWidth, strokeLinecap, strokeDasharray, strokeDashoffset } = getComputedStyle(shape)
     context.lineWidth = parseFloat(strokeWidth)
     context.lineCap = strokeLinecap === 'round' ? 'round' : 'butt'
+    context.setLineDash(strokeDasharray === 'none' ? [] : strokeDasharray.split(',').map(parseFloat))
+    context.lineDashOffset = parseFloat(strokeDashoffset)
     context.stroke(path)
   }
   context.restore()

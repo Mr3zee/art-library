@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import type { Engine } from './Engine.ts'
 import type { CardModel, CardState } from './papers/cardKind.ts'
 import type { NoteHandle, NoteState } from './papers/PrivateNote.tsx'
@@ -9,8 +10,8 @@ import { useNight } from './useNight.ts'
 
 /** The picture of the text waits until the reader stops to write. */
 const REPAINT_MS = 220
-/** The ink of the stamp has its color a moment after the start of its animation. */
-const LANDED_MS = 34
+/** A thing has its look a moment after the start of its animation. */
+const STARTED_MS = 34
 /** The first picture of a shut book. The cover needs at least 400 ms before it opens. */
 const FIRST_PAINT_MS = 60
 
@@ -132,6 +133,7 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
   const spreadX = spread?.x ?? 0
   const spreadY = spread?.y ?? 0
   const latestPaint = useRef(paint)
+  const latestPrint = useRef<() => void>(() => undefined)
   useLayoutEffect(() => {
     latestPaint.current = paint
     if (hasScene && isWhole && !isPainted.current && !engine?.pulled.isShut) paint()
@@ -153,7 +155,7 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
       clearTimeout(timer)
       timer = setTimeout(() => {
         latestPaint.current()
-      }, !isCovered ? REPAINT_MS : type === 'animationstart' ? LANDED_MS : 0)
+      }, !isCovered ? REPAINT_MS : type === 'animationstart' ? STARTED_MS : 0)
     }
     if (isPainted.current || !engine?.pulled.isShut) repaint()
     else timer = setTimeout(() => { latestPaint.current() }, FIRST_PAINT_MS)
@@ -171,10 +173,10 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
   }, [engine, scale, spreadX, spreadY, pixelRatio, hasScene, isWhole, isCovered, isNight])
 
   useEffect(() => {
-    engine?.stamp.listen(setIsStampBusy)
+    engine?.stamp.listen(setIsStampBusy, () => { latestPrint.current() })
     engine?.rubber.listen(setRubber)
     return () => {
-      engine?.stamp.listen(() => undefined)
+      engine?.stamp.listen(() => undefined, () => undefined)
       engine?.rubber.listen(() => undefined)
       engine?.rubber.withdraw()
     }
@@ -214,7 +216,7 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
 
   const stamp = (foot: StampFoot) => (element: HTMLElement) => {
     const { left, top, width, height } = element.getBoundingClientRect()
-    engine?.stamp.press(foot, left + width / 2, top + height / 2, scale)
+    return engine?.stamp.press(foot, left + width / 2, top + height / 2, scale) ?? false
   }
   const ratingStamp = useRatingStamp({
     engine: hasScene ? engine : null,
@@ -222,8 +224,15 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
     entry: isWriting ? entry : null,
     onPress: (whole) => {
       const number = ink.current?.querySelectorAll<HTMLElement>('.entry .page-rating button')[whole - 1]
-      if (number) stamp('rating')(number)
+      return number ? stamp('rating')(number) : false
     },
+  })
+  useLayoutEffect(() => {
+    // The print and its picture come in the frame in which the foot is on the paper. A timer comes too late on a slow computer.
+    latestPrint.current = () => {
+      flushSync(() => { ratingStamp.landed() })
+      latestPaint.current()
+    }
   })
   return {
     refs: { ink, root, card, ribbon, note },

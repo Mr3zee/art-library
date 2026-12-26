@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, rubOut, writeLine } from './card.ts'
-import { failMove, item, labelOf, NIGHTLY, open, openBook, press, rest, test } from './room.ts'
+import { announced, failMove, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, pointOf, press, rest, someBook, test } from './room.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -207,19 +207,22 @@ test.describe('the messages of the room', () => {
     await open(page, 0)
     for (const light of ['with the lamp', 'without the lamp']) {
       if (light === 'without the lamp') await turnLampOff(page)
-      await page.evaluate(() => {
-        const { note, sign } = window.room.engine.objects
-        note.show('The library doesn\'t answer. Try again later.')
-        sign.refuse(true)
-      })
+      // The state of the room shows both papers. A paper that only the test showed would go away with the next render of the room.
+      await page.evaluate(() => { window.room.failNextChange() })
+      const { x, y } = await someBook(page)
+      const crate = await objectOf(page, 'crate')
+      await lift(page, { x, y })
+      await page.mouse.move(crate.x, crate.y - 60, { steps: 8 })
+      await page.mouse.up()
+      await expect(page.locator('[data-object="note"]')).toHaveCount(1)
       await expectReadable(page, 'note', light)
+      const read = await pointOf(page, 'Dune')
+      await lift(page, read)
+      const cart = await someBook(page, 'cart')
+      await page.mouse.move(cart.x, cart.y, { steps: 8 })
+      await page.mouse.up()
+      await expect(announced(page)).toContainText('it stays in the library')
       await expectReadable(page, 'sign', light)
-      await page.evaluate(() => {
-        const { note, sign } = window.room.engine.objects
-        note.show(null)
-        sign.refuse(false)
-      })
-      await rest(page)
     }
   })
 

@@ -1,4 +1,5 @@
 import type { SharingView } from 'art-library-client'
+import { t } from '../../texts/texts.ts'
 
 /** The names of the server, as in `RoomDescription.ts`. */
 type Wing = 'BOOKS' | 'VIDEO' | 'GAMES'
@@ -15,6 +16,19 @@ const wordsOf = (wing: string) => WORDS[wing as Wing]
 const has = (rooms: Rooms, room: Room) => rooms.some(({ wing }) => wordsOf(wing).room === room)
 
 export const roomWord = (wing: string): Room => wordsOf(wing).room
+
+/** The words for each kind of item, by its name on the server. */
+const KINDS: Record<'BOOK' | 'FILM' | 'SERIES' | 'GAME', { name: () => string; untitled: () => string }> = {
+  BOOK: { name: () => t('friends.hidden.kind.book'), untitled: () => t('friends.hidden.unknown.book') },
+  FILM: { name: () => t('friends.hidden.kind.film'), untitled: () => t('friends.hidden.unknown.film') },
+  SERIES: { name: () => t('friends.hidden.kind.series'), untitled: () => t('friends.hidden.unknown.series') },
+  GAME: { name: () => t('friends.hidden.kind.game'), untitled: () => t('friends.hidden.unknown.game') },
+}
+
+export const kindName = (kind: string): string => KINDS[kind as keyof typeof KINDS].name()
+
+/** Stands in the place of the title of an item that the catalog doesn't have. */
+export const untitled = (kind: string): string => KINDS[kind as keyof typeof KINDS].untitled()
 
 /** The rooms that friends see, for a sentence such as "they see your books". */
 export function seenRooms({ isLoaded, wings }: Pick<SharingView, 'isLoaded'> & { wings: Rooms }): Room | 'all' | 'some' | 'none' | 'other' {
