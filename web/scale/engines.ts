@@ -16,7 +16,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
-    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a browser without a graphics card shows', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books', 'the shaders of a second kind', 'the cans of a large library keep the budgets', 'the drawers of the films keep the budgets', 'a large library with stacks and fronts keeps the budgets'],
+    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a browser without a graphics card shows', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books', 'the shaders of a second kind', 'the cans of a large library keep the budgets', 'the drawers of the films keep the budgets', 'the red cabinet looks like painted steel', 'a large library with stacks and fronts keeps the budgets'],
   },
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',

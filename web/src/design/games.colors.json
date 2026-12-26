@@ -1,0 +1,17 @@
+{
+  "wall": "#e2eaf0",
+  "skirting": "#e8eff4",
+  "ash": {
+    "light": "#eff3f4",
+    "base": "#e2e7e8",
+    "dark": "#c8cecf",
+    "grain": "#9ea4a6"
+  },
+  "lamp": "#fff7ee",
+  "window": "#dfe9f5",
+  "shade": "#0b1016",
+  "red": "#890817",
+  "silver": "#c3c8cb",
+  "steel": "#d3d7da",
+  "dark": "#0a0506"
+}

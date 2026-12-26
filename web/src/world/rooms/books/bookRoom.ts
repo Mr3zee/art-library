@@ -12,6 +12,7 @@ import { letterRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
 import { buildHolder } from '../../objects/labelForm.ts'
 import { lamp } from '../../objects/LampObject.ts'
+import { WARM_LIGHT } from '../../objects/lampLight.ts'
 import { letters } from '../../objects/Letters.ts'
 import { cartLever, lever } from '../../objects/LeverObject.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
@@ -48,6 +49,7 @@ export const room: RoomDescription = {
       pages: { color: colors.pages, metalness: 0, roughness: 0.95 },
     },
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
+    light: WARM_LIGHT,
     nightLight: tokens['light.night'],
   },
   catalog: {
