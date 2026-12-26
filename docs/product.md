@@ -95,6 +95,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Go to the keeper's side | Brass key with a paper tag on the front desk | Only the administrator has the key. Press it to walk along the desk to the place for the care of the library. The key, a press into the room, or the Escape key leads back to the card. The tag says when the key of the library needs attention. |
 | Registration | Blank card "New reader" behind the reader's card | Pull it forward, write on the lines, and push it into the slot. It is there only when the library takes new readers. |
 | Sounds | Bell with a felt cap in the desk drawer | Put the cap on the bell for silence. |
+| Sounds, without the desk | Small bell with a red felt hood on the wall | Press it to switch the sounds off or on. It shows the same choice as the bell in the drawer. |
 | Motion | Brass slide in the desk drawer | Move the knob to one of three notches: calm, as this device, lively. |
 | Version | Printed card in the desk drawer | Read the version, or follow the link to the releases. |
 

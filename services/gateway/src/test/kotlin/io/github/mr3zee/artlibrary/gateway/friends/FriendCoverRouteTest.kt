@@ -138,6 +138,26 @@ class FriendCoverRouteTest {
             client.cover().assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
         }
 
+    /** The largest image that is complete before its answer, and the first one that isn't. */
+    @Test
+    fun sendsAllBytesOnBothSidesOfTheLimit() {
+        for (size in listOf(1, 65_536, 65_537)) {
+            val content = ByteArray(size) { it.toByte() }
+            val visits = FakeVisits {
+                emit(header(size.toLong()))
+                content.asList().chunked(30_000).forEach { emit(chunk(it.toByteArray())) }
+            }
+            testGateway(visits = visits) {
+                val response = client.cover("?size=small")
+                assertContentEquals(content, response.bodyAsBytes())
+                assertEquals(size.toLong(), response.contentLength())
+                assertEquals(ContentType.Image.JPEG, response.contentType())
+                assertEquals(listOf("private, max-age=900"), response.headers.getAll(HttpHeaders.CacheControl))
+                assertNull(response.headers[HttpHeaders.ETag])
+            }
+        }
+    }
+
     // The copy of a cover (P-060).
 
     private val copy = Cover {
@@ -245,10 +265,11 @@ class FriendCoverRouteTest {
 
     /** The browser must not keep a part of an image. */
     @Test
-    fun breaksTheAnswerWhenTheAccessEnds() {
+    fun breaksTheAnswerOfALargeCoverWhenTheAccessEnds() {
         val visits = FakeVisits {
-            emit(header(1_000))
-            emit(chunk(byteArrayOf(1, 2)))
+            // More than 64 KiB, so the answer starts before the end of the image. `FriendPrivacyTest` has the smaller ones.
+            emit(header(200_000))
+            emit(chunk(ByteArray(65_536)))
             throw GrpcStatusCode.ABORTED.asException()
         }
         RunningGateway(unused(), unused(), FakeSessions(), visits = visits).use { gateway ->
@@ -256,9 +277,8 @@ class FriendCoverRouteTest {
                 val request = HttpRequest.newBuilder(URI("${gateway.url}/api/v1/friends/f1/items/i1/cover"))
                     .header("Cookie", "art_library_session=${TOKEN.encodeURLParameter()}")
                     .build()
-                val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
-                assertEquals(200, response.statusCode())
-                assertFailsWith<IOException> { response.body().readAllBytes() }
+                // Without the first bytes of the answer, `send` fails already.
+                assertFailsWith<IOException> { client.send(request, HttpResponse.BodyHandlers.ofByteArray()) }
             }
         }
     }

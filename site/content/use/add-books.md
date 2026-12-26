@@ -52,8 +52,6 @@ Use this for a book that the catalog doesn't know.
 
 ## Add many books {objects: The card "A list" in the drawer}
 
-![An index card with three ISBNs, one on each line.](card-list.webp "A list of three books")
-
 1. Press a drawer, and then the tab "A list".
 2. Write or paste one ISBN on each line. The list takes no titles.
 3. Choose the wishlist cart or a shelf. All books of the list go to the same place.

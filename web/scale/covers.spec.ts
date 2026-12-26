@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
-import { expectStill, open, openBook, pass, rest, START_LIMIT, test } from './room.ts'
+import { expectStill, open, openBook, pass, rest, slip, START_LIMIT, test } from './room.ts'
 import { goHome, openHome, visit } from './visits.ts'
 
 /** A picture of one strong color, so each place that shows it is easy to see. */
@@ -253,4 +253,28 @@ test('after a visit, no own book shows the place of a title that is gone', async
   await visit(page, 'mila', 'Mila Stern')
   await goHome(page)
   expect((await lost()).lost).toEqual([])
+})
+
+test('a friend\'s cover that fails with an error leaves the book without a cover, and the room asks one time and says nothing', async ({ page }) => {
+  const asked = new Map<string, number>()
+  // The answer of the gateway for a cover that stopped on its way (P-197).
+  await page.route('https://covers.openlibrary.org/**', async (route) => {
+    const url = route.request().url()
+    asked.set(url, (asked.get(url) ?? 0) + 1)
+    await route.fulfill({
+      status: 503,
+      headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
+      json: { code: 'FRIEND_OFFLINE', message: 'Nobody answers the door. Try again later.' },
+    })
+  })
+  await openHome(page)
+  await visit(page, 'mila', 'Mila Stern')
+  await coversLoaded(page)
+  await pass(page, 5000)
+  expect(asked.size).toBeGreaterThan(0)
+  expect([...asked].filter(([, times]) => times > 1)).toEqual([])
+  expect(await page.evaluate(() => window.room.books.filter(({ hasPicture, isPictureReady }) => hasPicture || isPictureReady).map(({ title }) => title))).toEqual([])
+  await openBook(page, await standing(page))
+  expect(await isPictureInHand(page)).toBe(false)
+  await expect(slip(page)).toHaveCount(0)
 })

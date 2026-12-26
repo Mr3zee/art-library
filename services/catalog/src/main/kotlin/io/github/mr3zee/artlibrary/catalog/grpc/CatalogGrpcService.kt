@@ -98,7 +98,7 @@ internal class CatalogGrpcService(
     }
 
     override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse = withStatus {
-        val stored = covers.upload(message.accountId, message.content.toByteArray(), message.contentType, message.copiedFromFriend)
+        val stored = covers.upload(message.accountId, message.content.toByteArray(), message.contentType)
         UploadCoverResponse { cover = stored.toProto() }
     }
 

@@ -3,7 +3,6 @@ import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
 import { colorsOfBook } from './paintSpine.ts'
 import { layOutSpine } from './spineLayout.ts'
-import { EMOJI, stampText } from './stampEmoji.ts'
 import { surnames } from './text.ts'
 import { breakLines, directionOf, remember, shorten } from './textFit.ts'
 
@@ -30,19 +29,11 @@ export function drawTitle(context: CanvasRenderingContext2D, book: BookView, pix
   context.textBaseline = 'middle'
   const title = isUppercase ? book.title.toUpperCase() : book.title
   const size = tokens['size.cover-title']
-  /** The font of the line is set. */
-  const print = (text: string, y: number, size: number) => {
-    context.save()
-    context.translate(middle, y)
-    if (EMOJI.test(text)) stampText(context, text, size, context.measureText(text).width)
-    else context.fillText(text, 0, 0)
-    context.restore()
-  }
   const lines = breakLines(title, room, 5, setFont(title, size))
   lines.forEach((line, index) => {
-    print(line, height * 0.3 + (index - (lines.length - 1) / 2) * size * 1.2, size)
+    context.fillText(line, middle, height * 0.3 + (index - (lines.length - 1) / 2) * size * 1.2)
   })
   const author = surnames(book.authors)
-  print(shorten(author, room, setFont(author, tokens['size.cover-author'])), height * 0.8, tokens['size.cover-author'])
+  context.fillText(shorten(author, room, setFont(author, tokens['size.cover-author'])), middle, height * 0.8)
   context.setTransform(1, 0, 0, 1, 0, 0)
 }

@@ -48,8 +48,6 @@ A book on the cart has no status, no ratings, and no reads, because you don't ha
 
 The sign says "Wishlist". A book that you have read can't go back to the cart, because its card would lose your words. When you try, the sign turns and tells you why. The book goes back to its shelf.
 
-![The sign on the cart says: This book has a line on its card. It stays in the library.](cart-refuses.webp "The cart refuses a book that has a line on its card")
-
 ## The lamp {objects: Hanging lamp}
 
 Pull the cord to switch the lamp off, and the room is dim for the evening. Pull it again to switch the lamp on. The library then loads your books again, so use the lamp when you want to see a change from another device.
@@ -71,6 +69,10 @@ When something goes wrong, a note hangs above the bookcase. It says what happene
 
 "The library didn't confirm the change" means that the connection broke at a bad moment. The change can be saved or not. Pull the lamp cord two times, look, and try again if you need to.
 
+## The bell on the wall {objects: Small bell with a red felt hood on the wall}
+
+A small bell with a red felt hood hangs between the bookcase and the cart. Press it to switch the sounds of the room off or on. The bell with the felt cap in the [drawer of the desk](#the-drawer-of-the-desk) does the same.
+
 ## The feather duster {objects: Feather duster on a hook}
 
 The duster tidies one shelf. It hangs on a hook between the bookcase and the cart. [Tidy up a shelf](shelves.md#tidy-up-a-shelf) has the steps.
@@ -80,6 +82,10 @@ The duster tidies one shelf. It hangs on a hook between the bookcase and the car
 The empty holder with the words "New shelf" hangs low on the wall. Press it to make a [new shelf](shelves.md#make-a-new-shelf).
 
 ![An empty brass label holder on a string, with the words New shelf.](new-shelf.webp "The holder for a new shelf")
+
+## The ring with old labels
+
+When you remove a shelf that has books, its label goes onto a ring on the wall. You can [bring the shelf back](shelves.md#bring-a-shelf-back) from there.
 
 ## The crate {objects: Wooden crate on the floor}
 
@@ -119,6 +125,10 @@ To stop after the first pull, press Escape or a place beside the crate.
 > [!WARNING]
 > The books fall with their cards: the reads, the ratings, the reviews, and the private notes. Nobody can bring them back.
 
+## The address book and the letters
+
+The red book "Friends" stands in a brass rack on top of the bookcase, beside the bell. Letters come down a brass chute into the same rack. [Friends](friends.md) explains both.
+
 ## The bell of the front desk {objects: Bell on the bookcase with the card "Front desk"}
 
 The bell stands on top of the bookcase. Ring it, and the front desk comes to you with your card and a drawer. Ring it again, press the room, or press Escape to send the desk away.
@@ -137,7 +147,7 @@ Your card stands in the slot of the desk. You sign in with it, see [Your first v
 
 ## The brass key {objects: Brass key with a paper tag on the front desk}
 
-Only the administrator of the library has this key. It hangs beside the card and leads along the desk to the keeper's side, see [Accounts](../run/accounts.md#the-keepers-side-of-the-desk). Your desk has no key? Then somebody else takes care of the library.
+Only the administrator of the library has this key. It hangs beside the card. It leads along the desk to the keeper's side, see [Accounts](../run/accounts.md#the-keepers-side-of-the-desk). Your desk has no key? Then somebody else takes care of the library.
 
 ## The card for a new reader {objects: Blank card "New reader" behind the reader's card}
 

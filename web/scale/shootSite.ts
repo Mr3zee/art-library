@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { turnLampOff } from './contrast.ts'
-import { item, labelOf, lift, objectOf, openBook, pointOf, press, rest } from './room.ts'
+import { item, labelOf, objectOf, openBook, press, rest } from './room.ts'
 import { launch, prepare } from './silent.ts'
+import { visit } from './visits.ts'
 import type { ScreenBox } from '../src/world/testHook.ts'
 import { serveRoom } from '../scripts/serveRoom.ts'
 
@@ -27,8 +28,11 @@ const MOST_BYTES = 300_000
 const NEW_FROM = 0.002
 
 type Box = ScreenBox
+/** A reader has only this room. The demo also has the room of the films, and no reader can open that one yet. */
+const ROOMS = 'wings=BOOKS'
+
 interface Shot {
-  /** The address in the demo. */
+  /** The address in the demo, without the rooms. */
   url?: string
   /** Brings the room into the state of the picture, and returns the part of the window for it. */
   take: (page: Page) => Promise<Box | null>
@@ -156,14 +160,6 @@ const SHOTS: Record<string, Shot> = {
       return around(join(await boxOf(card(page)), await objectOf(page, 'drawer-2')), 110, 60)
     },
   },
-  'card-list': {
-    take: async (page) => {
-      await openDrawer(page, 'A list')
-      await card(page).getByRole('textbox').fill('9780142410370\n9780141439846\n9780141182803')
-      await rest(page)
-      return around(join(await boxOf(card(page)), await objectOf(page, 'drawer-2')), 110, 60)
-    },
-  },
   rating: {
     take: async (page) => {
       const book = await openBook(page, 'Hyperion')
@@ -176,15 +172,6 @@ const SHOTS: Record<string, Shot> = {
       await book.getByRole('textbox', { name: 'Review' }).fill('Six pilgrims, six stories.')
       await rest(page)
       return around(await boxOf(book.locator('.page-card')), 30, 30)
-    },
-  },
-  'not-finished': {
-    take: async (page) => {
-      const book = await openBook(page, 'Neuromancer')
-      await book.getByRole('button', { name: 'Not finished? Write why' }).click()
-      await page.keyboard.type('Too many wires. Maybe next winter.')
-      await rest(page)
-      return bookBox(page)
     },
   },
   'private-note': {
@@ -206,15 +193,6 @@ const SHOTS: Record<string, Shot> = {
     },
   },
   cart: { take: async (page) => ({ ...around(await cartBox(page), 24, 0), bottom: 560 }) },
-  'cart-refuses': {
-    take: async (page) => {
-      await lift(page, await pointOf(page, 'The Hobbit'))
-      const cart = await cartBox(page)
-      await page.mouse.move((cart.left + cart.right) / 2, cart.top + 200, { steps: 8 })
-      await page.waitForTimeout(1500)
-      return { left: cart.left - 90, right: cart.right + 30, top: cart.top - 20, bottom: cart.top + 360 }
-    },
-  },
   duster: {
     take: async (page) => {
       await press(page, 'duster')
@@ -244,6 +222,33 @@ const SHOTS: Record<string, Shot> = {
       await expect(page.locator('[data-object="note"]')).toBeAttached()
       await rest(page)
       return around(await objectOf(page, 'note'), 100, 50)
+    },
+  },
+  'address-book': {
+    // Friends without a request: a pencil card has the date of today.
+    url: '/?friends=12&each=0',
+    take: async (page) => {
+      await press(page, 'address-book')
+      await rest(page)
+      await page.keyboard.press('ArrowRight')
+      await rest(page)
+      const sides = page.locator('.address-book .book-side:not([inert])')
+      return around(join(await boxOf(sides.first()), await boxOf(sides.last())), 60, 40)
+    },
+  },
+  'friend-request': {
+    url: '/?friends=1',
+    take: async (page) => {
+      await press(page, 'letters')
+      await rest(page)
+      return around(await boxOf(page.locator('.letter-text:not([inert])')), 90, 50)
+    },
+  },
+  'friend-room': {
+    url: '/?friends=1',
+    take: async (page) => {
+      await visit(page, 'mila', 'Mila Stern, mila@a.example')
+      return null
     },
   },
   focus: {
@@ -332,7 +337,7 @@ try {
     const context = await prepare(await browser.newContext({ viewport: WINDOW, deviceScaleFactor: DENSITY, locale: 'en-US' }))
     const page = await context.newPage()
     try {
-      await page.goto(server.url + url)
+      await page.goto(`${server.url}${url}${url.includes('?') ? '&' : '?'}${ROOMS}`)
       await page.evaluate(() => document.fonts.ready)
       await rest(page)
       const box = await take(page)

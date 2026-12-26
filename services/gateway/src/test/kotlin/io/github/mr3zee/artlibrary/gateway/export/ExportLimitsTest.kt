@@ -68,6 +68,20 @@ class ExportLimitsTest {
         limits.withPlace("joe") {}
     }
 
+    /** The late end of the first export must not take the place of the second one away. */
+    @Test
+    fun aPlaceCanBeFreeBeforeTheEnd() = runTest {
+        limits.withPlace("ann") { first ->
+            first.free()
+            time += 1.minutes
+            val second = hold("ann")
+            first.free()
+            time += 1.minutes
+            assertPause("ann")
+            second.cancel()
+        }
+    }
+
     @Test
     fun picturesHaveALimit() = runTest {
         limits.checkSize(100)

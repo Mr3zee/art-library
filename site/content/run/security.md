@@ -23,7 +23,7 @@ With an older Docker Engine than 28, a computer in the same network can reach a 
 
 ## Your powers as the administrator
 
-You can invite readers, turn an account off, delete it, and make a link for a new password. With such a link, you could also take over an account. The owner sees the time when such a link was used, as soon as the room can show it.
+You can invite readers, turn an account off, delete it, and make a link for a new password. With such a link, you could also take over an account. The owner then gets a letter in the room. It has the day when somebody used the link.
 
 The app shows you no books and no friends of another account. But you own the computer: the database has everything, also private notes, as readable text. Tell your readers.
 
