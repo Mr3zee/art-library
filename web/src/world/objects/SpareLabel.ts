@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { behind } from '../room.ts'
@@ -7,8 +7,7 @@ import { WALL_Z } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { labelPaper, labelSize } from './labelForm.ts'
-import { buildPin, PIN, STRING_MM } from './ringForm.ts'
-import { tube } from './shapes.ts'
+import { buildHanger, buildPin, STRING_MM, STRING_TOP } from './ringForm.ts'
 import { TextSheet } from './TextSheet.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 
@@ -19,19 +18,6 @@ const FIRST = { back: 4.4, string: 1.9 }
 const SECOND = { back: 0.6, string: 0.4, low: 2.6, turn: -0.045 }
 /** The hand lifts the first holder from the wall, in radians, while the pointer is on it. */
 const LIFT = 0.42
-/** The string turns on the shaft here when the holder comes up. */
-const TOP = PIN.radius + STRING_MM
-
-/** One string from an end of a holder over the nail to its other end. The origin is the nail, and the middle of the holder is `drop` below it. */
-export function buildHanger(reach: number, drop: number, onNail: number, atHolder: number): BufferGeometry {
-  // The straight parts touch the round shaft at this angle from its top.
-  const angle = Math.PI - Math.atan2(reach, drop) - Math.acos(TOP / Math.hypot(reach, drop))
-  const side = (sign: number) => {
-    const [x, y] = [sign * Math.sin(angle) * TOP, Math.cos(angle) * TOP]
-    return [1, 0.75, 0.5, 0.25, 0.08, 0].map((share) => [x + (sign * reach - x) * share, y + (-drop - y) * share, onNail + (atHolder - onNail) * share] as const)
-  }
-  return tube([...side(-1), [0, TOP, onNail], ...side(1).reverse()], STRING_MM, 6, 10)
-}
 
 /** Spare label holders on a nail between the bookcase and the cart. The user takes one for a new shelf. */
 export class SpareLabel implements Body {
@@ -137,7 +123,7 @@ export class SpareLabel implements Body {
     this.swinging.rotation.z = this.swing.value * 0.4
     // The string rolls on the nail, and its lowest end comes to the reader.
     const angle = -Math.max(0, this.lift.value) * LIFT
-    const top = new Vector3(0, TOP, FIRST.string)
+    const top = new Vector3(0, STRING_TOP, FIRST.string)
     this.first.rotation.x = angle
     this.first.position.copy(top).sub(top.clone().applyEuler(this.first.rotation))
     this.onMove()

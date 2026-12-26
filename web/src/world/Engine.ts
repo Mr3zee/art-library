@@ -1581,7 +1581,13 @@ export class Engine {
     if (!place || place.y > opening.top || place.y < opening.bottom) return null
     const { width, height } = labelSize()
     const { x, y } = place
-    return { order: 3, box: new Box3(new Vector3(x - width / 2, y - height / 2 - 2, -2), new Vector3(x + width / 2, y + height / 2 + 2, 4)) }
+    return {
+      order: 3,
+      box: new Box3(new Vector3(x - width / 2, y - height / 2 - 2, -2), new Vector3(x + width / 2, y + height / 2 + 2, 4)),
+      onHover: (isHovered) => {
+        this.objects.labels.hover(isHovered ? shelfId : null)
+      },
+    }
   }
 
   /** The line of light around the label of the shelf whose place a label from the hand would take. */

@@ -1,5 +1,6 @@
 import { CylinderGeometry, MathUtils, Quaternion, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
 import { at, facing } from './parts.ts'
+import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
 /** The ring, the height of its strings, and the place of a label below the hook. */
@@ -7,6 +8,8 @@ export const RING = { radius: 7, wire: 0.9, twine: 17, label: -35 }
 /** A pin in the wall with a round head. Rings and strings lie on its shaft, behind the head. The origin is on the shaft. */
 export const PIN = { radius: 1, head: 2.2, z: 4.4 }
 export const STRING_MM = 0.5
+/** The middle of a string that lies on the shaft of a pin. */
+export const STRING_TOP = PIN.radius + STRING_MM
 /** The ring rests on the pin with the inner side of its wire, at this depth. */
 const RING_Z = 1.6
 export const RING_MIDDLE = PIN.radius + RING.wire - RING.radius
@@ -30,6 +33,17 @@ export function buildPin(): BufferGeometry {
 
 const UP = new Vector3(0, 1, 0)
 const turnTo = (way: Vector3) => new Quaternion().setFromUnitVectors(UP, way.clone().normalize())
+
+/** One string from an end of a holder over the nail to its other end. The origin is the nail, and the middle of the holder is `drop` below it. */
+export function buildHanger(reach: number, drop: number, onNail: number, atHolder: number): BufferGeometry {
+  // The straight parts touch the round shaft at this angle from its top.
+  const angle = Math.PI - Math.atan2(reach, drop) - Math.acos(STRING_TOP / Math.hypot(reach, drop))
+  const side = (sign: number) => {
+    const [x, y] = [sign * Math.sin(angle) * STRING_TOP, Math.cos(angle) * STRING_TOP]
+    return [1, 0.75, 0.5, 0.25, 0.08, 0].map((share) => [x + (sign * reach - x) * share, y + (-drop - y) * share, onNail + (atHolder - onNail) * share] as const)
+  }
+  return tube([...side(-1), [0, STRING_TOP, onNail], ...side(1).reverse()], STRING_MM, 6, 10)
+}
 
 /** The two strings of a label. */
 export interface Strings {

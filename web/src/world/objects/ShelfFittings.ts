@@ -7,6 +7,7 @@ import type { LabelLook } from '../rooms/RoomDescription.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addKnob, at } from './parts.ts'
+import { addRosette, ROSETTE_MM } from './rosette.ts'
 import { HOLDER_SIDE, labelSize } from './labelForm.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
 import { ShelfInstances } from './ShelfInstances.ts'
@@ -33,6 +34,8 @@ interface Label {
   origin: Vector3 | null
   /** The hand let the label go in front of the bookcase. It waits there, in front of all doors. */
   isFromHand: boolean
+  /** From 0 on the board to 1 for a label under the pointer. */
+  loose: Spring
   /** The size of the holder: an old label has only its paper until it is at its board. */
   holder: Spring
 }
@@ -46,6 +49,8 @@ const NEW_Z = 60
 const HAND_Z = 82
 /** The hand holds a label almost at `HAND_Z` before it goes in front of the crate. */
 const CLEAR_MM = 1
+/** Under the pointer, the upper edge of a label comes off its board this far, in radians. The label turns around its lower edge. */
+const LOOSE = 0.3
 /** A label tells the missing space for this time. */
 const NOTE_MILLIS = 2600
 /** How fast a late label comes to the pointer, for each second. */
@@ -69,6 +74,7 @@ export class ShelfLabels implements Body {
   private labels = new Map<string, Label>()
   private hidden: readonly string[] = []
   private dragged: string | null = null
+  private hovered: string | null = null
   private handX = 0
   /** The label in the hand waited beside the crate, and it isn't at the pointer yet. */
   private isLate = false
@@ -135,7 +141,7 @@ export class ShelfLabels implements Body {
         const label = old ?? {
           shelfId: row.id, picture: 0, origin, isLeaving: false, isWaiting: !isFirst, isFromHand: (origin?.z ?? 0) > 0,
           x: new Spring(origin?.x ?? x, 0.1, settle), y: new Spring(origin?.y ?? y, 0.1, settle), z: new Spring(origin?.z ?? 0, 0.1, settle),
-          in: new Spring(isFirst || origin ? 1 : 0, 0.002, settle), holder: new Spring(origin ? 0 : 1, 0.002, settle),
+          in: new Spring(isFirst || origin ? 1 : 0, 0.002, settle), holder: new Spring(origin ? 0 : 1, 0.002, settle), loose: new Spring(0, 0.004, settle),
         }
         label.picture = pictures.get(this.textOf(row)) ?? -1
         label.in.aim(1)
@@ -201,6 +207,13 @@ export class ShelfLabels implements Body {
     this.origins.set(shelfId, place)
   }
 
+  /** The pointer is on the label of this shelf. */
+  hover(shelfId: string | null) {
+    if (this.hovered === shelfId) return
+    this.hovered = shelfId
+    this.motor.start(this.step)
+  }
+
   private readonly step = (seconds: number): boolean => {
     let isMoving = false
     let index = 0
@@ -212,6 +225,8 @@ export class ShelfLabels implements Body {
         label.y.hold(label.origin.y - (this.group.parent?.position.y ?? 0), 0)
         isMoving = true
       }
+      label.loose.aim(label.shelfId === this.hovered && this.dragged === null && !label.isLeaving ? 1 : 0)
+      isMoving = label.loose.step(seconds) || isMoving
       label.isWaiting &&= !label.isLeaving && !this.isWayFree(label)
       if (!label.isWaiting) isMoving = this.move(label, seconds) || isMoving
       else if (label.isFromHand) {
@@ -225,6 +240,10 @@ export class ShelfLabels implements Body {
       if (label.origin) this.onLeave(label.shelfId, new Vector3(label.x.value, label.origin.y, label.z.value))
       const size = label.origin || this.isHidden(label) ? 0 : Math.max(0, label.in.value)
       matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * NEW_Z)
+      if (label.loose.value !== 0) {
+        const { height } = labelSize()
+        matrix.multiply(new Matrix4().makeTranslation(0, -height / 2, 0)).multiply(new Matrix4().makeRotationX(Math.max(0, label.loose.value) * LOOSE)).multiply(new Matrix4().makeTranslation(0, height / 2, 0))
+      }
       const holder = Math.max(0, label.holder.value)
       this.brass.setMatrixAt(index, holder === 1 ? matrix : new Matrix4().copy(matrix).scale(new Vector3(holder, holder, holder)))
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
@@ -522,7 +541,7 @@ export class CabinetDoors implements Body {
       const angle = cabinet.open.value * 1.62
       const size = 1 - Math.max(0, cabinet.open.value - (GONE - 0.25)) * 4
       for (const side of [0, 1]) {
-        matrix.makeTranslation(side === 0 ? bay.left + 0.6 : bay.right - 0.6, y, 0)
+        matrix.makeTranslation(side === 0 ? bay.left + HINGE_MM : bay.right - HINGE_MM, y, 0)
         matrix.multiply(turn.makeRotationY(side === 0 ? -angle : angle))
         // A flat door still has a shadow, so an open one isn't there at all.
         matrix.multiply(size > 0 ? turn.makeScale(1, size, 1) : turn.makeScale(0, 0, 0))
@@ -553,7 +572,11 @@ export class CabinetDoors implements Body {
   }
 }
 
-const leafSize = (room: Room, rows: number) => ({ width: room.bayWidth / 2 - 1, height: rows * room.row - room.plank - 0.8 })
+/** The space of a hinge beside a door, and the open gap between the two doors of a pair. */
+const HINGE_MM = 0.6
+const BETWEEN_DOORS_MM = 2
+
+const leafSize = (room: Room, rows: number) => ({ width: (room.bayWidth - BETWEEN_DOORS_MM) / 2 - HINGE_MM, height: rows * room.row - room.plank - 0.8 })
 
 /** The left door: a frame, a molding around the field, and a raised field. The hinge is at X = 0. */
 function buildLeaf(room: Room, rows: number) {
@@ -563,7 +586,7 @@ function buildLeaf(room: Room, rows: number) {
   const frame = 30
   const z = -1.6
   const block = (x: number, y: number, w: number, h: number, grain: 'x' | 'y', seed: number) => {
-    wood.block({ x, y, z, width: w, height: h, depth: 11, bevel: 1.5, grain, seed: 301 + seed })
+    wood.block({ x, y, z, width: w, height: h, depth: 11, bevel: 1.9, grain, seed: 301 + seed })
   }
   block(0, 0, frame, height, 'y', 1)
   block(width - frame, 0, frame, height, 'y', 2)
@@ -585,7 +608,8 @@ function buildLeaf(room: Room, rows: number) {
     wood.block({ x: frame + 4, y: bottom + 4, z: z - 3, width: w - 8, height: h - 8, depth: 4, bevel: 0.4, grain: 'y', seed: 327 + index, tint: 0.9 })
     wood.block({ x: frame + 17, y: bottom + 17, z: z - 2, width: w - 34, height: h - 34, depth: 8, bevel: 4.6, grain: 'y', seed: 327 + index })
   }
-  addKnob(brass, width - frame / 2, height * 0.5, z + 11, 4.8)
+  addRosette(brass, width - frame / 2, height * 0.5, z + 11, 8.4)
+  addKnob(brass, width - frame / 2, height * 0.5, z + 11 + ROSETTE_MM, 4.8)
   // The hinges.
   for (const share of [0.12, 0.88]) {
     // Three knuckles on one pin, with a round head at each end.
