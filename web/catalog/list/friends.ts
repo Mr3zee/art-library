@@ -66,7 +66,7 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,
-    states: [{ name: 'In front of the room', near: [0.1, 0.35], go: nobodyAnswers }],
+    states: [{ name: 'In front of the room', near: [0.05, 0.3], go: nobodyAnswers }],
     motions: [{ name: 'Covers the room and opens', how: 'Press "Visit" on the card of a friend.', play: (page) => goTo(page, 'mila') }],
   },
   {

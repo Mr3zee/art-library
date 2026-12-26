@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { frame, stayInWindow } from './shots.ts'
+import { frame, inWindow, stayInWindow } from './shots.ts'
 
 const LIMITS = [440, 650] as const
 
@@ -22,4 +22,10 @@ void test('a picture that fits into the window stays as it is', () => {
   const wanted = frame({ left: 400, top: 200, right: 600, bottom: 400 }, 800, LIMITS)
   const { left, top, zoom } = stayInWindow(wanted)
   assert.deepEqual([left, top, zoom].map((value) => value.toFixed(6)), [wanted.left, wanted.top, wanted.zoom].map((value) => value.toFixed(6)))
+})
+
+void test('a wide element beside the window still has a part in the picture', () => {
+  const { left, top, right, bottom } = inWindow({ left: 1432, top: -4000, right: 2900, bottom: 1025 })
+  assert.ok(left === 1432 && right > left && right < 2900, `It is from ${String(left)} to ${String(right)}.`)
+  assert.ok(top < 0 && bottom > 650)
 })

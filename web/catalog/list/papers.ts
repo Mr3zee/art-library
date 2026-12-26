@@ -20,7 +20,7 @@ const openCrossed: Drive = inTurn(crossOut, (page) => page.locator('.page').getB
 export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'paper-library-card', name: 'Library card in the pocket of the book', zone: 'Papers of a book', files: ['world/papers/LibraryCard.tsx', 'world/papers/CardLines.tsx', 'world/papers/lines.ts'], url: '/', parts: ['pulled.card'], papers: ['.page-card'],
-    states: [{ name: 'With two reads', near: [0.3, 0.3], go: openBook('Dune') }, { name: 'Without a read', go: openBook('Hyperion') }, { name: 'Not finished', near: [0.4, 0.5], go: inTurn(openBook('Neuromancer'), word('Not finished? Write why', '.page'), keyed(...'Too many wires.'.split(''))) }], motions: [],
+    states: [{ name: 'With two reads', near: [0.3, 0.3], go: openBook('Dune') }, { name: 'Without a read', near: [0.4, 0.2], go: openBook('Hyperion') }, { name: 'Not finished', near: [0.4, 0.5], go: inTurn(openBook('Neuromancer'), word('Not finished? Write why', '.page'), keyed(...'Too many wires.'.split(''))) }], motions: [],
   },
   {
     ...FLAT, id: 'paper-entry', name: 'New line on the library card', zone: 'Papers of a book', files: ['world/papers/EntryForm.tsx', 'world/dates.ts'], url: '/', parts: ['pulled.card'], papers: ['.page-card'],
@@ -43,7 +43,7 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'paper-private-note', name: 'Private note', zone: 'Papers of a book', files: ['world/papers/PrivateNote.tsx', 'world/books/FoldedNote.ts', 'world/books/noteShape.ts'], url: '/', parts: ['pulled.note'], papers: ['.note-sheet'],
-    states: [{ name: 'Unfolded and empty', near: [0.4, 0.3], go: inTurn(openBook('Neuromancer'), clicked('.note-corner')) }, { name: 'With words', near: [0.4, 0.3], go: inTurn(openBook('Neuromancer'), clicked('.note-corner'), keyed(...'Lent to a friend in May.'.split(''))) }],
+    states: [{ name: 'Unfolded and empty', near: [0.6, 0.12], go: inTurn(openBook('Neuromancer'), clicked('.note-corner')) }, { name: 'With words', near: [0.4, 0.2], go: inTurn(openBook('Neuromancer'), clicked('.note-corner'), keyed(...'Lent to a friend in May.'.split(''))) }],
     motions: [
       { name: 'Comes out and unfolds', how: 'Press the corner of the note in the pocket.', before: openBook('Neuromancer'), play: clicked('.note-corner') },
       { name: 'Folds and goes back', how: 'Press "Fold it back".', before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
@@ -60,7 +60,7 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],
-    states: [{ name: 'Read', near: [0.5, 0.7], go: openBook('Foundation') }], motions: [],
+    states: [{ name: 'Read', near: [0.5, 0.92], go: openBook('Foundation') }], motions: [],
   },
   {
     ...FLAT, id: 'paper-ribbon-card', name: 'Ribbon card with the statuses', zone: 'Papers of a book', files: ['world/papers/RibbonCard.tsx', 'world/papers/Ribbons3D.ts', 'world/useNotices.ts'], url: '/', parts: ['paper:.ribbon-card'], papers: ['.ribbon-card'],
@@ -105,7 +105,7 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'desk', name: 'Front desk', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/deskPlan.ts', 'world/useDesk.ts'], url: '/', parts: ['objects.desk.furniture', 'objects.desk.drawer'], papers: [], ground: 'air', turn: [26, 22], isWide: true,
-    states: [{ name: 'In front of the reader', near: [0.5, 0.2], go: pressed('desk-call') }], motions: [],
+    states: [{ name: 'In front of the reader', near: [0.3, 0.47], go: pressed('desk-call') }], motions: [],
   },
   {
     ...FLAT, id: 'desk-drawer', name: 'Drawer of the desk with the bell, the felt cap, and the brass slide', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/feltCap.ts', 'world/papers/DrawerList.tsx'], url: '/', parts: ['objects.desk.drawer', 'objects.desk.cap', 'objects.desk.knob', 'objects.desk.inside'], papers: ['.drawer-list'], ground: 'air',

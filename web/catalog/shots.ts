@@ -138,7 +138,16 @@ export function frame({ left, top, right, bottom }: Rect, width: number, [low, h
 }
 
 /** Nobody sees more than the window. @param more the part of the window that the picture has on each side of it */
-const inWindow = ({ left, top, right, bottom }: Rect, more = 0.1): Rect => ({ left: Math.max(left, -WINDOW.width * more), top: Math.max(top, -WINDOW.height * more), right: Math.min(right, WINDOW.width * (1 + more)), bottom: Math.min(bottom, WINDOW.height * (1 + more)) })
+export function inWindow({ left, top, right, bottom }: Rect, more = 0.1): Rect {
+  // The column to the next room is beside the window, and it comes in when the reader goes there.
+  const aside = Math.max(0, left - WINDOW.width)
+  return {
+    left: Math.max(left, -WINDOW.width * more),
+    top: Math.max(top, -WINDOW.height * more),
+    right: Math.min(right, WINDOW.width * (1 + more) + aside),
+    bottom: Math.min(bottom, WINDOW.height * (1 + more)),
+  }
+}
 
 type Frame = ReturnType<typeof frame>
 
