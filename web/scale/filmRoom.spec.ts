@@ -206,6 +206,21 @@ for (const language of ['', 'language=test']) {
   })
 }
 
+test('no paper of a picture with texts paints over the end of the tape beside it', async ({ page }) => {
+  await openFilms(page)
+  await restTexts(page)
+  const colors = await page.evaluate(() => {
+    const phone = window.room.engine.objects.deskBell as unknown as { sheet: { texture: { image: HTMLCanvasElement }; rectOf: (index: number) => readonly [number, number, number, number] } }
+    const { image } = phone.sheet.texture
+    const [x, y, width, height] = phone.sheet.rectOf(0)
+    const middle = Math.round((1 - y - height / 2) * image.height)
+    // The ground of the tape near its left end, and the last complete pixel of its right end.
+    return [x * image.width + 4, (x + width) * image.width - 1].map((left) => [...(image.getContext('2d')?.getImageData(Math.floor(left), middle, 1, 1).data ?? [])])
+  })
+  expect(colors[0]).toHaveLength(4)
+  expect(colors[1]).toEqual(colors[0])
+})
+
 test('a new size of the window moves only the camera of the film room', { tag: NIGHTLY }, async ({ page }) => {
   await openFilms(page)
   await restTexts(page)
