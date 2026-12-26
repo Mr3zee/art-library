@@ -225,6 +225,10 @@ const partFragmentPars = /* glsl */ `
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
   }`
 
+/**
+ * The places in the atlases, and the ways to the pixels beside, come before all branches: see `readCell`. `isAtEdge` also has the round ends of the
+ * spine (`toEnd`): their triangles are smaller than a pixel, and the card finds wrong ways there too.
+ */
 const partColor = /* glsl */ `
   vec4 detail = texture2D(uDetail, vNormalMapUv);
   float rubbed = 0.0;
@@ -245,8 +249,6 @@ ${canColor}
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.75 + vec3(0.11, 0.095, 0.075), rubbed);
     diffuseColor.rgb *= 1.0 + (detail.r - 0.5) * uTone;
     float ink = 0.0;
-    // All of this is outside of the branches, see readCell.
-    // The triangles of the round ends are smaller than a pixel, and the card finds wrong ways there too.
     bool isAtEdge = fwidth(vPart) > 0.001 || toEnd < 1.5;
     vec2 at = vAtlas.xy + clamp(vec2(vInBook.x / vBookSize.x, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0) * vAtlas.zw;
     vec2 onCover = vCover.xy + clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0) * vCover.zw;

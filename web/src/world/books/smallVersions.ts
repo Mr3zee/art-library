@@ -26,12 +26,16 @@ const glsl = (value: number) => value.toFixed(1)
  * - On a face that the reader sees almost from its edge, a pixel covers a long line of the atlas. So the ways have a longest length here.
  *
  * All other pixels use the usual filter, because explicit ways can cost more.
+ *
+ * `prepareCell` gives the ways their longest length, and it answers if the usual filter is wrong for this pixel. The place stays one pixel inside of the
+ * cell, because the relief of the letters also reads the pixels beside it. The usual filter can use the ways of one pixel for all four that the card
+ * draws together, so `reach` has a reserve. `readCell` reads with the usual filter before its branch, because the pixels beside this one must read it too.
+ *
+ * These comments are outside of the shader, because its text goes to each browser.
  */
 export const readCell = /* glsl */ `
-  // Keeps the place one pixel inside of the cell, and gives the ways their longest length. The result is true when the usual filter is wrong for this pixel.
   bool prepareCell(sampler2D atlas, vec4 cell, bool isAtEdge, inout vec2 at, inout vec2 toRight, inout vec2 toTop) {
     vec2 size = vec2(textureSize(atlas, 0));
-    // The relief of the letters also reads the pixels beside the place.
     vec2 edge = 1.0 / size;
     at = clamp(at, cell.xy + edge, cell.xy + cell.zw - edge);
     float right = length(toRight * size);
@@ -39,11 +43,9 @@ export const readCell = /* glsl */ `
     float reach = max(right, top);
     toRight *= min(1.0, ${glsl(WHOLE_PX)} / max(right, 0.001));
     toTop *= min(1.0, ${glsl(WHOLE_PX)} / max(top, 0.001));
-    // The usual filter can use the ways of one pixel for all four that the card draws together.
     return isAtEdge || reach + fwidth(reach) > ${glsl(INSET_PX)};
   }
   vec4 readCell(sampler2D atlas, vec2 at, vec2 toRight, vec2 toTop, bool needsWays) {
-    // Before the branch, because the pixels beside this one must read it too.
     vec4 usual = texture2D(atlas, at);
     if (needsWays) return textureGrad(atlas, at, toRight, toTop);
     return usual;
