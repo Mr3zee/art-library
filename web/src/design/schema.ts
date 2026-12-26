@@ -98,6 +98,8 @@ export const tokenSchema = {
   'color.ribbon.finished': color,
   'color.ribbon.postponed': color,
   'color.ribbon.dropped': color,
+  // Only a series has this status.
+  'color.ribbon.waiting': color,
   // Light.
   'color.light': lightColor(0.4),
   /** The light of the bulb while it cools down. */

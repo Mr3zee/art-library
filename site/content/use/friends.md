@@ -1,6 +1,6 @@
 ---
 title: Friends
-description: After this page, you know what a friend will see, and what they never see.
+description: After this page, you can add a friend, visit them, and choose what they see of your library.
 ---
 
 ## Who can visit
@@ -28,13 +28,17 @@ When you decline a request, the other person doesn't learn it.
 
 The switches count for all friends. They are in the address book, and you can set them before you have a friend.
 
-A friend can look, open a book, and read its card. They can put a copy of a book on their own wishlist. They can't change or comment on anything in your room.
+A friend can look, open a book, and read its card. They can't change or comment on anything in your room.
+
+The card in the address book says that friends can copy the text and the cover of a book. The room has no object for such a copy yet.
 
 You don't learn when a friend visits you, and they don't learn when you visit them.
 
 ## The address book {objects: Address book in the brass rack; Card of a friend; Card "What friends see" in the address book; Page "Only for you" in the address book; Empty card in the address book; Pencil card of a sent request; Calling cards in the pocket of the address book}
 
 The red book "Friends" stands in a brass rack on top of the bookcase, beside the bell. Press it. It comes to you and opens.
+
+![The open address book with twelve cards. Each card has a name and an address, and the letters of the alphabet are at the edges.](address-book.webp "The address book, with the empty card before the first name")
 
 Each friend has a card with the name and the complete address. The cards are in the order of the alphabet.
 
@@ -94,15 +98,13 @@ Any other press puts the card back. Your friend isn't told. A blocked address st
 
 The card "What friends see" is behind the pocket with the calling cards. It has four boxes: your ratings, the dates of your reads, your reviews, and your wishlist. A press on a box counts at once and for all friends.
 
-Below them is one line for each of your rooms, for example "Books: friends see this room". Take the tick away to close the room. Friends then see nothing of it, and nobody tells them. A new tick opens it again.
+Below them is the line "Books: friends see this room". Take the tick away to close your room. Friends then see nothing, and nobody tells them. A new tick opens it again.
 
-At first, the card has a question in pencil: is it right for you? Until you answer, your friends see an empty library. "It is right" is the answer. A press on one of the four boxes is an answer too, but closing a room isn't. When you send a card, write an invite link, or accept a request, you also say that the boxes are right.
+At first, the card has a question in pencil: is it right for you? Until you answer, your friends see an empty room. "It is right" is the answer. A press on one of the four boxes is an answer too, but a press on the line of the room isn't. When you send a card, write an invite link, or accept a request, you also say that the boxes are right.
 
 When the library can't save a tick, the tick goes back, and a slip of paper says why.
 
-On a small screen, the card can go on on the next page.
-
-When you hide books, the next page has a list of them. There you can show a book to your friends again.
+On a small screen, the card continues on the next page.
 
 ### Hide one book {objects: Bookplate on the title page}
 
@@ -119,25 +121,15 @@ With the keyboard, go to the plate with Tab, and press Enter or Space.
 - The spine of a hidden book looks like each other spine. Only the open book shows it.
 - In the crate, the plate can't turn. Friends never see a book in the crate.
 
-### Hide one film {objects: Label on the print inspection card of the open can}
-
-The card of each open film has a small paper label in its upper right corner. It says "Friends see this film".
-
-1. Open the can.
-2. Press the label. It turns over and says "Only for me". Your friends don't see this film any more.
-3. To show the film again, press the label one more time.
-
-The same rules count as for a book. The tape on the can has no sign, and in the crate the label can't turn.
-
 ### See everything that you hide
 
 The address book has the page "Only for you" after the card "What friends see". It is there when you hide something.
 
-1. Open the address book and turn to "Only for you". Each of your rooms has its own list there.
-2. Press "Show again" beside an item. Your friends see it again.
+1. Open the address book and turn to "Only for you". It has a list of your hidden books.
+2. Press "Show again" beside a book. Your friends see it again.
 3. If that was a mistake, press "Hide again". The line stays until you put the address book away.
 
-A room that you closed for friends keeps its list. Its items stay hidden when you open the room again.
+When you close your room for friends, the list stays. The books in it stay hidden when you open the room again.
 
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 
@@ -156,7 +148,7 @@ When somebody asks to be your friend, a letter slides down the brass chute into 
 
 The other person doesn't learn that you declined or blocked them. They see the same as before you read the letter.
 
-The letter says which of your rooms this person will see. It also has the four boxes of the card "What friends see". You can change them before you accept. They count for all friends.
+The letter says what this person sees when you accept. It also has the four boxes of the card "What friends see". You can change them before you accept. They count for all friends.
 
 Look twice when a friend request has a red text. It says when somebody has the address of a friend, or of a person whose invite link you used.
 
@@ -165,8 +157,11 @@ Look twice when a friend request has a red text. It says when somebody has the a
 | A new lock | The library of a friend changed its key. Ask your friend, by phone for example, if the new letters are right. Only then press "It is right". |
 | Somebody used your invite | This person is your friend now. Put the letter away, or remove the friend. |
 | Not valid | An invite link that you used doesn't work any more. Ask for a new one. |
-| A new password | Somebody set a new password for you with a link from your administrator. |
+| A new password | Somebody set a new password for you with a link from your administrator. If it wasn't you, talk to your administrator. |
+| You can have friends now | You had your account before the library had friends. Read the letter, and put it away. |
 | The key of this library | Only an administrator gets this letter. It stays until the cause is gone. |
+
+![A letter with the words Oskar Lind asks to be your friend, the address, four boxes with ticks, and the words Accept, Decline, Block this address, and Put it back.](friend-request.webp "A friend request")
 
 The rack holds eight letters. One more waits above them, and the next one comes down when you answer a letter. At most 100 friend requests wait for you.
 
@@ -178,9 +173,20 @@ No letter tells you that a friendship is over. The card in the address book then
 
 You can end a friendship at any time. The other person can't visit you from this moment on. What they saw before, they can remember or have copied.
 
-## The way to a friend {objects: The door; Wide sliding door; Edge of the door with a brass handle; Folded card on the bookcase; Note pinned to the shut door}
+## Visit a friend {objects: The door; Wide sliding door; Edge of the door with a brass handle; Folded card on the bookcase; Note pinned to the shut door}
 
-- A **wide sliding door** to the room of a friend. It comes from the right and covers your room. Then it opens as far as the library of your friend is loaded. Press the gap to go in early.
-- In the room of a friend, a **folded card on the bookcase** has the name and the address of your friend. The wallpaper is blue, so that you never take their books for yours. You can take a book and read its card. You can't change anything.
-- The **edge of the door** stays in view. Pull it, or press Escape, to go home. Your room is as you left it.
-- When a visit isn't possible, the door stays shut, and a **note pinned to the door** has the reason.
+1. Take the card of your friend out of the address book, and press "Visit".
+2. A **wide sliding door** comes from the right and covers your room. It opens as far as the library of your friend is loaded. Press the gap to go in early.
+3. To go home, pull the **edge of the door** at the right side, or press Escape. Your room is as you left it.
+
+![A room with blue wallpaper. A folded card on the bookcase has a name and an address, and the edge of a door is at the right side.](friend-room.webp "The room of a friend")
+
+A **folded card on the bookcase** has the name and the address of your friend. The wallpaper is blue, so that you never take their books for yours.
+
+| In the room of a friend, you can | You can't |
+|---|---|
+| Take a book and read its card | Move, turn, or change a book |
+| Move the shelves with the levers | Write on a card, or leave a comment |
+| Use the lamp and the bell on the wall | Take a book home |
+
+When a visit isn't possible, the door stays shut, and a **note pinned to the door** has the reason. "Take the card back" ends the visit. "Knock again" tries it one more time, where that can help.

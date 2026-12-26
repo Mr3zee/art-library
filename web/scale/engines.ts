@@ -12,7 +12,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
-    tests: ['all words on all papers are readable', 'the titles on the cans are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides', 'the light and the material cut no letter', 'the letters of all scripts', 'no word is smaller than 11 pixels', 'a crossed-out line is faded', 'the words "Not finished"', 'all words of the front desk', 'the engraved words of the slide', 'a note on the wall', 'a late cover picture changes no book', 'each number is in the center of its ring', 'in the test language, the strip and the tag', 'the rating on a front is readable', 'the words on the cards of the films', 'no word leaves the cards of the films', 'no control on the cards of the films'],
+    tests: ['all words on all papers are readable', 'the titles on the cans are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating', 'the lamp lights the things below it', 'at night, ', 'the print on the card and the sticker', 'the picture of the note', 'a long note slides', 'the light and the material cut no letter', 'the letters of all scripts', 'an emoji in a title', 'no word is smaller than 11 pixels', 'a crossed-out line is faded', 'the words "Not finished"', 'all words of the front desk', 'the engraved words of the slide', 'a note on the wall', 'a late cover picture changes no book', 'each number is in the center of its ring', 'in the test language, the strip and the tag', 'the rating on a front is readable', 'the words on the cards of the films', 'no word leaves the cards of the films', 'no control on the cards of the films'],
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
@@ -43,8 +43,8 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['a friend\'s book opens', 'the door stays shut', 'at home, the room is', 'nothing goes through another thing during a complete visit', 'a pull of the door edge', 'at night, all words in a friend\'s room', 'all words of a visit', 'Backspace never leaves'],
   },
   {
-    reason: 'The open can has its own papers and shaders.',
-    tests: ['all words of the open can are readable', 'the open can keeps the budgets', 'no control of the open film lies under', 'without WebGL, no control of the open film', 'the leader of an open film is'],
+    reason: 'The open can and the open case of a series have their own papers and shaders.',
+    tests: ['all words of the open case are readable', 'the open case keeps the budgets', 'no control of the open series lies under', 'the strip runs with the wheel', 'a press on a ring punches it', 'Escape goes back one step at a time, and only the keyboard', 'all words of the open can are readable', 'the open can keeps the budgets', 'no control of the open film lies under', 'without WebGL, no control of the open film', 'the leader of an open film is'],
   },
   {
     reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',

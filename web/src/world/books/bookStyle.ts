@@ -5,7 +5,7 @@ import { hash } from '../../design/noise.ts'
 import type { Binding } from './caseGeometry.ts'
 import { colorsOfBook } from './paintSpine.ts'
 
-type BuiltInStatus = 'not_started' | 'in_progress' | 'finished' | 'postponed' | 'dropped'
+type BuiltInStatus = 'not_started' | 'in_progress' | 'finished' | 'postponed' | 'dropped' | 'waiting'
 
 export function bindingOf(book: BookView): Binding {
   return book.binding === 'LEATHER' || book.binding === 'PAPER' ? book.binding : 'CLOTH'

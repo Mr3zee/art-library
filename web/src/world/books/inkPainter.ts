@@ -84,9 +84,9 @@ function paintInside(context: CanvasRenderingContext2D, element: HTMLElement, st
   context.restore()
 }
 
-/** The strokes of a small picture, such as the ring round a rating. Its `viewBox` has the shape of its place. */
+/** The shapes of a small picture, such as the ring round a rating, with the fill and the stroke of each one. Its `viewBox` has the shape of its place. */
 function paintPicture(context: CanvasRenderingContext2D, picture: SVGSVGElement) {
-  const { opacity, stroke } = getComputedStyle(picture)
+  const { opacity } = getComputedStyle(picture)
   if (Number(opacity) === 0) return
   const box = picture.getBoundingClientRect()
   const view = picture.viewBox.baseVal
@@ -95,11 +95,17 @@ function paintPicture(context: CanvasRenderingContext2D, picture: SVGSVGElement)
   context.translate(box.left, box.top)
   context.scale(box.width / view.width, box.height / view.height)
   context.translate(-view.x, -view.y)
-  context.strokeStyle = stroke
   for (const shape of picture.children) {
     const path = new Path2D(shape instanceof SVGPathElement ? (shape.getAttribute('d') ?? '') : undefined)
     if (shape instanceof SVGCircleElement) path.arc(shape.cx.baseVal.value, shape.cy.baseVal.value, shape.r.baseVal.value, 0, Math.PI * 2)
-    context.lineWidth = parseFloat(getComputedStyle(shape).strokeWidth)
+    const { fill, stroke, strokeWidth } = getComputedStyle(shape)
+    if (fill !== 'none') {
+      context.fillStyle = fill
+      context.fill(path)
+    }
+    if (stroke === 'none') continue
+    context.strokeStyle = stroke
+    context.lineWidth = parseFloat(strokeWidth)
     context.stroke(path)
   }
   context.restore()

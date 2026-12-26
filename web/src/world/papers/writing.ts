@@ -23,7 +23,10 @@ const writing = (id: string, kind: Writing['kind'], date: string | null, venue: 
 
 const KINDS: Record<string, Writing['kind']> = { READ: 'read', OPINION: 'opinion', NOTES: 'note' }
 
-const crossedWriting = ({ id, kind, date, venue, rating, text, isSaving }: CrossedOutLineView) =>
+/** What the papers read from a crossed-out line. The lines of a season have it too. */
+export type CrossedLine = Pick<CrossedOutLineView, 'id' | 'kind' | 'date' | 'venue' | 'rating' | 'text' | 'readsAbove' | 'isSaving'>
+
+const crossedWriting = ({ id, kind, date, venue, rating, text, isSaving }: CrossedLine) =>
   writing(id, KINDS[kind] ?? 'read', date ?? null, say(venue), rating ?? null, text ?? null, isSaving, true)
 
 /** The lines of the card from the top to the bottom. A crossed-out line stays at its place in the order (P-125). */
@@ -49,7 +52,7 @@ export function foldedLines(lines: readonly Writing[]): ReadonlySet<string> {
 }
 
 /** The private note of now, which has its own place, and the crossed-out ones below it. */
-export function linesOfNote(text: string | null, crossedOut: readonly CrossedOutLineView[]): Writing[] {
+export function linesOfNote(text: string | null, crossedOut: readonly CrossedLine[]): Writing[] {
   return [...(text ? [writing('note', 'note', null, null, null, text, false)] : []), ...crossedOut.map(crossedWriting)]
 }
 

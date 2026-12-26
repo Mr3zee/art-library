@@ -17,6 +17,7 @@ The public site has two parts: "Use your library" for readers and "Run an instan
 | `content/` | The pages in Markdown. The lists in `scripts/pages.ts` have their order. |
 | `images/` | The pictures of the room. `web/scale/shootSite.ts` takes them. At most 25, and at most 300 KB each. |
 | `objects.json` | The objects of the room without a section, each with the reason |
+| `topics.json` | The section for each group of texts of the app. "planned" has the groups that the app doesn't have yet. "builtButNotReachable" has the groups of a room that no reader can open yet. Both have their sections on `next.md`. |
 | `scripts/build.ts` | The generator. `marked` reads the Markdown. |
 | `scripts/check.ts` | The checks |
 | `scripts/palette.ts` | The colors of both themes, from the design tokens of the room, and the lowest contrast of each pair |
@@ -58,6 +59,8 @@ description: After this page, you can name, move, sort, and remove your shelves.
 - a command, file, service, port, or path of the API in the part for deployers that the repository doesn't have
 - a setting of the Compose files without a row on the page of the settings, or with another default
 - an object of the room without a section
+- a new group of texts in `shared/messages/en-US.json` without a line in `topics.json`, or a planned group that the app has now. So a new object can't come while `next.md` still promises it.
+- a web app that perhaps can open a second room, while `topics.json` still has groups in "builtButNotReachable". The check looks only for a new use of the view model of the wings in `web/src`. It doesn't see another way into a room, for example a changed first room of a new account on the server.
 - a color outside of the palette, or a contrast that is too low
 - a picture without a use, or a picture that is too large
 - an internal number, a path of a computer, or an address of a person

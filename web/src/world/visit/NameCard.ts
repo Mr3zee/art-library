@@ -10,8 +10,7 @@ import { buildTent, FOLD, leanOf } from './tentForm.ts'
 const Z = -14
 
 const fontOf = (family: string) => `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
-/** The letters are large, and those of the typewriter have rough outlines at this size. So a printer made this card. */
-const PRINT = fontOf(tokens['font.print'])
+const TYPED = fontOf(tokens['font.typewriter'])
 
 /**
  * The card on the bookcase that says whose room it is: the name and the complete address (T-101). It is a folded card, as the one with the words
@@ -34,7 +33,7 @@ export class NameCard implements RoomExtra {
   constructor(engine: Engine, name: string, address: string, isLoading: boolean) {
     this.engine = engine
     const context = document.createElement('canvas').getContext('2d')
-    if (context) context.font = `600 100px ${PRINT}`
+    if (context) context.font = `600 100px ${TYPED}`
     this.plan = planTent(name, address, isLoading, (text) => (context?.measureText(text).width ?? 0) / 100)
     const { room, materials } = engine
     const { width, height } = this.plan
@@ -73,7 +72,7 @@ export class NameCard implements RoomExtra {
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     for (const { lines, size, y } of [plan.name, plan.address]) {
-      context.font = `600 ${String(size)}px ${PRINT}`
+      context.font = `600 ${String(size)}px ${TYPED}`
       for (const [index, line] of lines.entries()) context.fillText(line, width / 2, y + index * size * TENT.line)
     }
     if (this.status && plan.statusY !== null) {

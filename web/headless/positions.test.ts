@@ -10,7 +10,7 @@ const rules = (change: Partial<PositionOfKind>): PositionOfKind => ({ widthOf: (
 const kind = {
   name: 'test',
   sizeOf: ({ thicknessMm }: BookView) => ({ thickness: thicknessMm, height: 184, depth: 184 }),
-  positions: { standing: rules({ rise: -3, lift: 7 }), lying: rules({ widthOf: ({ height }) => height }), 'face-out': rules({ widthOf: () => 190, back: 7, rise: 4 }) },
+  positionsOf: () => ({ standing: rules({ rise: -3, lift: 7 }), lying: rules({ widthOf: ({ height }) => height }), 'face-out': rules({ widthOf: () => 190, back: 7, rise: 4 }) }),
   stack: { most: 8, air: 6 },
 } as unknown as ItemKind
 const item = (itemId: string, thicknessMm = 19) => Object.assign(Object.create(null) as BookView, { itemId, thicknessMm })
@@ -24,8 +24,8 @@ void test('each position has its own space on a board, and the item is in it', (
     const place = unit('a', 50, { position })
     const space = spaceOf(kind, place)
     assert.equal(space.width, width)
-    const own = rulesOf(kind, position)
     const size = kind.sizeOf(place.book)
+    const own = rulesOf(kind, position, size)
     const front = frontOf(poseAt(createPose(), position, own, size, { x: 50, y: own.rise, front: -9, lean: 0, tip: 0 }), size)
     assert.ok(front.left >= 50 - 1e-6 && front.right <= 50 + width + 1e-6, `${position}: ${JSON.stringify(front)}`)
     assert.ok(front.top <= space.height + 3, position)
@@ -37,6 +37,7 @@ void test('an item that lies on others is above them', () => {
 })
 
 void test('a kind can have fewer positions', () => {
-  const flat = { ...kind, positions: { ...kind.positions, 'face-out': null }, stack: null } as ItemKind
-  assert.throws(() => rulesOf(flat, 'face-out'), /no position "face-out"/)
+  const size = kind.sizeOf(item('a'))
+  const flat = { ...kind, positionsOf: () => ({ ...kind.positionsOf(size), 'face-out': null }), stack: null } as ItemKind
+  assert.throws(() => rulesOf(flat, 'face-out', size), /no position "face-out"/)
 })

@@ -56,9 +56,8 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
 
     fun locate(item: PlacedItem): BookLocation? {
         for (row in rows.values) {
-            val index = row.ids.indexOf(item.itemId)
-            val book = row.row.books.getOrNull(index) ?: continue
-            return BookLocation(item.itemId, row.row.place, book.slot.board, index, item.number)
+            val slot = row.row.books.find { it.slot.itemId == item.itemId }?.slot ?: continue
+            return BookLocation(item.itemId, row.row.place, slot.board, slot.index, item.number)
         }
         return null
     }
@@ -84,33 +83,40 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
         }
         val slots = arrange(place, ids, heldHere)
         val boards = maxOf((slots.lastOrNull()?.board ?: 0) + 1, minBoards[place] ?: 1)
-        val books = slots.map { PlacedBook(checkNotNull(faceOf(it.itemId)), it) }
+        val books = slots.map { PlacedBook(checkNotNull(faceOf(it.itemId)).at(place, it.caseNumber), it) }
         return ComputedRow(BookRow(place, name, books, boards, hasHandOrder), ids, faces, key)
     }
 
     private fun widthOf(place: ItemPlace): Double = if (place == ItemPlace.Cart) shape.cartBoardMm else shape.boardMm
 
     fun arrange(place: ItemPlace, ids: List<String>, heldId: String? = null): List<BookSlot> {
-        val items = ids.mapNotNull(::faceOf).map { it.onBoard(place, canLean = it.canLean && it.itemId != heldId) }
+        val items = ids.mapNotNull(::faceOf).flatMapIndexed { index, face -> face.onBoard(place, index, canLean = face.canLean && face.itemId != heldId) }
         return arrangeOnBoards(items, widthOf(place), tallestStackOf(ids))
     }
+
+    /** The face of one case. On the cart, a series has one case, and a long one is folded. */
+    private fun BookFace.at(place: ItemPlace, caseNumber: Int): BookFace =
+        if (place == ItemPlace.Cart) folded else if (caseNumber == 0) this else furtherCases[caseNumber - 1]
 
     /** All items of a room are of one kind, so the first one decides. */
     private fun tallestStackOf(ids: List<String>): Int = shape.tallestStackMm(ids.firstNotNullOfOrNull(::faceOf)?.isCan == true)
 
     /** On the cart, all items stand (P-158). */
-    private fun BookFace.onBoard(place: ItemPlace, canLean: Boolean): BoardItem {
+    private fun BookFace.onBoard(place: ItemPlace, index: Int, canLean: Boolean): List<BoardItem> {
         val position = if (place == ItemPlace.Cart) ItemPosition.STANDING else position
-        return BoardItem(itemId, look.thicknessMm, look.heightMm, canLean, look.variation, position, widthMm(position), stackId)
+        val cases = if (place == ItemPlace.Cart) listOf(folded) else listOf(this) + furtherCases
+        return cases.map { BoardItem(itemId, it.look.thicknessMm, look.heightMm, canLean, look.variation, position, it.widthMm(position), stackId, index, it.caseNumber) }
     }
 
     /** The place for a book whose center is at this point of a board. Over a stack with enough space, the book goes on the stack. */
     fun landingAt(slots: List<BookSlot>, board: Int, offsetMm: Double, held: BookFace): Landing {
         val onBoard = slots.filter { it.board == board }
-        if (onBoard.isEmpty()) return Landing(slots.size)
+        if (onBoard.isEmpty()) return Landing(slots.lastOrNull()?.let { it.index + 1 } ?: 0)
         val stack = onBoard.filter { it.stackId != null && offsetMm >= it.offsetMm && offsetMm <= it.offsetMm + it.widthMm }
         if (stack.isNotEmpty() && canLieOn(stack, held)) return Landing(stack.last().index + 1, stack.last().itemId)
-        return Landing(onBoard.first().index + onBoard.count { it.offsetMm + it.widthMm / 2.0 < offsetMm })
+        // The cases of one series stay together, so nothing lands between them.
+        val before = onBoard.lastOrNull { it.offsetMm + it.widthMm / 2.0 < offsetMm } ?: return onBoard.first().let { Landing(if (it.caseNumber > 0) it.index + 1 else it.index) }
+        return Landing(before.index + 1)
     }
 
     /** All places for a book on one list, from left to right: between two items, and on each stack. */
@@ -125,7 +131,7 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
     /** @param stack the items of one stack, or one item */
     fun canLieOn(stack: List<BookSlot>, item: BookFace): Boolean {
         val top = stack.last()
-        if (top.stackId == null || stack.size >= MOST_IN_STACK) return false
+        if (top.stackId == null || stack.size >= MOST_IN_STACK || !ItemPosition.LYING.isPossibleFor(item.cases)) return false
         return top.belowMm + (faces[top.itemId]?.look?.thicknessMm ?: 0) + item.look.thicknessMm <= shape.tallestStackMm(item.isCan)
     }
 }

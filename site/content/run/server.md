@@ -132,8 +132,7 @@ curl --cookie "$cookies" --json '{"list": "ALLOW", "domain": "library.example.or
 
 Run the self-test again. Now `DOCUMENT` must be `OK` too. At the end, [sign out](accounts.md#sign-out).
 
-> [!COMING]
-> Your readers can't use the contact yet, because the room has no objects for friends. See [What comes next](../next.md).
+Your readers can now add friends of other libraries with the address book in the room. See [Friends](../use/friends.md#the-address-book).
 
 ## Allow only your own certificates
 

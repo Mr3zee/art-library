@@ -15,8 +15,8 @@ export interface FrontMarks {
   sticker: (item: BookView, size: ItemSize) => { y: number; across: number }
   /** The sticker on the edge. The front shows the same print larger. */
   printed: (item: BookView) => Pick<Sticker, 'width' | 'height'>
-  /** The upper edge of the sticker on the print of the edge, from the upper end of the print. */
-  printedAt: (item: BookView) => number
+  /** The left upper corner of the sticker on the print of the edge, from the one of the print. */
+  printedAt: (item: BookView) => { x: number; y: number }
   /** The cloth is a ribbon of silk, and the sticker has round corners. Without it, both are flat plates. */
   soft?: { createCloth: () => BufferGeometry; triangles: number; corner: number }
 }
@@ -43,7 +43,7 @@ const partIn = ([low, high]: ItemBox, color: Color): PartOfItem => ({
 /** The place of the sticker in the print of the edge. */
 function printOfSticker(item: BookView, marks: FrontMarks) {
   const { width, height } = marks.printed(item)
-  return { x: (item.thicknessMm - width) / 2, y: marks.printedAt(item), width, height }
+  return { ...marks.printedAt(item), width, height }
 }
 
 export function frontParts(marks: FrontMarks): readonly PartOfKind[] {

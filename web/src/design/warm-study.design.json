@@ -58,6 +58,7 @@
     "color.ribbon.finished": "#3f7d4e",
     "color.ribbon.postponed": "#4a6fa5",
     "color.ribbon.dropped": "#93323a",
+    "color.ribbon.waiting": "#75598f",
     "color.light": "#ffdfb8",
     "color.ember": "#ff8a3c",
     "color.moon": "#a9c4e8",

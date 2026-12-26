@@ -17,19 +17,23 @@ const LIP: Ring[] = [
 ]
 const SHAPED_RIM: Ring[] = [...LIP, ...LIP.map(({ x, inset, side }): Ring => ({ x: [1, -x[1]], inset, side: -side })).reverse()]
 
-/** Points in the coordinates of an item: each one has a share of the size of the item (`anchor`) and a distance in millimeters (`position`). */
-class ShapeBuilder {
+/**
+ * Points in the coordinates of an item: each one has a share of the size of the item (`anchor`) and a distance in millimeters (`position`). `part` has the number
+ * of the part and two more numbers for the shader.
+ */
+export class ShapeBuilder {
   private readonly anchors: number[] = []
   private readonly offsets: number[] = []
   private readonly normals: number[] = []
   private readonly parts: number[] = []
   private readonly indices: number[] = []
 
-  point(anchor: readonly [number, number, number], offset: readonly [number, number, number], normal: readonly [number, number, number], part: number, angle = 0): number {
+  point(anchor: readonly [number, number, number], offset: readonly [number, number, number], normal: readonly [number, number, number], part: number, more: number | readonly [number, number] = 0): number {
     this.anchors.push(...anchor, 0)
     this.offsets.push(...offset)
     this.normals.push(...normal)
-    this.parts.push(part, 1, angle)
+    const [second, angle] = typeof more === 'number' ? [1, more] : more
+    this.parts.push(part, second, angle)
     return this.anchors.length / 4 - 1
   }
 

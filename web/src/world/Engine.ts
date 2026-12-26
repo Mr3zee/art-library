@@ -1,4 +1,4 @@
-import type { BookcaseView, BookView } from 'art-library-client'
+import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { areFontsLoaded, tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
@@ -1305,6 +1305,13 @@ export class Engine {
     return true
   }
 
+  /** A long travel case can't show its front. The label of its shelf says why. */
+  refuseTurn({ itemId, shelfId }: RefusedTurnView) {
+    playSound('refusal')
+    this.field.refuseTurn(itemId)
+    this.objects.labels.say(shelfId, t('shelf.turn.too-deep'))
+  }
+
   /** Holds the book of the keyboard in front of its place, or `null` when the pointer has it. */
   holdInFront(itemId: string | null) {
     this.waitingId = itemId
@@ -1507,7 +1514,9 @@ export class Engine {
       ;({ order } = hotspot)
     }
     if (found) return { kind: 'item', item: found }
-    const place = this.field.pick(ray)
+    const hit = this.field.pick(ray)
+    // Each case of a long series is the same item.
+    const place = hit && (this.field.placeOf(hit.book.ownerId) ?? hit)
     return place && { kind: 'book', place }
   }
 
