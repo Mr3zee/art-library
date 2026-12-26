@@ -5,7 +5,7 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { lettersOf } from '../objects/drawerLetters.ts'
 import type { CardKind, Catalog } from '../useCatalog.ts'
-import { CardPile } from './CardPile.ts'
+import { CardPile, placePile } from './CardPile.ts'
 import type { CatalogState } from './catalogKind.ts'
 import { DEPTH, type CardPlace } from './catalogRect.ts'
 import { FindSide, FoundSide, ShelfSide } from './FindSide.tsx'
@@ -16,11 +16,9 @@ import { ListWork, NewList } from './ListSide.tsx'
 import { PaperLayer } from './PaperLayer.tsx'
 import { ResultCards } from './ResultCards.tsx'
 import { stripsOf, useResultPage } from './resultPages.ts'
-import { standIn, UNIT } from './standIn.ts'
+import { UNIT } from './standIn.ts'
 
 const KINDS: readonly CardKind[] = ['find', 'hand', 'list']
-/** The pile of cards on the list, in CSS pixels from the upper right corner of the card. */
-const PILE = { right: 22, top: 46, width: 104, height: 84 }
 
 /** What the cards of each room get. */
 export interface CatalogCardsProps<View, Model> {
@@ -107,15 +105,17 @@ interface PileProps {
 
 /** The pile of cards on the list: it grows with each book that is in the library. */
 function Pile({ engine, isOpen, view, place, drawer }: PileProps) {
-  const { rect: card, tilt } = place
+  const { tilt } = place
+  const { rect, z, home, drift } = placePile(engine, drawer, place)
+  const { width, height } = rect
   const pile = useRef<CardPile | null>(null)
   const build = useCallback(
     (materials: Materials) => {
-      const made = new CardPile(materials, engine.motor, PILE.width / UNIT, PILE.height / UNIT, engine.changeShadows)
+      const made = new CardPile(materials, engine.motor, width / UNIT, height / UNIT, engine.changeShadows)
       pile.current = made
       return { ...made.parts, tilt }
     },
-    [engine, tilt],
+    [engine, tilt, width, height],
   )
   const lines = view.list?.lines ?? []
   const count = lines.filter(({ state }) => state === 'ADDED').length
@@ -125,11 +125,8 @@ function Pile({ engine, isOpen, view, place, drawer }: PileProps) {
     if (isOpen) pile.current?.fill(count, total, !wasOpen.current)
     wasOpen.current = isOpen
   }, [engine, isOpen, count, total])
-  const rect = { left: card.left + card.width - PILE.width - PILE.right, top: card.top + PILE.top, width: PILE.width, height: PILE.height }
-  // The pile goes with its card, so it stands on the same drawer.
-  const { home, stands } = standIn(engine, drawer, place)
   return (
-    <PaperLayer engine={engine} className="catalog-pile" isOpen={isOpen} rect={rect} unit={UNIT} z={DEPTH.list + 0.6} home={home} drift={stands.drift} build={build}>
+    <PaperLayer engine={engine} className="catalog-pile" isOpen={isOpen} rect={rect} unit={UNIT} z={z} home={home} drift={drift} build={build}>
       {null}
     </PaperLayer>
   )

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import type { Side } from '../src/world/ways.ts'
+import { oppositeOf, type Side } from '../src/world/ways.ts'
 import { countGraphics, countPrograms, readHeld } from './recorder.ts'
 import { failMove, labelOf, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, objectOf, pass, press, rest, restTexts, slip, someBook, START_LIMIT, test, touch } from './room.ts'
 import { visit } from './visits.ts'
@@ -117,6 +117,40 @@ test('the sign on the wall and the keys lead to the next room and back', async (
   await rest(page)
   expect(await roomOf(page)).toBe('films')
   expect(errors).toEqual([])
+})
+
+test('the lamp of the sign goes on one time when the next room is ready, and then the room draws no frames', async ({ page }) => {
+  await openRoom(page)
+  const lamp = () => page.evaluate(() => window.room.engine.materials.wayLamp.right.emissiveIntensity)
+  const low = await lamp()
+  // The graphics card doesn't get ready with the next room until the test lets it.
+  await page.evaluate(() => {
+    const gl = window.room.engine.renderer.getContext() as WebGL2RenderingContext
+    const own = gl.getSyncParameter.bind(gl)
+    gl.getSyncParameter = () => gl.UNSIGNALED
+    Object.assign(window, { letGraphicsGo: () => { gl.getSyncParameter = own } })
+  })
+  await signOf(page, 'right').focus()
+  await page.waitForFunction(() => Reflect.get(window.room.engine, 'ahead') !== null)
+  await pass(page, 500)
+  const frames = await page.evaluate(() => window.room.frames)
+  await pass(page, 700)
+  expect(await page.evaluate(() => window.room.frames), 'The work for the next room draws no frames.').toBe(frames)
+  expect(await lamp()).toBe(low)
+  expect(await page.evaluate(() => window.room.isSettled), 'The lamp is still to come.').toBe(false)
+  await page.evaluate(() => { (Reflect.get(window, 'letGraphicsGo') as () => void)() })
+  await rest(page)
+  expect(await lamp()).toBeGreaterThan(2 * low)
+  await expectStill(page)
+
+  // After a way with the keyboard, the focus is on the sign back, so the engine gets the last room ready again.
+  for (const [side, id] of [['right', 'films'], ['left', 'books']] as const) {
+    await page.keyboard.press(keyOf[side])
+    await page.waitForFunction((id) => window.room.engine.description.id === id, id)
+    await rest(page)
+    expect(await page.evaluate((side) => window.room.engine.materials.wayLamp[side].emissiveIntensity, oppositeOf(side)), id).toBeGreaterThan(2 * low)
+    await expectStill(page)
+  }
 })
 
 /** Moves a finger sideways in a few steps. @param holdMs the finger waits first */
