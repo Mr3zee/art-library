@@ -1,5 +1,5 @@
-/** The largest distance between a facet and the real curve. At four times the usual size of the room and 2 pixels for one, it is a half of a pixel. */
-export const CHORD_MM = 0.08
+/** The largest distance between a facet and the real curve. At four times the usual size of the room and 2 pixels for one, it is a third of a pixel. With a half of a pixel, the corners show. */
+export const CHORD_MM = 0.05
 /** The largest angle between two facets, for the light on them. */
 export const MOST_TURN = Math.PI / 7.5
 
