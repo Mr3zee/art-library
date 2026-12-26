@@ -749,7 +749,7 @@ export class OpenCase implements OpenItem {
     if (cover.value > 0) {
       const start = hand.cardStart(this.axis)
       const small = Math.min(1, (plan.can.radius * ON_REEL) / (Math.hypot(SERIES_CARD.width, SERIES_CARD.height) / 2) / plan.unit)
-      card.position.set(mix(start.x, end.x, across), mix(start.y, end.y, across), mix(start.z + cardLift(rise, across) * mm, level, across))
+      card.position.set(mix(start.x, end.x, across), mix(start.y, end.y, across), mix(start.z + cardLift('season', rise, across) * mm, level, across))
       card.scale.setScalar(mix(scale * small, levelUnit, across))
       hand.setCardShade(rise > 0)
     } else {

@@ -11,7 +11,7 @@ type Limits = Record<string, [raw: number, gzip: number]>
  */
 const FIRST: Limits = {
   index: [8.5, 4.1],
-  design: [20.6, 6.4],
+  design: [20.7, 6.5],
   /** The engine, the papers, and the desk: everything that all rooms share. */
   World: [366.8, 128.3],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
@@ -35,7 +35,7 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [58.5, 19.2],
   /** Only a reader with films loads it. */
-  filmRoom: [90.8, 33.7],
+  filmRoom: [100, 37.7],
   /** What the film room shares with its papers, see `scripts/sharedParts.ts`. */
   filmParts: [15.1, 6.5],
   /** The papers of an open film can and of the open case of a series, and the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */

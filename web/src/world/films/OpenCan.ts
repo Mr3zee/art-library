@@ -11,16 +11,17 @@ import { rulesOf } from '../books/positions.ts'
 import { smooth } from '../books/pose.ts'
 import { BEFORE_CRATE_MM, FRONT_MM } from '../books/shuffle.ts'
 import type { SpineAtlas } from '../books/SpineAtlas.ts'
+import { DRAW_ORDER } from '../drawOrder.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
 import { Spring } from '../springs.ts'
-import { POSTER } from './canForm.ts'
+import { POSTER, SEAM_MM } from './canForm.ts'
 import { CARD, planCan, type CanPlan } from './canPlan.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
 import { filmNote } from './filmSheets.ts'
 import { cardLift, solidPiece, type HandCan } from './HandCan.ts'
 import { LeaderGeometry } from './leaderGeometry.ts'
-import { leaderLength } from './leaderPath.ts'
+import { LeaderWay, reelTurn } from './leaderPath.ts'
 import { LeaderPicture } from './leaderPicture.ts'
 import { cardOnReel, openCanPose, type OpenCanPose } from './openCanPose.ts'
 import { bandColors, drawLabel } from './paintBand.ts'
@@ -38,6 +39,9 @@ const OUT_WAY = 0.45
 const OPEN_WAY = 0.95
 const QUARTER = Math.PI / 2
 const MOST_PIXELS = 7
+/** The strip of the leader hangs this far below the edge of the can, in parts of its thickness. */
+const FLAT_SHARE = 0.25
+
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 
 /**
@@ -61,6 +65,8 @@ export class OpenCan implements OpenItem {
   private readonly hand: HandCan
   private readonly tail: Single
   private readonly strip = new LeaderGeometry()
+  /** The way of the leader in this window. */
+  private film: { key: string; way: LeaderWay } | null = null
   private readonly leader: Mesh
   private print: LeaderPicture | null = null
   private readonly way = new Spring(0, 0.0004, { duration: (tokens['motion.turn'] / 1000) * 1.5, bounce: 0 })
@@ -90,6 +96,8 @@ export class OpenCan implements OpenItem {
     // The strips on the card have the usual shadow, and not the one of a book.
     this.tail.mesh.customDepthMaterial = undefined
     this.leader = solidPiece(this.strip, own.leader)
+    // The film lets a little of the light behind it through, so it comes after the things there.
+    this.leader.renderOrder = DRAW_ORDER.film
     this.leader.frustumCulled = false
     this.group.add(this.leader)
     this.group.visible = false
@@ -164,7 +172,7 @@ export class OpenCan implements OpenItem {
 
   /** The reader pulls the leader, and it comes a little further. */
   pullRibbon() {
-    this.run.push(1.2)
+    this.run.push(0.5)
     playSound('ribbon')
     this.parts.motor.start(this.step)
   }
@@ -215,7 +223,7 @@ export class OpenCan implements OpenItem {
     cover.step(seconds)
     run.step(seconds)
     if (run.target === 0 && run.value < 0.02) {
-      this.print?.paint(item)
+      if (this.hand.canvas) this.print?.paint(item, this.hand.canvas)
       run.aim(1)
       playSound('ribbon')
     }
@@ -298,23 +306,28 @@ export class OpenCan implements OpenItem {
     const start = hand.cardStart(this.axis)
     const end = this.toRoom(left + width / 2, top + height / 2, READING_Z, this.middle)
     card.position.lerpVectors(start, end, across)
-    card.position.z += cardLift(rise, across) * thick
+    card.position.z += cardLift('film', rise, across) * thick
     card.scale.setScalar(plan.unit * this.unitAt(READING_Z) * mix(cardOnReel(plan), 1, across))
     hand.setCardShade(rise > 0)
     hand.placeNote(filmNote(plan))
     card.updateMatrixWorld()
   }
 
+  /** The film goes along its way, and the reel turns with it. */
   private placeLeader(plan: CanPlan, pose: OpenCanPose) {
-    const out = pose.leader * this.run.value
-    this.leader.visible = out > 0.002
-    if (!this.leader.visible) return
-    const { thickness } = this.size
-    const { position, scale } = this.hand.can
-    const back = position.z
-    const depth = thickness * scale.x
-    const [level, lip] = [back + depth * 0.5, back + depth + 2.5]
-    this.strip.lay(plan, out, this.unitAt(READING_Z), (x, y, height, target) => this.toRoom(x, y, mix(level, lip, height), target))
+    const share = pose.leader * this.run.value
+    this.leader.visible = share > 0.002
+    if (share <= 0) return
+    const { hand: { can: { position, scale }, reel }, size: { thickness, height } } = this
+    const key = [window.innerWidth, window.innerHeight, thickness].join()
+    const flat = -thickness * FLAT_SHARE
+    if (this.film?.key !== key) this.film = { key, way: new LeaderWay(plan, flat, height / 2) }
+    const { way } = this.film
+    const edge = position.z + (thickness - SEAM_MM) * scale.x
+    way.place(this.unitAt(edge + flat * scale.x), (x, y, depth, target) => this.toRoom(x, y, edge + depth * scale.x, target))
+    // At rest, the leader comes out between two spokes.
+    reel.rotation.z = reelTurn((1 - share) * way.length, (height / 2) * scale.y)
+    if (this.leader.visible) this.strip.lay(way, share * way.length)
   }
 
   /** The size of one CSS pixel in the room at this depth. */
@@ -341,8 +354,8 @@ export class OpenCan implements OpenItem {
     hand.plate.start(item.itemId, CARD.height)
     this.group.add(hand.can, hand.card)
     this.writeTape(item)
-    this.print = new LeaderPicture(leaderLength(plan), plan.leader.height * Math.min(2, window.devicePixelRatio))
-    this.print.paint(item)
+    this.print = new LeaderPicture(plan.leader.height * Math.min(2, window.devicePixelRatio))
+    if (hand.canvas) this.print.paint(item, hand.canvas)
     this.materials.leader.map = this.print.texture
     this.group.visible = true
   }
@@ -354,7 +367,8 @@ export class OpenCan implements OpenItem {
   }
 
   coversChanged() {
-    if (this.item) this.hand.coversChanged()
+    const { item, hand, print } = this
+    if (item && hand.coversChanged() && hand.canvas) print?.paint(item, hand.canvas)
   }
 
   private clear() {

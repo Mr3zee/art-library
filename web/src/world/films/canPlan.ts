@@ -17,7 +17,7 @@ export interface CanPlan {
   /** The lid with the poster lies at the left side of the can. */
   lid: Disc
   can: Disc
-  /** The strip of the leader below the two discs. Its right end goes up to the reel. */
+  /** The strip of the leader below the two discs, as far as it is flat enough for a press. Its right end goes up to the reel, see `leaderPath.ts`. */
   leader: Rect
   card: Rect
   /** CSS pixels for one unit of the card. */
@@ -27,6 +27,8 @@ export interface CanPlan {
 const GAP = 14
 /** The smallest height of the leader that a finger can press. */
 const LEADER = 36
+/** The largest width of the leader in parts of the radius of the can. */
+const WIDEST = 0.4
 /** The words "Put back" are below the card. */
 const FOOT = 58
 /** In a window that is higher than this share of its width, the card is below the discs. */
@@ -53,7 +55,8 @@ function planWide(width: number, height: number): CanPlan {
   const y = Math.max(GAP + radius, (height - strip - GAP) * 0.46)
   const lid = { x: left + radius, y, radius }
   const can = { x: lid.x + 2 * radius + GAP, y, radius }
-  return { lid, can, leader: below(lid, can, strip), card, unit }
+  // Next to a small can, the film isn't wider than it can be to get out between the reel and the lip.
+  return { lid, can, leader: below(lid, can, Math.max(LEADER, Math.min(strip, radius * WIDEST))), card, unit }
 }
 
 function planHigh(width: number, height: number): CanPlan {
@@ -72,11 +75,8 @@ function planHigh(width: number, height: number): CanPlan {
 /** In a narrow window, the strip is lower, so the words and a part of the countdown have a place on it. */
 const leaderHeight = (width: number, height: number) => Math.max(LEADER, Math.min(height * 0.07, width * 0.055))
 
-/** The radius of the curve between the way down from the reel and the flat strip. */
-export const leaderTurn = ({ can, leader }: CanPlan) => Math.max(can.radius * 0.1, leader.height * 0.62)
-
-/** The strip ends below the middle of the can, because it comes down at the right side of the reel. */
+/** The flat part of the strip ends below the left side of the can. From there, it goes up to the reel in a wide bend. */
 function below(lid: Disc, can: Disc, height: number): Rect {
   const left = lid.x - lid.radius * 0.92
-  return { left, top: lid.y + lid.radius + GAP, width: can.x + can.radius * 0.5 - left, height }
+  return { left, top: lid.y + lid.radius + GAP, width: can.x - can.radius * 0.6 - left, height }
 }

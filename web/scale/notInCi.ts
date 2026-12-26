@@ -57,6 +57,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'It compares two pictures of the room, or it counts the pixels that a motion draws. The picture without a graphics card has other pixels.',
     tests: [
+      'the leader of an open film is',
       'each frame of a scroll is the same as a complete new picture', 'the frames of all motions are the same as complete new pictures',
       'the rubber and its crumbs are complete in each frame', 'the frames of the address book are the same as complete new pictures', 'the frames of the letters are the same as complete new pictures',
       'the frames of the old labels and of a cut ribbon are the same as complete new pictures', 'each frame of a can on its ways', 'each frame of an open can', 'each frame of the drawers of the films', 'each frame of an open case', 'each frame of a turn is the same as a complete new picture',

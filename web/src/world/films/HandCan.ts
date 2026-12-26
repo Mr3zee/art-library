@@ -25,8 +25,11 @@ const REEL_MM = 4.4
 /** The thin can of a season has less space for its reel. */
 const LOW_REEL_MM = 3.2
 const CARD_MM = 3
-/** The card passes above the lip of the can, in millimeters of the can. */
-export const CARD_LIFT_MM = 10
+/**
+ * The card passes this far above the lip of the can, in millimeters of the can, and it goes down after the share `until` of its way. The card of a
+ * film also passes above the leader, which is below the can in a high window. The card of a season stays below the bar of the punch strip.
+ */
+const CARD_LIFT = { film: { mm: 26, until: 0.84 }, season: { mm: 10, until: 0.7 } } as const
 /** The folded note comes out from under its clip to the right. The open one is above the lip of the can and above the leader. */
 const NOTE = { out: 14, folded: 0.6, open: 5 }
 /** The usual radius of a can. */
@@ -102,6 +105,11 @@ export class HandCan {
     this.later = [this.base.mesh, this.lid.mesh, film, flange, this.sheet, this.shade, this.clip]
   }
 
+  /** The picture on the lid, for the frames of the film. */
+  get canvas(): HTMLCanvasElement | null {
+    return this.picture?.canvas ?? null
+  }
+
   /** The image on the lid, or `null` while it is only a label. */
   get image(): HTMLImageElement | null {
     return this.picture?.image ?? null
@@ -116,6 +124,7 @@ export class HandCan {
     this.materials.poster.value = this.picture.texture
     this.text.setSize(card)
     this.reel.scale.set(height / 2 / CAN_RADIUS, height / 2 / CAN_RADIUS, 1)
+    this.reel.rotation.z = 0
     this.reel.position.set(thickness - SEAM_MM - (thickness < 25 ? LOW_REEL_MM : REEL_MM), height / 2, -depth / 2)
     this.setCard(card)
   }
@@ -235,4 +244,7 @@ export function solidPiece(geometry: BufferGeometry, material: Material, castsSh
 }
 
 /** The card is above the lip of the can until it is beside it. */
-export const cardLift = (rise: number, across: number) => rise * CARD_LIFT_MM * (1 - smooth(0.7, 1, across))
+export function cardLift(kind: keyof typeof CARD_LIFT, rise: number, across: number): number {
+  const { mm, until } = CARD_LIFT[kind]
+  return rise * mm * (1 - smooth(until, 1, across))
+}

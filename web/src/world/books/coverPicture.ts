@@ -7,7 +7,7 @@ import type { FrontFace } from './itemKind.ts'
 /** The picture on the front of an item: its image, or a frame with the title and the author. */
 export class CoverPicture {
   readonly texture: Texture
-  private readonly canvas = document.createElement('canvas')
+  readonly canvas = document.createElement('canvas')
   private readonly book: BookView
   private readonly drawTitle: FrontFace['drawTitle']
   private readonly drawOver: FrontFace['drawOver']
