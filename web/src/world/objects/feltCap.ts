@@ -40,6 +40,8 @@ export function capPose(cover: number, size: number) {
 /** A cap of soft felt with a rolled brim, as people knit one for a pot. Its folds and its loose tip show that it is cloth and not metal. */
 export function feltCap(): BufferGeometry {
   const geometry = new LatheGeometry(points(OUTLINE.map(([r, y]) => [r, y])), facetsOf(24.8))
+  // The cloth has a seam where the circle closes. The reader is in front, so it is at the back.
+  geometry.rotateY(Math.PI)
   const position = geometry.getAttribute('position')
   for (let index = 0; index < position.count; index++) {
     const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)]
