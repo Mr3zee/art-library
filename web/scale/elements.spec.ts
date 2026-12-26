@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import { ELEMENTS } from '../catalog/elements.ts'
-import { addStand, crop, frame, rectOf, select, setGround } from '../catalog/shots.ts'
+import { addStand, crop, frame, rectOf, select, setGround, toFrames } from '../catalog/shots.ts'
 import type { WorldElement } from '../catalog/types.ts'
+import { animate } from '../catalog/webp.ts'
 import { logDifference, MOST_DIFFERENT, MOST_VALUES, rest, test } from './room.ts'
 
 /** The catalog of the elements shows each one alone, see `web/catalog/`. Two shoots of the same thing must give the same picture, or nobody can see what changed. */
@@ -97,4 +98,39 @@ test('the catalog records the same frame of a motion each time', async ({ page }
   const [first, second] = pictures
   if (!first || !second) throw new Error('There are no two pictures.')
   await expectSame(page, first, second)
+})
+
+test('an animated picture shows each step of the motion, though its frames have only the changes', async ({ page }) => {
+  const size = { width: 200, height: 120 }
+  const steps = [10, 10, 61, 130]
+  // A box goes to the right over a ground of stripes, and it waits at its first place.
+  const pictures = await page.evaluate(({ size, steps }) => steps.map((x) => {
+    const canvas = Object.assign(document.createElement('canvas'), size)
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('No canvas')
+    for (let at = 0; at < size.width; at += 40) Object.assign(context, { fillStyle: at % 80 ? '#224466' : '#aa8844' }).fillRect(at, 0, 40, size.height)
+    Object.assign(context, { fillStyle: '#ffffff' }).fillRect(x, 31, 40, 40)
+    return canvas.toDataURL().split(',')[1] ?? ''
+  }), { size, steps })
+  const frames = await toFrames(page, pictures.map((each) => Buffer.from(each, 'base64')), size, 50)
+  expect(frames.map(({ x, y, width, height }) => [x, y, width, height])).toEqual([[0, 0, 200, 120], [10, 30, 91, 41], [60, 30, 110, 41]])
+  expect(frames.map(({ milliseconds }) => milliseconds)).toEqual([100, 50, 1400])
+  await page.setContent(`<body style="margin:0"><img src="data:image/webp;base64,${animate(frames, size.width, size.height).toString('base64')}">`)
+  // The box is at one place at each time. A frame that leaves something of the one before would show two.
+  const placesOf = async () => {
+    const shot = await page.screenshot({ clip: { x: 0, y: 0, ...size }, animations: 'allow' })
+    return page.evaluate(async (url) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const context = new OffscreenCanvas(200, 120).getContext('2d')
+      context?.drawImage(image, 0, 0, 200, 120)
+      return [20, 80, 150].filter((x) => (context?.getImageData(x, 50, 1, 1).data[2] ?? 0) > 200)
+    }, `data:image/png;base64,${shot.toString('base64')}`)
+  }
+  await expect.poll(async () => {
+    const places = await placesOf()
+    expect(places).toHaveLength(1)
+    return places
+  }).toEqual([150])
 })
