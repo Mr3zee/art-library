@@ -238,7 +238,7 @@ function Group({ group, onFocusItem }: { group: GroupItem; onFocusItem: (name: s
             <button
               type="button"
               data-object={item.name}
-              tabIndex={item.name === current ? 0 : -1}
+              tabIndex={group.hasTabStops || item.name === current ? 0 : -1}
               aria-expanded={item.isExpanded}
               onFocus={(event) => {
                 setStop(item.name)
@@ -249,7 +249,7 @@ function Group({ group, onFocusItem }: { group: GroupItem; onFocusItem: (name: s
               }}
               onClick={item.useWithKeys ?? item.use}
               onKeyDown={(event) => {
-                if (isForRoom(event)) return
+                if (isForRoom(event) || group.hasTabStops) return
                 const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: items.length - 1 }[event.key]
                 if (event.key === ' ' && item.lift) item.lift()
                 else if (next !== undefined) event.currentTarget.closest('ul')?.querySelectorAll('button')[next]?.focus({ preventScroll: true })

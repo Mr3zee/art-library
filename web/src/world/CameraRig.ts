@@ -43,6 +43,10 @@ export class CameraRig {
   private kept: number | null = null
   private fingerSpeed = 0
   private fingerAt = 0
+  /** The reader walked along the desk, so the camera stands this far beside its stop, in millimeters. */
+  private aside = 0
+  /** Where the wall ends at the left. */
+  private leftEnd = -Infinity
   onMove: () => void = () => undefined
   /** Called when the camera comes to rest. */
   onStill: () => void = () => undefined
@@ -55,7 +59,9 @@ export class CameraRig {
   get view() {
     const { x, y, height } = this.pose
     const width = height * this.camera.aspect
-    return { x, y, width, height, distance: height / 2 / LENS }
+    // The view doesn't go beyond the end of the wall.
+    const aside = Math.max(this.aside, Math.min(0, this.leftEnd + width / 2 - x))
+    return { x: x + aside, y, width, height, distance: height / 2 / LENS }
   }
 
   private get pose(): View {
@@ -96,7 +102,9 @@ export class CameraRig {
     return !this.isHeld && !this.way && (this.framing?.stops.length ?? 0) > 1
   }
 
-  frame(framing: Framing) {
+  /** @param leftEnd where the wall ends at the left */
+  frame(framing: Framing, leftEnd: number) {
+    this.leftEnd = leftEnd
     const isFirst = !this.framing
     const before = this.framing
     this.framing = framing
@@ -135,6 +143,12 @@ export class CameraRig {
     }
     if (isInstant) this.apply()
     this.motor.start(this.step)
+  }
+
+  /** Goes a little to the side of the stop, at most to the end of the wall. */
+  stepAside(distance: number) {
+    this.aside = distance
+    this.apply()
   }
 
   /**

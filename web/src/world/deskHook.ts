@@ -22,6 +22,14 @@ export function createDeskProbe(engine: Engine) {
     get isMoving() {
       return desk.isMoving
     },
+    /** The place of the board in the middle of the view: 0 at the card, and less at the keeper's side. */
+    get walk() {
+      return desk.walk.x
+    },
+    /** The measured values of the keeper's side, or `null` when nothing of it is in the room. */
+    get keeper() {
+      return engine.extras.get('keeper')?.probe?.() ?? null
+    },
     /** The shelves are out of the case, or on their way. */
     get isAway() {
       return engine.isAway
