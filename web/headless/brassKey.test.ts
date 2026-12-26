@@ -95,9 +95,9 @@ void test('the flat board with the key goes through the card slot', () => {
 
 void test('only "Key refused" has a stamp on the tag, and the stamp is inside the red frame', () => {
   let stamps = 0
-  const create = document.createElement.bind(document) as (name: string) => HTMLCanvasElement
-  document.createElement = ((name: string) => {
-    const canvas = create(name)
+  const create = document.createElement.bind(document)
+  Reflect.set(document, 'createElement', () => {
+    const canvas = create('canvas')
     const context = canvas.getContext('2d')
     if (context) context.roundRect = () => { stamps++ }
     return canvas
@@ -111,7 +111,7 @@ void test('only "Key refused" has a stamp on the tag, and the stamp is inside th
     return stamps - before
   }
   assert.deepEqual((['NO_KEY_COPY', 'PROXY_PROBLEM', 'KEY_REFUSED', 'NOTHING'] as const).map(stampsOf), [0, 0, 1, 0])
-  document.createElement = create as never
+  Reflect.set(document, 'createElement', create)
   const [half, tall] = [(STAMP.width / 2) * Math.cos(STAMP.turn), (STAMP.height / 2) * Math.cos(STAMP.turn) + (STAMP.width / 2) * Math.abs(Math.sin(STAMP.turn))]
   // The frame ends 2.3 mm from the edge.
   assert.ok(STAMP.x - half > 2.3 && STAMP.x + half < TAG.width - 2.3 && STAMP.y + tall < TAG.height - 2.3)
