@@ -18,9 +18,10 @@ const PRESSED = 0.054
 const HURRIED = 0.55
 /**
  * A crease of a paper that was folded flat, in millimeters from the fold: the broken fibers, and the end of its slope. `steep` and `loose` are the
- * slopes at the fold and of the whole panel, which never gets flat again. The light of a page is even by day, so only a steep slope shows in it.
+ * slopes at the fold and of the whole panel, which never gets flat again. Where two folds cross, the paper has a small pucker: `pucker` is the part of the
+ * slopes that stays there. The light of a page is even by day, so only a steep slope shows in it.
  */
-const CREASE = { fibers: 0.3, end: 2.1, steep: 0.62, loose: 0.075, tint: 0.76 }
+const CREASE = { fibers: 0.3, end: 2.1, steep: 0.62, loose: 0.075, tint: 0.76, pucker: 0.3 }
 
 /** Where the note is, in the coordinates of the thing that has it. */
 export interface NotePlaces {
@@ -269,13 +270,15 @@ function createFace(x: number, y: number, width: number, height: number, side: '
   const [positions, normals, uvs, tints, spread, indices]: number[][] = [[], [], [], [], [], []]
   for (const [rowIndex, row] of rows.entries()) {
     for (const [columnIndex, column] of columns.entries()) {
-      const [leanX, leanY] = [slopeOf(columnIndex, folds.left, folds.right), slopeOf(rowIndex, folds.bottom, folds.top)]
+      const [slopeX, slopeY] = [slopeOf(columnIndex, folds.left, folds.right), slopeOf(rowIndex, folds.bottom, folds.top)]
+      const isCrossing = Math.abs(slopeX) === CREASE.steep && Math.abs(slopeY) === CREASE.steep
+      const [leanX, leanY] = isCrossing ? [slopeX * CREASE.pucker, slopeY * CREASE.pucker] : [slopeX, slopeY]
       const isEdge = (row === 0 && folds.bottom) || (row === 1 && folds.top) || (column === 0 && folds.left) || (column === 1 && folds.right)
       const long = Math.hypot(leanX, leanY, 1)
       positions?.push(x + column * width, y + row * height, 0)
       normals?.push((sign * leanX) / long, (sign * leanY) / long, sign / long)
       uvs?.push((x + column * width) / GRAIN_TILE.length, (y + row * height) / GRAIN_TILE.width)
-      tints?.push(isEdge ? CREASE.tint : 1)
+      tints?.push(isCrossing ? 0.92 : isEdge ? CREASE.tint : 1)
       const across = side === 'front' ? column : 1 - column
       if (ink) spread?.push(ink.left + across * ink.width, ink.top + (1 - row) * ink.height)
       else spread?.push(0, -1000)

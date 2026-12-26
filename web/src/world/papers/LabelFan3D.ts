@@ -38,6 +38,8 @@ export interface LabelPose {
   angle: number
   /** The height on the window of a half that leans, in parts of its height. */
   flat: number
+  /** How far the ends of a bent half are below its middle on the window, in CSS pixels before `scale`. */
+  curve: number
   /** The height of the label, in parts of its height in the fan. */
   tall: number
   /** From 0 on the wall to 1 in front of the reader. */
@@ -139,7 +141,11 @@ export class LabelFan3D {
     const { width, height } = this.plan.label
     const [wide, tall] = [width / this.unit, height / this.unit]
     const sheet = createPaperSheet(this.materials, wide, tall, this.materials.lowCard)
-    const halfShade = new PlaneGeometry(wide / 2 + SOFT, tall + SOFT).translate(-0.4, -1.4, -0.2)
+    const halfShade = new PlaneGeometry(wide / 2 + SOFT, tall + SOFT, 12)
+    const shadePoints = halfShade.getAttribute('position')
+    // It has the bend of its paper.
+    for (let index = 0; index < shadePoints.count; index++) shadePoints.setZ(index, (shadePoints.getX(index) / (wide / 4)) ** 2)
+    halfShade.translate(-0.4, -1.4, -0.2)
     const half = (side: 'left' | 'right') => {
       const paper = new Mesh(buildTornHalf(wide, tall, side, seedOf(id)), this.materials.lowCard)
       paper.receiveShadow = true
@@ -251,7 +257,7 @@ export class LabelFan3D {
       label.group.scale.set(1, tall, 1)
       label.group.rotation.z = -angle
       label.group.position.set((left - rect.width / 2) / unit, (rect.height / 2 - middle) / unit, mix(5.2 - deep, LABEL_Z + label.near.value * CHOSEN_Z))
-      const pose = { id: label.id, open, tall, scale: 1, flat: 1, isFront: label.index === 0 }
+      const pose = { id: label.id, open, tall, scale: 1, flat: 1, curve: 0, isFront: label.index === 0 }
       if (label.torn === null) {
         poses.push({ ...pose, half: null, left, top: middle - size.height / 2, angle })
         continue
@@ -279,6 +285,7 @@ export class LabelFan3D {
           angle: angle + turn,
           scale,
           flat: Math.cos(tilt),
+          curve: bend * unit * Math.sin(tilt),
         })
       })
     }

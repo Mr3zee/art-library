@@ -66,6 +66,7 @@ export const tokenSchema = {
   'color.twine': color,
   'color.pad.felt': color,
   'color.pad.tin': color,
+  'color.pad.steel': color,
   'color.leather.light': color,
   /**
    * The strongest color of a cloth or leather spine, as the chroma of OKLCH. A dye can't be as strong as a screen. A printed cover keeps its color.

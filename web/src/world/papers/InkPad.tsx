@@ -30,8 +30,8 @@ export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine
       ...parts,
       isLevel: true,
       leavesAtOnce: true,
-      onPlace: (offsetX, offsetY, z) => {
-        engine.stamp.follow(offsetX, offsetY, z)
+      onPlace: (offsetX, offsetY, z, angle) => {
+        engine.stamp.follow(offsetX, offsetY, z, angle)
       },
     }
   })
@@ -141,9 +141,9 @@ function Wheel({ stamp }: { stamp: RatingStamp }) {
 
 function createPad(materials: Materials): PaperParts {
   const { tin: { x, y }, size: { width, height }, gap } = PAD_PARTS
-  const { tin, felt, ink } = buildPad()
+  const { tin, steel, felt, wet } = buildPad()
   const under = new PlaneGeometry(width + 2 * CONTACT_MM, 2 * height + gap + 2 * CONTACT_MM).translate(x - 0.5, y + (height + gap) / 2 - 0.7, 0.1)
-  const meshes = [new Mesh(under, materials.shade), new Mesh(tin, materials.padTin), new Mesh(felt, materials.padFelt), new Mesh(ink, materials.padInk)]
+  const meshes = [new Mesh(under, materials.shade), new Mesh(tin, materials.padTin), new Mesh(steel, materials.padSteel), new Mesh(felt, materials.padFelt), new Mesh(wet, materials.padWet)]
   for (const mesh of meshes.slice(1)) {
     mesh.castShadow = true
     mesh.receiveShadow = true

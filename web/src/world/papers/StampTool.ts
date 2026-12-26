@@ -23,6 +23,8 @@ interface Pose {
   height: number
   /** From 0 for a stamp that stands on its rubber to 1 for one that lies on its side. */
   tilt: number
+  /** The surface with the stamp and its pad turns by this angle on its way, clockwise in radians. */
+  angle: number
 }
 
 /** The depth of the papers of the open book. */
@@ -62,9 +64,9 @@ export class StampTool {
   private unit = 1
   /** The depth of the paper under the stamp. */
   private ground = PAGE_Z
-  private from: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
+  private from: Pose = { x: 0, y: 0, height: 0, tilt: 1, angle: 0 }
   private target: { x: number; y: number } | null = null
-  private now: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
+  private now: Pose = { x: 0, y: 0, height: 0, tilt: 1, angle: 0 }
   /** The time since the hand has the stamp over the paper. It is below 0 while the stamp takes its ink. */
   private time = 0
   /** The height at the start of the way back. It isn't 0 when the stamp didn't reach the paper. */
@@ -130,12 +132,14 @@ export class StampTool {
     this.stage.onChange()
   }
 
-  /** The place of the pad moves with its paper. */
-  follow(offsetX: number, offsetY: number, z: number) {
+  /** The stamp and its pad lie on one surface, so they move and turn together. @param angle clockwise, around the middle of the pad */
+  follow(offsetX: number, offsetY: number, z: number, angle: number) {
     this.ground = z
     if (this.target || !this.rest) return
-    const { x, y, ...lying } = this.away()
-    this.show('rating', { ...lying, x: x + offsetX, y: y + offsetY })
+    const lying = this.away()
+    const [dx, dy] = [lying.x - this.rest.x, lying.y - this.rest.y]
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+    this.show('rating', { ...lying, x: this.rest.x + dx * cos - dy * sin + offsetX, y: this.rest.y + dx * sin + dy * cos + offsetY, angle })
   }
 
   /**
@@ -213,7 +217,7 @@ export class StampTool {
 
   /** The place before and after a press. */
   private away(): Pose {
-    return this.rest ? { ...this.onPlace(STAMP_AT_REST), height: 0, tilt: 1 } : { x: window.innerWidth * 0.62, y: window.innerHeight + 120, height: 60, tilt: 0.4 }
+    return this.rest ? { ...this.onPlace(STAMP_AT_REST), height: 0, tilt: 1, angle: 0 } : { x: window.innerWidth * 0.62, y: window.innerHeight + 120, height: 60, tilt: 0.4, angle: 0 }
   }
 
   /** A place beside the middle of the pad, on the window. */
@@ -231,11 +235,11 @@ export class StampTool {
       const across = ease(share / over)
       // It is above the wall of the tin before it is over it.
       const lift = ease(Math.min(1, share / (over * 0.6)))
-      this.show(null, { x: mix(from.x, pad.x, across), y: mix(from.y, pad.y, across), height: mix(from.height, high, lift), tilt: mix(from.tilt, 0, across) })
+      this.show(null, { x: mix(from.x, pad.x, across), y: mix(from.y, pad.y, across), height: mix(from.height, high, lift), tilt: mix(from.tilt, 0, across), angle: mix(from.angle, 0, across) })
       return
     }
     const deep = share < down ? ((share - over) / (down - over)) ** 2 : share < up ? 1 : 1 - ease((share - up) / (1 - up))
-    this.show(null, { ...pad, height: mix(high, PAD_MM, deep), tilt: 0 })
+    this.show(null, { ...pad, height: mix(high, PAD_MM, deep), tilt: 0, angle: 0 })
   }
 
   private readonly step = (seconds: number): boolean => {
@@ -248,7 +252,7 @@ export class StampTool {
       this.stage.onChange()
       return true
     }
-    if (isInking) this.from = { ...this.onPlace(INK_AT), height: INKING.height, tilt: 0 }
+    if (isInking) this.from = { ...this.onPlace(INK_AT), height: INKING.height, tilt: 0, angle: 0 }
     const { from } = this
     const fall = tokens['motion.stamp']
     const share = this.time / fall
@@ -261,15 +265,15 @@ export class StampTool {
       const across = ease(Math.min(1, share / 0.72))
       const down = Math.max(0, (share - 0.6) / 0.4) ** 2
       const height = from.height + (24 - from.height) * across
-      this.show(null, { x: mix(from.x, target.x, across), y: mix(from.y, target.y, across), height: height * (1 - down), tilt: mix(from.tilt, HELD, across) * (1 - down) })
+      this.show(null, { x: mix(from.x, target.x, across), y: mix(from.y, target.y, across), height: height * (1 - down), tilt: mix(from.tilt, HELD, across) * (1 - down), angle: mix(from.angle, 0, across) })
     } else if (share < 1 + HOLD) {
-      this.show(null, { ...target, height: 0, tilt: 0 })
+      this.show(null, { ...target, height: 0, tilt: 0, angle: 0 })
     } else {
       const end = this.away()
       const part = Math.min(1, (share - 1 - HOLD) / LEAVE)
       const across = ease(part)
       const arc = Math.sin(Math.PI * Math.min(1, part * 1.1)) * 16
-      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: mix(this.liftFrom, end.height, across) + Math.max(0, arc), tilt: mix(0, end.tilt, ease(Math.max(0, (part - 1 + LAYS) / LAYS))) })
+      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: mix(this.liftFrom, end.height, across) + Math.max(0, arc), tilt: mix(0, end.tilt, ease(Math.max(0, (part - 1 + LAYS) / LAYS))), angle: 0 })
       if (part === 1) {
         this.target = null
         if (this.rest) this.choose('rating')
@@ -296,10 +300,10 @@ export class StampTool {
 
   readonly place = () => {
     if (!this.group.visible) return
-    const { x, y, height, tilt } = this.now
+    const { x, y, height, tilt, angle } = this.now
     // The height is in millimeters of the book, and the first call tells their size in the room.
     placeOnScreen(this.group, this.stage, x, y, this.ground, this.unit)
-    const [lean, turn] = [tilt * LYING, tilt * STAMP_AT_REST.turn]
+    const [lean, turn] = [tilt * LYING, tilt * STAMP_AT_REST.turn - angle]
     // A tilted stamp stands on the edge of its foot, and at the end it lies on the side of its mount.
     const foot = this.feet.rating.visible ? RATING_FOOT : WORD_FOOT
     const edge = foot.height * Math.sin(-lean)

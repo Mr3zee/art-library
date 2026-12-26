@@ -22,7 +22,7 @@ void test('a half starts at its place, never jumps, and always goes down', () =>
     for (let time = 1 / 60; time < 2; time += 1 / 60) {
       const next = poseOfHalf(side, time)
       assert.ok(next.y >= last.y - 1e-9)
-      assert.ok(Math.abs(next.x - last.x) < 9 && Math.abs(next.angle - last.angle) < 0.09 && Math.abs(next.tilt) < 1.2)
+      assert.ok(Math.abs(next.x - last.x) < 9 && Math.abs(next.angle - last.angle) < 0.09 && Math.abs(next.tilt - last.tilt) < 0.14)
       last = next
     }
   }

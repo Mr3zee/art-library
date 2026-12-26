@@ -179,7 +179,7 @@ export class PinnedNote implements Body {
     this.group.visible = false
     const pin = new SolidBuilder()
     // The shaft goes through the paper and into the wall.
-    pin.add(turned([[0.9, -OFF_WALL_MM - 1], [0.9, 0.2], ...PIN_FORM], 40), facing(0, 0, 0))
+    pin.add(turned([[0.9, -OFF_WALL_MM - 1], [0.9, 0.2], ...PIN_FORM]), facing(0, 0, 0))
     this.pin = new Mesh(pin.build(), materials.brass)
     this.pin.castShadow = true
     this.shade = new Mesh(new PlaneGeometry(1, 1), materials.shade)

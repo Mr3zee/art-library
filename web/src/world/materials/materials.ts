@@ -152,9 +152,13 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     ),
     twine: createPlainMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
     padFelt: felt(tokens['color.pad.felt'], false, true),
-    /** The ink that stands on the felt. */
+    /** The ink fills the felt, so the light is a little stronger on it. */
+    padWet: Object.assign(felt(tokens['color.pad.felt'], false, true), { roughness: tokens['material.felt.roughness'] * 0.5 }),
+    /** The rubber of the stamp, wet from the ink. */
     padInk: createPlainMaterial({ color: new Color(tokens['color.pad.felt']).multiplyScalar(0.62), roughness: WET }),
-    padTin: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
+    padTin: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'] * 0.55, metalness: 0.35 }),
+    /** The hinge pins of the tin, and the places where its paint is gone. */
+    padSteel: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.steel'], roughness: tokens['material.tin.roughness'], metalness: 0.9 }),
     /** A ribbon on a roll. Each roll has its own color. */
     roll: createPlainMaterial({ roughness: tokens['material.ribbon.roughness'] }),
     endpaper: createSolidMaterial(

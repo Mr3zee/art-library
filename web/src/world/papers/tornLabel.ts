@@ -68,9 +68,9 @@ export interface HalfPose {
 /** The hands pull the halves apart in this time, in seconds. Then the halves fall. */
 const APART = 0.26
 /** Air holds a paper: it reaches its speed in CSS pixels for one second after about this time, and then it swings from side to side. */
-const AIR = { speed: 980, takes: 0.36, wide: 44, turn: 0.4, tilt: 0.8, bend: 5 }
-/** The two halves never swing in the same way. */
-const SWINGS = { left: { speed: 5.4, start: 0.5 }, right: { speed: 4.5, start: 2.6 } }
+const AIR = { speed: 820, takes: 0.34, wide: 44, turn: 0.32, bend: 7.5, flutter: 0.22 }
+/** The two halves never swing in the same way. Each one turns over: `over` is its last tilt, after the time `turns` in seconds. */
+const SWINGS = { left: { speed: 5.4, start: 0.5, over: Math.PI * 1.08, turns: 1 }, right: { speed: 4.5, start: 2.6, over: -Math.PI * 0.94, turns: 1.25 } }
 
 const ease = (share: number) => share * share * (3 - 2 * share)
 
@@ -79,7 +79,7 @@ export function poseOfHalf(side: 'left' | 'right', seconds: number): HalfPose {
   const out = side === 'left' ? -1 : 1
   const apart = ease(Math.min(1, seconds / APART))
   const falls = Math.max(0, seconds - APART)
-  const { speed, start } = SWINGS[side]
+  const { speed, start, over, turns } = SWINGS[side]
   // The swing begins with 0, so the half never jumps.
   const swing = (shift: number) => Math.sin(speed * falls + start + shift) - Math.sin(start + shift)
   const loose = ease(Math.min(1, falls / 0.5))
@@ -87,7 +87,7 @@ export function poseOfHalf(side: 'left' | 'right', seconds: number): HalfPose {
     x: out * (9 * apart + 70 * falls) + AIR.wide * loose * swing(0),
     y: AIR.speed * (falls - AIR.takes * (1 - Math.exp(-falls / AIR.takes))),
     angle: out * (0.09 * apart + 0.3 * falls) + AIR.turn * loose * swing(0.6),
-    tilt: AIR.tilt * loose * Math.sin(speed * falls + start + 1.2),
-    bend: 0.05 + 0.9 * apart + AIR.bend * loose * (0.75 + 0.25 * Math.sin(speed * falls * 1.3)),
+    tilt: 0.3 * Math.sign(over) * apart + (over - 0.3 * Math.sign(over)) * ease(Math.min(1, falls / turns)) + AIR.flutter * loose * Math.sin(speed * 1.7 * falls),
+    bend: 0.05 + 2.4 * apart + AIR.bend * loose * (0.8 + 0.2 * Math.sin(speed * falls * 1.3)),
   }
 }

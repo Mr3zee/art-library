@@ -54,7 +54,7 @@ export interface PaperSpec {
   /** It lies on a thing that moves next, for example on the cover of a book that closes, so it has no soft start on its way home. */
   leavesAtOnce?: boolean
   /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
-  onPlace?: (x: number, y: number, z: number) => void
+  onPlace?: (x: number, y: number, z: number, angle: number) => void
   /** Shows only the upper part of the 3D paper, because the rest is still in its pocket. @param share from 0 to 1 */
   onPeek?: (share: number) => void
   /** Called with the part of the way, from 0 at the home to 1 in front of the reader. */
@@ -446,7 +446,7 @@ export class Paper {
     this.at = { x, y: y - half * scale * (1 - shown), angle, scaleX: scale, scaleY: Math.max(0.001, scale * high * shown) }
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)
-    this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, depth)
+    this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, depth, angle)
   }
 
   dispose() {

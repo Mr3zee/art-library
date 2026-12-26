@@ -115,10 +115,10 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
     for (const pose of poses) {
       const element = texts.current.get(`${pose.id} ${pose.half ?? ''}`)
       if (!element) continue
-      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad) scale(${pose.scale.toFixed(4)}, ${(pose.scale * pose.flat).toFixed(4)})`
+      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad) scale(${pose.scale.toFixed(4)}) ${onBend(pose, plan.label.width)}`
       element.style.setProperty('--open', pose.open.toFixed(3))
       // The newest label covers the other ones on the wall.
-      element.style.opacity = pose.isFront ? '1' : String(Math.max(0, (pose.open - 0.6) * 2.5))
+      element.style.opacity = pose.half ? inkOf(pose.flat) : pose.isFront ? '1' : String(Math.max(0, (pose.open - 0.6) * 2.5))
     }
   }
   const key = `${String(most)} ${String(plan.rect.width)} ${String(plan.rect.height)}`
@@ -312,14 +312,38 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
   )
 }
 
+/** The middle of the words on a half, in parts of the way from the middle of the half to its end: the name at the left, and the number at the right. */
+const WORDS_AT = 0.48
+
+/** The words are flat, so they lie along the paper where they are on a bent half. */
+function onBend({ half, flat, curve }: LabelPose, width: number): string {
+  const slope = half ? (2 * WORDS_AT * curve) / (width / 4) : 0
+  return `matrix(1, ${slope.toFixed(4)}, 0, ${flat.toFixed(4)}, 0, ${(-curve * WORDS_AT ** 2).toFixed(2)})`
+}
+
+/** Nobody sees the ink on a paper that looks almost to the side, and its back is blank. @param flat the height of the half on the window, in parts of its height */
+const inkOf = (flat: number) => String(Math.min(1, Math.max(0, (flat - 0.25) * 5)))
+
+/** In parts of the width of a label. */
+const LONGEST_PART = 0.05
+
 /** Where a falling half is, from the corner of the layer. Its CSS has the same middle of the turn. */
-function outlineOfHalf({ id, left, top, angle, scale, flat }: LabelPose, half: 'left' | 'right', { width, height }: { width: number; height: number }): Point[] {
+function outlineOfHalf({ id, left, top, angle, scale, flat, curve }: LabelPose, half: 'left' | 'right', { width, height }: { width: number; height: number }): Point[] {
   const [middleX, middleY] = [width * (half === 'left' ? 0.25 : 0.75), height / 2]
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  return halfOf(tearLine(seedOf(id)), half).map(({ x, y }) => {
-    const [dx, dy] = [(x * width - middleX) * scale, (y * height - middleY) * scale * flat]
+  const corners = halfOf(tearLine(seedOf(id)), half)
+  // The long edges are bent, so they need points between their corners.
+  const points = corners.flatMap((from, index) => {
+    const to = corners[(index + 1) % corners.length] ?? from
+    const parts = Math.max(1, Math.ceil(Math.abs(to.x - from.x) / LONGEST_PART))
+    return Array.from({ length: parts }, (_, part) => ({ x: from.x + ((to.x - from.x) * part) / parts, y: from.y + ((to.y - from.y) * part) / parts }))
+  })
+  const outline = points.map(({ x, y }) => {
+    const [dx, dy] = [(x * width - middleX) * scale, ((y * height - middleY) * flat + curve * ((x * width - middleX) / (width / 4)) ** 2) * scale]
     return { x: left + middleX + dx * cos - dy * sin, y: top + middleY + dx * sin + dy * cos }
   })
+  // `cutOut` needs the outline clockwise, also when the back of the half looks to the reader.
+  return flat < 0 ? outline.reverse() : outline
 }
 
 const Words = ({ children }: { children: ReactNode }) => <div>{children}</div>
