@@ -50,7 +50,7 @@ export class LabelRing implements Body {
   /** From 0 for a ring above the room to 1 for a ring on its pin. */
   private readonly there = new Spring(0, 0.002, { ...tokens['motion.settle'], bounce: 0 })
   /** The strings of the newest label, see `Strings`. */
-  private readonly tied = new Spring(0, 0.01, { ...tokens['motion.follow'], duration: 0.22 })
+  private readonly tied = new Spring(0, 0.01, { ...tokens['motion.wheel'], bounce: 0 })
   /** The labels go to their next places: from 1 when a new label came, or from -1 when the newest one left, to 0. */
   private readonly shift = new Spring(0, 0.01, tokens['motion.settle'])
   private readonly x = new Spring(0, 0.1, tokens['motion.follow'])

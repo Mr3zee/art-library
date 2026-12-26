@@ -80,7 +80,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ],
   },
   {
-    ...NO_WORDS, id: 'books-bell', name: 'Brass bell on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/BellObject.ts', 'world/objects/feltCap.ts'], url: '/', parts: ['objects.bell'], ground: 'wall',
+    ...NO_WORDS, id: 'books-bell', name: 'Brass bell on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/BellObject.ts', 'world/objects/rolledHood.ts', 'world/objects/feltCap.ts'], url: '/', parts: ['objects.bell'], ground: 'wall',
     states: [{ name: 'At rest', near: [0.5, 0.45] }, { name: 'Under the pointer', go: hovered('bell') }, { name: 'With the felt hood: no sound', near: [0.5, 0.55], go: pressed('bell') }],
     motions: [
       { name: 'Swings, and gets its hood', how: 'Press the bell.', play: (page) => press(page, 'bell') },
