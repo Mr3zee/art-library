@@ -93,14 +93,28 @@ function budgetOf(db, scope) {
  * A run starts when its smallest number of slots is free. When it doesn't start, the next runs can take the free slots, until it has waited
  * for `TURN_MS`. From then on, the free slots are kept for it.
  *
+ * A run that starts takes the slots that it wants. It leaves the slots that later runs of its own priority need for their start, when those
+ * runs waited for `TURN_MS`. So a run that wants 6 and needs 3 doesn't keep three runs of one slot waiting for an hour.
+ *
  * @returns for each run: `count`, its slots or 0, and `keeper`, the earlier run for which the free slots are kept.
  */
 export function plan(waiting, free, budget, now = currentTime()) {
   let left = free
   let keeper = null
-  return waiting.map((row) => {
-    const least = Math.max(1, Math.min(row.least, budget))
-    const result = { row, least, left, count: !keeper && left >= least ? Math.min(row.want, left) : 0, keeper }
+  const leastOf = (row) => Math.max(1, Math.min(row.least, budget))
+  /** The slots that the runs after `index` take for their start, when `rest` slots are free for them. Only a run of the same priority that waited for `TURN_MS` counts. */
+  const startsAfter = (index, rest) => {
+    let used = 0
+    for (const later of waiting.slice(index + 1)) {
+      if (later.priority !== waiting[index].priority || now < turnOf(later)) continue
+      if (leastOf(later) <= rest - used) used += leastOf(later)
+      else break
+    }
+    return used
+  }
+  return waiting.map((row, index) => {
+    const least = leastOf(row)
+    const result = { row, least, left, count: !keeper && left >= least ? Math.min(row.want, left - startsAfter(index, left - least)) : 0, keeper }
     // The slots of an earlier run that starts too are not free, also when that run didn't take them yet.
     left -= result.count
     if (!keeper && result.count === 0 && now >= turnOf(row)) keeper = row

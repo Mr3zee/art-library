@@ -236,6 +236,11 @@ export class WaySigns implements Body {
     this.motor.start(this.step, true)
   }
 
+  /** A sign hangs at this side, and its lamp isn't on. */
+  isClosed(side: Side): boolean {
+    return this.signs.some((sign) => sign.side === side && !sign.isOpen)
+  }
+
   /** The sign turns, and its back has the reason. After a time, it goes back to the wall. */
   refuse(side: Side, reason: StayReason) {
     const index = this.signs.findIndex((sign) => sign.side === side)
