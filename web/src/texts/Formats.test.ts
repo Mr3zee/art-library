@@ -42,5 +42,6 @@ void test('a list and the alphabet have the rules of the language in each region
 
 void test('Greek capitals have no accents, and the other scripts keep theirs', () => {
   assert.equal(toCapitals('Οδύσσεια, Καζαντζάκης'), 'ΟΔΥΣΣΕΙΑ, ΚΑΖΑΝΤΖΑΚΗΣ')
+  assert.equal(toCapitals('Μάιος, ρολόι, προϊόν, Ὀδύσσεια, Émile'), 'ΜΑΪΟΣ, ΡΟΛΟΪ, ΠΡΟΪΟΝ, ΟΔΥΣΣΕΙΑ, ÉMILE')
   for (const text of ['Tõde ja õigus', 'Émile, Straße', 'Їжак і ґава', 'Ёлка', 'İstanbul fix']) assert.equal(toCapitals(text), text.toUpperCase())
 })

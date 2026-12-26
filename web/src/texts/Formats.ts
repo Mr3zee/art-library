@@ -102,5 +102,18 @@ export function graphemes(text: string): string[] {
   return Array.from(segmenter.segment(text), ({ segment }) => segment)
 }
 
-/** Writes a title in capitals. Greek capitals have no accents, and this rule of the Greek language changes no letter of another script. */
-export const toCapitals = (text: string) => text.toLocaleUpperCase('el')
+const GREEK = /\p{Script=Greek}/u
+/** A letter with an accent and then ι or υ: two sounds. */
+const TWO_SOUNDS = /([άέόύ]ι|[άέήό]υ)(?!\u0308)/gu
+const DIAERESIS = '\u0308'
+
+/**
+ * Writes a title in capitals. Greek capitals have no accents, and two dots show that two letters are two sounds: "Μάιος" is "ΜΑΪΟΣ".
+ * `toLocaleUpperCase('el')` doesn't do it in Firefox.
+ */
+export function toCapitals(text: string): string {
+  if (!GREEK.test(text)) return text.toUpperCase()
+  const capitals = text.normalize('NFC').replace(TWO_SOUNDS, `$1${DIAERESIS}`).toUpperCase()
+  const bare = capitals.normalize('NFD').replace(/(\p{Script=Greek})(\p{M}+)/gu, (_, letter: string, marks: string) => letter + (marks.includes(DIAERESIS) ? DIAERESIS : ''))
+  return bare.normalize('NFC')
+}
