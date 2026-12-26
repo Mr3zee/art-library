@@ -85,7 +85,7 @@ export class LiveForm {
     this.bright = null
   }
 
-  /** The texture goes along the surface, so it has the same size on each part. */
+  /** The texture goes along the surface, so it has the same size on each part. A side of a patch can be a single point, so its longest line counts. */
   private cover(fineness: number) {
     const [position, uv] = [this.geometry.getAttribute('position'), this.geometry.getAttribute('uv')]
     const [here, before] = [new Vector3(), new Vector3()]
@@ -98,8 +98,11 @@ export class LiveForm {
         return sum
       })
     }
+    const longest = (lines: number[][]) => lines.reduce((best, line) => ((line.at(-1) ?? 0) > (best.at(-1) ?? 0) ? line : best))
     for (const { patch, start, index } of this.each()) {
-      const [across, along] = [lengths(patch.columns, 1, start), lengths(patch.rows, patch.columns, start)]
+      const { columns, rows } = patch
+      const across = longest([0, rows - 1].map((row) => lengths(columns, 1, start + row * columns)))
+      const along = longest([0, columns >> 1, columns - 1].map((column) => lengths(rows, columns, start + column)))
       for (let at = 0; at < patch.columns * patch.rows; at++) {
         const [x, y] = [across[at % patch.columns] ?? 0, along[Math.floor(at / patch.columns)] ?? 0]
         uv.setXY(start + at, ((x + index * 17.3) / GRAIN_TILE.length) * fineness, ((y + index * 7.9) / GRAIN_TILE.width) * fineness)

@@ -21,7 +21,7 @@ const READING_Z = 250
 /** The part of the way until the book is out of its rack. */
 const OUT_WAY = 0.3
 const OPEN_ANGLE = Math.PI
-const WAY = { duration: (tokens['motion.turn'] / 1000) * 1.1, bounce: 0 }
+const WAY = { duration: (tokens['motion.turn'] / 1000) * 1.35, bounce: 0 }
 const COVER = { duration: (tokens['motion.open'] / 1000) * 0.75, bounce: 0 }
 const TURN = { duration: (tokens['motion.turn'] / 1000) * 0.72, bounce: 0 }
 /** The next turn waits for this one, so this one plays faster. */
@@ -29,6 +29,8 @@ const HURRY = 2.2
 /** The leaf that turns lies so far above the page below it, in front of the cards there. */
 const LEAF_MM = 0.45
 const ENDPAPER_MM = 0.3
+/** The part of their height that papers have below a leaf. */
+const PRESSED = 0.12
 /** The tabs come out in this first part of the opening. */
 const TABS_OUT = 0.2
 /** The end of the ribbon between the pages. It hangs out below them. */
@@ -36,6 +38,7 @@ const RIBBON = { x: 6, width: 2.4, height: 9 }
 const LABEL = { width: 54, height: 21, top: 14 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
+const part = (from: number, to: number, value: number) => Math.max(0, Math.min(1, (value - from) / (to - from)))
 
 /** What the words on a side need in each frame. */
 export interface SidePlace {
@@ -95,9 +98,9 @@ export class AddressBook implements Body {
   /** The left page lies on its back in a closed book. */
   private readonly holders: Record<PageSide, Group>
   private readonly faces: Record<PageSide, { mesh: Mesh; form: LiveForm } | null> = { left: null, right: null }
-  private readonly way = new Handled(0, 0.0004, WAY)
-  private readonly opened = new Handled(0, 0.0004, COVER)
-  private readonly turn = new Handled(0, 0.0006, TURN)
+  private readonly way = new Handled(0, 0.0004, WAY, 0.02)
+  private readonly opened = new Handled(0, 0.0004, COVER, 0.05)
+  private readonly turn = new Handled(0, 0.0006, TURN, 0.07)
   private onTurned: (() => void) | null = null
   private isHurried = false
   /** The part of the pages at the left side, before and after the turn. */
@@ -326,7 +329,8 @@ export class AddressBook implements Body {
     const { home, group, plan, cover, leaf, pages } = this
     const { value } = this.way
     const out = smooth(0, OUT_WAY, value)
-    const turn = smooth(OUT_WAY, 1, value)
+    // The way itself starts and stops softly, so its parts go on evenly.
+    const turn = part(OUT_WAY, 1, value)
     const opened = this.opened.value
     const isShut = opened === 0
     // The inner side of the cover has a sheet of paper. The shut book has all pages in one block.
@@ -344,7 +348,7 @@ export class AddressBook implements Body {
       // A closed book has its middle where the open one has its fold.
       const fold = plan.hasTwoPages ? plan.fold - (plan.width / 2) * (1 - smooth(0, 1, opened)) : plan.fold
       // It comes in front of the bell and of the cornice before it grows.
-      const grown = smooth(0.2, 1, turn)
+      const grown = 0.5 * (part(0.1, 1, turn) + smooth(0.1, 1, turn))
       // Each part of the way makes it larger by the same factor, as for a thing that comes to the eyes.
       size = scale ** grown
       deep = depth ** grown
@@ -365,6 +369,10 @@ export class AddressBook implements Body {
     pages.left.set(Math.max(0.01, left), opened, depth, light.left)
     this.faces.right?.form.dim(light.right)
     this.faces.left?.form.dim(light.left)
+    // The leaf that lies on a page presses its cards and its pocket flat, so they don't come through it.
+    const turned = this.onTurned === null ? null : this.turn.value
+    this.faces.right?.mesh.scale.setZ(turned === null ? 1 : mix(PRESSED, 1, smooth(0.12, 0.4, turned)))
+    this.faces.left?.mesh.scale.setZ(turned === null ? 1 : mix(1, PRESSED, smooth(0.6, 0.88, turned)))
     this.board.position.z = this.clasp.position.z = left
     this.label?.position.set(BOOK.width / 2 + 1.2, BOOK.height - LABEL.top, left + BOOK.board + 0.34)
     cover.position.z = plane
@@ -388,9 +396,11 @@ export class AddressBook implements Body {
   private lightOn(cover: number): Record<PageSide, ((x: number) => number) | null> {
     const { leaf } = this
     if (this.onTurned === null && this.opened.value === 1) return { left: null, right: null }
-    const tips = [...(leaf && this.onTurned ? [leaf.tip] : []), ...(this.opened.value < 1 ? [{ x: BOOK.width * Math.cos(cover), z: BOOK.width * Math.sin(cover) }] : [])]
-    const on = (side: number) => (x: number) => tips.reduce((light, tip) => light * lightBeside(Math.abs(x) - side * tip.x, Math.max(0, tip.z)), 1)
-    return { left: on(-1), right: on(1) }
+    const turning = leaf && this.onTurned ? [leaf.tip] : []
+    const lid = this.opened.value < 1 ? [{ x: BOOK.width * Math.cos(cover), z: BOOK.width * Math.sin(cover) }] : []
+    const on = (side: number, tips: typeof turning) => (x: number) => tips.reduce((light, tip) => light * lightBeside(Math.abs(x) - side * tip.x, Math.max(0, tip.z)), 1)
+    // The left page is on the cover, so the cover throws no shadow on it.
+    return { left: on(-1, turning), right: on(1, [...turning, ...lid]) }
   }
 
   /** From 0 at the start of a turn to 1 at its end, in both directions. */

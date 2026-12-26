@@ -30,8 +30,11 @@ export const curveAt = (s: number) => (s >= GUTTER ? 0 : 1 - Math.sqrt(1 - (1 - 
  * stays in front of the cloth there.
  */
 export const foldDepth = (left: number, right: number, opened: number) => opened * Math.min(2.4, Math.min(left, right) + BOOK.board - 0.9)
-/** Less light comes into the fold. The light on the pages in the hand is even, so their color has it. */
-export const pageTint = (s: number, opened: number) => 0.97 - opened * (0.4 * Math.exp(-s / 1.2) + 0.1 * Math.exp(-s / 8))
+/**
+ * Less light comes into the fold. The light on the pages in the hand is even, so their color has it. The page is darker than its material, because
+ * near the lamp a paper that is brighter would lose its shadows.
+ */
+export const pageTint = (s: number, opened: number) => 0.9 - opened * (0.4 * Math.exp(-s / 1.2) + 0.1 * Math.exp(-s / 8))
 
 /** A board in its cloth. */
 function buildBoard(z: number, seed: number): BufferGeometry {

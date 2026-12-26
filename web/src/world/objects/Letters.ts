@@ -25,7 +25,7 @@ const ASKEW = 0.055
 const FREE_MM = ENVELOPE.height + 8
 const FALL = { duration: tokens['motion.arrival'] / 1000, bounce: 0 }
 /** A letter falls between the sides of its chute, so it doesn't get as fast as a stone. In millimeters and seconds. */
-const GRAVITY = 3000
+const GRAVITY = 2100
 /** It jumps up a little from the brass, and it pushes the others. */
 const LANDING = { rebound: 0.13, least: 60, push: 0.0011 }
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }

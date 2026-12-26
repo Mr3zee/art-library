@@ -14,6 +14,7 @@ const STEPS = 40
 export const STRIPS = 7
 /** A page that stands has less light. The light on the pages in the hand is even, so the color of the leaf has it. */
 const STANDING = 0.36
+const THROUGH = 0.3
 
 interface Place {
   x: number
@@ -110,6 +111,13 @@ export class TurningLeaf {
   place(turn: number, depth: number) {
     this.bend(turn, depth)
     this.form.update()
+    // Thin paper lets the light through, so a page that stands keeps the warm light of the lamp. Its brightness shows the bend, see `STANDING`.
+    const normal = this.form.geometry.getAttribute('normal')
+    for (let index = 0; index < normal.count; index++) {
+      const [x, y, z] = [normal.getX(index) * THROUGH, normal.getY(index) * THROUGH, normal.getZ(index) * THROUGH + 1 - THROUGH]
+      const length = Math.hypot(x, y, z) || 1
+      normal.setXYZ(index, x / length, y / length, z / length)
+    }
   }
 
   /** The places on a side where its strips of words begin and end, from the fold to the fore edge. */
