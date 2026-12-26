@@ -142,6 +142,13 @@ const inWindow = ({ left, top, right, bottom }: Rect, more = 0.1): Rect => ({ le
 
 type Frame = ReturnType<typeof frame>
 
+/** Keeps the picture in the window. The page writes no words outside of it, so a wide element with a paper would be there without them. */
+export function stayInWindow({ left, top, width, height, zoom: wanted }: Frame): Frame {
+  const zoom = Math.max(wanted, width / WINDOW.width, height / WINDOW.height)
+  const place = (start: number, size: number, end: number) => Math.min(end - size / zoom, Math.max(0, start + size / wanted / 2 - size / zoom / 2))
+  return { left: place(left, width, WINDOW.width), top: place(top, height, WINDOW.height), width, height, zoom }
+}
+
 /** Takes a picture of a part of the window with the element. */
 export async function crop(page: Page, { left, top, width, height, zoom }: Frame, density: number, hasPapers: boolean, quality: number): Promise<Buffer> {
   await page.evaluate(([left, top, width, height, zoom, density]) => { window.stand.crop({ left, top }, width, height, zoom, density) }, [left, top, width, height, zoom, density] as const)
@@ -236,14 +243,16 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       if (!whole) throw new Error(`${state.name}: the element isn't there.`)
       // Behind a wall and a floor is nothing, so they fill the picture.
       const isGround = ground === 'none'
-      const rect = element.isWide ? inWindow(whole, isGround ? 0 : undefined) : whole
+      const isInWindow = element.isWide === true && hasPapers
+      const rect = element.isWide ? inWindow(whole, isGround || isInWindow ? 0 : undefined) : whole
       const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null) => {
         const name = `${slug(state.name)}-${view}-${light}.webp`
         const size = { width: width * DENSITY, height: height * DENSITY }
         shots.files.set(name, hasPapers && zoom !== null ? await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY.still) : file)
         shots.stills.push({ state: state.name, light, view, file: name, ...size, zoom })
       }
-      const front = frame(rect, WIDTH, HEIGHTS, isGround ? 1 : undefined)
+      const wanted = frame(rect, WIDTH, HEIGHTS, isGround ? 1 : undefined)
+      const front = isInWindow ? stayInWindow(wanted) : wanted
       await save('front', await crop(page, front, DENSITY, hasPapers, QUALITY.still), front.width, front.height, front.zoom)
       const turn = state.turn === undefined ? element.turn : state.turn
       if (turn !== null) {
@@ -255,7 +264,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       if (front.zoom >= NEAR) continue
       const [x, y] = state.near ?? [0.5, 0.5]
       const near = { width: WIDTH, height: NEAR_HEIGHT, zoom: NEAR, left: rect.left + (rect.right - rect.left) * x - WIDTH / NEAR / 2, top: rect.top + (rect.bottom - rect.top) * y - NEAR_HEIGHT / NEAR / 2 }
-      await save('near', await crop(page, near, DENSITY, hasPapers, QUALITY.still), WIDTH, NEAR_HEIGHT, NEAR)
+      await save('near', await crop(page, isInWindow ? stayInWindow(near) : near, DENSITY, hasPapers, QUALITY.still), WIDTH, NEAR_HEIGHT, NEAR)
     }
   } finally {
     await page.context().close()
@@ -325,10 +334,12 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
     await first.context().close()
   }
   if (all.left === Infinity) throw new Error(`${motion.name}: the element isn't there.`)
-  const seen = inWindow(all)
-  const view = frame(seen.right > seen.left && seen.bottom > seen.top ? seen : all, MOTION.width, MOTION.heights)
-  const every = Math.max(FRAMES_IN_PICTURE, Math.ceil(length / MOST_PICTURES))
   const hasPapers = (motion.papers ?? element.papers).length > 0
+  const isInWindow = element.isWide === true && hasPapers
+  const seen = inWindow(all, isInWindow ? 0 : undefined)
+  const wanted = frame(seen.right > seen.left && seen.bottom > seen.top ? seen : all, MOTION.width, MOTION.heights)
+  const view = isInWindow ? stayInWindow(wanted) : wanted
+  const every = Math.max(FRAMES_IN_PICTURE, Math.ceil(length / MOST_PICTURES))
   const pictures: Buffer[] = []
   const page = await startMotion(browser, server, element, motion, light)
   try {

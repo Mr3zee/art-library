@@ -66,12 +66,12 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,
-    states: [{ name: 'In front of the room', near: [0.1, 0.35], onlyDay: 'The door covers the lamp.', go: nobodyAnswers }, { name: 'Its edge in the room of a friend', near: [0.5, 0.3], go: visitMila }],
+    states: [{ name: 'In front of the room', near: [0.1, 0.35], go: nobodyAnswers }],
     motions: [{ name: 'Covers the room and opens', how: 'Press "Visit" on the card of a friend.', play: (page) => goTo(page, 'mila') }],
   },
   {
     ...FLAT, id: 'visit-door-note', name: 'Card and note on the door', files: ['world/visit/DoorPapers.tsx', 'world/visit/fitText.ts'], url: HOME, zone: 'Visit', parts: ['extras.door.note', 'extras.door.card', 'extras.door.holder'], papers: ['.door-note', '.door-card'],
-    states: [{ name: 'Nobody answers', near: [0.4, 0.6], onlyDay: 'The door covers the lamp.', go: nobodyAnswers }], motions: [],
+    states: [{ name: 'Nobody answers', near: [0.4, 0.6], go: nobodyAnswers }], motions: [],
   },
   {
     ...FLAT, id: 'visit-name-card', name: 'Folded card with the name of the friend', files: ['world/visit/NameCard.ts', 'world/visit/useNameCard.ts'], url: HOME, zone: 'Visit', parts: ['extras.name card'], papers: [], ground: 'floor', turn: [34, 20], states: [{ name: 'On the bookcase', go: visitMila }], motions: [],
