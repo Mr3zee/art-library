@@ -18,7 +18,7 @@ export const BELL = {
 /** The picture of the brushed metal starts and ends on one line of a turned piece. The reader is in front, so this line is at the back. */
 export const SEAM_BEHIND = new Matrix4().makeRotationY(Math.PI)
 
-const FOOT = [[0, 0], [22.6, 0], [23.5, 0.5], [23.8, 1.4], [23.3, 2.5], [21.6, 3.3], [18.4, 3.9], [16.4, 4.2], [16, 4.8], [15.6, 9], [14.6, 10], [0, 10]] as const
+const FOOT = [[0, 0], [21.8, 0], [22.3, 0], [22.8, 0.12], [23.5, 0.6], [23.8, 1.4], [23.3, 2.5], [21.6, 3.3], [18.4, 3.9], [16.4, 4.2], [16, 4.8], [15.6, 9], [14.6, 10], [0, 10]] as const
 const STEPS = 11
 
 /** A dome that is a little higher than a half of a ball, with a rolled rim. It goes from the inside over the rim to the top. */

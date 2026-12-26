@@ -24,7 +24,7 @@ const TIP = NAME_LINE_MM - CARD.height
 /** In the desk, with no part above it. */
 const GONE = -CARD.height - 4
 /** The steps of an exchange, in parts of its way: one card goes down into the slot, the other one steps to the front, and the first one comes up behind it. */
-const STEPS = { down: [0, 0.42], across: [0.42, 0.58], lean: [0.4, 0.68], up: [0.58, 1] } as const
+const STEPS = { down: [0, 0.42], across: [0.42, 0.58], lean: [0.53, 0.76], up: [0.58, 1] } as const
 /** The soft shadows on the cards: at the slot, and above the upper edge of the front card on the one behind it. */
 const FOOT_SHADE = 9
 const EDGE_SHADE = 8
@@ -211,10 +211,8 @@ export class DeskCards {
 
   private shadeCards() {
     const { foot, between } = this
-    const { reader, new: blank } = this.groups
-    const isReaderFirst = reader.position.z - blank.position.z > 2 * CARD.thickness
-    const isBlankFirst = blank.position.z - reader.position.z > 2 * CARD.thickness
-    const first = isReaderFirst || !blank.visible ? 'reader' : 'new'
+    const apart = this.grooveOf('reader') - this.grooveOf('new')
+    const first = apart > 0 || !this.groups.new.visible ? 'reader' : 'new'
     const second = first === 'reader' ? 'new' : 'reader'
     const lay = (shade: Mesh, name: CardName, along: number, size: number) => {
       const { rotation, position } = this.groups[name]
@@ -228,12 +226,17 @@ export class DeskCards {
     const isIn = this.out.value === 0
     lay(foot, first, 1 - this.bottomOf(first), isIn ? Math.min(1, Math.max(0, top - 4) / FOOT_SHADE) : 0)
     const left = this.heightOf(second) - Math.max(0, top)
-    lay(between, second, Math.max(0, top) - this.bottomOf(second), isIn && this.groups[second].visible && (isReaderFirst || isBlankFirst) ? Math.min(1, Math.max(0, left - 1) / EDGE_SHADE) : 0)
+    lay(between, second, Math.max(0, top) - this.bottomOf(second), isIn && this.groups[second].visible && Math.abs(apart) > 2 * CARD.thickness ? Math.min(1, Math.max(0, left - 1) / EDGE_SHADE) : 0)
   }
 
   /** The card that the reader sees completely, or the one that will be there soon. */
   get front(): CardName {
     return this.order.value < 0.5 ? 'reader' : 'new'
+  }
+
+  /** Where the card goes through the desk top. */
+  private grooveOf(name: CardName): number {
+    return this.groups[name].position.z + this.groups[name].position.y * Math.tan(DESK.lean)
   }
 
   private bottomOf(name: CardName): number {
@@ -250,7 +253,7 @@ export class DeskCards {
     if (!this.groups[name].visible) return { top: 0, bottom: CARD.height }
     let [top, bottom] = [0, Math.max(0, 1.8 - low)]
     const other = name === 'reader' ? 'new' : 'reader'
-    const isBehind = this.groups[other].visible && this.groups[other].position.z + this.bottomOf(other) * Math.sin(DESK.lean) > this.groups[name].position.z + low * Math.sin(DESK.lean)
+    const isBehind = this.groups[other].visible && this.grooveOf(other) > this.grooveOf(name)
     if (isBehind) {
       const [from, to] = [this.bottomOf(other), this.heightOf(other)]
       if (to >= high) top = Math.max(0, high - Math.max(from, low))
