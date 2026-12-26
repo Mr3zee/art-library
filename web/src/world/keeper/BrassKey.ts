@@ -23,8 +23,8 @@ const TOUCH = { key: 0.75, tag: -0.5 }
 
 /**
  * The brass key and its two boards, one beside the card and one at the keeper's side. The key always hangs on a hook,
- * or the hand holds it, and its paper tag goes with it. The first board comes out of the card slot with the key, and it goes back into it. The second one
- * stands outside of the view then, so nobody sees a thing appear.
+ * or the hand holds it, and its paper tag goes with it. The first board comes out of the card slot with the key, and it
+ * goes back into it. The second one stands outside of the view then, so nobody sees a thing appear.
  *
  * It only shows its place. `KeeperSide` decides where it goes.
  */
@@ -33,7 +33,7 @@ export class BrassKey {
   readonly tag: KeyTagPaper
   /** 0: deep in the slot. 1: on the desk top. */
   readonly way = new Spring(0, STILL, { duration: tokens['motion.way'] / 1600, bounce: 0 })
-  /** 0: on a hook. 1: in the hand, and turned. */
+  /** 0: on a hook. 1: in the hand. */
   readonly lift = new Spring(0, STILL, { duration: tokens['motion.settle'].duration * 1.6, bounce: 0 })
   readonly metal = new Group()
   /** How far the key and the tag swing around the place where they hang, in radians. The paper is light, so it swings longer. */

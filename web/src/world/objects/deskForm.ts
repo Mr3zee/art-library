@@ -1,8 +1,7 @@
 import { BufferAttribute, BufferGeometry, type Matrix4 } from 'three'
 import { DESK } from '../deskPlan.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
-import { at, facing } from './parts.ts'
-import { addScrew } from './parts.ts'
+import { addScrew, at, facing } from './parts.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 
 /** The desk goes on beyond a very wide window, also while the reader is at the keeper's side at its left. */

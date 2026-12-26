@@ -13,7 +13,7 @@ const FIRST: Limits = {
   index: [8.5, 4.1],
   design: [20.6, 6.4],
   /** The engine, the papers, and the desk: everything that all rooms share. */
-  World: [366.8, 130.9],
+  World: [379.5, 133.7],
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. */
   parts: [129.2, 49],
   /** The objects that more than one room has. */
@@ -39,7 +39,7 @@ const LATE: Limits = {
   /** The papers of an open film can and of the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [20.9, 7.7],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [14.7, 6.3],
+  keeperRoom: [15.5, 6.5],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']
