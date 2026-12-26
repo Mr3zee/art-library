@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.canPass
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.client.library.WingsStore
 import io.github.mr3zee.artlibrary.client.library.item
 import io.github.mr3zee.artlibrary.client.library.save
 import io.github.mr3zee.artlibrary.client.library.withHidden
@@ -24,7 +25,8 @@ import kotlinx.coroutines.launch
  * @property wings one line for each open room of the reader, in the order of the rooms: "friends see this room"
  * @property mustReview show the switches before the first friend request, the first acceptance, and the first invite link
  * @property reviewCount the number of reviews that friends can read when their switch is on
- * @property hiddenBooks the own books that no friend sees, in no order
+ * @property hidden the own items that no friend sees, one entry for each open room of the reader, in the order of the rooms. It has a room that is
+ *   closed for friends too: its items stay hidden after the reader opens it.
  * @property canTryAgain [SharingViewModel.tryAgain] can do the failed action again
  */
 data class SharingState(
@@ -33,23 +35,25 @@ data class SharingState(
     val wings: List<WingSharing> = emptyList(),
     val mustReview: Boolean = false,
     val reviewCount: Int = 0,
-    val hiddenBooks: List<HiddenBook> = emptyList(),
+    val hidden: List<HiddenRoom> = emptyList(),
     val isSaving: Boolean = false,
     val problem: Problem? = null,
     val canTryAgain: Boolean = false,
 )
 
-/** @property title `null` when the catalog doesn't have the book */
-data class HiddenBook(val itemId: String, val title: String?, val authors: List<String>)
-
 /**
- * The five sharing switches of the reader, the rooms that friends see, and the list of the hidden books. `OpenBookViewModel.setHidden` hides the open book.
+ * The five sharing switches of the reader, the rooms that friends see, and the lists of the hidden items. `OpenBookViewModel.setHidden` hides the open
+ * book, and `OpenItemViewModel.setHidden` the open item of another kind.
  *
- * @param library the own library
+ * It has no copy of a library: the lists come from the stores that the rooms use too.
+ *
+ * @param wings the own rooms
+ * @param library the own library of a room
  */
 class SharingViewModel(
     private val store: SharingStore,
-    private val library: LibraryStore,
+    private val wings: WingsStore,
+    private val library: (Wing) -> LibraryStore,
     private val api: SharingApi,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel<SharingState>(SharingState(), dispatcher) {
@@ -58,16 +62,30 @@ class SharingViewModel(
     /** The action of [SharingState.problem], when it can work later. */
     private var retry: (() -> Unit)? = null
 
+    /** The last list of each open room with the library that it comes from, so a change in one room doesn't read the others again. */
+    private val lists = mutableMapOf<Wing, Pair<Library, List<HiddenItem>>>()
+
+    /** The own rooms. After the end of the session, there is none. */
+    private val openRooms: List<Wing> get() = wings.state.value.wings?.opened.orEmpty()
+
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { show() } }
-        scope.launch { library.state.collect { show() } }
+        scope.launch { wings.state.collect { show() } }
+        for (wing in Wing.entries) scope.launch { library(wing).state.collect { show() } }
         scope.launch { store.load() }
     }
 
-    /** Call it each time that the switches come into view, because the rooms and the number of reviews change with the library. */
+    /**
+     * Call it each time that the switches come into view, because the rooms and the number of reviews change with the library. It also loads the library
+     * of each own room that isn't there yet, for the lists of the hidden items.
+     */
     fun refresh() {
         show(problem = null)
         scope.launch { store.refresh() }
+        scope.launch {
+            wings.load()
+            for (wing in openRooms) launch { library(wing).load() }
+        }
     }
 
     fun showRatings(isShown: Boolean) {
@@ -108,11 +126,11 @@ class SharingViewModel(
         retry()
     }
 
-    /** Shows a hidden book to all friends again, or hides it. */
+    /** Shows a hidden item of an own room to all friends again, or hides it. */
     fun setHidden(itemId: String, isHidden: Boolean) {
         show(problem = null)
-        val item = library.state.value.library?.item(itemId) ?: return
-        if (item.hidden == isHidden) return
+        val library = openRooms.map(library).find { it.state.value.library?.item(itemId) != null } ?: return
+        if (library.state.value.library?.item(itemId)?.hidden == isHidden) return
         val owner = owner
         scope.launch {
             val problem = library.save(
@@ -159,15 +177,27 @@ class SharingViewModel(
             wings = stored.wings,
             mustReview = stored.settings?.reviewed == false,
             reviewCount = stored.settings?.reviewCount ?: 0,
-            hiddenBooks = library.state.value.library?.hiddenBooks().orEmpty(),
+            hidden = readHidden(),
             isSaving = stored.wanted != null || stored.wantedWings.isNotEmpty(),
             problem = problem.takeIf { isOwner },
             canTryAgain = retry != null,
         )
     }
-}
 
-private fun Library.hiddenBooks(): List<HiddenBook> = items.filter { it.hidden }.map { item ->
-    val edition = editions.find { it.id == item.recordId }
-    HiddenBook(item.id, edition?.title, edition?.authors.orEmpty())
+    /** Reads the stores as they are now, so nothing of another reader stays in the lists. */
+    private fun readHidden(): List<HiddenRoom> {
+        val rooms = openRooms
+        lists.keys.retainAll(rooms.toSet())
+        return rooms.map { wing ->
+            val stored = library(wing).state.value
+            val library = stored.library
+            if (library == null) {
+                lists -= wing
+                return@map HiddenRoom(wing, items = null, (stored.loading as? Loading.Failed)?.message)
+            }
+            val items = lists[wing]?.takeIf { it.first === library }?.second ?: library.hiddenItems()
+            lists[wing] = library to items
+            HiddenRoom(wing, items)
+        }
+    }
 }

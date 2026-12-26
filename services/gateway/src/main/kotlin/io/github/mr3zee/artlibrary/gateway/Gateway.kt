@@ -114,6 +114,7 @@ internal fun Application.gatewayModule(
     installApiErrors(cookie)
     install(CrossSiteProtection)
     installCompression()
+    protectBodiesInParts()
     routing {
         route("/api/v1") {
             install(RequestBodyLimit) { bodyLimit { MAX_JSON_BYTES } }

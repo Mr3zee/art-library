@@ -35,6 +35,10 @@ dependencies {
     testFixturesApi(libs.testcontainers.postgresql)
     testFixturesImplementation(libs.junit.jupiter)
     testFixturesImplementation(libs.opentelemetry.autoconfigure)
+    testFixturesImplementation(libs.logback.classic)
+    testFixturesImplementation(libs.grpc.netty.shaded)
+    // `NettyLeaks` needs the Netty of the HTTP server, and only the modules with this server have it.
+    testFixturesCompileOnly(libs.ktor.server.netty)
 
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.bouncycastle.provider)

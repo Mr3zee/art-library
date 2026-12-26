@@ -697,6 +697,9 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 - `room.wings` has the rooms that the friend shows, in the friend's order. A `wing` that isn't in it has an empty room, also a missing or an unknown name. The answer
   is never 404 `NOT_FOUND`, because this would tell the reader more than the list (P-046).
 - When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
+- A body with at most 64 KiB is complete before its answer starts. When it fails, the browser gets the status, the headers, and the end of the
+  connection. When a larger body or one without a length fails, the gateway closes the connection first, so that Ktor can't end the answer like a complete one.
+  `BodiesInParts.kt` does both for all routes.
 - A friend on another instance uses the same routes. `federation` makes the call, checks the answer, and stores nothing of it. The browser never
   contacts the other instance.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
@@ -1040,7 +1043,7 @@ Rules for the modules:
 | `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
 | `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
 | `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
-| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. `tryAgain` does a failed change again. |
+| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden items of each own room. It reads them from the `LibraryStore` of each room, and `refresh` loads the rooms that aren't there yet. `tryAgain` does a failed change again. |
 | `ExportViewModel` | The copy of the own data | The option for the private notes, the progress in MB, the file, and the problem. No object of the room uses it yet. |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
@@ -1174,7 +1177,7 @@ The change happens behind the closed door, and the door opens after 3 frames wit
 | `?friends=1` | One friend in each state |
 | `?friends=200&each=0` | 200 friends. 0, 1, and 12 work too. |
 | `?friends=switches` | A friend who sees what the switches allow |
-| `?hidden=1` | Some books are hidden from friends |
+| `?hidden=1` | Two or three items of each room are hidden from friends. `?hidden=300` hides this number in each room. |
 | `?contact=off` | The administrator turned off the contact with other instances |
 | `?friendsFail=1` | The friends don't load |
 | `?visit=<friend>` | The visit starts at once |
