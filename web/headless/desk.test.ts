@@ -204,3 +204,22 @@ void test('a thing of the desk that nobody sees joins the room without a frame',
   assert.equal(redraws, 0)
   assert.equal(motor.isMoving, false)
 })
+
+void test('a hidden thing of the desk gets a frame when it comes into the view', async () => {
+  const { engine, run } = await createHeadlessRoom(40)
+  await run(2)
+  const { desk, motor } = engine as unknown as { desk: { edge: number | null; setGuest: (guest: unknown) => void }; motor: { redraw: () => void } }
+  const group = new Group()
+  group.visible = false
+  engine.addExtra('guest', { group, kind: 'thing', place: () => { group.visible = desk.edge !== null }, dispose: () => undefined } as never)
+  desk.setGuest({ needsSlot: false, isLifted: false, isMoving: false, step: () => undefined, show: () => undefined })
+  let visibleFrames = 0
+  const draw = motor.redraw.bind(motor)
+  motor.redraw = () => { if (group.visible) visibleFrames++; draw() }
+  await run(1)
+  assert.equal(group.visible, false)
+  engine.look('desk')
+  await run(2)
+  assert.equal(group.visible, true)
+  assert.ok(visibleFrames > 0, 'The thing is in the view, and the room draws no frame.')
+})

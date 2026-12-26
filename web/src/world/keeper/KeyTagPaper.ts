@@ -3,6 +3,7 @@ import type { SharedMaterials } from '../materials/materials.ts'
 import { TextSheet } from '../objects/TextSheet.ts'
 import { buildEyelet, buildString, buildTag, buildTagFace, TAG } from './boardForm.ts'
 import type { KeyTag } from './keyTag.ts'
+import { printRefusedStamp } from './refusedStamp.ts'
 import { tagText } from './words.ts'
 
 /** The picture has this many times the pixels of the room, because the tag is near to the reader. */
@@ -32,11 +33,26 @@ export class KeyTagPaper {
     this.density = density
     this.sheet?.texture.dispose()
     const { width, height, cut } = TAG
-    // The words stand below the eyelet.
-    const paper = { text: tagText(this.tag), width, height, cut, size: 6.8, font: 'font.typewriter', lines: 3, head: 8 } as const
+    const isRefused = this.tag === 'KEY_REFUSED'
+    // The words stand below the eyelet, and above the stamp.
+    const place = isRefused ? { size: 6.2, head: 6, foot: 11.5 } : { size: 6.8, head: 8 }
+    const paper = { text: tagText(this.tag), width, height, cut, font: 'font.typewriter', lines: 3, ...place } as const
+    // The red frame means "something to do".
     this.sheet = new TextSheet([{ ...paper, edge: this.tag === 'NOTHING' ? undefined : 'color.ink.stamp' }], density * SHARPNESS)
+    if (isRefused) this.stamp(this.sheet, density * SHARPNESS)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
+  }
+
+  private stamp(sheet: TextSheet, scale: number) {
+    const canvas = sheet.texture.image as HTMLCanvasElement
+    const context = canvas.getContext('2d')
+    if (!context) return
+    const [left, bottom, , high] = sheet.rectOf(0)
+    context.save()
+    context.setTransform(scale, 0, 0, scale, left * canvas.width, (1 - bottom - high) * canvas.height)
+    printRefusedStamp(context)
+    context.restore()
   }
 
   dispose() {

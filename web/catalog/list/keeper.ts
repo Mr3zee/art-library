@@ -35,7 +35,7 @@ export const KEEPER: readonly WorldElement[] = [
     ],
   },
   {
-    ...DESK, id: 'desk-key-tag', name: 'Paper tag of the brass key', files: ['world/keeper/KeyTagPaper.ts', 'world/keeper/words.ts', 'world/keeper/boardForm.ts'], parts: ['extras.keeper.key.tag'], turn: [36, 22],
+    ...DESK, id: 'desk-key-tag', name: 'Paper tag of the brass key', files: ['world/keeper/KeyTagPaper.ts', 'world/keeper/refusedStamp.ts', 'world/keeper/words.ts', 'world/keeper/boardForm.ts'], parts: ['extras.keeper.key.tag'], turn: [36, 22],
     states: [
       { name: "The way to the keeper's side", go: atDesk }, { name: 'No copy of the key', url: '/?domain=1', go: atDesk },
       { name: 'The key is refused', go: withTag('KEY_REFUSED') }, { name: 'A problem with the proxy', go: withTag('PROXY_PROBLEM') },

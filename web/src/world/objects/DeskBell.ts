@@ -85,7 +85,7 @@ export class DeskBell implements Body {
   print(density: number) {
     const { height } = TENT
     const lean = leanOf(height)
-    const words = { text: t('desk.bell.tent'), size: 15.5, font: 'font.print' } as const
+    const words = { text: t('desk.bell.tent'), size: 15, font: 'font.typewriter' } as const
     const width = 1 + widthFor(words, TENT.width - 1, TENT.widest - 1)
     this.paper.geometry.dispose()
     this.paper.geometry = buildTent(width, height)

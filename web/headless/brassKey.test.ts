@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Euler, Vector3, type BufferGeometry } from 'three'
+import { Euler, MeshStandardMaterial, Vector3, type BufferGeometry } from 'three'
 import './fakeBrowser.ts'
 
 const { BOARD, buildEyelet, buildFelt, buildFittings, buildFrame, buildString, buildTag, HANG, HOOK, KEY_HANG, TAG, TAG_HANG } = await import('../src/world/keeper/boardForm.ts')
 const { holdKey, holdTag } = await import('../src/world/keeper/holdKey.ts')
+const { KeyTagPaper } = await import('../src/world/keeper/KeyTagPaper.ts')
+const { STAMP } = await import('../src/world/keeper/refusedStamp.ts')
 const { buildKey, KEY } = await import('../src/world/keeper/keyForm.ts')
 
 const cornersOf = (geometry: BufferGeometry) => {
@@ -89,4 +91,28 @@ void test('the flat board with the key goes through the card slot', () => {
   const depth = front + BOARD.back + BOARD.strut
   assert.ok(depth <= 9, `The board is ${depth.toFixed(2)} mm deep.`)
   assert.ok(Math.max(...parts.map(({ y }) => y)) <= BOARD.height + 0.01)
+})
+
+void test('only "Key refused" has a stamp on the tag, and the stamp is inside the red frame', () => {
+  let stamps = 0
+  const create = document.createElement.bind(document) as (name: string) => HTMLCanvasElement
+  document.createElement = ((name: string) => {
+    const canvas = create(name)
+    const context = canvas.getContext('2d')
+    if (context) context.roundRect = () => { stamps++ }
+    return canvas
+  })
+  const material = () => new MeshStandardMaterial()
+  const paper = new KeyTagPaper({ deskCard: material(), keyTag: material(), deskBrass: material(), deskTwine: material() })
+  paper.print(2)
+  const stampsOf = (tag: Parameters<typeof paper.setTag>[0]) => {
+    const before = stamps
+    paper.setTag(tag)
+    return stamps - before
+  }
+  assert.deepEqual((['NO_KEY_COPY', 'PROXY_PROBLEM', 'KEY_REFUSED', 'NOTHING'] as const).map(stampsOf), [0, 0, 1, 0])
+  document.createElement = create as never
+  const [half, tall] = [(STAMP.width / 2) * Math.cos(STAMP.turn), (STAMP.height / 2) * Math.cos(STAMP.turn) + (STAMP.width / 2) * Math.abs(Math.sin(STAMP.turn))]
+  // The frame ends 2.3 mm from the edge.
+  assert.ok(STAMP.x - half > 2.3 && STAMP.x + half < TAG.width - 2.3 && STAMP.y + tall < TAG.height - 2.3)
 })
