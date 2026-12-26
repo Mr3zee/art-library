@@ -49,7 +49,8 @@ export class TurningLeaf {
     ]
     this.form = new LiveForm(flat.map(({ patch, isBack }) => this.onLeaf(patch, isBack)))
     this.mesh = new Mesh(this.form.geometry, material)
-    this.mesh.castShadow = this.mesh.receiveShadow = true
+    // The sheet is thin, so the cards on its other side would throw their shadows through it. `STANDING` shows its own shadow.
+    this.mesh.castShadow = true
   }
 
   /** @param isBack the patch is on a page at the left of the fold, and looks to the reader there */

@@ -6,7 +6,8 @@ const FLAT = { items: [], ground: 'air', turn: null, zone: 'Friends', room: 'bot
 /** The rubber and the ink are motions of the page, so the stand doesn't know when they end. */
 const rubTickOut: Drive = async (page) => {
   await page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click()
-  await page.waitForFunction(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).length === 0)
+  await page.waitForFunction(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).some(({ playState }) => playState === 'running'))
+  await page.waitForFunction(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).every(({ playState }) => playState !== 'running'))
 }
 const openAddressBook: Drive = async (page) => {
   await press(page, 'address-book')
