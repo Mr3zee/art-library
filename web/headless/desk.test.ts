@@ -8,6 +8,7 @@ const { turned } = await import('../src/world/objects/turned.ts')
 const { BELL, buildBellFoot, buildButton, buildDome } = await import('../src/world/objects/bellForm.ts')
 const { addDesk, addThroat, APRON, FRONT, INKWELL_FORM, LID, SLOT, TOP } = await import('../src/world/objects/deskForm.ts')
 const { CARD, DeskCards } = await import('../src/world/objects/DeskCards.ts')
+const { capPose, feltCap } = await import('../src/world/objects/feltCap.ts')
 const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 const { DESK } = await import('../src/world/deskPlan.ts')
 const { Exchange } = await import('../src/world/objects/Exchange.ts')
@@ -44,6 +45,29 @@ void test('a bell is one thing: the post goes through the dome, and the button s
   assert.ok(Math.abs(button.max.y - BELL.height) < 0.05)
   // The head of the button is 29.2 mm high. After its way it lies on the nut, and it isn't in it.
   assert.ok(Math.abs(29.2 - BELL.travel - dome.max.y) < 0.1, `${String(29.2 - BELL.travel)} and ${String(dome.max.y)}`)
+})
+
+void test('the bell never comes through the felt cap, and the cap on the bell has space in the closed drawer', () => {
+  const size = 0.77
+  const bell = [buildBellFoot(), buildDome(), buildButton()].flatMap((builder) => pointsOf(builder.build())).map(([x, y, z]) => [Math.hypot(x, z) * size, y * size] as const)
+  // The widest part of the bell in each half of a millimeter.
+  const wide = Array.from({ length: Math.ceil((BELL.height * size) / 0.5) }, (_, index) => {
+    const [from, to] = [index * 0.5, (index + 1) * 0.5]
+    return Math.max(...bell.filter(([, y]) => y >= from - 0.4 && y <= to + 0.4).map(([r]) => r))
+  })
+  const cap = pointsOf(feltCap())
+  for (let cover = 0; cover <= 1.0001; cover += 0.02) {
+    const pose = capPose(cover, size)
+    const away = 52 * (1 - pose.way)
+    for (const [x, y, z] of cap) {
+      const [cos, sin] = [Math.cos(pose.turn), Math.sin(pose.turn)]
+      const [px, py, pz] = [(x * cos + z * sin) * pose.wide + away, y * pose.high + pose.y, (z * cos - x * sin) * pose.wide]
+      assert.ok(Math.hypot(px, pz) > (wide[Math.floor(py / 0.5)] ?? 0) || py > BELL.height * size, `At ${cover.toFixed(2)}, the bell is in the cap at the height ${py.toFixed(1)}.`)
+    }
+  }
+  const pose = capPose(1, size)
+  const top = Math.max(...cap.map(([, y]) => y)) * pose.high + pose.y
+  assert.ok(top > BELL.height * size + 0.5 && top < 30, `The cap is ${top.toFixed(1)} mm high, and the drawer has 30 mm.`)
 })
 
 void test('the foot, the ink, and the shoulder of the inkwell are one outline, and the lid is on its neck', () => {

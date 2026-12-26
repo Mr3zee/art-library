@@ -12,7 +12,7 @@ import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawer
 import { createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
-import { buildFeltSheet, feltCap } from './feltCap.ts'
+import { buildFeltSheet, capPose, feltCap } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
@@ -26,7 +26,7 @@ const DRAWER = DESK.drawer
 const FELT = -42
 /** The things in the drawer. */
 const BELL = { x: -118, z: 92, radius: 19, size: 0.77 }
-const CAP = { x: -66, lift: 24 }
+const CAP = { x: -66 }
 /** The slide: a dark block with a sloped plate at its front. */
 const SLIDE = { ...DESK.slide, width: DESK.slide.right - DESK.slide.left, height: 13.6, plate: 15, slope: 0.46 }
 const PLATE = { depth: 1.2, bevel: 0.4, round: 1.6 }
@@ -137,7 +137,7 @@ export class DeskObject implements Body {
     this.drawerShade.position.set(4, DRAWER.top + 2, FRONT + 5)
     furniture.add(this.drawerShade)
 
-    this.cap = new Mesh(feltCap(BELL.radius), materials.deskFelt)
+    this.cap = new Mesh(feltCap(), materials.deskFelt)
     this.capShade = flatShade(materials.footShade, CAP.x, FELT + 0.3, BELL.z - 3, 62, 56)
     this.list = new Mesh(roundedSheet(LIST), materials.deskCard)
     this.buildDrawer(materials)
@@ -382,13 +382,11 @@ export class DeskObject implements Body {
     this.drawerShadow.scale.y = Math.max(0.01, covered)
     const cover = this.cover.value
     const { cap } = this
-    cap.position.x = CAP.x + (BELL.x - CAP.x) * smooth(0.25, 0.75, cover)
-    cap.position.y = FELT + CAP.lift * smooth(0, 0.3, cover) * (1 - smooth(0.7, 1, cover)) + 1.8 * smooth(0.7, 1, cover)
-    // The felt is soft: beside the bell, the cap lies flat, and on the bell it takes the form of the bell.
-    const full = smooth(0.05, 0.45, cover)
-    const wide = BELL.size * (1.12 - 0.12 * full)
-    cap.scale.set(wide, BELL.size * (0.46 + 0.54 * full), wide)
-    cap.rotation.y = 0.5 * (1 - full)
+    const pose = capPose(cover, BELL.size)
+    cap.position.x = CAP.x + (BELL.x - CAP.x) * pose.way
+    cap.position.y = FELT + pose.y
+    cap.scale.set(pose.wide, pose.high, pose.wide)
+    cap.rotation.y = pose.turn
     this.capShade.position.x = cap.position.x
     this.knob.position.x = this.notch.value
     const { x, y, z, power } = LIGHT

@@ -3,7 +3,7 @@ import { hovered, inTurn, press, pressed } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const DESK = { room: 'books', zone: 'Front desk', url: '/', items: [], papers: [], ground: 'air' } as const
-const BOARD = ['extras.keeper.key.atCard', 'extras.keeper.key.metal'] as const
+const BOARD = ['extras.keeper.key.atCard', 'extras.keeper.key.metal', 'extras.keeper.key.tag.group'] as const
 const KEY = ['extras.keeper.key.metal', 'extras.keeper.key.tag.group'] as const
 /** The desk, the card, and the key, for the motions that need them all. */
 const ON_DESK = { parts: ['objects.desk', 'extras.keeper'], papers: ['.reader-card'] } as const
@@ -28,7 +28,7 @@ export const KEEPER: readonly WorldElement[] = [
     context: 'Only an administrator has it. The paper tag hangs beside it and goes with it, and it is an element of its own.',
     states: [{ name: 'On the hook', go: atDesk }, { name: 'Under the pointer', go: inTurn(atDesk, hovered('keeper-key')) }],
     motions: [
-      { name: 'The key answers the pointer', how: 'Move the pointer to the key.', before: atDesk, play: hovered('keeper-key'), parts: ['extras.keeper.key.atCard', ...KEY] },
+      { name: 'The key answers the pointer', how: 'Move the pointer to the key.', before: atDesk, play: hovered('keeper-key'), parts: BOARD },
       { name: 'The hand takes the key from the hook and hangs it on the other one', how: 'Press the brass key.', before: atDesk, play: (page) => press(page, 'keeper-key'), parts: KEY },
       { name: 'Comes with the desk', how: 'Press the bell "Front desk".', before: waitForKey, play: (page) => press(page, 'desk-call'), ...ON_DESK },
       { name: 'Goes into the card slot', how: 'The session ends.', before: atDesk, play: endSession, ...ON_DESK },
