@@ -1,22 +1,30 @@
-import { Box3, Group, LatheGeometry, Mesh, Vector3, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, Vector3, type Material, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { at, points } from './parts.ts'
+import { buildTent, FOLD, leanOf } from '../visit/tentForm.ts'
+import { BELL, buildBellFoot, buildButton, buildDome } from './bellForm.ts'
+import { createEbonite } from './deskPaints.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type Public } from './RoomObject.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor, type PaperText } from './TextSheet.ts'
-import { turned } from './turned.ts'
 
 /** The bell stands at the front edge of the top of the bookcase. */
 const Z = -14
-const RADIUS = 21
 const SIZE = 1.18
+/** The half of the width of the bell in the room. */
+const HALF = BELL.foot * SIZE
 /** A folded card beside the bell. A long text gets a wider card, but the note on the cornice keeps its place. */
-const TENT = { width: 84, widest: 150, height: 25, lean: 0.24, gap: 9, thickness: 0.7 }
+const TENT = { width: 84, widest: 150, height: 25, gap: 7 }
+/** A finger on the button, before it presses. */
+const TOUCH = 0.9
+/** The dome hangs on the nut at its top, so it swings around this height. A stroke tilts it so far, in radians. It never touches the foot. */
+const HANG = BELL.dome.top
+const TILT = 0.022
+/** The speed of the dome after a stroke, for a tilt of 1. */
+const STROKE = 74
 
 /** The brass bell of a reception with a small card "Front desk". It calls the front desk with the reader's card. */
 export class DeskBell implements Body {
@@ -24,8 +32,10 @@ export class DeskBell implements Body {
   readonly hotspot: Hotspot
   private readonly button = new Group()
   private readonly dome = new Group()
-  private readonly press = new Spring(0, 0.01, tokens['motion.follow'])
-  private readonly shake = new Spring(0, 0.0004, { ...tokens['motion.swing'], duration: tokens['motion.shake'] / 1000 })
+  private readonly press = new Spring(0, 0.01, { ...tokens['motion.pull'], bounce: 0.2 })
+  /** Struck metal swings many times and gets quiet slowly. */
+  private readonly shake = new Spring(0, 0.0003, { duration: tokens['motion.shake'] / 6000, bounce: 0.75 })
+  private readonly ebonite: Material = createEbonite(false)
   private readonly motor: Motor
   private readonly material: MeshStandardMaterial
   private readonly tent = new Group()
@@ -40,19 +50,15 @@ export class DeskBell implements Body {
     this.motor = motor
     this.material = materials.bellCard
     this.group.position.set(room.deskBell.x, room.bookcase.top, Z)
-    const foot = new SolidBuilder()
-    foot.add(turned([[0, 0], [RADIUS + 2.4, 0], [RADIUS + 2.8, 1.2], [RADIUS + 1.6, 3.4], [RADIUS - 2, 4.2], [0, 4.2]], 56), at(0, 0, 0))
-    const dome = new SolidBuilder()
-    dome.add(turned([[RADIUS, 6], [RADIUS + 0.8, 6.8], [RADIUS - 0.2, 8.8], [RADIUS - 2.2, 14], [RADIUS - 6.4, 19.4], [RADIUS - 13, 23.2], [3.4, 24.4], [0, 24.6]], 64), at(0, 0, 0))
-    const pin = new SolidBuilder()
-    pin.add(new LatheGeometry(points([[0, 33.4], [3.2, 32.8], [4.4, 31.2], [4, 29.6], [1.8, 28.8], [1.6, 22]]).reverse(), 32), at(0, 0, 0))
-    this.dome.add(new Mesh(dome.build(), materials.brass))
-    this.button.add(new Mesh(pin.build(), materials.brass))
+    const swinging = new Mesh(buildDome().build().translate(0, -HANG, 0), materials.brass)
+    this.dome.position.y = HANG
+    this.dome.add(swinging)
+    this.button.add(new Mesh(buildButton().build(), materials.brass))
     const bell = new Group()
     bell.scale.setScalar(SIZE)
-    const base = new Mesh(foot.build(), materials.rubber)
+    const base = new Mesh(buildBellFoot().build(), this.ebonite)
     bell.add(base, this.dome, this.button)
-    this.paper = new Mesh(foldedCard(TENT.width), materials.bellPaper)
+    this.paper = new Mesh(buildTent(TENT.width, TENT.height), materials.bellPaper)
     this.tent.rotation.y = 0.05
     this.tent.add(this.paper)
     this.group.add(bell, this.tent)
@@ -64,24 +70,25 @@ export class DeskBell implements Body {
       part.castShadow = false
       part.userData[SOLID] = true
     }
-    this.hotspot = { order: 1, box: new Box3() }
+    this.hotspot = { order: 1, box: new Box3(), onHover: this.answer }
     this.place(TENT.width)
   }
 
   /** The right end of the card stays beside the bell. */
   private place(width: number) {
-    const right = -RADIUS * SIZE - TENT.gap
+    const right = -HALF - TENT.gap
     this.tent.position.set(right - width / 2, 0.2, 0)
     const { position } = this.group
-    this.hotspot.box.set(position.clone().add(new Vector3(right - width - 5, -2, -10)), position.clone().add(new Vector3(RADIUS * SIZE + 5, 42, 12)))
+    this.hotspot.box.set(position.clone().add(new Vector3(right - width - 5, -2, -10)), position.clone().add(new Vector3(HALF + 2, 42, 12)))
   }
 
   print(density: number) {
-    const { height, lean } = TENT
-    const words = { text: t('desk.bell.tent'), size: 15, font: 'font.typewriter' } as const
+    const { height } = TENT
+    const lean = leanOf(height)
+    const words = { text: t('desk.bell.tent'), size: 15.5, font: 'font.print' } as const
     const width = 1 + widthFor(words, TENT.width - 1, TENT.widest - 1)
     this.paper.geometry.dispose()
-    this.paper.geometry = foldedCard(width)
+    this.paper.geometry = buildTent(width, height)
     this.place(width)
     this.sheet?.texture.dispose()
     if (this.front) {
@@ -92,25 +99,33 @@ export class DeskBell implements Body {
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.front = new Mesh(createPaper(width - 1, height - 1, this.sheet.rectOf(0)), this.material)
-    this.front.position.set(0, height * Math.cos(lean), TENT.thickness + 0.1)
+    // It begins where the round fold ends, and it lies on the front of the card.
+    const [down, out] = [0.5, 0.12]
+    this.front.position.set(0, (height - down) * Math.cos(lean) + out * Math.sin(lean), FOLD * Math.cos(lean) + down * Math.sin(lean) + out * Math.cos(lean))
     this.front.rotation.x = -lean
     this.front.receiveShadow = true
     this.tent.add(this.front)
     this.neighbor?.onPrint(this.sheet.rectOf(1))
   }
 
+  /** The finger lies on the button. */
+  private readonly answer = (isHovered: boolean) => {
+    this.press.aim(isHovered ? -TOUCH : 0)
+    this.motor.start(this.step)
+  }
+
   ring() {
-    this.press.push(-150)
-    this.shake.push(0.5)
+    this.press.push(-160)
+    this.shake.push(TILT * STROKE)
     this.motor.start(this.step)
   }
 
   private readonly step = (seconds: number): boolean => {
     const isPressed = this.press.step(seconds)
     const isShaking = this.shake.step(seconds)
-    // The button stops on the dome.
-    this.button.position.y = Math.max(-3.6, Math.min(0, this.press.value))
-    this.dome.rotation.z = this.shake.value * 0.3
+    // The button stops on the nut.
+    this.button.position.y = Math.max(-BELL.travel, Math.min(0, this.press.value))
+    this.dome.rotation.z = Math.max(-TILT, Math.min(TILT, this.shake.value))
     this.onMove()
     return isPressed || isShaking
   }
@@ -118,27 +133,11 @@ export class DeskBell implements Body {
   dispose() {
     this.motor.stop(this.step)
     this.sheet?.texture.dispose()
+    this.ebonite.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
   }
-}
-
-/** Two halves of a folded card lean on each other. */
-function foldedCard(width: number) {
-  const { height, thickness, lean } = TENT
-  const paper = new SolidBuilder()
-  for (const side of [1, -1]) {
-    paper.add(sheet(width, height, thickness), at(0, height * Math.cos(lean), 0).multiply(at(0, 0, 0).makeRotationX(-lean * side)).multiply(at(0, 0, side > 0 ? 0 : -thickness)))
-  }
-  return paper.build()
-}
-
-/** A sheet that hangs from its upper edge. */
-function sheet(width: number, height: number, thickness: number) {
-  const paper = new SolidBuilder()
-  paper.block({ x: -width / 2, y: -height, z: 0, width, height, depth: thickness, bevel: 0.15, grain: 'x', seed: 31 })
-  return paper.build()
 }
 
 export const deskBell = defineObject<Public<DeskBell>>({

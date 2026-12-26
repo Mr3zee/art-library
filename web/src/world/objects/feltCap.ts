@@ -1,5 +1,6 @@
 import { LatheGeometry, type BufferGeometry } from 'three'
 import { points } from './parts.ts'
+import { SolidBuilder } from './SolidBuilder.ts'
 
 /** The folds of the soft cloth, in parts of the radius. */
 const FOLD = 0.085
@@ -33,4 +34,21 @@ export function feltCap(radius: number): BufferGeometry {
   const uv = geometry.getAttribute('uv')
   for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * 3, uv.getY(index) * 1)
   return geometry
+}
+
+/** The picture of the felt covers a square of this size, in millimeters. All felt of the desk has it: the drawer and the key boards. */
+export const FELT_TILE = 15
+
+/** Gives the points of a flat felt the size of its fibers. */
+export function layFelt(geometry: BufferGeometry, across: 'y' | 'z'): BufferGeometry {
+  const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+  for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / FELT_TILE, (across === 'y' ? position.getY(index) : position.getZ(index)) / FELT_TILE)
+  return geometry
+}
+
+/** The lining of a drawer. `y` is its upper side. */
+export function buildFeltSheet({ x, y, z, width, depth }: { x: number; y: number; z: number; width: number; depth: number }): BufferGeometry {
+  const felt = new SolidBuilder()
+  felt.block({ x, y: y - 1.1, z, width, height: 1.1, depth, bevel: 0.3, grain: 'x', seed: 5 })
+  return layFelt(felt.build(), 'z')
 }

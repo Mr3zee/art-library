@@ -1,4 +1,4 @@
-import { Box3, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, PointLight, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Matrix4, Mesh, PlaneGeometry, PointLight, Shape, ShapeGeometry, BufferAttribute, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t, type PlainName } from '../../texts/texts.ts'
@@ -7,32 +7,29 @@ import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
+import { buildBellFoot, buildButton, buildDome, SEAM_BEHIND } from './bellForm.ts'
+import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, GLASS, INK, LID, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
+import { createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
-import { feltCap } from './feltCap.ts'
-import { addFrame, addKnob, addScrew, at, facing, points } from './parts.ts'
+import { buildFeltSheet, feltCap } from './feltCap.ts'
+import { addFrame, addKnob, addScrew, at } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor } from './TextSheet.ts'
+import { turned } from './turned.ts'
 
-/** The desk goes on beyond a very wide window, also while the reader is at the keeper's side at its left. */
-const LEFT = -1800
-const RIGHT = 1500
-const TOP = 12
-/** A half of the slot in the desk top, and the brass around it. The slot has space for two cards. */
-const SLOT = { width: 103, depth: 4.6, rim: 6 }
 const LIST = { ...DESK.list, thickness: 0.8, corner: 1.5, lean: 0.14, roll: 0.012 }
-/** The desk top starts so far from the reader that nothing of the room is behind it. */
-const APRON = { z: 182, depth: 12, bottom: -64 }
 const DRAWER = DESK.drawer
 /** The felt lies on a second floor, so the front board doesn't hide the things on it. */
 const FELT = -42
 /** The things in the drawer. */
-const BELL = { x: -118, z: 110, radius: 19, size: 0.85 }
+const BELL = { x: -118, z: 92, radius: 19, size: 0.77 }
 const CAP = { x: -66, lift: 24 }
 /** The slide: a dark block with a sloped plate at its front. */
 const SLIDE = { ...DESK.slide, width: DESK.slide.right - DESK.slide.left, height: 13.6, plate: 15, slope: 0.46 }
+const PLATE = { depth: 1.2, bevel: 0.4, round: 1.6 }
 /** The three places of the knob: calm, as the device, and lively. */
 export const NOTCHES = [2, 57, 112] as const
 const LABEL = DESK.label
@@ -40,7 +37,6 @@ const LABEL = DESK.label
 const LABEL_WIDEST = 200
 /** The drawer is so far out that the desk top isn't above the bell. */
 const OUT = 0.9
-const GRAIN = 2.1
 /** The light of the desk comes from a lamp behind the reader. */
 const LIGHT = { x: -210, y: 430, z: 560, power: 4.4, reach: 1300 }
 
@@ -100,6 +96,9 @@ export class DeskObject implements Body {
   private readonly list: Mesh
   private readonly light: PointLight
   private readonly drawerShade: Mesh
+  /** The shadow of the desk top on the front of the drawer. It stays behind when the drawer comes out. */
+  private drawerShadow = new Mesh()
+  private readonly paints: Record<'ebonite' | 'ink' | 'glass', Material> = { ebonite: createEbonite(true), ink: createInk(), glass: createGlass() }
   /** What the closed drawer hides. */
   private readonly inside = new Group()
   private readonly materials: SharedMaterials
@@ -121,28 +120,14 @@ export class DeskObject implements Body {
     this.materials = materials
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
-    const width = RIGHT - LEFT
-    wood.block({ x: LEFT, y: -TOP, z: DESK.back, width, height: TOP, depth: -DESK.back - SLOT.depth, bevel: 1.6, grain: 'x', seed: 811 })
-    wood.block({ x: LEFT, y: -TOP, z: SLOT.depth, width, height: TOP, depth: DESK.front - SLOT.depth, bevel: 2.4, grain: 'x', seed: 823 })
-    // The slot is open. Beside it, a strip of brass closes the space between the two boards.
-    for (const [from, to] of [[LEFT, -SLOT.width], [SLOT.width, RIGHT]] as const) brass.block({ x: from, y: -TOP, z: -SLOT.depth, width: to - from, height: TOP, depth: 2 * SLOT.depth, bevel: 0.3, grain: 'x', seed: 4 })
-    for (const z of [-SLOT.depth - SLOT.rim, SLOT.depth]) brass.block({ x: -SLOT.width - 9, y: -0.2, z, width: 2 * SLOT.width + 18, height: 1.7, depth: SLOT.rim, bevel: 0.7, grain: 'x', seed: 9 })
-    for (const x of [-1, 1]) for (const z of [-1, 1]) addScrewOnTop(brass, x * (SLOT.width + 4.5), 1.5, z * (SLOT.depth + SLOT.rim / 2))
-
-    const beside = DRAWER.width / 2 + 2
-    const front = { z: APRON.z, depth: APRON.depth, bevel: 1.2, grain: 'x' } as const
-    for (const [from, to, seed] of [[LEFT, -beside, 831], [beside, RIGHT, 837]] as const) wood.block({ ...front, x: from, y: APRON.bottom, width: to - from, height: -TOP - APRON.bottom, seed })
-    wood.block({ ...front, x: -DRAWER.width / 2 - 2, y: APRON.bottom, width: DRAWER.width + 4, height: DRAWER.bottom - 1.4 - APRON.bottom, seed: 839 })
-
-    this.addPen(brass)
-    // The desk goes down to the floor.
-    wood.block({ x: LEFT, y: -460, z: APRON.z - 8, width, height: 460 + APRON.bottom, depth: APRON.depth, bevel: 1.2, grain: 'x', seed: 843, tint: 0.9 })
-    // A box below the slot holds the cards, so nobody sees them through the open drawer.
-    wood.block({ x: -DRAWER.width / 2 - 20, y: -170, z: SLOT.depth + 4, width: DRAWER.width + 40, height: 170 - TOP, depth: 6, bevel: 0.8, grain: 'x', seed: 845, tint: 0.3 })
-    const { furniture } = this
-    furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.penHolder(materials.rubber))
+    addDesk(wood)
+    addThroat(brass)
+    const { furniture, paints } = this
+    furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), ...this.buildPen(materials))
     // The things on the desk top throw no shadow on the room, and a guest must not go through them.
     for (const mesh of furniture.children) mesh.userData[SOLID] = true
+    // The glass is around the ink, and the ink is solid.
+    furniture.add(new Mesh(turnedAt(GLASS, INKWELL), paints.glass), new Mesh(buildTopShadow(), materials.footShade))
 
     this.cards = new DeskCards(materials)
     furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
@@ -150,11 +135,10 @@ export class DeskObject implements Body {
     furniture.add(flatShade(materials.footShade, -140, 0.2, 18, 92, 66, 0.4), flatShade(materials.footShade, -154, 0.25, 32, 50, 52))
     furniture.add(flatShade(materials.footShade, 180, 0.2, 52, 138, 26, 0.5), flatShade(materials.footShade, 177, 0.25, 57, 122, 13, 0.5))
     this.drawerShade = new Mesh(new PlaneGeometry(DRAWER.width + 30, 420).translate(0, -210, 0), materials.shade)
-    this.drawerShade.position.set(4, DRAWER.top + 2, APRON.z + APRON.depth + 0.4)
+    this.drawerShade.position.set(4, DRAWER.top + 2, FRONT + 5)
     furniture.add(this.drawerShade)
 
-    const cloth = feltCap(BELL.radius)
-    this.cap = new Mesh(cloth, materials.deskFelt)
+    this.cap = new Mesh(feltCap(BELL.radius), materials.deskFelt)
     this.capShade = flatShade(materials.footShade, CAP.x, FELT + 0.3, BELL.z - 3, 62, 56)
     this.list = new Mesh(roundedSheet(LIST), materials.deskCard)
     this.buildDrawer(materials)
@@ -166,20 +150,17 @@ export class DeskObject implements Body {
     this.apply()
   }
 
-  /** An inkwell at the left of the card. */
-  private addPen(brass: SolidBuilder) {
-    brass.add(new LatheGeometry(points([[0, 27], [4, 26.6], [5.4, 24.6], [5, 22.6], [9, 21.4], [12.6, 20.4], [13, 18.6], [12, 17.4]]).reverse(), 40), at(-156, 0, 34))
-    // The nib and the ring of the pen that lies at the right.
+  /** An inkwell at the left of the card, and a pen at the right. */
+  private buildPen(materials: SharedMaterials): Mesh[] {
+    const { ebonite, ink } = this.paints
+    const brass = new SolidBuilder()
     const pen = penPose()
-    brass.add(new LatheGeometry(points([[0, 13], [1.2, 9], [2, 3], [2.4, 0]]).reverse(), 16), pen.clone().multiply(at(0, 46, 0)))
-    brass.add(new CylinderGeometry(3, 3, 3, 24), pen.clone().multiply(at(0, 44, 0)))
-  }
-
-  private penHolder(material: MeshStandardMaterial): Mesh {
-    const dark = new SolidBuilder()
-    dark.add(new LatheGeometry(points([[0, 0], [16, 0], [17, 1.4], [16.4, 10], [15, 15], [12, 17.6], [0, 17.6]]), 48), at(-156, 0, 34))
-    dark.add(new LatheGeometry(points([[0, -50], [1.8, -49.6], [2.4, -46], [3, 10], [2.8, 43], [0, 43]]), 24), penPose())
-    return new Mesh(dark.build(), material)
+    brass.add(turned(LID, 56), INKWELL.clone().multiply(SEAM_BEHIND))
+    brass.add(turned(FERRULE, 32), pen)
+    addNib(brass, pen)
+    const holder = new SolidBuilder()
+    holder.add(turned(PEN, 32), pen)
+    return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(turnedAt(INK, INKWELL), ink)]
   }
 
   private buildDrawer(materials: SharedMaterials) {
@@ -188,20 +169,20 @@ export class DeskObject implements Body {
     const brass = new SolidBuilder()
     const { width, top, bottom, back } = DRAWER
     const left = -width / 2
-    wood.block({ x: left, y: bottom, z: APRON.z + 2, width, height: top - bottom, depth: 11, bevel: 1.4, grain: 'x', seed: 851 })
-    wood.block({ x: left + 7, y: bottom + 5, z: APRON.z + 10, width: width - 14, height: top - bottom - 10, depth: 5, bevel: 2.2, grain: 'x', seed: 853, tint: 1.05 })
+    wood.block({ x: left, y: bottom, z: APRON.z + 2, width, height: top - bottom, depth: 12, bevel: 1.6, grain: 'x', seed: 851 })
+    addField(wood, left + 9, bottom + 5, FRONT, width - 18, top - bottom - 10, 853)
     for (const x of [left + 2, -left - 6]) wood.block({ x, y: bottom + 1, z: back, width: 4, height: 29, depth: APRON.z + 3 - back, bevel: 0.8, grain: 'z', seed: 857, tint: 0.95 })
     wood.block({ x: left + 5, y: bottom + 1, z: back, width: width - 10, height: 29, depth: 4, bevel: 0.8, grain: 'x', seed: 859, tint: 0.9 })
     wood.block({ x: left + 5, y: bottom + 1, z: back, width: width - 10, height: 2.6, depth: APRON.z + 3 - back, bevel: 0.4, grain: 'x', seed: 861, tint: 0.85 })
-    const face = APRON.z + 15
+    const face = FRONT + 4
     addKnob(brass, 0, bottom + 12, face, 4.2)
-    const felt = new SolidBuilder()
-    felt.block({ x: left + 6, y: FELT - 1.1, z: back + 4, width: width - 12, height: 1, depth: APRON.z - back - 4, bevel: 0.2, grain: 'x', seed: 5 })
+    const felt = buildFeltSheet({ x: left + 6, y: FELT, z: back + 4, width: width - 12, depth: APRON.z - back - 4 })
 
     // The bell of the desk.
     const dark = new SolidBuilder()
-    dark.add(new CylinderGeometry(BELL.radius + 1, BELL.radius + 1.6, 3, 48).scale(BELL.size, 1, BELL.size), at(BELL.x, FELT + 1.5, BELL.z))
-    brass.add(new LatheGeometry(points([[BELL.radius, 4], [BELL.radius + 0.7, 4.8], [BELL.radius - 0.4, 6.6], [16.6, 11], [12.4, 15], [6.6, 17.4], [2.2, 18], [2, 20], [3, 21], [2.8, 22.6], [0, 23.2]]), 56).scale(BELL.size, BELL.size, BELL.size), at(BELL.x, FELT, BELL.z))
+    const place = at(BELL.x, FELT, BELL.z).multiply(new Matrix4().makeScale(BELL.size, BELL.size, BELL.size))
+    dark.add(buildBellFoot().build(), place, 1)
+    for (const part of [buildDome(), buildButton()]) brass.add(part.build(), place, 1)
     this.cap.position.z = BELL.z
 
     // The slide with three notches, and its plate.
@@ -214,20 +195,24 @@ export class DeskObject implements Body {
     for (const x of [from + 4, from + long - 4]) for (const side of [-8.2, 3.2]) addScrewOnTop(brass, x, rail + 1.4, z + side)
     for (const x of NOTCHES) for (const side of [-11, 0.4]) dark.block({ x: x - 0.6, y: rail + 0.6, z: z + side, width: 1.2, height: 1, depth: 5.6, bevel: 0.1, grain: 'z', seed: 24 })
     const plate = new SolidBuilder()
-    plate.plate({ x: -long / 2 - 2, y: 0, z: 0, width: long + 4, height: SLIDE.plate, depth: 1.2, bevel: 0.4, round: 1.6, crown: 0.02 })
+    plate.plate({ x: -long / 2 - 2, y: 0, z: 0, width: long + 4, height: SLIDE.plate, ...PLATE, crown: 0.02 })
     brass.add(plate.build(), this.platePose)
     for (const x of [from + 1, from + long - 1]) addScrewOn(brass, this.platePose, x - from - long / 2, SLIDE.plate / 2)
     const knob = new SolidBuilder()
-    knob.add(new LatheGeometry(points([[0, 0], [2.2, 0], [2.2, 2.4], [5.6, 3.2], [6.2, 5], [5.6, 7.6], [4, 9.4], [0, 10.2]]), 36), at(0, 0, 0))
+    knob.add(turned([[3.6, 0], [3.8, 0.4], [3.4, 0.9], [2.2, 1.3], [2, 2.2], [2.6, 3], [4.8, 3.7], [5.9, 4.9], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1], [0, 10.2]], 48), SEAM_BEHIND)
     this.knob.add(new Mesh(knob.build(), materials.deskBrass))
     this.knob.position.set(NOTCHES[1], rail + 0.6, z - 2.6)
 
     const { list } = this
     list.rotation.set(-LIST.lean, 0, LIST.roll)
     list.position.set(LIST.x, LIST.bottom + (LIST.height / 2) * Math.cos(LIST.lean) + 0.8, LIST.z - (LIST.height / 2) * Math.sin(LIST.lean))
-    this.inside.add(new Mesh(felt.build(), materials.padTin), new Mesh(dark.build(), materials.rubber), this.cap, this.knob, list)
+    // A bar of wood with a groove holds the printed card.
+    for (const [z, depth, height] of [[LIST.z - 5.4, 4.4, 5.6], [LIST.z + 1, 3.6, 3.4]] as const) wood.block({ x: LIST.x - 46, y: FELT, z, width: 92, height, depth, bevel: 0.7, grain: 'x', seed: 865 })
+    this.drawerShadow = new Mesh(buildDrawerShadow(), materials.footShade)
+    this.drawerShadow.position.set(0, SHADOW.start, SHADOW.drawer)
+    this.inside.add(new Mesh(felt, materials.keyFelt), new Mesh(dark.build(), this.paints.ebonite), this.cap, this.knob, list)
     this.inside.add(this.capShade, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
-    drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.inside)
+    drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.drawerShadow, this.inside)
     this.furniture.add(drawer)
   }
 
@@ -251,14 +236,14 @@ export class DeskObject implements Body {
     deskLabel.map = this.sheet.texture
     const label = new Mesh(createPaper(wide, LABEL.height, this.sheet.rectOf(0)), deskLabel)
     const frame = new SolidBuilder()
-    addFrame(frame, -wide / 2 - 1.2, DRAWER.bottom + 21.4, APRON.z + 15, wide + 2.4, LABEL.height + 2.4, 1.2)
-    label.position.set(0, DRAWER.bottom + 22.6 + LABEL.height, APRON.z + 15.6)
-    const [width, height] = [SLIDE.width - 6, SLIDE.plate - 2]
-    this.plate = engrave(NOTCHES.map((x, index) => ({ text: t(ENGRAVED[index] ?? 'desk.motion.device'), x: x - SLIDE.left - 3 })), SLIDE.text, width, height, density * 2)
+    addFrame(frame, -wide / 2 - 1.2, DRAWER.bottom + 21.4, FRONT + 3.9, wide + 2.4, LABEL.height + 2.4, 1.2)
+    label.position.set(0, DRAWER.bottom + 22.6 + LABEL.height, FRONT + 4.5)
+    const [width, height] = [SLIDE.width + 4 - 2 * PLATE.bevel, SLIDE.plate - 2 * PLATE.bevel]
+    this.plate = engrave(NOTCHES.map((x, index) => ({ text: t(ENGRAVED[index] ?? 'desk.motion.device'), x: x - SLIDE.left + 2 - PLATE.bevel })), SLIDE.text, width, height, density * 2)
     deskPlate.map = this.plate.texture
     for (const material of [deskLabel, deskPlate]) material.needsUpdate = true
-    const words = new Mesh(createPaper(width, height, [0, 0, 1, 1]), deskPlate)
-    words.applyMatrix4(this.platePose.multiply(at(0, SLIDE.plate - 1, 1.26)))
+    const words = new Mesh(plateFace(width, height, PLATE.round - PLATE.bevel), deskPlate)
+    words.applyMatrix4(this.platePose.multiply(at(0, SLIDE.plate / 2, PLATE.depth + 0.02)))
     this.printed = [label, words, new Mesh(frame.build(), deskBrass)]
     this.drawer.add(...this.printed)
   }
@@ -380,6 +365,9 @@ export class DeskObject implements Body {
     this.inside.visible = slide > 0
     this.drawerShade.visible = slide > 0.02
     this.drawerShade.scale.y = Math.max(0.01, slide)
+    const covered = 1 - smooth(0, 0.16, slide)
+    this.drawerShadow.visible = covered > 0
+    this.drawerShadow.scale.y = Math.max(0.01, covered)
     const cover = this.cover.value
     const { cap } = this
     cap.position.x = CAP.x + (BELL.x - CAP.x) * smooth(0.25, 0.75, cover)
@@ -444,13 +432,13 @@ export class DeskObject implements Body {
 
   /** The brass around the slot takes the card. */
   get slotSpot(): Hotspot {
-    return this.spot(-SLOT.width - 9, -4, -SLOT.depth - SLOT.rim, 2 * SLOT.width + 18, 7, 2 * (SLOT.depth + SLOT.rim), 22)
+    return this.spot(-SLOT.width - SLOT.end, -4, -SLOT.depth - SLOT.rim, 2 * (SLOT.width + SLOT.end), 7, 2 * (SLOT.depth + SLOT.rim), 22)
   }
 
   /** The front of the drawer. */
   get drawerSpot(): Hotspot {
     const { width, top, bottom } = DRAWER
-    return this.spot(-width / 2, bottom, APRON.z + 12 + this.drawer.position.z, width, top - bottom, 6, 23)
+    return this.spot(-width / 2, bottom, FRONT + this.drawer.position.z, width, top - bottom, 6, 23)
   }
 
   get bellSpot(): Hotspot {
@@ -490,6 +478,7 @@ export class DeskObject implements Body {
     this.sheet?.texture.dispose()
     this.plate?.texture.dispose()
     this.light.dispose()
+    for (const paint of Object.values(this.paints)) paint.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
@@ -516,17 +505,23 @@ function penPose(): Matrix4 {
   return at(178, 3.1, 58).multiply(new Matrix4().makeRotationY(0.5)).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - 0.012))
 }
 
-/** A screw that looks up. */
-function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: number) {
-  const screw = new SolidBuilder()
-  addScrew(screw, 0, 0, 0, 1.3, x)
-  brass.add(screw.build(), at(x, y, z).multiply(facing(0, 0, 0).invert()), 1)
-}
+/** The inkwell stands at the left of the card. */
+const INKWELL = at(-156, 0, 34)
 
-/** The desk is nearer than the bookcase, and its wood has the same grain on the window. */
-function fineGrain(geometry: BufferGeometry): BufferGeometry {
-  const uv = geometry.getAttribute('uv')
-  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * GRAIN, uv.getY(index) * GRAIN)
+/** A round piece at its place, for a material without a brightness for each piece. */
+const turnedAt = (profile: Parameters<typeof turned>[0], pose: Matrix4) => turned(profile, 64).applyMatrix4(pose)
+
+/** The face of the engraved plate with its round corners. It covers all of the plate, so the picture of the words has no visible border. Its middle is the origin. */
+function plateFace(width: number, height: number, round: number): BufferGeometry {
+  const [x, y] = [width / 2, height / 2]
+  const shape = new Shape()
+  shape.absarc(x - round, y - round, round, 0, Math.PI / 2).absarc(round - x, y - round, round, Math.PI / 2, Math.PI)
+  shape.absarc(round - x, round - y, round, Math.PI, Math.PI * 1.5).absarc(x - round, round - y, round, Math.PI * 1.5, Math.PI * 2)
+  const geometry = new ShapeGeometry(shape, 6)
+  const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+  for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / width + 0.5, position.getY(index) / height + 0.5)
+  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(position.count).fill(1), 1))
+  geometry.setAttribute('pictureRect', new BufferAttribute(new Float32Array(Array.from({ length: position.count }, () => [0, 0, 1, 1]).flat()), 4))
   return geometry
 }
 

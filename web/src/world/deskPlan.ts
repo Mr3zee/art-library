@@ -17,7 +17,7 @@ export const DESK = {
   /** The small printed card that leans at the back of the drawer. */
   list: { x: 88, width: 112, height: 27, z: 46, bottom: -43.4 },
   /** The brass slide with the engraved words of the motion. */
-  slide: { left: -22, right: 134, z: 110, front: 125, text: 9.6 },
+  slide: { left: -22, right: 134, z: 92, front: 107, text: 9.6 },
   /** The label on the front of the drawer. */
   label: { width: 64, height: 9.6, text: 6.6 },
 } as const
@@ -61,7 +61,7 @@ export const LOOK_DOWN = 0.43
 const DRAWER_BOTTOM_PX = 26
 const DRAWER_MARGIN_PX = 4
 /** The nearest things at the sides of the drawer: the bell and the slide. */
-const BELL = { side: 142, z: 110 }
+const BELL = { side: 142, z: 92 }
 
 export function planDesk({ width, height }: Framing, tokens: Tokens): DeskPlan {
   const half = height / 2
