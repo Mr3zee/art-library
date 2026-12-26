@@ -101,3 +101,6 @@ export function graphemes(text: string): string[] {
   segmenter ??= new Intl.Segmenter()
   return Array.from(segmenter.segment(text), ({ segment }) => segment)
 }
+
+/** Writes a title in capitals. Greek capitals have no accents, and this rule of the Greek language changes no letter of another script. */
+export const toCapitals = (text: string) => text.toLocaleUpperCase('el')

@@ -39,7 +39,7 @@ void test('the fonts of a library keep their limits, and each family has letters
   const faces = readFaces(files.filter(({ fileName }) => fileName.endsWith('.css')).map(({ source }) => String(source)).join('\n'))
   for (const { library, text, most, hasItalic = false } of LIMITS) {
     // For a letter in more than one range of a font, the browser takes the last file.
-    const needed = [...text.replaceAll(' ', '')].flatMap((letter) => {
+    const needed = Array.from(text.replaceAll(' ', '')).flatMap((letter) => {
       const code = letter.codePointAt(0) ?? 0
       const having = faces.filter(({ isItalic, ranges }) => (hasItalic || !isItalic) && ranges.some(([first, last]) => code >= first && code <= last))
       return [...new Map(having.map((face) => [`${face.family} ${String(face.isItalic)}`, face])).values()]

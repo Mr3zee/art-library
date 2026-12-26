@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Formats, isRegion, regionOf } from './Formats.ts'
+import { Formats, isRegion, regionOf, toCapitals } from './Formats.ts'
 
 const of = (region: string) => new Formats('en-US', region)
 
@@ -38,4 +38,9 @@ void test('a list and the alphabet have the rules of the language in each region
   }
   assert.equal(of('US').compare('le guin', 'Le Guin'), 0)
   assert.equal(of('US').compare('E\u0301mile', 'emile'), 0)
+})
+
+void test('Greek capitals have no accents, and the other scripts keep theirs', () => {
+  assert.equal(toCapitals('Οδύσσεια, Καζαντζάκης'), 'ΟΔΥΣΣΕΙΑ, ΚΑΖΑΝΤΖΑΚΗΣ')
+  for (const text of ['Tõde ja õigus', 'Émile, Straße', 'Їжак і ґава', 'Ёлка', 'İstanbul fix']) assert.equal(toCapitals(text), text.toUpperCase())
 })
