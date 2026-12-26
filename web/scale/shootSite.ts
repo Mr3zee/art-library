@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { turnLampOff } from './contrast.ts'
-import { item, labelOf, lift, objectOf, openBook, pointOf, press, rest } from './room.ts'
+import { item, labelOf, objectOf, openBook, press, rest } from './room.ts'
 import { launch, prepare } from './silent.ts'
 import { visit } from './visits.ts'
 import type { ScreenBox } from '../src/world/testHook.ts'

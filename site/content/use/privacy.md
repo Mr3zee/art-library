@@ -49,7 +49,7 @@ The library can make a copy of everything that you have in it. The copy is one Z
 
 You can leave out all private notes, for example when you give the copy to somebody.
 
-These things are not in the copy: your password, your friends, and the descriptions and pictures from the book catalogs. The ISBN of each book is there, so another library can find them again.
+These things are not in the copy: your password, your friends, and the descriptions and pictures from the book catalogs. The copy has the ISBN of each book from a catalog, so another library can find these again.
 
 | Limit | Value |
 |---|---|
