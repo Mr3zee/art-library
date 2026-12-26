@@ -16,7 +16,6 @@ function pointsOf(geometry: BufferGeometry): Vector3[] {
 void test('the pieces of a bent wire meet: a bend is as long as the space between two straight pieces', () => {
   const bend = 5
   const [first, second] = straightsOf([[0, 0, 0], [0, 40, 0], [30, 40, 0]], bend)
-  if (!first || !second) assert.fail('a wire with one corner has two straight pieces')
   assert.ok(Math.abs(first.to.distanceTo(second.from) - bend * Math.SQRT2) < 1e-6)
   assert.deepEqual([first.from.toArray(), second.to.toArray()], [[0, 0, 0], [30, 40, 0]])
 })
