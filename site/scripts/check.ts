@@ -241,22 +241,37 @@ function checkObjects() {
 }
 
 /**
- * Each group of texts of the app has a section, so a new object in the room can't come without a look at the site. A planned group has a section on
- * the page `next`, and the check fails when the app has its first text.
+ * Each group of texts of the app has a section, so a new object in the room can't come without a look at the site. What no reader can use has its
+ * section on the page `next`:
+ * - `planned`: the app has no text for it. The first text fails the check.
+ * - `builtButNotReachable`: the app has the texts, but only for a room that no reader can open. See `checkClosedRooms`.
  */
 function checkTopics() {
-  const { built, planned, ignored }: Record<'built' | 'planned' | 'ignored', Record<string, string>> = topics
+  const { documented, builtButNotReachable, planned, ignored }: Record<'documented' | 'builtButNotReachable' | 'planned' | 'ignored', Record<string, string>> = topics
   const messages = Object.keys(JSON.parse(read('shared/messages/en-US.json')) as Record<string, string>)
   const isIn = (key: string, group: string) => key === group || key.startsWith(`${group}.`)
   const sections = new Set(pages.flatMap(({ path, headings }) => headings.map(({ id }) => `${path}#${id}`)))
-  for (const [group, section] of Object.entries({ ...built, ...planned })) if (!sections.has(section)) report('site/topics.json', `"${group}" names the section ${section}, and no page has it.`)
-  for (const group of Object.keys({ ...built, ...ignored })) if (!messages.some((key) => isIn(key, group))) report('site/topics.json', `The app has no text "${group}" any more. Remove the line, and check its section.`)
+  for (const [group, section] of Object.entries({ ...documented, ...builtButNotReachable, ...planned })) if (!sections.has(section)) report('site/topics.json', `"${group}" names the section ${section}, and no page has it.`)
+  for (const [group, section] of Object.entries({ ...builtButNotReachable, ...planned })) if (!section.startsWith('next#')) report('site/topics.json', `No reader can use "${group}" yet, so its section must be on the page next, not ${section}.`)
+  for (const group of Object.keys({ ...documented, ...builtButNotReachable, ...ignored })) if (!messages.some((key) => isIn(key, group))) report('site/topics.json', `The app has no text "${group}" any more. Remove the line, and check its section.`)
   for (const [group, section] of Object.entries(planned)) {
-    if (messages.some((key) => isIn(key, group))) report('site/topics.json', `The app has texts "${group}" now. Is the object there for a reader? Then describe it, change ${section}, and move the line to "built". Otherwise move the line only.`)
+    if (messages.some((key) => isIn(key, group))) report('site/topics.json', `The app has texts "${group}" now. Can a reader use the object? Then describe it, change ${section}, and move the line to "documented". Otherwise move the line to "builtButNotReachable".`)
   }
-  const known = Object.keys({ ...built, ...planned, ...ignored })
+  const known = Object.keys({ ...documented, ...builtButNotReachable, ...planned, ...ignored })
   const unknown = new Set(messages.filter((key) => !known.some((group) => isIn(key, group))).map((key) => key.split('.').slice(0, 2).join('.')))
-  for (const group of unknown) report('site/topics.json', `The app has new texts "${group}". Describe the object, remove it from content/next.md, and add a line to "built" with its section.`)
+  for (const group of unknown) report('site/topics.json', `The app has new texts "${group}". Can a reader use the object? Then describe it, remove it from content/next.md, and add a line to "documented". Otherwise add a line to "builtButNotReachable".`)
+  if (Object.keys(builtButNotReachable).length > 0) checkClosedRooms()
+}
+
+/**
+ * Only the view model of the wings opens a room, and the web app only reads its state. When a file takes the view model itself, a reader can perhaps
+ * open a second room.
+ */
+function checkClosedRooms() {
+  const files = readdirSync(join(root, 'web/src'), { recursive: true, encoding: 'utf8' }).filter((name) => /(?<!\.test)\.tsx?$/.test(name))
+  const users = files.filter((name) => read(`web/src/${name}`).includes('createWingsViewModel')).map((name) => name.replaceAll('\\', '/'))
+  const readsOnly = users.length === 1 && read(`web/src/${users[0] ?? ''}`).includes('const [wings] = useViewModel(createWings)')
+  if (!readsOnly) report('site/topics.json', `The web app uses the view model of the wings in a new way (${users.join(', ') || 'no file has it'}). Can a reader open a second room now? Then describe the groups of "builtButNotReachable". Otherwise change checkClosedRooms in site/scripts/check.ts.`)
 }
 
 function checkColors() {

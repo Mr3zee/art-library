@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BOOK_WORDS, FILM_WORDS, type CardState } from './papers/cardKind.ts'
+import { BOOK_WORDS, FILM_WORDS, SERIES_WORDS, type CardState } from './papers/cardKind.ts'
 import { newsOf } from './useItemNews.ts'
 
 const read = (id: string, review: string) => ({ id, date: '2020', rating: null, review, isSaving: false })
@@ -43,6 +43,9 @@ void test('a reader of a film hears words of a film', () => {
   assert.equal(says(film({ media: ['DVD'] }), film({})), 'You own no copy.')
   assert.equal(says(film({}), film({ isHidden: true })), 'The label says “Only for me” now.')
   assert.equal(says(film({ isHidden: true }), film({})), 'The label says “Friends see this film” now.')
+  // The card of a series has no label.
+  assert.equal(newsOf(film({}), film({ isHidden: true }), SERIES_WORDS), null)
+  assert.equal(newsOf(film({}), film({ media: ['DVD'] }), SERIES_WORDS), 'Your copies: DVD.')
   const entry = { isSaving: true, isOpinion: false, lineId: null, understoodDate: null }
   assert.equal(says(film({}, { entry }), film({ reads: [read('1', '')] })), 'The line of 2020 is on the card.')
   assert.equal(says(film({}, { entry }), film({}, { hasProblem: true })), null)

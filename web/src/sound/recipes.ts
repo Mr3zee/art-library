@@ -15,6 +15,7 @@ export type SoundName =
   | 'cord'
   | 'refusal'
   | 'ratchet'
+  | 'punch'
   | 'stop'
   | 'stamp'
   | 'pen'
@@ -114,6 +115,12 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
   ratchet: (stage) => {
     rub(stage, { from: around(1150, 120), sharpness: 4, attack: 0.001, release: 0.012, gain: 0.2 })
     knock(stage, { frequency: around(210, 14), release: 0.02, gain: 0.08 })
+  },
+  /** The tongs of a conductor go through paper: a short bite and the spring of the tongs. */
+  punch: (stage) => {
+    knock(stage, { frequency: around(520, 30), release: 0.018, gain: 0.22 })
+    rub(stage, { from: around(1900, 160), sharpness: 2.4, attack: 0.001, release: 0.022, gain: 0.26 })
+    rub(stage, { at: 0.06, from: 1100, sharpness: 5, attack: 0.002, release: 0.02, gain: 0.08 })
   },
   /** The shelves settle on their stop: soft felt under heavy wood. */
   stop: (stage) => {

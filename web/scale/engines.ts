@@ -43,8 +43,8 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['a friend\'s book opens', 'the door stays shut', 'at home, the room is', 'nothing goes through another thing during a complete visit', 'a pull of the door edge', 'at night, all words in a friend\'s room', 'all words of a visit', 'Backspace never leaves'],
   },
   {
-    reason: 'The open can has its own papers and shaders.',
-    tests: ['all words of the open can are readable', 'the open can keeps the budgets', 'no control of the open film lies under', 'without WebGL, no control of the open film', 'the leader of an open film is'],
+    reason: 'The open can and the open case of a series have their own papers and shaders.',
+    tests: ['all words of the open case are readable', 'the open case keeps the budgets', 'no control of the open series lies under', 'the strip runs with the wheel', 'a press on a ring punches it', 'Escape goes back one step at a time, and only the keyboard', 'all words of the open can are readable', 'the open can keeps the budgets', 'no control of the open film lies under', 'without WebGL, no control of the open film', 'the leader of an open film is'],
   },
   {
     reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',

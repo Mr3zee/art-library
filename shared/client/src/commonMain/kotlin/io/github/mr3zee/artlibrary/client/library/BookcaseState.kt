@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  * @property lastTidyUp the last use of the duster, or `null`
  * @property problem the reason why the last turn wasn't saved. The book has its old position again.
  * @property canTryAgain [BookcaseViewModel.tryAgain] can do this turn again
+ * @property refusedTurn the last turn of a travel case that is too deep to show its front, or `null`
  * @property lastPlaced the last book that the user dropped, turned, or added, at the place where it is now, or `null`
  */
 data class BookcaseState(
@@ -27,6 +28,7 @@ data class BookcaseState(
     val lastTidyUp: TidyUp? = null,
     val problem: Problem? = null,
     val canTryAgain: Boolean = false,
+    val refusedTurn: RefusedTurn? = null,
     val lastPlaced: BookLocation? = null,
     val notice: Notice? = null,
     val libraryNumber: Int = 0,
@@ -99,6 +101,13 @@ data class HeldBook(
     val isRefused: Boolean = false,
     val position: ItemPosition? = null,
 )
+
+/**
+ * A long travel case kept its position: it is deeper than the board, so it can't show its front (MF22).
+ *
+ * @property number is different for each refusal
+ */
+data class RefusedTurn(val itemId: String, val shelfId: String, val number: Int)
 
 sealed interface Duster {
     data object OnHook : Duster

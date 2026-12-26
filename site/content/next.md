@@ -7,7 +7,7 @@ This page has no dates, because nobody can promise them. Nothing here works for 
 
 ## Films and series
 
-Films and series get a room of their own beside the room for books. A large part of it is built, but the library has no way to open it yet. The room for games comes after it.
+Films and series get a room of their own beside the room for books. The app already has a large part of it: cans for films, travel cases for series, and their cards. But no reader can open this room yet, because the library has no object that opens it. The room for games comes after it.
 
 You will write the card of a film, a series, or a game by hand.
 

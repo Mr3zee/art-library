@@ -848,7 +848,7 @@ S is up to one work package of an agent, M is two or three, and L is more. The s
 | F4 (done, closed) | Wall, cabinet, and functional objects of the film room | M | F2 |
 | F5 (done, without the separators) | Standing, lying, and face-out, and stacks, for films and books. See [The positions as built](#the-positions-as-built). | M | F3 |
 | F6 (done, closed) | The open can: lid, reel, leader, inspection card | M | F3 |
-| F7 | The travel case, the cans with stickers, the punch card | M | F6 |
+| F7 (done) | The travel case, the cans with stickers, the punch card | M | F6 |
 | F8 (done) | The extensions, the column, the signs, the move | M | F2 |
 | F9 | The light table | M | F6 |
 | F10 | The keys at the first sign-in, and the models on the desk | M | F2, F8 |
@@ -944,7 +944,7 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 
 | Value | Film can |
 |---|---|
-| Size | Diameter 184 mm. Thickness 30 mm below 90 minutes, 33 mm to 135 minutes and without a known length, 40 mm above (P-172). That is 1.5 times the first sizes, and a little more for the thinnest one: two lines of 11 px need its 30 mm. A series keeps 19 mm. The crate holds 4 cans, or 3 of the thickest ones. |
+| Size | Diameter 184 mm. Thickness 30 mm below 90 minutes, 33 mm to 135 minutes and without a known length, 40 mm above (P-172). That is 1.5 times the first sizes, and a little more for the thinnest one: two lines of 11 px need its 30 mm. A can of a season has 19 mm. The crate holds 4 cans, or 3 of the thickest ones. |
 | Triangles | 156 on a board. The open can has a finer mesh for the can and one for its lid, 2,788 for the front of the reel, and 3,072 for the film on it. |
 | Place | The foot is 3 mm down in the groove. A can goes up 7 mm before it comes out. |
 | Positions | Standing, lying (184 mm wide), and face-out (190 mm wide). See [The positions as built](#the-positions-as-built). |
@@ -955,10 +955,10 @@ The kind is `films` in `web/src/world/films/films.ts`. [Architecture](architectu
 | Tape in the color of the status | Yes | A film on the trolley has no status, so the cloth of its tape has no dye (P-175). |
 | Part of the poster on the band | Yes | The shader cuts it out of the picture of the cover. The design has a picture from the server for it. So the band needs no second download, and a late picture changes no can on a shelf (P-119). |
 | Title | Largest letters that fit, in one to three lines | The band has 89 mm for the title. No title has letters below 11 px in a window of 1150 × 650, and none has more than two lines. The wide letters come first, then the narrow ones, and then the narrow ones pressed to 85 % of their width. Of the 2,150 films of the demo, 587 have one line and 1,563 have two. 851 end with dots: the first cut comes at about 21 to 30 letters. The open can shows each title in full. |
-| Year, rating | Yes | In the same window, both have 11 px. The year is higher on the paper, because the round rim shows it from the side. A year that is too wide for the band is pressed together. The thin can of a series has no space for a year of 11 px, so it has none. |
+| Year, rating | Yes | In the same window, both have 11 px. The year is higher on the paper, because the round rim shows it from the side. A year that is too wide for the band is pressed together. A series has a case, see [The series case as built](#the-series-case-as-built). |
 | Band of a lying can | Yes | The atlas has one picture for both layouts. The shader turns the squares of the year and the rating, and it cuts another part of the poster. |
 | Can in front of the reader | It opens | See [The open can as built](#the-open-can-as-built). |
-| Series | – | Each one is a plain can of 19 mm until F7. A press on it does nothing. |
+| Series | A travel case | See [The series case as built](#the-series-case-as-built). |
 
 The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds are in `budgets` of `filmRoom.ts`, and `scale/films.spec.ts` and
 `scale/filmRoom.spec.ts` check them:
@@ -976,7 +976,7 @@ The budgets of the room with 2,000 films, in a window of 1150 × 650. The bounds
 What the next steps find:
 
 - **F5 (done):** `scale/positions.spec.ts` checks the positions in both rooms. `canLean` is still `false`, because the separators don't exist (D-F5-1).
-- **F7:** `canLook` in `shared/client` gives the size of a series, and `ItemKind.isInCan` says which items have a can. `canOpen` in `films.ts` keeps a series on its board.
+- **F7 (done):** see [The series case as built](#the-series-case-as-built).
 
 ### The open can as built
 
@@ -1004,10 +1004,8 @@ HTML on the 3D papers, as in an open book.
 
 - **Closing:** a press beside the papers, "Put back", or Escape. "Put back" needs one press for a book and a film, on a shelf and in the crate, also with the private note open: the note folds, and then the item closes and goes back. Escape and a press beside the papers first put away the status card, a stamp, an open line, the note, or the form, one after the other. A line that isn't ready waits in its can.
 - **Another device** puts the open film into the crate or gives it away: the can closes, and the slip says why. An unsaved text is on the card again when the film comes back.
-- **Crate:** a series has no "Open it" there, because nothing opens it yet.
 - **Without WebGL,** the card is a plain sheet. The card, the label for friends, the private note, the status, and "Put back" have their own places there, one after the other, and none covers another. A sheet that is too long scrolls.
 - **Late script:** `filmPapers` has the card. It loads after the lift, or with the first press on a can. When it doesn't come, the can goes back, and the slip says so with "Try again".
-- **F7** can use the card, `CardLines`, the note, and the status card. It needs a card for each season, and the punch card. `useOpenItem` needs a third view model, and `opensAs` a third value.
 
 #### The leader
 
@@ -1032,12 +1030,12 @@ has, the drawer for a correction, and the words for a new item.
 |---|---|
 | Seven pale drawers | Each one has a part of the alphabet. The guide has the tabs "Film" and "Series", and the own films or series with these letters stand behind the card, four at a time. |
 | The line on the card | It searches the own films or series of all letters. No other catalog has films, and the card says so: "These are only your own films. Others need a card by hand." |
-| A found card | It says where the item is. "Show it to me" brings a film to the reader, and gives the focus to a series. An own record has "Correct the record". |
+| A found card | It says where the item is. "Show it to me" brings the film or the series to the reader. An own record has "Correct the record". |
 | Orange drawer "+ New film" | An empty card by hand. The tabs change it into one of a series, and its texts stay. |
 | Card of a film | Title, directors, original title, year, minutes, and a picture |
 | Card of a series | Title, creators, original title, year, and a picture. The other side has one line for each season: number, name, episodes, and year. "+ Season", "+ Specials", and "Many…" add lines. |
 | A new can | It comes out of its drawer, turns, and goes to the trolley or to its shelf. The same steps as for a book, with the sizes of a can. |
-| Correction | The can closes and goes back. Then the filled card comes out of the orange drawer. After "Write it down" or "Leave it", the room shows the item. |
+| Correction | The can or the case closes and goes back. Then the filled card comes out of the orange drawer. After "Write it down" or "Leave it", the room shows the item. |
 
 | Part | As designed | Departure, and why |
 |---|---|---|
@@ -1046,11 +1044,73 @@ has, the drawer for a correction, and the words for a new item.
 | Original language | A field of the record | No line on the card. No object of the room shows the language, and the card has seven lines. |
 | Years of a series | First and last year | One line for the first year. The record of a series has no last year, and each season has its own one. |
 | A half-written card | It locks the room | It waits in its drawer, also while the reader is in another room. Only a card that is out locks the room, because its paper is in front of the reader. |
-| "+ Season" on the strip | In the open case | Only on the index card. The open case comes with F7. |
+| "+ Season" on the strip | In the open case | Only on the index card, which the card of the complete series brings. |
 
 - **The page without WebGL** has all eight drawers as buttons, because each one has other cards. The book room has one button.
-- **F7:** a series that the reader adds stands on its board. The only way to its record is a card in a drawer. The head of the strip needs `onCorrect` of `World.tsx`.
+- **A series** has "Correct the record" on the card of the complete series, behind the head of its strip.
 - **The games room** has a door and no drawers. `RoomDescription.catalog` with `records: 'GAMES'` gives it the view model, and `CatalogCardsProps` is the form of its cards.
+
+### The series case as built
+
+The case is a part of the kind `films`. `travelCaseForm.ts` has its measures, and `travelCaseShader.ts` has its branch in the shader of the items. `OpenCase` is the case in front
+of the reader. `seriesPlan.ts` has the places in each window, `stripPlan.ts` the places on the strip, and `stripGeometry.ts` the folds.
+
+| Part of the closed case | As designed | Departure, and why |
+|---|---|---|
+| Width | 31, 109, 206, and 400 mm for 1, 5, 10, and 20 seasons | None. A series without a season has a case with one can without a number. |
+| Depth | 200 mm | 186 mm. The deeper case touches the back of the cabinet when a neighbor pushes it. |
+| Front | The title, the number of seasons, one dot for each season, the year, and the rating | A case of one or two seasons has the title across its width, from the bottom to the top. |
+| Strap | In the color of the status | None. A series on the trolley has a strap without a dye (P-175). |
+| Two cases of a long series | They stand beside each other and move together | None. When the board has no space for the second one, it stands on the next board. |
+| Front to the reader | Up to 9 seasons | A longer case stays, and the message says that it is too deep. |
+| Trolley and crate | Not in the design | There, a case with more than 5 cans folds to 109 mm and stands for all cases of its series. It is wide again on a shelf and in front of the reader. |
+
+| Part of the open case | What the reader does with it |
+|---|---|
+| Head of the strip | A press brings the card of the complete series. |
+| Row of a season | A press takes its can out. The wheel and the arrow keys move the strip. |
+| Rings | A press on a ring punches all rings up to it. A press on the last hole closes it. An earlier hole is a part of the row. |
+| Dial | A season with more than 24 episodes has it. A press punches one episode, the arrow keys turn it, and a press on the counter takes a number. |
+| "Finished today" on a row | It is there after the last punch and writes nothing. A press opens the card of the season, and the line is written there. |
+| Can that is out | A press opens it, and its card comes out. |
+| End of the strap, beside the head | A press brings the card of the series with the status card on it. |
+| Card of a season | Its rings, its lines, "Not finished", "Finished today", "Watch again", and its private note |
+| Card of the series | The status, the copies, the creators, its lines, and its private note. An own record has "Correct the record" in the printed head, and a press on the print does the same. The case goes back, and then the index card comes out of the drawer. |
+
+| Part | As designed | Departure, and why |
+|---|---|---|
+| Card of a series over the case | On top of the open can or the case | The lid of the can lies on the case then, because the window has no space at the right. The case is 9 mm behind the card, so the lid has its place between them. |
+| Status at the strap | The status card comes at the lid | It comes on the card of the series, because the word of the status stands there. So the reader has one place for it. |
+| Series with more than 40 seasons | Not in the design | The open case and the next one come to the reader. The other cases stay on their boards. |
+| Closed case beside the open one | It shows its short side | A paper label with its seasons is on this side. It is there only in front of the reader. |
+| Orange tips at the current row | At both ends of the strip | With two columns, only the color of the row shows it, because a tip at the edge names two rows. |
+| Case whose board isn't in the view | Not in the design | It comes over a side of the window, because the floor is at the lower edge. |
+
+- **Escape** goes back one step at a time: the status card or a form, the note, the card, and then the case. "Put back" needs one press, also with a card and its note open.
+- **Crate:** the case opens there with the same strip and the same cards. They have no rings to press, no forms, and no offers (P-124). `CrateBook.seasons` has their texts.
+- **Another device** puts the open series into the crate or gives it away: the case closes, and the slip says why.
+- **Without WebGL,** the strip is a picture with the same buttons over it. The can is a frame with a word. The cards are plain sheets, as the one of a film.
+- **Smallest text** at 1150 × 650: 11 px, on the cards and on the strip. The contrast of the strip is at least 7.8 by day and 4.8 at night.
+- **Friends:** a visitor sees the cases and can't open one (D-M7-3).
+
+The budgets with an open series at 1150 × 650, from `scale/openSeries.spec.ts`:
+
+| Value | Measured | Bound |
+|---|---|---|
+| Textures at rest with an open case | 46 for 1 and 20 seasons, 47 for 5 and 40 | 48 |
+| Textures with a card, and after the ink pad | 47 and 48 | 48 |
+| Draw calls of the room at rest, 2,000 items | 159, and 2 of them are all closed cases. The shader moves the two buckles of a wide case apart, so narrow and wide cases have one mesh. | 160 |
+| Draw calls in a motion | 190, when the two cases change their places | 215 |
+| Triangles in a motion | 343,314, in the same motion | 800,000 |
+| Shaders that compile in a motion | 0 | 0 |
+
+What G1 can use for the cases of the games:
+
+- `CaseInHand` in `OpenCase.ts` for more than one closed box in front of the reader, and `setPose` for a box that turns to its short side.
+- `HandCan.ts` and `singleItem.ts`: one item with a finer mesh and its own print in front of the reader.
+- `SeriesTable` with its slot for a card: one card at a time, and Escape goes back one step at a time.
+- `writeFit` in `paintStrip.ts`: a text that gets smaller to a limit and then ends with dots.
+- `useStillPages`: the papers of an item that nobody can change.
 
 ### The positions as built
 
@@ -1080,7 +1140,7 @@ A friend sees it and can't change it.
 
 **What the next steps find**
 
-- **F7, the series case, and G1, the games:** add the widths and the limits to `ItemPosition.kt`, and the marks of the front to `frontMarks.ts`. A series case with more than 9 seasons has no face-out.
+- **G1, the games:** add the widths and the limits to `ItemPosition.kt`, and the marks of the front to `frontMarks.ts`.
 - `positionsOf` of the kind can be `null` for a position. The turn then goes to the next one.
 - `ROOMS` in `scale/positions.spec.ts` is the list of rooms for all tests of the positions. Add the room there.
 
@@ -1115,11 +1175,13 @@ It is the bookplate of a book in the style of the inspection card (MF7), see [Bu
   its picture (`FILM_PRINT`).
 - `PlatePrint` in `platePrint.ts` is the form of the words and the picture of one kind. The messages of the film start with `film.label.`.
 - `hasLabel` of `FilmHead` keeps the space free. Without it, the head has the complete width of the card.
+- The paper lies on the card in `HandCan`, which the can of a film and the can of a season share. Only `OpenCan` starts it.
 
 **What the next steps find**
 
-- **F7:** a series is one item (Model 9). So only the card of the whole series gets the label, and the card of a season has none. It needs a `PlatePrint` with the
-  messages `series.label.…`, and the news in its `CardWords`.
+- **The label of a series:** a series is one item (Model 9). So only the card of the whole series gets the label, and the card of a season has none. It isn't built yet.
+  It needs a `PlatePrint` with the messages `series.label.…`, and the news in `SERIES_WORDS`, which leaves the side out now. `OpenCase` must start the paper, and wait
+  for it when it closes, as `OpenCan` does.
 - **G1:** the play record of a game uses the same corner, with `game.label.…`.
 
 ### New and reused

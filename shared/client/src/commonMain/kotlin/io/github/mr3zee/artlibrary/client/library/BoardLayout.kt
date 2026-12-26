@@ -9,8 +9,9 @@ import kotlin.math.tan
  *
  * @property widthMm the length of the board that the item takes in its [position]
  * @property stackId lying items beside each other with the same value lie on each other, and the first one is at the bottom
+ * @property index the position in the list. All cases of one series have the same one.
  */
-internal class BoardItem(
+internal data class BoardItem(
     val itemId: String,
     val thicknessMm: Int,
     val heightMm: Int,
@@ -19,10 +20,12 @@ internal class BoardItem(
     val position: ItemPosition = ItemPosition.STANDING,
     val widthMm: Int = thicknessMm,
     val stackId: String? = null,
+    val index: Int = 0,
+    val caseNumber: Int = 0,
 )
 
 /**
- * The place of a book on the boards of one list.
+ * The place of a book on the boards of one list. A long series has one place for each of its cases, all with the same [itemId] and [index].
  *
  * @property index the position in the list
  * @property board the number of the board, from 0 at the top
@@ -31,6 +34,7 @@ internal class BoardItem(
  * @property widthMm the length of the board that the book takes. All items of a stack have the width of the widest one.
  * @property stackId the lowest item of the stack that a lying item is in, also when it lies alone. `null` for the other positions.
  * @property belowMm the height of the items below this one
+ * @property caseNumber see [BookFace.caseNumber]
  */
 data class BookSlot(
     val itemId: String,
@@ -42,10 +46,11 @@ data class BookSlot(
     val position: ItemPosition = ItemPosition.STANDING,
     val stackId: String? = null,
     val belowMm: Int = 0,
+    val caseNumber: Int = 0,
 )
 
 /** What takes one place on a board: one item, or a stack. Nothing is behind it. */
-private class Block(val index: Int, val items: List<BoardItem>) {
+private class Block(val items: List<BoardItem>) {
     val first = items.first()
     val widthMm = items.maxOf { it.widthMm }
     val isStanding = first.position == ItemPosition.STANDING
@@ -70,7 +75,7 @@ private fun blocksOf(items: List<BoardItem>, tallestStackMm: Int): List<Block> {
                 end++
             }
         }
-        blocks += Block(start, items.subList(start, end))
+        blocks += Block(items.subList(start, end))
         start = end
     }
     return blocks
@@ -98,9 +103,9 @@ internal fun arrangeOnBoards(items: List<BoardItem>, boardMm: Double, tallestSta
         val lean = neighbor?.let { leanOf(block.first, it, boardMm - end) }
         val stackId = block.first.itemId.takeIf { block.first.position == ItemPosition.LYING }
         var belowMm = 0
-        block.items.forEachIndexed { inBlock, item ->
+        for (item in block.items) {
             slots += BookSlot(
-                item.itemId, block.index + inBlock, board, end + (lean?.footMm ?: 0.0), lean?.degrees ?: 0.0, block.widthMm, item.position, stackId, belowMm,
+                item.itemId, item.index, board, end + (lean?.footMm ?: 0.0), lean?.degrees ?: 0.0, block.widthMm, item.position, stackId, belowMm, item.caseNumber,
             )
             belowMm += item.thicknessMm
         }

@@ -69,7 +69,7 @@ When something goes wrong, a note hangs above the bookcase. It says what happene
 
 "The library didn't confirm the change" means that the connection broke at a bad moment. The change can be saved or not. Pull the lamp cord two times, look, and try again if you need to.
 
-## The bell on the wall
+## The bell on the wall {objects: Small bell with a red felt hood on the wall}
 
 A small bell with a red felt hood hangs between the bookcase and the cart. Press it to switch the sounds of the room off or on. The bell with the felt cap in the [drawer of the desk](#the-drawer-of-the-desk) does the same.
 

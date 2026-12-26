@@ -10,6 +10,7 @@ export class CoverPicture {
   readonly canvas = document.createElement('canvas')
   private readonly book: BookView
   private readonly drawTitle: FrontFace['drawTitle']
+  private readonly drawOver: FrontFace['drawOver']
   /** The image that covers the title completely, or `null`. */
   image: HTMLImageElement | null = null
 
@@ -17,9 +18,10 @@ export class CoverPicture {
    * @param image the image, or `null` when it isn't there yet
    * @param face the size of the picture in millimeters, and its drawing without an image. Without it, the picture covers the front of the book.
    */
-  constructor(book: BookView, pixelsPerMm: number, image: HTMLImageElement | null, face: FrontFace = { width: book.widthMm, height: book.heightMm, drawTitle }) {
+  constructor(book: BookView, pixelsPerMm: number, image: HTMLImageElement | null, face: Pick<FrontFace, 'width' | 'height' | 'drawTitle' | 'drawOver'> = { width: book.widthMm, height: book.heightMm, drawTitle }) {
     this.book = book
     this.drawTitle = face.drawTitle
+    this.drawOver = face.drawOver
     this.canvas.width = Math.round(face.width * pixelsPerMm)
     this.canvas.height = Math.round(face.height * pixelsPerMm)
     this.texture = new CanvasTexture(this.canvas)
@@ -33,7 +35,9 @@ export class CoverPicture {
 
   private paintTitle() {
     const context = this.canvas.getContext('2d')
-    if (context) this.drawTitle(context, this.book, this.canvas.width, this.canvas.height)
+    if (!context) return
+    this.drawTitle(context, this.book, this.canvas.width, this.canvas.height)
+    this.drawOver?.(context, this.canvas.width, this.canvas.height)
   }
 
   /** Draws the image in place of the title. */
@@ -43,6 +47,7 @@ export class CoverPicture {
     if (!context) return
     context.clearRect(0, 0, canvas.width, canvas.height)
     drawCover(context, image, canvas.width, canvas.height)
+    this.drawOver?.(context, canvas.width, canvas.height)
     this.image = image
     this.texture.needsUpdate = true
   }

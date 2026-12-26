@@ -57,6 +57,8 @@ const COVER_PAINT_MS = 30
 /** So many books come out of a drawer or go back at the usual speed. With more of them, the same motion plays faster. */
 const CALM_BOOKS = 10
 const MOST_SPEED = 3
+/** An item that can't turn starts to the front with this speed, in millimeters for each second. */
+const REFUSED_TURN_SPEED = 260
 /** The boards above and below the view whose texts are planned at rest. */
 const AHEAD_BOARDS = 12
 /** More than the width of the room. */
@@ -167,6 +169,8 @@ export class ItemField {
   private focusedId: string | null = null
   private heldId: string | null = null
   private awayId: string | null = null
+  /** The other cases of the long series that the reader has. */
+  private readonly awayWith = new Set<string>()
   /** The books that change their places together. */
   private shuffle: RunningShuffle | null = null
   private order = 0
@@ -1100,7 +1104,7 @@ export class ItemField {
       // A book that comes into the view with a known cover or text has it at once.
       this.dress(actor)
       if (actor.text.isAtRest) actor.text.jump(this.atlas.find(book)?.isPainted ? 1 : 0)
-      actor.isAway = book.itemId === this.awayId
+      actor.isAway = book.itemId === this.awayId || this.awayWith.has(book.itemId)
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.notePlainBooks()
@@ -1326,11 +1330,13 @@ export class ItemField {
         isGone = true
         continue
       }
+      if (actor.hasNewSize) this.instances.writeSize(actor)
       this.instances.writeMatrices(actor)
       this.instances.writeTraits(actor)
       this.instances.writeShares(actor)
     }
     if (isGone) this.mount()
+    this.instances.uploadSizes()
     this.instances.uploadTraits()
     this.uploadMatrices()
     const { hasBooksInDrawer } = this
@@ -1745,6 +1751,16 @@ export class ItemField {
     this.wake(held)
   }
 
+  /** The item can't turn. It comes out a little and goes back. */
+  refuseTurn(itemId: string) {
+    const actor = this.actors.get(itemId)
+    if (actor?.mode !== 'shelf') return
+    // A thing in a groove can only go up, as under the pointer.
+    if (actor.rules.hover.up > 0) actor.level.push(REFUSED_TURN_SPEED / 3)
+    else actor.pull.push(REFUSED_TURN_SPEED)
+    this.wake(actor)
+  }
+
   /** The reader has the book, so its place is empty. */
   setAway(itemId: string | null) {
     const before = this.awayId === null ? undefined : this.actors.get(this.awayId)
@@ -1775,6 +1791,21 @@ export class ItemField {
       this.wakeFlights()
       this.motor.start(this.step)
     }
+  }
+
+  /** The other cases of a long series leave their boards with the first one, and come back with it. */
+  setAwayWith(itemIds: readonly string[]) {
+    const all = new Set([...itemIds, ...this.awayWith])
+    this.awayWith.clear()
+    for (const itemId of itemIds) this.awayWith.add(itemId)
+    for (const itemId of all) {
+      const actor = this.actors.get(itemId)
+      if (!actor) continue
+      actor.isAway = this.awayWith.has(itemId)
+      if (!actor.isAway) actor.settle(this.floorOf(actor.place))
+      this.wake(actor)
+    }
+    this.motor.start(this.step)
   }
 
   /** The place of the book of the reader, in each frame in which it moves. */
@@ -1839,6 +1870,20 @@ export class ItemField {
     const actor = this.actors.get(itemId)
     if (actor?.mode === 'shelf') return actor.pose
     return { ...new Actor(this.kind, place, this.floorOf(place), this.row - tokens['size.plank']).pose }
+  }
+
+  /** The board of the item is in the view, or it lies in the crate. */
+  isInView(itemId: string): boolean {
+    if (this.crated(itemId)) return true
+    const place = this.boards.of(itemId)
+    return !!place && this.boards.isInView(place)
+  }
+
+  /** The picture of an item for another mesh: its place in the texture of the covers, and what it is, see `shares` in `bookMaterial.ts`. */
+  pictureOf(itemId: string): { rect: readonly number[]; front: number } | null {
+    const { picture } = this.actors.get(itemId) ?? { picture: null }
+    const cell = picture === null ? null : this.covers.cell(picture)
+    return cell && picture !== null ? { rect: cell.rect, front: this.covers.isPicture(picture) ? 2 : 1 } : null
   }
 
   bookOf(itemId: string): BookView | undefined {

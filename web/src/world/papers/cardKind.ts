@@ -1,9 +1,10 @@
-import type { BookView, CrossedOutLineView, OpenBookView, OpenBookViewModel, OpenFilmView, OpenFilmViewModel, RatingView } from 'art-library-client'
+import type { BookView, OpenBookView, OpenBookViewModel, OpenItemView, OpenItemViewModel, RatingView } from 'art-library-client'
 import { createContext, use } from 'react'
 import { formatName, statusName } from '../books/text.ts'
 import { copyNames } from '../films/copies.ts'
 import { filmStatus } from '../films/filmText.ts'
 import { formats, say, t } from '../../texts/texts.ts'
+import type { CrossedLine } from './writing.ts'
 
 /** The line that the user writes. */
 export interface CardEntry {
@@ -56,10 +57,14 @@ export interface StatusDraft {
  */
 export interface CardState {
   item: BookView
+  /** The complete item, with the lines of its own card. It differs from `item` while the card of a season is open. */
+  series: BookView
+  /** The season of the card, or `null` for a card of the complete item. */
+  season: number | null
   entry: CardEntry | null
   offersOpinion: boolean
   privateNotes: string | null
-  crossedOutNotes: readonly CrossedOutLineView[]
+  crossedOutNotes: readonly CrossedLine[]
   /** The crossed-out line after the first press on "Rub it out". */
   rubbingId: string | null
   notesDraft: NoteDraft | null
@@ -91,6 +96,8 @@ export function cardOfBook(view: OpenBookView): CardState | null {
   if (!book) return null
   return {
     item: book,
+    series: book,
+    season: null,
     entry: entry
       ? {
           isOpinion: entry.isOpinion,
@@ -122,13 +129,15 @@ export function cardOfBook(view: OpenBookView): CardState | null {
   }
 }
 
-/** @returns `null` when no film is open */
-export function cardOfFilm(view: OpenFilmView): CardState | null {
+/** The state of an open film or series. @returns `null` when none is open */
+export function cardOfItem(view: OpenItemView): CardState | null {
   const { item, card, statusDraft } = view
   if (!item || !card) return null
   const { entry, notesDraft } = card
   return {
-    item: item.book,
+    item: withLinesOf(item.book, card),
+    series: item.book,
+    season: card.season ?? null,
     entry: entry
       ? {
           isOpinion: entry.isOpinion,
@@ -146,7 +155,7 @@ export function cardOfFilm(view: OpenFilmView): CardState | null {
       : null,
     offersOpinion: card.offersOpinion,
     privateNotes: card.privateNotes ?? null,
-    crossedOutNotes: item.book.crossedOut.filter(({ kind }) => kind === 'NOTES'),
+    crossedOutNotes: card.crossedOutNotes.map(crossedLine),
     rubbingId: card.rubbingId ?? null,
     notesDraft: notesDraft ? { text: notesDraft.text, isSaving: notesDraft.isSaving, problem: textOf(notesDraft.problem), remaining: notesDraft.remaining ?? null } : null,
     shelfOnlyReason: textOf(item.shelfOnlyReason),
@@ -161,8 +170,20 @@ export function cardOfFilm(view: OpenFilmView): CardState | null {
   }
 }
 
-/** The film's view model with the names that the papers use. It is made once for each view model. */
-export function modelOfFilm(model: OpenFilmViewModel): CardModel {
+type ItemCard = NonNullable<OpenItemView['card']>
+
+export const crossedLine = ({ id, kind, date, rating, text, venue, linesAbove, isSaving }: ItemCard['crossedOut'][number]): CrossedLine =>
+  ({ id, kind, date, rating, text, venue, readsAbove: linesAbove, isSaving })
+
+/** The face of a series has only the lines of the complete series. The papers of a season read the lines of its own card from the same place. */
+export function withLinesOf(book: BookView, card: ItemCard): BookView {
+  if (card.season === null || card.season === undefined) return book
+  const own = { reads: card.lines, opinion: card.opinion, crossedOut: card.crossedOut.map(crossedLine) }
+  return Object.create(book, Object.fromEntries(Object.entries(own).map(([name, value]) => [name, { value, enumerable: true }]))) as BookView
+}
+
+/** The view model of a film or a series with the names that the papers use. It is made once for each view model. */
+export function modelOfItem(model: OpenItemViewModel<OpenItemView>): CardModel {
   return {
     writeEntry: (date) => { model.writeEntry(date) },
     editEntry: (lineId) => { model.editEntry(lineId) },
@@ -243,6 +264,12 @@ export const BOOK_WORDS: CardWords = {
   },
 }
 
+/** The words for other copies of a film or of a series. */
+function copiesNews(before: BookView, { media }: BookView): string | null {
+  if (before.media.join() === media.join()) return null
+  return media.length > 0 ? t('film.news.copy.spoken', { copies: formats().list(copyNames(media)) }) : t('film.news.no-copy.spoken')
+}
+
 export const FILM_WORDS: CardWords = {
   lines: () => t('film.card.lines.spoken'),
   noLines: () => t('film.card.empty.spoken'),
@@ -255,10 +282,9 @@ export const FILM_WORDS: CardWords = {
     opinion: () => t('film.news.opinion.spoken'),
     note: () => t('film.news.note.spoken'),
     status: (status) => (status ? t('film.news.status.spoken', { status }) : t('film.news.no-status.spoken')),
-    other: (before, { media, isHidden }) => {
-      if (before.isHidden !== isHidden) return t(isHidden ? 'film.label.news.hidden.spoken' : 'film.label.news.shown.spoken')
-      if (before.media.join() === media.join()) return null
-      return media.length > 0 ? t('film.news.copy.spoken', { copies: formats().list(copyNames(media)) }) : t('film.news.no-copy.spoken')
+    other: (before, now) => {
+      if (before.isHidden !== now.isHidden) return t(now.isHidden ? 'film.label.news.hidden.spoken' : 'film.label.news.shown.spoken')
+      return copiesNews(before, now)
     },
   },
 }
@@ -267,3 +293,14 @@ export const FILM_WORDS: CardWords = {
 export const CardWordsContext = createContext(BOOK_WORDS)
 
 export const useCardWords = () => use(CardWordsContext)
+
+/** A series has showings as a film has, and its own words for what a change of the card did. */
+export const SERIES_WORDS: CardWords = {
+  ...FILM_WORDS,
+  news: {
+    ...FILM_WORDS.news,
+    status: (status) => (status ? t('series.news.status.spoken', { status }) : t('series.news.no-status.spoken')),
+    // Its card has no label for friends, so a change of the side has no words.
+    other: copiesNews,
+  },
+}

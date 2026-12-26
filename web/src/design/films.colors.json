@@ -33,6 +33,21 @@
     "light": "#aea796",
     "dark": "#7d7768"
   },
+  "case": {
+    "leather": "#4a3020",
+    "metal": "#c9b893",
+    "lining": "#8c2a1c"
+  },
+  "strip": {
+    "paper": "#f0e2c4",
+    "fold": "#d8c6a0",
+    "margin": "#cf6a50",
+    "rule": "#cfbf9c",
+    "hole": "#2b1a10",
+    "ring": "#66502f",
+    "next": "#dd5520",
+    "current": "#f2b277"
+  },
   "undyed": "#d9caa5",
   "band": {
     "paper": "#eadcba",

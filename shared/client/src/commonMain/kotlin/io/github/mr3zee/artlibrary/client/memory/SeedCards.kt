@@ -39,6 +39,8 @@ private val ownRecords = mapOf(
     // A season without a number of episodes, a season with a year as its number, and the specials.
     OWN_SERIES to ManualRecord(
         "Grandmother's Weather Report",
+        originalTitle = "Großmutters Wetterbericht",
+        originalLanguage = "de",
         year = 1998,
         details = RecordDetails.Series(listOf("Demo Reader"), listOf(Season(0, "The lost tapes"), Season(1), Season(1998, episodes = 52, year = 1998))),
     ),
