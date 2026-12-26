@@ -75,7 +75,8 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   can meet another moment of it.
   `SCALE_SPEED=1` gives the real clock. A test with `slowFrames` needs it too: `test.use({ clock: 'real' })`. The CI and
   `tools/ci-like.sh` have the real clock for all tests except the ones with `test.use({ clock: 'counted' })`. These compare times or steps of a
-  motion, so each frame must have the same time for the page there too.
+  motion, so each frame must have the same time for the page there too. A `pass` of more than a minute also needs this clock, because the real one
+  waits for the real time. Without it, the test fails at once, with each command.
 - A test that measures a time says "not measured" when it misses its limit on a busy machine, see `scale/measure.ts`.
 - Each run serves the app on its own free port for both parts. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that runs already.
 - `scripts/builtApp.ts` keeps the built apps in the temporary directory of the machine. A run builds the app only when no worktree built the
@@ -87,11 +88,16 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
 - The CI runs no test about the look of the room, because no person sees the picture of the lowest quality (P-122). `scale/notInCi.ts` has the list
   with the reasons. A new test that reads pixels, colors, or shadows, or that counts the frames or the draw calls of a level of quality, belongs there.
 - `tools/ci-like.sh` runs the tests as the CI does, in a Linux container with two processors.
-- The CI job `room` has eight runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/8`. `CI_PARTS` in
-  `scripts/scale.ts` has the number of tests in each part. For another part, add a number there and to `matrix.part` in
-  `.github/workflows/ci.yml`, and change the 8 of `--shard`.
-- The runners are not equally fast: in the first three runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on
-  another runner. A part takes about 10 minutes on the fastest runner and 19 on the slowest one.
+- The CI job `room` has 14 runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/14`. There,
+  `scripts/ciParts.ts` makes the parts, not Playwright: each part needs about the same time.
+  - `scale/ciTimes.json` has the time of each test on a runner of usual speed. A new test without a time counts as the average of its file, so
+    new tests go to all parts.
+  - `pnpm test:names` says how long a part needs. It fails when the longest part doesn't fit into the time limit of the job on the slowest
+    runner. Then add parts: to `matrix.part` and to `--shard` in `.github/workflows/ci.yml`. GitHub runs at most 20 jobs at the same time, and the
+    other jobs of a push need 6 of them.
+  - `gh run view <run> --log > run.log` and `pnpm test:times run.log` add the times of a run. Do it when many tests have no time.
+- The runners are not equally fast. In 30 jobs of four runs, the slowest one needed 1.65 times as long as a usual one for the same tests, and
+  the fastest one 0.6 times.
 - A part took from 1.5 to 2.5 times as long on a runner as in the container of `tools/ci-like.sh` on an Apple M4 Max.
 - Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
   only.
