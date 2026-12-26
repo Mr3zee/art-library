@@ -163,7 +163,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:floor'], ground: 'none', isWide: true, turn: [20, 40], states: [{ name: 'At rest', near: [0.75, 0.97] }], motions: [],
   },
   {
-    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',
+    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',
     states: [
       { name: 'Paperback', near: [0.5, 0.3] }, { name: 'Cloth', items: ['item-27'], near: [0.5, 0.2] }, { name: 'Leather', items: ['item-8'], near: [0.4, 0.2] },
       { name: 'Under the pointer', go: hoveredItem(BOOK) }, { name: 'With the keyboard', go: (page) => item(page, BOOK).focus() },

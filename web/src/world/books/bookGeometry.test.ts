@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { Matrix4, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { gutterAt } from './bookForm.ts'
-import { BOARD_MM, createBlock, createCase, createFrontRibbon, createHeadRibbon, createOpenBlock, createOpenRibbon, createPages, OVERHANG_MM, PART, SHOULDER_MM, TRIANGLES } from './caseGeometry.ts'
+import { createBlock, createCase, createFrontRibbon, createHeadRibbon, createOpenBlock, createOpenRibbon, createPages, TRIANGLES } from './bookGeometry.ts'
+import { BOARD_MM, OVERHANG_MM, PART, SHOULDER_MM } from './caseGeometry.ts'
 import { createSheet } from './sheetGeometry.ts'
 
 /**
