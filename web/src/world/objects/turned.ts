@@ -142,7 +142,7 @@ export function turned(profile: readonly (readonly [number, number])[], segments
 }
 
 /** A caller that gives so many times the facets that the size needs has drawn the piece itself. */
-const FINE = 1.5
+const FINE = 1.35
 
 /** The piece with exactly the given parts: smooth between its edges, and with sharp edges. */
 function drawn(profile: readonly (readonly [number, number])[], segments: number, steps: number): BufferGeometry {

@@ -93,11 +93,12 @@ export class SolidBuilder {
     const size: Axis = [width, height, depth]
     const start = this.positions.length / 3
     const offset = [hash(seed, 2, 5), hash(seed, 3, 5)] as const
-    // A mirrored part of the picture is another board, and it is a little darker. The frame of the red cabinet has seed 4: the stakeholder approved it
-    // as it is, so that seed isn't mirrored.
-    const [flipU, flipV] = [hash(seed, 11, 5) < 0.5 ? 1 : -1, hash(seed, 13, 5) < 0.5 ? -1 : 1]
-    const tint = (block.tint ?? 1) * (0.93 + hash(seed, 1, 5) * 0.14) * (flipU < 0 ? 0.95 : 1)
     const along = 'xyz'.indexOf(grain)
+    // A mirrored part of the picture is another board, and it is a little darker. A wall is wider than a board. The frame of the red cabinet has
+    // seed 4: the stakeholder approved it as it is, so that seed isn't mirrored.
+    const isBoard = size.every((length, axis) => axis === along || length < GRAIN_TILE.width)
+    const [flipU, flipV] = [isBoard && hash(seed, 11, 5) >= 0.5 ? -1 : 1, isBoard && hash(seed, 13, 5) < 0.5 ? -1 : 1]
+    const tint = (block.tint ?? 1) * (0.93 + hash(seed, 1, 5) * 0.14) * (flipU < 0 ? 0.95 : 1)
     const crown = block.crown ?? 0
     for (const { normal, right, up } of FACES) {
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
