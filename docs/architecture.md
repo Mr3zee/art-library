@@ -1980,12 +1980,16 @@ the tests load it, so the app has nothing of it.
 | File | Has |
 |---|---|
 | `list/` | One entry for each element: its ID, its name, its source files, its states, and its motions, each with the way of the reader to it |
+| `pick.ts` | The words for the items of a picture, for example a stack of three cans, or five items in the crate. A choice fails when the room doesn't have it. |
 | `stand.ts` | The stand in the page. It takes everything else out of the picture of the real room, and puts a gray ground below or behind the element. The element stays at its place, with its own lights. |
 | `shots.ts`, `shoot.ts` | The pictures: from the front, from the side, and near, by day and at night. A motion runs on the held clock of `scale/clock.ts`, frame by frame. |
 | `page.ts`, `html.ts` | The page with the pictures, and with the state of each element in [visual-audit.md](visual-audit.md) |
 
 - `pnpm catalog:shoot` in `web/` takes all pictures into `web/catalog/out`. With IDs, it takes only these: `pnpm catalog:shoot books-lamp can-open`.
   After a stop, `--missing` goes on. An element that fails is red on the page, and the command ends with code 1.
+- An entry never names an item by its ID, because a change of the demo data gives the ID to another item. The shoot of an element fails when the room
+  doesn't have the items of the entry, when its items are on two boards, when a motion doesn't end as its `ends` says, or when the near picture shows
+  almost only the wall.
 - `pnpm catalog:page` builds the page in `web/catalog/out/page`. It uses nothing from another host. It marks the elements that look different than
   in the last build.
 - A new object, item, or paper in the world needs its entry in `web/catalog/list` and its row in `docs/visual-audit.md`. `catalog/elements.test.ts`

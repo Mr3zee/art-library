@@ -1,4 +1,5 @@
 import { clicked, failing, filled, inTurn, keyed, labelOf, objectOf, openBook, openLabel, pointOf, press, pressed, removeShelf, word } from '../drives.ts'
+import { neighbors, titled } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const FLAT = { items: [], ground: 'air', turn: null, room: 'books' } as const
@@ -61,9 +62,9 @@ export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],
     states: [
-      { name: 'Read', near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: ['item-8', 'item-11', 'item-14', 'item-15', 'item-16', 'item-23'], ground: 'floor', turn: [30, 20], near: [0.5, 0.12] },
+      { name: 'Read', near: [0.5, 0.92], go: openBook('Foundation') }, { name: 'On the spines', parts: [], items: neighbors(6, 'books with ribbons, Dune first', (row) => row[0]?.title === 'Dune' && row.every(({ hasRibbon }) => hasRibbon)), ground: 'floor', turn: [30, 20], near: [0.5, 0.12] },
     ],
-    motions: [{ name: 'Falls into the fold', how: 'Press the book.', parts: ['pulled'], items: ['item-14'], papers: ['.page', '.plate-layer', '.note-layer'], play: async (page) => {
+    motions: [{ name: 'Falls into the fold', how: 'Press the book.', parts: ['pulled'], items: titled('Foundation'), papers: ['.page', '.plate-layer', '.note-layer'], play: async (page) => {
       const { x, y } = await pointOf(page, 'Foundation')
       await page.mouse.click(x, y)
     } }],
