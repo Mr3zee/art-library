@@ -1,19 +1,21 @@
-import { Mesh } from 'three'
+import { Mesh, PlaneGeometry } from 'three'
 import { tokens } from '../../../design/design.ts'
+import colors from '../../../design/films.colors.json' with { type: 'json' }
+import { hash } from '../../../design/noise.ts'
 import { t } from '../../../texts/texts.ts'
 import { createDrawers, type DrawerForm } from '../../objects/CatalogDrawers.ts'
 import { crate as woodenCrate, CrateObject } from '../../objects/CrateObject.ts'
 import { CRATE } from '../../objects/crateForm.ts'
 import { lettersOf } from '../../objects/drawerLetters.ts'
-import { addOldCards } from '../../objects/furniture.ts'
-import { DRAWER_DEPTH } from '../../objects/plans.ts'
+import { DRAWER_DEPTH, DRAWER_FREE_MM, NEW_CARDS_MM } from '../../objects/plans.ts'
 import { duster as featherDuster, DusterObject } from '../../objects/DusterObject.ts'
 import { lamp as pendantLamp, LampObject, type ShadeForm } from '../../objects/LampObject.ts'
 import { labelSize } from '../../objects/labelForm.ts'
-import { addKnob, addScrew } from '../../objects/parts.ts'
+import { addKnob, addScrew, at } from '../../objects/parts.ts'
 import { defineObject, type BodyParts } from '../../objects/RoomObject.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { SOLID } from '../../solids.ts'
+import { softPlate } from './forms.ts'
 import { DRAWERS } from './layout.ts'
 import { ORANGE, paintOf, PAINTS } from './paints.ts'
 
@@ -26,27 +28,55 @@ const DOME: ShadeForm = {
 export const lamp = defineObject({ ...pendantLamp, create: (parts) => new LampObject(parts, DOME) })
 
 /** The duster of the first room with an orange handle. */
-export const duster = defineObject({ ...featherDuster, create: (parts) => new DusterObject(parts, { handle: parts.materials.hand, metal: paintOf(parts.materials, 'chrome') }) })
+export const duster = defineObject({ ...featherDuster, create: (parts) => new DusterObject(parts, { handle: paintOf(parts.materials, 'orange'), metal: paintOf(parts.materials, 'chrome') }) })
+
+/** A flat holder for a tape: a plate, and a lip around it that is higher than the tape. */
+function addHolder(metal: SolidBuilder, x: number, y: number, z: number, width: number, height: number) {
+  metal.add(softPlate({ width, height, depth: 0.7, bevel: 0.3, round: 2, corners: 6, steps: 2 }), at(x, y, z))
+  const lip = { z: z + 0.2, depth: 1.5, bevel: 0.5, seed: 4 }
+  for (const low of [y + 0.1, y + height - 1.5]) metal.block({ ...lip, x: x + 1, y: low, width: width - 2, height: 1.4, grain: 'x' })
+  for (const from of [x + 0.1, x + width - 1.6]) metal.block({ ...lip, x: from, y: y + 1, width: 1.5, height: height - 2, grain: 'y' })
+}
 
 const DRAWER_LABEL = { width: 78, height: 13.4 }
 const FRONT_MM = 16
 /** The box of a drawer is narrower than its front by this on each side, so the frame of the cabinet hides behind the front. */
 const BOX_MM = 4
+
+/** Index cards that many hands used: each one has its own height, tone, and tilt, and a guide with a tab stands before each group. */
+function addCards(paper: SolidBuilder, left: number, bottom: number, width: number, height: number) {
+  const [first, last] = [-DRAWER_DEPTH + 6, -FRONT_MM - DRAWER_FREE_MM - NEW_CARDS_MM]
+  const pitch = 2.3
+  const count = Math.floor((last - first) / pitch)
+  for (let card = 0; card < count; card++) {
+    const z = first + card * pitch
+    const [one, two, three] = [hash(card, 1, 31), hash(card, 2, 31), hash(card, 3, 31)]
+    const isGuide = card % 9 === 5
+    const sheet = { y: bottom, z, depth: isGuide ? 0.8 : 1.5 + one * 0.5, bevel: 0.15, grain: 'x', seed: card } as const
+    const tall = height - 1.6 + one * 0.7
+    paper.block({ ...sheet, x: left + two * 0.8, width: width - 0.8, height: tall, tint: isGuide ? 0.74 : 0.86 + three * 0.2 })
+    if (!isGuide) continue
+    const tab = width * 0.22
+    paper.block({ ...sheet, x: left + 3 + ((card * 7) % 3) * (width - tab - 6) * 0.5, y: bottom + tall - 1, width: tab, height: 5, tint: 0.74 })
+  }
+}
+
 const CARDS: DrawerForm = {
   frontMm: FRONT_MM,
   build: ({ width, height }) => {
     const front = new SolidBuilder()
     const brass = new SolidBuilder()
     const paper = new SolidBuilder()
-    front.plate({ x: 0.6, y: 0.6, z: -FRONT_MM + 1.6, width: width - 1.2, height: height - 1.2, depth: FRONT_MM - 0.6, bevel: 1.7, round: 3.2, crown: 0.1 })
+    front.add(softPlate({ width: width - 1.2, height: height - 1.2, depth: FRONT_MM - 0.6, bevel: 1.9, round: 3.2, corners: 6, steps: 4 }), at(0.6, 0.6, -FRONT_MM + 1.6))
     const box = { y: 2.4, width: width - 2 * BOX_MM, height: height * 0.72 }
-    const long = { z: -DRAWER_DEPTH, depth: DRAWER_DEPTH - FRONT_MM + 2, bevel: 0.5, grain: 'z' } as const
-    for (const x of [BOX_MM, width - BOX_MM - 3]) front.block({ ...long, x, y: box.y, width: 3, height: box.height, seed: 43, tint: 0.94 })
-    front.block({ ...long, x: BOX_MM, y: box.y, width: box.width, height: 2, seed: 44, tint: 0.88 })
-    addOldCards(paper, { x: BOX_MM + 4.4, y: box.y + 2, width: box.width - 8.8, height: box.height - 2 }, FRONT_MM)
+    const long = { z: -DRAWER_DEPTH, depth: DRAWER_DEPTH - FRONT_MM + 2, bevel: 0.5 } as const
+    // The strokes of the brush go across the grain that the builder knows, so along the box.
+    for (const x of [BOX_MM, width - BOX_MM - 3]) front.block({ ...long, grain: 'y', x, y: box.y, width: 3, height: box.height, seed: 43, tint: 0.94 })
+    front.block({ ...long, grain: 'x', x: BOX_MM, y: box.y, width: box.width, height: 2, seed: 44, tint: 0.88 })
+    addCards(paper, BOX_MM + 5, box.y + 2, box.width - 11, box.height - 2)
     const label = { x: (width - DRAWER_LABEL.width) / 2, y: height * 0.56, ...DRAWER_LABEL }
-    // The tape is in a flat brass holder.
-    brass.plate({ x: label.x - 1.8, y: label.y - 1.6, z: 0.9, width: label.width + 3.6, height: label.height + 3.2, depth: 0.9, bevel: 0.5, round: 2, corners: 2 })
+    // The tape lies in a brass holder with a lip around it.
+    addHolder(brass, label.x - 1.8, label.y - 1.6, 0.9, label.width + 3.6, label.height + 3.2)
     addKnob(brass, width / 2, height * 0.28, 1, 5)
     return { wood: front.build(), brass: brass.build(), paper: paper.build(), label: { ...label, z: 2 } }
   },
@@ -63,25 +93,47 @@ export const drawers = createDrawers(CARDS)
 
 const CORNER = 15
 
+/** Two stripes from a brush. The paint is thin where the brush got dry, its edges aren't straight, and boxes rubbed pieces of it off. */
+function buildStripes(width: number, front: number) {
+  const stripes = new SolidBuilder()
+  const parts = 90
+  for (const [y, tall] of [[11, 5], [19, 2]] as const) {
+    const plane = new PlaneGeometry(width, tall, parts, 4)
+    const position = plane.getAttribute('position')
+    const uv = plane.getAttribute('uv')
+    for (let index = 0; index < position.count; index++) {
+      const [column, row] = [index % (parts + 1), Math.floor(index / (parts + 1))]
+      uv.setXY(index, (position.getY(index) / 1300) * 10, (position.getX(index) / 325) * 5)
+      if (row === 0 || row === 4) position.setY(index, position.getY(index) + (hash(column, row, 41 + y) - 0.5) * 0.45)
+    }
+    stripes.add(plane, at(0, y + tall / 2, front + 0.12), (x, high) => {
+      const column = Math.round(((x + width / 2) / width) * parts)
+      return 0.82 + hash(column >> 3, 1, 43 + y) * 0.16 + hash(column, Math.round(high), 47) * 0.12
+    })
+  }
+  return stripes.build()
+}
+
 /** The transport box of a film exchange: ivory paint, steel corners, and two orange stripes. */
 class FilmCrate extends CrateObject {
   constructor(parts: BodyParts) {
     super(parts)
     const { materials } = parts
     const [width, height, front] = [tokens['size.crate-width'], tokens['size.crate-height'], CRATE.depth]
+    // The sheet on the crate is brown packing paper, so it stands out from the ivory paint.
+    materials.crateTag.color.set(colors.packing)
     const steel = new SolidBuilder()
     for (const side of [-1, 1]) {
       for (const y of [1, height - CORNER - 1]) {
         const x = side * (width / 2 - CORNER / 2 + 1) - CORNER / 2
-        steel.plate({ x, y, z: front + 1.1, width: CORNER, height: CORNER, depth: 1.2, bevel: 0.5, round: 2.6, corners: 3 })
-        steel.block({ x: side * (width / 2 + 1) - 0.6, y, z: front - CORNER, width: 1.2, height: CORNER, depth: CORNER + 2.2, bevel: 0.4, grain: 'z', seed: 3 })
+        // One bent sheet around the corner. It is pressed on the boards, which are not all equal.
+        steel.add(softPlate({ width: CORNER, height: CORNER, depth: 1.8, bevel: 0.6, round: 2.6, corners: 8, steps: 3 }), at(x, y, front + 0.4))
+        steel.block({ x: side * (width / 2 + 0.3) - 0.8, y, z: front - CORNER, width: 1.6, height: CORNER, depth: CORNER + 2, bevel: 0.5, grain: 'z', seed: 3 })
         addScrew(steel, x + CORNER / 2, y + CORNER / 2, front + 2.2, 2, y)
       }
     }
     const mesh = new Mesh(steel.build(), paintOf(materials, 'chrome'))
-    const stripes = new SolidBuilder()
-    for (const [y, tall] of [[11, 5], [19, 2]] as const) stripes.block({ x: -width / 2 + 20, y, z: front + 0.02, width: width - 40, height: tall, depth: 0.5, bevel: 0.1, grain: 'x', seed: 2 })
-    const paint = new Mesh(stripes.build(), paintOf(materials, 'orange'))
+    const paint = new Mesh(buildStripes(width - 40, front), paintOf(materials, 'stripe'))
     mesh.receiveShadow = paint.receiveShadow = true
     mesh.userData[SOLID] = true
     this.group.add(mesh, paint)
@@ -94,7 +146,7 @@ export const crate = defineObject({ ...woodenCrate, create: (parts) => new FilmC
 export function buildTapeHolder() {
   const holder = new SolidBuilder()
   const { width, height } = labelSize()
-  holder.plate({ x: -width / 2, y: -height / 2 - 0.6, z: -0.3, width, height: height + 1.2, depth: 0.9, bevel: 0.4, round: 2.8, corners: 3 })
+  holder.add(softPlate({ width, height: height + 1.2, depth: 0.9, bevel: 0.4, round: 2.8, corners: 8, steps: 3 }), at(-width / 2, -height / 2 - 0.6, -0.3))
   for (const side of [-1, 1]) addScrew(holder, side * (width / 2 - 4.4), 0, 0.6, 1.9, side * 0.6)
   return holder.build()
 }
