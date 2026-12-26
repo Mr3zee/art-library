@@ -6,11 +6,11 @@ import { SolidBuilder } from './SolidBuilder.ts'
 const FOLD = 0.05
 /** The outline of the cap over the bell of `bellForm.ts`, in the size of that bell. The cloth lies on the dome and on the button. */
 const OUTLINE = [
-  [21.8, 0.4], [23, 0.2], [24.4, 1.6], [24.8, 3.8], [23.8, 5.8], [22, 6.4], [22.2, 8], [21.4, 11.4], [18.8, 15.6], [14.4, 19.8], [9.8, 22.8],
+  [21.8, 0.9], [23, 0.6], [24.4, 1.9], [24.8, 3.8], [23.8, 5.8], [22, 6.4], [22.2, 8], [21.4, 11.4], [18.8, 15.6], [14.4, 19.8], [9.8, 22.8],
   [7.2, 25], [6.3, 27.6], [6.4, 30], [6.1, 31.8], [4.8, 33.1], [2.4, 34.1], [1.3, 35], [0, 35.4],
 ] as const
 /** The height of the brim over the foot of the bell, in millimeters. */
-const ON_BELL = 1.8
+const ON_BELL = 2.4
 /** The brim goes over the button, so the cap doesn't touch the bell on its way. */
 const LIFT = 29
 
