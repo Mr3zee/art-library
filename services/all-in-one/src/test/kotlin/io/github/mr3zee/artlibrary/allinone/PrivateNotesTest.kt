@@ -207,6 +207,7 @@ class PrivateNotesTest {
                 browser.delete("/api/v1/admin/accounts/$account/password-link"),
                 browser.put("/api/v1/admin/accounts/$account/state", """{"state":"OFF"}"""),
                 browser.put("/api/v1/admin/accounts/$account/state", """{"state":"ACTIVE"}"""),
+                browser.put("/api/v1/admin/accounts/$account/state", """{"state":"OFF"}"""),
                 browser.delete("/api/v1/admin/accounts/$account"),
             )
             for ((index, answer) in answers.withIndex()) {

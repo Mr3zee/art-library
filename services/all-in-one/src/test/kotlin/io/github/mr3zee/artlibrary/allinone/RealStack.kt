@@ -61,7 +61,7 @@ class RealStack(
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(
-            grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits, instanceWings = wings,
+            grpc(libraryDatabase), firstRegistrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits, instanceWings = wings,
         ),
         federation = configureFederation(FederationConfig(grpc(federationDatabase))),
         gateway = GatewayConfig(

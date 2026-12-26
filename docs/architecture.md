@@ -398,14 +398,19 @@ session of an administrator. Another account gets 403 `FORBIDDEN` with the same 
 |---|---|---|---|
 | `GET /admin/accounts` | | `ManagedAccountList` | |
 | `PUT /admin/accounts/{accountId}/state` | `SetAccountStateRequest` | `ManagedAccountList` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account) |
-| `DELETE /admin/accounts/{accountId}` | | `ManagedAccountList` | 404 `NOT_FOUND` (also when it is deleted already), 409 `CONFLICT` (the own account) |
+| `DELETE /admin/accounts/{accountId}` | | `ManagedAccountList` | 404 `NOT_FOUND` (also when it is deleted already), 409 `CONFLICT` (the own account, or the account is on) |
 | `POST /admin/accounts/{accountId}/password-link` | | 201 `NewPasswordLink` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account, or the account is off) |
 | `DELETE /admin/accounts/{accountId}/password-link` | | `ManagedAccountList` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account) |
+| `PUT /admin/registration` | `SetRegistrationModeRequest` | `InstanceInfo` | |
 
 No answer has the books or the friends of an account, or a number of them.
 
 **The own account:** these routes don't change it. So the administrator who makes a change always stays, and the instance always has an
 active administrator. The changes run one after the other, so two administrators can't turn each other off.
+
+**Who can register:** the mode is in the table `instance_settings` of `library`. `REGISTRATION_MODE` sets only the first value. A registration
+reads the mode in its transaction, and a change waits for the registration that runs. So after the answer, no account comes with the rules of the old
+mode. The open invites stay, and they work again in the mode `INVITE`.
 
 **Off:**
 
@@ -416,7 +421,7 @@ active administrator. The changes run one after the other, so two administrators
 - The invites for the instance and the invite links for friends have no effect.
 - After "on", all of this works as before, except the ended sessions and the canceled password link. Invites that didn't expire work again.
 
-**Deletion:**
+**Deletion:** only an account that is off can be deleted. So a reversible step is always before the one that nobody can reverse.
 
 1. `library` deletes the account with its data in one transaction, and stores a row in `account_deletion`. From this moment, the account
    is gone for the user, the friends, and the administrator.
@@ -734,15 +739,15 @@ each body. The types are in `api.federation`.
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
 | `GET /admin/federation` | | `FederationSettings` | |
-| `PUT /admin/federation/mode` | `SetFederationModeRequest` | `FederationSettings` | 409 `CONFLICT` (no domain) |
+| `PUT /admin/federation/mode` | `SetFederationModeRequest` | `FederationSettings` | 409 `CONFLICT`: `NO_DOMAIN` |
 | `POST /admin/federation/rules` | `AddInstanceRuleRequest` | `FederationSettings` | 429 `TOO_MANY_REQUESTS` |
 | `DELETE /admin/federation/rules/{ruleId}` | | `FederationSettings` | 404 `NOT_FOUND` |
 | `GET /admin/federation/accounts` | | `AccountFederationList` | |
 | `PUT /admin/federation/accounts/{accountId}` | `SetAccountFederationRequest` | `AccountFederationList` | 404 `NOT_FOUND` |
-| `POST /admin/federation/key/rotation` | `StartKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, `keyId` isn't the current key, the published document doesn't have the current key, or the key file doesn't have it) |
-| `POST /admin/federation/key/rotation/finish` | `FinishKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, no rotation waits, or another key) |
-| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, another key, or the key file doesn't have the current key) |
-| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` (another one runs, or 5 started in 10 minutes) |
+| `POST /admin/federation/key/rotation` | `StartKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` with a [reason](#reasons-of-a-refusal): `NO_DOMAIN`, `MODE_OFF`, `KEY_CHANGED`, `DOCUMENT_NOT_LOADED`, `DOCUMENT_HAS_OTHER_KEY`, `KEY_FILE_WRONG` |
+| `POST /admin/federation/key/rotation/finish` | `FinishKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT`: `NO_DOMAIN`, `NO_ROTATION`, `KEY_CHANGED` |
+| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT`: `NO_DOMAIN`, `KEY_CHANGED`, `KEY_FILE_WRONG` |
+| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT`: `NO_DOMAIN`, 429 `TOO_MANY_REQUESTS` (another one runs, or 5 started in 10 minutes) |
 
 - `StartKeyRotationRequest.keyId` is the current key that the administrator sees. So a second click makes no second key.
 - The self-test has its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`. It has no
@@ -751,6 +756,22 @@ each body. The types are in `api.federation`.
 - `FederationSettings.ownKeyRejected` is true when each known instance rejects the signatures of this one. The own key can be a replaced one.
 - `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.
 - `federation` doesn't know the roles. Only `withAdministrator` in the gateway checks them.
+
+#### Reasons of a refusal
+
+`ApiError.reason` tells the causes of one code apart. The app makes the sentence from it, and never shows `message`.
+
+| `ApiErrorReason` | Cause |
+|---|---|
+| `NO_DOMAIN` | The instance has no domain |
+| `MODE_OFF` | The contact with other instances is off, so nobody can load the new key |
+| `KEY_CHANGED` | The key in the request isn't the current one. Another tab changed it. |
+| `DOCUMENT_NOT_LOADED` | This instance can't load its own published document |
+| `DOCUMENT_HAS_OTHER_KEY` | The published document doesn't have the current key |
+| `KEY_FILE_WRONG` | The key file doesn't have the current key |
+| `NO_ROTATION` | No rotation waits |
+
+A service sends the reason in the gRPC trailer `art-library-refusal`. `RefusalReason` has the fixed list. The gateway ignores an unknown value.
 
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 
@@ -1025,6 +1046,15 @@ Rules for the modules:
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
 | `ReadOnlyBookViewModel` | Open book of a friend, or of the own crate | The book |
 | `CopyViewModel` | Copies of a friend's books | The copies that run, the last result, and the way back |
+| `BrassKeyViewModel` | Brass key of the administrator | What needs attention: the key, its copy, the proxy |
+| `ReadersViewModel` | Ledger "Readers" | The accounts, the contact with other instances, the two steps of an action |
+| `PasswordLinkViewModel` | Sealed envelope | The link for a new password, until the sheet closes |
+| `SignalBoxViewModel` | Signal box "Other libraries" | The mode, the lists of domains, the lamps of the self-test |
+| `KeyCabinetViewModel` | Key cabinet | The key, its copy, a rotation that waits |
+| `NewReadersViewModel` | Sign "New readers" | Who can register, and the facts of the library |
+
+- The last six are only for an administrator. `AdministrationStore` has their data: it is empty without the role, and before the next reader is on the
+  screen. See [The administration in the room](admin-room.md#6-the-structure-of-the-code-for-the-security-review).
 
 - `SessionStore` owns the stores and the drafts of one client. The view models use its `api`, so
   a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
@@ -1149,8 +1179,12 @@ The change happens behind the closed door, and the door opens after 3 frames wit
 | `?friendsFail=1` | The friends don't load |
 | `?visit=<friend>` | The visit starts at once |
 | `?delay=<ms>` | Each answer comes later |
+| `?domain=1` | The instance has a domain, also without friends. `0` is none. |
+| `?readers=<number>` | So many accounts. The own one is the administrator. |
+| `?selfTest=<outcome>` | Each check of the self-test has this outcome |
+| `?registration=<mode>` | The first registration mode: `OPEN`, `INVITE`, or `CLOSED`. The administrator can change it. |
 
- `createInMemoryGateway` has the parameters `domain`, `demoFriends`, `friendCount`, and `openWings`. With more wings than the books, the demo
+ `createInMemoryGateway` has the parameters `domain`, `demoFriends`, `friendCount`, `openWings`, `readerCount`, and `selfTestOutcome`. With more wings than the books, the demo
 account has films, series, and games with invented titles. `addDemoFriends` in `shared/client` has the table of
 the demo friends. `simulateFriend` lets something happen on another instance.
 

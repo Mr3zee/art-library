@@ -34,6 +34,7 @@ import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.response.header
@@ -60,8 +61,7 @@ private const val MAX_AUTH_BYTES = 16L * 1024
 internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
     get("/instance") {
         call.limitPublicRequest()
-        val info = grpcCall { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }
-        call.respond(InstanceInfo(info.name, info.registrationMode.toApi(), info.hasAccounts))
+        call.respondInstance(accounts)
     }
     route("/auth") {
         install(RequestBodyLimit) { bodyLimit { MAX_AUTH_BYTES } }
@@ -208,6 +208,11 @@ internal fun ProtoAccountRole.toApi(): AccountRole = when (this) {
     ProtoAccountRole.MEMBER -> AccountRole.MEMBER
     ProtoAccountRole.ADMINISTRATOR -> AccountRole.ADMINISTRATOR
     ProtoAccountRole.UNSPECIFIED, is ProtoAccountRole.UNRECOGNIZED -> error("The library returned the role $this.")
+}
+
+internal suspend fun ApplicationCall.respondInstance(accounts: AccountService) {
+    val info = grpcCall { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }
+    respond(InstanceInfo(info.name, info.registrationMode.toApi(), info.hasAccounts))
 }
 
 private fun ProtoRegistrationMode.toApi(): RegistrationMode = when (this) {

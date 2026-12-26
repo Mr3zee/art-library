@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.WatchedGateway
+import io.github.mr3zee.artlibrary.client.admin.AdministrationStore
 import io.github.mr3zee.artlibrary.client.export.ExportStore
 import io.github.mr3zee.artlibrary.client.friends.CopyStore
 import io.github.mr3zee.artlibrary.client.friends.FriendsStore
@@ -59,6 +60,8 @@ sealed interface SessionPhase {
  *
  * All view models must use [api], because it finds the end of the session in the answer to any call. Then the library is
  * empty and the phase is [SessionPhase.SignedOut]. The [drafts] stay for the same account.
+ *
+ * [setState] is the only code that changes the reader. It empties the [administration] first.
  */
 class SessionStore(
     private val gateway: GatewayApi,
@@ -95,6 +98,7 @@ class SessionStore(
     val export = ExportStore(api.export, dispatcher)
     val visit = VisitStore(api.visits, friends, dispatcher, clock)
     val copies = CopyStore(api, visit, library, dispatcher)
+    val administration = AdministrationStore(api, onInstance = ::storeInstance, onForbidden = ::updateAccount)
 
     fun library(wing: Wing): LibraryStore = libraries.getValue(wing)
 
@@ -216,7 +220,7 @@ class SessionStore(
             drafts.clear()
         }
         val instance = state.value.instance?.copy(hasAccounts = true)
-        mutableState.value = SessionState(SessionPhase.SignedIn(account), instance)
+        setState(SessionPhase.SignedIn(account), instance)
         val mustReload = hasFailedCheck
         hasFailedCheck = false
         if (mustReload) {
@@ -245,6 +249,19 @@ class SessionStore(
         }
         enter(current)
         throw rejection(409, ApiErrorCode.CONFLICT, Messages.OTHER_READER)
+    }
+
+    private fun storeInstance(instance: InstanceInfo) {
+        mutableState.value = state.value.copy(instance = instance)
+    }
+
+    /** The server refused a call for the role, so the role of the account in the room can be old. */
+    private suspend fun updateAccount() {
+        try {
+            verify()
+        } catch (_: GatewayException) {
+            // The next call finds the problem again.
+        }
     }
 
     private fun rejection(status: Int, code: ApiErrorCode, text: String) =
@@ -282,7 +299,12 @@ class SessionStore(
         sharing.clear()
     }
 
-    private fun setPhase(phase: SessionPhase) {
-        mutableState.value = state.value.copy(phase = phase)
+    private fun setPhase(phase: SessionPhase) = setState(phase, state.value.instance)
+
+    private fun setState(phase: SessionPhase, instance: InstanceInfo?) {
+        // Before the new phase, because the card for the next reader comes with it.
+        administration.follow((phase as? SessionPhase.SignedIn)?.account)
+        mutableState.value = SessionState(phase, instance)
+        administration.loadForViewers()
     }
 }

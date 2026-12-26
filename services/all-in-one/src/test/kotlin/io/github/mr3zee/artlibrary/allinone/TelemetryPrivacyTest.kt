@@ -207,7 +207,7 @@ class TelemetryPrivacyTest {
         )
     }
 
-    /** Uses each action of an administrator on one account. */
+    /** Uses each action of an administrator on one account, and the registration mode. */
     private fun manageAccount(ann: Browser, lee: Browser) {
         lee.register("canarylee", "Canary Leandra")
         val list = checkNotNull(ann.send("GET", "/api/v1/admin/accounts").also(::mark)).jsonObject.getValue("accounts").jsonArray
@@ -223,9 +223,10 @@ class TelemetryPrivacyTest {
         lee.send("DELETE", "/api/v1/auth/password-letter")
         ann.send("POST", "$path/password-link")
         ann.send("DELETE", "$path/password-link")
-        for (state in listOf("OFF", "ACTIVE")) ann.send("PUT", "$path/state", """{"state":"$state"}""")
+        for (state in listOf("OFF", "ACTIVE", "OFF")) ann.send("PUT", "$path/state", """{"state":"$state"}""")
         ann.send("DELETE", path)
         ann.send("DELETE", path, expected = 404..404)
+        ann.send("PUT", "/api/v1/admin/registration", """{"registrationMode":"OPEN"}""")
     }
 
     private fun record(test: (RealStack, TelemetryRecorder) -> Unit) = TelemetryRecorder("all-in-one").use { recorder ->

@@ -203,6 +203,10 @@ class HttpConformanceTest {
         assertEquals(null, same { auth.removePasswordLetter() }.passwordLinkUsedAt)
 
         same { auth.login(LoginRequest("ann", password)) }
+        for (mode in RegistrationMode.entries.reversed()) same { accounts.setRegistrationMode(mode) }
+        same { auth.instance() }
+        sameError(409, ApiErrorCode.CONFLICT) { accounts.delete(bob) }
+        same { accounts.setState(bob, AccountState.OFF) }
         assertEquals(1, same { accounts.delete(bob) }.accounts.size)
         sameError(404, ApiErrorCode.NOT_FOUND) { accounts.delete(bob) }
     }

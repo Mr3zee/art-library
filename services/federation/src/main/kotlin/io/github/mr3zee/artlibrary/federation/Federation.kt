@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.common.DatabaseLock
 import io.github.mr3zee.artlibrary.common.GrpcService
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
@@ -352,11 +353,16 @@ internal class InstanceContact private constructor(
                 ErrorKind.WRONG_STATE,
                 "The rotation didn't start, because this instance can't load its own document from $documentAddress (${load.problem}). Without " +
                     "it, no friend can check the new key. Make sure that this server reaches its own public address.",
+                RefusalReason.DOCUMENT_NOT_LOADED,
             )
         }
         // Another rotation can end during the load. Then this call fails here, and not because of the document.
         if (document.currentKey != keys.requireCurrent(keyId)) {
-            fail(ErrorKind.WRONG_STATE, "The rotation didn't start, because $documentAddress has another key. Publish the current document first.")
+            fail(
+                ErrorKind.WRONG_STATE,
+                "The rotation didn't start, because $documentAddress has another key. Publish the current document first.",
+                RefusalReason.DOCUMENT_HAS_OTHER_KEY,
+            )
         }
         withContext(NonCancellable) {
             keys.startRotation(keyId)

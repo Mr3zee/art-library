@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
@@ -267,5 +268,6 @@ internal class WatchedGateway(
         override suspend fun delete(accountId: String) = watch { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = watch { api.createPasswordLink(accountId) }
         override suspend fun cancelPasswordLink(accountId: String) = watch { api.cancelPasswordLink(accountId) }
+        override suspend fun setRegistrationMode(mode: RegistrationMode) = watch { api.setRegistrationMode(mode) }
     }
 }

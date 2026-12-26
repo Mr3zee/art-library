@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
@@ -172,7 +173,7 @@ class InstanceKeyTest {
             // The old backup is useless.
             assertFalse(settings.rotationWaits || settings.backupConfirmed || settings.presence.hasNextKeyId)
             assertEquals(key, document().currentKey)
-            assertStatus(GrpcStatusCode.ABORTED) { this.settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = old.id }) }
+            assertRefused(GrpcStatusCode.ABORTED, RefusalReason.KEY_CHANGED) { this.settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = old.id }) }
             key
         }
         assertFalse(nextFile.exists())
@@ -185,13 +186,13 @@ class InstanceKeyTest {
     fun startsARotationOnlyFromTheCurrentKey() = run {
         val old = key.id
         suspend fun start(id: String) = settings.startKeyRotation(StartKeyRotationRequest { keyId = id })
-        for (id in listOf("", "x")) assertStatus(GrpcStatusCode.ABORTED) { start(id) }
+        for (id in listOf("", "x")) assertRefused(GrpcStatusCode.ABORTED, RefusalReason.KEY_CHANGED) { start(id) }
         val results = coroutineScope { List(2) { async { runCatching { start(old) } } }.awaitAll() }
         // The second call comes after the rotation and fails, or it comes during the rotation and joins it. Together they make one new key.
-        for (failure in results.mapNotNull { it.exceptionOrNull() }) assertStatus(GrpcStatusCode.ABORTED) { throw failure }
+        for (failure in results.mapNotNull { it.exceptionOrNull() }) assertRefused(GrpcStatusCode.ABORTED, RefusalReason.KEY_CHANGED) { throw failure }
         assertEquals(setOf(key.id), results.mapNotNull { it.getOrNull()?.settings?.key?.id }.toSet())
         assertEquals(listOf(old), document().provenOlderKeys.map { it.id })
-        assertStatus(GrpcStatusCode.ABORTED) { start(old) }
+        assertRefused(GrpcStatusCode.ABORTED, RefusalReason.KEY_CHANGED) { start(old) }
         assertEquals(1, document().provenOlderKeys.size)
     }
 
@@ -204,7 +205,7 @@ class InstanceKeyTest {
                 List(4) { async(Dispatchers.Default) { runCatching { settings.startKeyRotation(StartKeyRotationRequest { keyId = old }) } } }.awaitAll()
             }
             assertTrue(results.any { it.isSuccess }, "Round $round: no call started a rotation")
-            for (failure in results.mapNotNull { it.exceptionOrNull() }) assertStatus(GrpcStatusCode.ABORTED) { throw failure }
+            for (failure in results.mapNotNull { it.exceptionOrNull() }) assertRefused(GrpcStatusCode.ABORTED, RefusalReason.KEY_CHANGED) { throw failure }
             assertEquals(setOf(key.id), results.mapNotNull { it.getOrNull()?.settings?.key?.id }.toSet(), "Round $round")
             assertEquals(old, document().provenOlderKeys.last().id, "Round $round: more than one new key")
         }
@@ -224,9 +225,9 @@ class InstanceKeyTest {
                 val finished = settings.finishKeyRotation(FinishKeyRotationRequest { keyId = next }).settings.key
                 assertEquals(next to next, finished.id to key.id)
                 network.documents["a.example"] = loaded(documentOf("a.example", contact.keys.current))
-                assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { startRotation() }
+                assertRefused(GrpcStatusCode.FAILED_PRECONDITION, RefusalReason.KEY_FILE_WRONG) { startRotation() }
                 // The administrator would save the old key.
-                assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = next }) }
+                assertRefused(GrpcStatusCode.FAILED_PRECONDITION, RefusalReason.KEY_FILE_WRONG) { settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = next }) }
             } finally {
                 setWritable(true)
             }
@@ -261,20 +262,20 @@ class InstanceKeyTest {
     @Test
     fun refusesARotationThatNoFriendCanCheck() = run {
         val old = key
-        suspend fun refused(reason: String) {
-            val message = assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { startRotation() }
-            assertTrue(reason in message.orEmpty(), message)
+        suspend fun refused(text: String, reason: RefusalReason) {
+            val message = assertRefused(GrpcStatusCode.FAILED_PRECONDITION, reason) { startRotation() }
+            assertTrue(text in message.orEmpty(), message)
             assertEquals(old to old, key to parse(settings().key.document).currentKey)
             assertFalse(settings().key.rotationWaits || nextFile.exists())
         }
         network.withoutWayToItself += "a.example"
-        refused("can't load its own document from https://a.example/.well-known/art-library (CONNECTION)")
+        refused("can't load its own document from https://a.example/.well-known/art-library (CONNECTION)", RefusalReason.DOCUMENT_NOT_LOADED)
         network.withoutWayToItself.clear()
         network.documents["a.example"] = loaded(documentOf("a.example", InstanceKey.generate()))
-        refused("has another key")
+        refused("has another key", RefusalReason.DOCUMENT_HAS_OTHER_KEY)
         network.documents.clear()
         settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OFF })
-        refused("In the mode \"off\"")
+        refused("In the mode \"off\"", RefusalReason.MODE_OFF)
         settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OPEN })
         startRotation()
         assertTrue(key != old && key == document().currentKey)
@@ -285,14 +286,14 @@ class InstanceKeyTest {
     fun theAdministratorFinishesARotation() = run {
         val old = contact.keys.current
         suspend fun finish(id: String) = settings.finishKeyRotation(FinishKeyRotationRequest { keyId = id }).settings.key
-        assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { finish("x") }
+        assertRefused(GrpcStatusCode.FAILED_PRECONDITION, RefusalReason.NO_ROTATION) { finish("x") }
         network.documents["a.example"] = loaded(documentOf("a.example", old))
         val next = startRotation().settings.key.nextKeyId
         network.withoutWayToItself += "a.example"
         contact.checkRotation()
         assertEquals(old.publicKey, key)
 
-        assertStatus(GrpcStatusCode.ABORTED) { finish(old.publicKey.id) }
+        assertRefused(GrpcStatusCode.ABORTED, RefusalReason.KEY_CHANGED) { finish(old.publicKey.id) }
         val finished = finish(next)
         assertEquals(next to false, finished.id to finished.rotationWaits)
         assertEquals(next to next, key.id to document().currentKey.id)

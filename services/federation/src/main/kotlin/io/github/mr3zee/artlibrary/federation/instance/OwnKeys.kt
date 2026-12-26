@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation.instance
 
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
@@ -145,7 +146,7 @@ internal class OwnKeys private constructor(
     }
 
     private fun checkCurrent(keyId: String) {
-        if (keyId != current.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the current key. Load the settings again.")
+        if (keyId != current.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the current key. Load the settings again.", RefusalReason.KEY_CHANGED)
     }
 
     /**
@@ -196,9 +197,9 @@ internal class OwnKeys private constructor(
         val key = next
         if (key == null) {
             if (keyId == current.publicKey.id) return@locked false
-            fail(ErrorKind.WRONG_STATE, "No new key waits.")
+            fail(ErrorKind.WRONG_STATE, "No new key waits.", RefusalReason.NO_ROTATION)
         }
-        if (keyId != key.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the new key. Load the settings again.")
+        if (keyId != key.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the new key. Load the settings again.", RefusalReason.KEY_CHANGED)
         useNext(key)
         log.info("The administrator finished the rotation to the key {} without a check of the published document.", key.publicKey.id)
         true
@@ -228,14 +229,18 @@ internal class OwnKeys private constructor(
         val key = current.publicKey
         val isReady = file.read(key) != null || file.readNext(key) != null && file.promoteOrLog()
         if (!isReady) {
-            fail(ErrorKind.WRONG_STATE, "The key file doesn't have the current key. Check the file, its directory, and the log of the service.")
+            fail(
+                ErrorKind.WRONG_STATE,
+                "The key file doesn't have the current key. Check the file, its directory, and the log of the service.",
+                RefusalReason.KEY_FILE_WRONG,
+            )
         }
     }
 
     /** The administrator saved the file of the key [keyId]. */
     suspend fun confirmBackup(keyId: String) = locked {
         val key = current.publicKey
-        if (keyId != key.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the current key. Save the key file again.")
+        if (keyId != key.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the current key. Save the key file again.", RefusalReason.KEY_CHANGED)
         // Otherwise the administrator saved the old key.
         requireFile()
         database.write {

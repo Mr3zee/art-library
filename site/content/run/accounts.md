@@ -5,7 +5,7 @@ description: After this page, you can invite readers, help with a lost password,
 
 ## Who can register
 
-`REGISTRATION_MODE` in `deploy/.env` decides it:
+`REGISTRATION_MODE` in `deploy/.env` decides it at the first start:
 
 | Value | Meaning |
 |---|---|
@@ -15,7 +15,7 @@ description: After this page, you can invite readers, help with a lost password,
 
 The first account of an instance can always register, and it becomes the administrator. There is no way to make a second administrator yet.
 
-After a change, run `docker compose up --detach --wait` again.
+After the first start, your library keeps the value itself, and a change of the file has no effect. [Change it in the terminal](#change-who-can-register), without a restart.
 
 ## Invite a reader
 
@@ -54,6 +54,14 @@ id=$(curl --silent --cookie "$cookies" $api/admin/accounts |
   jq --raw-output '.accounts[] | select(.userName == "ben") | .id')
 ```
 
+## Change who can register
+
+```sh
+curl --silent --cookie "$cookies" --request PUT --json '{"registrationMode": "CLOSED"}' $api/admin/registration
+```
+
+Write `INVITE` or `OPEN` in place of `CLOSED` for the other values. The change works at once. All accounts and codes stay, and a code works only with `INVITE`.
+
 ## A lost password
 
 Nobody can read a password, not even you. Make a link for a new one:
@@ -62,7 +70,7 @@ Nobody can read a password, not even you. Make a link for a new one:
 curl --silent --cookie "$cookies" --request POST $api/admin/accounts/$id/password-link
 ```
 
-The answer has the link and its end. It works one time, within a day at most. Everybody with the link can take over the account.
+The answer has the link and its end. It works one time, within 1 hour. Everybody with the link can take over the account.
 
 > [!COMING]
 > The web app has no page for this link yet. Until then, the owner of the account can use its code, the part after `code=`, in a terminal:
@@ -80,6 +88,8 @@ curl --silent --cookie "$cookies" --request PUT --json '{"state": "OFF"}' $api/a
 The person can't sign in any more. No data is lost. Write `ACTIVE` in place of `OFF` to turn the account on again.
 
 ## Delete an account
+
+[Turn the account off](#turn-an-account-off-or-on-again) first. Your library refuses to delete an account that is on.
 
 ```sh
 curl --silent --cookie "$cookies" --request DELETE $api/admin/accounts/$id
