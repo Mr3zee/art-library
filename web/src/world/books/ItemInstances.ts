@@ -69,7 +69,7 @@ class Part {
 export interface DrawnPart {
   readonly part: Part
   readonly rules: PartOfKind
-  readonly look: PartOfItem
+  look: PartOfItem
   readonly index: number
 }
 
@@ -81,6 +81,7 @@ export class ItemInstances {
   private readonly covers: CoverShelf
   private readonly parts: { rules: PartOfKind; part: Part }[]
   private count = 0
+  private hasNewSizes = false
 
   constructor(kind: ItemKind, materials: Materials, atlas: SpineAtlas, covers: CoverShelf) {
     this.kind = kind
@@ -124,6 +125,24 @@ export class ItemInstances {
     })
     this.writePictures(actor)
     this.writeTraits(actor)
+  }
+
+  /** The item folds or unfolds, so each of its parts gets another size and another place. */
+  writeSize(actor: Actor) {
+    actor.hasNewSize = false
+    for (const drawn of actor.drawn) {
+      const look = drawn.rules.of(actor.place.book, actor.size)
+      if (!look) continue
+      drawn.look = look
+      drawn.part.sizes.setXYZ(drawn.index, ...look.size)
+    }
+    this.hasNewSizes = true
+  }
+
+  uploadSizes() {
+    if (!this.hasNewSizes) return
+    this.hasNewSizes = false
+    for (const { part } of this.parts) part.upload(part.sizes)
   }
 
   writeTraits(actor: Actor) {

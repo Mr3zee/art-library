@@ -102,6 +102,9 @@ export interface Ride {
 const RADIANS = Math.PI / 180
 /** The yaw of a book in the hand: the reader sees a part of its cover. */
 const HAND_YAW = -24 * RADIANS
+const THICKEST_BOOK_MM = 80
+/** How far the end of an item in the hand comes to the front, at most. */
+const HAND_TURN_MM = THICKEST_BOOK_MM * Math.sin(-HAND_YAW)
 /** The turn of a book that a hand carries from a drawer. The reader sees its cover, as on an index card. */
 const CARRY_YAW = -80 * RADIANS
 const DRAWER_SIZE = 0.6
@@ -201,6 +204,10 @@ export class Actor {
   /** A later action waits for an earlier one. */
   order = 0
   private measured: { book: Place['book']; size: ItemSize }
+  /** The thickness of an item that folds or unfolds in the air, because its next place is less wide or wider. */
+  private readonly fold: Spring
+  /** The numbers on the graphics card are for another thickness. */
+  hasNewSize = false
   /** The position on the last board. */
   private stood: Position = 'standing'
   /** The hand lifts the item out of its groove: the height of the board, with its groove. */
@@ -236,6 +243,7 @@ export class Actor {
     this.weight = weight
     this.rest = -kind.restOf(place.book)
     this.measured = { book: place.book, size: kind.sizeOf(place.book) }
+    this.fold = new Spring(this.measured.size.thickness, 0.1, tokens['motion.settle'])
     this.space = space
     this.tip = spring(0, 0.002, 'motion.pull')
     this.pull = spring(this.rest, 0.2, 'motion.pull')
@@ -258,8 +266,29 @@ export class Actor {
   get size(): ItemSize {
     const { book } = this.place
     // The record of an item can change while it is on its board.
-    if (this.measured.book !== book) this.measured = { book, size: this.kind.sizeOf(book) }
+    if (this.measured.book !== book) {
+      const size = this.kind.sizeOf(book)
+      // An item of the crate gets another size only when it leaves the crate, so it unfolds on its way.
+      if (this.mode !== 'shelf') this.fold.aim(size.thickness)
+      else this.fold.jump(size.thickness)
+      this.measured = { book, size: { ...size, thickness: this.fold.value } }
+    }
     return this.measured.size
+  }
+
+  private get isFolding(): boolean {
+    return this.size.thickness !== this.fold.target
+  }
+
+  /** Between other items, there is no space for a wider one, and a narrower one would leave a hole. So it folds and unfolds only in front of them. */
+  private stepFold(seconds: number): boolean {
+    if (!this.isFolding) return false
+    if (this.isClear && !this.isRising && !this.isOverCrateYet && !this.isAtCrate) {
+      this.fold.step(seconds)
+      this.measured = { book: this.measured.book, size: { ...this.measured.size, thickness: this.fold.value } }
+      this.hasNewSize = true
+    }
+    return true
   }
 
   /** The depth of the item behind its edge. */
@@ -273,7 +302,7 @@ export class Actor {
   }
 
   get rules(): PositionOfKind {
-    return rulesOf(this.kind, this.position)
+    return rulesOf(this.kind, this.position, this.size)
   }
 
   /** The position while the item is on a board, or half in it. */
@@ -288,7 +317,7 @@ export class Actor {
 
   /** The way up out of its groove at the start of a flight. */
   get outLift(): number {
-    return rulesOf(this.kind, this.stood).lift
+    return rulesOf(this.kind, this.stood, this.size).lift
   }
 
   /** The part of the front that the item covers now. */
@@ -316,6 +345,11 @@ export class Actor {
     this.pull.jump(this.rest)
     this.level.jump(belowOf(this.place))
     this.stood = this.position
+    this.fold.jump(this.fold.target)
+    if (this.measured.size.thickness !== this.fold.value) {
+      this.measured = { book: this.measured.book, size: { ...this.measured.size, thickness: this.fold.value } }
+      this.hasNewSize = true
+    }
     this.seat = null
     this.unseat = this.gripShift = 0
     this.before = { x: this.x.value, lean: this.lean.value }
@@ -343,11 +377,11 @@ export class Actor {
   take() {
     const { pose, stance, size } = this
     const isFromBoard = this.mode === 'shelf'
-    const rules = rulesOf(this.kind, this.stood)
+    const rules = rulesOf(this.kind, this.stood, size)
     this.seat = isFromBoard && rules.lift > 0 ? pose.y - this.level.value : null
     if (this.seat !== null) this.level.aim(this.level.value + rules.lift)
     // It stands up in the hand, so its left end is at another place then.
-    this.gripShift = !isFromBoard ? 0 : stance === 'lying' ? -(size.height + size.thickness) / 2 : stance === 'face-out' ? (size.depth / 2) * (1 + Math.sin(HAND_YAW)) : 0
+    this.gripShift = !isFromBoard ? 0 : stance === 'lying' ? -(size.height + size.thickness) / 2 : stance === 'face-out' ? (size.depth / 2) * (1 + Math.sin(this.handYawNow)) : 0
     this.isRising = this.isOverCrateYet = this.mode === 'crate'
     this.mode = 'hand'
     this.flight = null
@@ -363,7 +397,17 @@ export class Actor {
     // A finger pulls the head of the spine first, and the foot follows.
     if (rules.hover.isTipping || !isFromBoard) this.handTip.push(tokens['motion.tip'] * RADIANS * 9)
     this.handZ.aim(this.laneZ)
-    this.handYaw.aim(HAND_YAW)
+    this.handYaw.aim(this.handYawNow)
+  }
+
+  /** A wide item turns less, so its far end stays in its lane. */
+  private get handYawNow(): number {
+    return -Math.min(-HAND_YAW, Math.asin(Math.min(1, HAND_TURN_MM / this.fold.target)))
+  }
+
+  /** The front of a wide item has its title, so the hand from a drawer doesn't turn it to its side. */
+  private get carryYaw(): number {
+    return this.fold.target > THICKEST_BOOK_MM ? this.handYawNow : CARRY_YAW
   }
 
   /** The depth of the spine when the book is in its lane. */
@@ -508,14 +552,14 @@ export class Actor {
 
   /** The width and the depth in the room while the cover looks to the reader. */
   private get turned(): readonly [number, number] {
-    const [sine, cosine] = [Math.sin(-CARRY_YAW), Math.cos(CARRY_YAW)]
+    const [sine, cosine] = [Math.sin(-this.carryYaw), Math.cos(this.carryYaw)]
     const { thickness, depth } = this.size
     return [depth * sine + thickness * cosine, depth * cosine + thickness * sine]
   }
 
   private overDrawer(drawer: DrawerSpace): Partial<Pose> {
     const size = this.sizeIn(drawer)
-    return { x: drawer.x - (this.turned[0] * size) / 2, y: drawer.top + OVER_MM, z: drawer.back + this.width * Math.cos(CARRY_YAW) * size, tip: 0, lean: 0, yaw: CARRY_YAW, size }
+    return { x: drawer.x - (this.turned[0] * size) / 2, y: drawer.top + OVER_MM, z: drawer.back + this.width * Math.cos(this.carryYaw) * size, tip: 0, lean: 0, yaw: this.carryYaw, size }
   }
 
   private inDrawer(drawer: DrawerSpace): Partial<Pose> {
@@ -525,8 +569,8 @@ export class Actor {
   /** The book is in its lane in front of the drawer. */
   private beforeDrawer(drawer: DrawerSpace): Partial<Pose> {
     // The turned book is less deep, but its front board is in front of the spine.
-    const forward = Math.min(this.size.thickness * Math.sin(-CARRY_YAW), this.width * (1 - Math.cos(CARRY_YAW)), 28)
-    return { x: drawer.x - this.turned[0] / 2, y: drawer.top + OVER_MM, z: this.laneZ - forward, tip: 0, lean: 0, yaw: CARRY_YAW, size: 1 }
+    const forward = Math.min(this.size.thickness * Math.sin(-this.carryYaw), this.width * (1 - Math.cos(this.carryYaw)), 28)
+    return { x: drawer.x - this.turned[0] / 2, y: drawer.top + OVER_MM, z: this.laneZ - forward, tip: 0, lean: 0, yaw: this.carryYaw, size: 1 }
   }
 
   get isEmerging(): boolean {
@@ -582,7 +626,7 @@ export class Actor {
 
   /** Where a book from the crate starts its way to the shelf. */
   get liftPose(): Pose {
-    return { ...this.crate, ...this.overCrate(Math.max(this.pose.y, this.crateTop)) }
+    return { ...this.crate, ...this.overCrate(Math.max(this.pose.y, this.overRim)) }
   }
 
   /** The book comes out of the crate, before it goes on together with other books. */
@@ -834,6 +878,7 @@ export class Actor {
   step(seconds: number, floor: number, isOpen: IsOpen): 'moving' | 'rest' | 'landed' | 'given' | 'gone' {
     if (this.mode === 'flight' && this.pose.z - this.width >= BEFORE_CRATE_MM) this.isOverCrateYet = false
     let isMoving = this.text.step(seconds)
+    isMoving = this.stepFold(seconds) || isMoving
     let hasLanded = false
     if (this.mode === 'shelf') {
       this.before = { x: this.x.value, lean: this.lean.value }
@@ -891,7 +936,7 @@ export class Actor {
   /** An item that lies or shows its front is an upright block in its row. */
   private get rowBlock(): RowBook {
     const { pose, stance, size: { thickness, height, depth } } = this
-    const width = rulesOf(this.kind, stance).widthOf(this.size)
+    const width = rulesOf(this.kind, stance, this.size).widthOf(this.size)
     const isLying = stance === 'lying'
     const isFixed = this.mode !== 'shelf'
     const x = isFixed ? pose.x - (isLying ? height : (width - depth) / 2) : this.before.x
@@ -984,9 +1029,8 @@ export class Actor {
     const [leg] = flight.legs
     if (!leg) return 'over'
     if (!flight.from) {
-      if (leg.seconds > 0 && leg.gate && !isOpen(this, leg.gate)) {
-        return 'moving'
-      }
+      if (leg.seconds > 0 && leg.gate && !isOpen(this, leg.gate)) return 'moving'
+      if (leg.seconds > 0 && FOLDED_BEFORE.has(leg.name) && this.isFolding) return 'moving'
       if (leg.seconds > 0 && leg.name === 'lane' && this.isUnderStack(isOpen)) return 'moving'
       flight.from = { ...pose }
       flight.time = 0
@@ -1009,6 +1053,11 @@ export class Actor {
   }
 
   /** A leaning book goes in and out along its own side, so it slides past the books beside it. */
+  /** The height where an item passes the rim of the crate. An item leans there, so the far corner of a wide one is lower than its near one. */
+  private get overRim(): number {
+    return this.crateTop + this.fold.target * Math.sin(Math.abs(this.crate.lean))
+  }
+
   private overCrate(y: number): { x: number; y: number } {
     return { x: this.crate.x - (y - this.crate.y) * Math.tan(this.crate.lean), y }
   }
@@ -1033,19 +1082,19 @@ export class Actor {
         Object.assign(pose, goal, { z: from.z + (goal.z - from.z) * (this.rules.lift > 0 ? smooth(0, DOWN_SHARE, share) : soft), y: goal.y + (from.y - goal.y) * (1 - smooth(DOWN_SHARE, 1, share)) })
         return
       case 'over':
-        Object.assign(stop, crate, this.overCrate(this.crateTop), { z: from.z })
+        Object.assign(stop, crate, this.overCrate(this.overRim), { z: from.z })
         break
       case 'back':
-        Object.assign(stop, crate, this.overCrate(this.crateTop))
+        Object.assign(stop, crate, this.overCrate(this.overRim))
         break
       case 'fall':
         mixPose(pose, from, crate, share ** 2)
         return
       case 'lift':
-        Object.assign(stop, crate, this.overCrate(Math.max(from.y, this.crateTop)))
+        Object.assign(stop, crate, this.overCrate(Math.max(from.y, this.overRim)))
         break
       case 'away':
-        Object.assign(stop, from, { z: from.z + AWAY_MM, y: from.y + 30, yaw: HAND_YAW })
+        Object.assign(stop, from, { z: from.z + AWAY_MM, y: from.y + 30, yaw: this.handYawNow })
         break
       case 'sink':
         Object.assign(stop, crate, this.overCrate(from.y - this.size.height - 12))
@@ -1085,5 +1134,7 @@ export class Actor {
   }
 }
 
+/** An item has the width of its place before it goes there. */
+const FOLDED_BEFORE: ReadonlySet<LegName> = new Set(['in', 'back'])
 const RIBBON_PUSH = 0.012
 const MAX_SWING = 0.7

@@ -4,9 +4,15 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.client.items.card
+import io.github.mr3zee.artlibrary.client.items.recordOf
+import io.github.mr3zee.artlibrary.client.items.row
+import io.github.mr3zee.artlibrary.client.items.seasonsWith
 import io.github.mr3zee.artlibrary.client.toProblem
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,7 +48,7 @@ class CrateViewModel(
     fun fits(itemId: String): Boolean {
         val library = store.state.value.library ?: return false
         val book = library.bookFace(itemId, bookcase) ?: return false
-        return layoutOf(library).fits(book)
+        return layoutOf(library).fits(book.folded)
     }
 
     /** Puts a book from a shelf or from the cart into the crate. It is out of the library then. A book without space stays at its place. */
@@ -158,7 +164,7 @@ class CrateViewModel(
     /** The floor stays open while the books fall. */
     private fun CrateFloor.closed(): CrateFloor = if (this is CrateFloor.Ajar) CrateFloor.Closed else this
 
-    private fun layoutOf(library: Library): CrateLayout = shape.arrange(library.crate.map { library.bookFace(it.item, bookcase) })
+    private fun layoutOf(library: Library): CrateLayout = shape.arrange(library.crate.map { library.bookFace(it.item, bookcase).folded })
 
     /** The library changed. */
     private fun show() {
@@ -198,7 +204,15 @@ class CrateViewModel(
             val origin = crated.from?.let { target ->
                 CrateOrigin(target, shelfName = next.shelves.find { it.id == (target.place as? ItemPlace.OnShelf)?.shelfId }?.name)
             }
-            CrateBook(checkNotNull(faces[crated.item.id]), CrateSlot(crated.item.id, offsetMm = 0.0, thicknessMm = 0), origin, crated.item.privateNotes, crated.item.crossedOutNotes)
+            val item = crated.item
+            CrateBook(
+                face = checkNotNull(faces[item.id]).folded,
+                slot = CrateSlot(item.id, offsetMm = 0.0, thicknessMm = 0),
+                origin = origin,
+                privateNotes = item.privateNotes,
+                crossedOutNotes = item.crossedOutNotes,
+                seasons = next.cratedSeasons(item),
+            )
         }.toMutableList()
         // The server deleted the books, but the room can't let them fall before the state has the fall.
         val kept = if (isFalling) fallingBooksWithout(crated.map { it.face.itemId }) else emptyList()
@@ -209,6 +223,16 @@ class CrateViewModel(
         mutableState.value = state.copy(books = books, isFull = layout.isFull, libraryNumber = stored.number)
     }
 
+    private fun Library.cratedSeasons(item: LibraryItem): List<CratedSeason> {
+        if (item.kind != ItemKind.SERIES) return emptyList()
+        return item.seasonsWith(recordOf(item)).map { season ->
+            CratedSeason(
+                row = item.row(season, isOpen = false, isJustSeen = false).copy(offersFinish = false, offersWatchAgain = false),
+                card = item.card(season.number, rubbingId = null, entry = null, notesDraft = null, offersFinish = false),
+            )
+        }
+    }
+
     /** The falling books of the state that the crate of the library doesn't have any more, with their old positions. */
     private fun fallingBooksWithout(ids: List<String>): List<IndexedValue<CrateBook>> {
         val falling = fallingIds()
@@ -216,7 +240,7 @@ class CrateViewModel(
     }
 
     /** The books that fell have only the face of the state. */
-    private fun faceOf(book: CrateBook): BookFace = faces[book.face.itemId] ?: book.face
+    private fun faceOf(book: CrateBook): BookFace = faces[book.face.itemId]?.folded ?: book.face
 
     private fun BookFace.pressedTo(thicknessMm: Int): BookFace =
         if (look.thicknessMm == thicknessMm) this else copy(look = look.copy(thicknessMm = thicknessMm))

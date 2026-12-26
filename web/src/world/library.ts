@@ -6,10 +6,14 @@ export const rowsOf = (view: BookcaseView): RowView[] => [...view.shelves, view.
 
 export const rowName = (row: RowView): string => row.name || 'the wishlist cart'
 
+/** The items of a row. A long series has more than one case on its boards, and it is one item. */
+export const itemsOf = (row: RowView): PlacedBookView[] => row.books.filter(({ book }) => book.caseNumber === 0)
+
 export function findBook(view: BookcaseView, itemId: string): { row: RowView; index: number; placed: PlacedBookView } | null {
   for (const row of rowsOf(view)) {
-    const index = row.books.findIndex(({ book }) => book.itemId === itemId)
-    const placed = row.books[index]
+    const books = itemsOf(row)
+    const index = books.findIndex(({ book }) => book.itemId === itemId)
+    const placed = books[index]
     if (placed) return { row, index, placed }
   }
   return null
@@ -20,21 +24,22 @@ export function findNeighbor(view: BookcaseView, itemId: string, step: Step): st
   const found = findBook(view, itemId)
   if (!found) return null
   const { row, index, placed } = found
+  const books = itemsOf(row)
   const id = (other: PlacedBookView | undefined) => other?.book.itemId ?? null
   switch (step) {
     case 'left':
-      return id(row.books[index - 1])
+      return id(books[index - 1])
     case 'right':
-      return id(row.books[index + 1])
+      return id(books[index + 1])
     case 'home':
-      return id(row.books[0])
+      return id(books[0])
     case 'end':
-      return id(row.books.at(-1))
+      return id(books.at(-1))
     default: {
       const boards = rowsOf(view)
-        .flatMap((each) => Array.from({ length: each.boards }, (_, board) => each.books.filter((other) => other.board === board)))
-        .filter((books) => books.length > 0)
-      const from = boards.findIndex((books) => books.includes(placed))
+        .flatMap((each) => Array.from({ length: each.boards }, (_, board) => itemsOf(each).filter((other) => other.board === board)))
+        .filter((onBoard) => onBoard.length > 0)
+      const from = boards.findIndex((onBoard) => onBoard.includes(placed))
       const next = boards[from + (step === 'up' ? -1 : 1)]
       const distance = (other: PlacedBookView) => Math.abs(other.offsetMm - placed.offsetMm)
       return id(next?.reduce((best, other) => (distance(other) < distance(best) ? other : best)))

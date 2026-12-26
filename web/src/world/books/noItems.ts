@@ -50,7 +50,7 @@ export const noItems: ItemKind = {
   sizeOf: noItem,
   weightOf: noItem,
   restOf: noItem,
-  positions: { standing: null, lying: null, 'face-out': null },
+  positionsOf: () => ({ standing: null, lying: null, 'face-out': null }),
   stack: null,
   canLean: false,
   parts: [],

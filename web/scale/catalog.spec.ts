@@ -263,31 +263,35 @@ test('a correction that the reader leaves changes nothing, and the title page of
   await expect(other.getByRole('button', { name: 'Correct the record' })).toHaveCount(0)
 })
 
-test('a new book waits in the drawer for its cover, so it comes out with it', async ({ page }) => {
-  await page.route('https://covers.openlibrary.org/**', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PICTURE })
-  })
-  await open(page, 0)
-  await openDrawer(page)
-  await page.keyboard.type(MATILDA)
-  await expect(word(page, CART)).toBeVisible()
-  // Each frame of the new book, from the first one on.
-  await page.evaluate(() => {
-    const known = new Set(window.room.boards.keys())
-    const covers: boolean[] = []
-    Object.assign(window, { covers })
-    const look = () => {
-      for (const { itemId, hasPicture } of window.room.books) if (!known.has(itemId)) covers.push(hasPicture)
+test.describe('with the real clock', () => {
+  // The cover comes over the network in real time, and the book waits for it in the time of the page. Both must be the same.
+  test.use({ clock: 'real' })
+  test('a new book waits in the drawer for its cover, so it comes out with it', async ({ page }) => {
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PICTURE })
+    })
+    await open(page, 0)
+    await openDrawer(page)
+    await page.keyboard.type(MATILDA)
+    await expect(word(page, CART)).toBeVisible()
+    // Each frame of the new book, from the first one on.
+    await page.evaluate(() => {
+      const known = new Set(window.room.boards.keys())
+      const covers: boolean[] = []
+      Object.assign(window, { covers })
+      const look = () => {
+        for (const { itemId, hasPicture } of window.room.books) if (!known.has(itemId)) covers.push(hasPicture)
+        requestAnimationFrame(look)
+      }
       requestAnimationFrame(look)
-    }
-    requestAnimationFrame(look)
+    })
+    await word(page, CART).click()
+    await expectOnShelf(page, 'Matilda')
+    const covers = await page.evaluate(() => Reflect.get(window, 'covers') as boolean[])
+    expect(covers.length).toBeGreaterThan(10)
+    expect(covers.filter((hasPicture) => !hasPicture), 'frames without the cover').toEqual([])
   })
-  await word(page, CART).click()
-  await expectOnShelf(page, 'Matilda')
-  const covers = await page.evaluate(() => Reflect.get(window, 'covers') as boolean[])
-  expect(covers.length).toBeGreaterThan(10)
-  expect(covers.filter((hasPicture) => !hasPicture), 'frames without the cover').toEqual([])
 })
 
 test('the card shows where the library has the book', async ({ page }) => {

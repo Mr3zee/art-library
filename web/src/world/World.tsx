@@ -1,4 +1,4 @@
-import { createCardCatalogViewModel, createRecordCatalogViewModel, createSettingsViewModel, type BookView } from 'art-library-client'
+import { createCardCatalogViewModel, createRecordCatalogViewModel, createSettingsViewModel, type BookView, type CratedSeasonView } from 'art-library-client'
 import { use, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadFonts, tokens } from '../design/design.ts'
@@ -48,7 +48,7 @@ import { MAX_PIXEL_RATIO } from './quality.ts'
 import { Stage } from './Stage.tsx'
 import { turnedText, useAnnouncements } from './useAnnouncements.ts'
 import { useItemNews } from './useItemNews.ts'
-import { BOOK_WORDS, FILM_WORDS } from './papers/cardKind.ts'
+import { BOOK_WORDS, FILM_WORDS, SERIES_WORDS } from './papers/cardKind.ts'
 import { useCatalog } from './useCatalog.ts'
 import { useCrate } from './useCrate.ts'
 import { useDesk } from './useDesk.ts'
@@ -84,6 +84,8 @@ import { useNameCard } from './visit/useNameCard.ts'
 import { useVisit } from './visit/useVisit.ts'
 import { useVisitManners } from './visit/useVisitManners.ts'
 import './world.css'
+
+const NO_SEASONS: readonly CratedSeasonView[] = []
 
 /** The room of a friend has no crate. */
 const NO_BOOKS: readonly PlacedInCrate[] = []
@@ -246,7 +248,7 @@ export default function World() {
   const page = useRef<PageHandle>(null)
   const labelActions = useLabels(shelves, shelvesModel, announce)
   const { problem, ...answers } = useProblem({ sharing: addressBook.sharing, sharingModel: addressBook.sharingModel, bookcase: ownView, bookcaseModel: model, shelves, shelvesModel, oldLabels, item: openBook.problem, catalog: catalog.problem }, announce)
-  useItemNews(openBook.card, isFilm ? FILM_WORDS : BOOK_WORDS, announce)
+  useItemNews(openBook.card, openBook.isSeries ? SERIES_WORDS : isFilm ? FILM_WORDS : BOOK_WORDS, announce)
   /** The open item goes back at once. Its private note folds first, as a part of the same motion. */
   const putItemBack = () => {
     page.current?.paint()
@@ -394,7 +396,7 @@ export default function World() {
     catalog.close()
     oldLabels.close()
     setCorrectedId(null)
-    openBook.open(itemId)
+    openBook.open(itemId, (engine?.field.bookOf(itemId) ?? findBook(view, itemId)?.placed.book)?.kind === 'SERIES')
   }
   const { isDusterInHand } = ownView
   const crate = useCrate({
@@ -488,9 +490,17 @@ export default function World() {
   /** An item of the shelves gets its next position: it stands, lies, or shows its front. */
   const turn = (itemId: string) => {
     if (isFriendRoom || isCrated(itemId)) return
+    const before = model.getSnapshot().refusedTurn?.number
     model.turn(itemId)
-    const placed = findBook(model.getSnapshot(), itemId)?.placed
-    if (placed) announce(turnedText(placed.book.title, placed))
+    const next = model.getSnapshot()
+    const { refusedTurn } = next
+    const placed = findBook(next, itemId)?.placed
+    if (!placed) return
+    const { title } = placed.book
+    if (refusedTurn && refusedTurn.number !== before) {
+      engine?.refuseTurn(refusedTurn)
+      announce(t('room.turn.too-deep.spoken', { title }))
+    } else announce(turnedText(title, placed))
   }
   /** The book goes from the hand into the crate. It stays there until the reader takes it out or lets it fall. */
   const giveAway = (itemId: string) => {
@@ -707,7 +717,7 @@ export default function World() {
     onShow: (itemId: string) => {
       catalog.close()
       showItem(itemId)
-      // A film comes to the reader, and Escape brings it back to its place.
+      // A film or a series comes to the reader, and Escape brings it back to its place.
       if (hasRecords && !isCrated(itemId)) openOnly(itemId)
     },
   }
@@ -769,7 +779,18 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown && (
+      {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown?.isSeries && (
+        <filmPapers.module.SeriesPage
+          key={openBook.shown.card.item.itemId}
+          {...filmProps}
+          view={openBook.shown.seriesView}
+          card={openBook.shown.card}
+          model={openBook.seriesModel}
+          papers={openBook.seriesPapers}
+          onCorrect={correct}
+        />
+      )}
+      {isFilm && filmPapers.phase === 'ready' && isPageThere && openBook.shown && !openBook.shown.isSeries && (
         <filmPapers.module.FilmPage
           key={openBook.shown.card.item.itemId}
           {...filmProps}
@@ -780,7 +801,17 @@ export default function World() {
           onCorrect={correct}
         />
       )}
-      {isFilm && filmPapers.phase === 'ready' && cratedBook.shown && !openBook.shown && (
+      {isFilm && filmPapers.phase === 'ready' && cratedBook.shown?.kind === 'SERIES' && !openBook.shown && (
+        <filmPapers.module.StillSeriesPage
+          key={cratedBook.shown.itemId}
+          {...filmProps}
+          series={cratedBook.shown}
+          seasons={cratedRecord?.seasons ?? NO_SEASONS}
+          privateNotes={cratedRecord?.privateNotes ?? null}
+          crossedOutNotes={cratedRecord?.crossedOutNotes ?? []}
+        />
+      )}
+      {isFilm && filmPapers.phase === 'ready' && cratedBook.shown && cratedBook.shown.kind !== 'SERIES' && !openBook.shown && (
         <filmPapers.module.StillFilmPage
           key={cratedBook.shown.itemId}
           {...filmProps}

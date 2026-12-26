@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.MOST_IN_STACK
 import io.github.mr3zee.artlibrary.client.library.Notice
 import io.github.mr3zee.artlibrary.client.library.PlacedBook
+import io.github.mr3zee.artlibrary.client.library.RefusedTurn
 import io.github.mr3zee.artlibrary.client.library.STACK_AIR_MM
 import io.github.mr3zee.artlibrary.client.library.TidyUp
 import io.github.mr3zee.artlibrary.domain.ShelfSort
@@ -127,6 +128,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
  * @property isRefused the cart doesn't take the held book, because the book has a line on its card: a read or an opinion
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
  * @property isDusterInHand the user took the duster from the hook
+ * @property refusedTurn the last turn of a travel case that is too deep to show its front, or `null`
  * @property lastPlaced the last book that the user dropped, turned, or added, at the place where it is now, or `null`
  * @property problem the reason why the last turn wasn't saved, or `null`
  * @property canTryAgain `tryAgain` can do this turn again
@@ -146,6 +148,7 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val isDusterInHand: Boolean = state.duster != Duster.OnHook
     val dustedShelfId: String? = (state.duster as? Duster.OverShelf)?.shelfId
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
+    val refusedTurn: RefusedTurnView? = state.refusedTurn?.let(::RefusedTurnView)
     val lastPlaced: BookLocationView? = state.lastPlaced?.let(::BookLocationView)
     val problem: ProblemView? = state.problem?.let(::ProblemView)
     val canTryAgain: Boolean = state.canTryAgain
@@ -168,7 +171,7 @@ class ShapeView internal constructor(shape: BookcaseShape) {
  * A named shelf or the cart.
  *
  * @property boards the number of boards, at least 1
- * @property books in the order of the shelf
+ * @property books in the order of the shelf. A long series has one entry for each of its cases, see [BookView.caseNumber].
  * @property hasHandOrder `restoreOrder` can bring back the order that the user made by hand
  */
 @JsExport
@@ -217,7 +220,7 @@ class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView
 /**
  * @property rowId the ID of the shelf, or [getCartRowId]
  * @property board the number of the board in the row, from 0 at the top
- * @property index the position in [RowView.books]
+ * @property index the position on the shelf. A series with more than one case has one position.
  * @property number is different for each time that the user puts a book somewhere
  */
 @JsExport
@@ -227,6 +230,18 @@ class BookLocationView internal constructor(location: BookLocation) {
     val board: Int = location.board
     val index: Int = location.index
     val number: Int = location.number
+}
+
+/**
+ * A long travel case kept its position: it is deeper than the board, so it can't show its front.
+ *
+ * @property number is different for each refusal
+ */
+@JsExport
+class RefusedTurnView internal constructor(turn: RefusedTurn) {
+    val itemId: String = turn.itemId
+    val shelfId: String = turn.shelfId
+    val number: Int = turn.number
 }
 
 /**
@@ -281,13 +296,13 @@ internal class BookcaseViews {
     private fun cachedRow(row: BookRow, old: Map<ItemPlace, CachedRow>): CachedRow {
         val before = old[row.place]?.books.orEmpty()
         val books = row.books.map { placed ->
-            val cached = before[placed.face.itemId]
+            val cached = before[placed.face.viewId]
             if (cached != null && cached.placed == placed) cached
             else {
                 val book = cached?.takeIf { it.placed.face === placed.face }?.view?.book ?: BookView(placed.face)
                 CachedBook(placed, PlacedBookView(placed, book))
             }
         }
-        return CachedRow(row, RowView(row, books.map { it.view }.toTypedArray()), books.associateBy { it.placed.face.itemId })
+        return CachedRow(row, RowView(row, books.map { it.view }.toTypedArray()), books.associateBy { it.placed.face.viewId })
     }
 }

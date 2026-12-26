@@ -184,7 +184,8 @@ function paperSource(tokens: Tokens) {
       float wave = soft(uv, ivec2(3, 4), 29);
       float scuff = smoothstep(0.66, 0.9, layers(uv, ivec2(11, 7), 5, 31)) * ${tokens['texture.wear.strength'].toFixed(3)};
       float tone = cloud * 0.022 + tooth * 0.1 + pale * 0.05 - dark * 0.11 + scuff * 0.03;
-      return vec4(0.5 + tone, 0.86 + tooth * 0.2 + scuff * 0.5, layers(uv, ivec2(6), 5, 43), tooth * 0.07 + (pale + dark) * 0.05 + wave * 1.1);
+      // The dark fibers take a little light away, and the sheet gets it back, so its words keep their contrast by night.
+      return vec4(0.512 + tone, 0.86 + tooth * 0.2 + scuff * 0.5, layers(uv, ivec2(6), 5, 43), tooth * 0.07 + (pale + dark) * 0.05 + wave * 1.1);
     }`
 }
 

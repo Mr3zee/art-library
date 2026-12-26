@@ -14,6 +14,8 @@ type SolidMaterial = ReturnType<typeof createSolidMaterial>
 export interface CanMaterials {
   shelf: MeshPhysicalMaterial
   hand: MeshPhysicalMaterial
+  /** The travel cases on the boards. */
+  case: MeshPhysicalMaterial
   reel: SolidMaterial
   /** The film on the reel, seen from its edge. */
   film: SolidMaterial
@@ -21,6 +23,24 @@ export interface CanMaterials {
   leader: SolidMaterial
   /** The clip that holds the private note on the card. */
   clip: SolidMaterial
+  /** The cans of the seasons in an open travel case, and the one of them that is out. Their rims have an own print. */
+  season: MeshPhysicalMaterial
+  seasonHand: MeshPhysicalMaterial
+  seasonPrint: IUniform<Texture | null>
+  /** The travel case in front of the reader. Its texts can be in another texture than the ones on the boards. */
+  caseHand: MeshPhysicalMaterial
+  casePrint: IUniform<Texture | null>
+  /** The strip with the episodes, and its back. */
+  strip: SolidMaterial
+  stripBack: SolidMaterial
+  /** The labels on the short sides of the cases of a long series. */
+  tag: SolidMaterial
+  /** The bar at the end of the strip. */
+  leather: SolidMaterial
+  /** The loose end of the strap, in the color of the status. */
+  strap: SolidMaterial
+  /** The arrows beside the row of the season that is out. */
+  tip: SolidMaterial
   /** The picture on the lid in front of the reader. */
   poster: IUniform<Texture | null>
 }

@@ -21,9 +21,9 @@ function groupBy<T>(values: readonly T[], keyOf: (value: T) => string): T[][] {
 }
 
 interface Point { x: number; y: number }
-/** The cans that stand on the boards of the view, from the left to the right. */
+/** The cans that stand on the boards of the view, from the left to the right. The cases of the series have their own tests. */
 const cansOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.books
-  .filter((can) => can.area === area && can.mode === 'shelf' && can.top > window.room.openings[area].top - 4 && can.bottom < window.room.openings[area].bottom + 4)
+  .filter((can) => can.area === area && can.mode === 'shelf' && !window.room.engine.field.bookOf(can.itemId)?.case && can.top > window.room.openings[area].top - 4 && can.bottom < window.room.openings[area].bottom + 4)
   .sort((a, b) => a.board - b.board || a.x - b.x)
   .map(({ itemId, title, row, board, thickness, left, right, top, bottom }) => ({ isFresh: window.room.engine.field.bookOf(itemId)?.reads.length === 0 && !window.room.engine.field.bookOf(itemId)?.opinion, itemId, title, row, board, thickness, x: (left + right) / 2, y: (top + bottom) / 2 })), area)
 type Can = Awaited<ReturnType<typeof cansOf>>[number]
@@ -125,13 +125,14 @@ const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
 test('the cans stand in the groove of their boards, and their thickness fills the rows', async ({ page }) => {
   await openFilms(page)
   await expectSolid(page, 'the cans at rest', () => press(page, 'lamp'))
-  const cans = await page.evaluate(() => {
+  const items = await page.evaluate(() => {
     const { field } = window.room.engine
     return field.visible.filter(({ mode }) => mode === 'shelf').map(({ place, pose }) => {
       const { thickness, height, depth } = field.kind.sizeOf(place.book)
-      return { row: `${place.area} ${String(place.board)}`, minutes: place.book.runtimeMinutes, x: place.x, thickness, height, middle: pose.z - depth / 2, foot: pose.y - field.floorOf(place), lean: pose.lean }
+      return { isCan: !place.book.case, row: `${place.area} ${String(place.board)}`, minutes: place.book.runtimeMinutes, x: place.x, thickness, height, middle: pose.z - depth / 2, foot: pose.y - field.floorOf(place), lean: pose.lean }
     })
   })
+  const cans = items.filter(({ isCan }) => isCan)
   expect(cans.length).toBeGreaterThan(40)
   for (const { minutes, thickness, height, middle, foot, lean } of cans) {
     expect(thickness).toBe(minutes === null || minutes === undefined ? 33 : minutes < 90 ? 30 : minutes <= 135 ? 33 : 40)
@@ -141,8 +142,8 @@ test('the cans stand in the groove of their boards, and their thickness fills th
     expect(lean).toBe(0)
   }
   expect(new Set(cans.map(({ thickness }) => thickness)).size).toBe(3)
-  // The next can stands directly beside each one. A gap is only at the frame between two bays.
-  for (const row of groupBy(cans, ({ row }) => row)) {
+  // The next can or case stands directly beside each one. A gap is only at the frame between two bays.
+  for (const row of groupBy(items, ({ row }) => row)) {
     const gaps = row.sort((a, b) => a.x - b.x).slice(1).map((can, index) => can.x - (row[index]?.x ?? 0) - (row[index]?.thickness ?? 0))
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
     expect(gaps.filter((gap) => gap > 2).length).toBeLessThanOrEqual(1)
@@ -199,7 +200,7 @@ test('the tape of a can has the color of the status', { tag: NIGHTLY }, async ({
     const { engine } = window.room
     const { drawingBufferHeight: height, drawingBufferWidth: width } = engine.renderer.getContext()
     const picture = engine.takePicture(true)
-    return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase').flatMap(({ place, pose }) => {
+    return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase' && !place.book.case).flatMap(({ place, pose }) => {
       const { thickness, height: diameter } = engine.field.kind.sizeOf(place.book)
       // The middle of the tape, 1 radian up the rim.
       const [up, back] = [Math.sin(1), Math.cos(1)].map((share) => (share * diameter) / 2) as [number, number]
@@ -226,7 +227,7 @@ test('a can on the wishlist trolley has a tape without a dye, and a can with a s
   await openFilms(page, '')
   const tapes = await page.evaluate(() => {
     const { field } = window.room.engine
-    return field.visible.map(({ place }) => {
+    return field.visible.filter(({ place }) => !place.book.case).map(({ place }) => {
       const [can] = field.kind.parts
       return { area: place.area, status: place.book.ribbon?.status ?? place.book.ribbon?.name ?? null, tape: can?.of(place.book, field.kind.sizeOf(place.book))?.traits[2] ?? 0 }
     })
@@ -244,7 +245,7 @@ test('a can on the wishlist trolley has a tape without a dye, and a can with a s
 
 test('the sticker of a can has its rating, and only a rated can has one', async ({ page }) => {
   await openFilms(page)
-  const cans = await page.evaluate(() => window.room.engine.field.visible.map(({ place: { book }, position }) => {
+  const cans = await page.evaluate(() => window.room.engine.field.visible.filter(({ place }) => !place.book.case).map(({ place: { book }, position }) => {
     const { kind } = window.room.engine.field
     const { rating, status } = kind.marksOf(book, kind.sizeOf(book), position)
     const canvas = document.createElement('canvas')
@@ -273,7 +274,7 @@ for (const language of ['', '&language=test']) {
       await page.mouse.move(3, 3)
       const clips = await page.evaluate(() => {
         const { engine } = window.room
-        return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase').map(({ place: { book }, pose }) => {
+        return engine.field.visible.filter(({ place, mode }) => mode === 'shelf' && place.area === 'bookcase' && !place.book.case).map(({ place: { book }, pose }) => {
           const [start, end] = [25, -30].map((up) => engine.project(pose.x + 2.6, pose.y + book.heightMm / 2 + up, pose.z))
           const right = engine.project(pose.x + book.thicknessMm - 2.6, 0, pose.z)
           return { title: book.title, x: start?.x ?? 0, y: start?.y ?? 0, width: right.x - (start?.x ?? 0), height: (end?.y ?? 0) - (start?.y ?? 0) }
@@ -311,7 +312,7 @@ test('each title, each year, and each rating in a library of 2,000 films has let
       drawn.push({ text, size, length: context.measureText(text).width * Math.hypot(a, b), down: f })
       write(text, x, y)
     }
-    return [...shelves.flatMap((shelf) => shelf.books), ...cart.books].map(({ book: film }) => {
+    return [...shelves.flatMap((shelf) => shelf.books), ...cart.books].filter(({ book }) => !book.case).map(({ book: film }) => {
       drawn = []
       kind.edge.paint(context, film)
       const radius = film.heightMm / 2
@@ -326,7 +327,7 @@ test('each title, each year, and each rating in a library of 2,000 films has let
       }
     })
   })
-  expect(bands.length).toBeGreaterThan(2000)
+  expect(bands.length).toBeGreaterThan(1900)
   const lettersOf = (text: string) => text.toUpperCase().replace(/\s/g, '')
   const isCut = ({ title, lines }: (typeof bands)[number]) => lettersOf(lines.map(({ text }) => text).join('')) !== lettersOf(title)
   const cut = bands.filter(isCut)
@@ -347,7 +348,7 @@ test('the mirror says the words of each can, and only the keys take one out, mov
   const can = await canOf(page, 4)
   const button = mirrored(page, can.itemId)
   await expect(button).toHaveText(/^The Cartographer's Left Glove, 1951, by .+, 101 minutes, Not watched$/)
-  expect(await rowOf(page, can.itemId)).toMatch(/^Late shows, \d+ films$/)
+  expect(await rowOf(page, can.itemId)).toMatch(/^Late shows, \d+ titles$/)
   await button.focus()
   await page.keyboard.press('Enter')
   await expect(openFilm(page)).toHaveAccessibleName("The Cartographer's Left Glove")

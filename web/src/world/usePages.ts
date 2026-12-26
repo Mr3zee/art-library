@@ -51,6 +51,8 @@ interface PagesOptions {
   isClosing: boolean
   /** An own part of the kind moves over the pages, for example the bookplate or the label. The status card waits for it. */
   isPartMoving?: boolean
+  /** The reader asked for the status before the pages were there, so the status card comes with them. */
+  startsChoosing?: boolean
   /** Draws the picture of this part, when the room asks for the pictures of all pages. */
   paintPart?: () => void
 }
@@ -59,7 +61,7 @@ interface PagesOptions {
  * The work of the pages of an open item, for each kind: the picture of their text for the 3D scene, the stamp and the rubber on them, the circle
  * of the Tab key, and what Escape closes first.
  */
-export function usePages({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, isPartMoving = false, paintPart }: PagesOptions) {
+export function usePages({ ref, engine, card: view, model, spread, pixelRatio, isReading, isClosing, isPartMoving = false, startsChoosing = false, paintPart }: PagesOptions) {
   const ink = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -70,7 +72,7 @@ export function usePages({ ref, engine, card: view, model, spread, pixelRatio, i
   /** The title page comes one frame after the card: the first layout of both is too much for one frame of a slow computer. */
   const [isWhole, setIsWhole] = useState(() => !hasScene || !engine?.pulled.isShut)
   const isNight = useNight(engine)
-  const [isChoosing, setIsChoosing] = useState(false)
+  const [isChoosing, setIsChoosing] = useState(startsChoosing)
   const [isStamping, setIsStamping] = useState(false)
   const [isRefused, setIsRefused] = useState(false)
   /** The ribbon card or the stamp is over the pages, so the 3D scene must have the text. */

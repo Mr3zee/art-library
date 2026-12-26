@@ -214,6 +214,10 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-203 | 2026-12-26 | In the film room, the scale of the lever has marks and no numbers, and the dial of the telephone has dots and no digits. The arches of the wall overlap in rows, the slip of the film crate says "cans", the middle of the dial is orange, and the receiver and the knob of the speaker move a little under the pointer. The address book of the film room has a cloth of a deeper orange (`#a63a12`). | The stakeholder: as built (Q-100, Q-101). |
 | P-204 | 2026-12-26 | A folded card with a name has typewriter letters: the card with a friend's name at the door of a visit, and the card at the bell of the desk. | The stakeholder: "Typewriter" (Q-102). The audit had printed both. |
 | P-205 | 2026-12-26 | An emoji in a title on the spine of a book has the colors of the system's emoji, not the one ink of the title. | The stakeholder: "System colors" (Q-103). |
+| P-206 | 2026-12-26 | On the trolley and in the crate of the film room, a travel case with more than 5 cans folds to 109 mm. | The stakeholder: "It folds" (Q-106). The trolley and the crate keep their width. |
+| P-207 | 2026-12-26 | A travel case with more than 9 cans doesn't show its front on a board. It says "Too deep for this" and stays as it stands. | The stakeholder: "It refuses" (Q-107). |
+| P-208 | 2026-12-26 | The status "Waiting for the next season" has its own color, the violet `#75598f`. | The stakeholder: "The violet" (Q-108). It is a state of its own. |
+| P-209 | 2026-12-26 | A series with more than 40 seasons has more than one case. The open case and the next one come out. | The stakeholder: "Two cases" (Q-109). |
 
 ## Technical decisions
 

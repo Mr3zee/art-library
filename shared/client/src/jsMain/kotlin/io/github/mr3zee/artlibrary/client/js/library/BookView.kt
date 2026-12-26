@@ -6,8 +6,12 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.Experience
 import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.client.items.SPECIALS
+import io.github.mr3zee.artlibrary.client.items.SeasonCan
+import io.github.mr3zee.artlibrary.client.items.SeasonState
 import io.github.mr3zee.artlibrary.client.items.nameOf
 import io.github.mr3zee.artlibrary.client.js.MessageView
+import io.github.mr3zee.artlibrary.client.js.items.SeasonCanView
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
 import io.github.mr3zee.artlibrary.client.library.depthMm
@@ -17,10 +21,15 @@ import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
 /**
- * A book, or a film can. The lengths are in millimeters and the colors are `#rrggbb`.
+ * A book, a film can, or a travel case of a series. The lengths are in millimeters and the colors are `#rrggbb`.
  *
+ * @property itemId different for each object of the room. The further cases of a long series have an own ID, and [ownerId] is the ID of the series.
+ * @property ownerId the ID for all actions with the item
+ * @property caseNumber which case of a series it is, from 0. 0 for everything else.
+ * @property case what the travel case of a series shows, or `null` for everything else
  * @property isPlaceholder the catalog doesn't have the edition of the book, or the film
  * @property authors the directors of a film
+ * @property originalTitle the title of a film or a series in its own language, or `null` when it is the [title]
  * @property year the year of a film, or `null`. A book has [publishDate].
  * @property runtimeMinutes the length of a film, or `null`
  * @property coverUrl the large image of the cover. [smallCoverUrl] and [mediumCoverUrl] have the smaller ones. All three
@@ -45,10 +54,14 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  */
 @JsExport
 class BookView internal constructor(internal val face: BookFace) {
-    val itemId: String = face.itemId
+    val itemId: String = face.viewId
+    val ownerId: String = face.itemId
+    val caseNumber: Int = face.caseNumber
+    val case: TravelCaseView? = if (face.cases.isEmpty()) null else TravelCaseView(face)
     val isPlaceholder: Boolean = face.edition == null && face.record == null
     val title: String = face.title
     val subtitle: String? = face.edition?.subtitle
+    val originalTitle: String? = face.record?.originalTitle?.takeIf { it != face.title }
     val authors: Array<String> = face.authors.toTypedArray()
     val publisher: String? = face.edition?.publisher
     val publishDate: String? = face.edition?.publishDate
@@ -81,6 +94,32 @@ class BookView internal constructor(internal val face: BookFace) {
     val isManual: Boolean = face.edition?.source == BookSource.MANUAL || face.record?.manual == true
     val shelfRating: RatingView? = face.shelfRating?.let(::RatingView)
 }
+
+/** The first case has the ID of the item. */
+internal val BookFace.viewId: String get() = if (caseNumber == 0) itemId else "$itemId/${caseNumber + 1}"
+
+/**
+ * One travel case of a series.
+ *
+ * @property cans the seasons in this case, with the specials at the end
+ * @property count all cases of the series
+ * @property seasons all seasons of the series without the specials. 0 when nobody wrote a season.
+ * @property seen the seasons that the user finished, without the specials
+ * @property firstSeason the first and the last season in this case. `null` in a case without a season with a number.
+ * @property isFolded the case has all cans of the series, and it is less wide than they need: on the cart and in the crate
+ */
+@JsExport
+class TravelCaseView internal constructor(face: BookFace) {
+    val cans: Array<SeasonCanView> = face.cans.map(::SeasonCanView).toTypedArray()
+    val count: Int = if (face.isFolded) 1 else face.cases.size
+    val seasons: Int = face.seasons.size
+    val seen: Int = face.seasons.count { it.state == SeasonState.FINISHED }
+    val firstSeason: Int? = if (face.isFolded) face.seasons.firstOrNull()?.number else face.cases[face.caseNumber].firstSeason
+    val lastSeason: Int? = if (face.isFolded) face.seasons.lastOrNull()?.number else face.cases[face.caseNumber].lastSeason
+    val isFolded: Boolean = face.isFolded
+}
+
+private val BookFace.seasons: List<SeasonCan> get() = cases.flatMap { it.cans }.filter { it.number != null && it.number != SPECIALS }
 
 /**
  * @property status the name of the built-in status, or `null` for a status of the user

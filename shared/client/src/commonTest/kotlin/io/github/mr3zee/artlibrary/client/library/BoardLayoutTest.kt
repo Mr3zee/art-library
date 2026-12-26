@@ -8,6 +8,9 @@ class BoardLayoutTest {
     private fun books(vararg thickness: Int, height: Int = 200) =
         thickness.mapIndexed { index, value -> BoardItem("$index", value, height) }
 
+    private fun arrangeOnBoards(items: List<BoardItem>, boardMm: Double, tallestStackMm: Int = Int.MAX_VALUE) =
+        io.github.mr3zee.artlibrary.client.library.arrangeOnBoards(items.mapIndexed { index, item -> item.copy(index = index) }, boardMm, tallestStackMm)
+
     @Test
     fun fillsBoardsFromLeftToRight() {
         val slots = arrangeOnBoards(books(40, 40, 40, 40, 40), boardMm = 100.0)

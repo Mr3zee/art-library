@@ -5,12 +5,14 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { CardSheet } from './CardSheet3D.ts'
 import { CARD_Z, type CardPlace } from './catalogRect.ts'
-import { BEHIND_MM, standIn, UNIT } from './standIn.ts'
+import { standIn, UNIT } from './standIn.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 
 /** The tabs are this much higher than the card in front of them, in CSS pixels. */
 export const TAB_PX = 25
 const SIDE = 12
+/** The found cards stand between the guide and the first card, also in the drawer. */
+const BEHIND_MM = 11.5
 
 /** One tab of the guide. It brings another card. */
 export interface GuideTab {
@@ -54,7 +56,7 @@ export function GuideCards({ engine, drawer, isOpen, place, tabs, rise }: GuideC
       rect={{ ...rect, top: rect.top - rise }}
       unit={UNIT}
       z={CARD_Z - 10}
-      {...standIn(engine, drawer, place, { behind: BEHIND_MM.guide, above: TAB_PX })}
+      {...standIn(engine, drawer, place, { behind: BEHIND_MM, above: TAB_PX })}
       build={build}
     >
       <div role="group" aria-label={t('catalog.tabs.spoken')} className="catalog-tabs" style={{ top: -TAB_PX, height: TAB_PX, insetInline: SIDE }}>
