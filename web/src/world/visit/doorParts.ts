@@ -123,6 +123,9 @@ function fine(geometry: BufferGeometry, times: number): BufferGeometry {
   return geometry
 }
 
+/** A round piece between two parts. Nobody sees its ends, so it has none, and the first frame of a visit has fewer bytes for the graphics card. */
+const between = (radius: number, length: number) => new CylinderGeometry(radius, radius, length, 12, 1, true)
+
 /** The brass that is fixed to the door: the straps with their screws and axles, the handle, and the plate of the bolt. */
 export function buildDoorBrass(): BufferGeometry {
   const brass = new SolidBuilder()
@@ -132,13 +135,13 @@ export function buildDoorBrass(): BufferGeometry {
     brass.plate({ x: x - width / 2, y: bottom, z, width, height: top - bottom, depth, bevel: 1.1, round: 8, crown: 0.34, corners: 6 })
     // Below the rail, two spacers hold the strap on the wood.
     for (const y of [bottom + 9, bottom + 24]) {
-      brass.add(new CylinderGeometry(4.4, 4.4, z, 20), facing(x, y, z / 2))
+      brass.add(between(4.4, z), facing(x, y, z / 2))
       addScrew(brass, x, y, z + depth, 3.6, index * 1.3 + y)
     }
     brass.add(turned([[0, 0], [5.4, 0], [5.4, 1.6], [4.4, 2.8], [0, 3.2]], 6), facing(x, WHEEL_Y, z + depth - 0.2))
     // The axle.
     const axle = { from: ARM.z + ARM.depth + 0.3, to: z + 1 }
-    brass.add(new CylinderGeometry(2.4, 2.4, axle.to - axle.from, 16), facing(x, WHEEL_Y, (axle.from + axle.to) / 2))
+    brass.add(between(2.4, axle.to - axle.from), facing(x, WHEEL_Y, (axle.from + axle.to) / 2))
   }
   const { x, bottom: low, height, radius } = HANDLE
   for (const y of [low + 9, low + height - 9]) {
@@ -207,7 +210,7 @@ export function buildRail(length: number, hasStop: boolean): BufferGeometry {
   for (let x = ARM.first; x < length - ARM.width; x += ARM.every) {
     // The wheels and their straps go past in front of the arm.
     brass.block({ x: x - ARM.width / 2, y: bottom + 0.6, z: ARM.z, width: ARM.width, height: TOP + RAIL.drop - bottom, depth: ARM.depth, bevel: 0.7, grain: 'y', seed: 75, crown: 0.3, tint: 1.1 })
-    brass.add(new CylinderGeometry(4.6, 4.6, z - ARM.z - ARM.depth + 0.4, 20), facing(x, bottom + height / 2, (z + ARM.z + ARM.depth) / 2))
+    brass.add(between(4.6, z - ARM.z - ARM.depth + 0.4), facing(x, bottom + height / 2, (z + ARM.z + ARM.depth) / 2))
     addScrew(brass, x, bottom + height / 2, z + depth - 0.1, 3.4, x)
   }
   return fine(brass.build(), 1.5)
@@ -235,7 +238,7 @@ export function buildWheel(): BufferGeometry {
   brass.add(turned([[0, -half + 1.4], [radius - 4, -half + 1.4], [radius - 3, -half], [radius + 1.4, -half], [radius + 1.6, -half + 1.4], [neck, -2.2], [neck, 2.2], [radius + 1.6, half - 1.4], [radius + 1.4, half], [radius - 3, half], [radius - 4, half - 1.4], [0, half - 1.4]], 44), facing(0, 0, 0))
   for (let hole = 0; hole < 5; hole++) {
     const angle = (hole / 5) * Math.PI * 2
-    brass.add(new TorusGeometry(1.9, 0.55, 8, 18), at(Math.cos(angle) * 6, Math.sin(angle) * 6, half - 1.3), 0.7)
+    brass.add(new TorusGeometry(1.9, 0.55, 6, 12), at(Math.cos(angle) * 6, Math.sin(angle) * 6, half - 1.3), 0.7)
   }
   return brass.build()
 }
