@@ -100,19 +100,22 @@ for (const [index, { name, prepare, act, isSaved }] of failures.entries()) {
   })
 }
 
-test('the slip about a failed save stays without a frame until the reader puts it away', async ({ page }) => {
-  await open(page, 0)
-  const before = await shelves(page)
-  await failMove(page, 'Classics', 'Other worlds')
-  await expectStill(page)
-  const frames = await page.evaluate(() => window.room.frames)
-  await pass(page, TEN_MINUTES)
-  await expect(slip(page)).toHaveAttribute('data-still', 'true')
-  expect(await page.evaluate(() => window.room.frames)).toBe(frames)
-  await word(page, 'Put away').click()
-  await expect(slip(page)).toHaveCount(0)
-  expect(await shelves(page)).toEqual(before)
-  await expectStill(page)
+test.describe('with a clock that skips the wait', () => {
+  test.use({ clock: 'counted' })
+  test('the slip about a failed save stays without a frame until the reader puts it away', async ({ page }) => {
+    await open(page, 0)
+    const before = await shelves(page)
+    await failMove(page, 'Classics', 'Other worlds')
+    await expectStill(page)
+    const frames = await page.evaluate(() => window.room.frames)
+    await pass(page, TEN_MINUTES)
+    await expect(slip(page)).toHaveAttribute('data-still', 'true')
+    expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+    await word(page, 'Put away').click()
+    await expect(slip(page)).toHaveCount(0)
+    expect(await shelves(page)).toEqual(before)
+    await expectStill(page)
+  })
 })
 
 test('the slip about a failed save goes away when the same action works without it', { tag: NIGHTLY }, async ({ page }) => {

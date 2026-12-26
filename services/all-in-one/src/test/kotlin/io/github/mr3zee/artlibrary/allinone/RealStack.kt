@@ -24,6 +24,7 @@ import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
 import io.opentelemetry.api.OpenTelemetry
+import java.io.File
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
@@ -50,6 +51,7 @@ class RealStack(
     trustedProxies: TrustedProxies = TrustedProxies.NONE,
     registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION,
     wings: Set<Wing> = Wing.entries.toSet(),
+    webDir: File? = null,
     configureFederation: (FederationConfig) -> FederationConfig = { it },
     private val startsFederation: (FederationConfig) -> Federation = { startFederation(it, telemetry, clock) },
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
@@ -65,7 +67,7 @@ class RealStack(
         ),
         federation = configureFederation(FederationConfig(grpc(federationDatabase))),
         gateway = GatewayConfig(
-            LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies,
+            LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", webDir = webDir, trustedProxies = trustedProxies,
         ),
     )
     private val clients = mutableListOf<GatewayClient>()
