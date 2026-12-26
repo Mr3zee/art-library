@@ -12,7 +12,7 @@ export interface EnvelopeStyle {
 }
 
 export function styleOf(id: string): EnvelopeStyle {
-  const number = [...id].reduce((sum, letter) => (Math.imul(sum, 31) + letter.charCodeAt(0)) | 0, 7)
+  const number = Array.from(id).reduce((sum, letter) => (Math.imul(sum, 31) + letter.charCodeAt(0)) | 0, 7)
   return { flap: ENVELOPE.flap - 0.07 * hash(number, 1, 3), tip: 0.05 + 0.22 * hash(number, 2, 3), tint: 0.86 + 0.14 * hash(number, 3, 3) }
 }
 
