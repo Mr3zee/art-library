@@ -52,8 +52,8 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   const fold = { left: FILM.left, width: FILM.width, bar: BAR.radius, end: -out + 1.5 }
   const loop = {
     front: { ...fold, z: FILM.front, turn: way - TURNS.high, side: 1, axis: { y: SPROCKET.y, radius: SPROCKET.radius + 0.25 } },
-    // The back of the loop goes in front of its bar, or it would touch the wall plate.
-    back: { ...fold, z: FILM.back, turn: way - TURNS.low, side: -1 },
+    // The back of the loop goes in front of its bar, or it would touch the wall plate. It ends at the sprocket, behind the plate.
+    back: { ...fold, z: FILM.back, turn: way - TURNS.low, side: -1, axis: { y: SPROCKET.y, radius: 0 } },
   } as const satisfies Record<string, FilmWay>
   const print = new FilmPrint([loop.front, loop.back])
   for (const each of Object.values(loop)) {

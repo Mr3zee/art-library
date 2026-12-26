@@ -16,8 +16,8 @@ export interface FilmWay {
   bar: number
   /** 1: the bar is behind the film. -1: it is in front of it. */
   side: 1 | -1
-  /** The height of the axis of the sprocket. Below it, the film goes around this radius. */
-  axis?: { y: number; radius: number }
+  /** The height of the axis of the sprocket. Below it, the film goes around this radius. With the radius 0, the strip ends at the axis. */
+  axis: { y: number; radius: number }
   /** The film goes into its slot here. */
   end: number
 }
@@ -31,7 +31,7 @@ type Placed = readonly [x: number, y: number, z: number, nx: number, ny: number,
 
 /** The place of a point of the strip and the direction of the side that looks to the reader below the bar. @param x from the left edge. @param y along the strip */
 export function placeOnFilm({ left, width, z, turn, bar, side, axis }: FilmWay, x: number, y: number): Placed {
-  if (axis && y < axis.y) {
+  if (y < axis.y) {
     const angle = (axis.y - y) / axis.radius
     return [left + x, axis.y - Math.sin(angle) * axis.radius, z - axis.radius * (1 - Math.cos(angle)), 0, -Math.sin(angle), Math.cos(angle)]
   }
@@ -49,7 +49,7 @@ export const slotHeight = ({ turn, bar }: Pick<FilmWay, 'turn' | 'bar'>) => turn
 
 /** The two ends of the strip, along it. */
 const endsOf = ({ left, width, turn, bar, axis, end }: FilmWay) => ({
-  from: axis ? axis.y - AROUND * axis.radius : turn - width * 3,
+  from: axis.y - AROUND * axis.radius,
   to: turn + width / 2 + Math.PI * bar * DIAGONAL + left - end,
 })
 /** A bend has this many flat parts. */
@@ -107,8 +107,8 @@ export function foldedFilm(way: FilmWay, fine = 1): BufferGeometry {
   const { width, axis } = way
   const { from, to } = endsOf(way)
   const lines: Line[] = [{ y: from, lean: 0 }]
-  const round = axis ? Math.ceil((axis.y - from) / (0.8 / fine)) : 0
-  if (axis) for (let part = 1; part <= round; part++) lines.push({ y: from + ((axis.y - from) * part) / round, lean: 0 })
+  const round = Math.ceil((axis.y - from) / (0.8 / fine))
+  for (let part = 1; part <= round; part++) lines.push({ y: from + ((axis.y - from) * part) / round, lean: 0 })
   const bend = bendOf(way)
   // A line across the strip comes before and after the bend, where the leaning lines leave its two edges.
   lines.push({ y: (bend[0]?.y ?? 0) - width, lean: 0 }, ...bend, { y: bend.at(-1)?.y ?? 0, lean: 0 }, { y: to, lean: 0 })
@@ -178,7 +178,7 @@ function drawPrint(mesh: Mesh, way: FilmWay, shift: number) {
     const y = start + rest
     // The place of the slot in the list, and not of its frame, chooses the form. So the number of the points never changes.
     const isBent = start + 2 * FRAME_MM > low && start < high
-    const isRound = axis !== undefined && start < axis.y
+    const isRound = start < axis.y
     // Behind the bar, the reader sees the other face. In front of it, only the first one.
     const faces = start > turn + width * 1.6 ? [-1] : start < turn - width * 1.2 ? [1] : [1, -1]
     const frame = slot - done

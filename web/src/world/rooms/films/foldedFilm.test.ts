@@ -33,6 +33,14 @@ void test('the strip has a thickness, and it ends at its slot', () => {
   assert.ok(Math.abs(Math.max(...flat) - Math.min(...flat) - FILM_THICK) < 0.001)
 })
 
+void test('a strip without a way around the sprocket goes down to its axis, on a lever of each length', () => {
+  for (const turn of [90, 150, 400]) {
+    const position = foldedFilm({ ...WAY, turn, side: -1, z: -7.5, axis: { y: 14, radius: 0 } }).getAttribute('position')
+    const ys = Array.from({ length: position.count }, (_, index) => position.getY(index))
+    assert.equal(Math.min(...ys), 14)
+  }
+})
+
 void test('the frames follow the film, the holes keep their distance, and the print fills the strip up to the slot', () => {
   const print = new FilmPrint([WAY])
   const places = () => Array.from(print.geometry.getAttribute('position').array)
