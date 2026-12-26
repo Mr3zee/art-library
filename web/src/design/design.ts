@@ -21,13 +21,11 @@ export function applyDesign() {
   document.head.append(sheet)
 }
 
-/** Latin, Latin Extended, and Cyrillic letters. A font has one file for each group of letters. */
-const SAMPLE_TEXT = 'Aé ŁőŞ Яжї'
+/** Latin and Latin Extended letters: the texts of the app have them. The files for the other letters load with the first text that needs them, see `letters.ts`. */
+const SAMPLE_TEXT = 'Aé ŁőŞ'
 const FONT_TIMEOUT_MS = 2500
-const faces = () => Object.keys(fontFamilies).map((name) => `600 16px "${name}"`)
-
-/** All fonts for the texts in the pictures are there. */
-export const areFontsLoaded = () => faces().every((face) => document.fonts.check(face, SAMPLE_TEXT))
+/** Each font has the same weight in the pictures of the texts. */
+export const faces = () => Object.keys(fontFamilies).map((name) => `600 16px "${name}"`)
 
 /**
  * Loads the fonts for the texts in the pictures. A slow font doesn't stop the app: the texts are drawn again when it

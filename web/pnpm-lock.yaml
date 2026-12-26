@@ -191,6 +191,9 @@ importers:
       '@fontsource-variable/caveat':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/commissioner':
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource-variable/eb-garamond':
         specifier: 5.3.1
         version: 5.3.1
@@ -206,6 +209,15 @@ importers:
       '@fontsource-variable/raleway':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/roboto-condensed':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource/gfs-didot':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource/mynerve':
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/special-elite':
         specifier: 5.3.1
         version: 5.3.1
@@ -395,6 +407,9 @@ packages:
   '@fontsource-variable/caveat@5.3.1':
     resolution: {integrity: sha512-8fgFbsdZ9haWtTiHyBpojgjfTp+fKiy6zJYS7dLCFS9eY5gm+qbmBk/+u4V0OhfXHR3mokwuyOq5NLqG88rVHA==}
 
+  '@fontsource-variable/commissioner@6.0.0':
+    resolution: {integrity: sha512-XuJrVaZmdGoRE4UaLGIpkPILQA9aadslgDRRLNBb9rkm0tqGN4YwbF8KZkVe2viZ6QXiJBQzkmyg0G7uLaCAog==}
+
   '@fontsource-variable/eb-garamond@5.3.1':
     resolution: {integrity: sha512-OY6UVQUBqX74jfIQaqS2uIYBEd7Qu1nubjHhh8nuZsXrYDNZYwd3yrXCue2t/0P79RgEDZkPGHLYjOmeaU2BRA==}
 
@@ -409,6 +424,15 @@ packages:
 
   '@fontsource-variable/raleway@5.3.1':
     resolution: {integrity: sha512-TGHi5mqPBSOYs4SwDNbrcwxbDRiLAx2EJSLKtSQKYCcClB+MLKIDWm7SIpurYlxOCB1cJnfTxlDx5JQblqIh8A==}
+
+  '@fontsource-variable/roboto-condensed@6.0.0':
+    resolution: {integrity: sha512-vS14I4Lka6w6CQ9+F1efE9esCsHLfI5sAj/dBrmslq6lyP7MI7uJyz54giREu+94QMjworz6DMlPdiF5T6Tj6g==}
+
+  '@fontsource/gfs-didot@6.0.0':
+    resolution: {integrity: sha512-3gU52eItS4K3zTaj7MbGtU4RbbrCSK4jiiIdm6EXTezNkVPt8JCl2MiXmWsOMLzwjHybqigUqZaQHFhcICmbrA==}
+
+  '@fontsource/mynerve@6.0.0':
+    resolution: {integrity: sha512-npKhw8Y0hsIrug5aZBVMYt57sNhs7QEs5W2W+cFY9y5Yk9InIWbq4FHU7zCBWYkHrh8weUkNVuLvLFmQfQ4cmQ==}
 
   '@fontsource/special-elite@5.3.1':
     resolution: {integrity: sha512-FhXVJhNc+h6NCekbrLItM74x7maX1qg0PxCYVjJ9E20a5O6qqXJcH9BMvzoZlt3Cha9+y0Yio7rTsGerK5eTQA==}
@@ -1499,6 +1523,8 @@ snapshots:
 
   '@fontsource-variable/caveat@5.3.1': {}
 
+  '@fontsource-variable/commissioner@6.0.0': {}
+
   '@fontsource-variable/eb-garamond@5.3.1': {}
 
   '@fontsource-variable/josefin-sans@5.3.1': {}
@@ -1508,6 +1534,12 @@ snapshots:
   '@fontsource-variable/playfair-display@5.3.1': {}
 
   '@fontsource-variable/raleway@5.3.1': {}
+
+  '@fontsource-variable/roboto-condensed@6.0.0': {}
+
+  '@fontsource/gfs-didot@6.0.0': {}
+
+  '@fontsource/mynerve@6.0.0': {}
 
   '@fontsource/special-elite@5.3.1': {}
 

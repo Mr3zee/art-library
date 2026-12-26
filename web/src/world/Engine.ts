@@ -1,7 +1,7 @@
 import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { areFontsLoaded, tokens } from '../design/design.ts'
+import { tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound } from '../sound/player.ts'
 import { t } from '../texts/texts.ts'
@@ -187,8 +187,6 @@ export class Engine {
   private watcher: FrameWatcher | null = null
   /** The number of fonts that were there for the last texts. */
   private fontCount = 0
-  /** A slow font was not there when the objects got their texts. */
-  private isPrintedEarly = false
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
@@ -886,7 +884,6 @@ export class Engine {
 
   /** Draws the texts of the objects. */
   private print() {
-    this.isPrintedEarly = !areFontsLoaded()
     for (const body of [...this.standing.bodies, this.desk]) {
       body.print?.(this.density)
       this.prints++
@@ -1674,7 +1671,7 @@ export class Engine {
     this.fontCount = countFonts()
     this.field.kind.edge.forget()
     this.field.repaint()
-    if (this.isPrintedEarly) this.print()
+    if (this.density > 0) this.print()
   }
 
   dispose() {

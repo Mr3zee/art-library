@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.session.SessionStore
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.await
 import kotlinx.coroutines.promise
 import kotlin.js.Promise
 import kotlin.time.Duration.Companion.milliseconds
@@ -54,6 +55,16 @@ fun getRoomGateway(gateway: JsGateway, wing: String): JsGateway = JsGateway(gate
 @JsExport
 fun expectRoom(gateway: JsGateway, wing: String) {
     gateway.session.expect(Wing.valueOf(wing))
+}
+
+/**
+ * Each answer of [gateway] with a text waits for [prepare] before a view model shows it. So the fonts for the letters of the reader are there first.
+ *
+ * @param prepare gets all texts of the answer in one string. It returns `null` when there is nothing to wait for. Its promise must not fail.
+ */
+@JsExport
+fun prepareTexts(gateway: JsGateway, prepare: (String) -> Promise<Unit>?) {
+    gateway.session.prepareText = { prepare(it)?.await() }
 }
 
 /** Returns the gateway on the origin of the page. Each call returns the same client. */

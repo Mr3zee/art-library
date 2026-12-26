@@ -1,5 +1,6 @@
-import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeItems, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
+import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeItems, prepareTexts, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
+import { bringLetters, watchWriting } from './design/letters.ts'
 
 const DEMO_DELAY_MS = 120
 
@@ -72,6 +73,8 @@ function createDemoGateway(): Gateway {
 }
 
 export const gateway: Gateway = isDemo ? createDemoGateway() : getHttpGateway()
+prepareTexts(gateway, bringLetters)
+watchWriting()
 
 /** For the view models of the shelves, the labels, the crate, and the item in front of the reader in one room. */
 export const shelfGatewayOf = (wing: string): Gateway => getRoomGateway(gateway, wing)
