@@ -8,7 +8,7 @@ export function createPaperSheet(materials: Materials, width: number, height: nu
   const paper = buildSheet({ width, height, thickness, seed: Math.round(width * 7 + height) }).translate(-width / 2, -height / 2, 0)
   const under = new PlaneGeometry(width + 2 * edge, height + 2 * edge).translate(0.4, -1.4, -0.5)
   const sheet = new Mesh(paper, material)
-  sheet.castShadow = true
+  // The paper is far in front of the room, so a real shadow would be a hard block on the wall. The soft one is under the paper.
   sheet.receiveShadow = true
   const shade = new Mesh(under, materials.shade)
   return {

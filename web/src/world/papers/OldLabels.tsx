@@ -68,6 +68,10 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
   /** The labels that fall now. */
   const [torn, setTorn] = useState<readonly Shown[]>([])
   const [known, setKnown] = useState(things)
+  /** The tag keeps its words about this label while the halves fall. */
+  const [lost, setLost] = useState<Shown | null>(null)
+  const told = chosen ?? lost
+  const isLost = isLoose || chosen === null
   const [lastTear, setLastTear] = useState(view.lastTorn?.number ?? 0)
   if (known.map(({ id }) => id).join() !== things.map(({ id }) => id).join()) {
     setKnown(things)
@@ -75,6 +79,7 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
       setLastTear(view.lastTorn.number)
       const gone = known.find(({ id }) => id === view.lastTorn?.id)
       if (gone && engine) setTorn([...torn, gone])
+      setLost(gone ?? null)
     }
   }
 
@@ -241,14 +246,14 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
             </div>
           )),
         )}
-        {chosen && (
-          <div className="label-tag" style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
-            <p aria-live="polite" data-problem={isLoose || notice !== null}>
-              {notice ?? (isLoose ? t('ring.throw.lost', { name: chosen.name }) : t('ring.hang-up.note', { name: chosen.name }))}
+        {told && (
+          <div className="label-tag" inert={chosen === null} style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
+            <p aria-live="polite" data-problem={isLost || notice !== null}>
+              {notice ?? t(isLost ? 'ring.throw.lost' : 'ring.hang-up.note', { name: told.name })}
             </p>
-            {isLoose ? (
+            {isLost ? (
               <Words>
-                <button type="button" className="paper-word" onClick={() => { model.tearOff(chosen.id) }}>
+                <button type="button" className="paper-word" onClick={() => { model.tearOff(told.id) }}>
                   {t('ring.throw.tear')}
                 </button>
                 <button type="button" className="paper-word" data-quiet onClick={() => { model.fasten() }}>
@@ -264,7 +269,7 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
                   onClick={() => {
                     if (!isReady) return
                     playSound('label')
-                    setLeaving(chosen.id)
+                    setLeaving(told.id)
                     onClose()
                   }}
                 >

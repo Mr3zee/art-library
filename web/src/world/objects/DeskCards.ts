@@ -2,7 +2,7 @@ import { BufferAttribute, ExtrudeGeometry, Group, Mesh, PlaneGeometry, Shape, Ve
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { DESK, NAME_LINE_MM, type DeskPlan } from '../deskPlan.ts'
-import { Spring } from '../springs.ts'
+import { SoftSpring, Spring } from '../springs.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 
 /** The card of the reader, and the blank card of a new reader. */
@@ -44,11 +44,11 @@ export class DeskCards {
   readonly groups: Record<CardName, Group> = { reader: new Group(), new: new Group() }
   /** The shadow of the card on the desk behind it, and the dark line at the slot. */
   readonly shades: Group = new Group()
-  private readonly level = new Spring(LEVEL.gone, 0.0006, tokens['motion.paper'])
+  private readonly level = new SoftSpring(LEVEL.gone, 0.0006, tokens['motion.paper'], tokens['motion.take'])
   /** 1: the other card stands behind the front one. */
-  private readonly other = new Spring(0, 0.001, { ...tokens['motion.paper'], bounce: 0 })
+  private readonly other = new SoftSpring(0, 0.001, { ...tokens['motion.paper'], bounce: 0 }, tokens['motion.take'])
   /** 0: the card of the reader is in front. 1: the blank card is. */
-  private readonly order = new Spring(0, 0.0008, { duration: (tokens['motion.turn'] * 1.5) / 1000, bounce: 0 })
+  private readonly order = new SoftSpring(0, 0.0008, { duration: (tokens['motion.turn'] * 1.5) / 1000, bounce: 0 }, tokens['motion.take'])
   /** The hand moves the card out of its place, in millimeters. */
   private readonly hand = new Spring(0, 0.02, tokens['motion.pull'])
   private readonly out = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })

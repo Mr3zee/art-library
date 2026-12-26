@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Motor, Spring } from './springs.ts'
+import { Motor, SoftSpring, Spring } from './springs.ts'
 
 // The tests run without a browser.
 Object.assign(globalThis, { window: { matchMedia: () => ({ matches: false }) } })
@@ -20,6 +20,30 @@ void test('each allowed spring comes to rest', () => {
       }
     }
   }
+})
+
+void test('a soft spring starts from rest, and it comes to its target', () => {
+  const token = { duration: 0.4, bounce: 0.1 }
+  const [soft, usual] = [new SoftSpring(0, 0.001, token, 280), new Spring(0, 0.001, token)]
+  soft.aim(1)
+  usual.aim(1)
+  for (let frame = 0; frame < 4; frame++) {
+    soft.step(1 / 60)
+    usual.step(1 / 60)
+  }
+  assert.ok(soft.value > 0 && soft.value < usual.value / 4, `${String(soft.value)} ${String(usual.value)}`)
+  let frames = 0
+  while (soft.step(1 / 60)) assert.ok(++frames < 200)
+  assert.equal(soft.value, 1)
+  // Back again, it starts softly too.
+  soft.aim(0)
+  const places: number[] = []
+  while (soft.step(1 / 60)) {
+    places.push(soft.value)
+    assert.ok(++frames < 400)
+  }
+  assert.ok((places[0] ?? 0) > 0.99)
+  assert.equal(soft.value, 0)
 })
 
 void test('the motor requests frames only while something moves', () => {

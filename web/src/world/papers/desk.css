@@ -284,8 +284,9 @@
 }
 
 .paper .card-line :is(input, .card-ink):focus-visible {
-  outline: none;
-  box-shadow: 0 calc(var(--u) * 0.9) 0 var(--color-ink-pen);
+  /* A shadow would also show a thin line at the sides of the field on the tilted card. */
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--u) * 0.9) no-repeat;
+  outline: 0.14em solid transparent;
 }
 
 /* The browser paints a filled field in its own color. The paper stays visible. */

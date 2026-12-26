@@ -15,7 +15,9 @@ export type Faces = Record<Side, Face | null>
 export const CARD_X = { fold: 5, edge: 3.5 }
 export const CARD_WIDTH = BOOK.width - CARD_X.fold - CARD_X.edge
 /** The pocket for the calling cards on the inner side of the cover. */
-export const POCKET = { height: 34, bottom: 5 }
+export const POCKET = { height: 34, bottom: 5, depth: 1.3 }
+/** A card in its slits, and the width of the dark line below it. */
+const CARD = { depth: 0.45, shade: 0.55 }
 /** The part of a blank calling card above the pocket. */
 export const BLANK = { height: 4.5, aside: 6 }
 /** The ID of the blank calling cards. */
@@ -81,7 +83,7 @@ function cardsOf(leaf: Leaf | undefined, unit: number, isLeftHand: boolean, take
   const x = isLeftHand ? CARD_X.edge - BOOK.width : CARD_X.fold
   if (leaf?.kind === 'cover') {
     const blank = { x: x + BLANK.aside, y: POCKET.bottom + POCKET.height, width: CARD_WIDTH - 2 * BLANK.aside, height: BLANK.height, depth: 0.3 }
-    return [{ x, y: POCKET.bottom, width: CARD_WIDTH, height: POCKET.height }, ...(taken.has(CALLING_CARD) ? [] : [blank])]
+    return [{ x, y: POCKET.bottom, width: CARD_WIDTH, height: POCKET.height, depth: POCKET.depth }, ...(taken.has(CALLING_CARD) ? [] : [blank])]
   }
   if (leaf?.kind !== 'cards') return []
   return leaf.cards.flatMap(({ id, top, height }) => (taken.has(id) ? [] : [{ x, y: BOOK.height - (top + height) / unit, width: CARD_WIDTH, height: height / unit }]))
@@ -90,7 +92,15 @@ function cardsOf(leaf: Leaf | undefined, unit: number, isLeftHand: boolean, take
 /** The cards and the tabs of a side in one geometry. The page is the plane z = 0, and it looks to +Z. */
 function buildFace({ cards, tabs }: Face, isLeftHand: boolean): BufferGeometry {
   const paper = new SolidBuilder()
-  for (const [index, card] of cards.entries()) paper.block({ depth: 0.45, ...card, z: -0.1, bevel: 0.12, grain: 'x', seed: 61 + index })
+  for (const [index, card] of cards.entries()) {
+    const { x, y, width, height, depth = CARD.depth } = card
+    paper.block({ x, y, width, height, depth, z: -0.1, bevel: Math.min(0.3, depth * 0.27), grain: 'x', seed: 61 + index })
+    if (depth < CARD.depth) continue
+    // The dark line below a card shows that it lies on the page.
+    paper.block({ x: x - CARD.shade / 2, y: y - CARD.shade, width: width + CARD.shade, height: height + CARD.shade, depth: 0.14, z: -0.1, bevel: 0.02, grain: 'x', seed: 61, tint: 0.6 })
+    // At the mouth of a pocket, it is dark behind its edge.
+    if (depth > CARD.depth) paper.block({ x, y: y + height - 0.4, width, height: 1.1, depth: 0.5, z: -0.1, bevel: 0.02, grain: 'x', seed: 61, tint: 0.5 })
+  }
   for (const [index, { y, height }] of tabs.entries()) {
     paper.block({ x: isLeftHand ? -BOOK.width - TAB.out : BOOK.width, y, z: -0.3, width: TAB.out, height, depth: 0.4, bevel: 0.12, grain: 'x', seed: 91 + index })
   }

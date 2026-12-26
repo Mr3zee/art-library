@@ -630,10 +630,6 @@
   font-size: max(min(calc(var(--size-page-type) * 0.92), 5.4cqi), var(--least));
 }
 
-.entry-actions .paper-word {
-  white-space: nowrap;
-}
-
 /* On the note of a small book, the words need two lines. */
 .note-actions {
   display: flex;
@@ -681,7 +677,9 @@
 .entry input:focus-visible,
 .note-sheet textarea:focus-visible,
 .entry textarea:focus-visible {
-  outline: none;
+  /* The pen is on the line. */
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% max(2px, calc(var(--line) * 0.07)) no-repeat;
+  outline: 0.14em solid transparent;
 }
 
 .entry ::placeholder {
@@ -771,10 +769,17 @@
 
 .entry-actions {
   display: flex;
-  gap: calc(var(--mm) * 2) calc(var(--mm) * 4);
+  /* On a narrow card, the last words take a ruled line of their own. */
+  flex-wrap: wrap;
+  gap: 0 calc(var(--mm) * 4);
   align-items: center;
-  height: var(--line);
+  min-height: var(--line);
   font-size: calc(var(--size-page-type) * 0.92);
+}
+
+.entry-actions .paper-word {
+  height: var(--line);
+  white-space: nowrap;
 }
 
 .page-rating {

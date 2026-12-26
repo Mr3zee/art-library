@@ -53,6 +53,9 @@ interface Label {
   dispose: () => void
 }
 
+/** The distance of a hole from the edge of the tag, in millimeters: outside of the words. */
+const HOLE = 3
+
 /** The ring of old labels in front of the reader. The labels slide on two threads, and the text on each one takes the pose of its paper. */
 export class LabelFan3D {
   readonly group = new Group()
@@ -92,7 +95,7 @@ export class LabelFan3D {
     const lefts = [...new Set(plan.cells.map(({ left }) => left))]
     const reach = width / 2 - 5
     for (const left of lefts) {
-      for (const x of [left / unit - width / 2 + 5, (left + plan.label.width) / unit - width / 2 - 5]) {
+      for (const x of [left / unit - width / 2 + HOLE, (left + plan.label.width) / unit - width / 2 - HOLE]) {
         const from = threadAt(Math.abs(x) / reach)
         const to = -(plan.tag.top / unit) - 3
         threads.add(new CylinderGeometry(THREAD_MM, THREAD_MM, from - to, 10), at(x, (from + to) / 2, 1.6))

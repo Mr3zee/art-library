@@ -31,9 +31,9 @@ export function buildThread(points: readonly (readonly [number, number, number])
   return twine.build()
 }
 
-/** A hole in a tag with the knot of the thread in front of it. The thread itself comes from above. */
+/** A ring of twine around the hole of a tag, with the knot of the thread in front of it. The thread itself comes from above. */
 export function addKnot(twine: SolidBuilder, x: number, y: number, z: number) {
-  twine.add(new CircleGeometry(THREAD_MM * 3.4, 24), at(x, y, z + 0.05), 0.2)
+  twine.add(new CircleGeometry(THREAD_MM * 3.4, 24), at(x, y, z + 0.05), 0.8)
   twine.add(new SphereGeometry(THREAD_MM * 2.1, 14, 10).scale(1, 0.85, 0.7), at(x, y, z + 0.3))
 }
 
