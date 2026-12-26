@@ -70,12 +70,20 @@
   container-type: inline-size;
 }
 
-/* The card itself has the focus: a stroke of the pen in its margin. */
 .page .page-card:focus-visible {
+  outline: 0.14em solid transparent;
+}
+
+/* The card itself has the focus: a stroke of the pen in its margin. */
+:where(:root[data-keys]) .page .page-card:focus-visible {
   background: linear-gradient(var(--color-ink-pen) 0 0) calc(var(--mm) * 1.6) 50% / calc(var(--mm) * 0.8) 90% no-repeat;
 }
 
 .page .page-back:focus {
+  outline: 0.14em solid transparent;
+}
+
+:where(:root[data-keys]) .page .page-back:focus {
   outline: calc(var(--mm) * 0.7) solid var(--color-focus);
   outline-offset: calc(var(--mm) * 0.8);
 }
@@ -502,7 +510,7 @@
 }
 
 /* The marks of the pen are in `world.css`. The words of the book back are invisible, so it keeps its line of light. */
-.page .page-back:focus-visible {
+:where(:root[data-keys]) .page .page-back:focus-visible {
   background: none;
 }
 
@@ -679,15 +687,17 @@
 }
 
 /* A stroke of the pen in the margin. The rows cut off what is outside of them, so the stroke belongs to the rows. */
-.note-rows:has(textarea:focus-visible) {
+:where(:root[data-keys]) .note-rows:has(textarea:focus-visible) {
   box-shadow: calc(var(--line) * -0.17) 0 0 calc(var(--line) * -0.1) var(--color-ink-pen);
 }
 
-.entry textarea:focus-visible,
-.entry input:focus-visible {
-  /* The pen is on the line. */
-  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--line) * 0.075) no-repeat;
+.entry :is(textarea, input):focus-visible {
   outline: 0.14em solid transparent;
+}
+
+/* The pen is on the line. */
+:where(:root[data-keys]) .entry :is(textarea, input):focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--line) * 0.075) no-repeat;
 }
 
 .entry ::placeholder {
@@ -1040,7 +1050,7 @@
 }
 
 /* Only the keyboard reaches the button. Safari doesn't see that when a click opened the book. */
-.page .page-back:focus {
+:where(:root[data-keys]) .page .page-back:focus {
   outline-width: calc(var(--mm) * 1.3);
 }
 

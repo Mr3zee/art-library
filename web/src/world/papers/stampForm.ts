@@ -24,15 +24,15 @@ export function buildStamp(foot: StampFoot): Record<'wood' | 'rubber' | 'brass',
     rubber.add(new CylinderGeometry(3.6, 3.7, STAMP.rubber, 48), on(STAMP.rubber / 2))
     const { radius } = STAMP
     const tall = STAMP.mount - STAMP.rubber
-    wood.addTurned(turned([[0, 0], [radius - 0.3, 0], [radius, 0.35], [radius, tall - 0.8], [radius - 0.5, tall - 0.1], [0, tall]], 56), on(STAMP.rubber), 7, 0.6)
+    wood.addTurned(turned([[0, 0], [radius - 0.3, 0], [radius, 0.35], [radius, tall - 0.8], [radius - 0.5, tall - 0.1], [0, tall]]), on(STAMP.rubber), 7, 0.6)
     RatingWheel.addHolder(brass)
     start = STAMP.frame
   } else {
     rubber.add(new BoxGeometry(31, 1.6, 9.4), on(0.8))
     wood.block({ x: -17, y: -6, z: 1.6, width: 34, height: 12, depth: 6, bevel: 1, grain: 'x', seed: 11, tint: 0.7 })
   }
-  brass.add(turned(RING, 48), on(start))
-  wood.addTurned(turned(HANDLE, 56), on(start + STAMP.ring - STAMP.frame), 4, 0.82)
+  brass.add(turned(RING), on(start))
+  wood.addTurned(turned(HANDLE), on(start + STAMP.ring - STAMP.frame), 4, 0.82)
   return { wood: wood.build(), rubber: rubber.build(), brass: brass.build() }
 }
 

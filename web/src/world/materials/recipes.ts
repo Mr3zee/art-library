@@ -40,10 +40,10 @@ export function createRecipes(surfaces: Surfaces, tokens: Tokens, night: NightUn
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, night },
     )
   /** Pressed wool. It has no threads, so the picture of the linen would be wrong on it, and its lines would show a moire. */
-  const felt = (color: ColorRepresentation, isOnDesk = false) =>
+  const felt = (color: ColorRepresentation, isOnDesk = false, isTinted = false) =>
     createSolidMaterial(
       { color, roughness: tokens['material.felt.roughness'], normalMap: surfaces.paper.normal, normalScale: new Vector2(1.6, 1.6), shadowSide: null },
-      { detail: surfaces.paper.detail, isTinted: false, isOnDesk, nap: 1 },
+      { detail: surfaces.paper.detail, isTinted, isOnDesk, nap: 1 },
     )
   return { wood, brass, paper, message, felt }
 }

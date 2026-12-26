@@ -34,7 +34,7 @@ export const PAPERS: readonly WorldElement[] = [
     motions: [{ name: 'The stamp prints the rating', how: 'Press a number on the ink pad.', before: inTurn(openBook('Hyperion'), writeLine), parts: ['pulled.card', 'stamp'], papers: ['.page-card', '.ink-pad'], play: rate }],
   },
   {
-    ...FLAT, id: 'paper-ink-pad', name: 'Ink pad and rating stamp with its brass wheel', zone: 'Papers of a book', files: ['world/papers/InkPad.tsx', 'world/papers/StampTool.ts', 'world/papers/RatingStamp.ts', 'world/papers/RatingWheel.ts', 'world/papers/wheelShape.ts'], url: '/', parts: ['paper:.ink-pad', 'stamp'], papers: ['.ink-pad'],
+    ...FLAT, id: 'paper-ink-pad', name: 'Ink pad and rating stamp with its brass wheel', zone: 'Papers of a book', files: ['world/papers/InkPad.tsx', 'world/papers/StampTool.ts', 'world/papers/RatingStamp.ts', 'world/papers/RatingWheel.ts', 'world/papers/wheelShape.ts', 'world/papers/stampForm.ts', 'world/papers/padPlace.ts'], url: '/', parts: ['paper:.ink-pad', 'stamp'], papers: ['.ink-pad'],
     states: [{ name: 'Ready', near: [0.8, 0.5], go: inTurn(openBook('Hyperion'), writeLine) }],
     motions: [
       { name: 'The wheel turns to a quarter', how: 'Press the brass wheel.', before: inTurn(openBook('Hyperion'), writeLine), play: clicked('.stamp-wheel') },
@@ -93,8 +93,8 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Where the books go', go: inTurn(openLabel('Classics'), word('Take the shelf away')) }], motions: [],
   },
   {
-    ...FLAT, id: 'paper-old-labels', name: 'Old labels in the hand', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/papers/LabelFan3D.ts', 'world/papers/fan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
-    states: [{ name: 'One label', go: inTurn(removeShelf('Ideas'), pressed('old-labels')) }],
+    ...FLAT, id: 'paper-old-labels', name: 'Old labels in the hand', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/papers/LabelFan3D.ts', 'world/papers/tornLabel.ts', 'world/papers/tearLine.ts', 'world/papers/fan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
+    states: [{ name: 'One label', near: [0.12, 0.35], go: inTurn(removeShelf('Ideas'), pressed('old-labels')) }],
     motions: [{ name: 'Torn', how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') }],
   },
   {

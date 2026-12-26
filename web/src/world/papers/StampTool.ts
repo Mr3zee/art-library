@@ -97,7 +97,7 @@ export class StampTool {
     const { materials } = this.stage
     const { wood, rubber, brass } = buildStamp(foot)
     const group = new Group()
-    group.add(new Mesh(wood, materials.toolWood), new Mesh(rubber, foot === 'rating' ? materials.padFelt : materials.rubber), new Mesh(brass, materials.toolBrass))
+    group.add(new Mesh(wood, materials.toolWood), new Mesh(rubber, foot === 'rating' ? materials.padInk : materials.rubber), new Mesh(brass, materials.toolBrass))
     group.visible = false
     return group
   }

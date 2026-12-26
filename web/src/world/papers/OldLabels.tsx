@@ -13,6 +13,7 @@ import { LabelFan3D, type LabelPose } from './LabelFan3D.ts'
 import { noticeText } from './noticeText.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
+import { cutOut, type Point } from './cutOut.ts'
 import { fromWall } from './route.ts'
 import { halfOf, polygonOf, seedOf, tearLine } from './tearLine.ts'
 
@@ -99,8 +100,18 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
     const scale = hook.scale / unit
     return { x: hook.x, y: hook.y + (plan.rect.height / 2) * scale, scale, angle: 0, z: place.z }
   }
+  const tag = useRef<HTMLDivElement>(null)
+  /** The halves fall in front of the tag, so its words have holes there. */
+  const cutTag = (poses: readonly LabelPose[]) => {
+    if (!tag.current) return
+    const { left, top, width, height } = plan.tag
+    const holes = poses.flatMap((pose) => (pose.half ? [outlineOfHalf(pose, pose.half, plan.label)] : []))
+    const path = cutOut({ width, height }, { x: left + width / 2, y: top + height / 2, angle: 0, scaleX: 1, scaleY: 1 }, holes)
+    if (tag.current.style.clipPath !== path) tag.current.style.clipPath = path
+  }
   const gone = useRef<(id: string) => void>(() => undefined)
   const move = (poses: readonly LabelPose[]) => {
+    cutTag(poses)
     for (const pose of poses) {
       const element = texts.current.get(`${pose.id} ${pose.half ?? ''}`)
       if (!element) continue
@@ -251,7 +262,7 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
           )),
         )}
         {told && (
-          <div className="label-tag" data-empty={isEmpty} inert={chosen === null} style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
+          <div ref={tag} className="label-tag" data-empty={isEmpty} inert={chosen === null} style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
             <p aria-live="polite" data-problem={isLost || notice !== null}>
               {notice ?? t(isLost ? 'ring.throw.lost' : 'ring.hang-up.note', { name: told.name })}
             </p>
@@ -299,6 +310,16 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
       </div>
     </PaperLayer>
   )
+}
+
+/** Where a falling half is, from the corner of the layer. Its CSS has the same middle of the turn. */
+function outlineOfHalf({ id, left, top, angle, scale, flat }: LabelPose, half: 'left' | 'right', { width, height }: { width: number; height: number }): Point[] {
+  const [middleX, middleY] = [width * (half === 'left' ? 0.25 : 0.75), height / 2]
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  return halfOf(tearLine(seedOf(id)), half).map(({ x, y }) => {
+    const [dx, dy] = [(x * width - middleX) * scale, (y * height - middleY) * scale * flat]
+    return { x: left + middleX + dx * cos - dy * sin, y: top + middleY + dx * sin + dy * cos }
+  })
 }
 
 const Words = ({ children }: { children: ReactNode }) => <div>{children}</div>

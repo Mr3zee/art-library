@@ -46,18 +46,21 @@
 
 /* The marks of the pen for the keyboard are in `world.css`. */
 .paper input:focus-visible {
-  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% 0.12em no-repeat;
   outline: 0.14em solid transparent;
 }
 
+:where(:root[data-keys]) .paper input:focus-visible {
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% 0.12em no-repeat;
+}
+
 /* A roll of ribbon has no space below it, so the pen goes around it. */
-.paper .ribbon-roll:focus-visible {
+:where(:root[data-keys]) .paper .ribbon-roll:focus-visible {
   background: none;
   border-color: var(--color-ink-pen);
   border-width: calc(var(--mm) * 1);
 }
 
-.paper .stamp-wheel button:focus-visible {
+:where(:root[data-keys]) .paper .stamp-wheel button:focus-visible {
   background: none;
   box-shadow: 0 0.2em 0 -0.05em var(--color-ink-pen);
 }
@@ -365,7 +368,7 @@
 }
 
 /* The frame holds the whole label, so the pen marks only the middle of it. */
-.paper.label-editor input:focus-visible {
+:where(:root[data-keys]) .paper.label-editor input:focus-visible {
   background-position: 50% 94%;
   background-size: 44% 0.05em;
 }
@@ -465,7 +468,8 @@
   opacity: calc((var(--open, 1) - 0.8) * 5);
 }
 
-.old-label[aria-pressed='true'] span {
+/* One label is always the chosen one. */
+.old-label[aria-pressed='true']:not(:only-of-type) span {
   text-decoration: underline;
   text-decoration-color: var(--color-ink-pencil);
   text-underline-offset: 0.2em;
@@ -569,13 +573,16 @@
   line-height: var(--line);
 }
 
-.paper .catalog-text input:focus-visible {
+:where(:root[data-keys]) .paper .catalog-text input:focus-visible {
   background-size: 100% calc(var(--size-card-line) * 0.068);
 }
 
 /* A field with many lines has a stroke of the pen in the margin. */
 .paper .catalog-lines:focus-visible {
   outline: 0.14em solid transparent;
+}
+
+:where(:root[data-keys]) .paper .catalog-lines:focus-visible {
   box-shadow: calc(var(--size-card-line) * -0.34) 0 0 calc(var(--size-card-line) * -0.24) var(--color-ink-pen);
 }
 
@@ -686,7 +693,8 @@
   stroke-linecap: round;
 }
 
-.card-tick:is(:active, :focus-visible):not([aria-disabled='true']) path + path {
+.card-tick:active:not([aria-disabled='true']) path + path,
+:where(:root[data-keys]) .card-tick:focus-visible:not([aria-disabled='true']) path + path {
   opacity: 1;
 }
 

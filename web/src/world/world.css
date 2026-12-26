@@ -85,8 +85,11 @@ body,
   --pen-stroke: linear-gradient(var(--color-ink-pen) 0 0) 0 50% / 0.18em 94% no-repeat;
 }
 
-:is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus-visible {
+:where(:root[data-keys]) :is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus-visible {
   background: var(--pen-mark);
+}
+
+:is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus-visible {
   /* Only the high contrast mode of the system shows this line. */
   outline: 0.14em solid transparent;
   outline-offset: 0;

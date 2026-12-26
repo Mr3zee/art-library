@@ -151,7 +151,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: nightOfSlip },
     ),
     twine: createPlainMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
-    padFelt: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.felt'], roughness: tokens['material.felt.roughness'] }),
+    padFelt: felt(tokens['color.pad.felt'], false, true),
     /** The ink that stands on the felt. */
     padInk: createPlainMaterial({ color: new Color(tokens['color.pad.felt']).multiplyScalar(0.62), roughness: WET }),
     padTin: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),

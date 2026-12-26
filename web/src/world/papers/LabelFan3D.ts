@@ -1,4 +1,4 @@
-import { BufferGeometry, CircleGeometry, Group, Mesh, RingGeometry, Vector3, type Object3D } from 'three'
+import { BufferGeometry, CircleGeometry, Group, Mesh, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { LENS } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -317,7 +317,13 @@ export class LabelFan3D {
         const straight = next ? from.clone().lerp(next, Math.max(0, Math.min(1, (from.y - front.y) / Math.max(0.01, from.y - next.y)))) : null
         // Without a label below it, the end of a loose string stays where the hole was.
         const to = straight ? front.clone().lerp(straight, free) : front
-        addString(twine, from, to)
+        // The string lies on the front of the label, so it goes over the upper edge.
+        const above = Math.min(1, (EYE.below + 0.2) / Math.max(0.01, from.y - to.y))
+        const edge = to.clone().lerp(from, above).setZ(to.z)
+        const over = edge.clone().lerp(to.clone().lerp(from, above), free)
+        addString(twine, from, over)
+        twine.add(new SphereGeometry(STRING_MM, 10, 8), at(over.x, over.y, over.z))
+        addString(twine, over, to)
         if (free === 0) addKnot(twine, front.x, front.y, front.z - STRING_MM)
         from = back.clone().lerp(to, free)
       })
