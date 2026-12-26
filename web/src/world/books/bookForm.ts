@@ -1,3 +1,9 @@
+/**
+ * The first number of `shares` in the shader of the covers for a drawn title that the reader saw on the front. It stays on the cover when the
+ * book turns to its side: a print doesn't go away. The engine imports it from here, because the shader is in the script of the objects.
+ */
+export const KEPT_TITLE = 1.25
+
 /** The marks on the front of a book, in millimeters. The parts and the shader of the covers, which draws their shadows, have the same numbers. */
 export const FRONT_MARKS = {
   /** The ribbon and the sticker are over each other, this far from the edge that opens. */

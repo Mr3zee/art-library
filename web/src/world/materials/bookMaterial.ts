@@ -11,7 +11,7 @@ import {
 import { tokens } from '../../design/design.ts'
 import type { Tokens } from '../../design/schema.ts'
 import { CURVE, FAN_MM, JOINT_MM, SILK, type Binding } from '../books/caseGeometry.ts'
-import { FRONT_MARKS } from '../books/bookForm.ts'
+import { FRONT_MARKS, KEPT_TITLE } from '../books/bookForm.ts'
 import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
 import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
@@ -145,9 +145,6 @@ const relief = /* glsl */ `
   }`
 
 const glsl = (value: number) => value.toFixed(2)
-
-/** A drawn title that the reader saw on the front. It stays on the cover when the book turns to its side: a print doesn't go away. */
-export const KEPT_TITLE = 1.25
 
 /** The kinds of parts. All of them have one shader, so the browser compiles only one, see `solidMaterial.ts`. */
 const COVER = 0

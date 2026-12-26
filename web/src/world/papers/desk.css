@@ -287,7 +287,7 @@
   }
 }
 
-.paper .card-line :is(input, .card-ink):focus-visible {
+:where(:root[data-keys]) .paper .card-line :is(input, .card-ink):focus-visible {
   outline: none;
   box-shadow: 0 calc(var(--u) * 0.9) 0 var(--color-ink-pen);
 }
