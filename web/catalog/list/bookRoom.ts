@@ -77,7 +77,11 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-bell', name: 'Brass bell on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/BellObject.ts', 'world/objects/feltCap.ts'], url: '/', parts: ['objects.bell'], ground: 'wall',
-    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('bell') }], motions: [{ name: 'Rings', how: 'Press the bell.', play: (page) => press(page, 'bell') }],
+    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('bell') }, { name: 'With the felt hood: no sound', go: pressed('bell') }],
+    motions: [
+      { name: 'Swings, and gets its hood', how: 'Press the bell.', play: (page) => press(page, 'bell') },
+      { name: 'Rings, and the hood goes away', how: 'Press the bell with the hood.', before: pressed('bell'), play: (page) => press(page, 'bell') },
+    ],
   },
   {
     ...NO_WORDS, id: 'books-duster', name: 'Feather duster on its hook', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/DusterObject.ts', 'world/objects/featherHead.ts', 'world/objects/dusterActions.ts'], url: '/', parts: ['objects.duster'], ground: 'wall',

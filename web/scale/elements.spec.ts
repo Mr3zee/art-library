@@ -13,6 +13,8 @@ const find = (id: string): WorldElement => {
 }
 
 async function open(page: Page, element: WorldElement) {
+  // The pointer stays where the last page had it, and a thing under it shines.
+  await page.mouse.move(3, 3)
   await page.goto(element.url)
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await addStand(page)
@@ -86,7 +88,11 @@ test('the catalog records the same frame of a motion each time', async ({ page }
     pictures.push(await take(page, element))
     // The bell swings, so this frame isn't the one at rest.
     expect((await compare(page, before, pictures.at(-1) ?? before)).count).toBeGreaterThan(MOST_VALUES * 5)
-    await page.evaluate(() => { window.holdClock?.(false) })
+    // The bell is the switch of the sounds, and the browser keeps it for the next visit.
+    await page.evaluate(() => {
+      window.holdClock?.(false)
+      localStorage.clear()
+    })
   }
   const [first, second] = pictures
   if (!first || !second) throw new Error('There are no two pictures.')
