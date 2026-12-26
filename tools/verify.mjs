@@ -30,7 +30,7 @@ const PARTS = [
   { id: 'gradle', stage: 1, tier: 'merge', what: 'Kotlin: build and all tests except the slow and the timed ones', commands: [['./gradlew', 'build', '-x', 'timingTest', '--continue', '--console=plain']] },
   { id: 'web', stage: 1, tier: 'merge', what: 'Web: lint, types, test names in the lists, unit tests, build', cwd: web, commands: [['pnpm', 'lint'], ['pnpm', 'typecheck'], ['pnpm', 'test:names'], ['pnpm', 'test'], ['pnpm', 'build']] },
   { id: 'room', stage: 1, tier: 'merge-only', what: 'Room: all tests in Firefox, the ones that depend on the engine also in WebKit and Chromium, with the fast clock', cwd: web, commands: [['pnpm', 'test:merge']] },
-  { id: 'budgets', stage: 1, tier: 'optional', what: 'Room: the draw calls and the triangles of a frame, in Chromium. The part room has these tests too', cwd: web, commands: [['pnpm', 'test:budgets']] },
+  { id: 'budgets', stage: 1, tier: 'optional', what: 'Room: the draw calls and the triangles of a frame, in WebKit. The part room has these tests too', cwd: web, commands: [['pnpm', 'test:budgets']] },
   { id: 'e2e', stage: 2, tier: 'optional', what: 'The shortest user stories in Firefox on a real instance', commands: [['tools/e2e.sh', '--project', `${name}-e2e`, '--smoke']] },
   { id: 'slow', stage: 2, tier: 'nightly', what: 'Kotlin: the slow tests', commands: [['./gradlew', 'slowTest', '--continue', '--console=plain']] },
   { id: 'stress', stage: 2, tier: 'nightly', what: 'Room without a browser: random actions with a fixed list of seeds, see web/headless', cwd: web, commands: [['pnpm', 'test:stress']] },

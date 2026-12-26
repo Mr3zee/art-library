@@ -16,7 +16,7 @@ const HELP = `Runs the browser tests of the room. Each run uses its own free por
       One browser, Firefox by default. Without a spec, it runs the most important tests, the ones without @nightly.
       With specs, it runs all their tests: pnpm test:quick papers editing
   pnpm test:budgets
-      The tests that count the draw calls and the triangles of a frame, in Chromium, see scale/counts.ts.
+      The tests that count the draw calls and the triangles of a frame, in WebKit, see scale/counts.ts.
   pnpm test:merge [options]
       All tests in Firefox, and in WebKit and Chromium the ones that depend on the engine, see scale/engines.ts. The page has the fast clock of
       scale/clock.ts, so a busy machine makes this run slower and not red. It leaves out the tests that measure frames.
@@ -124,7 +124,7 @@ if (mode === 'names' && process.argv.length > 3) {
   console.error('pnpm test:names takes no options.')
   process.exit(2)
 }
-if (mode === 'budgets') rest.push('--project=chromium', '--grep', patternOf(COUNTS).source)
+if (mode === 'budgets') rest.push('--project=webkit', '--grep', patternOf(COUNTS).source)
 const hasProject = rest.some((each) => each.startsWith('--project'))
 // Playwright looks for a filter in the whole path. The name of a worktree can have the same word, so a name becomes a path.
 const options = rest.map((each) => (existsSync(`${web}scale/${each}.spec.ts`) ? `/web/scale/${each}\\.spec\\.ts` : each))
