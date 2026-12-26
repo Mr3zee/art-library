@@ -14,8 +14,8 @@ export interface FrontMarks {
   sticker: (item: BookView, size: ItemSize) => { y: number; across: number }
   /** The sticker on the edge. The front shows the same print larger. */
   printed: (item: BookView) => Pick<Sticker, 'width' | 'height'>
-  /** The upper edge of the sticker on the print of the edge, from the upper end of the print. */
-  printedAt: (item: BookView) => number
+  /** The left upper corner of the sticker on the print of the edge, from the one of the print. */
+  printedAt: (item: BookView) => { x: number; y: number }
 }
 
 /** The front has more space than an edge, so the sticker is larger there. */
@@ -58,7 +58,7 @@ export function frontParts(marks: FrontMarks): readonly PartOfKind[] {
       shownOn: 'front',
       printOf: (item) => {
         const { width, height } = marks.printed(item)
-        return { x: (item.thicknessMm - width) / 2, y: marks.printedAt(item), width, height }
+        return { ...marks.printedAt(item), width, height }
       },
       of: (item, size) => (item.shelfRating ? partIn(stickerBox(item, size, marks), paper) : null),
     },

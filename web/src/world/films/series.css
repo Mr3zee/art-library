@@ -217,6 +217,10 @@
   fill: var(--color-paper-light);
 }
 
+.page[data-night='true'] .series-ring[data-state='seen'] {
+  fill: var(--color-paper-rule);
+}
+
 .series-hole {
   fill: var(--color-ink-print);
 }

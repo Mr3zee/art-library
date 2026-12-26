@@ -181,6 +181,24 @@ test('a case of up to 9 seasons turns to its front, and a longer one says why it
   expect((await casesOf(page)).find(({ itemId }) => itemId === long.itemId)?.position).toBe('standing')
 })
 
+test('the sticker on the front of a case or a can shows the rating, and nothing of the year beside it', async ({ page }) => {
+  await openRoom(page, 'books=300')
+  const found = await page.evaluate(() => {
+    const { kind, places } = window.room.engine.field
+    const sticker = kind.parts.find(({ name }) => name === 'sticker on the front')
+    return places.filter(({ book }) => book.shelfRating).map(({ book }) => {
+      const size = kind.sizeOf(book)
+      const [low, high] = kind.marksOf(book, size, 'standing').rating ?? [[0], [0]]
+      const print = sticker?.printOf?.(book)
+      const margin = (size.thickness - kind.edge.sizeOf(book).width) / 2
+      return { isCase: book.case !== null, onEdge: (low[0] + high[0]) / 2, onFront: print ? margin + print.x + print.width / 2 : NaN }
+    })
+  })
+  expect(found.filter(({ isCase }) => isCase).length).toBeGreaterThan(5)
+  expect(found.filter(({ isCase }) => !isCase).length).toBeGreaterThan(5)
+  expect(found.filter(({ onEdge, onFront }) => !(Math.abs(onEdge - onFront) < 0.01))).toEqual([])
+})
+
 /** All ways of a case that the reader doesn't open. */
 const MOTIONS: { name: string; run: (page: Page) => Promise<void> }[] = [
   {

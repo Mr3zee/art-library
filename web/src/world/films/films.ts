@@ -35,7 +35,10 @@ const frontMarks: FrontMarks = {
   cloth: (_, { thickness, height }) => [[thickness, height - 34, -height / 2 - 7], [thickness + 0.6, height - 1, -height / 2 + 7]],
   sticker: (_, { height }) => ({ y: height * 0.17, across: height * 0.715 }),
   printed: canSticker,
-  printedAt: (film) => film.heightMm / 2 + BAND.rating - canSticker(film).height / 2,
+  printedAt: (film) => {
+    const { width, height } = canSticker(film)
+    return { x: (film.thicknessMm - width) / 2, y: film.heightMm / 2 + BAND.rating - height / 2 }
+  },
 }
 
 /** The strap goes around a travel case, so its front needs no cloth of its own. The sticker is on the lower corner of the poster. */
@@ -43,7 +46,8 @@ const caseMarks: FrontMarks = {
   cloth: (_, size) => strapOnSide(size),
   sticker: () => ({ y: 20, across: 119 }),
   printed: stickerOnPanel,
-  printedAt: (series) => stickerOnPanel(series).y,
+  // The year can be at the left of it, so it isn't in the middle.
+  printedAt: stickerOnPanel,
 }
 const marksOnFront = (item: BookView) => (item.case ? caseMarks : frontMarks)
 const anyFrontMarks: FrontMarks = {

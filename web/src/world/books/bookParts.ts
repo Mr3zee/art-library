@@ -46,8 +46,8 @@ export const frontMarks: FrontMarks = {
   sticker: (_, { depth }) => ({ y: 6.5, across: depth - FROM_EDGE_MM - FRONT_STICKER_MM }),
   printed: stickerOf,
   printedAt: (book) => {
-    const { bottom, height } = stickerOf(book)
-    return book.heightMm - bottom - height
+    const { bottom, width, height } = stickerOf(book)
+    return { x: (book.thicknessMm - width) / 2, y: book.heightMm - bottom - height }
   },
 }
 
