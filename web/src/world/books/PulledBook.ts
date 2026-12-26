@@ -395,10 +395,12 @@ export class PulledBook {
     const middle = y + (0.5 - READING_Y) * (height / nearer)
     const { position, rotation } = this.group
     // The open book lies in front of the shelves. A very thick one is flatter there, which the reader can't see from the front.
-    const thick = mix(1, Math.min(scale, (READING_Z - BEFORE_CRATE_MM) / (book.thicknessMm - board)), turn)
+    const thick = mix(1, Math.min(scale, (READING_Z - BEFORE_CRATE_MM) / (book.thicknessMm - board + liftOf(book))), turn)
     const size = mix(1, scale, turn)
     // A very wide book is narrower on its board, like the drawn one there. It gets its real width while it turns.
     const deep = size * mix(own / book.widthMm, 1, smooth(0, 0.5, turn))
+    // The open board rises on the end of the spine, and the book sinks by the same way. So the card on it stays below the stamp and the rubber.
+    const lifted = liftOf(book) * smooth(0.35, 0.8, this.opened)
     // A book of the cart passes the crate at once.
     const near = this.isCrated || this.field.placeOf(book.itemId)?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
     rotation.set((this.start?.tip ?? 0) * (1 - out), mix(pose.yaw, -Math.PI / 2, turn), pose.lean * (1 - turn))
@@ -409,12 +411,12 @@ export class PulledBook {
     position.set(
       mix(from.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
       mix(from.y, middle - (book.heightMm * scale) / 2, turn),
-      turn > 0 ? Math.max(mix(front, READING_Z - (book.thicknessMm - board) * thick, turn), clear) : front,
+      turn > 0 ? Math.max(mix(front, READING_Z - (book.thicknessMm - board + lifted) * thick, turn), clear) : front,
     )
     this.group.scale.set(thick, size, deep)
     this.front.rotation.y = -OPEN_ANGLE * this.opened
     // The board bends the joint and comes to lie on the round end of the spine.
-    this.front.position.x = book.thicknessMm - board + liftOf(book) * smooth(0.35, 0.8, this.opened)
+    this.front.position.x = book.thicknessMm - board + lifted
     // The cloth of the joint closes the slit between the board and the pages. Otherwise a line of light goes through the shadow of the book.
     this.front.position.z = -foldOf(book) - JOINT_CLOSED_MM * smooth(0.35, 0.8, this.opened)
     // The cover takes some pages with it. They fall back, the last one first.
