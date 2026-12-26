@@ -2,7 +2,7 @@ import { Box3, Group, Mesh, PlaneGeometry, Vector3, type MeshStandardMaterial } 
 import { tokens } from '../../design/design.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
-import { addFrame, addScrew, facing, WALL_Z } from './parts.ts'
+import { addFrame, addScrew, at, facing, WALL_Z } from './parts.ts'
 import { CART_POST_MM } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { createPaper } from './paperSheet.ts'
@@ -15,6 +15,8 @@ const REFUSAL = 'This book has a line on its card. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
 const PIN = 7
+/** The form of such a pin, from the rail up, as points of [radius, height]: a collar on the rail, a round neck, and a collar below the wood. */
+const FOOT = [[0, 0], [2.7, 0], [2.8, 0.6], [2.2, 1.2], [1.4, 1.9], [1.3, 3.5], [1.4, 5], [2.1, 5.8], [2.6, 6.4], [2.6, PIN], [0, PIN]] as const
 /** The sign comes near to the reader when it has something to say. It stays above the books that go to the cart, and behind the ones that come across the room. */
 const NEAR = { scale: 1.9, z: 50 }
 
@@ -48,7 +50,7 @@ export class CartSign implements Body {
     for (const side of [-1, 1]) {
       addScrew(brass, side * (width / 2 - 4.6), 0, 2, 1.7, side)
       // The two pins that hold the sign on the rail. They don't turn with it.
-      pins.block({ x: side * width * 0.36 - 1.6, y: -height / 2 - PIN, z: -1.6, width: 3.2, height: PIN, depth: 3.2, bevel: 1, grain: 'y', seed: 5 })
+      pins.add(turned(FOOT, 24, 2), at(side * width * 0.36, -height / 2 - PIN, 0))
     }
     this.board.add(new Mesh(wood.build(), materials.wood), new Mesh(brass.build(), materials.brass))
     this.group.add(this.board, new Mesh(pins.build(), materials.brass))
