@@ -543,7 +543,7 @@ file stays on the server. The code of the format is in `shared/api`, package `ap
 | `rooms/books.json`, `rooms/video.json`, `rooms/games.json` | One for each room that the reader has, see below |
 | `csv/books.csv`, `csv/films.csv`, `csv/series.csv`, `csv/games.csv` | One row for each item, after the JSON file of its room |
 | `csv/seasons.csv` | One row for each season with a value of the reader. Absent when there is none. |
-| `covers/<key>.jpg` | The pictures that the reader uploaded, as the library stores them: JPEG. The key is the hash of the picture. |
+| `covers/<key>.jpg` | The pictures that the reader uploaded, and the covers of books that the reader copied from a friend (P-196). They are JPEG files, as the library stores them. The key is the hash of the picture. |
 | `csv/history.csv` | One row for each read, showing, and play, of all rooms |
 | `records-without-item.json` | What the reader typed by hand, and what no room has any more |
 | `schema.json` | The JSON Schema of the JSON files, made from the types |
@@ -588,21 +588,24 @@ The download has the name `art-library-<date>.zip`. No file name has a text of t
 |---|---|
 | `id`, `kind`, `typedByHand`, `title`, `people` | Always |
 | `keys` | The keys at outside sources, with the name of the source |
-| `cover` | Only for an uploaded picture: `file`, `width`, `height`, `colors` |
+| `cover` | Only for a picture in `covers/`: `file`, `width`, `height`, `colors` |
 | `originalTitle`, `language`, `published`, `publishers`, `book`, `film`, `series`, `game` | Only for a record that a user typed. A book of a source has its ISBN-13. |
 
 An ID is valid only inside the archive.
 
-**Never in the archive:** the password, sessions, links and invites, the role, friends and letters, pictures that the reader copied from a friend, data of an outside
+**Never in the archive:** the password, sessions, links and invites, the role, friends and letters, data of an outside
 source except for the keys, title, and people, everything of `sync`, keys of the instance, and anything of another account.
 `ExportCompletenessTest` has the reason for each column that the export leaves out. A new column makes it fail until somebody decides.
 
 **Rules:**
 
 - **Private notes (P-147):** the option `privateNotes` is in the request without a default. `Library.withoutPrivateNotes()` is the only rule, for JSON and CSV.
+- **Covers of friends (P-196):** a copy of a book has an own picture on the instance of the reader. The export reads only this copy and never calls another
+  instance. Nothing in the archive says that a picture is a copy, or whose it was.
 - **CSV:** UTF-8 with a byte order mark, lines end with CR LF, quotes by RFC 4180. A cell that starts with `=`, `+`, `-`, `@`, a tab, or a line break gets a `'`
   before it, so that no spreadsheet runs it. The JSON has the exact text.
-- **Limits:** one export of an account in a minute and one at a time, two for the instance, 4 GiB of pictures, 30 minutes.
+- **Limits:** one export of an account in a minute and one at a time, two for the instance, 4 GiB of pictures, 30 minutes. An export gives its place back before the
+  browser can see the end of the answer, so the next one never meets a place that only looks taken.
 - **A failure in the middle** breaks the connection. The gateway closes it before Ktor sees the exception (`BodiesInParts.kt`), because Ktor sometimes ends an answer without a length as if it was complete. The client also looks for the end of the ZIP file, because a proxy can hide the failure.
 - **Changes during the export:** each room is read in one transaction. `csv/history.csv` reads it a second time, so it can have a line that is newer than the JSON.
 
@@ -655,7 +658,7 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 12 | The keys of the sources are only in `catalog`. The tokens of users are only in `sync`. | Their configuration | New keys | `TelemetryPrivacyTest` |
 | 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
 | 14 | Until the owner confirmed "What friends see", each wing has the answer of a closed wing. | L `sharing/VisibleItems.kt`, `wingsForFriends` | Built in M6 | `friendsSeeNoWingBeforeTheOwnerConfirmsTheCard` in `WingsTest`, `answerBeforeTheFirstReviewEqualsAnswerOfClosedWings` in `SharedLibraryPropertyTest`, `VisitApiSuite`, `TwoInstancesTest` |
-| 15 | Only the owner's session gets an export, and it has nothing of another account. | G `export/OwnerData.kt`; C `storage/CoverRepository.kt`, `uploadedBy` | Built in M10 | `ExportRoutesTest`, `ExportPrivacyTest` |
+| 15 | Only the owner's session gets an export. The only thing of another account in it is the cover of a book that the reader copied (P-196). | G `export/OwnerData.kt`; C `storage/CoverRepository.kt`, `uploadedBy` | Built in M10 | `ExportRoutesTest`, `ExportPrivacyTest` |
 | 16 | An export has the private notes only with the option (P-147). | `shared/api`, `export/PrivateNotes.kt` | Built in M10 | `ArchiveTest`, `ExportApiSuite` |
 
 The table with each fact and its switch is in "What a friend gets" of [Friends and federation](federation.md#what-a-friend-gets), and beside the code in
@@ -933,6 +936,9 @@ instance believes of another one.
 - What does an unknown name of a wing do? It asks for `UNSPECIFIED`, so the answer is the one of a closed room.
 - Does a log line or a span have the friend, the item, or the wing? No. `FriendPrivacyTest` runs with each of them.
 - Does an address of a cover lead to the own catalog? No. Each one is the route of the friend, which checks the friendship again.
+- What does the reader get when a cover stops on its way? Up to 64 KiB: 503 `FRIEND_OFFLINE`, the same answer for each cause and as for an instance that is
+  offline (P-197). A larger one has started, so its connection ends. `brokenCoverHasNoIdInTheLog` and `aBrokenCoverLooksLikeAFriendWhoIsOffline` in
+  `FriendPrivacyTest` check it.
 
 **9. The tests.** `SharedLibraryServiceTest` has the side of the owner, `RemoteRoomTest` the side of the reader, `RemoteVisitTest` and `TwoInstancesTest` both,
 and `MixedVersionsTest` two releases.
@@ -966,14 +972,15 @@ three questions.
 **2. G `export/OwnerData.kt`.** It has all calls to other services.
 
 - Can a call have another account? No. The class has one `accountId`, and no function has a parameter for it.
-- Which pictures can `readCover` read? Only the ones from `covers()`, which are the uploads of the account.
+- Which pictures can `readCover` read? Only the ones from `covers()`: the uploads of the account, and its copies of friends' covers. All of them are files of this
+  instance. The class has no service that calls another instance.
 - Does an error or a log line have content? No. `aFailureBreaksTheConnection` reads the log, and `LogStatementsTest` the code.
 
 **3. C `storage/CoverRepository.kt`, `store` and `uploadedBy`, and G `friends/VisitRoutes.kt`, the copy of a cover.** They decide whose picture it is.
 
-- When is a picture a friend's? When the gateway copied it from a visit: `copied_from_friend` is true then.
-- What happens when the reader uploads the same picture? It is an own one from then on.
-- Which test finds a friend's picture in the archive? `nobodyElseGetsAnythingAndTheOwnerGetsNothingOfAFriend`.
+- Whose is the copy of a friend's cover? The reader's who made it. The catalog stores it like an upload, and the export has it (P-196).
+- What does the catalog know about the friend? Nothing. The gateway sends it only the image and the account of the reader.
+- Which test shows that the archive has the picture and nothing else of the friend? `aCopyHasTheCoverAndNothingElseOfTheFriend` in `ExportPrivacyTest`.
 
 **4. `shared/api/.../export/PrivateNotes.kt`.** It is the complete rule for the option.
 
@@ -991,6 +998,7 @@ three questions.
 
 - What stops a script? One start in a minute for each account.
 - What stops many accounts? Two exports at the same time. Another one gets 503.
+- When is a place free again? When the work ends, and before the browser can see it: `thePlaceIsFreeBeforeTheBrowserSeesTheEnd`.
 - Does a browser that leaves free its place? Yes, at once: `aBrowserThatLeavesStopsTheWork`.
 
 **7. G `export/ZipAnswer.kt`.** It writes the file.
