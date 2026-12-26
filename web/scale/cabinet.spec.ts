@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import { doorOf, lockOf, ventsOf } from '../src/world/rooms/games/cabinet.ts'
 import { CABINET, FROM_WALL, LOCK, VENT, VENTS } from '../src/world/rooms/games/measures.ts'
 import type { Camera, createCabinetRoom } from './cabinet/cabinetRoom.ts'
-import { open, rest, test } from './room.ts'
+import { holdObjects, open, rest, test } from './room.ts'
 
 /**
  * The pictures of the red cabinet of the games room show steel and not plastic: "Material proof before the build" in `docs/media-rooms.md`. All places
@@ -116,6 +116,7 @@ test.use({ viewport: { width: 1150, height: 760 } })
 for (const light of LIGHTS) test(`the red cabinet looks like painted steel: ${light}`, async ({ page }) => {
   await openCabinet(page)
   if (light === 'night') {
+    await holdObjects(page, 'lamp')
     await page.evaluate(() => { window.room.engine.objects.lamp.setOn(false) })
     await expect.poll(() => page.evaluate(() => window.room.isLampOn)).toBe(false)
     await rest(page)

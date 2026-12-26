@@ -35,7 +35,7 @@ const createWings = () => createWingsViewModel(gateway)
 const LONGEST_LOAD_MS = 8000
 
 /** Waits for the books of a room. A failure is an answer too, and the room then shows it. */
-async function loadLibrary(wing: string) {
+export async function loadLibrary(wing: string) {
   const { bookcase } = modelsOf(wing)
   const isThere = () => bookcase.getSnapshot().isLoaded || !!bookcase.getSnapshot().failure
   await new Promise<void>((resolve) => {
