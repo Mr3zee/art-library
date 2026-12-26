@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CylinderGeometry, LatheGeometry, Vector2, Vector3, type BufferGeometry } from 'three'
-import { facetsOf, MOST_TURN } from './roundness.ts'
+import { facetsOf, facetsOfRing, MOST_TURN } from './roundness.ts'
 import { slab } from './shapes.ts'
 import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
 import { rounded, turned } from './turned.ts'
@@ -44,6 +44,12 @@ void test('a circle has no corner that a person sees near, at any size', () => {
 void test('the size of a turned piece decides its facets, and not the caller', () => {
   assert.equal(facets(turned(KNOB, 14, 1)), facetsOf(9.5))
   assert.equal(facets(turned(KNOB.map(([r, h]) => [r * 8, h] as const), 32)), facetsOf(76))
+})
+
+void test('the line of light on a ring has no corners', () => {
+  // The ring of the old labels, and one of the rings of the key.
+  for (const [radius, wire] of [[7, 0.9], [4.5, 1]] as const) assert.ok(facetsOfRing(radius, wire) >= 48)
+  for (const radius of [0.9, 3, 14, 40]) assert.equal(facetsOfRing(radius, 1) % 4, 0)
 })
 
 void test('the light flows over a turned piece from ring to ring', () => {

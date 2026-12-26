@@ -13,6 +13,13 @@ export function facetsOf(radius: number): number {
   return Math.ceil(Math.max(byLight, byOutline))
 }
 
+/** The facets around the hole of a ring. The line of light on its wire bends at each facet, so a ring needs more of them than its outline. */
+export function facetsOfRing(radius: number, wire: number): number {
+  const byLight = radius >= 4 ? 48 : 0
+  // A ring hangs on its top and stands on its foot, so it has a corner at each quarter, and the contact is exact.
+  return Math.ceil(Math.max(byLight, facetsOf(radius + wire)) / 4) * 4
+}
+
 /**
  * The place of the brushed metal on a round piece. The scratches of a lathe go around the axis, and they have the same size on a small and on a
  * large piece. `SolidBuilder.add` and the material multiply these values, and one turn is a whole number of tiles, so there is no seam.

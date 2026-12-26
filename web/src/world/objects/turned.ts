@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
-import { CHORD_MM, facetsOf, GRAIN_OF_ROUND } from './roundness.ts'
+import { CHORD_MM, facetsOf, facetsOfRing, GRAIN_OF_ROUND } from './roundness.ts'
 import { soften } from './soften.ts'
 
 /** Two parts of a profile that meet at a sharper angle than this have an edge between them. It is a cosine. */
@@ -207,8 +207,7 @@ function roundFormOf(geometry: BufferGeometry, scale: number): BufferGeometry | 
   if (geometry instanceof TorusGeometry) {
     const { radius, tube, radialSegments, tubularSegments, arc } = geometry.parameters
     if (tubularSegments < ROUND_FROM || isChanged(geometry, new TorusGeometry(radius, tube, radialSegments, tubularSegments, arc))) return null
-    // A ring hangs on its top and stands on its foot, so it has a corner at each quarter, and the contact is exact.
-    const around = isWhole(arc) ? Math.ceil(facetsOf((radius + tube) * scale) / 4) * 4 : Math.ceil((facetsOf((radius + tube) * scale) * arc) / (Math.PI * 2))
+    const around = isWhole(arc) ? facetsOfRing(radius * scale, tube * scale) : Math.ceil((facetsOf((radius + tube) * scale) * arc) / (Math.PI * 2))
     return scaleGrain(new TorusGeometry(radius, tube, facetsOf(tube * scale), around, arc), radius, Math.PI * 2 * tube)
   }
   return null
