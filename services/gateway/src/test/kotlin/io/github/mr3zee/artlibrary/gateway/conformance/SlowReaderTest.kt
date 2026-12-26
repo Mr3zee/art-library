@@ -140,14 +140,14 @@ class SlowReaderTest {
     fun slowReaderLosesTheAnswerAndFreesThePlace() {
         // The time includes the compression of 14 MB, which needs up to a second on a busy machine.
         val limits = TimeLimits(answer = 3.seconds)
-        for (path in listOf("friends/f/library", "library")) for ((encoding, answerBytes) in ANSWER_BYTES) {
+        for (path in listOf("friends/f/library?wing=BOOKS", "library?wing=BOOKS")) for ((encoding, answerBytes) in ANSWER_BYTES) {
             val case = "$path $encoding"
             gate.isClosed = false
             RunningGateway(unused(), library, FakeSessions(), limits, visits).use { gateway ->
                 val memory = PlatformDependent.usedDirectMemory()
                 val slow = List(PLACES) { gateway.open(path, encoding) }
-                // The first byte arrives, so each reader had a place of the account.
-                for (socket in slow) assertEquals('H'.code, socket.getInputStream().read())
+                // Only an answer with a library has a place of the account. An error also starts with "HTTP".
+                for (socket in slow) assertEquals(OK, socket.getInputStream().readNBytes(OK.length).decodeToString(), case)
                 // The four answers have 56 MB. They wait on the heap, where the limits count them, and not in the buffers of Netty.
                 assertTrue(PlatformDependent.usedDirectMemory() - memory < 20_000_000, case)
 
@@ -171,6 +171,7 @@ class SlowReaderTest {
     private companion object {
         /** The answers of one account at the same time. */
         const val PLACES = 4
+        const val OK = "HTTP/1.1 200"
         val LETTERS = ('a'..'z') + ('A'..'Z') + ('0'..'9')
 
         /** The smallest size of an answer. The texts are random, so gzip saves only a quarter. */
