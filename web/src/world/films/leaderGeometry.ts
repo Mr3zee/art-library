@@ -83,6 +83,9 @@ export class LeaderGeometry extends BufferGeometry {
   /** The places along a piece that have a point. */
   private readonly rows = [...new Set(this.piece.points.map(({ u }) => u))]
   private readonly rowOf = this.piece.points.map(({ u }) => this.rows.indexOf(u))
+  /** The film and its way at the last change of the geometry. */
+  private laid = ''
+  private readonly probe = createStation()
   private readonly stations = this.rows.map(createStation)
 
   constructor() {
@@ -116,6 +119,11 @@ export class LeaderGeometry extends BufferGeometry {
   /** @param out the length of the film that is off the reel, in the room */
   lay(way: LeaderWay, out: number) {
     const { piece: { points, triangles }, rows, rowOf, stations } = this
+    // The other motions of the open can move no film, and then the graphics card gets nothing.
+    const [from, to] = [way.at(-way.before, this.probe).middle.toArray(), way.at(way.length, this.probe).middle.toArray()]
+    const place = [out, way.width, way.length, ...from, ...to].join()
+    if (place === this.laid) return
+    this.laid = place
     const { position, normal } = this.attributes as Record<'position' | 'normal', BufferAttribute>
     const [places, normals] = [position.array, normal.array]
     const { width, before } = way
