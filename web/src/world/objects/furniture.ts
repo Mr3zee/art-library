@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   CylinderGeometry,
   Matrix4,
   PlaneGeometry,
@@ -8,7 +9,8 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
-import { cutHoles, FLOOR_MM, SHAFT, trapHoles, type FloorPart } from './trapdoor.ts'
+import { layBoard } from './floorBoard.ts'
+import { FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -49,7 +51,7 @@ export function buildCase(room: Room, tokens: Tokens) {
   const dark = (x: number, y: number, z: number, right: number, top: number) => {
     wood.block({ x, y, z, width: right - x, height: top - y, depth: -22 - z, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
   }
-  const [low, high] = [bookcase.bottom, opening.bottom - 5]
+  const [low, high] = [bookcase.bottom, opening.bottom - 0.4]
   if (!first) dark(left, low, -depth, bookcase.right, high)
   else {
     const inside = -DRAWER_DEPTH - 2
@@ -58,6 +60,10 @@ export function buildCase(room: Room, tokens: Tokens) {
     wood.block({ x: left, y: first.y, z: -depth, width, height: first.height, depth: depth + inside, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
     const edges = [left, ...drawers.flatMap(({ x, width: each }) => [x, x + each]), bookcase.right]
     for (let index = 0; index < edges.length; index += 2) dark(edges[index] ?? left, first.y, inside, edges[index + 1] ?? left, first.y + first.height)
+  }
+  // The ends of the base are boards too.
+  for (const [index, x] of [left - 1.2, bookcase.right - 2].entries()) {
+    wood.block({ x, y: bookcase.bottom + 7, z: -depth, width: 3.2, height: baseHeight - 13, depth: depth - 2, bevel: 0.8, grain: 'z', seed: 37 + index })
   }
   for (const [index, x] of [opening.left, ...bays.map((bay) => bay.right)].entries()) {
     wood.block({ x, y: bookcase.bottom + 12, z: -26, width: stile, height: baseHeight - 20, depth: 25, bevel: 1, grain: 'y', seed: 31 + index })
@@ -77,6 +83,8 @@ export function buildCase(room: Room, tokens: Tokens) {
   ].map(([z = 0, y = 0]) => [z, top + y * step] as const)
   wood.molding(profile, left - 6, bookcase.right + 6, 21)
   for (const x of [left - 6, bookcase.right + 6]) wood.cap(profile, x, x < left ? -1 : 1, 23)
+  // The underside of the top behind the cornice. Without it, the wall shines through above the boards while they move.
+  wood.block({ x: left, y: top + 0.4, z: -depth - 6, width, height: 8, depth: depth - 50, bevel: 0.6, grain: 'x', seed: 24, tint: 0.4 })
   const count = Math.floor(width / 13)
   for (let index = 0; index < count; index++) {
     wood.block({ x: left + (index + 0.2) * (width / count), y: top + 5.6 * step, z: 2, width: (width / count) * 0.6, height: 5.2 * step, depth: 4.4, bevel: 0.6, grain: 'y', seed: index })
@@ -114,12 +122,28 @@ const LIP = [[-1, 0.02], [0.8, 0.03], [1.6, 0.08], [1.9, 0.16], [1.9, 0.72], [2.
 /** How far the brass of a post is in the space of the books. */
 const RIM_BESIDE_MM = 0.15
 
+/** From one index card of a drawer to the next one. */
+const CARD_STEP_MM = 1.9
+/** The guides between the cards. Each one has its tab beside the tab before it. */
+const GUIDE = { each: 9, tabs: 4, above: 3.4 }
+
 /** The index cards that are in a drawer all the time, with a guide between some of them. @param frontMm the thickness of the front */
 export function addOldCards(paper: SolidBuilder, { x, y, width, height }: DrawerPlace, frontMm: number) {
-  const cards = Math.floor((DRAWER_DEPTH - 6 - frontMm - DRAWER_FREE_MM - NEW_CARDS_MM) / 4.2)
+  const cards = Math.floor((DRAWER_DEPTH - 6 - frontMm - DRAWER_FREE_MM - NEW_CARDS_MM) / CARD_STEP_MM)
   for (let card = 0; card < cards; card++) {
-    const isGuide = card % 7 === 3
-    paper.block({ x, y, z: -DRAWER_DEPTH + 6 + card * 4.2, width, height: height + (isGuide ? 3.4 : -1.2) + ((card * 37) % 5) * 0.16, depth: isGuide ? 0.9 : 2.6, bevel: 0.12, grain: 'x', seed: card, tint: isGuide ? 0.72 : 0.98 })
+    const isGuide = card % GUIDE.each === 4
+    const z = -DRAWER_DEPTH + 6 + card * CARD_STEP_MM
+    // Nobody pushes all cards down to the same line, and none is cut as straight as the next one.
+    const high = height - 1.2 + ((card * 37) % 5) * 0.2
+    const aside = (((card * 23) % 7) - 3) * 0.12
+    const tint = isGuide ? 0.72 : 0.92 + ((card * 29) % 6) * 0.015
+    const thick = isGuide ? 0.9 : 1.1
+    if (card === cards - 1) paper.block({ x: x + 0.4 + aside, y, z, width: width - 0.8, height: high, depth: thick, bevel: 0.12, grain: 'x', seed: card, tint })
+    // Only the upper edge of the other cards is in sight, so they are plain boxes.
+    else paper.add(new BoxGeometry(width - 0.8, high, thick), at(x + aside + width / 2, y + high / 2, z + thick / 2), tint, card)
+    if (!isGuide) continue
+    const tab = (width - 4) / GUIDE.tabs
+    paper.block({ x: x + 2 + (Math.floor(card / GUIDE.each) % GUIDE.tabs) * tab, y: y + high - 1, z, width: tab - 1, height: GUIDE.above + height + 1 - high, depth: 0.9, bevel: 0.3, grain: 'x', seed: card, tint })
   }
 }
 
@@ -208,11 +232,9 @@ export function buildRoom(room: Room) {
       const seed = 60 + index * 7 + part * 3
       const board = { left: Math.max(first, start + part * 1080), right: Math.min(last, start + part * 1080 + 1079.6), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
       if (board.right <= board.left) continue
-      const lay = (to: SolidBuilder, { left: x, right: end, back: z, front }: FloorPart) => {
-        to.block({ x, y: ground - FLOOR_MM, z, width: end - x, height: FLOOR_MM, depth: front - z, bevel: Math.min(1.5, (front - z) / 3, (end - x) / 3), grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
-      }
-      for (const each of cutHoles(board, holes)) lay(floor, each)
-      lay(plainFloor, board)
+      const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.8 + ((seed * 53) % 40) / 100 }
+      layBoard(floor, board, holes, look)
+      layBoard(plainFloor, board, [], look)
     }
   }
   addShaft(floor, room)
@@ -266,10 +288,13 @@ function wheelsOf({ cart }: Room, tokens: Tokens) {
 const TIRE = [[0.5, -0.2], [0.62, -0.27], [0.76, -0.26], [0.79, -0.22], [0.83, -0.25], [0.94, -0.19], [1, -0.1], [1, 0.1], [0.94, 0.19], [0.83, 0.25], [0.79, 0.22], [0.76, 0.26], [0.62, 0.27], [0.5, 0.2]] as const
 const HUB = [[0.54, 0], [0.54, 0.24], [0.5, 0.29], [0.45, 0.26], [0.4, 0.16], [0.26, 0.15], [0.2, 0.24], [0, 0.26]] as const
 
-/** The library cart: two posts at each side, rails of brass, and casters with rubber tires. */
+/** The slats of the cart go so far into the posts, with their round ends. */
+const SLAT_IN_MM = 4.5
+
 /** The posts of the cart end this far above the books. The rail between them is above the books too, so a high book comes out under it. */
 export const CART_POST_MM = 11
 
+/** The library cart: two posts at each side, rails of brass, and casters with rubber tires. */
 export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const wood = new SolidBuilder()
   const brass = new SolidBuilder()
@@ -317,23 +342,27 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
     for (let board = 0; board < plan.rows; board++) {
       for (const share of [0.32, 0.62]) {
         const y = plan.bottom + board * row + plank + share * (row - plank)
-        wood.block({ x: x + post / 2 - 2.5, y, z: -depth + post - 2, width: 5, height: 15, depth: depth - 2 * post + 4, bevel: 1.4, grain: 'z', seed: 431 + board })
+        wood.block({ x: x + post / 2 - 2.5, y, z: -depth + post - SLAT_IN_MM, width: 5, height: 15, depth: depth - 2 * (post - SLAT_IN_MM), bevel: 1.4, grain: 'z', seed: 431 + board })
       }
       for (const z of [-post / 2]) addScrew(brass, x + post / 2, plan.bottom + board * row + plank / 2, z + post / 2, 1.9, x)
     }
   }
   const bar = (y: number, z: number) => {
-    brass.add(new CylinderGeometry(2.1, 2.1, cart.right - cart.left - post, 24, 1), lying((cart.left + cart.right) / 2, y, z))
+    brass.add(new CylinderGeometry(2.6, 2.6, cart.right - cart.left - post, 24, 1), lying((cart.left + cart.right) / 2, y, z))
     // A round flange where the bar goes into a post.
-    const flange = () => turned([[2, 2.4], [2.6, 2.2], [3, 1.4], [4.6, 1], [4.9, 0.4], [4.9, -0.2]].reverse() as [number, number][], 24, 2)
+    const flange = () => turned([[2.5, 2.8], [3.1, 2.6], [3.5, 1.6], [4.8, 1.1], [5.2, 0.4], [5.2, -0.2]].reverse() as [number, number][], 24, 2)
     brass.add(flange(), lying(cart.right - post, y, z))
     brass.add(flange(), at(cart.left + post, y, z).multiply(new Matrix4().makeRotationZ(-Math.PI / 2)))
   }
   // The books pass below the rails.
-  bar(plan.top + 5.2, -post / 2)
-  bar(plan.top + 5.2, -depth + post / 2)
+  bar(plan.top + 5.7, -post / 2)
+  bar(plan.top + 5.7, -depth + post / 2)
   return { wood: wood.build(), brass: brass.build(), rubber: rubber.build() }
 }
+
+const CART_PLANKS = 3
+/** The front edge of a board of the cart: a round nose above a bead. */
+const CART_LIP = [[-1, 0.02], [0.8, 0.03], [1.9, 0.08], [2.4, 0.17], [2.2, 0.27], [1.2, 0.34], [0.9, 0.39], [1.4, 0.43], [2.6, 0.48], [3.1, 0.6], [3.1, 0.82], [2.7, 0.93], [1.8, 0.985], [0, 1], [-3, 1]] as const
 
 /** The boards of the cart, which scroll when there are many. */
 export function buildCartBoards(room: Room, boards: number, tokens: Tokens) {
@@ -342,8 +371,12 @@ export function buildCartBoards(room: Room, boards: number, tokens: Tokens) {
   const depth = tokens['size.board-depth']
   for (let board = 0; board < boards; board++) {
     const y = -(board + 1) * row
-    wood.block({ x: cart.boardLeft - 2, y, z: -depth + 2, width: cart.boardWidth + 4, height: plank, depth: depth - 5.6, bevel: 1.8, grain: 'x', seed: 451 + board })
-    wood.molding(LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const), cart.boardLeft, cart.boardLeft + cart.boardWidth, 471 + board)
+    // Three planks with a thin joint between them.
+    const all = depth - 5.6
+    for (let part = 0; part < CART_PLANKS; part++) {
+      wood.block({ x: cart.boardLeft - 2, y, z: -depth + 2 + (part * all) / CART_PLANKS, width: cart.boardWidth + 4, height: plank, depth: all / CART_PLANKS - (part + 1 < CART_PLANKS ? 0.5 : 0), bevel: 1, grain: 'x', seed: 451 + board * 3 + part })
+    }
+    wood.molding(CART_LIP.map(([z, height]) => [z - 3.6, y + height * plank] as const), cart.boardLeft, cart.boardLeft + cart.boardWidth, 471 + board)
   }
   return { wood: wood.build() }
 }

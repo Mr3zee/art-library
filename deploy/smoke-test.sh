@@ -79,8 +79,8 @@ ticket=$(jq --null-input --arg code "${link##*code=}" '{address: "smoke", invite
 friends=$(request POST "$api/friends/requests" "$ticket")
 # An instance with a domain adds it to the address.
 expect "$(echo "$friends" | jq --raw-output '.friends[0].address | split("@")[0]')" smoke
-room=$(request GET "$api/friends/$(echo "$friends" | jq --raw-output '.friends[0].id')/library")
-expect "$(echo "$room" | jq --raw-output '.items[0].edition.title')" 'Smoke test'
+room=$(request GET "$api/friends/$(echo "$friends" | jq --raw-output '.friends[0].id')/library?wing=BOOKS")
+expect "$(echo "$room" | jq --raw-output '.items[0].record.title')" 'Smoke test'
 
 page=$(request GET "$url/")
 # Each script and each style sheet that the page names. The browser asks for all of them.

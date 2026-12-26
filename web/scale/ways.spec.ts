@@ -615,30 +615,33 @@ const actions: { name: string; prepare?: (page: Page) => Promise<void>; act: (pa
   },
 ]
 
-for (const { name, prepare, act, back } of actions) {
-  test(`nothing in the room has a time limit, and the way back works after a long time: ${name}`, { tag: NIGHTLY }, async ({ page }) => {
-    await open(page, 0)
-    await prepare?.(page)
-    const before = await order(page)
-    await act(page)
-    await rest(page)
-    /** The words on all papers, the objects, and the motions that the browser runs. */
-    const read = () =>
-      page.evaluate(() => ({
-        papers: [...document.querySelectorAll<HTMLElement>('.paper:not([inert]), .page:not([inert])')].map((each) => each.textContent),
-        objects: [...document.querySelectorAll('[data-object]')].map((each) => each.getAttribute('data-object')),
-        motions: document.getAnimations().filter(({ playState }) => playState === 'running').length,
-      }))
-    // The last stroke of a pen can still dry. A countdown takes longer.
-    await expect.poll(async () => (await read()).motions, { timeout: 3000 }).toBe(0)
-    const seen = await read()
-    await expect(slip(page)).toHaveCount(0)
-    // An undo with a time limit would end in this time.
-    await pass(page, 600_000)
-    expect(await read()).toEqual(seen)
-    await back(page)
-    await rest(page)
-    await expect.poll(() => order(page)).toEqual(before)
-    await expect(slip(page)).toHaveCount(0)
-  })
-}
+test.describe('with a clock that skips the wait', () => {
+  test.use({ clock: 'counted' })
+  for (const { name, prepare, act, back } of actions) {
+    test(`nothing in the room has a time limit, and the way back works after a long time: ${name}`, { tag: NIGHTLY }, async ({ page }) => {
+      await open(page, 0)
+      await prepare?.(page)
+      const before = await order(page)
+      await act(page)
+      await rest(page)
+      /** The words on all papers, the objects, and the motions that the browser runs. */
+      const read = () =>
+        page.evaluate(() => ({
+          papers: [...document.querySelectorAll<HTMLElement>('.paper:not([inert]), .page:not([inert])')].map((each) => each.textContent),
+          objects: [...document.querySelectorAll('[data-object]')].map((each) => each.getAttribute('data-object')),
+          motions: document.getAnimations().filter(({ playState }) => playState === 'running').length,
+        }))
+      // The last stroke of a pen can still dry. A countdown takes longer.
+      await expect.poll(async () => (await read()).motions, { timeout: 3000 }).toBe(0)
+      const seen = await read()
+      await expect(slip(page)).toHaveCount(0)
+      // An undo with a time limit would end in this time.
+      await pass(page, 600_000)
+      expect(await read()).toEqual(seen)
+      await back(page)
+      await rest(page)
+      await expect.poll(() => order(page)).toEqual(before)
+      await expect(slip(page)).toHaveCount(0)
+    })
+  }
+})

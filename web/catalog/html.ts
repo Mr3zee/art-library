@@ -103,7 +103,7 @@ export function writePage(entries: readonly Entry[], shared: readonly SharedFaul
   const changed = build.changed === null ? 'This is the first build.' : build.changed.length === 0 ? 'No element has other pictures than in the last build.' : `${String(build.changed.length)} ${build.changed.length === 1 ? 'element has' : 'elements have'} other pictures than in the last build.`
   const others = entries.filter(isChanged)
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Catalog of the world elements</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Catalog of the world elements</title><meta name="claude:search" content="A catalog of every object of a 3D library app, each shown alone on a neutral ground: bookcase, books, film cans, desk, lamps, papers, and more. Each entry has views by day and at night, a near crop, its states, each motion as a frame strip and a looping picture, and its state in a visual audit with the open findings. Filter by room and by state; click a picture for full size.">
 <style>${STYLES}</style></head><body>
 <header><h1>Catalog of the world elements</h1>
 <p>Each element of the rooms, alone, drawn by the product itself. ${String(entries.length)} elements, ${String(entries.reduce((sum, { result }) => sum + (result?.motions.length ?? 0), 0))} recorded motions.</p>

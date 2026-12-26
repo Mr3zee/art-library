@@ -79,7 +79,7 @@ const readEnds = (page: Page) =>
     const rail = all.filter(({ material }) => material === materials.brass).sort((a, b) => wide(b) - wide(a))[0]
     if (!rail) throw new Error('There is no rail.')
     const half = wide(rail) / 2
-    const threads = all.filter(({ material, userData }) => material === materials.cord && userData['isSolid'] === true)
+    const threads = all.filter(({ material, userData }) => (material === materials.cord || material === materials.twine) && userData['isSolid'] === true)
     // The thread of a tag has its loop at its own origin. A cord goes from the handle to the rail.
     const tags = threads.filter(({ parent }) => parent !== group && parent?.visible === true)
     const cords = threads.filter(({ parent }) => parent === group)
@@ -87,7 +87,7 @@ const readEnds = (page: Page) =>
       const local = rail.worldToLocal(point.clone())
       return Math.hypot(Math.max(0, Math.abs(local.x) - half), local.y, local.z)
     }
-    const body = all.find(({ material }) => material === materials.wood)?.parent
+    const body = all.find(({ material }) => material === materials.toolWood)?.parent
     if (!body) throw new Error('There is no handle.')
     const fromHandle = (point: import('three').Vector3) => {
       const local = body.worldToLocal(point.clone())

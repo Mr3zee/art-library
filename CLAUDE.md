@@ -54,7 +54,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Everything that a merge can break: only the coordinator, in the main checkout | `tools/verify.sh`, and `tools/verify.sh --nightly` for all tests |
 | User stories in the browser on a real instance | `tools/e2e.sh`, or `tools/e2e.sh --smoke` for the shortest one. It removes its instance at the end. |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
-| Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh --part 2` for one part. All parts need about an hour, and only the main checkout runs them together. |
+| Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh --part 2` for one part. All parts need about two hours, and only the main checkout runs them together. |
 | IDs in the docs | `node tools/check-ids.mjs` |
 | Documentation website: build and all checks | `pnpm install && pnpm test`, in `site/` |
 | Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
