@@ -48,7 +48,7 @@ export class KeyBoard {
   /** @param tag the paper tag. The board hangs it on its pin */
   constructor(forms: BoardForms, tag: Group, { footShade }: Pick<SharedMaterials, 'footShade'>) {
     const strut = new Mesh(...forms.strut)
-    this.strut.position.set(0, BOARD.height - 1, -BOARD.back)
+    this.strut.position.set(0, BOARD.hinge, -BOARD.back)
     this.strut.add(strut)
     const solid = forms.solid.map(([geometry, material]) => new Mesh(geometry, material))
     for (const mesh of [strut, ...solid]) mesh.userData[SOLID] = true

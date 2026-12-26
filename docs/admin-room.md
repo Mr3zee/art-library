@@ -159,7 +159,7 @@ key cabinet stay where they are, and the reader comes nearer: the desk moves tow
 |---|---|
 | 1150×650 | About 680 mm of the board: all objects |
 | 820×600 | About 490 mm: two stops, with the signal box at both |
-| 390×844 | About 230 mm: three stops. This size isn't a target now (P-111). Beside the card, a part of the key is outside of the window. |
+| 390×844 | About 230 mm: three stops. This size isn't a target now (P-111). Beside the card, only the edge of the key board is in the window. A press on it works. |
 
 The arrow keys and the drag on the board go from stop to stop. `keeperPlan.ts` computes the stops from the size of the window. The first stop always shows the key.
 

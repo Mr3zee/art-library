@@ -11,7 +11,7 @@ import { KEY } from './keyForm.ts'
  *
  * Invariant: with the strut shut, the board and the key fit through the card slot, which is 9.2 mm deep.
  */
-export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1, strut: 0.8 } as const
+export const BOARD = { width: 90, height: 82, rim: 4.5, proud: 1.4, back: 2.1, strut: 0.8, hinge: 60 } as const
 /** The hook, with the thickness of its arm. The ring of the key lies on the arm. */
 export const HOOK = { x: -26, y: 72, arm: 0.85, tip: { y: 1.4, z: 5, radius: 0.88 } } as const
 /** The middle of the hanging key. Its metal doesn't press into the felt. */
@@ -45,10 +45,10 @@ export function buildFrame(): BufferGeometry {
 }
 const BEVEL = 0.55
 
-/** The strut hangs from its hinge at the upper edge of the board. */
+/** The strut hangs from its hinge on the back of the board. It is so short that it stands in front of the pen on the desk. */
 export function buildStrut(): BufferGeometry {
   const wood = new SolidBuilder()
-  wood.block({ x: -21, y: 1 - BOARD.height, z: -BOARD.strut, width: 42, height: BOARD.height - 1, depth: BOARD.strut, bevel: 0.25, grain: 'y', seed: 871, tint: 0.85 })
+  wood.block({ x: -21, y: -BOARD.hinge, z: -BOARD.strut, width: 42, height: BOARD.hinge, depth: BOARD.strut, bevel: 0.25, grain: 'y', seed: 871, tint: 0.85 })
   return wood.build()
 }
 
