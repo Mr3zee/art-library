@@ -320,6 +320,8 @@ ${canColor}
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(tone), 0.3) * 1.2 + 0.05, min(1.0, rubbed));
     }
     diffuseColor.rgb *= 1.0 + (detail.r - 0.5) * uTone;
+    // The open book shows the lining of its spine, and the text is only on the outside.
+    bool isOutside = gl_FrontFacing || uKind != ${String(COVER)};
     float ink = 0.0;
     bool isAtEdge = fwidth(vPart) > 0.001 || toEnd < 1.5;
     vec2 at = vAtlas.xy + clamp(vec2(vInBook.x / vBookSize.x, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0) * vAtlas.zw;
@@ -330,7 +332,7 @@ ${canColor}
     vec2 coverToTop = dFdy(onCover);
     bool needsWays = prepareCell(uAtlas, vAtlas, isAtEdge, at, toRight, toTop);
     bool coverNeedsWays = prepareCell(uCover, vCover, isAtEdge, onCover, coverToRight, coverToTop);
-    if (vPart < 0.5 && vShares.y > 0.0 && vNormal.z > -2.0) {
+    if (vPart < 0.5 && vShares.y > 0.0 && isOutside) {
       vec4 text = readCell(uAtlas, at, toRight, toTop, needsWays);
       vec3 color = toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0));
       ink = text.a * vShares.y;

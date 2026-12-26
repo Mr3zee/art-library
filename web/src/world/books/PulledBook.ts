@@ -498,6 +498,8 @@ export class PulledBook {
     this.covers.hold(book)
     const picture = new CoverPicture(book, pixels, this.covers.imageOf(book))
     this.picture = picture
+    // The picture starts at its upper edge, as the cells of the atlas. `prepareCell` can't read a cell that goes up.
+    picture.texture.flipY = false
     const material = materials.createOwnCover(binding, { value: picture.texture })
     this.owned.push(picture, material)
 
@@ -523,7 +525,7 @@ export class PulledBook {
     const coverPart = (part: 'without-front' | 'front') => {
       const geometry = createCase(binding, part)
       geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
-      geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 1, 1, -1]), 4))
+      geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 0, 1, 1]), 4))
       geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([1, 1, ...marksOnCase(book)]), 4))
       return single(geometry, material, [thickness, height, width], [variation, wearOf(book), isGilded(book) ? 1 : 0, 2])
     }
