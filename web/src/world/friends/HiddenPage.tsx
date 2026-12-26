@@ -20,6 +20,7 @@ interface HiddenPageProps {
 /** A page of the list "Only for you". A line stays after its press, so the reader can take the press back. */
 export function HiddenPage({ parts, sharing, model }: HiddenPageProps) {
   const hidden = new Set(sharing.hidden.flatMap(({ items }) => items?.map(({ itemId }) => itemId) ?? []))
+  const failures = new Map(sharing.hidden.map(({ wing, failure }) => [wing, failure]))
   const lineOf = (item: HiddenLine) => {
     const { itemId } = item
     const isHidden = hidden.has(itemId)
@@ -41,7 +42,7 @@ export function HiddenPage({ parts, sharing, model }: HiddenPageProps) {
   const contentOf = ({ wing, items }: HiddenPart) => {
     if (items?.length === 0) return <p>{t('friends.hidden.none')}</p>
     if (items) return <ul>{items.map(lineOf)}</ul>
-    const failure = sharing.hidden.find((room) => room.wing === wing)?.failure
+    const failure = failures.get(wing)
     return (
       <p className="book-pencil">
         {failure ?? t('friends.hidden.loading')}{' '}

@@ -92,24 +92,30 @@ interface Contents {
 
 type RoomNow = Pick<HiddenRoomView, 'wing'> & { items: readonly HiddenLine[] | null | undefined }
 
+const byRoom = (rooms: readonly RoomNow[]) => new Map(rooms.map(({ wing, items }) => [wing, items]))
+
 /** The lists of an opening book. A room without a hidden item has none. */
 export const listRooms = (rooms: readonly RoomNow[]): HiddenPart[] =>
   rooms.flatMap(({ wing, items }) => (items?.length === 0 ? [] : [{ wing, items: items ?? null }]))
 
 /** The rooms that came since the book opened: their lists aren't on the pages yet. */
-export const arrivedRooms = (hidden: readonly HiddenPart[], rooms: readonly RoomNow[]): string[] =>
-  hidden.flatMap(({ wing, items }) => (items === null && rooms.some((room) => room.wing === wing && room.items) ? [wing] : []))
+export function arrivedRooms(hidden: readonly HiddenPart[], rooms: readonly RoomNow[]): string[] {
+  const now = byRoom(rooms)
+  return hidden.flatMap(({ wing, items }) => (items === null && now.get(wing) ? [wing] : []))
+}
 
 /**
  * The lists with the rooms that came. The lists of the other rooms keep their lines while the book is open.
  *
  * @param seen the rooms whose place the reader looks at. Such a room keeps its place, also without a hidden item.
  */
-export const fillRooms = (hidden: readonly HiddenPart[], rooms: readonly RoomNow[], seen: ReadonlySet<string>): HiddenPart[] =>
-  hidden.flatMap((part) => {
-    const items = part.items ?? rooms.find(({ wing }) => wing === part.wing)?.items ?? null
-    return items?.length === 0 && !seen.has(part.wing) ? [] : [{ wing: part.wing, items }]
+export function fillRooms(hidden: readonly HiddenPart[], rooms: readonly RoomNow[], seen: ReadonlySet<string>): HiddenPart[] {
+  const now = byRoom(rooms)
+  return hidden.flatMap(({ wing, items: kept }) => {
+    const items = kept ?? now.get(wing) ?? null
+    return items?.length === 0 && !seen.has(wing) ? [] : [{ wing, items }]
   })
+}
 
 /** Lays the lists out, one after the other. A list that goes on at the next page has the name of its room there again. */
 function layOutHidden(rooms: readonly HiddenPart[], space: number): Leaf[] {
@@ -153,9 +159,10 @@ function layOutHidden(rooms: readonly HiddenPart[], space: number): Leaf[] {
 export function followPage(page: number, before: readonly Leaf[], after: readonly Leaf[]): number {
   const leaf = before[page]
   if (leaf?.kind === 'hidden') {
+    // The first line of the page, or the room whose place is there.
     const [first] = leaf.parts
-    const holds = (part: HiddenPart) => part.wing === first?.wing && (!first.items?.[0] || part.items?.includes(first.items[0]))
-    const at = after.findIndex((each) => each.kind === 'hidden' && each.parts.some(holds))
+    const line = first?.items?.[0]
+    const at = after.findIndex((each) => each.kind === 'hidden' && (line ? each.parts.some(({ items }) => items?.includes(line)) : each.parts.map(({ wing }) => wing).includes(first?.wing ?? '')))
     if (at >= 0) return at
   }
   const isBehind = before.slice(0, page).some(({ kind }) => kind === 'hidden')
