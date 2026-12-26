@@ -1,6 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import { ACROSS_PAGE, gutterAt } from './bookForm.ts'
-import type { Sheet } from './spread.ts'
 
 const TILE = { width: 1300, height: 325 }
 
@@ -10,7 +9,7 @@ const TILE = { width: 1300, height: 325 }
  * @param fold the side at the fold. The paper bends down there. On the cover, only its light bends, because the board is below it.
  * @param isPage the sheet lies on the pages, so it goes down into the fold with them
  */
-export function createSheet({ left, top, width, height }: Sheet, fold: 'left' | 'right' | 'none', isPage = false): BufferGeometry {
+export function createSheet({ left, top, width, height }: Record<'left' | 'top' | 'width' | 'height', number>, fold: 'left' | 'right' | 'none', isPage = false): BufferGeometry {
   const columns = fold === 'none' ? [0, 0.02, 0.98, 1] : ACROSS_PAGE
   const positions: number[] = []
   const normals: number[] = []

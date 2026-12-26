@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Matrix4, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { gutterAt } from './bookForm.ts'
 import { BOARD_MM, createBlock, createCase, createFrontRibbon, createHeadRibbon, createOpenBlock, createOpenRibbon, createPages, OVERHANG_MM, PART, SHOULDER_MM, TRIANGLES } from './caseGeometry.ts'
+import { createSheet } from './sheetGeometry.ts'
 
 /**
  * Each face must look to the side of its normals. Otherwise its light is wrong. Returns the part of the surface with
@@ -70,6 +72,7 @@ void test('the boards of a bound book are wider than its spine, and the joint be
     const geometry = createCase(binding, 'whole')
     const [point, part] = [pointsOf(geometry), geometry.getAttribute('part')]
     const middle = Array.from({ length: part.count }, (_, index) => ({ kind: part.getX(index), x: point(index).x, y: point(index).y })).filter(({ y }) => y > 2 && y < 3)
+    assert.ok(SHOULDER_MM[binding] > 0.5, binding)
     const right = (kind: number) => Math.max(...middle.filter((each) => each.kind === kind).map(({ x }) => x))
     assert.ok(Math.abs(right(PART.spine) - (size[0] - SHOULDER_MM[binding])) < 0.01, binding)
     assert.equal(right(PART.front), size[0], binding)
@@ -111,4 +114,34 @@ void test('the spine is the first part of a book, because it covers the other on
     assert.ok(spines > 0 && spines < isSpine.length)
     assert.equal(isSpine.lastIndexOf(true), spines - 1, binding)
   }
+})
+
+/** The points of a ribbon from the pages to its cut end, on the left edge. `up` is over the end of the book, and `out` over its surface. */
+function pathOf(ribbon: BufferGeometry, isFront: boolean) {
+  const [offset, part] = [ribbon.getAttribute('position'), ribbon.getAttribute('part')]
+  return Array.from({ length: offset.count / 2 }, (_, index) => ({ up: offset.getY(index * 2), out: isFront ? offset.getX(index * 2) : offset.getZ(index * 2), free: part.getZ(index * 2) }))
+}
+
+void test('a ribbon comes out of the pages and goes around the edge without a corner', () => {
+  for (const [name, path] of Object.entries({ head: pathOf(createHeadRibbon(), false), front: pathOf(createFrontRibbon(), true) })) {
+    const [first] = path
+    assert.ok(first.up < -4 && first.out < -3, `${name}: it starts between the pages`)
+    assert.ok(Math.max(...path.map(({ up }) => up)) < 1, `${name}: it lies on the edge`)
+    const around = path.filter(({ free }) => free === 0)
+    const ways = around.slice(1).map(({ up, out }, index) => Math.atan2(up - (around[index]?.up ?? 0), out - (around[index]?.out ?? 0)))
+    const turns = ways.slice(1).map((way, index) => Math.abs(way - (ways[index] ?? 0)))
+    assert.ok(Math.max(...turns) < 0.9, `${name}: ${turns.map((turn) => turn.toFixed(2)).join(', ')}`)
+  }
+})
+
+void test('the open page goes down into the fold with its block, and it is flat where the words are', () => {
+  const sheet = { left: 0, top: 0, width: 130, height: 200 }
+  const [page, cover] = [createSheet(sheet, 'left', true), createSheet(sheet, 'left')]
+  const [position, block] = [page.getAttribute('position'), createOpenBlock(130)]
+  const heights = Array.from({ length: position.count }, (_, index) => [position.getX(index), position.getZ(index)] as const)
+  assert.ok(heights.every(([x, z]) => Math.abs(z + gutterAt(x)) < 1e-4))
+  assert.ok(gutterAt(0) > 2 && gutterAt(25) < 0.1)
+  assert.ok(Array.from({ length: position.count }, (_, index) => cover.getAttribute('position').getZ(index)).every((z) => z === 0), 'the paper on the cover')
+  const drops = new Set(Array.from({ length: block.getAttribute('position').count }, (_, index) => -block.getAttribute('position').getX(index)).filter((drop) => drop !== 0).map((drop) => drop.toFixed(3)))
+  for (const [x] of heights) assert.ok(drops.has(gutterAt(x).toFixed(3)), `the block is at the page, ${x.toFixed(1)} mm from the fold`)
 })

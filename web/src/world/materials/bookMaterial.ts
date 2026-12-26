@@ -184,6 +184,9 @@ const partVertexPars = /* glsl */ `
   varying vec4 vCan;
   ${silkVertexPars}`
 
+/** The part of the lamp's light that comes back from the things around a book in the hand. */
+const BOUNCE = 0.3
+
 /** The widest ribbon on a spine. A thin spine has one of half its thickness. */
 const RIBBON_MM = tokens['size.ribbon']
 
@@ -540,6 +543,16 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
             reflectedLight.directSpecular *= mix(1.0, occlusion, 0.35);
             sheenSpecularIndirect *= occlusion;
           }
+          #if NUM_SPOT_LIGHTS > 0
+          // Around a book in the hand, the walls and its own pages give the light of the lamp back, so the side that turns away from the lamp keeps its color.
+          if (uKind == ${String(COVER)} && vArea > 1.5) {
+            IncidentLight beam;
+            for (int i = 0; i < NUM_SPOT_LIGHTS; i++) {
+              getSpotLightInfo(spotLights[i], geometryPosition, beam);
+              reflectedLight.indirectDiffuse += ${glsl(BOUNCE)} * (0.5 - 0.5 * dot(normal, beam.direction)) * beam.color * BRDF_Lambert(material.diffuseColor);
+            }
+          }
+          #endif
         }`,
       )
   }
