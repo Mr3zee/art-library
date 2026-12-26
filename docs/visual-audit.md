@@ -132,17 +132,17 @@ How to write a row:
 | `desk-keeper-side` | Keeper's side of the desk with the second key board | Findings open | On the walk, the key stands upright in the air and turns its thin edge to the reader, so it is only a stick without a hand; The same knot repeats on the front of the desk | | |
 | `friends-rack` | Brass rack with the chute for the letters | Fixed, to check again | | Round wires with bends and solder at each joint, a pressed brass sheet, and turned feet that reach the wall | `338b64cd` |
 | `friends-letters` | Letters in the brass rack | Fixed, to check again | | Each envelope has its own flap with a round end and a shadow, and a letter falls and lands with its weight | `338b64cd` |
-| `friends-address-book` | Address book in the brass rack | Fixed, to check again | | Pages, a spine that bends, a label with a printed frame, finer cloth, a deeper orange, and a flight that grows evenly | `338b64cd` |
-| `friends-pages` | Pages of the address book with the cards of friends | Fixed, to check again | | Paper corners, a curve at the fold, and a leaf that bends and lands | `338b64cd` |
-| `friends-sharing` | Card "What friends see" | Fixed, to check again | | A rubber takes the tick away, the sentence stays at its place, and the small print is as dark as the other words | `338b64cd` |
-| `friends-pocket` | Pocket with the calling cards | Fixed, to check again | | A pocket of strong paper with a hem, a cut for the thumb, and three blank cards in it | `338b64cd` |
+| `friends-address-book` | Address book in the brass rack | Fixed, to check again | | Pages, a spine that bends, a label with a printed frame, finer cloth, a deeper orange, and a flight that grows evenly | `21bc6c4e` |
+| `friends-pages` | Pages of the address book with the cards of friends | Fixed, to check again | | Paper corners, a curve at the fold, a leaf that bends and lands, and one leaf for each press | `21bc6c4e` |
+| `friends-sharing` | Card "What friends see" | Fixed, to check again | | A rubber takes the tick away, the sentence stays at its place, and the small print is as dark as the other words | `21bc6c4e` |
+| `friends-pocket` | Pocket with the calling cards | Fixed, to check again | | A pocket of strong paper with a hem, a cut for the thumb, and three blank cards in it | `21bc6c4e` |
 | `friends-calling-card` | Calling card | Findings open | The card is one large flat fill with sharp corners; The second side is almost empty; The letters are pressed flat in the first pictures, because the card changes its size and doesn't come out of the pocket | | |
 | `friends-card` | Card of a friend | Findings open | The card is a plain rectangle without an edge, a print, or a mark of the friend; The letters are pressed flat in the first pictures of the motion | | |
 | `friends-empty-card` | Empty card for a new friend | Findings open | The blue box around the line is the focus frame of the browser; The middle of the card is a large empty area | | |
 | `friends-letter` | Friend request | Fixed, to check again | | A lined envelope with a cut edge and a flap that bends, and two rows of two words | `338b64cd` |
 | `friends-clasp-slip` | Slip at the closed clasp | Findings open | The slip has no thickness and no cut or torn edge; To ask: by night, "Try again" is almost black | | |
-| `visit-door` | Wide sliding door | Fixed, to check again | | The rail comes down on its arms, each panel is another board, the bolt is closed, the edge is thicker, and all things throw a shadow | `338b64cd` |
-| `visit-door-note` | Card and note on the door | Findings open | The focus is a blue box of the browser | A pin with a needle, shadows below both papers, and a brushed holder with a plate on each corner | `338b64cd` |
+| `visit-door` | Wide sliding door | Fixed, to check again | | The rail comes down on its arms, each panel is another board, the bolt is closed, the edge is thicker, and all things throw a shadow | `e79b8eed` |
+| `visit-door-note` | Card and note on the door | Findings open | The focus is a blue box of the browser | A pin with a needle, shadows below both papers, and a brushed holder with a plate on each corner | `e79b8eed` |
 | `visit-name-card` | Folded card with the name of the friend | Fixed, to check again | | One sheet with a round fold, fibers, and printed letters | `338b64cd` |
 | `shutter-slats` | Shutter of oak slats | Findings open | The grain goes on over the gaps between the slats; The handle is flat; The slats go out of the picture as one flat picture and don't bend at the top | | |
 | `shutter-curtain` | Curtain of velvet | Findings open | The folds don't move when the curtain goes up, only the lower edge does; The line of the title breaks over the folds, but the letters don't | | |
