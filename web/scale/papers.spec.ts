@@ -1,12 +1,12 @@
 import { expect, type Page } from '@playwright/test'
-import { tokens } from '../src/design/design.ts'
+import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { crossedLine } from './card.ts'
 import { announced, expectStill, failMove, item, labelOf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, press, rest, slip, slowFrames, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectSolid } from './watch.ts'
 
 /** After this time, the foot of the stamp is on the paper. */
-const STAMP_FALLS_MS = tokens['motion.stamp']
+const STAMP_FALLS_MS = design.tokens['motion.stamp']
 
 /** Winds own ribbons until the card says that there are enough. */
 async function windRibbons(page: Page, count: number, first = 1) {
