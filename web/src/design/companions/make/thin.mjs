@@ -1,4 +1,5 @@
 // Makes the strokes of a TrueType font thinner: each point goes to the side of the ink by some units.
+/* global Buffer, process */
 import { readFileSync, writeFileSync } from 'node:fs'
 export function thin(ttf, by) {
   const count = ttf.readUInt16BE(4); const tables = new Map()

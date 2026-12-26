@@ -1,4 +1,5 @@
 // node companion.mjs in.ttf out.woff2 <thinner by, units> <scale>
+/* global Buffer, console, process */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { thin } from './thin.mjs'
 import { toWoff2 } from './woff2.mjs'
