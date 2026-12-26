@@ -38,6 +38,8 @@ val slowTests = listOf(
 
 tasks.test {
     filter { slowTests.forEach(::excludeTestsMatching) }
+    // `SmokeScriptTest` runs the script.
+    inputs.file(rootProject.layout.projectDirectory.file("deploy/smoke-test.sh")).withPropertyName("smokeScript").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.register<Test>("slowTest") {

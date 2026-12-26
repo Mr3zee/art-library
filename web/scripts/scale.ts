@@ -1,7 +1,8 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync, unlinkSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { learn, minutesOf, namesOf, readLog, SLOWEST_RUNNER, split, toTestList, type Times } from './ciParts.ts'
 import { report, type Spec, type Suite } from './report.ts'
 import { serveRoom } from './serveRoom.ts'
 import { ENGINES } from '../scale/engines.ts'
@@ -19,8 +20,10 @@ const HELP = `Runs the browser tests of the room. Each run uses its own free por
   pnpm test:scale [options]
       All tests in Firefox, WebKit, and Chromium, with the real clock. It waits until no other heavy run uses the machine.
   pnpm test:names
-      Checks that each title in scale/engines.ts and scale/notInCi.ts is the start of a test. It only lists the tests: it starts no browser
-      and takes no slot. test:merge does the same check before its tests.
+      Checks that each title in scale/engines.ts and scale/notInCi.ts is the start of a test, and that each part of the CI job ends before its time
+      limit. It only lists the tests: it starts no browser and takes no slot. test:merge checks the titles before its tests.
+  pnpm test:times <log...>
+      Adds the times of CI runs to scale/ciTimes.json. A log is the output of \`gh run view <run> --log\` in a file.
   pnpm test:repeat <spec> [-g <title>] [--times <n>] [--browser <name>] [--workers <n>]
       Repeats tests, 10 times by default, and prints how often each test passed.
 
@@ -34,12 +37,14 @@ const web = fileURLToPath(new URL('..', import.meta.url))
 const heavyRun = fileURLToPath(new URL('../../tools/heavy-run.sh', import.meta.url))
 const slots = fileURLToPath(new URL('../../tools/slots.sh', import.meta.url))
 const results = `${web}node_modules/.scale/results.json`
+const ciTimes = `${web}scale/ciTimes.json`
+const readTimes = (): Times => new Map(Object.entries(JSON.parse(readFileSync(ciTimes, 'utf8')) as Record<string, number>))
 const isSoftware = Boolean(process.env['CI'])
 // Without a graphics card, a browser draws with all processors, and two tests use the time in which the other one waits.
 const defaultWorkers = isSoftware ? Math.max(1, Math.floor(availableParallelism() / 2)) : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
 
 const [mode, ...rest] = process.argv.slice(2)
-if (!mode || !['quick', 'merge', 'all', 'repeat', 'names'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
+if (!mode || !['quick', 'merge', 'all', 'repeat', 'names', 'times'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
   console.log(HELP)
   process.exit(mode && rest.length > 0 ? 0 : 2)
 }
@@ -132,14 +137,41 @@ if (mode === 'repeat') {
   options.push(`--repeat-each=${String(times)}`)
 }
 
-/** The tests of a part. With `--shard`, each part has its own share. */
-async function listOf(part: string, needsTests: boolean) {
-  const list = await playwright([...options, '--list', '--reporter=json', ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }, 'pipe')
-  if (list.status === 0) return specsOf(JSON.parse(list.output) as Suite)
+async function listSuite(options: string[], env: Record<string, string>) {
+  const list = await playwright([...options, '--list', '--reporter=json'], env, 'pipe')
+  if (list.status === 0) return JSON.parse(list.output) as Suite
   const { errors } = JSON.parse(list.output || '{"errors":[]}') as { errors: { message?: string }[] }
   for (const { message } of errors) console.error(message)
   process.exit(list.status)
 }
+/** The tests of the first or of the second part of a run. */
+const listOf = async (part: string, needsTests: boolean) => specsOf(await listSuite([...options, ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }))
+const CI_PROJECT = 'chromium'
+/** The names of all tests of the CI. */
+const listCi = async () => namesOf(await listSuite([`--project=${CI_PROJECT}`], { CI: 'true', SCALE_PART: '' }))
+
+/** Ends the run when a part of the CI needs more than the time limit of its job. */
+async function checkCiParts() {
+  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const job = workflow.slice(workflow.search(/^ {2}room:$/m))
+  const limit = Number(/timeout-minutes: (\d+)/.exec(job)?.[1])
+  const count = Number(/--shard=\S*\s*matrix\.part\s*\S*\/(\d+)/.exec(job)?.[1])
+  const matrix = /part: \[([\d, ]+)\]/.exec(job)?.[1]
+  if (!(limit > 0) || !(count > 0) || matrix !== Array.from({ length: count }, (_, index) => index + 1).join(', ')) {
+    console.error('The job "room" in .github/workflows/ci.yml has no time limit, or its list of parts doesn\'t fit its --shard.')
+    process.exit(1)
+  }
+  const tests = await listCi()
+  const times = readTimes()
+  const seconds = Math.max(...split(tests, times, count).map((part) => part.seconds))
+  const slow = Math.round(minutesOf(seconds, SLOWEST_RUNNER))
+  const news = tests.filter((test) => !times.has(test)).length
+  console.log(`The CI has ${String(tests.length)} tests in ${String(count)} parts. A part needs about ${String(Math.round(minutesOf(seconds)))} min, and ${String(slow)} min on the slowest runner. The limit is ${String(limit)} min.${news > 0 ? ` ${String(news)} tests have no measured time yet, see pnpm test:times.` : ''}`)
+  if (slow < limit) return
+  console.error(`The CI would stop its longest part. Add parts to the job "room" in .github/workflows/ci.yml: in \`matrix.part\` and in \`--shard\`.`)
+  process.exit(1)
+}
+
 /** Ends the run when a list of titles names a test that doesn't exist. `found` has all tests. */
 function checkLists(found: Spec[]) {
   const problem = findListProblem([['engines.ts', ENGINES], ['notInCi.ts', NOT_IN_CI]], found.map(({ title }) => title))
@@ -152,6 +184,17 @@ function checkLists(found: Spec[]) {
 if (mode === 'names') {
   process.env['CI'] = ''
   checkLists(await listOf('', true))
+  await checkCiParts()
+  process.exit(0)
+}
+if (mode === 'times') {
+  const jobs = rest.flatMap((file) => [...readLog(readFileSync(file, 'utf8')).values()])
+  if (jobs.length === 0) {
+    console.error('Name a file with the output of `gh run view <run> --log`. It has no time of a room test.')
+    process.exit(1)
+  }
+  writeFileSync(ciTimes, `${JSON.stringify(Object.fromEntries(learn(readTimes(), jobs, await listCi())), null, 2)}\n`)
+  console.log(`scale/ciTimes.json has the times of ${String(jobs.length)} more runners. Look at it with pnpm test:names.`)
   process.exit(0)
 }
 
@@ -164,12 +207,21 @@ if (!process.env['TEST_SLOTS_GRANTED']) {
 }
 
 if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
-/**
- * How many of 163 tests each part of the CI has, in the order of the tests. When there are more tests, each part keeps its share. With these numbers,
- * the parts take about the same time: a test needs from 1 second to 4 minutes there. When one part takes much longer than the others, move some tests to its neighbor.
- */
-const CI_PARTS = [21, 17, 21, 24, 18, 16, 17, 29]
-if (process.env['CI'] && options.some((each) => each.startsWith('--shard') && each.endsWith(`/${String(CI_PARTS.length)}`))) process.env['PWTEST_SHARD_WEIGHTS'] ??= CI_PARTS.join(':')
+// Playwright gives each part the same number of tests, but one test needs from 1 second to 7 minutes in the CI. So the CI selects the tests of its part.
+const shard = options.findIndex((each) => each.startsWith('--shard='))
+if (process.env['CI'] && shard >= 0) {
+  const [part = 0, count = 0] = options[shard]?.slice('--shard='.length).split('/').map(Number) ?? []
+  const own = Number.isInteger(count) && count > 0 ? split(await listCi(), readTimes(), count).at(part - 1) : undefined
+  if (!own || !(part >= 1 && part <= count)) {
+    console.error('The CI needs a part such as --shard=1/14.')
+    process.exit(2)
+  }
+  const list = `${web}node_modules/.scale/part.txt`
+  mkdirSync(`${web}node_modules/.scale`, { recursive: true })
+  writeFileSync(list, toTestList(own.tests, CI_PROJECT))
+  options[shard] = `--test-list=${list}`
+  console.log(`Part ${String(part)} of ${String(count)} has ${String(own.tests.length)} tests. It needs about ${String(Math.round(minutesOf(own.seconds)))} min on a usual runner.`)
+}
 // Without a graphics card, a frame needs more time than on the screen, so more frames would only make the tests slower.
 process.env['SCALE_SPEED'] ??= process.env['CI'] || mode === 'all' ? '1' : '4'
 

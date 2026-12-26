@@ -1450,7 +1450,8 @@ The film can (`films/`):
 - The color of the tape is one number in `traits`, because the shader has no free attribute.
 - `OpenCan` is the can in front of the reader. Its body and its lid have a finer mesh and the program of the cans on the boards. The reel, the leader, and the clip have the one of all solid things.
 - `canPlan.ts` gives the places of the lid, the can, the leader, and the card in CSS pixels. `OpenCan` and the HTML use the same plan, so the words lie on their papers in each window.
-- The leader is one strip along a way (`leaderPath.ts`). Its geometry changes in each frame of its motion, and its memory stays the same.
+- The leader is one ribbon with real holes along a way (`leaderPath.ts`). The way stays, and the film goes along it. Its geometry changes in each frame of its motion, and its memory
+  stays the same. It lets a little light through with a constant of the graphics card, so it needs no shader of its own. It comes after all other things (`DRAW_ORDER.film`).
 - `opensAs` in the kind says which papers the DOM shows for the item in front of the reader: the ones of a book, or the ones of a film. `canOpen` says which items the reader can take.
 
 The papers of the kinds:
@@ -1929,7 +1930,8 @@ while the room is at rest, before it moves.
 
 - The scripts of the first view. The page names all of them, so they load at the same time.
 - The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the
-  room is at rest. The page doesn't name them, and no script of the first view needs them at once.
+  room is at rest. The page doesn't name them, and no script of the first view needs them at once. The script of the next room ends together with the
+  library of that room. After the last one, `Engine.isStartComplete` is true, and `rest()` of the browser tests waits for it.
 
 A new late script is a `createLateScript` in the list `late` of `World.tsx`. Its object must have a way to wait without it.
 

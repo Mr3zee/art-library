@@ -153,10 +153,10 @@ void test('a worktree refuses the complete merge check and the complete run as i
 
     const refused = tree.run('tools/ci-like.sh')
     assert.equal(refused.status, 2)
-    assert.match(refused.stderr, /about an hour[\s\S]*tools\/ci-like\.sh --part N, from 1 to \d+\./)
+    assert.match(refused.stderr, /about two hours[\s\S]*tools\/ci-like\.sh --part N, from 1 to \d+\./)
     for (const { stderr } of [main.run('tools/ci-like.sh'), tree.run('tools/ci-like.sh', '--part', '1')]) {
       assert.match(stderr, /docker-space\.sh/)
-      assert.doesNotMatch(stderr, /about an hour/)
+      assert.doesNotMatch(stderr, /about two hours/)
     }
   } finally {
     for (const each of [main, tree]) each.remove()

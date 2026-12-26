@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { readWords } from './contrast.ts'
-import { announced, failMove, item, labelOf, open, openBook, pass, press, rest, test } from './room.ts'
+import { announced, failMove, holdObjects, item, labelOf, open, openBook, pass, press, rest, test } from './room.ts'
 
 type Spot = 'left bay' | 'right bay' | 'cart' | 'above the shade' | 'below the shade'
 type Light = Record<Spot, number>
@@ -275,6 +275,7 @@ test('the light follows the wire of the bulb and never goes below the night', as
 
 test('on the lowest level, the light around the furniture changes in fewer frames, and the last frame has the right light', async ({ page }) => {
   await open(page, 0)
+  await holdObjects(page, 'lamp')
   await stopTime(page)
   const { all, third, onlyLast } = await page.evaluate(async () => {
     const { engine } = window.room
@@ -319,6 +320,7 @@ test('the papers change their inks while the light changes', async ({ page }) =>
     })
   await expect(layer).toHaveAttribute('data-night', 'false')
   await stopTime(page)
+  await holdObjects(page, 'lamp')
   await page.evaluate(() => { window.room.engine.objects.lamp.setOn(false) })
   const moments: { isNight: string | null; night: number }[] = []
   for (let step = 0; step < 12; step++) {

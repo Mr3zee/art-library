@@ -388,16 +388,19 @@ test('the reader answers the slip about a failed save before the way, and each r
   expect(await namesOf(page), 'The second try in the films changes no shelf of the books.').toEqual(saved)
 })
 
-test('each room at rest draws no frame in ten minutes', { tag: NIGHTLY }, async ({ page }) => {
-  await openRoom(page)
-  // After the way back, the engine holds a second room.
-  for (const [sign, id] of [['way-right', 'films'], ['way-left', 'books']] as const) {
-    await press(page, sign)
-    await arrive(page, id)
-    const frames = await page.evaluate(() => window.room.frames)
-    await pass(page, 600_000)
-    expect(await page.evaluate(() => window.room.frames), id).toBe(frames)
-  }
+test.describe('with a clock that skips the wait', () => {
+  test.use({ clock: 'counted' })
+  test('each room at rest draws no frame in ten minutes', { tag: NIGHTLY }, async ({ page }) => {
+    await openRoom(page)
+    // After the way back, the engine holds a second room.
+    for (const [sign, id] of [['way-right', 'films'], ['way-left', 'books']] as const) {
+      await press(page, sign)
+      await arrive(page, id)
+      const frames = await page.evaluate(() => window.room.frames)
+      await pass(page, 600_000)
+      expect(await page.evaluate(() => window.room.frames), id).toBe(frames)
+    }
+  })
 })
 
 test('a stored room that the account doesn\'t have gives way to the first one behind the shutter', async ({ page }) => {
