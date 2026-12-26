@@ -216,7 +216,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   add(soften(slab({ width: width - 34, height: 62, depth: 168, round: 8, bevel: 7, steps: 3 })), at(-(width - 34) / 2, low, 78), 0.94)
   // The back leans to the wall.
   const back = chain(at(0, low + 92, -52), turnX(-0.13))
-  add(soften(slab({ width: BACK.width, height: BACK.height, depth: BACK.depth, round: [64, 64, 10, 10], bevel: BACK.bevel, steps: 3 })), chain(back, at(-BACK.width / 2, BACK.low, BACK.front)))
+  add(soften(slab({ width: BACK.width, height: BACK.height, depth: BACK.depth, round: [64, 64, 10, 10], bevel: BACK.bevel, steps: 5 })), chain(back, at(-BACK.width / 2, BACK.low, BACK.front)))
   addTufts(leather, chain(place, back, at(0, 84, 5)))
   add(cord(backSeam(), (x, y) => [x, y, BACK.front - 3], 2.8), back, 0.9)
 
@@ -243,7 +243,7 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
 /** A round table on one turned pillar with three feet. */
 function addTable(wood: SolidBuilder, place: Matrix4) {
   const { height, radius } = TABLE
-  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]], 72, 1), place, 3, 1.05)
+  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]], 72, 4), place, 3, 1.05)
   wood.addTurned(turned([[0, 30], [10, 30], [15, 36], [15, 44], [9, 50], [7, 58], [12, 72], [15, 88], [12, 106], [7, 128], [6, 144], [7, 148.6], [9.2, 151], [10, 154], [9.2, 157], [7.2, 159.6], [8, 165], [12, 175], [20, height - 9], [0, height - 9]], 32, 2), place, 8, 0.98)
   const foot = new Shape()
   foot.moveTo(6, 30)
