@@ -17,8 +17,8 @@ const RING = { radius: 0.86, line: 0.09, fill: 0.27 }
 interface RingProps {
   /** A rating in quarters. */
   rating: number
-  /** `lands`: the ink comes with the stamp. `covered`: the next print takes its place then. `fades`: the user removed it. */
-  change?: 'lands' | 'covered' | 'fades'
+  /** `falls`: the stamp is on its way with the ink. `lands`: the ink is on the paper. `fades`: the user removed it. */
+  change?: 'falls' | 'lands' | 'fades'
 }
 
 /**
@@ -316,7 +316,7 @@ function Stamps({ rating, stamp }: { rating: CardEntry['rating']; stamp: RatingS
               tabIndex={value === active ? 0 : -1}
               data-stamped={isShown}
               // The number under a print that changes stays red.
-              data-change={isShown === isOld ? undefined : isShown ? change : change === 'lands' ? 'covered' : change}
+              data-change={isShown === isOld ? undefined : isShown ? change : change === 'falls' ? 'covered' : change === 'lands' ? undefined : change}
               onFocus={() => {
                 setActive(value)
               }}
@@ -326,7 +326,7 @@ function Stamps({ rating, stamp }: { rating: CardEntry['rating']; stamp: RatingS
               }}
             >
               {value}
-              {isOld && has(print.old) && <Ring key={`old ${String(print.old)}`} rating={print.old} change={change === 'lands' ? 'covered' : 'fades'} />}
+              {isOld && has(print.old) && change !== 'lands' && <Ring key={`old ${String(print.old)}`} rating={print.old} {...(change === 'fades' ? { change } : {})} />}
               {isShown && has(print.shown) && <Ring key={print.shown} rating={print.shown} {...(change ? { change } : {})} />}
             </button>
           )

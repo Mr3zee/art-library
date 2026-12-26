@@ -1483,7 +1483,8 @@ Each atlas with the pictures of many items must keep two items apart (`books/sma
 - `SpineAtlas` and `CoverShelf` do it for each kind. The sides of a front picture must be multiples of 4 pixels.
 - A kind that makes its own atlas must call `shared.keepItemsApart(atlas)` in `createMaterials`. The atlas then has no small version in which two
   pictures are mixed. Its pictures need `MIXED_PX` between them, or cells with `WHOLE_PX` and `INSET_PX`.
-- Without it, a new picture of a hidden item changes the edge of a visible one, and the room draws no frame for it.
+- The shader of the books reads an atlas with `readCell` (`materials/readCell.ts`). The usual filter of the graphics card reads too far at the edges of a spine.
+- Without these rules, a new picture of a hidden item changes the edge of a visible one, and the room draws no frame for it.
 
 `Engine.enterRoom` puts another room in place of the current one:
 
