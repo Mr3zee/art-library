@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Matrix4, Mesh, Path, PlaneGeometry, Shape, SphereGeometry, TubeGeometry, Vector3 } from 'three'
+import { BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Matrix4, Mesh, Path, PlaneGeometry, RingGeometry, Shape, SphereGeometry, TubeGeometry, Vector3 } from 'three'
 import type { Materials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { PaperParts } from './PaperLayer.tsx'
@@ -61,6 +61,8 @@ export class CardSheet {
     for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) / 24, uv.getY(index) / 24)
     solid.add(card, new Matrix4().makeTranslation(0, 0, -THICKNESS), isGuide ? 0.94 : 1, 3)
     card.dispose()
+    // A ring of strong paper around the hole, so the rod doesn't tear it.
+    if (!isGuide) solid.add(new RingGeometry(HOLE.radius, HOLE.radius + 1.7, 48), new Matrix4().makeTranslation(0, -height / 2 + HOLE.up, 0.1), 0.86, 4)
     const sheet = new Mesh(solid.build(), isGuide ? materials.lowSlip : materials.lowCard)
     sheet.castShadow = sheet.receiveShadow = true
     const under = new Mesh(new PlaneGeometry(width + 7, height + 7).translate(0.6, -1.6, -THICKNESS - 0.3), materials.shade)

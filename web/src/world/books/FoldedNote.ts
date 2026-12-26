@@ -248,12 +248,12 @@ function createFace(x: number, y: number, width: number, height: number, side: '
   for (const row of shares) {
     for (const column of shares) {
       const isEdge = [0, 1].includes(row) || [0, 1].includes(column)
-      const lean = (share: number) => (share === 0 ? 0.12 : share === 1 ? -0.12 : 0)
+      const lean = (share: number) => (share === 0 ? 0.2 : share === 1 ? -0.2 : 0)
       const [leanX, leanY] = [lean(column), lean(row)]
       positions?.push(x + column * width, y + row * height, 0)
       normals?.push(leanX, leanY, sign * Math.sqrt(1 - leanX * leanX - leanY * leanY))
       uvs?.push((x + column * width) / TILE, (y + row * height) / TILE)
-      tints?.push(isEdge ? 0.93 : 1)
+      tints?.push(isEdge ? 0.87 : 1)
       const across = side === 'front' ? column : 1 - column
       if (ink) spread?.push(ink.left + across * ink.width, ink.top + (1 - row) * ink.height)
       else spread?.push(0, -1000)
