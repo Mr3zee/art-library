@@ -200,6 +200,24 @@
   margin-inline-end: auto;
 }
 
+/* `addressPages.ts` counts with these heights. */
+.book-list h3 {
+  display: flex;
+  align-items: center;
+  height: var(--room-line);
+  margin: 0;
+  font-family: var(--font-typewriter);
+  font-size: 1em;
+  font-weight: 400;
+}
+
+.book-list section > p {
+  height: var(--note-line);
+  margin: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
 .book-list ul {
   margin: 0;
   padding: 0;

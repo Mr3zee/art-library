@@ -201,10 +201,17 @@ fun turnContactOff(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.turnContactOff()
 }
 
-/** Hides one book of a shelf and one of the cart from friends. Only a gateway of [createInMemoryGateway] with a session can do it. */
+/** Hides items of each room from friends. See `InMemoryGateway.hideSomeItems`. Only a gateway of [createInMemoryGateway] with a session can do it. */
 @JsExport
-fun hideSomeBooks(gateway: JsGateway) {
-    (gateway.api as? InMemoryGateway)?.hideSomeBooks()
+fun hideSomeItems(gateway: JsGateway, count: Int) {
+    (gateway.api as? InMemoryGateway)?.hideSomeItems(count)
+}
+
+/** The library of the room of [gateway] doesn't load, or it loads again. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun failRoom(gateway: JsGateway, isFailing: Boolean) {
+    val failing = (gateway.api as? InMemoryGateway)?.failingRooms ?: return
+    if (isFailing) failing += gateway.wing else failing -= gateway.wing
 }
 
 /** Lays some items of each shelf on each other, and turns the fronts of others to the reader. Only for the tests of the UI with [createInMemoryGateway]. */

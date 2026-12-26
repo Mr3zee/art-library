@@ -5,7 +5,8 @@ package io.github.mr3zee.artlibrary.client.js.friends
 import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.OwnInvite
 import io.github.mr3zee.artlibrary.api.friends.WingSharing
-import io.github.mr3zee.artlibrary.client.friends.HiddenBook
+import io.github.mr3zee.artlibrary.client.friends.HiddenItem
+import io.github.mr3zee.artlibrary.client.friends.HiddenRoom
 import io.github.mr3zee.artlibrary.client.friends.InvitesState
 import io.github.mr3zee.artlibrary.client.friends.InvitesViewModel
 import io.github.mr3zee.artlibrary.client.friends.SharingState
@@ -83,7 +84,7 @@ class InviteLinkView internal constructor(invite: OwnInvite) {
 @JsExport
 @JsName("createSharingViewModel")
 fun createJsSharingViewModel(gateway: JsGateway): JsSharingViewModel =
-    JsSharingViewModel(SharingViewModel(gateway.session.sharing, gateway.library, gateway.session.api.sharing))
+    JsSharingViewModel(gateway.session.run { SharingViewModel(sharing, wings, ::library, api.sharing) })
 
 /** What friends see. See `SharingViewModel` in `shared/client`. */
 @JsExport
@@ -150,7 +151,7 @@ class SharingView internal constructor(state: SharingState) {
     val wings: Array<WingSharingView> = state.wings.map(::WingSharingView).toTypedArray()
     val mustReview: Boolean = state.mustReview
     val reviewCount: Int = state.reviewCount
-    val hiddenBooks: Array<HiddenBookView> = state.hiddenBooks.map(::HiddenBookView).toTypedArray()
+    val hidden: Array<HiddenRoomView> = state.hidden.map(::HiddenRoomView).toTypedArray()
     val isSaving: Boolean = state.isSaving
     val problem: ProblemView? = state.problem?.let(::ProblemView)
     val canTryAgain: Boolean = state.canTryAgain
@@ -163,10 +164,31 @@ class WingSharingView internal constructor(sharing: WingSharing) {
     val isShared: Boolean = sharing.isShared
 }
 
-/** A book that no friend sees. @property title `null` when the catalog doesn't have the book */
+/**
+ * The hidden items of an own room. See `HiddenRoom` in `shared/client`.
+ *
+ * @property wing `BOOKS`, `VIDEO`, or `GAMES`
+ * @property items `null` while the room loads, and after a [failure]
+ */
 @JsExport
-class HiddenBookView internal constructor(book: HiddenBook) {
-    val itemId: String = book.itemId
-    val title: String? = book.title
-    val authors: Array<String> = book.authors.toTypedArray()
+class HiddenRoomView internal constructor(room: HiddenRoom) {
+    val wing: String = room.wing.name
+    val items: Array<HiddenItemView>? = room.items?.map(::HiddenItemView)?.toTypedArray()
+    val failure: String? = room.failure
+}
+
+/**
+ * An item that no friend sees. See `HiddenItem` in `shared/client`.
+ *
+ * @property kind `BOOK`, `FILM`, `SERIES`, or `GAME`
+ * @property title `null` when the catalog doesn't have the record
+ */
+@JsExport
+class HiddenItemView internal constructor(item: HiddenItem) {
+    val itemId: String = item.itemId
+    val kind: String = item.kind.name
+    val title: String? = item.title
+    val people: Array<String> = item.people.toTypedArray()
+    val firstYear: Int? = item.firstYear
+    val lastYear: Int? = item.lastYear
 }

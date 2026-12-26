@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countLines, EMPTY_CARD, findByLetter, followCards, initialOf, isAtRight, lastSpread, layOutPages, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab } from './addressPages.ts'
+import type { HiddenItemView } from 'art-library-client'
+import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, initialOf, isAtRight, lastSpread, layOutPages, LINE, listRooms, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab } from './addressPages.ts'
+import { sidesOf } from './bookFaces.ts'
 import { BOOK, planBook } from './bookPlan.ts'
 
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
@@ -105,4 +107,62 @@ void test('the open book is inside of each window', () => {
     assert.ok(plan.fold + plan.width < width)
     if (plan.hasTwoPages) assert.ok(plan.fold - plan.width > 0)
   }
+})
+
+const itemsOf = (name: string, count: number): HiddenItemView[] =>
+  Array.from({ length: count }, (_, index) => ({ itemId: `${name}-${String(index)}`, kind: 'BOOK', title: `${name} ${String(index)}`, people: [], firstYear: null, lastYear: null }))
+const listOf = (wing: string, items: readonly HiddenItemView[] | null) => ({ wing, items })
+const roomOf = (wing: string, items: HiddenItemView[] | null) => ({ wing, items })
+const layHidden = (hidden: ReturnType<typeof listOf>[], height = 547) => layOutPages({ cards: cardsOf(['Kim', 'Zoe']), hidden, blocks: [], empty: EMPTY, isSplit: false }, height, compare).pages
+
+void test('each room has its list of hidden items, and each item has one line', () => {
+  const [books, films, games] = [itemsOf('book', 300), itemsOf('film', 1), itemsOf('game', 40)]
+  for (const height of [300, 413, 547]) {
+    const pages = layHidden([listOf('VIDEO', films), listOf('BOOKS', books), listOf('GAMES', games)], height)
+    const parts = pages.flatMap((page) => (page.kind === 'hidden' ? [page.parts] : []))
+    assert.deepEqual(parts.flat().flatMap(({ items }) => items ?? []), [...films, ...books, ...games])
+    assert.deepEqual([...new Set(parts.flat().map(({ wing }) => wing))], ['VIDEO', 'BOOKS', 'GAMES'])
+    for (const page of parts) {
+      // Below the title, the names of the rooms, and above the words at the foot.
+      const lines = page.reduce((sum, { items }) => sum + LINE.room + LINE.hidden * (items?.length ?? 0), 0)
+      assert.ok(lines <= height - 74 - PAGE_FOOT, `${String(lines)} of ${String(height)}`)
+      assert.ok(page.every(({ items }) => items && items.length > 0), 'The name of a room has a line below it.')
+    }
+  }
+})
+
+void test('without a hidden item there is no page, and a room that still loads has its place', () => {
+  assert.deepEqual(listRooms([roomOf('BOOKS', []), roomOf('VIDEO', [])]), [])
+  assert.deepEqual(layHidden([]).map(({ kind }) => kind), ['cover', 'sharing', 'cards', 'blocked'])
+  const lists = listRooms([roomOf('BOOKS', []), roomOf('VIDEO', null)])
+  assert.deepEqual(layHidden(lists).find(({ kind }) => kind === 'hidden'), { kind: 'hidden', parts: [listOf('VIDEO', null)] })
+})
+
+void test('a room that came fills its place, and the other lists keep their lines', () => {
+  const [old, now, films] = [itemsOf('old', 2), itemsOf('now', 3), itemsOf('film', 1)]
+  const lists = [listOf('BOOKS', old), listOf('VIDEO', null), listOf('GAMES', null)]
+  const rooms = [roomOf('BOOKS', now), roomOf('VIDEO', films), roomOf('GAMES', null)]
+  assert.deepEqual(arrivedRooms(lists, rooms), ['VIDEO'])
+  assert.deepEqual(fillRooms(lists, rooms, new Set()), [listOf('BOOKS', old), listOf('VIDEO', films), listOf('GAMES', null)])
+  const empty = [roomOf('VIDEO', [])]
+  assert.deepEqual(fillRooms([listOf('VIDEO', null)], empty, new Set()), [])
+  // The words don't go away under the eyes of the reader.
+  assert.deepEqual(fillRooms([listOf('VIDEO', null)], empty, new Set(['VIDEO'])), [listOf('VIDEO', [])])
+})
+
+void test('a page keeps its place in the order when a list before it grows', () => {
+  const before = layHidden([listOf('BOOKS', itemsOf('book', 1)), listOf('VIDEO', null)])
+  const after = layHidden([listOf('BOOKS', itemsOf('book', 1)), listOf('VIDEO', itemsOf('film', 40))])
+  assert.ok(after.length > before.length)
+  for (const [index, { kind }] of before.entries()) assert.equal(after[followPage(index, before, after)]?.kind, kind)
+  assert.deepEqual([0, 1, 2].map((page) => followPage(page, before, after)), [0, 1, 2])
+  assert.equal(followPage(before.length - 1, before, after), after.length - 1)
+  // The place of a room without a hidden item is gone.
+  const gone = layHidden([])
+  assert.equal(followPage(2, layHidden([listOf('VIDEO', null)]), gone), 2)
+  assert.equal(followPage(4, layHidden([listOf('VIDEO', null)]), gone), 3)
+})
+
+void test('a leaf that turns back shows the new pages at its left, also when they have higher numbers', () => {
+  assert.deepEqual(sidesOf(5, 2, true, true).page, { left: 10, front: 11, back: 4, right: 5 })
 })
