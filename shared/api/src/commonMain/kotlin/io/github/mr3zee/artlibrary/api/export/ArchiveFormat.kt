@@ -234,7 +234,7 @@ data class ArchiveRecord(
     /** `2015`, `2015-03`, or `2015-03-14` for a book. The year for each other kind. */
     val published: String? = null,
     val publishers: List<String>,
-    /** Present only when the owner uploaded the picture. */
+    /** Present only when the owner uploaded the picture or copied it from a friend. */
     val cover: ArchiveCover? = null,
     val book: ArchiveBook? = null,
     val film: ArchiveFilm? = null,

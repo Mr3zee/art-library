@@ -85,11 +85,10 @@ class AccountDataTest {
         }
     }
 
-    private suspend fun CatalogService.upload(account: String, bytes: ByteArray, isCopy: Boolean = false): String = uploadCover(UploadCoverRequest {
+    private suspend fun CatalogService.upload(account: String, bytes: ByteArray): String = uploadCover(UploadCoverRequest {
         accountId = account
         content = ByteString(bytes)
         contentType = "image/png"
-        copiedFromFriend = isCopy
     }).cover.key
 
     private suspend fun CatalogService.uploaded(account: String) = listUploadedCovers(ListUploadedCoversRequest { accountId = account }).covers
@@ -192,22 +191,21 @@ class AccountDataTest {
 
     /** The export of an account has exactly these covers. */
     @Test
-    fun listsOnlyTheCoversThatTheAccountUploadedItself() {
+    fun listsOnlyTheCoversThatTheAccountUploaded() {
         web.addFox()
         web.bytes(FOX_COVER, image(Color.GREEN))
         withCatalog { catalog ->
             catalog.lookupByIsbn(LookupByIsbnRequest { isbn = FOX_ISBN })
             val own = catalog.upload("ann", image(Color.RED))
-            val copy = catalog.upload("ann", image(Color.BLUE), isCopy = true)
             catalog.upload("bob", image(Color.PINK))
             assertEquals(listOf(own), catalog.uploaded("ann").map { it.key })
             assertEquals(coverDir.walk().single { it.name == own }.fileSize(), catalog.uploaded("ann").single().bytes)
 
-            // An own upload of the same image counts more than the copy, in each order.
-            catalog.upload("ann", image(Color.RED), isCopy = true)
+            // The same image again is the same cover.
+            catalog.upload("ann", image(Color.RED))
             assertEquals(listOf(own), catalog.uploaded("ann").map { it.key })
-            catalog.upload("ann", image(Color.BLUE))
-            assertEquals(listOf(own, copy).sorted(), catalog.uploaded("ann").map { it.key })
+            val second = catalog.upload("ann", image(Color.BLUE))
+            assertEquals(listOf(own, second).sorted(), catalog.uploaded("ann").map { it.key })
             assertEquals(emptyList(), catalog.uploaded("nobody"))
             assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.uploaded("") }
         }

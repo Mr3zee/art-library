@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.export.ArchiveRoom
 import io.github.mr3zee.artlibrary.api.export.ArchiveRoomSharing
 import io.github.mr3zee.artlibrary.api.export.ArchiveSharing
 import io.github.mr3zee.artlibrary.api.export.ExportRequest
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
@@ -252,6 +253,36 @@ abstract class ExportApiSuite : GatewaySuite() {
         val files = gateway.download()
         assertTrue(files.keys.none { it.startsWith("covers/") })
         assertNull(files.json<ArchiveRoom>("rooms/books.json").records.single().cover)
+    }
+
+    /** P-196: the cover of a friend's book is a picture of the reader who copied it. The friend's own export doesn't change. */
+    @Test
+    fun hasTheCopiedCoverOfAFriend() = run {
+        val gateway = newGateway()
+        gateway.registerReader("ann")
+        val cover = gateway.books.uploadCover(png, "image/png").key
+        val book = gateway.books.createManual(ManualBookRequest("Recipes", coverKey = cover)).id
+        val shelf = gateway.library(Wing.BOOKS).getLibrary().shelves.first().id
+        gateway.library(Wing.BOOKS).addItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 0))
+        gateway.sharing.setSwitches(SharingSwitches.DEFAULT)
+        gateway.auth.logout()
+        gateway.registerReader("bob")
+        gateway.friends.sendRequest("ann")
+        gateway.auth.logout()
+        gateway.auth.login(LoginRequest("ann", password))
+        gateway.friends.acceptLetter(gateway.friends.getFriends().letters.single().id)
+        gateway.auth.logout()
+
+        gateway.auth.login(LoginRequest("bob", password))
+        val friend = gateway.friends.getFriends().friends.single().id
+        val item = assertNotNull(gateway.visits.visit(friend).library).items.single().id
+        val copy = gateway.visits.copyCover(friend, item).key
+        val record = gateway.books.createManual(ManualBookRequest("Recipes", coverKey = copy)).id
+        gateway.library(Wing.BOOKS).addItem(record, ItemTarget(ItemPlace.Cart, 0))
+        val files = gateway.download()
+        val file = assertNotNull(files.json<ArchiveRoom>("rooms/books.json").records.single().cover).file
+        assertEquals(listOf(file), files.keys.filter { it.startsWith("covers/") })
+        assertEquals(1, files.json<ArchiveManifest>("manifest.json").covers)
     }
 
     private companion object {
