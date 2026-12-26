@@ -149,13 +149,16 @@ function paperSource(tokens: Tokens) {
     }`
 }
 
+/** How much a spot of patina darkens the brass. The blue channel of the picture has the spots alone, so the shader of a metal can take them out. */
+export const PATINA_DARK = 0.24
+
 /** Brushed brass: long scratches across the metal, and a few dull spots of patina. */
 function brassSource(tokens: Tokens) {
   return /* glsl */ `
     vec4 surface(vec2 uv) {
       float scratch = noise(uv * vec2(6.0, 230.0), ivec2(6, 230), 31) * 0.6 + noise(uv * vec2(19.0, 410.0), ivec2(19, 410), 33) * 0.4;
       float spots = smoothstep(0.55, 0.85, layers(uv, ivec2(7), 4, 37)) * ${tokens['texture.brass.patina'].toFixed(3)};
-      return vec4(0.5 + (scratch - 0.5) * 0.12 - spots * 0.24, 0.8 + (scratch - 0.5) * 0.3 + spots * 0.7, spots, scratch * 0.12);
+      return vec4(0.5 + (scratch - 0.5) * 0.12 - spots * ${PATINA_DARK.toFixed(2)}, 0.8 + (scratch - 0.5) * 0.3 + spots * 0.7, spots, scratch * 0.12);
     }`
 }
 
@@ -173,8 +176,10 @@ function pagesSource(tokens: Tokens) {
 }
 
 /**
- * Oak with the grain along U: broad tones, growth rings that bend to flames, short dark pores, and bright rays.
+ * Oak with the grain along U: broad tones, growth rings that bend to flames, dark pores of all lengths, and bright rays.
  * The texture has the color, because the tones have different hues.
+ * The fibers bend a little with the rings, as they grew. The pores are open tubes. The saw cuts each one at another angle, so some are short dots and
+ * some are long lines. Most of them are in the wood of the spring, right after the dark edge of a ring.
  */
 export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
   const strength = tokens['texture.oak.strength']
@@ -196,15 +201,17 @@ export function bakeOak(baker: Baker, tokens: Tokens, colors: WoodColors): Oak {
       float ringTone = hash(ivec2(int(floor(ringAt)), 3), 91);
       // Late wood has a soft side and a dark edge.
       float late = smoothstep(0.1, 0.9, ring) * (1.0 - smoothstep(0.86, 1.0, ring)) * (0.45 + 0.55 * ringTone);
-      float fibers = noise(uv * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + noise(uv * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
-      float poreNoise = noise(uv * vec2(90.0, 560.0), ivec2(90, 560), 31);
-      float pores = smoothstep(0.74, 0.9, poreNoise) * (0.3 + 0.7 * late) * ${tokens['texture.oak.pores'].toFixed(3)};
+      vec2 along = vec2(uv.x, uv.y + (warp - 0.5) * 0.06);
+      float fibers = noise(along * vec2(9.0, 380.0), ivec2(9, 380), 11) * 0.55 + noise(along * vec2(26.0, 760.0), ivec2(26, 760), 13) * 0.45;
+      float spring = 1.0 - smoothstep(0.02, 0.5, ring);
+      float tubes = noise(along * vec2(17.0, 640.0), ivec2(17, 640), 31) * 0.42 + noise(along * vec2(53.0, 720.0), ivec2(53, 720), 37) * 0.34 + noise(along * vec2(139.0, 590.0), ivec2(139, 590), 41) * 0.24;
+      float pores = smoothstep(0.55, 0.82, tubes) * (0.22 + 0.78 * spring) * ${tokens['texture.oak.pores'].toFixed(3)};
       float rays = smoothstep(0.82, 0.95, noise(uv * vec2(60.0, 110.0), ivec2(60, 110), 61)) * ${tokens['texture.oak.rays'].toFixed(3)};
       vec3 color = mix(uBase, uLight, 0.25 + 0.4 * smoothstep(0.25, 0.75, broad));
       color = mix(color, uDark, late * ${(strength * 0.5).toFixed(3)});
       color = mix(color, uGrain, smoothstep(0.45, 0.9, fibers) * ${(strength * 0.4).toFixed(3)});
       color = mix(color, uLight, rays * 0.3);
-      color = mix(color, uGrain, pores * 0.9);
+      color = mix(color, uGrain, pores * 0.95);
       color = mix(color, uGrain, smoothstep(0.45, 1.0, knot) * 0.8);
       float height = -pores * 0.55 - late * 0.12 + fibers * 0.16 + rays * 0.05;
       return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);

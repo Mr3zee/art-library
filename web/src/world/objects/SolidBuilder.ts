@@ -1,5 +1,7 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three'
 import { hash } from '../../design/noise.ts'
+import { facetsOf } from './roundness.ts'
+import { rounded } from './turned.ts'
 
 /** The direction of the grain. */
 export type Grain = 'x' | 'y' | 'z'
@@ -26,12 +28,18 @@ export interface Block {
 export interface Plate extends Omit<Block, 'grain' | 'seed'> {
   /** The radius of the corners. */
   round: number
-  /** The parts of a round corner. A tiny plate needs only a few. */
+  /** The fewest parts of a round corner. A large radius gets more, see `facetsOf`. */
   corners?: number
 }
 
 /** The pores of the end grain are dots, so the texture is this much shorter there. */
 const END_GRAIN = 14
+
+/**
+ * The arcs of the rings on the end of a board: the distance to the middle of the tree in millimeters, how much closer the rings are, and the columns
+ * that bend them. On an end that is `flat` times wider than high, for example of a shelf, an arc is almost a straight line.
+ */
+const ENDS = { least: 16, flat: 5, below: 70, rings: 3.4, column: 18, most: 4 }
 
 /** The tile of the wood texture in millimeters. The other materials scale the coordinates. */
 export const GRAIN_TILE = { length: 1300, width: 325 }
@@ -87,9 +95,13 @@ export class SolidBuilder {
     const bevel = Math.min(block.bevel, width / 2.5, height / 2.5, depth / 2.5)
     const size: Axis = [width, height, depth]
     const start = this.positions.length / 3
-    const tint = (block.tint ?? 1) * (0.93 + hash(seed, 1, 5) * 0.14)
     const offset = [hash(seed, 2, 5), hash(seed, 3, 5)] as const
     const along = 'xyz'.indexOf(grain)
+    // A mirrored part of the picture is another board, and it is a little darker. A wall is wider than a board. The frame of the red cabinet has
+    // seed 4: the stakeholder approved it as it is, so that seed isn't mirrored.
+    const isBoard = size.every((length, axis) => axis === along || length < GRAIN_TILE.width)
+    const [flipU, flipV] = [isBoard && hash(seed, 12, 5) >= 0.5 ? -1 : 1, isBoard && hash(seed, 13, 5) < 0.5 ? -1 : 1]
+    const tint = (block.tint ?? 1) * (0.93 + hash(seed, 1, 5) * 0.14) * (flipU < 0 ? 0.95 : 1)
     const crown = block.crown ?? 0
     for (const { normal, right, up } of FACES) {
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
@@ -103,19 +115,55 @@ export class SolidBuilder {
         // The end grain has no axis along the grain, so it takes the two others.
         const across = [0, 1, 2].filter((axis) => axis !== along && normal[axis] === 0)
         const isEnd = normal[along] !== 0
-        const v = (local[across[0] ?? 0] ?? 0) / GRAIN_TILE.width + offset[1]
-        const u = (isEnd ? (local[across[1] ?? 0] ?? 0) * END_GRAIN : (local[along] ?? 0)) / GRAIN_TILE.length + offset[0]
+        const v = (flipV * (local[across[0] ?? 0] ?? 0)) / GRAIN_TILE.width + offset[1]
+        const u = (isEnd ? (local[across[1] ?? 0] ?? 0) * END_GRAIN : flipU * (local[along] ?? 0)) / GRAIN_TILE.length + offset[0]
         this.uvs.push(u, v)
         this.tints.push(isEnd ? tint * 0.7 : tint)
       }
     }
     for (let face = 0; face < 6; face++) {
       const first = start + face * 4
+      if (FACES[face]?.normal[along] !== 0 && this.addEndGrain(first, seed)) continue
       this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
     }
     this.closeBevels(start)
     this.closePart(start)
     return this
+  }
+
+  /**
+   * The cut end of a board shows its rings as arcs around the middle of the tree, which is outside of the board. A narrow or a flat end shows only its pores.
+   *
+   * @param first the first of the four corners of the face
+   * @returns `false` when the end is too narrow or too flat
+   */
+  private addEndGrain(first: number, seed: number): boolean {
+    const corner = (index: number) => new Vector3().fromArray(this.positions, (first + index) * 3)
+    const [low, right, , up] = [corner(0), corner(1), corner(2), corner(3)]
+    const isWide = right.distanceTo(low) >= up.distanceTo(low)
+    const [long, short] = isWide ? [right.sub(low), up.sub(low)] : [up.sub(low), right.sub(low)]
+    const [length, height] = [long.length(), short.length()]
+    if (length < ENDS.least || length > height * ENDS.flat) return false
+    const start = this.positions.length / 3
+    const normal = new Vector3().fromArray(this.normals, first * 3)
+    const tint = this.tints[first] ?? 1
+    const middle = [length * (0.2 + 0.6 * hash(seed, 17, 5)), -ENDS.below * (0.4 + hash(seed, 19, 5))] as const
+    const columns = Math.min(ENDS.most, Math.ceil(length / ENDS.column))
+    for (let column = 0; column <= columns; column++) {
+      for (const side of [0, 1]) {
+        const point = low.clone().addScaledVector(long, column / columns).addScaledVector(short, side)
+        const [x, y] = [(column / columns) * length - middle[0], side * height - middle[1]]
+        this.positions.push(point.x, point.y, point.z)
+        this.normals.push(normal.x, normal.y, normal.z)
+        this.uvs.push((Math.atan2(x, y) * ENDS.below * END_GRAIN) / GRAIN_TILE.length + hash(seed, 2, 5), (Math.hypot(x, y) * ENDS.rings) / GRAIN_TILE.width + hash(seed, 3, 5))
+        this.tints.push(tint)
+      }
+      if (column === columns) continue
+      const at = start + column * 2
+      if (isWide) this.indices.push(at, at + 2, at + 3, at, at + 3, at + 1)
+      else this.indices.push(at, at + 3, at + 2, at, at + 1, at + 3)
+    }
+    return true
   }
 
   /** Connects the corners of the faces: twelve edges and eight corners. */
@@ -160,9 +208,10 @@ export class SolidBuilder {
   /** Adds a brass plate: a round outline, a bevel around the front, and a face that is a little crowned. */
   plate({ x, y, z, width, height, depth, bevel, round, tint = 1, crown = PLATE_CROWN, corners = 4 }: Plate) {
     const middle = [x + width / 2, y + height / 2] as const
+    const parts = Math.max(corners, Math.ceil(facetsOf(round) / 4))
     const outline = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sideX = 1, sideY = 1], corner) =>
-      Array.from({ length: corners + 1 }, (_, step) => {
-        const angle = ((corner + step / corners) * Math.PI) / 2
+      Array.from({ length: parts + 1 }, (_, step) => {
+        const angle = ((corner + step / parts) * Math.PI) / 2
         return { outX: Math.cos(angle), outY: Math.sin(angle), centerX: sideX * (width / 2 - round), centerY: sideY * (height / 2 - round) }
       }),
     )
@@ -195,13 +244,16 @@ export class SolidBuilder {
   }
 
   /**
-   * Adds another geometry of three.js. The grain goes along the first texture coordinate.
+   * Adds another geometry of three.js. The grain goes along the first texture coordinate. A round form gets the facets that its size needs, see `rounded`.
    *
    * @param tint the brightness: one number, or a function of the place in the geometry before `matrix`
    */
   add(geometry: BufferGeometry, matrix: Matrix4, tint: number | ((x: number, y: number, z: number) => number) = 1, seed = 0) {
-    const source = geometry.clone().applyMatrix4(matrix)
-    const own = geometry.getAttribute('position')
+    const form = rounded(geometry, Math.cbrt(Math.abs(matrix.determinant())))
+    const source = form.clone().applyMatrix4(matrix)
+    const own = form.getAttribute('position')
+    /** The dirt in the hollows of a turned piece. */
+    const shade = form.hasAttribute('shade') ? form.getAttribute('shade') : null
     const start = this.positions.length / 3
     const position = source.getAttribute('position')
     const normal = source.getAttribute('normal')
@@ -210,7 +262,7 @@ export class SolidBuilder {
       this.positions.push(position.getX(index), position.getY(index), position.getZ(index))
       this.normals.push(normal.getX(index), normal.getY(index), normal.getZ(index))
       this.uvs.push(uv.getX(index) * 0.1 + hash(seed, 2, 5), uv.getY(index) * 0.2 + hash(seed, 3, 5))
-      this.tints.push(typeof tint === 'number' ? tint : tint(own.getX(index), own.getY(index), own.getZ(index)))
+      this.tints.push((typeof tint === 'number' ? tint : tint(own.getX(index), own.getY(index), own.getZ(index))) * (shade?.getX(index) ?? 1))
     }
     const order = source.getIndex()
     for (let index = 0; index < (order?.count ?? position.count); index++) {
@@ -218,7 +270,7 @@ export class SolidBuilder {
     }
     this.closePart(start)
     source.dispose()
-    geometry.dispose()
+    form.dispose()
   }
 
   /**
@@ -227,13 +279,14 @@ export class SolidBuilder {
    */
   addTurned(geometry: BufferGeometry, matrix: Matrix4, seed: number, tint = 1) {
     const start = this.positions.length / 3
-    const position = geometry.getAttribute('position')
+    const form = rounded(geometry, Math.cbrt(Math.abs(matrix.determinant())))
+    const position = form.getAttribute('position')
     const angle = hash(seed, 7, 5) * Math.PI
     const places = Array.from({ length: position.count }, (_, index) => {
       const across = position.getX(index) * Math.cos(angle) + position.getZ(index) * Math.sin(angle)
       return [position.getY(index) / FINE_GRAIN.length + hash(seed, 2, 5), across / FINE_GRAIN.width + hash(seed, 3, 5)] as const
     })
-    this.add(geometry, matrix, tint)
+    this.add(form, matrix, tint)
     places.forEach(([u, v], index) => {
       this.uvs[(start + index) * 2] = u
       this.uvs[(start + index) * 2 + 1] = v

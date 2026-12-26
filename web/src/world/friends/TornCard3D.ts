@@ -1,10 +1,10 @@
 import { BufferAttribute, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type BufferGeometry, type Object3D } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { within, type Point } from '../papers/cutOut.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { halfOf, tearLine } from './tearLine.ts'
+import { joinGeometries } from '../objects/joinGeometries.ts'
 
 const TILE = { width: 1300, height: 325 }
 /** The hands pull the halves apart for this part of the motion. Then the halves fall below the window. */
@@ -58,7 +58,7 @@ export class TornCard3D {
         const piece = outline ? within(halfOf(this.line, side), outline) : halfOf(this.line, side)
         return piece.length < 3 ? [] : [cutPaper(piece, width, height, tint, z)]
       })
-      const geometry = mergeGeometries(pieces)
+      const geometry = joinGeometries(pieces)
       for (const piece of pieces) piece.dispose()
       const mesh = new Mesh(geometry, materials.indexCard)
       mesh.castShadow = mesh.receiveShadow = true
