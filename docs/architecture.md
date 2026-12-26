@@ -1746,13 +1746,19 @@ Address book:
   with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is for the letters.
 - One body has all states of the book: in the rack, on its way, open, and with a turning leaf. Three springs move it: the way, the cover, and the
   leaf. The book leaves its rack only when no other thing is in front of the shelves (`canLeave`).
-- The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
+- The cloth of the shut book is one mesh, and the wires of the rack throw no shadow. So the book in its rack has only four meshes: the cloth, the pages, the label,
+  and the word on it.
+- `LiveForm` is a surface that bends: it asks each patch for its points again, so paper keeps its length and its texture. The spine, the pages at both sides
+  (`PageStack`), and the leaf that turns (`TurningLeaf`) are such forms. `bookForms.ts` has the shapes.
+- The page materials make the light of the room even, so the words stay readable. So the shadows on the pages are in the brightness of their points (`dim`, `pageTint`).
+- `Handled` moves the book, its cover, and the leaf: a thing follows a hand, starts softly, and lands with the rest of its speed.
 - The front desk waits until the book is in its rack (`isBookLeaving` in `useDesk`), because the camera moves down with it.
 - `useAddressBook` has the phases `none`, `open`, and `leaving`. The visit of a card waits in it until the book is in the rack.
 - `BookPages` and everything below it is a late script (`bookScript.ts`). The rack and the shut book are in the script of the room. When the reader presses the
   book before the script is there, `OpenBook` brings the shut book to the reader, and it waits there without a frame. The cover opens after the first
   `setPages`. When the script doesn't load, the book goes back, and `ClaspSlip` has the reason and "Try again".
-- `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns. In front of the reader,
+- `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns.
+  On the leaf, `WordStrips` shows them in seven flat strips that follow its bend. In front of the reader,
   the pages have no perspective, so the letters lie on whole pixels. The cards, the tabs, and the pocket are parts of one mesh for each side.
 - `layOutPages` fills the pages once for each opening. So a torn card leaves its slits empty, and no card jumps below the pointer. Only the open pages
   are in the HTML. A hidden list for the screen reader has the friends of the other pages, and it is there only while the book is open.
