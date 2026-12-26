@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 import { CHORD_MM, facetsOf, GRAIN_OF_ROUND, MOST_TURN } from './roundness.ts'
 import { soften } from './soften.ts'
 
@@ -68,18 +68,24 @@ function sampleRun(points: readonly (readonly [number, number])[], isCoarse: boo
   return isCoarse ? at : thinOut(at)
 }
 
-/** The rings of a piece from the lathe. The way through the points has the inner side at its left. */
-function ringsOf(profile: readonly (readonly [number, number])[], isCoarse: boolean): Ring[] {
-  const points = profile.filter(([x, y], index) => index === 0 || Math.hypot(x - (profile[index - 1]?.[0] ?? 0), y - (profile[index - 1]?.[1] ?? 0)) > 1e-4)
-  const runs: Sample[][] = []
+/** The parts of a profile between its sharp corners. Two neighbors share the corner. */
+function runsOf(points: readonly (readonly [number, number])[]): (readonly (readonly [number, number])[])[] {
+  const runs: (readonly (readonly [number, number])[])[] = []
   let start = 0
   points.forEach(([x, y], index) => {
     const [before, after] = [points[index - 1], points[index + 1]]
     if (!before) return
     if (after && Math.cos(turnOf(unit(x - before[0], y - before[1]), unit(after[0] - x, after[1] - y))) > EDGE) return
-    runs.push(sampleRun(points.slice(start, index + 1), isCoarse))
+    runs.push(points.slice(start, index + 1))
     start = index
   })
+  return runs
+}
+
+/** The rings of a piece from the lathe. The way through the points has the inner side at its left. */
+function ringsOf(profile: readonly (readonly [number, number])[], isCoarse: boolean): Ring[] {
+  const points = profile.filter(([x, y], index) => index === 0 || Math.hypot(x - (profile[index - 1]?.[0] ?? 0), y - (profile[index - 1]?.[1] ?? 0)) > 1e-4)
+  const runs = runsOf(points).map((run) => sampleRun(run, isCoarse))
   const rings: Ring[] = []
   const push = ({ x, y, to }: Sample, shade = 1) => rings.push({ r: Math.max(0, x), y, normal: outOf(to), shade })
   const isSmall = isCoarse || Math.max(...points.map(([x]) => x)) < ROUND.least
@@ -127,10 +133,27 @@ function ringsOf(profile: readonly (readonly [number, number])[], isCoarse: bool
  * @param profile points of [radius, height]. The side to the left of the way through them is the inner one.
  * @param segments `ROUND_FROM` or more, or none: the size decides. A smaller number is exact: the piece has corners on purpose, for example a nut, or
  * there are many of them
- * @param _steps has no effect. The callers of the time before `facetsOf` still give the parts between two points
+ * @param steps the parts between two points. They count only for a piece with many more segments than its size needs: its caller drew it for a very near
+ * view, and it stays exactly so. The lock of the red cabinet is one, and the stakeholder approved it.
  */
-export function turned(profile: readonly (readonly [number, number])[], segments = 0, _steps?: number): BufferGeometry {
-  return lathe(profile, segments, 1)
+export function turned(profile: readonly (readonly [number, number])[], segments = 0, steps = 1): BufferGeometry {
+  const widest = Math.max(...profile.map(([x]) => x))
+  return steps > 1 && segments >= facetsOf(widest) * FINE ? drawn(profile, segments, steps) : lathe(profile, segments, 1)
+}
+
+/** A caller that gives so many times the facets that the size needs has drawn the piece itself. */
+const FINE = 1.5
+
+/** The piece with exactly the given parts: smooth between its edges, and with sharp edges. */
+function drawn(profile: readonly (readonly [number, number])[], segments: number, steps: number): BufferGeometry {
+  const path = runsOf(profile).flatMap((run, index) => {
+    const corners = run.map(([x, y]) => new Vector3(x, y, 0))
+    const smooth = corners.length > 2 ? new CatmullRomCurve3(corners, false, 'centripetal').getPoints((corners.length - 1) * steps) : corners
+    // The last point of a run is the first one of the next run.
+    return smooth.slice(index > 0 ? 1 : 0).map(({ x, y }) => new Vector2(Math.max(0, x), y))
+  })
+  // `SolidBuilder.add` makes a `LatheGeometry` again by its size. A plain geometry stays as it is.
+  return new BufferGeometry().copy(new LatheGeometry(path, segments))
 }
 
 /** A form with fewer facets than this keeps its number. */
