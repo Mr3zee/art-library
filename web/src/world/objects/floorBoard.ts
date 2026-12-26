@@ -6,6 +6,8 @@ import type { FloorPart } from './trapdoor.ts'
 /** `SolidBuilder.add` multiplies the texture coordinates of a geometry by these numbers. */
 const OF_ADD = [0.1, 0.2] as const
 const BEVEL_MM = 1.5
+/** Two boards meet end to end without a groove. The edges are a little worn, and not the same at each joint. */
+const END_BEVEL_MM = { least: 0.25, more: 0.45 }
 
 interface Cell extends FloorPart {
   /** The sides where the board ends. At the other ones, it goes on in the next cell. */
@@ -36,13 +38,15 @@ export function cellsOf(board: FloorPart, allHoles: readonly FloorPart[]): Cell[
  */
 export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly FloorPart[], { top, thickness, seed, tint }: { top: number; thickness: number; seed: number; tint: number }) {
   const bevel = Math.min(BEVEL_MM, (board.front - board.back) / 3, (board.right - board.left) / 3)
+  /** The edge at the left or at the right: the end of the board, or an edge of a hole. */
+  const atSide = (x: number) => x === board.left || x === board.right ? Math.min(bevel, END_BEVEL_MM.least + hash(seed, x === board.left ? 7 : 8, 5) * END_BEVEL_MM.more) : bevel
   const [middleX, middleZ] = [(board.left + board.right) / 2, (board.back + board.front) / 2]
   for (const { left, right, back, front, ends } of cellsOf(board, holes)) {
     const positions: number[] = []
     const normals: number[] = []
     const uvs: number[] = []
     const indices: number[] = []
-    const inner = { left: left + (ends.left ? bevel : 0), right: right - (ends.right ? bevel : 0), back: back + (ends.back ? bevel : 0), front: front - (ends.front ? bevel : 0) }
+    const inner = { left: left + (ends.left ? atSide(left) : 0), right: right - (ends.right ? atSide(right) : 0), back: back + (ends.back ? bevel : 0), front: front - (ends.front ? bevel : 0) }
     /** Four points, against the clock for a reader in front of the face. */
     const face = (points: readonly (readonly [x: number, y: number, z: number])[], normalsOfPoints: readonly (readonly [number, number, number])[]) => {
       const start = positions.length / 3
@@ -62,9 +66,9 @@ export function layBoard(floor: SolidBuilder, board: FloorPart, holes: readonly 
       [ends.right, [1, 0, 0], [[inner.right, inner.front], [right, front]], [[inner.right, inner.back], [right, back]]],
     ] as const) {
       if (!isEnd) continue
-      const [low, bottom] = [top - bevel, top - thickness]
       const [[x0, z0], [outX0, outZ0]] = one
       const [[x1, z1], [outX1, outZ1]] = two
+      const [low, bottom] = [top - (out[0] === 0 ? bevel : Math.abs(outX0 - x0)), top - thickness]
       face([[outX0, low, outZ0], [outX1, low, outZ1], [x1, top, z1], [x0, top, z0]], [out, out, up, up])
       face([[outX0, bottom, outZ0], [outX1, bottom, outZ1], [outX1, low, outZ1], [outX0, low, outZ0]], [out, out, out, out])
     }

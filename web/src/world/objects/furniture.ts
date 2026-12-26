@@ -9,8 +9,8 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
-import { cellsOf, layBoard } from './floorBoard.ts'
-import { FLOOR_MM, SHAFT, trapHoles, type FloorPart } from './trapdoor.ts'
+import { layBoard } from './floorBoard.ts'
+import { FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -232,12 +232,9 @@ export function buildRoom(room: Room) {
       const seed = 60 + index * 7 + part * 3
       const board = { left: Math.max(first, start + part * 1080), right: Math.min(last, start + part * 1080 + 1079.6), back: WALL_Z + index * plank, front: WALL_Z + (index + 1) * plank - 1.6 }
       if (board.right <= board.left) continue
-      const lay = (to: SolidBuilder, { left: x, right: end, back: z, front }: FloorPart) => {
-        to.block({ x, y: ground - FLOOR_MM, z, width: end - x, height: FLOOR_MM, depth: front - z, bevel: Math.min(1.5, (front - z) / 3, (end - x) / 3), grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
-      }
-      if (cellsOf(board, holes).length > 1) layBoard(floor, board, holes, { top: ground, thickness: FLOOR_MM, seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
-      else lay(floor, board)
-      lay(plainFloor, board)
+      const look = { top: ground, thickness: FLOOR_MM, seed, tint: 0.8 + ((seed * 53) % 40) / 100 }
+      layBoard(floor, board, holes, look)
+      layBoard(plainFloor, board, [], look)
     }
   }
   addShaft(floor, room)
