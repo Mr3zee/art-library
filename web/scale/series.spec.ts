@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { BookcaseView, BookView } from 'art-library-client'
+import { PICTURE } from '../src/world/films/travelCaseForm.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { installRecorder, record } from './recorder.ts'
 import { announced, findProblems, lift, NIGHTLY, press, rest, restTexts, START_LIMIT, test } from './room.ts'
@@ -113,13 +114,15 @@ for (const language of ['', 'language=test']) {
           const { itemId, title } = await caseWith(page, seasons)
           await page.mouse.move(3, 3)
           await rest(page)
-          // The lower part of the front has the number of seasons, the year, and the rating, and no poster.
-          const clip = await page.evaluate((itemId) => {
+          // The lower part of the front has the number of seasons, the year, and the rating. On a wide case, the poster is at the left of them.
+          const clip = await page.evaluate(({ itemId, below, share }) => {
             const { engine } = window.room
             const { front } = engine.field.visible.find(({ place }) => place.book.itemId === itemId) ?? { front: { left: 0, right: 0, bottom: 0 } }
-            const [low, high] = [engine.project(front.left + 6, front.bottom + 14, 0), engine.project(front.right - 6, front.bottom + 52, 0)]
+            const width = front.right - front.left
+            const poster = width < below ? 0 : width * share
+            const [low, high] = [engine.project(front.left + poster + 6, front.bottom + 14, 0), engine.project(front.right - 6, front.bottom + 52, 0)]
             return { x: low.x, y: high.y, width: high.x - low.x, height: low.y - high.y }
-          }, itemId)
+          }, { itemId, below: PICTURE.middle.below, share: PICTURE.wide.share })
           const contrast = Math.max((await readSheet(page, clip)).contrast, (await readSheet(page, clip, true)).contrast)
           if (process.env['BUDGET_LOG']) console.log(time, title, contrast.toFixed(2))
           expect.soft(contrast, `${time}: ${title}`).toBeGreaterThan(time === 'day' ? 4.5 : 1.45)
