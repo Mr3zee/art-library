@@ -4,7 +4,7 @@ import type { SolidBuilder } from './SolidBuilder.ts'
 
 type Point = readonly [x: number, y: number, z: number]
 
-const AROUND = 12
+const AROUND = 10
 const UP = new Vector3(0, 1, 0)
 
 export interface WirePiece {
@@ -36,12 +36,12 @@ export function addWire(target: SolidBuilder, points: readonly Point[], radius: 
     const outward = turned.clone().negate()
     const middle = to.clone().addScaledVector(turned, bend)
     const axis = outward.clone().cross(way)
-    target.add(new TorusGeometry(bend, radius, AROUND, 7, Math.PI / 2), new Matrix4().makeBasis(outward, way, axis).setPosition(middle), 1, index)
+    target.add(new TorusGeometry(bend, radius, AROUND, 5, Math.PI / 2), new Matrix4().makeBasis(outward, way, axis).setPosition(middle), 1, index)
   })
-  for (const end of [points[0], points.at(-1)]) if (end) target.add(new SphereGeometry(radius, AROUND, 6), at(...end))
+  for (const end of [points[0], points.at(-1)]) if (end) target.add(new SphereGeometry(radius, AROUND, 4), at(...end))
 }
 
 /** The drop of solder where two wires cross. */
 export function addSolder(target: SolidBuilder, points: readonly Point[], radius: number) {
-  for (const point of points) target.add(new SphereGeometry(radius, AROUND, 8), at(...point), 0.94)
+  for (const point of points) target.add(new SphereGeometry(radius, AROUND, 6), at(...point), 0.94)
 }

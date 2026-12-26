@@ -50,6 +50,8 @@ export function backOf({ flap, tip, tint }: EnvelopeStyle, z: number): Patch[] {
   const low = (x: number) => 0.3 + height * 0.53 * pointAt(x, 0.1)
   const high = (x: number) => height - 0.3 - height * flap * pointAt(x, tip)
   return [
+    // The paper bends away at its right edge. In a stack, this is the line between two envelopes. A thinner line than a pixel would break into dashes.
+    { columns: 2, rows: 2, out: [0, 0, 1], at: (column, row, spot) => Object.assign(spot, { x: width - (column === 0 ? 1.1 : 0.05), y: row === 0 ? 0.3 : height - 0.3, z: z + 0.02, tint: body * (column === 0 ? 1 : 0.62) }) },
     strip(low, 0, 1.1, 0.03, [body * 0.76, body]),
     strip(low, -0.35, 0, 0.04, [body, body * 1.07]),
     strip(high, 0, -2, 0.06, [body * 0.62, body]),

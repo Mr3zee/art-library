@@ -118,7 +118,7 @@ function addChute(brass: SolidBuilder, top: number, { left, right, front }: { le
       addScrew(brass, x, top + y + 4, behind, 2.1, x)
       // A turned foot on the wall carries the band.
       const long = behind - 1.6 - WALL_Z
-      brass.add(turned([[0, 0], [7, 0], [7, 1.2], [5, 2.4], [3, 5], [2.4, 9], [2.4, long - 6], [3.2, long - 2], [3.2, long], [0, long]], 18), facing(x, top + y + 4, WALL_Z))
+      brass.add(turned([[0, 0], [7, 0], [7, 1.2], [5, 2.4], [3, 5], [2.4, 9], [2.4, long - 6], [3.2, long - 2], [3.2, long], [0, long]], 12), facing(x, top + y + 4, WALL_Z))
     }
   }
 }
