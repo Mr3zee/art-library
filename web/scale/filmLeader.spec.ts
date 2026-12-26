@@ -124,18 +124,18 @@ for (const time of ['day', 'night'] as const) {
     const { edges, holes, colors } = await readFilm(page)
     for (const side of ['upper', 'lower'] as const) {
       const found = edges.flatMap(({ at, [side]: edge }) => (edge === null ? [] : [{ at, edge }]))
-      expect(found.length, `The ${side} edge isn't in the picture.`).toBeGreaterThan(edges.length * 0.98)
+      expect.soft(found.length, `The ${side} edge isn't in the picture.`).toBeGreaterThan(edges.length * 0.98)
       // The edge is where a ribbon of one width has it, so it has no step, and the width has no jump.
-      expect(found.filter(({ edge }) => Math.abs(edge - 0.5) > 0.02), `the ${side} edge`).toEqual([])
+      expect.soft(found.filter(({ edge }) => Math.abs(edge - 0.5) > 0.02), `the ${side} edge`).toEqual([])
       const bends = found.slice(2).map(({ edge }, index) => Math.abs(edge - 2 * (found[index + 1]?.edge ?? edge) + (found[index]?.edge ?? edge)))
-      expect(Math.max(...bends), `a step in the ${side} edge`).toBeLessThan(0.03)
+      expect.soft(Math.max(...bends), `a step in the ${side} edge`).toBeLessThan(0.03)
     }
     // Through a hole, the picture is the one without the film.
-    expect(holes.filter(({ hole }) => hole > 2), 'holes with something in them').toEqual([])
-    expect(holes.filter(({ film }) => film > 60).length, 'film between the holes').toBeGreaterThan(holes.length * 0.98)
+    expect.soft(holes.filter(({ hole }) => hole > 2), 'holes with something in them').toEqual([])
+    expect.soft(holes.filter(({ film }) => film > 60).length, 'film between the holes').toBeGreaterThan(holes.length * 0.98)
     // The film has one color before and after its bend into the flat strip.
     const jumps = colors.slice(1).map((color, index) => Math.max(...color.map((value, channel) => Math.abs(value - (colors[index]?.[channel] ?? value)))))
-    expect(Math.max(...jumps), 'a jump in the color of the film').toBeLessThan(24)
+    expect.soft(Math.max(...jumps), 'a jump in the color of the film').toBeLessThan(10)
   })
 
   test(`the leader of an open film is behind the flange of the reel, ${time}`, { tag: NIGHTLY }, async ({ page }) => {
