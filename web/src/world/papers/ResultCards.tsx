@@ -3,7 +3,7 @@ import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { CatalogModel, CatalogState } from './catalogKind.ts'
-import { CardSheet } from './CardSheet3D.ts'
+import { CardSheet, PILE_STEP } from './CardSheet3D.ts'
 import { CARD_Z, type CardPlace } from './catalogRect.ts'
 import { BEHIND_MM, standIn, UNIT } from './standIn.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
@@ -71,7 +71,7 @@ const builder = (count: number, width: number, tilt: number) => (materials: Mate
     for (const part of parts.parts) {
       part.position.x += (((index * 37) % 5) - 2) * 0.4
       part.position.y += (own - height) / 2 / UNIT
-      part.position.z += (index - count) * 0.62
+      part.position.z += (index - count) * PILE_STEP
     }
     return parts
   })

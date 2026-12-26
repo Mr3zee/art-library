@@ -760,7 +760,8 @@
 .page-hint.entry-no-date {
   position: absolute;
   top: 0;
-  right: 0;
+  /* The last letter of the handwriting leans out of its box, and the card cuts what is outside of its lines. */
+  right: 0.2em;
   font-size: min(var(--size-page-pencil), 8cqi);
   line-height: var(--line);
   transition: opacity var(--motion-write), visibility var(--motion-write);

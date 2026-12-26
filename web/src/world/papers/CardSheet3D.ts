@@ -6,6 +6,9 @@ import { THREAD } from './Papers.ts'
 
 const THICKNESS = 0.5
 const CORNER = 2.2
+/** The cards of a pile are thinner than the step from one to the next, so the shadow of each card has space on the card behind it. */
+export const PILE_STEP = 0.62
+const PILE_THICKNESS = 0.3
 const HOLE = { radius: 2.7, up: 7 }
 
 /** @param tabs the left edge and the width of each tab on the upper edge, from the middle of the card */
@@ -54,18 +57,19 @@ export class CardSheet {
   constructor(materials: Materials, { width, height, tabs = [], tabHeight = 0, tilt, isPlain = false }: CardShape) {
     this.height = height
     const isGuide = tabs.length > 0
+    const thickness = isPlain ? PILE_THICKNESS : THICKNESS
     const solid = new SolidBuilder()
-    const card = new ExtrudeGeometry(outline(width, height, tabs, tabHeight), { depth: THICKNESS, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1, curveSegments: 10 })
+    const card = new ExtrudeGeometry(outline(width, height, tabs, tabHeight), { depth: thickness, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1, curveSegments: 10 })
     // The builder gives the paper the size of its grain.
     const uv = card.getAttribute('uv')
     for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) / 24, uv.getY(index) / 24)
-    solid.add(card, new Matrix4().makeTranslation(0, 0, -THICKNESS), isGuide ? 0.94 : 1, 3)
+    solid.add(card, new Matrix4().makeTranslation(0, 0, -thickness), isGuide ? 0.94 : 1, 3)
     card.dispose()
     // A ring of strong paper around the hole, so the rod doesn't tear it. Another card hides the hole of a plain one.
     if (!isGuide && !isPlain) solid.add(new RingGeometry(HOLE.radius, HOLE.radius + 1.7, 48), new Matrix4().makeTranslation(0, -height / 2 + HOLE.up, 0.1), 0.86, 4)
     const sheet = new Mesh(solid.build(), isGuide ? materials.lowSlip : materials.lowCard)
     sheet.castShadow = sheet.receiveShadow = true
-    const under = new Mesh(new PlaneGeometry(width + 7, height + 7).translate(0.6, -1.6, -THICKNESS - 0.3), materials.shade)
+    const under = new Mesh(new PlaneGeometry(width + 7, height + 7).translate(0.6, -1.6, isPlain ? -thickness - 0.16 : -thickness - 0.3), materials.shade)
     const knot = new Mesh(new SphereGeometry(0.95, 10, 8).translate(0.1, -height / 2 + HOLE.up + 1.6, 0.4), materials.twine)
     this.line = new Mesh(new BufferGeometry(), materials.twine)
     const parts = isGuide || isPlain ? [under, sheet] : [under, sheet, knot, this.line]
