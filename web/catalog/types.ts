@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import type { Pick, ShownItem } from './pick.ts'
 import type { Ground, Selection } from './stand.ts'
 
 /** Uses the controls of the product. */
@@ -6,8 +7,13 @@ export type Drive = (page: Page) => Promise<unknown>
 /** Lets the room go on by a number of frames of 1/60 s. The recorder takes its pictures meanwhile. */
 export type Step = (frames: number) => Promise<void>
 
+/** What stays in the picture. The items are in words and never by their IDs, because the demo data changes. */
+export interface Chosen extends Omit<Selection, 'items'> {
+  items: readonly [] | Pick
+}
+
 /** What a state or a motion shows, when it is another part than the one of the element. */
-interface Shown extends Partial<Selection> {
+interface Shown extends Partial<Chosen> {
   /** Changes the page before it loads. */
   prepare?: Drive
   /** The address in the demo. It replaces the one of the element. */
@@ -34,6 +40,8 @@ export interface Motion extends Shown {
   /** Brings the room to the start of the motion. */
   before?: Drive
   play: (page: Page, step: Step) => Promise<unknown>
+  /** What is true of its items after the motion, in words for the error, and as a check. */
+  ends?: readonly [what: string, isTrue: (items: readonly ShownItem[]) => boolean]
   /** Record it with the lamp off too. */
   atNight?: boolean
   /** It has no end of its own, so the recording ends after this number of frames. */
@@ -42,7 +50,7 @@ export interface Motion extends Shown {
 
 export const ROOMS = ['books', 'films', 'games', 'both'] as const
 
-export interface WorldElement extends Selection {
+export interface WorldElement extends Chosen {
   /** It never changes, because the audit names it. */
   id: string
   /** The name in `docs/product.md`, when it has one there. */
