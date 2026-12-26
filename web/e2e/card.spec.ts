@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { closeBook, ENGINE, enter, item, openBook, test } from './story.ts'
+import { closeBook, ENGINE, enter, item, object, openBook, press, test } from './story.ts'
 
 test('a reader rates a book, reloads the page, and the rating is there', { tag: ENGINE }, async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
@@ -81,7 +81,7 @@ test('"Not finished", the ribbon, the format, and the private note reach the ser
   await closeBook(page)
 })
 
-test('the bookplate hides a book from friends and shows it again, and the server follows', { tag: ENGINE }, async ({ page, api }) => {
+test('the bookplate and the address book hide a book from friends and show it again, and the server follows', { tag: ENGINE }, async ({ page, api }) => {
   const [shelf] = (await api.library()).shelves
   await api.addBook('The Lighthouse', shelf?.name ?? '')
   await enter(page)
@@ -94,6 +94,17 @@ test('the bookplate hides a book from friends and shows it again, and the server
   // The plate has the same side after a reload.
   await closeBook(page)
   await enter(page)
+  // The page "Only for you" of the address book has it, and shows it to friends too.
+  await press(object(page, 'address-book'))
+  const addressBook = page.locator('.address-book')
+  await expect(addressBook).toHaveAttribute('data-open', 'true')
+  await page.keyboard.press('ArrowRight')
+  await addressBook.getByRole('button', { name: 'Show The Lighthouse to friends again' }).click()
+  await expect.poll(isHidden).toBe(false)
+  await addressBook.getByRole('button', { name: 'Hide The Lighthouse from friends again' }).click()
+  await expect.poll(isHidden).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(addressBook).toHaveCount(0)
   book = await openBook(page, 'The Lighthouse')
   await book.getByRole('button', { name: /^Bookplate: “Only for me”/ }).press('Enter')
   await expect(book.getByRole('button', { name: /^Bookplate: “Friends see this book”/ })).toBeVisible()
