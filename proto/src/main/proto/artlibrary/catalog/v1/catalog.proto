@@ -178,8 +178,8 @@ service CatalogService {
   // DeleteAccountData, and `gateway` for the export of the own data.
   rpc ListManualRecords(ListManualRecordsRequest) returns (ListManualRecordsResponse);
 
-  // Returns the covers that the account uploaded, for the export of the own data. A cover of a source isn't one, and a copy of a friend's cover
-  // isn't one either, see `UploadCoverRequest.copied_from_friend`.
+  // Returns the covers that the account uploaded, for the export of the own data. A copy of a friend's cover is one of them, and a
+  // cover of a source isn't. Nothing in the answer says which cover is a copy.
   //
   // Errors:
   // - INVALID_ARGUMENT: `account_id` is empty.
@@ -386,11 +386,8 @@ message UploadCoverRequest {
   bytes content = 1;
   // `image/jpeg`, `image/png`, or `image/webp`, without parameters.
   string content_type = 2;
-  // The account that uploads the cover.
+  // The account that uploads the cover, or that copies it from a friend. The cover is in the export of its data.
   string account_id = 3;
-  // The image is the cover of a friend's item. The account can use it, but it isn't in the export of its data. When the account also uploads the
-  // same image itself, the image is its own.
-  bool copied_from_friend = 4;
 }
 
 message UploadCoverResponse {

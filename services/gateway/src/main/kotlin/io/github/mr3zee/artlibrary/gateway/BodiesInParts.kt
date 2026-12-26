@@ -19,14 +19,18 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 
-/** Ktor puts a body with a known length up to this one into one buffer. */
-private const val ONE_BUFFER = 65_536L
+/**
+ * The largest body in bytes that is complete before its answer starts. Ktor puts a body with a known length up to this one into one buffer. A larger body goes to
+ * the browser while it arrives.
+ */
+internal const val LARGEST_COMPLETE_BODY = 65_536L
 
 /**
  * Protects all answers whose body arrives in parts: a cover, a file of the web app, a library, an export.
  *
  * - **A small body is complete before the answer starts.** Ktor 3.6.3 makes the buffer for it first and then waits for the parts. When a part
  *   fails or the browser leaves, it never releases the buffer (D-LEAK-1). A complete body needs no such buffer.
+ *   A route that wants to answer such a failure with an error reads the body itself, as the cover of a friend does (P-197).
  * - **A larger body that fails closes the connection** before Ktor sees the failure. Ktor sometimes ends such an answer like a complete one.
  */
 internal fun Application.protectBodiesInParts() = sendPipeline.intercept(ApplicationSendPipeline.After) { message ->
@@ -35,7 +39,7 @@ internal fun Application.protectBodiesInParts() = sendPipeline.intercept(Applica
     val length = content.contentLength
     when {
         body !is OutgoingContent.WriteChannelContent && body !is OutgoingContent.ReadChannelContent -> {}
-        length != null && length in 1..ONE_BUFFER -> {
+        length != null && length in 1..LARGEST_COMPLETE_BODY -> {
             val bytes = try {
                 body.readCompletely(length)
             } catch (e: CancellationException) {
