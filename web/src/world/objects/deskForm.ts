@@ -153,18 +153,6 @@ export function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: numb
   brass.add(new PlaneGeometry(radius * 1.7, radius * 0.34), at(x, y + radius * 0.52, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).multiply(new Matrix4().makeRotationZ(turn)), 1)
 }
 
-/**
- * The inkwell as [radius, height]: the thick foot of clear glass, the ink, and the empty glass above it. The wall of glass is a lens, so the ink
- * seems to reach its outer side. No part is transparent: a transparent paint would need one more shader for the smallest thing of the desk.
- */
-export const INKWELL_FORM = {
-  foot: [[0, 0], [14.6, 0], [16.3, 0.7], [17, 2.4]],
-  ink: [[17, 2.4], [17.05, 8], [17, 13.8]],
-  // The ink climbs a little at the glass, and this line takes the light.
-  glass: [[17, 13.8], [17.3, 14.3], [17, 14.8], [16.4, 17.2], [14.6, 19], [11.4, 20], [9.3, 20.4], [8.6, 21.2], [8.6, 23]],
-} as const
-export const LID = [[8.7, 21.4], [10.7, 21.4], [11, 21.8], [11, 23.6], [10.6, 24.1], [9.9, 24.3], [9.4, 25.3], [7.4, 26.9], [4.4, 28], [2.2, 28.7], [1.9, 29.6], [2.6, 30.4], [3.6, 31.4], [3.8, 32.5], [3.2, 33.7], [1.8, 34.5], [0, 34.8]] as const
-
 /** The penholder of black rubber as [radius, way along the pen]. It is thickest where the fingers hold it. */
 export const PEN = [[0, -54], [1.1, -53.7], [1.7, -52.4], [2, -48], [2.6, -20], [3.05, 14], [3.1, 30], [2.8, 40], [2.7, 43]] as const
 /** The ring that holds the nib. */

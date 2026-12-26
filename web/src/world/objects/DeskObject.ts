@@ -8,7 +8,8 @@ import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
 import { addSmallBell, SEAM_BEHIND } from './bellForm.ts'
-import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, INKWELL_FORM, LID, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
+import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
+import { buildGlass, buildInk, CORK } from './inkBottle.ts'
 import { createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
@@ -121,6 +122,7 @@ export class DeskObject implements Body {
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
     addDesk(wood)
+    wood.add(turned(CORK, 32, 1), INKWELL.clone().multiply(SEAM_BEHIND), 1.15)
     addThroat(brass)
     const { furniture } = this
     furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), ...this.buildPen(materials))
@@ -149,19 +151,16 @@ export class DeskObject implements Body {
     this.apply()
   }
 
-  /** An inkwell at the left of the card, and a pen at the right. */
+  /** A bottle of ink at the left of the card, and a pen at the right. */
   private buildPen(materials: SharedMaterials): Mesh[] {
     const { ebonite, ink, glass } = this.paints
     const brass = new SolidBuilder()
     const pen = penPose()
-    brass.add(turned(LID, 40, 1), INKWELL.clone().multiply(SEAM_BEHIND))
     brass.add(turned(FERRULE, 24, 1), pen)
     addNib(brass, pen)
-    const clear = new SolidBuilder()
-    for (const part of [INKWELL_FORM.foot, INKWELL_FORM.glass]) clear.add(turned(part, 48, 1), INKWELL)
     const holder = new SolidBuilder()
     holder.add(turned(PEN, 24, 1), pen)
-    return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(turnedAt(INKWELL_FORM.ink, INKWELL), ink), new Mesh(clear.build(), glass)]
+    return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(buildInk().applyMatrix4(INKWELL), ink), new Mesh(buildGlass().applyMatrix4(INKWELL), glass)]
   }
 
   private buildDrawer(materials: SharedMaterials) {
@@ -514,11 +513,8 @@ function penPose(): Matrix4 {
   return at(178, 3.1, 58).multiply(new Matrix4().makeRotationY(0.5)).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - 0.012))
 }
 
-/** The inkwell stands at the left of the card. */
-const INKWELL = at(-156, 0, 34)
-
-/** A round piece at its place, for a material without a brightness for each piece. */
-const turnedAt = (profile: Parameters<typeof turned>[0], pose: Matrix4) => turned(profile, 48, 1).applyMatrix4(pose)
+/** The bottle of ink stands at the left of the card, and the reader sees two of its sides. */
+const INKWELL = at(-156, 0, 34).multiply(new Matrix4().makeRotationY(0.42))
 
 /** The face of the engraved plate with its round corners. It covers all of the plate, so the picture of the words has no visible border. Its middle is the origin. */
 function plateFace(width: number, height: number, round: number): BufferGeometry {

@@ -1,5 +1,6 @@
 import { Box3, Group, Mesh, Vector3, type Material, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solids.ts'
@@ -20,11 +21,19 @@ const HALF = BELL.foot * SIZE
 const TENT = { width: 84, widest: 150, height: 25, gap: 7 }
 /** A finger on the button, before it presses. */
 const TOUCH = 0.9
-/** The dome hangs on the nut at its top, so it swings around this height. A stroke tilts it so far, in radians. It never touches the foot. */
+/** The dome hangs on the nut at its top, so it swings around this height. */
 const HANG = BELL.dome.top
-const TILT = 0.022
-/** The speed of the dome after a stroke, for a tilt of 1. */
-const STROKE = 74
+/**
+ * The striker hits the dome when the button is down. The dome swings so far, in radians, and so many times until it is quiet. Its rim comes near
+ * the foot and never touches it.
+ */
+const HIT = { tilt: 0.075, swings: 6, seconds: (tokens['motion.shake'] / 1000) * 1.4 } as const
+
+/** The tilt of the dome so long after the hit. It is 0 at the start and at the end, and it gets smaller all the time. */
+export function tiltAfter(seconds: number): number {
+  const way = seconds / HIT.seconds
+  return way < 0 || way >= 1 ? 0 : HIT.tilt * (1 - way) ** 2 * Math.sin(way * HIT.swings * Math.PI * 2)
+}
 
 /** The brass bell of a reception with a small card "Front desk". It calls the front desk with the reader's card. */
 export class DeskBell implements Body {
@@ -33,8 +42,10 @@ export class DeskBell implements Body {
   private readonly button = new Group()
   private readonly dome = new Group()
   private readonly press = new Spring(0, 0.01, tokens['motion.pull'])
-  /** Struck metal swings many times and gets quiet slowly. */
-  private readonly shake = new Spring(0, 0.0003, { duration: tokens['motion.shake'] / 6000, bounce: tokens['motion.swing'].bounce * 1.5 })
+  /** The time since the hit, or `null` for a quiet dome. */
+  private sinceHit: number | null = null
+  /** The button is on its way down after a press, and the hit comes at its end. */
+  private isStriking = false
   private readonly ebonite: Material = createEbonite(false)
   private readonly motor: Motor
   private readonly material: MeshStandardMaterial
@@ -115,19 +126,27 @@ export class DeskBell implements Body {
   }
 
   ring() {
+    if (prefersReducedMotion()) return
     this.press.push(-160)
-    this.shake.push(TILT * STROKE)
+    this.isStriking = true
     this.motor.start(this.step)
   }
 
   private readonly step = (seconds: number): boolean => {
+    if (this.sinceHit !== null) {
+      this.sinceHit += seconds
+      if (this.sinceHit >= HIT.seconds) this.sinceHit = null
+    }
     const isPressed = this.press.step(seconds)
-    const isShaking = this.shake.step(seconds)
+    if (this.isStriking && (this.press.value <= -BELL.travel || !isPressed)) {
+      this.isStriking = false
+      this.sinceHit = 0
+    }
     // The button stops on the nut.
     this.button.position.y = Math.max(-BELL.travel, Math.min(0, this.press.value))
-    this.dome.rotation.z = Math.max(-TILT, Math.min(TILT, this.shake.value))
+    this.dome.rotation.z = this.sinceHit === null ? 0 : tiltAfter(this.sinceHit)
     this.onMove()
-    return isPressed || isShaking
+    return isPressed || this.sinceHit !== null
   }
 
   dispose() {

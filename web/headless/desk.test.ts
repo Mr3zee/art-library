@@ -4,9 +4,10 @@ import { test } from 'node:test'
 import { Box3, Group, MeshStandardMaterial, type BufferGeometry } from 'three'
 
 const { SolidBuilder } = await import('../src/world/objects/SolidBuilder.ts')
-const { turned } = await import('../src/world/objects/turned.ts')
 const { BELL, buildBellFoot, buildButton, buildDome, SMALL_ROUND } = await import('../src/world/objects/bellForm.ts')
-const { addDesk, addThroat, APRON, FRONT, INKWELL_FORM, LID, SLOT, TOP } = await import('../src/world/objects/deskForm.ts')
+const { addDesk, addThroat, APRON, FRONT, SLOT, TOP } = await import('../src/world/objects/deskForm.ts')
+const { BOTTLE, buildGlass, buildInk, CORK } = await import('../src/world/objects/inkBottle.ts')
+const { tiltAfter } = await import('../src/world/objects/DeskBell.ts')
 const { CARD, DeskCards } = await import('../src/world/objects/DeskCards.ts')
 const { capPose, feltCap } = await import('../src/world/objects/feltCap.ts')
 const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
@@ -31,8 +32,8 @@ function cornerOf(geometry: BufferGeometry): number {
 /** At the near view of 12 pixels for a millimeter, a corner of this size has less than half of a pixel. */
 const ROUND_MM = 0.04
 
-void test('the bell, the inkwell, and the lid have no corners', () => {
-  for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()], ['lid', turned(LID, 40, 1)]] as const) {
+void test('the bell has no corners', () => {
+  for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()]] as const) {
     assert.ok(cornerOf(geometry) < ROUND_MM, `${name}: ${cornerOf(geometry).toFixed(3)} mm`)
   }
   for (const small of [buildBellFoot(SMALL_ROUND.foot), buildDome(SMALL_ROUND.dome), buildButton(SMALL_ROUND.button)]) assert.ok(cornerOf(small.build()) * 0.77 < ROUND_MM)
@@ -71,12 +72,30 @@ void test('the bell never comes through the felt cap, and the cap on the bell ha
   assert.ok(top > BELL.height * size + 0.5 && top < 30, `The cap is ${top.toFixed(1)} mm high, and the drawer has 30 mm.`)
 })
 
-void test('the foot, the ink, and the shoulder of the inkwell are one outline, and the lid is on its neck', () => {
-  const { foot, ink, glass } = INKWELL_FORM
-  assert.deepEqual(foot.at(-1), ink[0])
-  assert.deepEqual(ink.at(-1), glass[0])
-  const neck = glass.at(-1)
-  assert.ok(neck && LID[0][0] > neck[0] && LID[0][1] < neck[1], 'The lid is not around the neck.')
+void test('the bottle of ink is square with a round neck, the ink is in the glass, and the cork is in the neck', () => {
+  const glass = pointsOf(buildGlass())
+  const reachAt = (from: number, to: number) => {
+    const ways = glass.filter(([, y]) => y >= from && y <= to).map(([x, , z]) => Math.hypot(x, z))
+    return Math.max(...ways) / Math.min(...ways)
+  }
+  assert.ok(reachAt(2, 21) > 1.2, 'The body is round, as a bell.')
+  assert.ok(reachAt(31.3, 31.5) < 1.01, 'The neck is not round.')
+  const ink = boxOf(buildInk())
+  const wall = 18 - ink.max.x
+  assert.ok(wall > 1 && ink.min.y > 3 && ink.max.y < 21, 'The ink comes out of the glass.')
+  const [neck, lip] = [BOTTLE.at(-1), Math.max(...BOTTLE.map(([, y]) => y))]
+  assert.ok(neck && Math.abs(neck[0] - CORK[0][0]) < 0.01 && CORK[0][1] < lip, 'A gap is around the cork.')
+})
+
+void test('a hit moves the dome at once in small swings, and it is quiet at the end', () => {
+  const ways = Array.from({ length: 80 }, (_, frame) => tiltAfter(frame / 60))
+  assert.equal(ways[0], 0)
+  const peaks = [0, 12, 24, 36].map((from) => Math.max(...ways.slice(from, from + 12).map(Math.abs)))
+  assert.ok((peaks[0] ?? 0) > 0.04, 'Nobody sees the swing.')
+  peaks.slice(1).forEach((peak, index) => { assert.ok(peak < (peaks[index] ?? 0), 'The swing grows.') })
+  assert.equal(ways.at(-1), 0)
+  // The rim is on its lowest way 5.9 mm high, and the foot below it 3.4 mm.
+  assert.ok(5.9 - Math.sin(Math.max(...ways)) * (BELL.dome.radius + 0.5) > 3.4, 'The dome hits its foot.')
 })
 
 void test('the top is thicker than a board, stands over the front, and has a real hole for the cards', () => {
@@ -178,8 +197,8 @@ void test('the button of the bell goes down under a finger and with a press, and
     lowest = Math.min(lowest, button.position.y)
     if (last * dome.rotation.z < 0) turns++
     last = dome.rotation.z || last
-    // The rim is 1.5 mm above the foot at the least.
-    assert.ok(Math.abs(dome.rotation.z) * BELL.dome.radius < 1)
+    // The rim is 2.5 mm above the foot.
+    assert.ok(Math.abs(dome.rotation.z) * (BELL.dome.radius + 0.5) < 2)
   }
   assert.ok(lowest < -0.9 * BELL.travel, `The button goes only ${String(-lowest)} mm down.`)
   assert.ok(turns >= 4, `The dome turns back only ${String(turns)} times.`)
