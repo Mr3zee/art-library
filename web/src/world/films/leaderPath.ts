@@ -27,6 +27,8 @@ const STIFF = { least: 0.13, wide: 0.52 }
 /** The way goes on past the place of the free end, for a pull. In parts of the radius of the can. */
 const PAST = 0.16
 const STATIONS = 1200
+/** The film stays this far above the floor of a thin can, in millimeters. */
+const FLOOR_AIR = 0.3
 
 /** Gives a point of the room for a place on the window. @param depth in millimeters of the can, see `DEPTH` */
 export type ToRoom = (x: number, y: number, depth: number, target: Vector3) => Vector3
@@ -40,9 +42,11 @@ export interface Station {
   across: Vector3
   /** The side of the film that looks to the reader. */
   face: Vector3
+  /** The film ends at this part of its width at the can. It is -0.5 for the complete film, and more where the wound film hides an edge behind the floor. */
+  low: number
 }
 
-export const createStation = (): Station => ({ middle: new Vector3(), along: new Vector3(), across: new Vector3(), face: new Vector3() })
+export const createStation = (): Station => ({ middle: new Vector3(), along: new Vector3(), across: new Vector3(), face: new Vector3(), low: -0.5 })
 
 const smooth = (value: number) => {
   const share = Math.min(1, Math.max(0, value))
@@ -192,11 +196,15 @@ export class LeaderWay {
   private readonly points = Array.from({ length: STATIONS + 1 }, () => new Vector3())
   private readonly lengths = new Float64Array(STATIONS + 1)
   private readonly tilts = new Float64Array(STATIONS + 1)
+  private readonly floor: number
+  private readonly wideMm: number
   private readonly stations = Array.from({ length: STATIONS + 1 }, createStation)
   private step = 1
 
-  /** @param flatDepth the depth of the strip below the can, in millimeters of the can @param canMm the radius of the can in millimeters */
-  constructor({ can: { x, y, radius }, leader }: CanPlan, flatDepth: number, canMm: number) {
+  /** @param flatDepth the depth of the strip below the can, in millimeters of the can @param canMm the radius of the can in millimeters @param floor the depth of the floor of the can */
+  constructor({ can: { x, y, radius }, leader }: CanPlan, flatDepth: number, canMm: number, floor: number) {
+    this.floor = floor
+    this.wideMm = (leader.height / radius) * canMm
     this.height = leader.height
     const wide = leader.height / radius
     const track = trackOf(wide, (leader.top + leader.height / 2 - y) / radius, (leader.left - x) / radius)
@@ -237,7 +245,11 @@ export class LeaderWay {
       const share = (wanted - (lengths[low] ?? 0)) / Math.max(1e-9, (lengths[low + 1] ?? 0) - (lengths[low] ?? 0))
       const [here, next] = [points[low], points[low + 1]]
       if (here && next) station.middle.lerpVectors(here, next, share)
-      tilts[index] = (track[low]?.tilt ?? 0) * (1 - share) + (track[low + 1]?.tilt ?? 0) * share
+      const tilt = (track[low]?.tilt ?? 0) * (1 - share) + (track[low + 1]?.tilt ?? 0) * share
+      tilts[index] = tilt
+      const depth = (track[low]?.depth ?? 0) * (1 - share) + (track[low + 1]?.depth ?? 0) * share
+      // Only the film on the reel stands on its edge and reaches the floor. The wound film and the flange are in front of that edge.
+      station.low = tilt > 0.5 ? Math.max(-0.5, (this.floor + FLOOR_AIR - depth) / (this.wideMm * Math.sin(tilt))) : -0.5
     })
     stations.forEach(({ along, across, face }, index) => {
       const [back, next] = [stations[Math.max(0, index - 1)], stations[Math.min(STATIONS, index + 1)]]
@@ -258,6 +270,7 @@ export class LeaderWay {
     if (!from || !to) return target
     for (const part of ['middle', 'along', 'across', 'face'] as const) target[part].lerpVectors(from[part], to[part], index - low)
     for (const part of ['along', 'across', 'face'] as const) target[part].normalize()
+    target.low = from.low + (to.low - from.low) * (index - low)
     return target
   }
 }

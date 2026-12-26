@@ -137,7 +137,7 @@ export class LeaderGeometry extends BufferGeometry {
       const { middle, along: a, across: w, face: f } = station
       const rest = Math.max(0, 1 - fromHead / CURL.length)
       const over = ((side * THICKNESS) / 2 + curl * rest * rest + CUP * (4 * v * v - 1)) * width
-      const wide = v * width
+      const wide = Math.max(v, station.low) * width
       // The turn of the normal in the curl and across the round film.
       const [turnAlong, turnAcross] = [(face * -2 * curl * rest) / CURL.length, face * -8 * CUP * v]
       const [x, y] = [along + turnAlong, across + turnAcross]

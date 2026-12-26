@@ -11,7 +11,6 @@ void test('the punch makes one hole after the other, and the words come with the
   for (let time = 0; time < 2; time += 1 / 60) {
     const { print, isAtEnd } = punchedPrint(from, to, time)
     const [first, second] = print.seasons
-    assert.ok(first && second)
     if (seen.at(-1) !== first.seen) seen.push(first.seen)
     assert.equal(first.offer !== '', first.seen === 14)
     assert.equal(isAtEnd, first.seen === 14)

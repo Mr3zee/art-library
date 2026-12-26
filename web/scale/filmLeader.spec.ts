@@ -91,7 +91,7 @@ async function readFilm(page: Page) {
     }
     const { film: { way }, axis } = Reflect.get(window, 'openFilm') as Can
     const camera = window.room.engine.rig.camera as PerspectiveCamera
-    const stationAt = (distance: number) => way.at(distance, { middle: axis.clone(), along: axis.clone(), across: axis.clone(), face: axis.clone() })
+    const stationAt = (distance: number) => way.at(distance, { middle: axis.clone(), along: axis.clone(), across: axis.clone(), face: axis.clone(), low: -0.5 })
     const onScreen = (distance: number, across: number) => {
       const { middle, across: wide } = stationAt(distance)
       const point = middle.addScaledVector(wide, across * way.width).project(camera)
@@ -194,7 +194,7 @@ test('the reel turns by the length of the film that comes off it, in each frame'
       const { way } = can.film
       let [out, least] = [0, Infinity]
       for (let step = 0; step <= 1000; step++) {
-        const { middle } = way.at((way.length * 1.02 * step) / 1000, { middle: can.axis.clone(), along: can.axis.clone(), across: can.axis.clone(), face: can.axis.clone() })
+        const { middle } = way.at((way.length * 1.02 * step) / 1000, { middle: can.axis.clone(), along: can.axis.clone(), across: can.axis.clone(), face: can.axis.clone(), low: -0.5 })
         const far = Math.hypot(middle.x - (x ?? 0), middle.y - (y ?? 0))
         if (far < least) [out, least] = [(way.length * 1.02 * step) / 1000, far]
       }

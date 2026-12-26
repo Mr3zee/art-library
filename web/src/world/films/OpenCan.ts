@@ -15,7 +15,7 @@ import { DRAW_ORDER } from '../drawOrder.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import { blank } from '../materials/solidMaterial.ts'
 import { Spring } from '../springs.ts'
-import { POSTER, SEAM_MM } from './canForm.ts'
+import { POSTER, SEAM_MM, WALL_MM } from './canForm.ts'
 import { CARD, planCan, type CanPlan } from './canPlan.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
 import { filmNote } from './filmSheets.ts'
@@ -323,7 +323,7 @@ export class OpenCan implements OpenItem {
     const { hand: { can: { position, scale }, reel }, size: { thickness, height } } = this
     const key = [window.innerWidth, window.innerHeight, thickness].join()
     const flat = -thickness * FLAT_SHARE
-    if (this.film?.key !== key) this.film = { key, way: new LeaderWay(plan, flat, height / 2) }
+    if (this.film?.key !== key) this.film = { key, way: new LeaderWay(plan, flat, height / 2, SEAM_MM + WALL_MM - thickness) }
     const { way } = this.film
     const edge = position.z + (thickness - SEAM_MM) * scale.x
     way.place(this.unitAt(edge + flat * scale.x), (x, y, depth, target) => this.toRoom(x, y, edge + depth * scale.x, target))
