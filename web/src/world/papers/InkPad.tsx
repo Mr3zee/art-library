@@ -9,8 +9,8 @@ import { digitOf, FACES, StepCounter, type RatingStamp } from './RatingStamp.ts'
 import type { Rect } from './rect.ts'
 import { PAD, PAD_MM, PAGE_Z } from './StampTool.ts'
 
-/** The pad comes and goes in front of the cover, which can turn at the same time. */
-const HOME_Z = 700
+/** The pad comes and goes in front of the cover, which can turn at the same time. The edge of a large cover comes up to a depth of 600. */
+const HOME_Z = 900
 /** The dark air at the edge of the pad ends this far from it. The lamp is at the upper right, so it is a little wider at the lower left. */
 const CONTACT_MM = 1.9
 
