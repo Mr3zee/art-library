@@ -51,7 +51,8 @@ export const canPars = /* glsl */ `
  *   night, single glossy lines of the brush are points of light.
  * - Rim: two rolled lips, and the paper band between them, with a cut edge at both ends. The light alone makes the lips of a can on a board (`vPart` below 0.1).
  * - The texts come from the atlas. On a can that lies on its side, the year and the rating stand upright, each in its own part of the band. The ways to
- *   the pixels beside come from the can and not from the place in the atlas, so no line shows between two parts.
+ *   the pixels beside come from the can and not from the place in the atlas, so no line shows between two parts. The year is right above the sticker in the
+ *   atlas, so the part of the sticker has no space for a shadow there.
  * - The cans of the seasons show one poster together, see `seasonNumber`.
  * - Tape: one piece of cloth goes from the band over the lip, and onto the lid. It lies a little higher, so a dark line is beside it.
  *   Its end is cut with pinking shears, so the cloth doesn't lose its threads.
@@ -97,7 +98,7 @@ export const canColor = /* glsl */ `
         onText = vec2(down - middle, (isYear ? ${glsl(BAND.year)} : ${glsl(BAND.rating)}) - right * high);
         toRight = vec2(toRight.y, -toRight.x * high);
         toTop = vec2(toTop.y, -toTop.x * high);
-        hasText = isYear ? step(abs(right * high), ${glsl(BAND.yearHalf)}) : step(max(abs(right), abs(down - middle)), ${glsl(BAND.ratingHalf + 0.9)});
+        hasText = isYear ? step(abs(right * high), ${glsl(BAND.yearHalf)}) : step(max(max(-right, right + 0.9), abs(down - middle)), ${glsl(BAND.ratingHalf + 0.9)});
       }
       vec2 mmInAtlas = vAtlas.zw / vBookSize.xy;
       vec2 share = clamp(onText / vBookSize.xy + 0.5, 0.0, 1.0);

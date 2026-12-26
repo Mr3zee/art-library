@@ -19,7 +19,7 @@ export const BAND = { title: { from: -80, to: 38 }, rule: 40, year: 48, yearHalf
  * On a can that lies on its side, the year and the rating stand upright, one beside the other. So the year is as long along the rim there as it is wide
  * on a standing can, and the sticker makes space for it.
  */
-export const LYING_BAND = { year: 54.6, yearHalf: 13.2, rating: 80.6 } as const
+export const LYING_BAND = { year: 54, yearHalf: 13.2, rating: 80.6 } as const
 /** The cans of the seasons in one case show one poster over all their rims. It has this place, and it isn't narrower than `least`. */
 export const SEASON_PICTURE = { from: -84, to: 7, least: 78, top: 0.22 } as const
 /** The two pressed rings of the lid, in parts of its radius. The lid is flat inside of them, and the label lies there. */
