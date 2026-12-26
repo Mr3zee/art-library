@@ -180,7 +180,7 @@ button{font:inherit}.stepper button,.review button{font-size:14px;color:inherit;
 .review{white-space:nowrap}.review-error{color:var(--red);font-size:14px}.badge[data-review=reviewed]{color:var(--green)}.badge[data-review=again]{color:var(--amber)}
 .stepper{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px 0;line-height:1.4}.stepper button{min-height:40px;padding:4px;touch-action:manipulation}.stepper input{grid-column:1/-1;width:100%;margin:4px 0}.stepper output{grid-column:1/-1;font-size:14px;font-variant-numeric:tabular-nums;text-align:center}
 #full .stepper{position:sticky;left:0;bottom:0;max-width:480px;margin:auto;padding:8px 12px;background:#111;color:#eee;--line:#777}
-#full{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#111}#full div{width:100%;height:100%;overflow:auto}
+#full{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#111}#full>div{width:100%;height:100%;overflow:auto}
 #full svg,#full canvas{display:block;max-width:none;height:auto;margin:auto}#shut{position:fixed;right:12px;top:12px;font:inherit;padding:8px 14px;z-index:1}
 [hidden]{display:none!important}
 @media(max-width:700px){.pair,.motion-pictures{grid-template-columns:1fr}dt{flex-basis:92px}.states div{display:block}}

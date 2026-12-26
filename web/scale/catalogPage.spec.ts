@@ -89,15 +89,15 @@ test('the page of the catalog steps through the frames of a motion', async ({ pa
   for (const frame of [2, 3]) {
     await press('Next frame')
     await expect(words).toHaveText(`Frame ${String(frame)} of 5`)
-    expect(await placesOf(page, '#box .player canvas')).toEqual([frame])
+    await expect.poll(() => placesOf(page, '#box .player canvas')).toEqual([frame])
   }
   await press('Previous frame')
-  expect(await placesOf(page, '#box .player canvas')).toEqual([2])
+  await expect.poll(() => placesOf(page, '#box .player canvas')).toEqual([2])
   await press('Previous frame')
   await press('Previous frame')
   await expect(words).toHaveText('Frame 5 of 5')
   await motion.getByRole('slider').fill('4')
-  expect(await placesOf(page, '#box .player canvas')).toEqual([4])
+  await expect.poll(() => placesOf(page, '#box .player canvas')).toEqual([4])
 
   // The large picture starts at the same frame, and it has the same steps.
   await motion.locator('.picture').click()
@@ -105,7 +105,7 @@ test('the page of the catalog steps through the frames of a motion', async ({ pa
   await expect(full.locator('output')).toHaveText('Frame 4 of 5')
   await full.getByRole('button', { name: 'Previous frame' }).click()
   await expect(full.locator('output')).toHaveText('Frame 3 of 5')
-  expect(await placesOf(page, '#full canvas')).toEqual([3])
+  await expect.poll(() => placesOf(page, '#full canvas')).toEqual([3])
   await full.getByRole('button', { name: 'Close' }).click()
   await expect(full).toBeHidden()
   await press('Play')
