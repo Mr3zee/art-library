@@ -1,6 +1,7 @@
 import { DataTexture, DataUtils, HalfFloatType, LightShadow, LinearFilter, MathUtils, Object3D, PerspectiveCamera, RGBAFormat, SpotLight, Vector3, type ColorRepresentation } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import { isCut, type Room } from '../room.ts'
+import { WALL_Z } from './parts.ts'
 
 /** The points in the picture of a beam. At the sides of the room, the light ends on a short way, so the picture has more points in a row. */
 const PICTURE = { wide: 256, high: 128 }
@@ -52,10 +53,12 @@ interface Frame {
  * number of points in the picture of the shadows. Along the beam, a point far from the light would be 4 mm wide, and the edge of a shadow
  * there would look like a saw.
  */
-function frameOf({ width, height, floor, ends }: Room, from: Vector3): Frame {
+function frameOf({ width, height, floor, ends, lamp }: Room, from: Vector3): Frame {
   const sides = [Math.max(ends.left, -BESIDE), Math.min(ends.right, width + BESIDE)]
   const places = [
     ...[FARTHEST_Z, 0].flatMap((z) => sides.flatMap((x) => [0, height].map((y) => [x, y, z] as const))),
+    // A tall window shows the wall above the furniture, where the light of the moon has its upper edge.
+    ...sides.map((x) => [x, lamp.top, WALL_Z] as const),
     // The view gets narrower to the reader.
     ...[0.1, 0.9].flatMap((share) => [floor, height * 0.95].map((y) => [width * share, y, NEAR_Z] as const)),
   ]

@@ -5,6 +5,7 @@ import { DataUtils, MathUtils, Vector3, type DataTexture } from 'three'
 import { parseDesign } from '../../design/validate.ts'
 import { createRoom } from '../room.ts'
 import { lampBeam, moonBeam } from './beams.ts'
+import { WALL_Z } from './parts.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
 const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
@@ -22,7 +23,7 @@ for (const [name, beam] of Object.entries(beams)) {
   const placeOf = (x: number, y: number, z: number) => new Vector3(x, y, z).project(camera)
 
   void test(`the picture of the shadows covers the room: ${name}`, () => {
-    for (const x of [0, room.width]) for (const y of [0, room.height]) for (const z of [WALL, 0]) {
+    for (const [x, y, z] of [0, room.width].flatMap((x) => [[x, 0, WALL], [x, room.height, WALL], [x, 0, 0], [x, room.height, 0], [x, room.lamp.top, WALL_Z]] as const)) {
       const place = placeOf(x, y, z)
       assert.ok(Math.max(...place.toArray().map(Math.abs)) <= 1, `${String(x)}, ${String(y)}, ${String(z)}: ${place.toArray().join(', ')}`)
     }
