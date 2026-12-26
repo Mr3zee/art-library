@@ -1,4 +1,4 @@
-import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeBooks, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
+import { createInMemoryGateway, failFriends, getHttpGateway, getRoomGateway, hideSomeItems, requestFromMany, turnContactOff, turnSomeItems, type Gateway } from 'art-library-client'
 import { isDemo } from './demo.ts'
 
 const DEMO_DELAY_MS = 120
@@ -24,7 +24,8 @@ const SELF_TEST_OUTCOMES = ['OK', 'WARNING', 'FAILED', 'NOT_CHECKED', 'PRIVATE_A
  * - `?language=test` shows the test language, see `App.tsx`, and `?region=DE` another region, see `texts/region.ts`.
  * - `?friends=1` has friends in each state, and `?friends=0` has none. `?visit=<address>` goes to one of them, see `world/visit/entrance.ts`.
  * - `?friends=1`, `12`, or `200` with `each=0` has this number of friends, `?friends=switches` has one friend for each set of switches,
- *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two own books from them.
+ *   `?contact=off` has no contact with other instances, `?friendsFail=1` never loads the friends, and `?hidden=1` hides two or three own items of
+ *   each room from them, and `?hidden=300` this number.
  * - `?letters=20` has requests of 20 more people, at most 100 with all others.
  * - `?domain=1` has a domain also without friends, and `?domain=0` has none. The friends need a domain, so they win.
  * - `?readers=12` has this number of accounts, at most 1,000. The own account is the administrator.
@@ -63,7 +64,7 @@ function createDemoGateway(): Gateway {
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('turned')) turnSomeItems(demo)
-  if (address.has('hidden')) hideSomeBooks(demo)
+  if (address.has('hidden')) hideSomeItems(demo, Number(address.get('hidden')) || 0)
   const letters = Number(address.get('letters'))
   if (hasFriends && Number.isInteger(letters) && letters > 0) requestFromMany(demo, Math.min(letters, 200))
   if (address.has('friendsFail')) failFriends(demo, true)

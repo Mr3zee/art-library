@@ -98,7 +98,9 @@ internal class MemoryWingsApi(private val state: MemoryState, private val call: 
  * Each function first checks the session, then the values, then the IDs, then the state. After the checks,
  * it applies one [MemoryChange]. So a call that fails changes nothing.
  */
-internal class MemoryLibraryApi(private val state: MemoryState, private val call: MemoryCalls, private val wing: Wing) : LibraryApi {
+internal class MemoryLibraryApi(
+    private val state: MemoryState, private val call: MemoryCalls, private val wing: Wing, private val isFailing: () -> Boolean,
+) : LibraryApi {
     /** Finds the wing of an entity, as the server does. Without the entity, [wing] gives the error. */
     private fun wingWith(isThere: Library.() -> Boolean): MemoryWing {
         val account = state.session()
@@ -114,6 +116,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
     private fun wingOfCutStatus(id: String) = wingWith { cutStatuses.any { it.id == id } }
 
     override suspend fun loadLibrary(known: String?): TaggedLibrary? = call {
+        if (isFailing()) fail(503, ApiErrorCode.SERVICE_UNAVAILABLE, "The library doesn't answer.")
         val own = state.session().wing(wing)
         val library = own.library.run {
             val ids = (items + crate.map { it.item }).map { it.recordId }

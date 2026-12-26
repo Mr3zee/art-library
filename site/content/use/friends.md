@@ -127,7 +127,17 @@ The card of each open film has a small paper label in its upper right corner. It
 2. Press the label. It turns over and says "Only for me". Your friends don't see this film any more.
 3. To show the film again, press the label one more time.
 
-The same rules count as for a book. The tape on the can has no sign, and in the crate the label can't turn. The list of hidden books in the address book has no films, so open the can to show a film again.
+The same rules count as for a book. The tape on the can has no sign, and in the crate the label can't turn.
+
+### See everything that you hide
+
+The address book has the page "Only for you" after the card "What friends see". It is there when you hide something.
+
+1. Open the address book and turn to "Only for you". Each of your rooms has its own list there.
+2. Press "Show again" beside an item. Your friends see it again.
+3. If that was a mistake, press "Hide again". The line stays until you put the address book away.
+
+A room that you closed for friends keeps its list. Its items stay hidden when you open the room again.
 
 ## Letters {objects: Letters in the brass rack; Friend request; Letter about a new lock; Other letters}
 

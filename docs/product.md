@@ -123,7 +123,7 @@ The objects for friends (P-048):
 | A request on its way | Pencil card of a sent request | The day it was sent, and the day it goes away. The rubber takes the request back with two presses. It looks the same for each result (P-046). |
 | Invite links | Calling cards in the pocket of the address book | Write a link for one person and copy it. The list above the pocket has the cards that you gave away. Two pulls tear a card, and its link stops (P-057). |
 | What friends see | Card "What friends see" in the address book | Boxes for all friends: ratings, dates, reviews, and the wishlist, and the progress for a reader with films or games (P-162). One box for each room opens or closes it for friends (P-163). Friends see nothing before the reader confirmed the card one time (P-170). |
-| Hidden books | Page "Only for you" in the address book | Show a book to friends again. The bookplate of the open book hides it. |
+| Hidden items | Page "Only for you" in the address book | See the hidden items of each room, and show an item to friends again. The bookplate of the open book and the label of the open film hide them. |
 | Add a friend | Empty card in the address book | Write an address on the card, or paste an invite link. An invite link works one time, for 7 days (P-045). |
 | Visit | The door | Go through the door to the room of a friend, and back. |
 | New lock | Letter about a new lock | When the lock of the library of a friend changes, the letter shows both keys and asks the user to confirm the new one (P-053). |
