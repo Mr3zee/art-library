@@ -192,6 +192,7 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
+  private hasLateScripts = false
   private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end), (context, book) => { this.field.kind.edge.plan(context, book) })
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
@@ -627,6 +628,18 @@ export class Engine {
     if (this.renderer.getPixelRatio() === this.ratio) return false
     this.renderer.setPixelRatio(this.ratio)
     return true
+  }
+
+  /**
+   * The scripts that load after the shutter is gone are there, with the library of the next room, or they failed. Until then, the room can still get a
+   * new object, for example the keeper's side of the desk.
+   */
+  get isStartComplete(): boolean {
+    return this.hasLateScripts
+  }
+
+  setStartComplete(isComplete: boolean) {
+    this.hasLateScripts = isComplete
   }
 
   /** Nothing moves, and the picture has its last quality. */

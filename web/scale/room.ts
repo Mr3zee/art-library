@@ -11,6 +11,8 @@ declare global {
     /** Only with the fast clock: the time stands still, and `stepClock` gives the page one frame. */
     holdClock?: (isHolding: boolean) => void
     stepClock?: () => Promise<void>
+    /** The test holds a script that loads after the shutter is gone, so `rest` doesn't wait for it. */
+    holdsLateScript?: boolean
   }
 }
 
@@ -58,13 +60,16 @@ export const pass = (page: Page, milliseconds: number) =>
 /** The room can take this time to start and to come to rest. The first frames of a room take about 50 seconds on a runner of the CI. */
 export const START_LIMIT = within(90_000, 300)
 
-/** Waits until the shutter is gone, and the canvas has the size of the window and its last picture, and draws no frames anymore. */
+/**
+ * Waits until the shutter is gone, the start is complete, and the canvas has the size of the window and its last picture, and draws no frames anymore.
+ * A script that loads late can still give the room a new object, and the library of the next room renders the app again.
+ */
 export async function rest(page: Page) {
   await page.waitForTimeout(100)
   await page.evaluate(async (limit) => {
     const isStill = () => {
       const canvas = document.querySelector('canvas')
-      return !document.getElementById('first') && 'room' in window && canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && window.room.isSettled
+      return !document.getElementById('first') && 'room' in window && canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && window.room.isSettled && (window.room.isStartComplete || window.holdsLateScript === true)
     }
     const start = performance.now()
     let frames = -1
@@ -74,7 +79,7 @@ export async function rest(page: Page) {
       const time = performance.now() - start
       if (time > limit) {
         const state = 'room' in window ? `It drew ${String(window.room.frames - first)} frames, and ${window.room.isMoving ? 'something moves' : 'nothing moves'}.` : 'It never started.'
-        throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. ${state}${document.getElementById('first') ? ' The shutter is still there.' : ''}`)
+        throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. ${state}${document.getElementById('first') ? ' The shutter is still there.' : ''}${'room' in window && !window.room.isStartComplete ? ' The start is not complete.' : ''}`)
       }
       await new Promise((resolve) => requestAnimationFrame(resolve))
       still = isStill() && window.room.frames === frames ? still + 1 : 0
@@ -86,7 +91,7 @@ export async function rest(page: Page) {
 
 /**
  * The test alone gives a state to these objects of the room, for example the light of the lamp. Without it, each render of the app gives them the state of
- * the app again, and a render can come at any time: the library of the next room loads while this one is at rest.
+ * the app again, and a render can come at any time, for example with an answer of the server.
  */
 export const holdObjects = (page: Page, ...names: (keyof RoomProbe['engine']['description']['objects'])[]) =>
   page.evaluate((names) => {
