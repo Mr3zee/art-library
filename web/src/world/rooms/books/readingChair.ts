@@ -100,17 +100,23 @@ function cushion(): BufferGeometry {
 }
 
 /** The cord in a seam: a closed way around the cushion, or an open one around the back. */
-const cord = (points: readonly Point[], place: (x: number, y: number) => readonly [number, number, number], radius: number) => tube(points.map(([x, y]) => place(x, y)), radius, 2, 12)
+const cord = (points: readonly Point[], place: (x: number, y: number) => readonly [number, number, number], radius: number) => tube(points.map(([x, y]) => place(x, y)), radius, 7, 12)
 
 /** The back without its frame: the width and the height of the tufted part, and the round of its upper corners. */
 export const TUFTS = { width: 4 * TUFT.x, height: 4 * TUFT.y, round: 46 }
+
+/** The height beside a fold, from 0 to 1. The bottom of a fold is round, because leather has a thickness. */
+function foldAt(way: number): number {
+  const soft = Math.sqrt(way * way + 0.03) - Math.sqrt(0.03)
+  return 1 - (1 - Math.min(1, soft / 0.84)) ** 2
+}
 
 /** How far the leather of the back comes out at a point. It is deep at the buttons, and shallow folds go from one to the next. */
 export function puffAt(x: number, y: number): number {
   const { width, height } = TUFTS
   const [u, v] = [x / TUFT.x + (y + TUFT.low) / TUFT.y, x / TUFT.x - (y + TUFT.low) / TUFT.y]
   const [a, b] = [Math.abs(Math.sin(Math.PI * u)), Math.abs(Math.sin(Math.PI * v))]
-  const puff = 0.42 * (a * b) ** 0.5 + 0.58 * ((a * a + b * b) / 2) ** 0.4
+  const puff = 0.42 * foldAt(a) * foldAt(b) + 0.58 * ((a * a + b * b) / 2) ** 0.4
   const round = y > 0 ? TUFTS.round : 10
   const [outX, outY] = [Math.abs(x) - width / 2 + round, Math.abs(y) - height / 2 + round]
   const inside = round - Math.hypot(Math.max(outX, 0), Math.max(outY, 0)) - Math.min(Math.max(outX, outY), 0)
@@ -148,7 +154,14 @@ function addTufts(leather: SolidBuilder, place: Matrix4) {
     }
   }
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  // The light follows the form itself and not the triangles.
+  const normals = geometry.getAttribute('normal')
+  const near = 0.5
+  for (let index = 0; index < points.count; index++) {
+    const [x, y] = [points.getX(index), points.getY(index)]
+    const { x: outX, y: outY, z } = new Vector3(puffAt(x - near, y) - puffAt(x + near, y), puffAt(x, y - near) - puffAt(x, y + near), 2 * near).normalize()
+    normals.setXYZ(index, outX, outY, z)
+  }
   const uv = geometry.getAttribute('uv')
   for (let index = 0; index < points.count; index++) uv.setXY(index, points.getX(index) / (GRAIN_TILE.length * 0.1), points.getY(index) / (GRAIN_TILE.width * 0.2))
   leather.add(geometry, place, 1.12)
