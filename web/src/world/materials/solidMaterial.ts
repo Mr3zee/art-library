@@ -1,7 +1,9 @@
 import { BackSide, Color, DataTexture, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, Vector4, type IUniform, type MeshStandardMaterialParameters, type Texture, type WebGLProgramParametersWithUniforms } from 'three'
+import { GRAIN_OF_ROUND } from '../objects/roundness.ts'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 import { setReach, setUniforms } from '../picture/reach.ts'
 import { shareShadow } from './shadows.ts'
+import { PATINA_DARK } from './surfaces.ts'
 
 /** The furniture that a piece scrolls in. */
 export interface ShelfUniforms extends Record<string, IUniform> {
@@ -53,6 +55,14 @@ interface SolidOptions {
   isTinted?: boolean
   /** In front of this depth of the room, the material isn't visible. */
   end?: IUniform<number>
+  /** Polished metal: it shows the room with hard light and deep darkness, and its edges are worn. */
+  isMetal?: boolean
+  /** The glow gets weaker from the start of a turned piece to this way along its profile, in millimeters: the inner side of a lamp shade. */
+  glowEnd?: number
+  /** Felt: short fibers without a weave. They make the tone uneven, and their ends catch the light at the outline. From 0 to 1, and it needs `detail`. */
+  nap?: number
+  /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. */
+  raised?: number
 }
 
 const place = /* glsl */ `
@@ -139,39 +149,67 @@ const fragmentPars = /* glsl */ `
   uniform vec2 uRow;
   uniform float uEnd;
   uniform float uWear;
+  uniform bool uIsMetal;
+  uniform float uGlowEnd;
+  uniform float uNap;
+  uniform float uRaised;
   uniform float uInkShare;
   uniform vec4 uInkPlace;
   uniform float uInkTone;
   uniform float uNight;
   uniform vec3 uNightPage;
   uniform float uDayPage;
-  float worn = 0.0;`
+  float worn = 0.0;
+  float scratch = 0.0;`
 
 const discardOutside = 'if (vFront > uEnd || (uIsInShelf && (vHeight < uRange.x || vHeight > uRange.y))) discard;'
 
+/**
+ * The tone of a thing without a detail texture is neutral. The normal turns only on the rounded edges: there, hands and cloths polish a metal, and
+ * the tarnish stays on its faces. On wood, hands rub the varnish off.
+ */
 const color = /* glsl */ `
   vec4 sampledDiffuseColor = texture2D(map, vMapUv);
-  // The tone of a thing without a detail texture is neutral.
   vec4 detail = uHasDetail ? texture2D(uDetail, vNormalMapUv) : vec4(0.5, 1.0, 0.0, 0.0);
   diffuseColor.rgb *= sampledDiffuseColor.rgb * (uHasRoots ? sampledDiffuseColor.rgb : vec3(1.0));
   diffuseColor.rgb *= (0.5 + detail.r) * vTint;
+  float curve = uHasRoots || uIsMetal ? length(fwidth(vNormal)) / max(0.02, length(fwidth(vViewPosition))) : 0.0;
+  if (uIsMetal) {
+    if (uHasDetail) {
+      vec4 wide = texture2D(uDetail, vNormalMapUv, 3.0);
+      scratch = detail.r - wide.r + (detail.b - wide.b) * ${PATINA_DARK.toFixed(2)};
+    }
+    worn = smoothstep(0.25, 1.4, curve);
+    diffuseColor.rgb *= 1.0 + 0.28 * worn;
+  }
   if (uHasRoots) {
-    // The normal turns only on the rounded edges. Hands rub the varnish off there.
-    vec3 across = fwidth(vViewPosition);
-    float curve = length(fwidth(vNormal)) / max(0.02, length(across));
     worn = smoothstep(0.06, 0.4, curve) * uWear * (0.35 + 0.65 * smoothstep(0.35, 0.75, sampledDiffuseColor.g * 1.4));
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.02, worn);
-  }`
+  }
+  // Fine fibers, and thin and thick places in the felt.
+  if (uNap > 0.0) diffuseColor.rgb *= max(0.3, 1.0 + uNap * (3.4 * (detail.r - 0.5) + 1.8 * (texture2D(uDetail, vNormalMapUv * 0.31).r - 0.5)));`
 
 const roughness = /* glsl */ `
   float roughnessFactor = roughness * detail.g;
-  if (uHasRoots) roughnessFactor = min(1.0, roughnessFactor * (1.5 - 0.5 * sampledDiffuseColor.a) * (1.0 - 0.25 * worn));`
+  if (uHasRoots) roughnessFactor = min(1.0, roughnessFactor * (1.5 - 0.5 * sampledDiffuseColor.a) * (1.0 - 0.25 * worn));
+  if (uIsMetal) roughnessFactor *= 1.0 - 0.3 * worn;`
 
 const relief = /* glsl */ `
   if (uHasRelief) {
     vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
     mapN.xy *= normalScale;
     normal = normalize(tbn * mapN);
+  }
+  if (uRaised > 0.0) {
+    // The slope of the picture, as three.js computes it for a bump map.
+    float toneHere = dot(sampledDiffuseColor.rgb, vec3(0.3333));
+    vec2 slope = uRaised * (vec2(dot(texture2D(map, vMapUv + dFdx(vMapUv)).rgb, vec3(0.3333)), dot(texture2D(map, vMapUv + dFdy(vMapUv)).rgb, vec3(0.3333))) - toneHere);
+    vec3 toRight = dFdx(-vViewPosition);
+    vec3 toTop = dFdy(-vViewPosition);
+    vec3 across = cross(toTop, normal);
+    vec3 up = cross(normal, toRight);
+    float area = dot(toRight, across);
+    normal = normalize(abs(area) * normal - sign(area) * (slope.x * across + slope.y * up));
   }`
 
 const occlusion = /* glsl */ `
@@ -189,6 +227,48 @@ const occlusion = /* glsl */ `
     reflectedLight.directDiffuse *= mix(0.16, 1.0, exp(-inside / 85.0));
     reflectedLight.directSpecular *= exp(-inside / 60.0);
   }`
+
+/** The white inner side of a shade is brightest beside the bulb, and it never gets one flat white: its form stays visible. */
+const glow = /* glsl */ `
+  if (uGlowEnd > 0.0) {
+    float most = mix(1.0, 0.42, smoothstep(0.0, uGlowEnd, vMapUv.y * ${(1 / GRAIN_OF_ROUND.across).toFixed(1)}));
+    outgoingLight *= min(1.0, most / max(0.001, dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))));
+  }`
+
+/**
+ * The picture of the light around the furniture is soft, so a metal would show one even tone, like soap. A real metal shows each lamp hard and the
+ * dark room between them. So a reflection that is brighter than the mean light gets brighter, and a darker one gets darker.
+ * The scratches of the brush break a wide reflection into fine lines. `scratch` has only these lines, without the spots of the tarnish: strong spots
+ * would look like the figure of wood on a wide sheet, and on a long rail they would show where the picture of the brass starts again.
+ */
+const reflection = /* glsl */ `
+  #if defined( RE_IndirectSpecular )
+    if (uIsMetal) {
+      const vec3 SEEN = vec3(0.2126, 0.7152, 0.0722);
+      float share = dot(radiance, SEEN) / max(1e-4, dot(irradiance, SEEN) * RECIPROCAL_PI);
+      share *= max(0.2, 1.0 + scratch * 5.0);
+      float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight);
+      radiance *= clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night));
+    }
+  #endif`
+
+/**
+ * The brightest light on a metal keeps its color and the lines of the brush, and never becomes a white patch. In the night, a reflection stays darker than a
+ * thing that glows, see `eye.ts`, or a part of it would shine in full color.
+ */
+const highlight = /* glsl */ `
+  if (uIsMetal) {
+    float light = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+    float most = mix(0.62, 0.3, clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight));
+    if (light > 0.5) {
+      float brushed = 1.0 + scratch * 2.4 * smoothstep(0.5, 1.0, light);
+      outgoingLight *= brushed * (0.5 + most * (1.0 - exp(-(light - 0.5) / most))) / light;
+    }
+  }`
+
+/** The ends of the fibers stand around the outline of a felt, and the light goes through them. */
+const fuzz = /* glsl */ `
+  if (uNap > 0.0) outgoingLight *= 1.0 + uNap * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);`
 
 /** A material without its own picture reads this one, so all solid things have the same shader. */
 export const blank = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
@@ -214,7 +294,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, raised = 0 }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
@@ -229,6 +309,10 @@ export function createSolidMaterial(
     uRow: { value: [1, 0] },
     uRepeat: { value: tile ? [GRAIN_TILE.length / tile.width, GRAIN_TILE.width / tile.height] : [1, 1] },
     uWear: { value: wear },
+    uIsMetal: { value: isMetal },
+    uGlowEnd: { value: glowEnd },
+    uNap: { value: nap },
+    uRaised: { value: raised },
     uEnd: end ?? { value: NO_END },
     uOwnLight: { value: Number(!!night || isOnDesk) },
     uInk: { value: null },
@@ -260,8 +344,9 @@ export function createSolidMaterial(
       .replace('#include <map_fragment>', color)
       .replace('#include <roughnessmap_fragment>', roughness)
       .replace('#include <normal_fragment_maps>', relief)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${reflection}`)
       .replace('#include <aomap_fragment>', occlusion)
-      .replace('#include <opaque_fragment>', `${lightOnPage}\n#include <opaque_fragment>`)
+      .replace('#include <opaque_fragment>', `${highlight}\n${glow}\n${fuzz}\n${lightOnPage}\n#include <opaque_fragment>`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${inkOnPage}`)
   }
   material.customProgramCacheKey = () => 'solid'

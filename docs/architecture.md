@@ -1581,6 +1581,12 @@ Frames:
     `scale/picture.spec.ts` compares them.
   - A rectangle still sends all books to the graphics card, because they are one mesh. So a small rectangle on the shelves costs about a quarter of a
     complete drawing (D-PERF4-1).
+- The shared builders decide how fine a form is, and not each object:
+  - `facetsOf` in `objects/roundness.ts` gives a round thing its facets from its radius. At four times the usual size, a facet is a third of a pixel away
+    from the real curve. `turned`, `slab`, `tube`, and `SolidBuilder` use it, also for a cylinder, a sphere, or a ring of three.js.
+  - A form with less than 13 segments keeps its corners: a nut has six. A form with many more segments than it needs stays as its caller drew it.
+  - `BeamLight` looks straight at the wall, and its frame ends at the room. So a point of the picture of the shadows is smaller than 1.6 mm on the whole
+    wall. `smoothShadows` reads 5 x 5 points with 9 reads.
 - Two ways to save the room behind an open book were measured, and they are not in the code:
   - The room as a kept picture, with only its shadows drawn again. The picture was right, but the same frame cost 116 % (1366x768) and 133 % (1440x900,
     density 2) of a complete drawing while a book comes out. The number of complete drawings went down, and the time didn't.

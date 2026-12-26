@@ -1,7 +1,7 @@
 import type { BufferGeometry } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { hash } from '../../design/noise.ts'
 import { BOOK } from '../friends/bookPlan.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { LiveForm, type Patch } from './LiveForm.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
@@ -129,7 +129,7 @@ export function buildShut(): BufferGeometry {
   const { back, front } = buildBoards()
   const spine = new Spine()
   const parts = [back, front.translate(0, 0, board + BLOCK), spine.geometry]
-  const merged = mergeGeometries(parts)
+  const merged = joinGeometries(parts)
   for (const part of parts) part.dispose()
   return merged
 }
