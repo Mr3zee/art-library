@@ -149,13 +149,16 @@ function paperSource(tokens: Tokens) {
     }`
 }
 
+/** How much a spot of patina darkens the brass. The blue channel of the picture has the spots alone, so the shader of a metal can take them out. */
+export const PATINA_DARK = 0.24
+
 /** Brushed brass: long scratches across the metal, and a few dull spots of patina. */
 function brassSource(tokens: Tokens) {
   return /* glsl */ `
     vec4 surface(vec2 uv) {
       float scratch = noise(uv * vec2(6.0, 230.0), ivec2(6, 230), 31) * 0.6 + noise(uv * vec2(19.0, 410.0), ivec2(19, 410), 33) * 0.4;
       float spots = smoothstep(0.55, 0.85, layers(uv, ivec2(7), 4, 37)) * ${tokens['texture.brass.patina'].toFixed(3)};
-      return vec4(0.5 + (scratch - 0.5) * 0.12 - spots * 0.24, 0.8 + (scratch - 0.5) * 0.3 + spots * 0.7, spots, scratch * 0.12);
+      return vec4(0.5 + (scratch - 0.5) * 0.12 - spots * ${PATINA_DARK.toFixed(2)}, 0.8 + (scratch - 0.5) * 0.3 + spots * 0.7, spots, scratch * 0.12);
     }`
 }
 

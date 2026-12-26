@@ -3,6 +3,7 @@ import { GRAIN_OF_ROUND } from '../objects/roundness.ts'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 import { setReach, setUniforms } from '../picture/reach.ts'
 import { shareShadow } from './shadows.ts'
+import { PATINA_DARK } from './surfaces.ts'
 
 /** The furniture that a piece scrolls in. */
 export interface ShelfUniforms extends Record<string, IUniform> {
@@ -174,7 +175,10 @@ const color = /* glsl */ `
   diffuseColor.rgb *= (0.5 + detail.r) * vTint;
   float curve = uHasRoots || uIsMetal ? length(fwidth(vNormal)) / max(0.02, length(fwidth(vViewPosition))) : 0.0;
   if (uIsMetal) {
-    if (uHasDetail) scratch = detail.r - texture2D(uDetail, vNormalMapUv, 3.0).r;
+    if (uHasDetail) {
+      vec4 wide = texture2D(uDetail, vNormalMapUv, 3.0);
+      scratch = detail.r - wide.r + (detail.b - wide.b) * ${PATINA_DARK.toFixed(2)};
+    }
     worn = smoothstep(0.25, 1.4, curve);
     diffuseColor.rgb *= 1.0 + 0.28 * worn;
   }
@@ -234,8 +238,8 @@ const glow = /* glsl */ `
 /**
  * The picture of the light around the furniture is soft, so a metal would show one even tone, like soap. A real metal shows each lamp hard and the
  * dark room between them. So a reflection that is brighter than the mean light gets brighter, and a darker one gets darker.
- * The scratches of the brush break a wide reflection into fine lines. `scratch` has only these lines, without the spots of the tarnish: on a long
- * rail, strong spots would show where the picture of the brass starts again.
+ * The scratches of the brush break a wide reflection into fine lines. `scratch` has only these lines, without the spots of the tarnish: strong spots
+ * would look like the figure of wood on a wide sheet, and on a long rail they would show where the picture of the brass starts again.
  */
 const reflection = /* glsl */ `
   #if defined( RE_IndirectSpecular )
