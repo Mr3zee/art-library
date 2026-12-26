@@ -11,7 +11,7 @@ import {
 import type { Tokens } from '../../design/schema.ts'
 import type { Binding } from '../books/caseGeometry.ts'
 import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
-import { CASE_KIND, caseColor, caseVertex } from '../films/travelCaseShader.ts'
+import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
 import { readCell } from './readCell.ts'
 import { shareShadow } from './shadows.ts'
@@ -224,6 +224,7 @@ const partFragmentPars = /* glsl */ `
   varying float vFacing;
   varying vec4 vCan;
   ${readCell}
+  ${casePars}
   vec3 toLinear(vec3 color) {
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
   }`
@@ -240,6 +241,8 @@ const partColor = /* glsl */ `
   float foil = 0.0;
   float print = 0.0;
   vec2 dent = vec2(0.0);
+  // The part without the grain of the texture.
+  float bare = 0.0;
   if (uKind == ${String(CAN_KIND)}) {
 ${canColor}
   } else if (uKind == ${String(CASE_KIND)}) {
@@ -342,7 +345,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           roughnessFactor = mix(roughnessFactor, uInkRoughness, letter);
           roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
           roughnessFactor = mix(roughnessFactor, uPrint, print * (1.0 - foil));
-        } else if (uKind >= ${String(CAN_KIND)}) roughnessFactor = mix(roughness, uFoil.y, foil) * (0.7 + 0.3 * detail.g);`,
+        } else if (uKind >= ${String(CAN_KIND)}) roughnessFactor = mix(roughness, uFoil.y, foil) * mix(0.7 + 0.3 * detail.g, 1.0, bare);`,
       )
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = foil * uFoil.x;')
       .replace(
@@ -353,6 +356,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           // The stamp presses the grain and the threads flat, so they don't cut the letters.
           mapN.xy *= 1.0 - max(foil * 0.8, min(1.0, letter * 1.6));
           mapN.xy *= 1.0 - 0.8 * print;
+          mapN = mix(mapN, vec3(0.0, 0.0, 1.0), bare);
           mapN.xy *= reliefShare(normal, vViewPosition);
           mapN.xy += dent;
           normal = normalize(tbn * mapN);
@@ -482,7 +486,7 @@ export function createTravelCaseMaterial(surface: Surface, uniforms: BookUniform
   sharePartShader(material, CASE_KIND, uniforms, {
     uDetail: { value: surface.detail },
     uTile: { value: [surface.tile.width, surface.tile.height] },
-    uFoil: { value: [0.85, 0.38] },
+    uFoil: { value: [0.88, 0.27] },
     uBand: { value: [new Color(colors.leather), new Color(colors.metal)] },
     uCover,
   })

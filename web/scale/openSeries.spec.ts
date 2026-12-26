@@ -106,6 +106,31 @@ for (const [seasons, width] of [[1, 31], [5, 109], [20, 400], [40, 400]] as cons
   })
 }
 
+test('a can goes back into the case with nothing at its sides: its card and its reel are away before', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 5)
+  await openCan(page)
+  await page.evaluate(() => {
+    const { hand, case: own } = window.room.engine.pulled as unknown as { hand: { card: { visible: boolean }; reel: { visible: boolean } }; case: { springs: { out: { value: number; target: number } } } }
+    const seen = { frames: 0, open: 0 }
+    Object.assign(window, { seen })
+    const look = () => {
+      const { value, target } = own.springs.out
+      if (target === 0 && value > 0) {
+        seen.frames++
+        if (hand.card.visible || hand.reel.visible) seen.open++
+      }
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  // The can of another season comes, so this one goes at once.
+  await takeOut(page, 0)
+  const { frames, open } = await page.evaluate(() => (window as unknown as { seen: { frames: number; open: number } }).seen)
+  expect(frames).toBeGreaterThan(5)
+  expect(open).toBe(0)
+})
+
 /** The series of the demo that the reader wrote by hand. */
 const OWN = 'Grandmother'
 async function openOwn(page: Page) {

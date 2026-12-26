@@ -212,7 +212,12 @@
   stroke-width: 0.5;
 }
 
+/* The lower edge of the cut is in the light, as on the strip. */
 .series-ring[data-state='seen'] {
+  fill: var(--color-paper-light);
+}
+
+.series-hole {
   fill: var(--color-ink-print);
 }
 

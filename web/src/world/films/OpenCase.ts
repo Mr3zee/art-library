@@ -39,6 +39,8 @@ const TABLE_Z = 104
 const OUT_WAY = 0.45
 const UP_WAY_OF_CRATE = 0.24
 const { top: STRIP_TOP_MM, left: STRIP_SIDE_MM, sides: STRIP_SIDES_MM } = STRIP_PLACE
+/** A part is at its end when it is nearer than this, and the next part starts. */
+const NEARLY = 0.02
 /** The leather bar at the free end of the strip. */
 const BAR = { width: 7, height: 196, depth: 5 } as const
 const ROD_RADIUS = 1.5
@@ -424,7 +426,7 @@ export class OpenCase implements OpenItem {
   /** Each motion waits for the one before it, in the order of the table in `docs/media-rooms.md`. */
   private aimAll(item: BookView) {
     const { springs: { way, wall, out, strip, cover, whole, room, swap }, field, shown, isOpen } = this
-    const isAt = (spring: Spring, goal: 0 | 1) => Math.abs(spring.value - goal) < 0.02
+    const isAt = (spring: Spring, goal: 0 | 1) => Math.abs(spring.value - goal) < NEARLY
     const card = isOpen ? shown?.card ?? null : null
     const wanted = shown?.out ?? this.current
     const isOther = wanted !== this.current
@@ -723,7 +725,8 @@ export class OpenCase implements OpenItem {
     can.position.set(mix(inCase.x, goal.x, turn), mix(inCase.y, goal.y, turn), mix(mix(inCase.z, free, forward), goal.z, back))
     can.updateMatrixWorld()
     const pose = openCanPose(clamp(springs.cover.value))
-    hand.reel.visible = springs.cover.value > 0
+    // The can leaves with the lid nearly on it, and nothing may show at its sides then.
+    hand.reel.visible = springs.cover.value >= NEARLY
     // A positive way is the left side of the reader.
     const beside = (plan.can.x - plan.lid.x) * (height / (2 * plan.can.radius))
     hand.placeLid(plan.isLidOnCase ? { ...pose, down: 0 } : pose, beside)
@@ -733,7 +736,7 @@ export class OpenCase implements OpenItem {
     const { hand, springs: { cover, whole } } = this
     const { card } = hand
     const { rise, across } = openCanPose(clamp(cover.value))
-    card.visible = cover.value > 0 || whole.value > 0
+    card.visible = cover.value >= NEARLY || whole.value > 0
     if (!card.visible) return
     const { left, top, width, height } = plan.card
     const scale = plan.unit * this.unitAt(READING_Z)

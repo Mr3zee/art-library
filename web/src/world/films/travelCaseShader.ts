@@ -22,15 +22,38 @@ export const caseVertex = /* glsl */ `
     vec2 onCase = side.z > 0.5 ? inBook.xy : side.x > 0.5 ? inBook.zy : inBook.xz;
     vNormalMapUv = onCase / uTile + vec2(fract(traits.x * 7.31), fract(traits.x * 3.17)) + side.x * 0.37;`
 
+/** Metal, paper, and cloth have their own grain here, because the texture of the case is the one of leather. */
+export const casePars = /* glsl */ `
+  float grainAt(vec2 at) {
+    vec2 cell = floor(at);
+    vec2 on = fract(at);
+    on *= on * (3.0 - 2.0 * on);
+    vec4 all = fract(sin(vec4(cell.x + cell.y * 57.0) + vec4(0.0, 1.0, 57.0, 58.0)) * 43758.5453);
+    return mix(mix(all.x, all.y, on.x), mix(all.z, all.w, on.x), on.y);
+  }
+  /** The grain, or its mean when a pixel is larger than a grain. */
+  float fineGrain(vec2 at) {
+    return mix(grainAt(at), 0.5, smoothstep(0.4, 0.9, max(fwidth(at.x), fwidth(at.y))));
+  }
+  /** The way from an edge to a round wire or a pressed rim: 1 at the edge, and 0 where the metal is flat. */
+  float bendAt(float distance, float width) {
+    return pow(clamp(1.0 - distance / width, 0.0, 1.0), 1.5);
+  }`
+
 /** The color of a travel case. */
 export const caseColor = /* glsl */ `
     vec3 leather = uBand[0] * (0.62 + 0.76 * detail.r);
-    vec3 metal = uBand[1] * (0.86 + 0.28 * detail.r);
+    vec2 onSurface = abs(vInBook.z) < 2.0 || abs(vInBook.z + vBookSize.z) < 2.0 ? vInBook.xy : vec2(vInBook.z, vInBook.y);
+    // Fine lines of the brush, and cloudy tarnish.
+    float tarnish = grainAt(onSurface * 0.45 + vTraits.x * 91.0);
+    vec3 metal = uBand[1] * (0.9 + 0.1 * fineGrain(onSurface * vec2(0.5, 9.0)) + 0.06 * tarnish);
+    float fibers = 0.96 + 0.05 * fineGrain(onSurface * vec2(2.2, 6.0)) + 0.03 * fineGrain(onSurface * 7.0);
+    bare = 1.0;
     diffuseColor.rgb = leather;
     if (vPart < 0.5) {
       vec2 whole = vec2(vBookSize.x - ${glsl(2 * PANEL.side)}, ${glsl(PANEL.to - PANEL.from)});
       vec2 at = vec2(vInBook.x - ${glsl(PANEL.side)}, ${glsl(PANEL.to)} - vInBook.y);
-      vec3 paper = vColor.rgb * (0.95 + 0.1 * detail.r);
+      vec3 paper = vColor.rgb * fibers;
       bool isWide = whole.x >= ${glsl(PICTURE.middle.below)};
       if (vShares.x > 1.5) {
         vec2 place = isWide ? vec2(whole.x * ${glsl(PICTURE.wide.share)}, whole.y) : vec2(whole.x, whole.x < ${glsl(PICTURE.narrow.below)} ? ${glsl(PICTURE.narrow.height)} : ${glsl(PICTURE.middle.height)});
@@ -53,17 +76,28 @@ export const caseColor = /* glsl */ `
       diffuseColor.rgb = mix(paper, metal, isFrame);
       foil = isFrame;
       print = 1.0 - isFrame;
+      vec2 toSides = vec2(at.x < whole.x * 0.5 ? -1.0 : 1.0, at.y < whole.y * 0.5 ? 1.0 : -1.0);
+      bool isAtSide = min(at.x, whole.x - at.x) < min(at.y, whole.y - at.y);
+      // The frame is a thin round wire.
+      dent = isFrame * (toFrame / ${glsl(PANEL.frame / 2)} - 1.0) * -0.9 * (isAtSide ? vec2(toSides.x, 0.0) : vec2(0.0, toSides.y));
     } else if (vPart < 1.5) {
+      bare = 0.0;
       // The seam where the front wall opens, and a line of thread beside the edges of the front.
       float seam = 1.0 - smoothstep(0.3, 0.3 + max(0.3, fwidth(vInBook.z)), abs(vInBook.z + ${glsl(FRONT_WALL_MM)}));
       diffuseColor.rgb *= 1.0 - 0.75 * seam;
       vec2 toEdge = min(vInBook.xy, vBookSize.xy - vInBook.xy);
       if (vInBook.z > -2.0) {
-        float line = abs(min(toEdge.x, toEdge.y) - 4.6);
+        float across = min(toEdge.x, toEdge.y) - 4.6;
+        float line = abs(across);
         float along = toEdge.x < toEdge.y ? vInBook.y : vInBook.x;
         float fine = 1.0 - smoothstep(0.8, 1.6, fwidth(along));
         float thread = (1.0 - smoothstep(0.2, 0.2 + max(0.3, fwidth(line)), line)) * mix(0.6, step(0.3, fract(along / 3.2)), fine);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.25, 0.13), thread * 0.7);
+        // A waxed thread is round, and the leather is dark where it goes in.
+        float onStitch = abs(fract(along / 3.2) - 0.65) / 0.35;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.28, 0.15) * mix(1.0, smoothstep(1.0, 0.7, onStitch), fine), thread * 0.8);
+        vec2 outward = toEdge.x < toEdge.y ? vec2(vInBook.x < vBookSize.x * 0.5 ? 1.0 : -1.0, 0.0) : vec2(0.0, vInBook.y < vBookSize.y * 0.5 ? 1.0 : -1.0);
+        dent = outward * across * 2.2 * thread * fine;
+        bare = thread * fine;
       }
       // The edges are worn.
       float toEnd = min(-vInBook.z, vBookSize.z + vInBook.z);
@@ -75,16 +109,35 @@ export const caseColor = /* glsl */ `
       // A plate with one round corner to the middle of the case, and a rivet.
       float place = floor(fract(vPart) * 8.0 + 0.5);
       vec2 from = vec2(mod(place, 2.0) > 0.5 ? 1.0 - vAcross : vAcross, place > 1.5 ? 1.0 - vCan.w : vCan.w);
-      if (vInBook.x < 0.05 || vInBook.x > vBookSize.x - 0.05) from.x = min(-vInBook.z, vBookSize.z + vInBook.z) / ${glsl(CORNER_MM)};
+      float toEnd = min(-vInBook.z, vBookSize.z + vInBook.z) / ${glsl(CORNER_MM)};
+      float toFront = -vInBook.z < vBookSize.z * 0.5 ? -1.0 : 1.0;
+      // The way from the edges of the case to the middle of the plate.
+      vec2 inward = vec2(mod(place, 2.0) > 0.5 ? -1.0 : 1.0, place > 1.5 ? -1.0 : 1.0);
+      if (vInBook.x < 0.05 || vInBook.x > vBookSize.x - 0.05) {
+        from.x = toEnd;
+        inward.x = toFront;
+      } else if (vInBook.y < 0.05 || vInBook.y > vBookSize.y - 0.05) {
+        from = vec2(mod(place, 2.0) > 0.5 ? vBookSize.x - vInBook.x : vInBook.x, 0.0) / ${glsl(CORNER_MM)};
+        from.y = toEnd;
+        inward.y = toFront;
+      }
       vec2 mm = from * ${glsl(CORNER_MM)};
       float bend = length(max(mm - ${glsl(CORNER_MM - 5)}, 0.0)) - 5.0;
       float soft = max(0.05, fwidth(bend) * 0.75);
       float isPlate = 1.0 - smoothstep(-soft, soft, bend);
-      float rivet = length(mm - ${glsl(CORNER_MM * 0.52)});
-      float isRivet = 1.0 - smoothstep(1.7, 2.1, rivet);
-      dent = (mm - ${glsl(CORNER_MM * 0.52)}) * 0.22 * isRivet;
-      diffuseColor.rgb = mix(leather * 0.6, metal * (1.0 - 0.45 * smoothstep(1.7, 2.3, rivet) * (1.0 - smoothstep(2.3, 3.4, rivet))) * (0.7 + 0.3 * smoothstep(0.0, 1.2, -bend)), isPlate);
+      vec2 toRivet = mm - ${glsl(CORNER_MM * 0.52)};
+      float rivet = length(toRivet);
+      float edge = max(0.12, fwidth(rivet) * 0.75);
+      float isRivet = 1.0 - smoothstep(2.0 - edge, 2.0 + edge, rivet);
+      // The plate bends over the edges of the case, its free rim is round, and the head of the rivet is a dome.
+      vec2 toRim = max(mm - ${glsl(CORNER_MM - 5)}, 0.001);
+      vec2 tilt = vec2(-bendAt(mm.x, 2.4), -bendAt(mm.y, 2.4)) + normalize(toRim) * bendAt(-bend, 1.1) * 1.1;
+      tilt = mix(tilt, toRivet * 0.42, isRivet);
+      dent = tilt * inward * isPlate;
+      float groove = smoothstep(1.7, 2.1, rivet) * (1.0 - smoothstep(2.1, 3.0, rivet));
+      diffuseColor.rgb = mix(leather * mix(0.35, 1.0, smoothstep(0.0, 1.6, bend)), metal * (1.0 - 0.55 * groove), isPlate);
       foil = isPlate;
+      bare = isPlate;
     } else if (vPart < 3.5) {
       // Woven cloth in the color of the status, as the tape of a can.
       float along = abs(vInBook.x) < 0.3 || vInBook.x > vBookSize.x - 0.3 ? vInBook.z : vInBook.x;
@@ -94,29 +147,39 @@ export const caseColor = /* glsl */ `
       float rib = thread.x * 1.5708;
       float ribs = 1.0 - smoothstep(0.7, 1.8, fwidth(rib));
       float selvage = smoothstep(0.38, 0.5, abs((vInBook.y - ${glsl((STRAP.from + STRAP.to) / 2)}) / ${glsl(STRAP.to - STRAP.from)}));
-      diffuseColor.rgb = vCan.rgb * (0.85 + 0.3 * detail.r + 0.3 * sin(wave.x) * sin(wave.y) * fine + 0.16 * sin(rib) * ribs) * (1.0 - 0.25 * selvage);
+      diffuseColor.rgb = vCan.rgb * (0.9 + 0.2 * fineGrain(vec2(along, vInBook.y) * 3.0) + 0.3 * sin(wave.x) * sin(wave.y) * fine + 0.16 * sin(rib) * ribs) * (1.0 - 0.25 * selvage);
       dent = vec2(-cos(rib) * ribs * 0.4 - cos(wave.x) * sin(wave.y) * fine * 0.35, 0.0);
       letter = 1.0;
     } else if (vPart < 4.5) {
       // The buckle: a frame with a bar in its middle, and the strap goes through it.
       vec2 mm = (vec2(vAcross, vCan.w) - 0.5) * vec2(${glsl(BUCKLE.width)}, ${glsl(BUCKLE.height)});
       vec2 reach = vec2(${glsl(BUCKLE.width / 2)}, ${glsl(BUCKLE.height / 2)});
-      float toOuter = min(reach.x - abs(mm.x), reach.y - abs(mm.y));
+      // The frame is a wire with round corners.
+      vec2 toRound = abs(mm) - reach + 3.0;
+      float toOuter = 3.0 - length(max(toRound, 0.0)) - min(max(toRound.x, toRound.y), 0.0);
       float soft = max(0.05, fwidth(mm.x) * 0.75);
-      float isMetal = max(1.0 - smoothstep(2.1 - soft, 2.1 + soft, toOuter), 1.0 - smoothstep(0.9 - soft, 0.9 + soft, abs(mm.x)));
+      float isFrame = smoothstep(-soft, soft, toOuter) * (1.0 - smoothstep(2.4 - soft, 2.4 + soft, toOuter));
+      float isBar = (1.0 - smoothstep(0.9 - soft, 0.9 + soft, abs(mm.x))) * step(2.0, toOuter);
+      float isMetal = max(isFrame, isBar);
       bool isOnFront = vInBook.z > -${glsl(BUCKLE.front + 0.05)};
-      vec3 below = abs(mm.y) < ${glsl((STRAP.to - STRAP.from) / 2)} ? vCan.rgb * 0.62 : leather * 0.5;
+      vec2 outward = min(toRound.x, toRound.y) > 0.0 ? normalize(toRound) * sign(mm) : toRound.x > toRound.y ? vec2(sign(mm.x), 0.0) : vec2(0.0, sign(mm.y));
+      // The wire throws a soft shadow on what is behind it.
+      float shade = mix(0.35, 0.85, smoothstep(0.0, 2.2, min(toOuter - 2.4, abs(mm.x) - 0.9))) * (mm.y > 0.0 ? 0.9 : 1.0);
+      float weave = 0.9 + 0.16 * sin(vInBook.x / 1.1 * 1.5708) * (1.0 - smoothstep(0.7, 1.8, fwidth(vInBook.x / 1.1 * 1.5708)));
+      vec3 below = (abs(mm.y) < ${glsl((STRAP.to - STRAP.from) / 2)} ? vCan.rgb * weave : leather) * (toOuter < 0.0 ? 0.5 : shade);
       diffuseColor.rgb = isOnFront ? mix(below, metal, isMetal) : metal;
       foil = isOnFront ? isMetal : 1.0;
-      dent = isOnFront ? isMetal * 0.5 * vec2(sign(mm.x), sign(mm.y)) * (1.0 - smoothstep(0.0, 0.9, toOuter)) : vec2(0.0);
+      dent = !isOnFront ? vec2(0.0) : isBar > isFrame ? vec2(mm.x * 0.9, 0.0) * isBar : outward * (1.0 - toOuter / 1.2) * 0.85 * isFrame;
     } else if (vPart > 5.5) {
       // Red cloth with a fine weave. The case is dark at its back.
-      diffuseColor.rgb = ${LINING} * (0.8 + 0.4 * detail.r);
+      vec2 onCloth = (abs(vInBook.x - vBookSize.x * 0.5) > vBookSize.x * 0.5 - 8.0 ? vInBook.zy : vInBook.y < 8.0 || vInBook.y > vBookSize.y - 8.0 ? vInBook.xz : vInBook.xy) / 0.8;
+      float isNear = 1.0 - smoothstep(0.25, 0.6, max(fwidth(onCloth.x), fwidth(onCloth.y)));
+      diffuseColor.rgb = ${LINING} * (0.9 + 0.2 * fineGrain(onCloth * 2.0) + 0.22 * sin(onCloth.x * 6.2832) * sin(onCloth.y * 6.2832) * isNear);
       letter = 1.0;
     } else {
       vec2 on = clamp(vec2((-vInBook.z - 0.5 * vBookSize.z) / ${glsl(SIDE_POSTER.width)} + 0.5, (${glsl(SIDE_POSTER.to)} - vInBook.y) / ${glsl(SIDE_POSTER.to - SIDE_POSTER.from)}), 0.0, 1.0);
       vec4 image = texture2D(uCover, vCover.xy + on * vCover.zw);
       float isPoster = image.a * min(1.0, vShares.x);
-      diffuseColor.rgb = mix(vColor.rgb * (0.95 + 0.1 * detail.r), toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPoster);
+      diffuseColor.rgb = mix(vColor.rgb * fibers, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPoster);
       print = 1.0;
     }`

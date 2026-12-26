@@ -1,5 +1,5 @@
 import type { BookView, OpenSeriesView, OpenSeriesViewModel, SeasonRowView } from 'art-library-client'
-import { useImperativeHandle, useRef } from 'react'
+import { Fragment, useImperativeHandle, useRef } from 'react'
 import { playSound } from '../../sound/player.ts'
 import { formats, say, t } from '../../texts/texts.ts'
 import type { Sheet } from '../books/spread.ts'
@@ -253,7 +253,15 @@ export function Episodes({ row, model, unit }: { row: SeasonRowView; model: Open
               <circle className="series-ring" cx={x} cy={y} r={radius} />
               <path className="series-hand" d={`M ${String(x)} ${String(y)} L ${String(x + Math.cos(angle) * radius)} ${String(y + Math.sin(angle) * radius)}`} />
             </>
-          ) : rings.map((ring, index) => <circle key={index} className="series-ring" data-state={index < seen ? 'seen' : index === seen ? 'next' : undefined} cx={ring.x} cy={ring.y} r={pitch * 0.36} />)}
+          ) : rings.map((ring, index) => {
+            const radius = pitch * 0.36
+            return (
+              <Fragment key={index}>
+                <circle className="series-ring" data-state={index < seen ? 'seen' : index === seen ? 'next' : undefined} cx={ring.x} cy={ring.y} r={radius} />
+                {index < seen && <circle className="series-hole" cx={ring.x} cy={ring.y - radius * 0.1} r={radius * 0.88} />}
+              </Fragment>
+            )
+          })}
         </svg>
         {hasDial && <span className="series-counter" style={{ left: mm(DIAL.middle + DIAL.radius + 3), lineHeight: mm(height) }}>{say(row.counter)}</span>}
         {model && (hasDial
