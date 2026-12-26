@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -112,45 +113,95 @@ class TurnTest {
         }
     }
 
+    /** The last items of the full board go to the next one, and the item keeps its place (P-184). */
     @Test
-    fun withoutSpaceNothingMoves() = runTest {
-        val width = model().use { model -> model.row.slots.last().let { it.offsetMm + it.widthMm } }
-        model(shape = BookcaseShape(boardMm = width + 40)).use { model ->
-            val shelves = model.state.value.shelves
-            val revision = gateway.library(Wing.BOOKS).getLibrary()
-            val item = model.row.ids[1]
-            val face = model.row.books[1].face
-            model.turn(item)
-            val first = assertNotNull(model.state.value.refusedTurn)
-            assertEquals(ItemPosition.LYING to item, first.position to first.itemId)
-            assertEquals(model.row.place, ItemPlace.OnShelf(first.shelfId))
-            // The last book can lean, so the free space is a little more than 40 mm.
-            assertTrue(first.missingMm in face.look.heightMm - face.look.thicknessMm - 65..face.look.heightMm - face.look.thicknessMm - 38, "$first")
-            // The next turn tries the next position, and then the first one again.
-            model.turn(item)
-            val second = assertNotNull(model.state.value.refusedTurn)
-            assertEquals(ItemPosition.FACE_OUT, second.position)
-            assertTrue(second.missingMm < first.missingMm && second.number > first.number)
-            model.turn(item)
-            assertEquals(ItemPosition.LYING, model.state.value.refusedTurn?.position)
-            assertEquals(shelves, model.state.value.shelves)
-            assertEquals(revision, gateway.library(Wing.BOOKS).getLibrary())
-            model.pickUp(item)
-            assertNull(model.state.value.refusedTurn)
+    fun aTurnOnAFullBoardPushesTheLastItemsToTheNextBoard() = runTest {
+        for (wing in listOf(Wing.BOOKS, Wing.VIDEO)) for (turns in 1..2) {
+            val width = model(wing).use { model -> model.row.slots.last().let { it.offsetMm + it.widthMm } }
+            // All items of the shelf fill one board.
+            model(wing, wide.copy(boardMm = width + 1)).use { model ->
+                val ids = model.row.ids
+                val item = ids[1]
+                assertEquals(setOf(0), model.row.slots.map { it.board }.toSet())
+                repeat(turns) { model.turn(item) }
+                assertEquals(ItemPosition.entries[turns], model.position(item))
+                assertEquals(ids, model.row.ids)
+                assertEquals(0, model.slot(item).board)
+                val pushed = model.row.slots.filter { it.board == 1 }.map { it.itemId }
+                assertTrue(pushed.isNotEmpty() && pushed == ids.takeLast(pushed.size), "$wing: $pushed")
+                assertSaved(model, wing)
+                // Back in its old position, the item gives the space free again.
+                repeat(3 - turns) { model.turn(item) }
+                assertEquals(setOf(0), model.row.slots.map { it.board }.toSet())
+                assertSaved(model, wing)
+            }
         }
     }
 
-    /** The boards after the one of the item stay as they are too. */
+    /** At the end of its board, the item itself has no space there, so it goes to the next board, and the room can follow it. */
     @Test
-    fun aTurnPushesNoItemToAnotherBoard() = runTest {
+    fun theLastItemOfAFullBoardGoesToTheNextBoardItself() = runTest {
         model(shape = BookcaseShape(boardMm = 300.0)).use { model ->
-            for (row in model.state.value.shelves) for (id in row.ids) {
-                val before = model.state.value.shelves.flatMap { it.slots }.associate { it.itemId to it.board }
-                val board = model.slot(id).board
-                model.turn(id)
-                val after = model.state.value.shelves.flatMap { it.slots }.associate { it.itemId to it.board }
-                val shelf = row.ids.filter { before[it] == board }
-                assertTrue(shelf.all { after.getValue(it) <= board }, id)
+            val slots = model.row.slots
+            val last = slots.last { it.board == 0 }.itemId
+            val before = model.state.value.lastPlaced?.number ?: 0
+            model.turn(last)
+            assertEquals(1, model.slot(last).board)
+            assertEquals(slots.map { it.itemId }, model.row.ids)
+            val placed = assertNotNull(model.state.value.lastPlaced)
+            assertEquals(last to 1, placed.itemId to placed.board)
+            assertTrue(placed.number > before)
+            assertSaved(model)
+        }
+    }
+
+    /** A turn is a drop at the same place: the same order, the same boards, and the same reach. */
+    @Test
+    fun aTurnMovesWhatADropMoves() = runTest {
+        for (wing in listOf(Wing.BOOKS, Wing.VIDEO)) for (boardMm in listOf(300.0, 440.0, 700.0)) {
+            val shape = BookcaseShape(boardMm = boardMm)
+            val random = Random(boardMm.toInt())
+            // Each one has its own library, and both libraries are the same at the start.
+            fun fresh() = BookcaseViewModel(LibraryStore(InMemoryGateway(openWings = setOf(Wing.BOOKS, Wing.VIDEO)).library(wing)), UnconfinedTestDispatcher(testScheduler), shape).apply { subscribe {} }
+            var compared = 0
+            fresh().use { dropping ->
+                fresh().use { model ->
+                    repeat(150) { step ->
+                        val before = model.state.value.shelves
+                        val row = before.filter { it.books.isNotEmpty() }.random(random)
+                        val slot = row.slots.random(random)
+                        val left = row.slots.getOrNull(slot.index - 1)
+                        model.turn(slot.itemId)
+                        // In the hand, an item also goes on a stack at the end of the board before. It leaves a stack at the place that it had there.
+                        if (slot.stackId != null || (left?.stackId != null && left.board != slot.board)) dropping.turn(slot.itemId)
+                        else {
+                            dropping.pickUp(slot.itemId)
+                            dropping.turn(slot.itemId)
+                            dropping.drop()
+                            compared++
+                        }
+                        assertEquals(dropping.state.value.shelves.map { it.slots }, model.state.value.shelves.map { it.slots }, "$wing, $boardMm, step $step")
+                        // The other shelves, and the boards before the one of the item, stay as they are.
+                        for ((old, new) in before.zip(model.state.value.shelves)) {
+                            if (old.place != row.place) assertEquals(old, new)
+                            else assertEquals(old.slots.filter { it.board < slot.board - 1 }, new.slots.filter { it.board < slot.board - 1 })
+                        }
+                        assertBoardsAreFull(model, boardMm)
+                    }
+                }
+            }
+            assertTrue(compared > 50, "$compared")
+        }
+    }
+
+    /** Nothing is over the end of a board, and the first item or stack of each board has no space on the board before. */
+    private fun assertBoardsAreFull(model: BookcaseViewModel, boardMm: Double) {
+        for (row in model.state.value.shelves) {
+            for (slot in row.slots) assertTrue(slot.offsetMm + slot.widthMm <= boardMm, "$slot")
+            for ((last, first) in row.slots.zipWithNext()) if (first.board != last.board) {
+                assertEquals(last.board + 1, first.board)
+                val start = row.slots.first { it.stackId == last.stackId && (it.stackId != null || it.itemId == last.itemId) }
+                assertTrue(start.offsetMm + last.widthMm + first.widthMm > boardMm - 2, "$last $first")
             }
         }
     }
@@ -258,7 +309,7 @@ class TurnTest {
         model().use { model ->
             val wish = model.state.value.cart.books.first().face.itemId
             model.turn(wish)
-            assertNull(model.state.value.refusedTurn)
+            assertEquals(ItemPosition.STANDING, model.state.value.cart.books.first().slot.position)
             gateway.library(Wing.BOOKS).moveItem(wish, ItemTarget(model.row.place, 0, ItemPose.FaceOut))
             gateway.library(Wing.BOOKS).moveItem(wish, ItemTarget(ItemPlace.Cart, 0))
             model.reload()

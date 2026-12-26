@@ -488,17 +488,9 @@ export default function World() {
   /** An item of the shelves gets its next position: it stands, lies, or shows its front. */
   const turn = (itemId: string) => {
     if (isFriendRoom || isCrated(itemId)) return
-    const before = model.getSnapshot().refusedTurn?.number
     model.turn(itemId)
-    const next = model.getSnapshot()
-    const { refusedTurn } = next
-    const placed = findBook(next, itemId)?.placed
-    if (!placed) return
-    const { title } = placed.book
-    if (refusedTurn && refusedTurn.number !== before) {
-      engine?.refuseTurn(refusedTurn)
-      announce(t('room.turn.refused.spoken', { title, count: refusedTurn.missingMm }))
-    } else announce(turnedText(title, placed))
+    const placed = findBook(model.getSnapshot(), itemId)?.placed
+    if (placed) announce(turnedText(placed.book.title, placed))
   }
   /** The book goes from the hand into the crate. It stays there until the reader takes it out or lets it fall. */
   const giveAway = (itemId: string) => {

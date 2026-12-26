@@ -1,4 +1,4 @@
-import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
+import type { BookcaseView, BookView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
@@ -159,6 +159,8 @@ export class Engine {
   /** The next states of the library. They wait until the motions before them end. */
   private readonly next: Change[] = []
   /** The drawer of the new books and of the books that go back. A change of the library keeps it while it waits. */
+  /** The number of the last dropped or turned book in the state that the room shows. */
+  private placedNumber = 0
   private readonly source: Source = { list: null, book: null }
   /** The motions play faster while a state of the library waits for them. */
   private pace = 1
@@ -1259,9 +1261,12 @@ export class Engine {
     // The open book from the crate goes back between the books that it left.
     const { awayId } = this.pulled
     if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
-    for (const place of this.field.stopsOf({ boards, heldId, kept })) this.revealBoard(place)
+    const placed = view.lastPlaced ?? null
+    const turnedId = placed && placed.number !== this.placedNumber ? placed.itemId : null
+    for (const place of this.field.stopsOf({ boards, heldId, turnedId, kept })) this.revealBoard(place)
     this.field.easeHand()
-    if (!this.field.canArrange({ boards, heldId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
+    if (!this.field.canArrange({ boards, heldId, turnedId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
+    this.placedNumber = placed?.number ?? 0
     this.showEmptyShelves(false)
     this.showCart(view.hasCart)
     this.standing.plan = plan
@@ -1285,13 +1290,6 @@ export class Engine {
     // The pointer went on while its book was still in the row.
     this.onShift()
     return true
-  }
-
-  /** An item has no space for its next position. The label of its shelf tells how much is missing. */
-  refuseTurn({ itemId, shelfId, missingMm }: RefusedTurnView) {
-    playSound('refusal')
-    this.field.refuseTurn(itemId)
-    this.objects.labels.say(shelfId, t('shelf.turn.missing', { count: missingMm }))
   }
 
   /** Holds the book of the keyboard in front of its place, or `null` when the pointer has it. */

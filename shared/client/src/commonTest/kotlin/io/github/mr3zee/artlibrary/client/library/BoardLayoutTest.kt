@@ -80,13 +80,4 @@ class BoardLayoutTest {
             assertEquals(0.0, arrangeOnBoards(books(20) + neighbor, boardMm = 440.0).last().leanDegrees)
         }
     }
-
-    @Test
-    fun aBoardTellsTheMissingMillimeters() {
-        val items = listOf(faceOut("a", 190), lying("b", "s", height = 184), lying("c", "s", height = 184), BoardItem("d", 20, 200))
-        // 190 + 184 + 20, and two gaps of 0.4 mm.
-        assertEquals(0, missingOnBoard(items, boardMm = 395.0, tallestStackMm = 262))
-        assertEquals(5, missingOnBoard(items, boardMm = 390.0, tallestStackMm = 262))
-        assertEquals(0, missingOnBoard(emptyList(), boardMm = 390.0, tallestStackMm = 262))
-    }
 }

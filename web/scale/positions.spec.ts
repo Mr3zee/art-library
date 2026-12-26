@@ -143,27 +143,72 @@ for (const room of ROOMS) for (const way of ['key', 'right click', 'second finge
   await expect(page.locator('.page')).toHaveCount(0)
 })
 
-for (const room of ROOMS) test(`an item without space keeps its position, and the label tells the missing millimeters: ${room}`, async ({ page }) => {
+/** The items of the board, and where the ones are now that went to another board. */
+async function pushedFrom(page: Page, items: Item[], before: Record<string, string>) {
+  const after = await placesOf(page)
+  const boardIn = (places: Record<string, string>, itemId: string) => Number(places[itemId]?.split(' ')[1])
+  return items.map(({ itemId }) => itemId).filter((itemId) => boardIn(after, itemId) === boardIn(before, itemId) + 1)
+}
+
+for (const room of ROOMS) test(`a turn on a full board pushes the last items to the next board: ${room}`, async ({ page }) => {
   await openRoom(page, room)
-  const chosen = (await seek(page, FULL))[2]
+  const items = await seek(page, FULL)
+  const chosen = items[1]
   if (!chosen) throw new Error('The board is empty.')
   const before = await placesOf(page)
-  /** What the labels of the shelf have on their paper, and not only what they should have. */
-  const said = () => page.evaluate((shelfId) => {
-    const { labels } = window.room.engine.objects
-    const [, names] = JSON.parse(String(Reflect.get(labels, 'names'))) as [number, string[]]
-    const shown = [...(Reflect.get(labels, 'labels') as Map<string, { shelfId: string; picture: number }>).values()]
-    return [...new Set(shown.filter((label) => label.shelfId === shelfId).map(({ picture }) => names[picture] ?? ''))].join()
-  }, chosen.row)
-  const name = await said()
-  await expectSolid(page, 'the item comes out and goes back', async () => {
-    await WAYS['right click'](page, chosen)
-    expect(name).not.toBe('')
-    await expect.poll(said).toMatch(/^\d+ mm missing$/)
+  for (const position of ['lying', 'face-out'] as const) {
+    await expectSolid(page, `to ${position}`, () => WAYS['right click'](page, chosen))
+    expect(await positionOf(page, chosen.itemId)).toBe(position)
+    const pushed = await pushedFrom(page, items, before)
+    expect(pushed.length).toBeGreaterThan(0)
+    expect(pushed, 'The last items go, and no other one.').toEqual(items.slice(-pushed.length).map(({ itemId }) => itemId))
+    await expect(announced(page)).toContainText(chosen.title)
+    await expectWhole(page)
+    const { frames } = await page.evaluate(() => window.room)
+    await pass(page, 1500)
+    expect(await page.evaluate(() => window.room.frames), 'Items at rest draw nothing.').toBe(frames)
+  }
+  await expectSolid(page, 'it stands, and the others come back', () => WAYS['right click'](page, chosen))
+  expect(await placesOf(page)).toEqual(before)
+  await expectWhole(page)
+})
+
+for (const room of ROOMS) test(`the last item of a full board goes to the next board, and the view follows it: ${room}`, async ({ page }) => {
+  await openRoom(page, room)
+  const items = await seek(page, FULL)
+  const last = items.at(-1)
+  if (!last) throw new Error('The board is empty.')
+  // The board of the item is the last one of the view.
+  await page.evaluate((board) => {
+    const { travels, room } = window.room.engine
+    travels.bookcase.stepBy(board - room.visibleRows + 1 - Math.round(travels.bookcase.position / room.row))
+  }, last.board)
+  await rest(page)
+  await expectSolid(page, 'the item changes its board', () => turn(page, last.itemId))
+  const moved = await find(page, last.itemId)
+  expect([moved.board, moved.position]).toEqual([last.board + 1, 'lying'])
+  await expect(mirrored(page, last.itemId)).toBeFocused()
+  await expectWhole(page)
+})
+
+for (const room of ROOMS) test(`a turn on another device pushes the same items here: ${room}`, async ({ page }) => {
+  await openRoom(page, room)
+  const items = await seek(page, FULL)
+  const chosen = items[1]
+  if (!chosen) throw new Error('The board is empty.')
+  const before = await placesOf(page)
+  // The open item of this device is on the same board, so its place moves only after it is back.
+  await mirrored(page, items[0]?.itemId ?? '').press('Enter')
+  await expect(page.locator('.page')).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  await expectSolid(page, 'the change comes while an item is open', async () => {
+    await page.evaluate((itemId) => window.room.changeElsewhere('TURN', itemId), chosen.itemId)
+    await expect(mirrored(page, chosen.itemId)).toHaveText(/, lying$/)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => page.evaluate(() => window.room.engine.pulled.awayId)).toBeNull()
   })
-  await expect(announced(page)).toContainText(/No space to turn .* millimeters? (is|are) missing on this board\./)
-  expect(await placesOf(page), 'Another item changed its place.').toEqual(before)
-  await expect.poll(said, 'The label never shows its name again.').toBe(name)
+  expect(await positionOf(page, chosen.itemId)).toBe('lying')
+  expect((await pushedFrom(page, items, before)).length).toBeGreaterThan(0)
   await expectWhole(page)
 })
 
@@ -331,14 +376,17 @@ test('tidying up keeps each position, and the way back restores the order', asyn
 
 for (const room of ROOMS) test(`each frame of a turn is the same as a complete new picture: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
   await openRoom(page, room)
-  const chosen = (await seek(page, WIDE[room]))[2]
-  if (!chosen) throw new Error('The board is empty.')
   await compareFrames(page)
-  for (const name of ['to lying', 'to its front', 'to standing']) {
-    await turn(page, chosen.itemId)
-    const { checked, differences } = await result(page)
-    expect(checked, name).toBeGreaterThan(10)
-    expect(differences.filter(tooLarge), name).toEqual([])
+  for (const [board, wanted] of [['with free space', WIDE[room]], ['that is full', FULL]] as const) {
+    const chosen = (await seek(page, wanted))[2]
+    if (!chosen) throw new Error('The board is empty.')
+    await result(page)
+    for (const name of ['to lying', 'to its front', 'to standing']) {
+      await turn(page, chosen.itemId)
+      const { checked, differences } = await result(page)
+      expect(checked, `${name}, on a board ${board}`).toBeGreaterThan(10)
+      expect(differences.filter(tooLarge), `${name}, on a board ${board}`).toEqual([])
+    }
   }
 })
 
@@ -383,21 +431,6 @@ for (const room of ROOMS) test(`the mirror says how each item is, and the keys a
   await expect(mirrored(page, b.itemId)).toBeFocused()
 })
 
-test('a label that shows a number prints nothing after the end of its room', async ({ page }) => {
-  await openRoom(page, 'books')
-  const pictureOf = () => page.evaluate(() => (Reflect.get(window.room.engine.objects.labels, 'sheet') as { texture: { uuid: string } }).texture.uuid)
-  const name = await pictureOf()
-  await page.evaluate(() => {
-    const { labels } = window.room.engine.objects
-    labels.say(window.room.engine.field.places[0]?.row ?? '', '10 mm missing')
-    labels.dispose()
-  })
-  const last = await pictureOf()
-  expect(last).not.toBe(name)
-  await pass(page, 3000)
-  expect(await pictureOf()).toBe(last)
-})
-
 test('a turn that was not saved goes back, and the slip can try it again', async ({ page }) => {
   await openRoom(page, 'books')
   const chosen = (await seek(page, WIDE.books))[2]
@@ -416,7 +449,8 @@ for (const room of ROOMS) test(`a large library with stacks and fronts keeps the
   await openRoom(page, room, 'books=2000&turned=1')
   await installRecorder(page)
   const budgets = await page.evaluate(() => window.room.engine.description.budgets)
-  const chosen = (await seek(page, { free: [190, Infinity], items: 2 }))[0]
+  // On a full board, the last items fly to the next one.
+  const chosen = (await seek(page, FULL))[0]
   if (!chosen) throw new Error('The board is empty.')
   for (const name of ['to lying', 'to its front', 'to standing', 'the lever']) {
     const { frames } = await record(page, async () => { await (name === 'the lever' ? press(page, 'lever') : WAYS.key(page, chosen)) }, rest)
@@ -440,7 +474,7 @@ for (const room of ROOMS) test(`a large library with stacks and fronts keeps the
 for (const room of ROOMS) test.describe(() => {
   test.use({ deviceScaleFactor: 2 })
 
-  test(`the rating on a front and the number on the label are readable: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
+  test(`the rating on a front is readable: ${room}`, { tag: NIGHTLY }, async ({ page }) => {
     await openRoom(page, room, 'books=2000&turned=1')
     /** The stickers with a rating on the fronts of the view. */
     const stickers = () => page.evaluate(() => {
@@ -469,17 +503,6 @@ for (const room of ROOMS) test.describe(() => {
       if (process.env['BUDGET_LOG']) console.log(room, title, contrast.toFixed(2), clip.width.toFixed(1))
       expect.soft(contrast, title).toBeGreaterThan(4.5)
     }
-    const chosen = (await seek(page, FULL))[2]
-    if (!chosen) throw new Error('The board is empty.')
-    await WAYS['right click'](page, chosen)
-    await rest(page)
-    const label = await page.evaluate((shelfId) => window.room.object(`label ${shelfId}`), chosen.row)
-    if (!label) throw new Error('The label is out of the view.')
-    const scale = await page.evaluate(() => window.room.engine.project(0, 0, 0).scale)
-    const place = { x: label.x - 40 * scale, y: label.y - 5 * scale, width: 80 * scale, height: 10 * scale }
-    // One room has dark letters on paper, and the other one has light letters on dark tape.
-    const contrast = Math.max((await readSheet(page, place)).contrast, (await readSheet(page, place, true)).contrast)
-    expect(contrast, 'the number on the label').toBeGreaterThan(4.5)
   })
 })
 

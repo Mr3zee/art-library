@@ -176,7 +176,7 @@ export class LeverObject implements Body {
   /** The furniture that the lever moves. */
   private readonly furniture: Area
   private readonly materials: Materials
-  private readonly number: Mesh<BufferGeometry>
+  private readonly number: Mesh
   private sheet: TextSheet | null = null
   private count = 0
   private density = 0
