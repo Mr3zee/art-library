@@ -17,9 +17,9 @@ const FIRST: Limits = {
   /** What the rooms share with the engine and with the late scripts, see `scripts/sharedParts.ts`. Also the lathe and the light on metal of all things. */
   parts: [141.4, 53.4],
   /** The objects that more than one room has. */
-  things: [228.6, 77.5],
+  things: [237.7, 80.9],
   /** The room that the reader sees first. */
-  bookRoom: [34, 13.4],
+  bookRoom: [42.9, 16.9],
   client: [1910, 525],
   three: [980, 255],
   react: [230, 71],

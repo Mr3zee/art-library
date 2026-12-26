@@ -1,11 +1,21 @@
 import { chooseShelf, drag, failing, focused, glide, hovered, hoveredItem, inTurn, item, keyed, labelOf as label, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
-import type { WorldElement } from '../types.ts'
+import { withCovers } from '../inventedCover.ts'
+import type { Drive, WorldElement } from '../types.ts'
 
 const NO_WORDS = { items: [], papers: [] } as const
 const BOOK = 'Good Omens'
 const BOOK_ID = 'item-30'
+/** The books of a full board. The first one turns, and the last ones go to the next board. */
+const PUSHED = ['item-59', 'item-95', 'item-98', 'item-107']
+const STACK = ['item-12', 'item-13', 'item-14', 'item-17']
 /** The books in the crate of the demo. */
 const CRATED = ['item-37', 'item-68', 'item-81', 'item-34']
+
+/** The keyboard isn't at the book any more, so the book has no line of light. */
+const leave: Drive = (page) => page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+
+/** A book of the first board of the view shows its front. */
+const showFront = inTurn((page) => item(page, 'Sapiens').focus(), keyed('r'), keyed('r'), leave)
 
 /** The things of the room of the books. */
 export const BOOK_ROOM: readonly WorldElement[] = [
@@ -153,25 +163,42 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:floor'], ground: 'none', isWide: true, turn: [20, 40], states: [{ name: 'At rest', near: [0.75, 0.97] }], motions: [],
   },
   {
-    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',
-    states: [{ name: 'At rest', near: [0.5, 0.3] }, { name: 'Under the pointer', go: hoveredItem(BOOK) }, { name: 'With the keyboard', go: (page) => item(page, BOOK).focus() }],
+    id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',
+    states: [
+      { name: 'Paperback', near: [0.5, 0.3] }, { name: 'Cloth', items: ['item-27'], near: [0.5, 0.2] }, { name: 'Leather', items: ['item-8'], near: [0.4, 0.2] },
+      { name: 'Under the pointer', go: hoveredItem(BOOK) }, { name: 'With the keyboard', go: (page) => item(page, BOOK).focus() },
+    ],
     motions: [
-      { name: 'Turns on its board', how: 'Press R on a book with space around it.', items: ['item-75'], before: (page) => item(page, 'Sapiens').focus(), play: (page) => page.keyboard.press('r') },
-      { name: 'Has no space to turn', how: 'Press R on a book between other books.', items: ['item-16'], before: (page) => item(page, 'Neuromancer').focus(), play: (page) => page.keyboard.press('r') },
+      { name: 'Turns on its board', how: 'Press R on a book with space around it.', items: ['item-75'], before: (page) => item(page, 'Sapiens').focus(), play: keyed('r') },
+      { name: 'Pushes the last books to the next board', how: 'Press R on a book of a full board.', url: '/?books=300', items: PUSHED, before: (page) => page.locator('.mirror [data-item="item-59"]').focus(), play: keyed('r') },
       { name: 'Dropped into the crate', how: 'Drag the book to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) } },
+      { name: 'Refused by the cart', how: 'Drag a book of the library to the cart.', parts: ['piece:cart', 'piece:cart boards', 'objects.sign'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await pointOf(page, 'The Handmaid\'s Tale'), 50) } },
     ],
   },
   {
     id: 'book-row', name: 'Row of books with rating stickers', room: 'books', zone: 'Books', files: ['world/books/ItemField.ts', 'world/books/spineColors.ts', 'world/ratingRing.ts', 'world/StandingRoom.ts'], url: '/', parts: [], papers: [], ground: 'floor',
-    items: ['item-23', 'item-26', 'item-27', 'item-30', 'item-31'], states: [{ name: 'At rest', near: [0.3, 0.8] }], motions: [],
+    items: ['item-23', 'item-26', 'item-27', 'item-30', 'item-31'], states: [{ name: 'At rest', near: [0.3, 0.8] }, { name: 'The heads of the spines', near: [0.55, 0.15] }], motions: [],
   },
   {
     id: 'book-lying', name: 'Books that lie in a stack', room: 'books', zone: 'Books', files: ['world/books/positions.ts', 'world/books/pose.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'floor',
-    items: ['item-12', 'item-13', 'item-14', 'item-17'], states: [{ name: 'At rest' }], motions: [],
+    items: STACK, states: [{ name: 'At rest', near: [0.15, 0.5] }, { name: 'The feet of the books', near: [0.88, 0.5] }],
+    motions: [
+      { name: 'A book joins a book that lies', how: 'Press R on the book beside it.', url: '/', items: ['item-75', 'item-76'], before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r'), (page) => item(page, 'Guns, Germs, and Steel').focus()), play: keyed('r') },
+      { name: 'The stack goes to the next board', how: 'Press R on the book beside the stack, on a full board.', items: ['item-11', ...STACK], before: (page) => page.locator('.mirror [data-item="item-11"]').focus(), play: keyed('r') },
+      { name: 'A book leaves the stack', how: 'Press R on a book in the stack.', before: (page) => page.locator('.mirror [data-item="item-13"]').focus(), play: keyed('r') },
+    ],
   },
   {
     id: 'book-front', name: 'Book with its cover to the front', room: 'books', zone: 'Books', files: ['world/books/CoverShelf.ts', 'world/books/frontMarks.ts', 'world/books/drawTitle.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'floor',
-    items: ['item-4'], states: [{ name: 'Without a picture', near: [0.5, 0.35] }], motions: [],
+    items: ['item-4'], states: [{ name: 'Without a picture', near: [0.5, 0.35] }, { name: 'With a picture', url: '/', items: ['item-75'], near: [0.8, 0.15], prepare: withCovers, go: showFront }, { name: 'Cloth without a picture', url: '/', items: ['item-27'], near: [0.8, 0.15], go: inTurn((page) => item(page, 'The Fellowship of the Ring').focus(), keyed('r'), keyed('r'), leave) }],
+    motions: [
+      { name: 'Turns from its side to the front', how: 'Press R on a book that lies.', url: '/', items: ['item-75'], before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r')), play: keyed('r') },
+      { name: 'Stands again', how: 'Press R on a book that shows its front.', url: '/', items: ['item-75'], before: showFront, play: keyed('r') },
+      { name: 'Comes from its front and opens', how: 'Press the book.', url: '/', items: ['item-75'], parts: ['pulled'], papers: ['.page', '.plate-layer', '.note-layer'], ground: 'air', before: showFront, play: async (page) => {
+        const { x, y } = await pointOf(page, 'Sapiens')
+        await page.mouse.click(x, y)
+      } },
+    ],
   },
   {
     id: 'book-open', name: 'Open book', room: 'books', zone: 'Books', files: ['world/books/PulledBook.ts', 'world/books/PageText.ts', 'world/books/coverPicture.ts', 'world/books/bookParts.ts', 'world/Page.tsx', 'world/ReadOnlyPage.tsx', 'world/books/Actor.ts'],

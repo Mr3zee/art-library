@@ -81,6 +81,8 @@ export class CoverShelf {
       generateMipmaps: true,
     })
     this.target.texture.anisotropy = 4
+    // The copy takes this value from its goal, and not from the canvas.
+    this.target.texture.premultiplyAlpha = true
     renderer.initRenderTarget(this.target)
     limitVersions(renderer, this.target.texture)
   }

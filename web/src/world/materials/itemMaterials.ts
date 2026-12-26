@@ -56,7 +56,7 @@ export function createItemMaterials({ surfaces }: SharedMaterials, tokens: Token
   }
   /** A cover for the book in front of the reader, which has its own picture. */
   const createOwnCover = (binding: Binding, cover: IUniform<Texture | null>) =>
-    createCoverMaterial(binding, surfaces[SURFACE_OF[binding]], book, tokens, cover)
+    createCoverMaterial(binding, surfaces[SURFACE_OF[binding]], book, tokens, cover, false)
   return {
     materials: { ...all, book, covers, createOwnCover, can: noCans },
     dispose: () => {
