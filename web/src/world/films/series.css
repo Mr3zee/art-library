@@ -41,8 +41,8 @@
   pointer-events: auto;
 }
 
-.series-page button:focus-visible,
-.series-rings button:focus-visible {
+:where(:root[data-keys]) .series-page button:focus-visible,
+:where(:root[data-keys]) .series-rings button:focus-visible {
   outline: 0.125rem solid var(--color-focus);
   outline-offset: -0.125rem;
 }

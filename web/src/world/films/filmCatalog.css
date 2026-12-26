@@ -78,7 +78,8 @@
 }
 
 /* The lines are close to each other. A shadow inside of an input also shows a part at its upper edge on the tilted card. */
-.paper .catalog-text .film-seasons input:is(:focus-visible, [aria-invalid='true']) {
+:where(:root[data-keys]) .paper .catalog-text .film-seasons input:focus-visible,
+.paper .catalog-text .film-seasons input[aria-invalid='true'] {
   background: linear-gradient(currentcolor, currentcolor) bottom / 100% calc(var(--size-card-line) * 0.068) no-repeat;
   box-shadow: none;
 }

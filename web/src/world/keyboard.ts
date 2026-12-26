@@ -6,7 +6,7 @@ const listeners = new Set<(isMoving: boolean) => void>()
 
 /**
  * The reader moves with the keyboard right now: the last key that moves the focus came after the last press of the pointer. Each mark of the
- * focus asks this (P-215). The styles ask `:root[data-keyboard]`. `:focus-visible` isn't enough: a browser also shows it after a click, when a
+ * focus asks this (P-215). The styles ask `:root[data-keys]`. `:focus-visible` isn't enough: a browser also shows it after a click, when a
  * script moves the focus.
  */
 export const isMovingWithKeyboard = (): boolean => isMoving
@@ -39,6 +39,6 @@ function movesFocus({ key, ctrlKey, metaKey, altKey, target }: KeyboardEvent): b
 function change(next: boolean) {
   if (isMoving === next) return
   isMoving = next
-  document.documentElement.toggleAttribute('data-keyboard', next)
+  document.documentElement.toggleAttribute('data-keys', next)
   for (const listener of listeners) listener(next)
 }

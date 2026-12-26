@@ -570,7 +570,7 @@
   --row: 1.22em;
 }
 
-.letter-text:focus-visible {
+:where(:root[data-keys]) .letter-text:focus-visible {
   box-shadow: inset 0 0 0 0.12em var(--color-ink-pen);
 }
 
