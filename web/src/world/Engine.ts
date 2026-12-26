@@ -1332,7 +1332,7 @@ export class Engine {
     const { position: own, stop } = this.travels[area]
     const away = this.absence.value
     const position = own * (1 - Math.min(1, away)) - away * this.room.row * (area === 'cart' ? this.cart.rows : this.room.visibleRows)
-    this.contents[area].position.y = (area === 'cart' ? this.cart.top : this.room.opening.top) + position
+    this.standing.scroll(area, (area === 'cart' ? this.cart.top : this.room.opening.top) + position)
     // The texts of the books are ready before the shelves come back.
     this.field.scroll(area, position, this.absence.target === 0 ? stop : null, this.travels[area].isUnderFinger)
     this.keepInFront()

@@ -220,7 +220,8 @@ export class CrateObject implements Body {
     for (const side of [0, 1]) {
       const geometry = createPaper(TAG.width, TAG.height, this.rectOf(this.shownWords)).translate(0, TAG.height / 2, side === 0 ? 0.05 : -0.05)
       const paper = new Mesh(side === 0 ? geometry : geometry.rotateX(Math.PI).translate(0, 0, -0.1), this.material)
-      paper.castShadow = side === 0
+      // The tag lies on the boards of the crate, so nobody sees its shadow.
+      if (side === 0) paper.userData[SOLID] = true
       paper.receiveShadow = true
       this.papers.push(paper)
       this.card.add(paper)

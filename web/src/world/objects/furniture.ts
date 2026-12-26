@@ -257,11 +257,16 @@ function addShaft(floor: SolidBuilder, room: Room) {
   side(from, front, to - from, 4)
 }
 
-/** The dark places where the furniture stands on the floor, and where metal lies on the wall. `own` belongs to the things that only the own room has. */
-export function buildFootShades(room: Room, tokens: Tokens) {
+/**
+ * The dark places where the furniture stands on the floor, and where metal lies on the wall. A friend's room has fewer things, so there is one
+ * geometry for each kind of reader, and each one is one draw call.
+ *
+ * @param more places of the things that only the own room has
+ */
+export function buildFootShades(room: Room, tokens: Tokens, more: readonly BufferGeometry[] = []) {
   const flat: BufferGeometry[] = []
   const round: BufferGeometry[] = []
-  const own: BufferGeometry[] = []
+  const own: BufferGeometry[] = [...more]
   const depth = tokens['size.board-depth']
   const lay = (geometry: BufferGeometry, x: number, z: number) => geometry.rotateX(-Math.PI / 2).translate(x, room.floor + 0.35, z)
   const width = room.bookcase.right - room.bookcase.left
@@ -274,7 +279,7 @@ export function buildFootShades(room: Room, tokens: Tokens) {
   const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
   own.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
   own.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
-  const merged = { flat: mergeGeometries(flat), round: mergeGeometries(round), own: mergeGeometries(own) }
+  const merged = { flat: mergeGeometries(flat), ofReader: mergeGeometries([...round, ...own]), ofGuest: mergeGeometries(round) }
   for (const geometry of [...flat, ...round, ...own]) geometry.dispose()
   return merged
 }

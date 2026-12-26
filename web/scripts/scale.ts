@@ -5,22 +5,25 @@ import { fileURLToPath } from 'node:url'
 import { learn, minutesOf, namesOf, readLog, SLOWEST_RUNNER, split, toTestList, type Times } from './ciParts.ts'
 import { report, type Spec, type Suite } from './report.ts'
 import { serveRoom } from './serveRoom.ts'
+import { COUNTS } from '../scale/counts.ts'
 import { ENGINES } from '../scale/engines.ts'
 import { NOT_IN_CI } from '../scale/notInCi.ts'
-import { findListProblem } from '../scale/titles.ts'
+import { findListProblem, patternOf } from '../scale/titles.ts'
 
 const HELP = `Runs the browser tests of the room. Each run uses its own free port. The app is built only when its code is new on this machine.
 
   pnpm test:quick [spec...] [--browser <name>] [options]
       One browser, Firefox by default. Without a spec, it runs the most important tests, the ones without @nightly.
       With specs, it runs all their tests: pnpm test:quick papers editing
+  pnpm test:budgets
+      The tests that count the draw calls and the triangles of a frame, in Chromium, see scale/counts.ts.
   pnpm test:merge [options]
       All tests in Firefox, and in WebKit and Chromium the ones that depend on the engine, see scale/engines.ts. The page has the fast clock of
       scale/clock.ts, so a busy machine makes this run slower and not red. It leaves out the tests that measure frames.
   pnpm test:scale [options]
       All tests in Firefox, WebKit, and Chromium, with the real clock. It waits until no other heavy run uses the machine.
   pnpm test:names
-      Checks that each title in scale/engines.ts and scale/notInCi.ts is the start of a test, and that each part of the CI job ends before its time
+      Checks that each title in scale/engines.ts, scale/notInCi.ts, and scale/counts.ts is the start of a test, and that each part of the CI job ends before its time
       limit. It only lists the tests: it starts no browser and takes no slot. test:merge checks the titles before its tests.
   pnpm test:times <log...>
       Adds the times of CI runs to scale/ciTimes.json. A log is the output of \`gh run view <run> --log\` in a file.
@@ -44,7 +47,7 @@ const isSoftware = Boolean(process.env['CI'])
 const defaultWorkers = isSoftware ? Math.max(1, Math.floor(availableParallelism() / 2)) : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
 
 const [mode, ...rest] = process.argv.slice(2)
-if (!mode || !['quick', 'merge', 'all', 'repeat', 'names', 'times'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
+if (!mode || !['quick', 'budgets', 'merge', 'all', 'repeat', 'names', 'times'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
   console.log(HELP)
   process.exit(mode && rest.length > 0 ? 0 : 2)
 }
@@ -121,6 +124,7 @@ if (mode === 'names' && process.argv.length > 3) {
   console.error('pnpm test:names takes no options.')
   process.exit(2)
 }
+if (mode === 'budgets') rest.push('--project=chromium', '--grep', patternOf(COUNTS).source)
 const hasProject = rest.some((each) => each.startsWith('--project'))
 // Playwright looks for a filter in the whole path. The name of a worktree can have the same word, so a name becomes a path.
 const options = rest.map((each) => (existsSync(`${web}scale/${each}.spec.ts`) ? `/web/scale/${each}\\.spec\\.ts` : each))
@@ -174,7 +178,7 @@ async function checkCiParts() {
 
 /** Ends the run when a list of titles names a test that doesn't exist. `found` has all tests. */
 function checkLists(found: Spec[]) {
-  const problem = findListProblem([['engines.ts', ENGINES], ['notInCi.ts', NOT_IN_CI]], found.map(({ title }) => title))
+  const problem = findListProblem([['engines.ts', ENGINES], ['notInCi.ts', NOT_IN_CI], ['counts.ts', COUNTS]], found.map(({ title }) => title))
   if (!problem) return
   console.error(problem)
   process.exit(1)

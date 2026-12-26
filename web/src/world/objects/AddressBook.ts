@@ -15,6 +15,7 @@ import type { LiveForm } from './LiveForm.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { SOLID } from '../solids.ts'
 
 /** The depth of the pages in front of the reader, as for the open book of the library. */
 const READING_Z = 250
@@ -146,6 +147,7 @@ export class AddressBook implements Body {
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
+    this.stacks.right.userData[SOLID] = true
     this.paper = materials.slip
     this.labelPaper = materials.bellPaper
     this.place()
@@ -382,6 +384,8 @@ export class AddressBook implements Body {
     // The tabs are behind the cover of a closed book. In the rack, they have no space beside it.
     this.holders.left.position.x = this.holders.right.position.x = -TAB.out * (1 - smooth(0, TABS_OUT, opened))
     this.shut.visible = isShut
+    // The shadow of the shut covers has the one of the pages.
+    this.stacks.right.castShadow = !isShut
     for (const part of [this.back, this.board, this.spineMesh, this.stacks.left, ...Object.values(this.holders)]) part.visible = !isShut
     if (leaf) leaf.mesh.visible = !isShut
     // The rack has no space below the book, so the ribbon slides out of the pages while the book opens.
