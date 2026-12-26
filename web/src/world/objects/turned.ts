@@ -1,11 +1,11 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
-import { CHORD_MM, facetsOf, GRAIN_OF_ROUND, MOST_TURN } from './roundness.ts'
+import { CHORD_MM, facetsOf, GRAIN_OF_ROUND } from './roundness.ts'
 import { soften } from './soften.ts'
 
 /** Two parts of a profile that meet at a sharper angle than this have an edge between them. It is a cosine. */
 const EDGE = 0.45
 /** An edge has a small round, which catches a line of light. A piece that is thinner than `least` is too small for it. */
-const ROUND = { size: 0.35, share: 0.3, least: 2 }
+const ROUND = { size: 0.35, share: 0.3, least: 3 }
 /** Dirt and tarnish stay in a hollow that is narrower than this, in millimeters. */
 const HOLLOW = { radius: 1.6, dark: 0.45 }
 /** The samples of the curve between two points, before the ones that nobody sees go away. */
@@ -33,6 +33,9 @@ const unit = (x: number, y: number) => {
 const turnOf = (one: readonly [number, number], two: readonly [number, number]) => Math.atan2(one[0] * two[1] - one[1] * two[0], one[0] * two[0] + one[1] * two[1])
 const outOf = ([x, y]: readonly [number, number]) => [y, -x] as const
 
+/** The largest angle between two rings. The light between them is exact at both, so they need less than the facets around the axis. */
+const MOST_BEND = Math.PI / 5
+
 /** Leaves out each sample that changes neither the outline nor the light. */
 function thinOut(samples: readonly Sample[]): Sample[] {
   const kept = samples.slice(0, 1)
@@ -42,7 +45,7 @@ function thinOut(samples: readonly Sample[]): Sample[] {
     if (!first || !last) break
     const [dx, dy] = unit(last.x - first.x, last.y - first.y)
     const isEven = samples.slice(from + 1, next).every(({ x, y }) => Math.abs((x - first.x) * dy - (y - first.y) * dx) <= CHORD_MM)
-    if (isEven && Math.abs(turnOf(first.to, last.to)) <= MOST_TURN) continue
+    if (isEven && Math.abs(turnOf(first.to, last.to)) <= MOST_BEND) continue
     const before = samples[next - 1]
     if (before) kept.push(before)
     from = next - 1

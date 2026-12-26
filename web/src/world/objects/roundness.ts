@@ -4,13 +4,13 @@ export const CHORD_MM = 0.05
 export const MOST_TURN = Math.PI / 7.5
 
 /** The fewest facets of a circle, by its radius in millimeters: a wire of a half of a millimeter is 6 pixels thick at four times the usual size. */
-const FEWEST = [[0.65, 6], [1, 8], [1.6, 10]] as const
+const FEWEST = [[0.65, 6], [1, 8], [1.6, 10], [2.5, 12]] as const
 
 /** How many facets a circle needs, so nobody sees one near. */
 export function facetsOf(radius: number): number {
   const byLight = FEWEST.find(([most]) => radius <= most)?.[1] ?? (2 * Math.PI) / MOST_TURN
-  const byOutline = radius > CHORD_MM ? Math.PI / Math.acos(1 - CHORD_MM / radius) : 0
-  return Math.ceil(Math.max(byLight, radius <= 1.6 ? 0 : byOutline))
+  const byOutline = radius > 2.5 ? Math.PI / Math.acos(1 - CHORD_MM / radius) : 0
+  return Math.ceil(Math.max(byLight, byOutline))
 }
 
 /**

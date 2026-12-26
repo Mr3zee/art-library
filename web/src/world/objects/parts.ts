@@ -17,14 +17,15 @@ export function addKnob(brass: SolidBuilder, x: number, y: number, z: number, ra
 }
 
 /** The outline of a screw head, in parts of its radius. */
-const SCREW = [[0, 0], [1, 0], [1, 0.12], [0.9, 0.3], [0.62, 0.44], [0.3, 0.5], [0, 0.51]] as const
+/** Without its lower side, which lies on the plate. */
+const SCREW = [[1, 0], [1, 0.12], [0.9, 0.3], [0.62, 0.44], [0, 0.51]] as const
 const heightOfScrew = (reach: number) => 0.51 * Math.sqrt(Math.max(0, 1 - reach * reach * 0.72))
 
 /** A screw with a slot, which goes over the round of its head. */
 export function addScrew(brass: SolidBuilder, x: number, y: number, z: number, radius: number, angle: number) {
   // The gap around the head is dark.
   brass.add(turned(SCREW.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, y, z), (px, _, pz) => (Math.hypot(px, pz) > radius * 0.97 ? 0.35 : 0.95))
-  const slot = new PlaneGeometry(radius * 1.72, radius * 0.27, 8, 1)
+  const slot = new PlaneGeometry(radius * 1.72, radius * 0.27, 4, 1)
   const position = slot.getAttribute('position')
   for (let index = 0; index < position.count; index++) position.setZ(index, radius * (heightOfScrew(Math.abs(position.getX(index)) / radius) + 0.025))
   brass.add(slot, at(x, y, z).multiply(new Matrix4().makeRotationZ(angle)), 0.12)

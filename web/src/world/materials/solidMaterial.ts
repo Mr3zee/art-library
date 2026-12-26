@@ -255,7 +255,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
 /**
  * A material for the geometry of `SolidBuilder`, which has a brightness for each piece. The pieces are closed, so the
  * sides away from the lamp cast the shadow, and a lit side has no pattern of its own shadow. In a shelf, both sides
- * cast it. Otherwise light comes through the corners. A thing of metal can be an open bowl, so both of its sides cast the shadow too.
+ * cast it. Otherwise light comes through the corners.
  *
  * All solid things have one shader. The options are uniforms, so a new combination of them compiles nothing.
  */
@@ -263,7 +263,7 @@ export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
   { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0 }: SolidOptions = {},
 ) {
-  const material = new MeshStandardMaterial({ shadowSide: shelf || isMetal ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
+  const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
     uDetail: { value: detail ?? null },
     uHasDetail: { value: !!detail },

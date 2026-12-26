@@ -35,8 +35,11 @@ export interface Plate extends Omit<Block, 'grain' | 'seed'> {
 /** The pores of the end grain are dots, so the texture is this much shorter there. */
 const END_GRAIN = 14
 
-/** The arcs of the rings on the end of a board: the distance to the middle of the tree in millimeters, how much closer the rings are, and the columns that bend them. */
-const ENDS = { least: 16, below: 70, rings: 3.4, column: 14, most: 12 }
+/**
+ * The arcs of the rings on the end of a board: the distance to the middle of the tree in millimeters, how much closer the rings are, and the columns
+ * that bend them. On an end that is `flat` times wider than high, for example of a shelf, an arc is almost a straight line.
+ */
+const ENDS = { least: 16, flat: 5, below: 70, rings: 3.4, column: 18, most: 4 }
 
 /** The tile of the wood texture in millimeters. The other materials scale the coordinates. */
 export const GRAIN_TILE = { length: 1300, width: 325 }
@@ -129,10 +132,10 @@ export class SolidBuilder {
   }
 
   /**
-   * The cut end of a board shows its rings as arcs around the middle of the tree, which is outside of the board. A narrow end shows only its pores.
+   * The cut end of a board shows its rings as arcs around the middle of the tree, which is outside of the board. A narrow or a flat end shows only its pores.
    *
    * @param first the first of the four corners of the face
-   * @returns `false` when the end is too narrow
+   * @returns `false` when the end is too narrow or too flat
    */
   private addEndGrain(first: number, seed: number): boolean {
     const corner = (index: number) => new Vector3().fromArray(this.positions, (first + index) * 3)
@@ -140,7 +143,7 @@ export class SolidBuilder {
     const isWide = right.distanceTo(low) >= up.distanceTo(low)
     const [long, short] = isWide ? [right.sub(low), up.sub(low)] : [up.sub(low), right.sub(low)]
     const [length, height] = [long.length(), short.length()]
-    if (length < ENDS.least) return false
+    if (length < ENDS.least || length > height * ENDS.flat) return false
     const start = this.positions.length / 3
     const normal = new Vector3().fromArray(this.normals, first * 3)
     const tint = this.tints[first] ?? 1

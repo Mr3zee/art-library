@@ -32,10 +32,12 @@ const facets = (geometry: BufferGeometry) => {
 const KNOB = [[0, 0], [9, 0], [9.5, 2], [6, 5], [7, 9], [4, 12], [0, 13]] as const
 
 void test('a circle has no corner that a person sees near, at any size', () => {
-  for (const radius of [2, 5, 9, 20, 75, 180]) {
+  for (const radius of [3, 5, 9, 20, 75, 180]) {
     assert.ok(radius * (1 - Math.cos(Math.PI / facetsOf(radius))) <= 0.05, `${String(radius)} mm`)
     assert.ok((Math.PI * 2) / facetsOf(radius) <= MOST_TURN + 1e-9, `${String(radius)} mm`)
   }
+  // A tiny screw is only some pixels wide.
+  for (const radius of [0.6, 1.5, 2.5]) assert.ok(radius * (1 - Math.cos(Math.PI / facetsOf(radius))) < 0.09, `${String(radius)} mm`)
   assert.ok(facetsOf(0.5) < facetsOf(2) && facetsOf(9) < facetsOf(75))
 })
 
@@ -114,8 +116,9 @@ void test('some boards are mirrored, a wall never is, and the frame of the red c
   assert.equal(waysOf(board(4, { width: 300, height: 30, depth: 30 })), 1)
 })
 
-void test('the cut end of a wide board shows arcs, and a thin strip doesn\'t pay for them', () => {
+void test('the cut end of a wide board shows arcs, and a thin strip or a shelf doesn\'t pay for them', () => {
   assert.ok(board(1, { width: 300, height: 60, depth: 20 }).getAttribute('position').count > 24)
+  assert.equal(board(1, { width: 300, height: 22, depth: 250 }).getAttribute('position').count, 24)
   assert.equal(board(1, { width: 300, height: 9, depth: 9 }).getAttribute('position').count, 24)
 })
 
