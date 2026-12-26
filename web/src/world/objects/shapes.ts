@@ -1,4 +1,6 @@
 import { CatmullRomCurve3, ExtrudeGeometry, Path, Shape, TubeGeometry, Vector3, type BufferGeometry } from 'three'
+import { facetsOf } from './roundness.ts'
+import { soften } from './soften.ts'
 
 export interface SlabForm {
   width: number
@@ -29,14 +31,20 @@ export function slab({ width, height, depth, round = 4, bevel = 0.8, steps = 2, 
   shape.lineTo(left, bottom + lowerLeft)
   shape.absarc(left + lowerLeft, bottom + lowerLeft, lowerLeft, Math.PI, Math.PI * 1.5)
   for (const [x, y, radius] of holes) shape.holes.push(new Path().absarc(x, y, radius, 0, Math.PI * 2, true))
-  return extrude(shape, depth, edge, steps).translate(0, 0, -depth)
+  // three.js cuts each arc in two times this number of parts: a corner is a quarter of a circle, and a hole is a complete one.
+  const parts = Math.max(3, facetsOf(Math.max(upperLeft, upperRight, lowerRight, lowerLeft)) / 8, ...holes.map(([, , radius]) => facetsOf(radius) / 2))
+  return extrude(shape, depth, edge, steps, Math.ceil(parts)).translate(0, 0, -depth)
 }
 
-/** Pulls an outline along Z. The back is at z = 0. The bevel makes the outline larger by its size. */
-export function extrude(shape: Shape, depth: number, bevel: number, steps = 2): BufferGeometry {
-  return new ExtrudeGeometry(shape, { depth: Math.max(0.05, depth - 2 * bevel), bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: steps, curveSegments: 4 + steps * 3 }).translate(0, 0, bevel)
+/**
+ * Pulls an outline along Z. The back is at z = 0. The bevel makes the outline larger by its size.
+ *
+ * @param parts a half of the parts of each arc
+ */
+export function extrude(shape: Shape, depth: number, bevel: number, steps = 2, parts = 4 + steps * 3): BufferGeometry {
+  return soften(new ExtrudeGeometry(shape, { depth: Math.max(0.05, depth - 2 * bevel), bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: steps, curveSegments: parts }).translate(0, 0, bevel))
 }
 
 /** A round wire, a pipe, or a cable through points of the room. */
-export const tube = (points: readonly (readonly [number, number, number])[], radius: number, partsOfOne = 8, sides = 10): BufferGeometry =>
+export const tube = (points: readonly (readonly [number, number, number])[], radius: number, partsOfOne = 8, sides = Math.max(10, facetsOf(radius))): BufferGeometry =>
   new TubeGeometry(new CatmullRomCurve3(points.map((point) => new Vector3(...point)), false, 'centripetal'), (points.length - 1) * partsOfOne, radius, sides)

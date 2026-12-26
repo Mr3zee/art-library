@@ -13,6 +13,9 @@ import { bakeOak, bakeSurface } from './surfaces.ts'
 
 export type FurnitureMaterials = ReturnType<typeof createFurnitureMaterials>['materials']
 
+/** The way from the bulb to the rim along the inner side of a shade. */
+const SHADE_MM = 110
+
 /**
  * Creates the materials of the furniture and of the objects of one room, with the pictures that only this room has. They live as long as the
  * room stands. `finish` draws the pictures, when the shaders are ready.
@@ -49,12 +52,14 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
   /** A tape that the user types on. Paper in the hand has the material of the other papers. */
   const blankTape = tape && createSolidMaterial({ color: tape.ground, roughness: tape.roughness })
 
+  /** Glass that melted on steel: it shines, and it is a little uneven. */
+  const glaze = { roughness: 0.2, normalMap: surfaces.paper.normal, normalScale: new Vector2(0.1, 0.1) }
   const createWayLamp = () => createSolidMaterial({ color: ways.arrow, roughness: 0.46, emissive: ways.lamp, emissiveIntensity: 0 })
 
   const all = {
     wood: wood(undefined, false, grain),
     shelfWood: { bookcase: wood(shelves.bookcase, false, grain), cart: wood(shelves.cart, false, grain) },
-    darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
+    darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }, { isMetal: true }),
     brass: brass(),
     /** What the hand uses: a cord, a bell, a grip. */
     hand: createHand(),
@@ -80,8 +85,8 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     crateTag: paper(),
     spareLabel: label(),
     /** The words on the signs of the ways. The picture has the color of the enamel. */
-    waySign: createSolidMaterial({ color: 'white', roughness: 0.32, side: DoubleSide }, { hasPictures: true }),
-    wayEnamel: createSolidMaterial({ color: ways.enamel, roughness: 0.32 }),
+    waySign: createSolidMaterial({ ...glaze, color: 'white', side: DoubleSide }, { hasPictures: true, tile: surfaces.paper.tile }),
+    wayEnamel: createSolidMaterial({ ...glaze, color: ways.enamel }, { tile: surfaces.paper.tile }),
     /** The arrow of each sign has a lamp behind it. */
     wayLamp: { left: createWayLamp(), right: createWayLamp() },
     /** Rough boards without wax. */
@@ -124,22 +129,21 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
       clearcoatRoughness: tokens['material.enamel.clearcoat-roughness'],
       emissive: tokens['color.light'],
     }),
-    enamelInside: createPlainMaterial({
-      color: tokens['color.paper.light'],
-      roughness: tokens['material.shade-inside.roughness'],
-      side: DoubleSide,
-      emissive: tokens['color.light'],
-    }),
+    enamelInside: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.shade-inside.roughness'], side: DoubleSide, emissive: tokens['color.light'], shadowSide: null },
+      { isTinted: false, glowEnd: SHADE_MM },
+    ),
     bulb: createPlainMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
     halo: createHaloMaterial(look.light.color),
-    brassRing: createPlainMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
+    brassRing: createSolidMaterial(
+      { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'], shadowSide: null },
+      { isTinted: false, isMetal: true },
+    ),
     cord: createPlainMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
-    felt: createPlainMaterial({
-      color: tokens['color.ribbon.dropped'],
-      roughness: tokens['material.felt.roughness'],
-      normalMap: surfaces.cloth.normal,
-      normalScale: new Vector2(0.5, 0.5),
-    }),
+    felt: createSolidMaterial(
+      { color: tokens['color.ribbon.dropped'], roughness: tokens['material.felt.roughness'], normalMap: surfaces.cloth.normal, normalScale: new Vector2(0.5, 0.5), shadowSide: null },
+      { detail: surfaces.cloth.detail, isTinted: false },
+    ),
     feather: feathers.look,
     featherShadow: feathers.shadow,
   }

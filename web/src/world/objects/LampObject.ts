@@ -129,10 +129,7 @@ export class LampObject implements Body {
     this.drop = top - room.height + VISIBLE_MM - SHADE.height
     this.key = lampBeam(room, look.light, top - this.drop - SHADE.height)
     this.moon = moonBeam(room, tokens)
-    for (const each of [this.key, this.moon]) {
-      each.shadow.radius = tokens['light.shadow-softness']
-      this.group.add(each, each.target)
-    }
+    for (const each of [this.key, this.moon]) this.group.add(each, each.target)
     this.cone = new SpotLight(look.light.color, 0, room.height * 1.6, CONE, 0.3, 2)
     this.cone.position.set(0, -this.drop + BULB.y, 0)
     this.cone.target.position.set(0, -this.drop - room.height, 0)

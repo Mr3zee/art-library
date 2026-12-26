@@ -122,7 +122,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     /** The plate with the engraved words. */
     deskPlate: createSolidMaterial(
       { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.6, roughness: tokens['material.brass.roughness'] * 1.5, normalMap: surfaces.brass.normal },
-      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true, isOnDesk: true },
+      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true, isOnDesk: true, isMetal: true },
     ),
     deskFelt: createPlainMaterial({ color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.62), roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(1.4, 1.4) }, true),
     /** The folded paper below `bellCard`. It stands on the bookcase, so it has only the light of the room. */

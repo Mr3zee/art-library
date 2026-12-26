@@ -24,7 +24,7 @@ export function createRecipes(surfaces: Surfaces, tokens: Tokens, night: NightUn
         roughness: tokens['material.brass.roughness'],
         normalMap: surfaces.brass.normal,
       },
-      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, isOnDesk, ...(shelf ? { shelf } : {}) },
+      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, isMetal: true, isOnDesk, ...(shelf ? { shelf } : {}) },
     )
   /** Paper with a printed text. Each sheet shows its own part of the picture. */
   const paper = (shelf?: ShelfUniforms, isOnDesk = false) =>

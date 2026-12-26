@@ -134,8 +134,6 @@ export const tokenSchema = {
   'light.halo': number('ratio', 0, 1),
   /** The place of the light in front of the bookcase, in parts of the width of the view. Its height is the rim of the shade. */
   'light.lamp-distance': number('ratio', 0.4, 1.2),
-  /** The half of the width of a soft edge, in texels. A wider edge would show the steps of the picture of the shadow, see `smoothShadows`. */
-  'light.shadow-softness': number('ratio', 0, 2.5),
 
   // Physical materials. A design can't make a mirror: a roughness has a lower limit.
   'material.cloth.roughness': number('ratio', 0.6, 1),
