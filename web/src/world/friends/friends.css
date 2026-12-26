@@ -183,13 +183,19 @@
   position: absolute;
   inset: auto calc(var(--mm) * 3) 0.48em;
   display: flex;
+  align-items: flex-end;
   justify-content: flex-end;
   gap: 1em;
   font-size: 0.9em;
 }
 
 .book-foot .paper-word {
-  white-space: nowrap;
+  min-width: 0;
+  text-wrap: balance;
+}
+
+.book-foot .paper-word:last-child:not(:first-child) {
+  text-align: end;
 }
 
 .book-foot > :first-child {
@@ -238,6 +244,11 @@
   /* Some titles are one very long word. */
   overflow-wrap: anywhere;
   scrollbar-width: none;
+}
+
+/* A pencil line under each item leads the eye to its word at the other side. */
+.book-list li + li {
+  border-top: 1px solid color-mix(in srgb, var(--color-ink-pencil) 26%, transparent);
 }
 
 .book-list b,
