@@ -114,9 +114,9 @@ function createProbe(engine: Engine) {
     get isMoving() {
       return engine.motor.isMoving || engine.hasWaitingChange
     },
-    /** Nothing moves, and no sharper picture follows. */
+    /** Nothing moves, no sharper picture follows, and no lamp of a sign goes on later. */
     get isSettled() {
-      return engine.isSettled
+      return engine.isSettled && !engine.isLampOfSignDue
     },
     get isStartComplete() {
       return engine.isStartComplete
