@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { Vector3 } from 'three'
+import { DataUtils, MathUtils, Vector3, type DataTexture } from 'three'
 import { parseDesign } from '../../design/validate.ts'
 import { createRoom } from '../room.ts'
 import { lampBeam, moonBeam } from './beams.ts'
 
 const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('../../design/warm-study.design.json', import.meta.url), 'utf8')))
 const room = createRoom({ bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, canSpaceMm: 205, cartBoardMm: 186 }, tokens)
-const beams = { lamp: lampBeam(room, { color: '#ffffff', power: 1, distance: 0.72 }, room.lamp.top - 130), moon: moonBeam(room, tokens) }
+const beamOf = { lamp: () => lampBeam(room, { color: '#ffffff', power: 1, distance: 0.72 }, room.lamp.top - 130), moon: () => moonBeam(room, tokens) }
+const beams = { lamp: beamOf.lamp(), moon: beamOf.moon() }
 /** The pixels of the picture of the shadows at the best quality. */
 const PIXELS = 2048
 const WALL = -230
@@ -25,6 +26,32 @@ for (const [name, beam] of Object.entries(beams)) {
       const place = placeOf(x, y, z)
       assert.ok(Math.max(...place.toArray().map(Math.abs)) <= 1, `${String(x)}, ${String(y)}, ${String(z)}: ${place.toArray().join(', ')}`)
     }
+  })
+
+  void test(`a wall behind one thing alone still gets its shadow: ${name}`, () => {
+    // The catalog of elements puts its wall there.
+    for (const x of [0, room.width]) for (const y of [0, room.height]) assert.ok(Math.max(...placeOf(x, y, -400).toArray().map(Math.abs)) <= 1)
+  })
+
+  void test(`the light beside the room has no step at the edge of its cone: ${name}`, () => {
+    const own = beamOf[name as keyof typeof beamOf]()
+    own.reachTo({ ...room, ends: { left: -900, right: room.width + 900 } })
+    own.updateMatrixWorld()
+    own.shadow.updateMatrices(own)
+    const { data, width } = (own.map as DataTexture).image as unknown as { data: Uint16Array; width: number }
+    const forward = own.target.position.clone().sub(own.position).normalize()
+    let step = 0
+    for (let row = 0; row < width; row++) {
+      let before = { passes: 1, light: 0 }
+      for (let column = 0; column < width; column++) {
+        const direction = new Vector3(((column + 0.5) / width) * 2 - 1, ((row + 0.5) / width) * 2 - 1, 0.5).unproject(own.shadow.camera).sub(own.position).normalize()
+        const passes = MathUtils.smoothstep(direction.dot(forward), Math.cos(own.angle), Math.cos(own.angle * (1 - own.penumbra)))
+        const light = passes * DataUtils.fromHalfFloat(data[(row * width + column) * 4] ?? 0)
+        if (Math.min(passes, before.passes) < 0.03) step = Math.max(step, Math.abs(light - before.light))
+        before = { passes, light }
+      }
+    }
+    assert.ok(step < 0.1, String(step))
   })
 
   void test(`no edge of a shadow has steps that a person sees: ${name}`, () => {

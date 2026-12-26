@@ -16,12 +16,16 @@ const FRONT_Z = -60
 /** The wall is behind all things that throw a shadow, and the things in front of the reader come up to `NEAR_Z`. */
 const BACK_Z = -270
 const NEAR_Z = 300
+/** The catalog of elements puts a wall behind one thing alone. For a deep thing, that wall is behind the wall of the room. */
+const FARTHEST_Z = -600
 /** The room at the sides of the furniture that a usual window shows. */
 const BESIDE = 450
 /** The first thing with a shadow, as a part of the way from the light to the front of the furniture. */
 const FIRST = 0.24
 /** At the end of its cone, a light can't get much stronger. */
 const MOST_FILL = 14
+/** Below this part of the light in its cone, the light gets no full help. */
+const SOFT_END = 0.35
 
 interface Beam {
   position: Vector3
@@ -51,7 +55,7 @@ interface Frame {
 function frameOf({ width, height, floor, ends }: Room, from: Vector3): Frame {
   const sides = [Math.max(ends.left, -BESIDE), Math.min(ends.right, width + BESIDE)]
   const places = [
-    ...[BACK_Z, 0].flatMap((z) => sides.flatMap((x) => [0, height].map((y) => [x, y, z] as const))),
+    ...[FARTHEST_Z, 0].flatMap((z) => sides.flatMap((x) => [0, height].map((y) => [x, y, z] as const))),
     // The view gets narrower to the reader.
     ...[0.1, 0.9].flatMap((share) => [floor, height * 0.95].map((y) => [width * share, y, NEAR_Z] as const)),
   ]
@@ -90,7 +94,7 @@ export class BeamLight extends SpotLight {
     shadow.bias = -0.0008
     shadow.normalBias = 1.8
     shadow.camera.near = position.z * FIRST
-    shadow.camera.far = position.z - BACK_Z + 30
+    shadow.camera.far = position.z - FARTHEST_Z
     const ahead = new Object3D()
     shadow.updateMatrices = () => {
       ahead.matrixWorld.copyPosition(this.matrixWorld)
@@ -136,7 +140,7 @@ export class BeamLight extends SpotLight {
       const edge = side === 'left' ? 0 : room.width
       const isBeside = side === 'left' ? point.x < 0 && isCut({ ...room, ends }, side) : point.x > room.width && isCut({ ...room, ends }, side)
       const passes = through(direction)
-      if (!isBeside || passes < 0.01) return own
+      if (!isBeside || passes <= 0) return own
       // From the edge of the room to the column, the light goes softly to the light that both rooms have there.
       inRoom.set(edge, point.y, FRONT_Z).sub(position)
       const nearDistance = inRoom.length()
@@ -144,7 +148,8 @@ export class BeamLight extends SpotLight {
       const share = MathUtils.smoothstep(Math.abs(point.x - edge) / Math.abs(ends[side] - edge), 0, 1)
       const distance = position.distanceTo(target.position)
       const wanted = MathUtils.lerp(atEdge, beside / (distance * distance), share)
-      return own * Math.min(MOST_FILL, wanted / onFront(direction, way))
+      // At the edge of the cone, the light ends softly. A step there would show the points of this picture.
+      return own * MathUtils.lerp(1, Math.min(MOST_FILL, wanted / onFront(direction, way)), MathUtils.smoothstep(passes, 0, SOFT_END))
     })
   }
 
