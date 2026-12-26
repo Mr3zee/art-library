@@ -46,7 +46,7 @@
 
 /* The marks of the pen for the keyboard are in `world.css`. */
 .paper input:focus-visible {
-  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% max(2px, 0.11em) no-repeat;
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% 0.12em no-repeat;
   outline: 0.14em solid transparent;
 }
 
@@ -384,7 +384,7 @@
   /* The tag slides down from behind its label, and the words are on it from the start. The paper of the 3D scene has the same way. */
   --up: calc((1 - clamp(0, (var(--way) - 0.35) / 0.65, 1)) * (100% + var(--tag-gap, 0px)));
   transform: translateY(calc(var(--up) * -1));
-  clip-path: inset(max(0px, var(--up) - var(--tag-gap, 0px)) -2px -2px);
+  clip-path: inset(max(0px, var(--up) - var(--tag-gap, 0px)) 0 0);
 }
 
 .label-tag > div {

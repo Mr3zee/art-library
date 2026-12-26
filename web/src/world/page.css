@@ -678,7 +678,7 @@
 .note-sheet textarea:focus-visible,
 .entry textarea:focus-visible {
   /* The pen is on the line. */
-  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% max(2px, calc(var(--line) * 0.07)) no-repeat;
+  background: linear-gradient(var(--color-ink-pen) 0 0) 0 100% / 100% calc(var(--line) * 0.075) no-repeat;
   outline: 0.14em solid transparent;
 }
 

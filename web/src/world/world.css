@@ -82,7 +82,7 @@ body,
   --pen-mark:
     linear-gradient(var(--color-ink-pen) 0 0) 0 calc(100% - 0.22em) / 100% 0.11em no-repeat,
     linear-gradient(var(--color-ink-pen) 0 0) 0.1em 100% / 86% 0.09em no-repeat;
-  --pen-stroke: linear-gradient(var(--color-ink-pen) 0 0) 0 50% / max(2px, 0.18em) 94% no-repeat;
+  --pen-stroke: linear-gradient(var(--color-ink-pen) 0 0) 0 50% / 0.18em 94% no-repeat;
 }
 
 :is(.paper, .page, .mirror-visible, .door-ways) :is(button, a):focus-visible {
