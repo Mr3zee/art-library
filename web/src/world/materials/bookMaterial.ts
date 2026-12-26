@@ -11,7 +11,7 @@ import {
 import { tokens } from '../../design/design.ts'
 import type { Tokens } from '../../design/schema.ts'
 import { CURVE, FAN_MM, JOINT_MM, SILK, type Binding } from '../books/caseGeometry.ts'
-import { FRONT_MARKS, KEPT_TITLE } from '../books/bookForm.ts'
+import { FRONT_MARKS } from '../books/bookForm.ts'
 import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
 import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
