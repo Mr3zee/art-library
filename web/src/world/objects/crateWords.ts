@@ -1,14 +1,15 @@
 import { t } from '../../texts/texts.ts'
 
-type Wing = 'BOOKS' | 'VIDEO' | 'GAMES'
-
-const KINDS = { BOOKS: 'other', VIDEO: 'VIDEO', GAMES: 'GAMES' } as const satisfies Record<Wing, string>
-
-/** The things of a room, for a text of the crate that has a word for each kind. */
-export const kindIn = (wing: Wing) => ({ wing: KINDS[wing] })
-
-/** The number of the things in the crate with their noun: a room of films has cans, and a room of games has games. */
-export function thingsIn(wing: Wing, count: number): string {
-  if (wing === 'VIDEO') return t('crate.things.cans', { count })
-  return wing === 'GAMES' ? t('crate.things.games', { count }) : t('crate.things.books', { count })
+/** What the crate of a room calls its things. */
+export interface CrateWords {
+  /** For a text with a word for each kind of thing. `other` is a book. */
+  readonly kind: { readonly wing: 'VIDEO' | 'GAMES' | 'other' }
+  /** The number of the things with their noun, for example "4 cans". */
+  readonly things: (count: number) => string
 }
+
+export const CRATE_WORDS = {
+  books: { kind: { wing: 'other' }, things: (count) => t('crate.things.books', { count }) },
+  cans: { kind: { wing: 'VIDEO' }, things: (count) => t('crate.things.cans', { count }) },
+  games: { kind: { wing: 'GAMES' }, things: (count) => t('crate.things.games', { count }) },
+} as const satisfies Record<string, CrateWords>

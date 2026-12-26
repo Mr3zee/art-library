@@ -2,6 +2,7 @@ import { tokens } from '../../../design/design.ts'
 import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { onlyItems } from '../../books/emptyShelves.ts'
 import { films } from '../../films/films.ts'
+import { CRATE_WORDS } from '../../objects/crateWords.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { rangeOf } from '../../objects/drawerLetters.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
@@ -29,6 +30,7 @@ export const room: RoomDescription = {
   wing: 'VIDEO',
   items: films,
   ...onlyItems(true),
+  crateWords: CRATE_WORDS.cans,
   layout: layOutFilmRoom,
   look: {
     wall: { surface: arches, color: colors.wall },

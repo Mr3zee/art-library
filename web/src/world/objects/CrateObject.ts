@@ -8,8 +8,7 @@ import { Spring, type Motor } from '../springs.ts'
 import type { KeptBook } from '../books/ItemField.ts'
 import type { Place } from '../books/Actor.ts'
 import { formats, t } from '../../texts/texts.ts'
-import type { Wing } from '../rooms/RoomDescription.ts'
-import { kindIn, thingsIn } from './crateWords.ts'
+import type { CrateWords } from './crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
 import { addScrew, at } from './parts.ts'
@@ -42,13 +41,13 @@ const RAISED_MM = 60
 const REFUSAL_MILLIS = 2600
 /** More thin books don't fit. */
 const MOST_BOOKS = 26
-const willFall = (wing: Wing, count: number) => t('crate.tag.will-fall', { things: thingsIn(wing, Math.min(count, MOST_BOOKS)) })
+const willFall = (words: CrateWords, count: number) => t('crate.tag.will-fall', { things: words.things(Math.min(count, MOST_BOOKS)) })
 /** A text of the tag with so many letters fits on one line. */
 const SHORT = 12
 /** All texts of the tag, with the size of the letters. */
-const tagTexts = (wing: Wing) => [
+const tagTexts = (words: CrateWords) => [
   ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, share: 1 })),
-  ...[t('crate.tag.no-space', kindIn(wing)), ...Array.from({ length: MOST_BOOKS }, (_, index) => willFall(wing, index + 1))].map((text) => ({ text, share: 0.86 })),
+  ...[t('crate.tag.no-space', words.kind), ...Array.from({ length: MOST_BOOKS }, (_, index) => willFall(words, index + 1))].map((text) => ({ text, share: 0.86 })),
 ]
 
 /** A wooden crate for the books that the user gives away. Its bottom is a trapdoor with a brass ring. */
@@ -70,7 +69,7 @@ export class CrateObject implements Body {
   private readonly card = new Group()
   /** Half turns of the tag. */
   private readonly turn = new Spring(0, 0.003, tokens['motion.settle'])
-  private readonly wing: Wing
+  private readonly crateWords: CrateWords
   private words = t('crate.tag')
   private shownWords = this.words
   readonly trap: Trapdoor
@@ -98,8 +97,8 @@ export class CrateObject implements Body {
   isGapAtRest: () => boolean = () => true
   onMove: () => void = () => undefined
 
-  constructor({ materials, room, wing, sizeOf, motor }: BodyParts) {
-    this.wing = wing
+  constructor({ materials, room, crateWords, sizeOf, motor }: BodyParts) {
+    this.crateWords = crateWords
     this.motor = motor
     this.sizeOf = sizeOf
     this.room = room
@@ -206,7 +205,7 @@ export class CrateObject implements Body {
       this.card.remove(paper)
       paper.geometry.dispose()
     }
-    this.sheet = new TextSheet(tagTexts(this.wing).map(({ text, share }) => ({ ...TAG, text, size: tokens['size.tag-text'] * share, font: 'font.typewriter', lines: text.length > SHORT ? 2 : 1 })), density * 1.1)
+    this.sheet = new TextSheet(tagTexts(this.crateWords).map(({ text, share }) => ({ ...TAG, text, size: tokens['size.tag-text'] * share, font: 'font.typewriter', lines: text.length > SHORT ? 2 : 1 })), density * 1.1)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     for (const side of [0, 1]) {
@@ -221,7 +220,7 @@ export class CrateObject implements Body {
   }
 
   private rectOf(text: string) {
-    return this.sheet?.rectOf(Math.max(0, tagTexts(this.wing).findIndex((each) => each.text === text))) ?? ([0, 0, 1, 1] as const)
+    return this.sheet?.rectOf(Math.max(0, tagTexts(this.crateWords).findIndex((each) => each.text === text))) ?? ([0, 0, 1, 1] as const)
   }
 
   private get side(): 0 | 1 {
@@ -236,7 +235,7 @@ export class CrateObject implements Body {
   /** What the crate says on its tag. */
   private say() {
     const { count, isFull, falling } = this.status
-    const words = this.isRefused ? t('crate.tag.no-space', kindIn(this.wing)) : falling > 0 ? willFall(this.wing, falling) : t(isFull && count > 0 ? 'crate.tag.full' : 'crate.tag')
+    const words = this.isRefused ? t('crate.tag.no-space', this.crateWords.kind) : falling > 0 ? willFall(this.crateWords, falling) : t(isFull && count > 0 ? 'crate.tag.full' : 'crate.tag')
     if (this.words === words) return
     this.words = words
     this.motor.start(this.step)
@@ -459,7 +458,7 @@ function labelOf(crated: CrateBookView): string {
 
 /** The books come first, from the left to the right, and then the ring. */
 function describeCrate(body: CrateObject | null, { engine, crate }: RoomState): RoomItem[] {
-  const { wing, books, gap, isFull } = crate
+  const { words, books, gap, isFull } = crate
   const pull = () => {
     if (books.length === 0) body?.touch(1)
     crate.pull()
@@ -481,7 +480,7 @@ function describeCrate(body: CrateObject | null, { engine, crate }: RoomState): 
   items.push({
     role: 'button',
     name: 'crate-ring',
-    label: gap?.isAll ? t('crate.ring.again.spoken', { count: gap.itemIds.length, things: thingsIn(wing, gap.itemIds.length) }) : t('crate.ring.spoken'),
+    label: gap?.isAll ? t('crate.ring.again.spoken', { count: gap.itemIds.length, things: words.things(gap.itemIds.length) }) : t('crate.ring.spoken'),
     hotspot: () => body?.ringSpot() ?? null,
     use: pull,
     grab: ({ y }) => {
@@ -504,7 +503,7 @@ function describeCrate(body: CrateObject | null, { engine, crate }: RoomState): 
     },
   })
   const count = books.length
-  return [{ role: 'group', name: 'crate', label: isFull && count > 0 ? t('crate.full.spoken', { ...kindIn(wing), things: thingsIn(wing, count) }) : t('crate.spoken', { ...kindIn(wing), count, things: thingsIn(wing, count) }), items }]
+  return [{ role: 'group', name: 'crate', label: isFull && count > 0 ? t('crate.full.spoken', { ...words.kind, things: words.things(count) }) : t('crate.spoken', { ...words.kind, count, things: words.things(count) }), items }]
 }
 
 /** How far each book of the crate is above or below its usual place. */

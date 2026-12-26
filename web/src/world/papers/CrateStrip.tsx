@@ -5,7 +5,6 @@ import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { kindIn, thingsIn } from '../objects/crateWords.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
@@ -63,7 +62,7 @@ export function CrateStrip({ engine, crate, rect, onClose, onStill }: CrateStrip
     <PaperLayer engine={engine} className="crate-strip" isOpen={isOpen} rect={rect} unit={UNIT} z={SLIP_Z} home={home} build={build} onStill={onStill}>
       {kept && (
         <div role="group" aria-label={kept.kind === 'book' ? t('crate.strip.spoken', { title: kept.crated.book.title }) : t('crate.strip.all.spoken')} className="slip-text">
-          <StripText note={kept} wing={crate.wing} />
+          <StripText note={kept} words={crate.words} />
           <div className="slip-actions strip-actions" ref={actions}>
             {kept.kind === 'book' && !kept.isOpenFloor && <BookWords crated={kept.crated} crate={crate} />}
             {kept.kind === 'book' && kept.isOpenFloor && <Word onClick={() => { crate.letFall(kept.crated.book.itemId) }}>{t('crate.strip.for-good')}</Word>}
@@ -77,12 +76,12 @@ export function CrateStrip({ engine, crate, rect, onClose, onStill }: CrateStrip
   )
 }
 
-function StripText({ note, wing }: { note: StripNote; wing: CrateControls['wing'] }) {
+function StripText({ note, words }: { note: StripNote; words: CrateControls['words'] }) {
   if (note.kind === 'news') return <p dir="auto" data-problem>{note.text}</p>
   if (note.kind === 'floor') {
     return (
       <>
-        <p dir="auto">{t('crate.strip.will-fall', { things: thingsIn(wing, note.count) })}</p>
+        <p dir="auto">{t('crate.strip.will-fall', { things: words.things(note.count) })}</p>
         <small>{t('crate.strip.gone', { count: note.count })}</small>
       </>
     )
@@ -90,7 +89,7 @@ function StripText({ note, wing }: { note: StripNote; wing: CrateControls['wing'
   const { crated, isOpenFloor } = note
   const writing = writingOf(crated)
   const small = isOpenFloor
-    ? writing ? t('crate.strip.card-gone', { writing }) : t('crate.strip.book-gone', kindIn(wing))
+    ? writing ? t('crate.strip.card-gone', { writing }) : t('crate.strip.book-gone', words.kind)
     : crated.origin ? (writing ?? t('crate.strip.empty-card')) : t('crate.strip.shelf-is-gone')
   return (
     <>

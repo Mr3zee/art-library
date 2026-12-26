@@ -2,6 +2,7 @@ import colors from '../../../design/books.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { books } from '../../books/books.ts'
 import { onlyItems } from '../../books/emptyShelves.ts'
+import { CRATE_WORDS } from '../../objects/crateWords.ts'
 import { addressBook } from '../../objects/AddressBook.ts'
 import { bell } from '../../objects/BellObject.ts'
 import { drawers } from '../../objects/CatalogDrawers.ts'
@@ -32,6 +33,7 @@ export const room: RoomDescription = {
   wing: 'BOOKS',
   items: books,
   ...onlyItems(false),
+  crateWords: CRATE_WORDS.books,
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },
