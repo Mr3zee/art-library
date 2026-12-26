@@ -4,6 +4,11 @@ import { CARD_Z, type CardPlace } from './catalogRect.ts'
 import type { PaperSpec, ScreenPose } from './Papers.ts'
 
 export const UNIT = tokens['size.slip-grain']
+/**
+ * In the drawer, the found cards stand so far behind the first card, and the guide is behind both. The first card moves forward into its
+ * drawer. The found cards go straight down, because they can leave while the first card stays, and they must not go through it.
+ */
+export const BEHIND_MM = { found: 7.5, guide: 11.5 }
 /** The card rises when the drawer is so far out. Then the card is in front of the ledge above the drawers. */
 const OPEN_ENOUGH = 0.72
 
