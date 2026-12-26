@@ -698,7 +698,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
   is never 404 `NOT_FOUND`, because this would tell the reader more than the list (P-046).
 - When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
 - A body with at most 64 KiB is complete before its answer starts. When it fails, the browser gets the status, the headers, and the end of the
-  connection. When a larger body or one without a length fails, the gateway closes the connection first, so that Ktor can't end the answer like a complete one.
+  connection. A cover of a friend is different: its route reads such a body itself and answers with a normal error (P-197). When a larger body or one without a length fails, the gateway closes the connection first, so that Ktor can't end the answer like a complete one.
   `BodiesInParts.kt` does both for all routes.
 - A friend on another instance uses the same routes. `federation` makes the call, checks the answer, and stores nothing of it. The browser never
   contacts the other instance.
@@ -727,7 +727,8 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `SendRequest`, `AcceptLetter`, `ConfirmNewLock`: `ABORTED` | 409 `LOCK_CHANGED` |
 | `ReadFriendCover`: `FAILED_PRECONDITION` | 409 `FRIEND_PAUSED` |
 | `ReadFriendCover`: `UNAVAILABLE`, also when `federation` itself isn't available | 503 `FRIEND_OFFLINE` |
-| `ReadFriendCover`: `ABORTED` or another failure after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
+| `ReadFriendCover`: `ABORTED` or another failure after the header, cover with at most 64 KiB | 503 `FRIEND_OFFLINE`, the same answer for each cause and as for `UNAVAILABLE` (P-197) |
+| `ReadFriendCover`: the same, larger cover | The answer has started, so the gateway breaks it, and the browser keeps no incomplete image. |
 
 The logs, the traces, and the metrics of the gateway have no ID of a friend or of an item of a friend (P-049). They have
 the route template, for example `/api/v1/(session)/friends/{friendId}/library`, and no query, because the version of a room
@@ -1257,7 +1258,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
 | `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
-| `cover_upload` | Cover, account that uploaded it, and whether the picture is a copy of a friend's cover. Two accounts can upload the same image. The export has no copies. |
+| `cover_upload` | Cover, and account that uploaded it. The copy of a friend's cover is an upload too. Two accounts can upload the same image. The export has these covers. |
 | `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
 
 `federation` database:
