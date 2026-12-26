@@ -1,0 +1,51 @@
+import type { ItemBox, ItemSize } from '../books/itemBox.ts'
+
+/** The outside of a travel case, in millimeters. The client gives its size (`caseLook` in `shared/client`), and nothing stands out of it. */
+
+/** A case is higher than a can. */
+export const isCaseSize = ({ height }: Pick<ItemSize, 'height'>) => height > 184
+
+/** The leather is inside of the size, because the strap and the metal are on it. */
+export const LEATHER = { side: 0.9, end: 0.5, front: 1.6, round: 3.2 } as const
+/** The metal on each corner. */
+export const CORNER_MM = 14
+/** The strap goes around the case below the upper corners. It has the color of the status. */
+export const STRAP = { from: 171, to: 184, front: 0.9 } as const
+export const BUCKLE = { width: 17, height: 17, front: 0.1 } as const
+/** The printed paper on the front, with its thin metal frame. */
+export const PANEL = { side: 1.5, from: 11, to: 167, front: 1, frame: 1 } as const
+/** The poster on the side. The reader sees it when the case shows its front. */
+export const SIDE_POSTER = { from: 14, to: 164, width: 100, out: 0.3 } as const
+/** The front wall is this thick. It opens to the reader and is the lid then. */
+export const FRONT_WALL_MM = 10
+/** The walls of the open case beside and below the cans. */
+export const CASE_WALL_MM = 6
+/** The inner side of the front wall: a flat tray for the strip. */
+export const TRAY = { wall: 1.6, depth: 6 } as const
+
+/** A case for fewer cans has one buckle, and the other ones have two, also while they are folded. So the buckles stay when a case folds. */
+const TWO_BUCKLES_FROM = 8
+/** The place of the two buckles, as a share of the width. The number is the second one of `traits`. With 0, both lie in the middle and look like one. */
+export const BUCKLE_SHARE = 0.3
+export const bucklesOf = (cans: number): 0 | 1 => (cans >= TWO_BUCKLES_FROM ? 1 : 0)
+
+export const panelSize = (thickness: number) => ({ width: thickness - 2 * PANEL.side, height: PANEL.to - PANEL.from })
+
+/** The place of the poster on the panel: a strip at the top of a narrow case, a wide picture at the top, or the left part of a wide case. */
+export const PICTURE = {
+  narrow: { below: 60, height: 22 },
+  middle: { below: 170, height: 60 },
+  wide: { share: 0.44 },
+} as const
+
+export function pictureOf(width: number): { width: number; height: number } {
+  const { height } = panelSize(0)
+  if (width < PICTURE.narrow.below) return { width, height: PICTURE.narrow.height }
+  if (width < PICTURE.middle.below) return { width, height: PICTURE.middle.height }
+  return { width: width * PICTURE.wide.share, height }
+}
+
+export const caseBoxes = ({ thickness, height, depth }: ItemSize): readonly ItemBox[] => [[[0, 0, -depth], [thickness, height, 0]]]
+
+export const strapBox = ({ thickness }: ItemSize): ItemBox => [[0, STRAP.from, -STRAP.front - 1], [thickness, STRAP.to, 0]]
+export const strapOnSide = ({ thickness, depth }: ItemSize): ItemBox => [[thickness - 1, STRAP.from, -depth], [thickness, STRAP.to, 0]]

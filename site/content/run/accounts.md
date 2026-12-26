@@ -35,18 +35,18 @@ A brass key hangs beside your reader's card, on a small board with a paper tag. 
 
 In a narrow window, pull the desk or use the arrow keys to see all of the keeper's side.
 
-The desk is empty there in this version. The tag of the key already helps you: it gets a red edge when something needs attention.
+The desk is empty there in this version, see [What comes next](../next.md#care-for-the-library-in-the-room). The tag of the key works: it gets a red edge when something needs attention.
 
 | Tag | What to do |
 |---|---|
 | Keeper's side | Nothing |
 | No copy of the key | [Make a backup](backup.md), and keep a copy of the key outside of the computer. |
-| Key refused | Another library knows a different key of yours. Read the letter in the room. |
+| Key refused | All other libraries that yours knows refuse its key. See [Troubleshooting](troubleshooting.md#other-libraries-refuse-the-key). |
 | Look at the proxy | A setting of your proxy is wrong. Compare it with [Reverse proxies](proxies.md). |
 
 ## Accounts in the terminal
 
-The room has no objects for the other tasks yet. Until then, use `curl` and `jq` on the computer of the instance.
+The room has no objects for the next tasks yet. Use `curl` and `jq` on the computer of the instance.
 
 First sign in. The first command asks for your password and doesn't show it. Run it alone, and then the next ones:
 
@@ -118,6 +118,16 @@ curl --silent --cookie "$cookies" --request DELETE $api/admin/accounts/$id
 > This deletes the account with all of its books, reviews, and notes at once. Only a backup brings it back.
 
 You can't turn off or delete your own account.
+
+## A copy of your own data
+
+Each reader can make a copy of their own library. Nobody can make one of another account, not even you. The reader signs in with their own user name, as in [Accounts in the terminal](#accounts-in-the-terminal). On another computer than the one of the instance, the line `api=` needs the address of your library.
+
+```sh
+curl --fail --cookie "$cookies" --json '{"privateNotes": true}' --output my-library.zip $api/library/export
+```
+
+Write `false` in place of `true` to leave out all private notes. [Privacy in plain words](../use/privacy.md#take-your-data-with-you) has the content of the file and the limits. The copy doesn't replace a [backup](backup.md): an instance can't read it back in.
 
 ## Sign out
 

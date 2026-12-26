@@ -7,6 +7,7 @@ const FILM_STATUSES: Partial<Record<string, () => string>> = {
   NOT_STARTED: () => t('film.status.not-started'),
   IN_PROGRESS: () => t('film.status.in-progress'),
   FINISHED: () => t('film.status.finished'),
+  WAITING: () => t('series.status.waiting'),
 }
 
 /** The word of the status, or an empty text for a film without one. */

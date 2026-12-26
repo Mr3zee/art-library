@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { expectFreeControls } from './controls.ts'
 import { installRecorder, record } from './recorder.ts'
-import { announced, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, press, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
+import { announced, findProblems, logDifference, MOST_DIFFERENT, MOST_VALUES, NIGHTLY, openWithoutScene, rest, restTexts, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -20,7 +20,7 @@ async function openRoom(page: Page, options = '') {
 }
 
 const cansOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.books
-  .filter((can) => can.area === area && can.mode === 'shelf' && can.top > window.room.openings[area].top - 4 && can.bottom < window.room.openings[area].bottom + 4)
+  .filter((can) => can.area === area && can.mode === 'shelf' && !window.room.engine.field.bookOf(can.itemId)?.case && can.top > window.room.openings[area].top - 4 && can.bottom < window.room.openings[area].bottom + 4)
   .sort((a, b) => a.board - b.board || a.x - b.x)
   .map(({ itemId, title, left, right, top, bottom }) => ({ itemId, title, kind: window.room.engine.field.bookOf(itemId)?.kind, x: (left + right) / 2, y: (top + bottom) / 2 })), area)
 
@@ -328,28 +328,6 @@ test('a can from the crate opens, and its reader can change nothing', async ({ p
   await expect(leader(page)).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect.poll(() => pulled(page)).toEqual({ away: null, way: 0, lid: 0 })
-})
-
-test('a series stays on its board when a reader presses it or its key, and in the crate it has no word that opens it', async ({ page }) => {
-  await openRoom(page)
-  await press(page, 'lever')
-  await rest(page)
-  const series = (await cansOf(page)).find(({ kind }) => kind === 'SERIES')
-  if (!series) throw new Error('There is no series in the view.')
-  await page.mouse.click(series.x, series.y)
-  await rest(page)
-  expect(await pulled(page)).toEqual({ away: null, way: 0, lid: 0 })
-  await page.locator(`.mirror [data-item="${series.itemId}"]`).focus()
-  await page.keyboard.press('Enter')
-  await rest(page)
-  expect(await pulled(page)).toEqual({ away: null, way: 0, lid: 0 })
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.keyboard.press('Space')
-  await page.keyboard.press('Delete')
-  await page.locator(`[data-object="crate-book ${series.itemId}"]`).press('Enter')
-  const strip = page.locator('.crate-strip')
-  await expect(strip.getByRole('button', { name: /^Put it back on / })).toBeVisible()
-  await expect(strip.getByRole('button', { name: 'Open it' })).toHaveCount(0)
 })
 
 test('a can whose papers don\'t load goes back, and the slip opens it again', async ({ page, browserName }) => {

@@ -158,7 +158,8 @@ class TurnTest {
     /** A turn is a drop at the same place: the same order, the same boards, and the same reach. */
     @Test
     fun aTurnMovesWhatADropMoves() = runTest {
-        for (wing in listOf(Wing.BOOKS, Wing.VIDEO)) for (boardMm in listOf(300.0, 440.0, 700.0)) {
+        // The widest travel case has 400 mm, so it needs a longer board than the books.
+        for ((wing, boards) in listOf(Wing.BOOKS to listOf(300.0, 440.0, 700.0), Wing.VIDEO to listOf(440.0, 560.0, 700.0))) for (boardMm in boards) {
             val shape = BookcaseShape(boardMm = boardMm)
             val random = Random(boardMm.toInt())
             // Each one has its own library, and both libraries are the same at the start.
@@ -170,7 +171,7 @@ class TurnTest {
                         val before = model.state.value.shelves
                         val row = before.filter { it.books.isNotEmpty() }.random(random)
                         val slot = row.slots.random(random)
-                        val left = row.slots.getOrNull(slot.index - 1)
+                        val left = row.slots.lastOrNull { it.index < slot.index }
                         model.turn(slot.itemId)
                         // In the hand, an item also goes on a stack at the end of the board before. It leaves a stack at the place that it had there.
                         if (slot.stackId != null || (left?.stackId != null && left.board != slot.board)) dropping.turn(slot.itemId)

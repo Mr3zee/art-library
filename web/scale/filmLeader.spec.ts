@@ -4,7 +4,7 @@ import type { LeaderWay } from '../src/world/films/leaderPath.ts'
 import { turnLampOff } from './contrast.ts'
 import { NIGHTLY, rest, restTexts, START_LIMIT, test } from './room.ts'
 
-/** The parts of the open can that these tests look at. */
+/** The parts of the open can that these tests look at. The page has them as `openFilm`. */
 interface Can { leader: Mesh; film: { way: LeaderWay }; reel: { rotation: { z: number } }; axis: Vector3; onChange: () => void }
 
 /** A film with a line, so its leader has a status and a rating. */
@@ -31,6 +31,12 @@ async function openCan(page: Page, isNight: boolean) {
   await expect(page.locator('.film-page')).toHaveAttribute('data-ready', 'true')
   await page.mouse.move(3, 3)
   await rest(page)
+  await page.evaluate(() => {
+    // A film and the season of a series have the same can, card, and reel. The leader is only in the can of a film.
+    const { can, hand } = window.room.engine.pulled as unknown as { can: object; hand: object }
+    const shared = ['can', 'card', 'reel']
+    Object.assign(window, { openFilm: new Proxy(can, { get: (film, name): unknown => Reflect.get(shared.includes(String(name)) ? hand : film, name) }) })
+  })
 }
 
 /** A picture with the film, one with a film that shines, and one without a film. The shadow of the film is in all of them. */
@@ -38,7 +44,7 @@ async function takePair(page: Page) {
   const show = async (isShown: boolean) => {
     await page.evaluate((isShown) => {
       // Nothing tells the lamps about it, so they keep the shadow of the film.
-      const { leader } = window.room.engine.pulled as unknown as Can
+      const { leader } = Reflect.get(window, 'openFilm') as Can
       leader.visible = isShown
       window.room.engine.motor.redraw()
     }, isShown)
@@ -46,7 +52,7 @@ async function takePair(page: Page) {
   }
   const take = async () => (await page.screenshot({ scale: 'device' })).toString('base64')
   const shine = (glow: number) => page.evaluate((glow) => {
-    const { leader } = window.room.engine.pulled as unknown as Can
+    const { leader } = Reflect.get(window, 'openFilm') as Can
     ;(leader.material as MeshStandardMaterial).emissive.setScalar(glow)
   }, glow)
   const film = await take()
@@ -83,7 +89,7 @@ async function readFilm(page: Page) {
       const [a, b] = [colorAt(bright, x, y), colorAt(behind, x, y)]
       return Math.max(...a.map((value, channel) => Math.abs(value - (b[channel] ?? 0))))
     }
-    const { film: { way }, axis } = window.room.engine.pulled as unknown as Can
+    const { film: { way }, axis } = Reflect.get(window, 'openFilm') as Can
     const camera = window.room.engine.rig.camera as PerspectiveCamera
     const stationAt = (distance: number) => way.at(distance, { middle: axis.clone(), along: axis.clone(), across: axis.clone(), face: axis.clone() })
     const onScreen = (distance: number, across: number) => {
@@ -153,7 +159,7 @@ for (const time of ['day', 'night'] as const) {
         return context.getImageData(0, 0, image.width, image.height)
       }
       const [film, behind] = [await read(pair.film), await read(pair.behind)]
-      const { reel, axis } = window.room.engine.pulled as unknown as Can & { reel: Mesh }
+      const { reel, axis } = Reflect.get(window, 'openFilm') as Can & { reel: Mesh }
       const camera = window.room.engine.rig.camera as PerspectiveCamera
       let [most, count] = [0, 0]
       // The rim of the flange, in the lower half of the reel. Its geometry has a radius of 92.
@@ -177,7 +183,7 @@ for (const time of ['day', 'night'] as const) {
 test('the reel turns by the length of the film that comes off it, in each frame', async ({ page }) => {
   await openCan(page, false)
   const watch = () => page.evaluate(() => {
-    const can = window.room.engine.pulled as unknown as Can & { run: { value: number }; cover: { value: number }; size: { height: number }; can: Mesh }
+    const can = Reflect.get(window, 'openFilm') as Can & { run: { value: number }; cover: { value: number }; size: { height: number }; can: Mesh }
     const frames: { turn: number; out: number }[] = []
     const { onChange } = can
     can.onChange = () => {
@@ -219,7 +225,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1150, 650]] as const) {
     await openCan(page, false)
     /** The smallest distance from the card to a point of the film behind it, in millimeters of the card, at each step of the opening. */
     const { least, count } = await page.evaluate(() => {
-      const can = window.room.engine.pulled as unknown as Can & { cover: { jump: (value: number) => void }; place: () => void; group: Mesh; card: Mesh }
+      const can = Reflect.get(window, 'openFilm') as Can & { cover: { jump: (value: number) => void }; place: () => void; group: Mesh; card: Mesh }
       let [least, count] = [Infinity, 0]
       for (let step = 50; step <= 100; step++) {
         can.cover.jump(step / 100)

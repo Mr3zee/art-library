@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
 import io.github.mr3zee.artlibrary.client.js.MessageView
 import io.github.mr3zee.artlibrary.client.js.friends.JsReadOnlyBookViewModel
+import io.github.mr3zee.artlibrary.client.js.items.ItemCardView
+import io.github.mr3zee.artlibrary.client.js.items.SeasonRowView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.CrateBook
 import io.github.mr3zee.artlibrary.client.library.CrateFall
@@ -15,6 +17,7 @@ import io.github.mr3zee.artlibrary.client.library.CrateOrigin
 import io.github.mr3zee.artlibrary.client.library.CrateShape
 import io.github.mr3zee.artlibrary.client.library.CrateState
 import io.github.mr3zee.artlibrary.client.library.CrateViewModel
+import io.github.mr3zee.artlibrary.client.library.CratedSeason
 import io.github.mr3zee.artlibrary.client.library.ReadOnlyBookViewModel
 
 @JsExport
@@ -125,6 +128,14 @@ class CrateBookView internal constructor(crated: CrateBook, val book: BookView) 
     val origin: CrateOriginView? = crated.origin?.let(::CrateOriginView)
     val privateNotes: String? = crated.privateNotes
     val crossedOutNotes: Array<CrossedOutLineView> = crated.crossedOutNotes.map(::CrossedOutLineView).toTypedArray()
+    val seasons: Array<CratedSeasonView> = crated.seasons.map(::CratedSeasonView).toTypedArray()
+}
+
+/** A season of a series in the crate, see `CratedSeason` in `shared/client`. */
+@JsExport
+class CratedSeasonView internal constructor(season: CratedSeason) {
+    val row: SeasonRowView = SeasonRowView(season.row)
+    val card: ItemCardView = ItemCardView(season.card)
 }
 
 /**

@@ -8,10 +8,14 @@ import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.ClientMessages
+import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.ProblemKind
+import io.github.mr3zee.artlibrary.client.items.OpenSeriesViewModel
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -601,5 +605,31 @@ class CrateViewModelTest {
             open.pullOut(book.id)
             assertNull(open.state.value.book)
         }
+    }
+
+    /** The case opens in the crate with the same strip and the same cards, and nothing on them asks the reader to write. */
+    @Test
+    fun aSeriesInTheCrateKeepsItsSeasons() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val room = LibraryStore(InMemoryGateway(openWings = Wing.entries.toSet()).library(Wing.VIDEO))
+        val model = CrateViewModel(room, dispatcher).apply { subscribe {} }
+        val open = OpenSeriesViewModel(room, Drafts(dispatcher), DateOrder.DAY_FIRST, gateway.sharing, dispatcher).apply { subscribe {} }
+        room.load()
+        val (seen, rows) = room.state.value.library!!.items.filter { it.kind == ItemKind.SERIES }.firstNotNullOf { item ->
+            open.pullOut(item.id)
+            val rows = open.state.value.parts!!.seasons
+            open.putBack()
+            (item to rows).takeIf { rows.any { it.offersFinish || it.offersWatchAgain } && rows.any { it.latest != null } }
+        }
+        open.close()
+        model.put(seen.id)
+        val crated = model.state.value.books.single { it.face.itemId == seen.id }.seasons
+        assertEquals(rows.map { it.copy(isOpen = false, offersFinish = false, offersWatchAgain = false) }, crated.map { it.row })
+        assertEquals(rows.map { it.number to (it.latest != null) }, crated.map { it.card.season to it.card.lines.isNotEmpty() })
+        // A film has none.
+        val film = room.state.value.library!!.items.first { it.kind == ItemKind.FILM }
+        model.put(film.id)
+        assertEquals(emptyList(), model.state.value.books.single { it.face.itemId == film.id }.seasons)
+        model.close()
     }
 }

@@ -71,10 +71,13 @@ data class SeriesFace(override val facts: FaceFacts, val seasonCount: Int, val s
  * @property firstSeason the seasons on the strap, for a series with several cases. `null` for a case with only the specials.
  */
 data class SeriesCase(val cans: List<SeasonCan>, val firstSeason: Int?, val lastSeason: Int?) {
-    val widthMm: Double get() = EMPTY_MM + CAN_MM * cans.size
+    val widthMm: Double get() = widthOf(cans.size)
 
     companion object {
         const val MAX_CANS = 20
+
+        fun widthOf(cans: Int): Double = EMPTY_MM + CAN_MM * cans
+
         private const val EMPTY_MM = 12.0
         private const val CAN_MM = 19.4
     }
@@ -175,15 +178,21 @@ private fun Library.clothOf(item: LibraryItem): ItemCloth? {
 }
 
 private fun LibraryItem.seriesFace(facts: FaceFacts, record: MediaRecord?): SeriesFace {
-    val cans = seasonsWith(record).map { SeasonCan(it.number, it.year, stateOf(it)) }
-    val seasons = cans.filter { it.number != SPECIALS }
+    val cases = casesWith(record)
+    val seasons = cases.flatMap { it.cans }.filter { it.number != null && it.number != SPECIALS }
     return SeriesFace(
         facts = facts,
         seasonCount = seasons.size,
         seenCount = seasons.count { it.state == SeasonState.FINISHED },
-        cases = cans.ifEmpty { listOf(SeasonCan(number = null, year = null, SeasonState.NOT_STARTED)) }.chunked(SeriesCase.MAX_CANS) { part ->
-            val numbers = part.mapNotNull { it.number }.filter { it != SPECIALS }
-            SeriesCase(part.toList(), numbers.firstOrNull(), numbers.lastOrNull())
-        },
+        cases = cases,
     )
 }
+
+/** The cases of a series, at least one. */
+internal fun LibraryItem.casesWith(record: MediaRecord?): List<SeriesCase> =
+    seasonsWith(record).map { SeasonCan(it.number, it.year, stateOf(it)) }
+        .ifEmpty { listOf(SeasonCan(number = null, year = null, SeasonState.NOT_STARTED)) }
+        .chunked(SeriesCase.MAX_CANS) { part ->
+            val numbers = part.mapNotNull { it.number }.filter { it != SPECIALS }
+            SeriesCase(part.toList(), numbers.firstOrNull(), numbers.lastOrNull())
+        }

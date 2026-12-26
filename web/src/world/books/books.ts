@@ -6,7 +6,7 @@ import { depthOf, ribbonLength, weightOf } from './bookStyle.ts'
 import { createItems } from './createItems.ts'
 import { drawTitle } from './drawTitle.ts'
 import { frontMarksOf } from './frontMarks.ts'
-import type { ItemKind } from './itemKind.ts'
+import type { ItemKind, PositionsOfKind } from './itemKind.ts'
 import { clearSpine, forgetLines, paintSpine, planSpine, stickerOf } from './paintSpine.ts'
 import { wholeBox } from './positions.ts'
 import { PulledBook } from './PulledBook.ts'
@@ -14,6 +14,12 @@ import { forgetWidths } from './spineLayout.ts'
 import { describeBook } from './text.ts'
 
 const stackRules = getStackRules()
+
+const positions: PositionsOfKind = {
+  standing: { widthOf: ({ thickness }) => thickness, rise: 0, back: 0, lift: 0, hover: { isTipping: true, out: 9, up: 0 } },
+  lying: { widthOf: ({ height }) => height, rise: 0, back: 0, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
+  'face-out': { widthOf: ({ depth }) => depth, rise: 0, back: 0, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
+}
 
 /** The books of the first room. The layout of the client has the same widths, see `ItemPosition.kt` in `shared/client`. */
 export const books: ItemKind = {
@@ -23,11 +29,7 @@ export const books: ItemKind = {
   sizeOf: (book) => ({ thickness: book.thicknessMm, height: book.heightMm, depth: book.depthMm }),
   weightOf,
   restOf: depthOf,
-  positions: {
-    standing: { widthOf: ({ thickness }) => thickness, rise: 0, back: 0, lift: 0, hover: { isTipping: true, out: 9, up: 0 } },
-    lying: { widthOf: ({ height }) => height, rise: 0, back: 0, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
-    'face-out': { widthOf: ({ depth }) => depth, rise: 0, back: 0, lift: 0, hover: { isTipping: false, out: 9, up: 0 } },
-  },
+  positionsOf: () => positions,
   stack: { most: stackRules.most, air: stackRules.airMm },
   canLean: true,
   parts: bookParts,

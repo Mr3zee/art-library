@@ -2,7 +2,7 @@ import type { BookcaseView, PlacedBookView } from 'art-library-client'
 import { useState } from 'react'
 import { t } from '../texts/texts.ts'
 import { placedPosition } from './books/positions.ts'
-import { findBook, findMoved, rowName } from './library.ts'
+import { findBook, findMoved, itemsOf, rowName } from './library.ts'
 
 export interface Announcement {
   text: string
@@ -88,7 +88,7 @@ function titleOf(view: BookcaseView, itemId: string): string {
 function placeOf(view: BookcaseView, itemId: string): string | null {
   const found = findBook(view, itemId)
   if (!found) return null
-  return t('room.place.spoken', { row: rowName(found.row), position: found.index + 1, count: found.row.books.length })
+  return t('room.place.spoken', { row: rowName(found.row), position: found.index + 1, count: itemsOf(found.row).length })
 }
 
 /** What a screen reader says after an item got its next position. */

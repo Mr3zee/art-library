@@ -12,6 +12,7 @@ import type { ItemBox, ItemSize } from './itemBox.ts'
 import type { ItemField } from './ItemField.ts'
 import type { PulledBook } from './PulledBook.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
+import type { SeriesOnTable } from '../films/OpenCase.ts'
 
 export type { ItemBox, ItemSize }
 
@@ -31,6 +32,8 @@ export interface PositionOfKind {
   /** What the item does under the pointer: the head comes out, the whole item comes out, or it goes up. */
   hover: { isTipping: boolean; out: number; up: number }
 }
+
+export type PositionsOfKind = Readonly<Record<Position, PositionOfKind | null>>
 
 /** How the items of a kind lie on each other. */
 export interface StackOfKind {
@@ -104,6 +107,8 @@ export interface FrontFace {
   height: number
   /** Draws a front without a picture. */
   drawTitle: (context: CanvasRenderingContext2D, item: BookView, width: number, height: number) => void
+  /** Draws a mark over the picture or the title, for example the number of a season. */
+  drawOver?: (context: CanvasRenderingContext2D, width: number, height: number) => void
 }
 
 /**
@@ -123,8 +128,8 @@ export interface ItemKind {
   readonly weightOf: (item: BookView) => number
   /** The distance from the front of the board to the item. No two items are equally far in. */
   readonly restOf: (item: BookView) => number
-  /** A position that is `null` doesn't exist for this kind. */
-  readonly positions: Readonly<Record<Position, PositionOfKind | null>>
+  /** A position that is `null` doesn't exist for an item of this size. */
+  readonly positionsOf: (size: ItemSize) => PositionsOfKind
   readonly stack: StackOfKind | null
   /** A standing item can lean on the one beside it, and it swings when another one lands. */
   readonly canLean: boolean
@@ -158,6 +163,8 @@ export interface ItemParts {
 export type OpenItem = { [Name in Exclude<keyof PulledBook, 'plate'>]: PulledBook[Name] } & {
   /** The bookplate of a book, or the label on the card of a film. */
   readonly plate?: PulledBook['plate']
+  /** The strip and the cards of a series. Only the kind with series has it. */
+  readonly series?: SeriesOnTable
   readonly group: Group
   /**
    * Things with the materials that nothing in the room shows before the first item is open. The engine compiles their shaders before the first

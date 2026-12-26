@@ -1,0 +1,324 @@
+/* The buttons over the strip of an open travel case. The strip is in the 3D scene, so they show only the focus of the keyboard. */
+.series-page {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.series-page[data-ready='false'] {
+  visibility: hidden;
+}
+
+.strip,
+.strip-view,
+.strip-rows li,
+.strip-rings,
+.strip-rings > *,
+.series-strap,
+.series-can {
+  position: absolute;
+}
+
+.strip-view {
+  left: 0;
+  width: 100%;
+  /* It has no scroll of its own, because the strip of the 3D scene runs. */
+  overflow: clip;
+  touch-action: none;
+}
+
+.page .strip-rows {
+  position: relative;
+  list-style: none;
+  transform: translateY(calc(var(--run, 0px) * -1));
+}
+
+.series-page button {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.series-page button:focus-visible,
+.series-rings button:focus-visible {
+  outline: 0.125rem solid var(--color-focus);
+  outline-offset: -0.125rem;
+}
+
+.strip-head {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+}
+
+.strip-row {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.strip-offer {
+  position: absolute;
+}
+
+.series-can,
+.strip-ring,
+.strip-dial {
+  border-radius: 50%;
+}
+
+/* A press beside a ring, or on an earlier hole, takes the can of the row out. */
+.series-page .strip-rings,
+.series-page .strip-ring[aria-disabled='true'] {
+  pointer-events: none;
+}
+
+.series-rings .strip-ring[aria-disabled='true'] {
+  cursor: default;
+}
+
+.strip-number {
+  box-sizing: border-box;
+  border: 1px solid var(--color-ink-pencil);
+  padding: 0 0.25rem;
+  background: var(--color-paper-light);
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-least);
+  pointer-events: auto;
+}
+
+/* A press beside the case closes it. The button is for the keyboard. */
+.series-page .page-back {
+  pointer-events: none;
+}
+
+/* The wide card of a season and of a series. */
+.page .series-card {
+  padding: calc(var(--mm) * 3.5) calc(var(--mm) * 6) 0;
+}
+
+.page-card .series-card-head {
+  flex-direction: row;
+  align-items: baseline;
+  gap: calc(var(--mm) * 5);
+  height: calc(var(--mm) * 10);
+}
+
+.series-card-head h2 {
+  overflow: hidden;
+  font-family: var(--font-print);
+  font-size: max(calc(var(--mm) * 7), var(--least));
+  font-weight: 600;
+  line-height: calc(var(--mm) * 9);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The original title is below the title, and both have the height of the head. */
+.series-card-head > [data-original] {
+  align-self: flex-start;
+  text-align: start;
+  min-width: 0;
+}
+
+.series-card-head [data-clip] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-card-head > [data-original='true'] h2 {
+  font-size: max(calc(var(--mm) * 6), var(--least));
+  line-height: calc(var(--mm) * 7);
+}
+
+.series-card-head [data-original='true'] small {
+  /* It is close to the title, because both share the height of the head. */
+  margin-top: calc(var(--mm) * -0.6);
+  line-height: calc(var(--mm) * 4.4);
+}
+
+/* The names have two lines of small type beside the title. */
+.series-card-names {
+  flex: 1 1 0;
+  align-self: center;
+  min-width: calc(var(--mm) * 20);
+  line-height: 1.15;
+  text-align: end;
+}
+
+.series-card-names > [data-clip] {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* An own series has the names in one line, and the word for a correction below them. */
+.series-card-head[data-own] {
+  cursor: pointer;
+}
+
+.series-card-head[data-own] .series-card-names > [data-clip] {
+  display: block;
+  white-space: nowrap;
+}
+
+.series-card-names .film-correct {
+  position: static;
+  line-height: 1.1;
+}
+
+.series-episodes {
+  flex: none;
+  margin-top: calc(var(--mm) * 2);
+  font-family: var(--font-typewriter);
+  font-size: max(var(--size-page-small), var(--least));
+}
+
+.series-episodes-name {
+  line-height: calc(var(--mm) * 12);
+}
+
+.series-rings {
+  position: absolute;
+}
+
+.series-rings > * {
+  position: absolute;
+}
+
+.series-rings svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.series-rings button {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.series-ring {
+  fill: none;
+  stroke: var(--color-ink-faded);
+  stroke-width: 0.5;
+}
+
+/* The lower edge of the cut is in the light, as on the strip. */
+.series-ring[data-state='seen'] {
+  fill: var(--color-paper-light);
+}
+
+.page[data-night='true'] .series-ring[data-state='seen'] {
+  fill: var(--color-paper-rule);
+}
+
+.series-hole {
+  fill: var(--color-ink-print);
+}
+
+.series-ring[data-state='next'],
+.series-hand {
+  fill: none;
+  stroke: var(--next-ring);
+  stroke-width: 1;
+}
+
+.series-counter {
+  white-space: nowrap;
+}
+
+.series-facts {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--mm) * 5);
+  margin-top: calc(var(--mm) * 2);
+}
+
+.series-facts .film-copies {
+  flex: 1 1 0;
+  margin: 0;
+}
+
+.series-status {
+  padding: 0;
+  border: none;
+  border-bottom: calc(var(--mm) * 0.4) solid var(--color-ink-faded);
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: max(var(--size-page-small), var(--least));
+  line-height: calc(var(--mm) * 7);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The foot ends at the folded note. */
+.series-card .page-foot {
+  height: calc(var(--mm) * 28);
+  margin-inline-end: calc(var(--mm) * 50);
+  align-content: flex-start;
+}
+
+/* Without the 3D scene, the page is a sheet over the lists. A picture of the strip is below its buttons, and the can is a word in a frame. */
+.page.series-page[data-plain='true'] {
+  inset: 0;
+  translate: none;
+  width: auto;
+  max-height: none;
+  overflow: clip;
+  background: var(--color-paper-light);
+  pointer-events: auto;
+}
+
+.series-page[data-plain='true'] .strip-view {
+  overflow: hidden auto;
+  touch-action: pan-y;
+}
+
+.series-page[data-plain='true'] .strip-rows {
+  transform: none;
+}
+
+.strip-picture {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+}
+
+.series-page[data-plain='true'] .series-can {
+  border: 1px solid var(--color-ink-faded);
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: 1rem;
+}
+
+.page.series-page[data-plain='true'] .page-back {
+  position: absolute;
+  inset: 0.75rem auto auto 0.75rem;
+  width: auto;
+  height: auto;
+  margin: 0;
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: 1.125rem;
+  pointer-events: auto;
+}
+
+.series-card-page[data-plain='true'] {
+  width: min(96%, calc(var(--mm) * 137)) !important;
+  outline: 1px solid var(--color-ink-faded);
+}
+
+.series-card-page[data-plain='true'] .series-card {
+  position: relative !important;
+  inset: 0 !important;
+}
