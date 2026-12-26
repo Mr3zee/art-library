@@ -26,7 +26,7 @@ const FILL = 0.8
 const NEAR = 4
 const NEAR_HEIGHT = 500
 /** With less of the element in the near picture, it shows only the wall. */
-const LEAST_NEAR = 0.1
+const LEAST_NEAR = 0.05
 /** The view from the side, in degrees. */
 const TURN = [34, 20] as const
 /** The page gets its frames so many times faster than a screen, while nobody records. */

@@ -200,7 +200,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     motions: [
       { name: 'A book joins a book that lies', how: 'Press R on the book beside it.', url: '/', items: titled('Sapiens', 'Guns, Germs, and Steel'), before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r'), (page) => item(page, 'Guns, Germs, and Steel').focus()), play: keyed('r'), ends: ['a stack of two books', (items) => stackOf('BOOK', 2)(items).length === 2] },
       { name: 'The stack goes to the next board', how: 'Press R on the book beside the stack, on a full board.', items: BESIDE_STACK, before: focusedItem(BESIDE_STACK), play: keyed('r'), ends: ON_TWO_BOARDS },
-      { name: 'A book leaves the stack', how: 'Press R on a book in the stack.', before: focusedItem(inStack), play: keyed('r'), ends: ['three books in the stack', (items) => items.filter(({ position }) => position === 'lying').length === 3] },
+      { name: 'A book leaves the stack', how: 'Press R on a book in the stack.', before: focusedItem(inStack), play: keyed('r'), ends: ['a stack of all books but one', (items) => stackOf('BOOK', 3)(items).length === items.length - 1] },
     ],
   },
   {

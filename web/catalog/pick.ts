@@ -69,7 +69,7 @@ export const neighbors = (count: number, what: string, fulfill: (row: readonly S
 
 /**
  * Guarantees a complete stack of one kind with at least `count` items. The lowest item comes first, and each other one lies on the one before it without
- * air between them. It takes the highest stack.
+ * air between them. It takes the first such stack.
  */
 export const stackOf = (kind: ShownItem['kind'], count: number): Pick => (items) => {
   const stacks = new Map<string, ShownItem[]>()
@@ -77,7 +77,7 @@ export const stackOf = (kind: ShownItem['kind'], count: number): Pick => (items)
     const place = `${item.board} ${item.left.toFixed(0)}`
     stacks.set(place, [...(stacks.get(place) ?? []), item].sort((a, b) => a.bottom - b.bottom))
   }
-  const [stack] = [...stacks.values()].filter((each) => each.length >= count && each.every((item) => item.kind === kind)).sort((a, b) => b.length - a.length)
+  const stack = [...stacks.values()].find((each) => each.length >= count && each.every((item) => item.kind === kind))
   if (!stack) throw new Error(`The reader sees no stack of ${String(count)} lying items of the kind ${kind}. The stacks: ${[...stacks.values()].map(listOf).join('; ') || 'none'}.`)
   for (const [index, item] of stack.entries()) {
     const below = stack[index - 1]
