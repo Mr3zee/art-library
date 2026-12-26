@@ -20,7 +20,8 @@ const CARDS: Record<string, { name: string | null; state: RegExp | null }> = {
 }
 
 const book = (page: Page) => page.locator('.address-book')
-const cardOn = (page: Page, address: string) => book(page).locator('.book-card:not([data-empty])').filter({ hasText: address })
+/** The leaf that turns shows copies of its cards. Only a card on a page has its ID. */
+const cardOn = (page: Page, address: string) => book(page).locator('.book-card[data-card]:not([data-empty])').filter({ hasText: address })
 const taken = (page: Page) => page.locator('.friend-card:not([inert])')
 const word = (page: Page, name: string) => taken(page).getByRole('button', { name, exact: true })
 const inRack = (page: Page) => page.evaluate(() => window.room.addressBook)

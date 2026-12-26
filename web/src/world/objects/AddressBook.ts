@@ -33,8 +33,8 @@ const ENDPAPER_MM = 0.3
 const PRESSED = 0.12
 /** The tabs come out in this first part of the opening. */
 const TABS_OUT = 0.2
-/** The end of the ribbon between the pages. It hangs out below them. */
-const RIBBON = { x: 6, width: 2.4, height: 9 }
+/** The end of the ribbon between the pages. It hangs out below them, and it ends above the floor. */
+const RIBBON = { x: 6, width: 2.4, height: 7 }
 const LABEL = { width: 54, height: 21, top: 14 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share

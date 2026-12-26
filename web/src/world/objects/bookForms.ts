@@ -34,7 +34,7 @@ export const foldDepth = (left: number, right: number, opened: number) => opened
  * Less light comes into the fold. The light on the pages in the hand is even, so their color has it. The page is darker than its material, because
  * near the lamp a paper that is brighter would lose its shadows.
  */
-export const pageTint = (s: number, opened: number) => 0.9 - opened * (0.4 * Math.exp(-s / 1.2) + 0.1 * Math.exp(-s / 8))
+export const pageTint = (s: number, opened: number) => 1 - opened * (0.46 * Math.exp(-s / 1.6) + 0.04 * Math.exp(-s / 8))
 
 /** A board in its cloth. */
 function buildBoard(z: number, seed: number): BufferGeometry {

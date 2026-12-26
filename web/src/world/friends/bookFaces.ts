@@ -97,7 +97,7 @@ function papersOf(leaf: Leaf | undefined, unit: number, isLeftHand: boolean, tak
 }
 
 /** All papers of a page have one material, so the brightness makes them different: a white card on a page of cream. */
-const TINT = { card: 1, corner: 0.52, pocket: 0.94, blank: 1.01, tab: 0.93 }
+const TINT = { card: 1.07, corner: 0.56, pocket: 1.01, blank: 1.08, tab: 1.05 }
 /** The heights over the page. A shadow lies on what is below it. */
 const Z = { shade: 0.05, card: 0.3, corner: 0.42, blanks: 0.12, blankStep: 0.16, pocket: 1.05 }
 const CHAMFER = 0.16
@@ -243,7 +243,7 @@ function patchesOf({ cards, slots, pocket, tabs }: Face, isLeftHand: boolean): P
     ...cards.flatMap((card) => [shade(card, Z.shade, 1.1, 0.64, ground), ...slab({ ...card, z: 0, depth: Z.card, tint: TINT.card })]),
     ...slots.flatMap(({ x, y, width, height }) => ([[x, 1], [x + width, -1]] as const).flatMap(([at, sideX]) => [...paperCorner(at, y, sideX, 1), ...paperCorner(at, y + height, sideX, -1)])),
     // A tab is pasted on the back of its leaf, so it comes out from under the edge.
-    ...tabs.flatMap(({ y, height }, index) => slab({ x: isLeftHand ? -BOOK.width - TAB.out : BOOK.width - 1.6, y, width: TAB.out + 1.6, height, z: -0.32, depth: 0.26, tint: TINT.tab - 0.03 * (index % 2), round: out, dark: (at) => 1 - 0.34 * Math.exp(-Math.max(0, Math.abs(at) - BOOK.width) / 0.7) })),
+    ...tabs.flatMap(({ y, height }, index) => slab({ x: isLeftHand ? -BOOK.width - TAB.out : BOOK.width - 1.6, y, width: TAB.out + 1.6, height, z: -0.32, depth: 0.26, tint: TINT.tab - 0.015 * (index % 2), round: out, dark: (at) => 1 - 0.34 * Math.exp(-Math.max(0, Math.abs(at) - BOOK.width) / 0.7) })),
   ]
 }
 
