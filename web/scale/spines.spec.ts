@@ -1,6 +1,8 @@
 import { expect, type Page } from '@playwright/test'
-import { chromaOf, linearChannels } from '../src/design/contrast.ts'
+import { channels, chromaOf, linearChannels } from '../src/design/contrast.ts'
+import { tokens } from '../src/design/design.ts'
 import { PRINTED } from '../src/world/books/SpineAtlas.ts'
+import { colorsOfSpine } from '../src/world/books/spineColors.ts'
 import { turnLampOff } from './contrast.ts'
 import { announced, BOOKS, item, lift, NIGHTLY, objectOf, open, pointOf, rest, rowOf, shelfOf, someBook, START_LIMIT, test } from './room.ts'
 
@@ -324,5 +326,65 @@ for (const room of ['books', 'films']) {
     })
     expect(read).toContain('title')
     expect(read.filter((name) => !PRINTED.some((each) => each === name))).toEqual([])
+  })
+}
+
+/** The number of opaque pixels of each color on the print of a book with this title, without an ornament and a sticker. */
+const colorsOfPrint = (page: Page, face: 'edge' | 'front', title: string) => page.evaluate(({ face, title }) => {
+  const { kind } = window.room.engine.field
+  const sapiens = window.room.engine.field.places.find(({ book }) => book.title === 'Sapiens')?.book
+  if (!sapiens) throw new Error('Sapiens is missing.')
+  const { spineColor, textColor, binding, heightMm, widthMm } = sapiens
+  const thicknessMm = 40
+  const values = { title, authors: ['Kim'], thicknessMm, ornament: 'NONE', shelfRating: null, ribbon: null, isPlaceholder: false }
+  const book = Object.create(sapiens, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }]))) as typeof sapiens
+  const pixels = 8
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('No canvas')
+  context.canvas.width = Math.round((face === 'edge' ? thicknessMm : widthMm) * pixels)
+  context.canvas.height = Math.round(heightMm * pixels)
+  if (face === 'front') kind.front.drawTitle(context, book, context.canvas.width, context.canvas.height)
+  else {
+    context.scale(pixels, pixels)
+    kind.edge.paint(context, book)
+  }
+  const { data } = context.getImageData(0, 0, context.canvas.width, context.canvas.height)
+  const counts: Record<string, number> = {}
+  for (let at = 0; at < data.length; at += 4) {
+    if (data[at + 3] !== 255) continue
+    const color = [data[at], data[at + 1], data[at + 2]].join()
+    counts[color] = (counts[color] ?? 0) + 1
+  }
+  return { look: { spineColor, textColor, binding: String(binding) }, counts: Object.entries(counts).map(([color, count]) => ({ color: color.split(',').map(Number), count })) }
+}, { face, title })
+
+/** The hue of a color in one of 12 parts of the circle, or `null` for a gray. */
+function hueOf([red = 0, green = 0, blue = 0]: number[]): number | null {
+  const [most, least] = [Math.max(red, green, blue), Math.min(red, green, blue)]
+  const range = most - least
+  if (range < 40) return null
+  const sixth = most === red ? (green - blue) / range + 6 : most === green ? (blue - red) / range + 2 : (red - green) / range + 4
+  return Math.round(sixth * 2) % 12
+}
+
+for (const face of ['edge', 'front'] as const) {
+  test(`an emoji in a title has the colors of the system, and the letters have the ink of the title: ${face}`, async ({ page }) => {
+    await open(page, 0)
+    const letters = await colorsOfPrint(page, face, 'Sea Stars')
+    const ink = channels(colorsOfSpine(letters.look, tokens).ink)
+    const isInk = ({ color }: { color: number[] }) => color.every((value, at) => Math.abs(value - (ink[at] ?? 0)) <= 2)
+    expect(letters.counts.length).toBeGreaterThan(0)
+    expect(letters.counts.filter((each) => !isInk(each))).toEqual([])
+
+    const { counts } = await colorsOfPrint(page, face, 'Sea 🚀 🌊 ❤️ Stars')
+    const sum = (all: typeof counts) => all.reduce((total, { count }) => total + count, 0)
+    expect(sum(counts.filter(isInk))).toBeGreaterThan(sum(letters.counts) * 0.2)
+    const others = counts.filter((each) => !isInk(each))
+    const hues = new Map<number, number>()
+    for (const { color, count } of others) {
+      const hue = hueOf(color)
+      if (hue !== null) hues.set(hue, (hues.get(hue) ?? 0) + count)
+    }
+    expect([...hues.values()].filter((count) => count > sum(others) * 0.05).length).toBeGreaterThan(1)
   })
 }

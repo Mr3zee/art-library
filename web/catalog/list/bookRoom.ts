@@ -1,5 +1,5 @@
 import { chooseShelf, drag, failing, focused, glide, hovered, hoveredItem, inTurn, item, keyed, labelOf as label, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
-import { withCovers } from '../inventedCover.ts'
+import { withCovers, withoutCovers } from '../inventedCover.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const NO_WORDS = { items: [], papers: [] } as const
@@ -7,6 +7,8 @@ const BOOK = 'Good Omens'
 const BOOK_ID = 'item-30'
 /** The books of a full board. The first one turns, and the last ones go to the next board. */
 const PUSHED = ['item-59', 'item-95', 'item-98', 'item-107']
+/** A book with emoji in its title, in the library with 300 books. */
+const EMOJI_ID = 'item-14'
 const STACK = ['item-12', 'item-13', 'item-14', 'item-17']
 /** The books in the crate of the demo. */
 const CRATED = ['item-37', 'item-68', 'item-81', 'item-34']
@@ -166,6 +168,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/bookGeometry.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',
     states: [
       { name: 'Paperback', near: [0.5, 0.3] }, { name: 'Cloth', items: ['item-27'], near: [0.5, 0.2] }, { name: 'Leather', items: ['item-8'], near: [0.4, 0.2] },
+      { name: 'With emoji in its title', url: '/?books=300', items: [EMOJI_ID], near: [0.5, 0.35] },
       { name: 'Under the pointer', go: hoveredItem(BOOK) }, { name: 'With the keyboard', go: (page) => item(page, BOOK).focus() },
     ],
     motions: [
@@ -190,7 +193,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     id: 'book-front', name: 'Book with its cover to the front', room: 'books', zone: 'Books', files: ['world/books/CoverShelf.ts', 'world/books/frontMarks.ts', 'world/books/drawTitle.ts'], url: '/?turned=1&books=300', parts: [], papers: [], ground: 'floor',
-    items: ['item-4'], states: [{ name: 'Without a picture', near: [0.5, 0.35] }, { name: 'With a picture', url: '/', items: ['item-75'], near: [0.8, 0.15], prepare: withCovers, go: showFront }, { name: 'Cloth without a picture', url: '/', items: ['item-27'], near: [0.8, 0.15], go: inTurn((page) => item(page, 'The Fellowship of the Ring').focus(), keyed('r'), keyed('r'), leave) }],
+    items: ['item-4'], states: [{ name: 'Without a picture', near: [0.5, 0.35] }, { name: 'With a picture', url: '/', items: ['item-75'], near: [0.8, 0.15], prepare: withCovers, go: showFront }, { name: 'Cloth without a picture', url: '/', items: ['item-27'], near: [0.8, 0.15], go: inTurn((page) => item(page, 'The Fellowship of the Ring').focus(), keyed('r'), keyed('r'), leave) }, { name: 'With emoji in its title', url: '/?books=300', items: [EMOJI_ID], near: [0.5, 0.3], prepare: withoutCovers, go: inTurn((page) => page.locator(`.mirror [data-item="${EMOJI_ID}"]`).focus(), keyed('r'), keyed('r'), leave) }],
     motions: [
       { name: 'Turns from its side to the front', how: 'Press R on a book that lies.', url: '/', items: ['item-75'], before: inTurn((page) => item(page, 'Sapiens').focus(), keyed('r')), play: keyed('r') },
       { name: 'Stands again', how: 'Press R on a book that shows its front.', url: '/', items: ['item-75'], before: showFront, play: keyed('r') },
