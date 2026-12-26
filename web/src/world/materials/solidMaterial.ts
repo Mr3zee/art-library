@@ -227,14 +227,17 @@ const reflection = /* glsl */ `
   #endif`
 
 /**
- * The brightest light on a metal keeps the color of the metal and never becomes a white patch. In the night, a reflection stays darker than a
+ * The brightest light on a metal keeps its color and the lines of the brush, and never becomes a white patch. In the night, a reflection stays darker than a
  * thing that glows, see `eye.ts`, or a part of it would shine in full color.
  */
 const highlight = /* glsl */ `
   if (uIsMetal) {
     float light = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
-    float most = mix(0.8, 0.3, clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight));
-    if (light > 0.5) outgoingLight *= (0.5 + most * (1.0 - exp(-(light - 0.5) / most))) / light;
+    float most = mix(0.62, 0.3, clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight));
+    if (light > 0.5) {
+      float brushed = 1.0 + (detail.r - 0.5) * 2.4 * smoothstep(0.5, 1.0, light);
+      outgoingLight *= brushed * (0.5 + most * (1.0 - exp(-(light - 0.5) / most))) / light;
+    }
   }`
 
 /** A material without its own picture reads this one, so all solid things have the same shader. */
