@@ -218,6 +218,10 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-207 | 2026-12-26 | A travel case with more than 9 cans doesn't show its front on a board. It says "Too deep for this" and stays as it stands. | The stakeholder: "It refuses" (Q-107). |
 | P-208 | 2026-12-26 | The status "Waiting for the next season" has its own color, the violet `#75598f`. | The stakeholder: "The violet" (Q-108). It is a state of its own. |
 | P-209 | 2026-12-26 | A series with more than 40 seasons has more than one case. The open case and the next one come out. | The stakeholder: "Two cases" (Q-109). |
+| P-210 | 2026-12-26 | Cyrillic in the typewriter face has TT2020 style E as a companion of Special Elite. English letters don't change. | The stakeholder: "TT2020 companion", from pictures of three options. Special Elite has no Cyrillic, so Russian and Ukrainian names fell back to a system font. |
+| P-211 | 2026-12-26 | Cyrillic on Josefin Sans spines and cans has Raleway as a companion. | The stakeholder: "Raleway", from a picture of the candidates. It has Ukrainian letters, and Jost doesn't. |
+| P-212 | 2026-12-26 | Greek gets a companion for each face that doesn't have it. The Greek files load only when a library has Greek letters, before the text is painted. | The stakeholder: "Companions for all faces". A Greek shelf label that stays in a system font is a fault of the same step. |
+| P-213 | 2026-12-26 | Chinese, Japanese and Korean keep system fonts for now. Their own faces are a later step and load only for the letters that a library has. | The stakeholder: "Later, as its own step". One title needs 66 to 371 kB of such a font. |
 
 ## Technical decisions
 
