@@ -84,6 +84,20 @@ export async function rest(page: Page) {
   }, START_LIMIT)
 }
 
+/**
+ * The test alone gives a state to these objects of the room, for example the light of the lamp. Without it, each render of the app gives them the state of
+ * the app again, and a render can come at any time: the library of the next room loads while this one is at rest.
+ */
+export const holdObjects = (page: Page, ...names: (keyof RoomProbe['engine']['description']['objects'])[]) =>
+  page.evaluate((names) => {
+    const { objects } = window.room.engine.description
+    for (const name of names) {
+      const object = objects[name]
+      if (!object) throw new Error(`This room has no object "${name}".`)
+      object.update = () => undefined
+    }
+  }, names)
+
 /** Opens the library in a browser without WebGL. Behind the shutter, the lists are there but inert, and `press` of Playwright sends a key to nothing then. */
 export async function openWithoutScene(page: Page, address = '/') {
   await page.addInitScript(() => {
