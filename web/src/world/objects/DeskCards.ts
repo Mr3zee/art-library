@@ -4,6 +4,8 @@ import { playSound } from '../../sound/player.ts'
 import { DESK, NAME_LINE_MM, type DeskPlan } from '../deskPlan.ts'
 import { Spring } from '../springs.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
+import { fades } from './deskForm.ts'
+import { Exchange } from './Exchange.ts'
 
 /** The card of the reader, and the blank card of a new reader. */
 export const CARDS = ['reader', 'new'] as const
@@ -21,9 +23,11 @@ const BEHIND = -DESK.inSlotBehind
 const TIP = NAME_LINE_MM - CARD.height
 /** In the desk, with no part above it. */
 const GONE = -CARD.height - 4
-/** While two cards change their places, the front one is so low, and the other one is above it. */
-const LOW = 21 - CARD.height
-const HIGH = 26
+/** The steps of an exchange, in parts of its way: one card goes down into the slot, the other one steps to the front, and the first one comes up behind it. */
+const STEPS = { down: [0, 0.42], across: [0.42, 0.58], lean: [0.53, 0.76], up: [0.58, 1] } as const
+/** The soft shadows on the cards: at the slot, and above the upper edge of the front card on the one behind it. */
+const FOOT_SHADE = 9
+const EDGE_SHADE = 8
 
 /** What the desk does with the cards. */
 export interface CardsState {
@@ -44,11 +48,14 @@ export class DeskCards {
   readonly groups: Record<CardName, Group> = { reader: new Group(), new: new Group() }
   /** The shadow of the card on the desk behind it, and the dark line at the slot. */
   readonly shades: Group = new Group()
+  /** The dark air at the foot of the front card, and the shadow of the front card on the one behind it. */
+  private readonly foot: Mesh
+  private readonly between: Mesh
   private readonly level = new Spring(LEVEL.gone, 0.0006, tokens['motion.paper'])
   /** 1: the other card stands behind the front one. */
   private readonly other = new Spring(0, 0.001, { ...tokens['motion.paper'], bounce: 0 })
   /** 0: the card of the reader is in front. 1: the blank card is. */
-  private readonly order = new Spring(0, 0.0008, { duration: (tokens['motion.turn'] * 1.5) / 1000, bounce: 0 })
+  private readonly order = new Exchange((tokens['motion.turn'] * 1.9) / 1000)
   /** The hand moves the card out of its place, in millimeters. */
   private readonly hand = new Spring(0, 0.02, tokens['motion.pull'])
   private readonly out = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })
@@ -74,7 +81,11 @@ export class DeskCards {
     // The light comes from the left.
     long.position.x = 12
     short.position.x = 4
-    this.shades.add(long, short, front)
+    const wide = CARD.width / 2 - 0.8
+    const soft = (height: number) => new Mesh(fades([{ dark: [[-wide, 0, 0], [wide, 0, 0]], clear: [[-wide, height, 0], [wide, height, 0]] }]), materials.footShade)
+    this.foot = soft(FOOT_SHADE)
+    this.between = soft(EDGE_SHADE)
+    this.shades.add(long, short, front, this.foot, this.between)
   }
 
   setPlan(plan: DeskPlan, height: number) {
@@ -173,10 +184,11 @@ export class DeskCards {
       group.visible = s > GONE + 3
     }
     const order = this.order.value
-    const down = smooth(0, 0.36, order)
-    const across = GROOVE * (1 - 2 * smooth(0.38, 0.62, order))
-    const up = smooth(0.64, 1, order)
-    // The way is the same in both directions: the blank card goes over the card of the reader.
+    const down = smooth(...STEPS.down, order)
+    const across = GROOVE * (1 - 2 * smooth(...STEPS.across, order))
+    const lean = smooth(...STEPS.lean, order)
+    const up = smooth(...STEPS.up, order)
+    // The way is the same in both directions: the card of the reader goes down, and the blank card steps over its place.
     const level = TIP + (FRONT - TIP) * this.level.value + this.hand.value
     const behind = GONE + (BEHIND - GONE) * this.other.value
     if (order === 0) {
@@ -186,19 +198,45 @@ export class DeskCards {
       place('new', level, GROOVE)
       place('reader', behind, -GROOVE)
     } else {
-      place('reader', mix(mix(FRONT, LOW, down), BEHIND, up), across)
-      place('new', mix(mix(BEHIND, HIGH, down), FRONT, up), -across)
+      place('reader', mix(mix(FRONT, GONE, down), BEHIND, up), across)
+      place('new', mix(BEHIND, FRONT, lean), -across)
     }
     const high = Math.max(0, Math.min(1, (this.heightOf(this.front) - 4) / 100)) * (1 - smooth(0, 0.35, this.out.value))
     this.shades.visible = high > 0
     const [long, short] = this.shades.children
     long?.scale.set(1, 1, Math.max(0.01, high))
     short?.scale.set(1, 1, Math.max(0.01, Math.min(1, high * 2)))
+    this.shadeCards()
+  }
+
+  private shadeCards() {
+    const { foot, between } = this
+    const apart = this.grooveOf('reader') - this.grooveOf('new')
+    const first = apart > 0 || !this.groups.new.visible ? 'reader' : 'new'
+    const second = first === 'reader' ? 'new' : 'reader'
+    const lay = (shade: Mesh, name: CardName, along: number, size: number) => {
+      const { rotation, position } = this.groups[name]
+      shade.visible = size > 0.02
+      shade.scale.y = Math.max(0.02, size)
+      shade.rotation.copy(rotation)
+      // The place on the front of the card, so far along it from its lower edge.
+      shade.position.set(0, along, CARD.thickness / 2 + 0.12).applyEuler(rotation).add(position)
+    }
+    const top = this.heightOf(first)
+    const isIn = this.out.value === 0
+    lay(foot, first, 1 - this.bottomOf(first), isIn ? Math.min(1, Math.max(0, top - 4) / FOOT_SHADE) : 0)
+    const left = this.heightOf(second) - Math.max(0, top)
+    lay(between, second, Math.max(0, top) - this.bottomOf(second), isIn && this.groups[second].visible && Math.abs(apart) > 2 * CARD.thickness ? Math.min(1, Math.max(0, left - 1) / EDGE_SHADE) : 0)
   }
 
   /** The card that the reader sees completely, or the one that will be there soon. */
   get front(): CardName {
     return this.order.value < 0.5 ? 'reader' : 'new'
+  }
+
+  /** Where the card goes through the desk top. */
+  private grooveOf(name: CardName): number {
+    return this.groups[name].position.z + this.groups[name].position.y * Math.tan(DESK.lean)
   }
 
   private bottomOf(name: CardName): number {
@@ -215,7 +253,7 @@ export class DeskCards {
     if (!this.groups[name].visible) return { top: 0, bottom: CARD.height }
     let [top, bottom] = [0, Math.max(0, 1.8 - low)]
     const other = name === 'reader' ? 'new' : 'reader'
-    const isBehind = this.groups[other].visible && this.groups[other].position.z + this.bottomOf(other) * Math.sin(DESK.lean) > this.groups[name].position.z + low * Math.sin(DESK.lean)
+    const isBehind = this.groups[other].visible && this.grooveOf(other) > this.grooveOf(name)
     if (isBehind) {
       const [from, to] = [this.bottomOf(other), this.heightOf(other)]
       if (to >= high) top = Math.max(0, high - Math.max(from, low))
