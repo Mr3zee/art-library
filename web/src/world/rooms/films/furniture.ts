@@ -1,13 +1,15 @@
-import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector3, type BufferGeometry } from 'three'
+import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, CurvePath, LineCurve3, QuadraticBezierCurve3, Vector3, type BufferGeometry } from 'three'
 import type { Tokens } from '../../../design/schema.ts'
+import { hash } from '../../../design/noise.ts'
 import { DRAW_ORDER } from '../../drawOrder.ts'
 import { buildFootShades, buildRoom } from '../../objects/furniture.ts'
 import { addScrew, at, facing, lying, WALL_Z } from '../../objects/parts.ts'
 import { DRAWER_DEPTH, type CartPlan, type DrawerPlace } from '../../objects/plans.ts'
-import { SolidBuilder } from '../../objects/SolidBuilder.ts'
+import { GRAIN_TILE, SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
 import type { Room } from '../../room.ts'
 import type { FurnitureBuilders } from '../RoomDescription.ts'
+import { addSoftBlock } from './forms.ts'
 import { BASE, LEG_MM } from './layout.ts'
 import { paintOf } from './paints.ts'
 
@@ -15,6 +17,9 @@ const FLAT = { castsShadow: false, receivesShadow: false }
 const ABOVE = 2600
 /** The petrol paint on the lower part of the wall. */
 const DADO_MM = 270
+/** The rail covers the lower end of the wallpaper up to this height above the paint. */
+const RAIL_TOP_MM = 13.6
+const PAPER_SEED = 3
 const POST = { radius: 8, z: -9.5 }
 /** The groove in each board (P-157). A can stands in it and doesn't roll. */
 export const GROOVE = { front: 74, back: 122, deep: 3 } as const
@@ -68,15 +73,15 @@ function buildCabinet(room: Room, tokens: Tokens) {
     // The side is behind the post, so its front is in the shade.
     wood.block({ x, y: low, z: -depth - 6, width: stile, height: opening.top - low + 4, depth: depth - 13, bevel: 1.4, grain: 'y', seed: 101 + index, tint: 0.74 })
     const middle = x + stile / 2
-    wood.addTurned(new CylinderGeometry(POST.radius, POST.radius, opening.top - opening.bottom + 4, 40), at(middle, (opening.top + opening.bottom) / 2, POST.z), 71 + index)
+    wood.addTurned(new CylinderGeometry(POST.radius, POST.radius, opening.top - opening.bottom + 4, 56), at(middle, (opening.top + opening.bottom) / 2, POST.z), 71 + index)
     // The rings are at the ends of the post and beside the boards at rest.
     const heights = Array.from({ length: room.visibleRows + 1 }, (_, board) => opening.bottom + board * room.row).flatMap((y, board) => [...(board > 0 ? [y - 2.5] : []), ...(board < room.visibleRows ? [y + room.plank + 0.5] : [])])
     for (const y of heights) brass.add(turned([[POST.radius - 0.5, -1.7], [POST.radius + 1.3, -1.5], [POST.radius + 1.7, 0], [POST.radius + 1.3, 1.5], [POST.radius - 0.5, 1.7]], 40, 1), at(middle, y, POST.z))
   })
 
   // The base: a frame, the dark inside, and a board above it.
-  wood.block({ x: left - 4, y: low, z: -depth - 6, width: width + 8, height: 13, depth: depth + 9, bevel: 3.4, grain: 'x', seed: 11 })
-  wood.block({ x: left - 4, y: opening.bottom - 9, z: -depth - 6, width: width + 8, height: 9, depth: depth + 7.6, bevel: 3, grain: 'x', seed: 13 })
+  addSoftBlock(wood, { x: left - 4, y: low, z: -depth - 6, width: width + 8, height: 13, depth: depth + 9, bevel: 3.4, grain: 'x', seed: 11 })
+  addSoftBlock(wood, { x: left - 4, y: opening.bottom - 9, z: -depth - 6, width: width + 8, height: 9, depth: depth + 7.6, bevel: 3, grain: 'x', seed: 13 })
   const inside = { y: low + 12, height: opening.bottom - low - 20, bevel: 0.6, grain: 'x', seed: 14, tint: DARK } as const
   const hollow = -DRAWER_DEPTH - 2
   // Behind the drawers, the inside is hollow. The other part has nothing in it.
@@ -122,10 +127,11 @@ function buildCabinet(room: Room, tokens: Tokens) {
   // The cornice: a board, a dark gap with a line of brass, and a wide upper board.
   const { top } = opening
   const rise = (bookcase.top - top) / 30
-  wood.block({ x: left - 4, y: top - 0.2, z: -depth - 6, width: width + 8, height: 11 * rise, depth: depth + 8, bevel: 2.6, grain: 'x', seed: 25 })
+  addSoftBlock(wood, { x: left - 4, y: top - 0.2, z: -depth - 6, width: width + 8, height: 11 * rise, depth: depth + 8, bevel: 2.6, grain: 'x', seed: 25 })
   wood.block({ x: left + 4, y: top + 10 * rise, z: -depth, width: width - 8, height: 7 * rise, depth: depth - 12, bevel: 0.4, grain: 'x', seed: 24, tint: DARK })
-  brass.block({ x: left - 6, y: top + 14.4 * rise, z: -depth - 6, width: width + 12, height: 2.4 * rise, depth: depth + 12, bevel: 0.8, grain: 'x', seed: 2, crown: 0.2 })
-  wood.block({ x: left - 9, y: top + 16.6 * rise, z: -depth - 6, width: width + 18, height: 13.4 * rise, depth: depth + 17, bevel: 4.4, grain: 'x', seed: 26, tint: 1.08 })
+  // The line of brass is a half round bar in the shade of the upper board, so it never is one bright stroke.
+  addSoftBlock(brass, { x: left - 5, y: top + 14.4 * rise, z: -depth - 6, width: width + 10, height: 2.4 * rise, depth: depth + 9, bevel: 1.2 * rise, grain: 'x', seed: 2 }, 5)
+  addSoftBlock(wood, { x: left - 9, y: top + 16.6 * rise, z: -depth - 6, width: width + 18, height: 13.4 * rise, depth: depth + 17, bevel: 4.4, grain: 'x', seed: 26, tint: 1.08 }, 6)
   return { wood: wood.build(), brass: brass.build() }
 }
 
@@ -136,7 +142,14 @@ function buildWalls(room: Room) {
   const rail = new SolidBuilder()
   const { floor, ends: { left, right } } = room
   const wide = { x: left, width: right - left, grain: 'x' } as const
-  wall.block({ ...wide, y: floor + DADO_MM - 10, z: WALL_Z - 10, height: ABOVE, depth: 10, bevel: 0.1, seed: 3 })
+  // A row of the paper starts at the rail, so the paperhanger cut no ring there.
+  const paper = new PlaneGeometry(right - left, ABOVE)
+  const [position, uv] = [paper.getAttribute('position'), paper.getAttribute('uv')]
+  for (let corner = 0; corner < uv.count; corner++) {
+    const [x, y] = [position.getX(corner), position.getY(corner) + ABOVE / 2 - RAIL_TOP_MM - 10]
+    uv.setXY(corner, (x / GRAIN_TILE.length - hash(PAPER_SEED, 2, 5)) / 0.1, (y / GRAIN_TILE.width - hash(PAPER_SEED, 3, 5)) / 0.2)
+  }
+  wall.add(paper, at((left + right) / 2, floor + DADO_MM - 10 + ABOVE / 2, WALL_Z), 1, PAPER_SEED)
   dado.block({ ...wide, y: floor, z: WALL_Z - 6, height: DADO_MM, depth: 6, bevel: 0.1, seed: 5 })
   dado.molding([[0, 0], [12, 0], [12, 43], [10.6, 46], [8, 47.4], [0, 48]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + y] as const), left, right, 6)
   rail.molding([[0, -7], [6, -6.6], [7, -5], [7, 0], [11, 1], [12.4, 3], [12.4, 10], [11, 12], [7, 13.4], [0, 13.6]].map(([z = 0, y = 0]) => [WALL_Z + z, floor + DADO_MM + y] as const), left, right, 7)
@@ -166,8 +179,8 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
       wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_WOOD, low + 60], [CART_WOOD, top - 8], [CART_WOOD - 0.6, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
       for (const y of [low + 2, top - 4]) brass.add(turned([[CART_POST - 1.4, -3], [CART_POST - 0.1, -2.6], [CART_POST - 0.1, 2.6], [CART_POST - 1.4, 3]], 28, 1), at(x, y, z))
       const hub = floor + WHEEL + 0.4
-      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 10, 48), at(x, hub, z))
-      brass.add(new TorusGeometry(WHEEL - 5, 0.9, 8, 44), at(x, hub, z))
+      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 12, 72), at(x, hub, z))
+      brass.add(new TorusGeometry(WHEEL - 5, 0.9, 8, 64), at(x, hub, z))
       for (let spoke = 0; spoke < 5; spoke++) brass.add(new CylinderGeometry(0.55, 0.55, 2 * WHEEL - 9, 6), at(x, hub, z).multiply(new Matrix4().makeRotationZ((spoke * Math.PI) / 5)))
       brass.add(new CylinderGeometry(2.8, 2.8, 7, 20), facing(x, hub, z))
       // A fork holds the axle and ends in the post.
@@ -175,10 +188,17 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     }
     // The bow goes from post to post, above the sign.
     const [end, high] = [top - 2, top + 44]
-    const bow = [[first, end], [first + 0.4, end + 20], [first + 6, high - 8], [first + 20, high], [middle, high], [last - 20, high], [last - 6, high - 8], [last - 0.4, end + 20], [last, end]].map(([x = 0, y = 0]) => new Vector3(x, y, z))
-    brass.add(new TubeGeometry(new CatmullRomCurve3(bow, false, 'centripetal'), 60, 2.7, 12), at(0, 0, 0))
+    const corner = 20
+    const bow = new CurvePath<Vector3>()
+    const spot = (x: number, y: number) => new Vector3(x, y, z)
+    bow.add(new LineCurve3(spot(first, end), spot(first, high - corner)))
+    bow.add(new QuadraticBezierCurve3(spot(first, high - corner), spot(first, high), spot(first + corner, high)))
+    bow.add(new LineCurve3(spot(first + corner, high), spot(last - corner, high)))
+    bow.add(new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)))
+    bow.add(new LineCurve3(spot(last, high - corner), spot(last, end)))
+    brass.add(new TubeGeometry(bow, 120, 2.7, 24), at(0, 0, 0))
     if (z !== front) continue
-    grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 32, 3), lying(middle, high, z))
+    grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 48, 3), lying(middle, high, z))
     for (const side of [-1, 1]) brass.add(turned([[2.7, -1.8], [6.4, -1.4], [6.4, 1.4], [2.7, 1.8]], 32, 1), lying(middle + side * 43.6, high, z))
   }
   // The rail of the sign, and one behind the things of each board.
@@ -226,7 +246,7 @@ export const furniture: FurnitureBuilders = {
       { geometry: wood, material: materials.wood, name: 'cart' },
       { geometry: brass, material: materials.brass, name: 'cart' },
       { geometry: rubber, material: materials.rubber, name: 'cart' },
-      { geometry: grip, material: materials.hand, name: 'cart' },
+      { geometry: grip, material: paintOf(materials, 'orange'), name: 'cart' },
     ]
   },
   cartBoards: buildTrolleyBoards,

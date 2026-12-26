@@ -10,7 +10,7 @@ import type { CrateControls } from '../useCrate.ts'
 import type { Travel } from '../Travel.ts'
 import type { Side, Ways } from '../ways.ts'
 import type { DeskControls } from '../useDesk.ts'
-import type { RoomLook } from '../rooms/RoomDescription.ts'
+import type { RoomLook, Wing } from '../rooms/RoomDescription.ts'
 import type { LampObject } from './LampObject.ts'
 import type { CartPlan } from './plans.ts'
 import type { WaitingLetter } from './Letters.ts'
@@ -39,6 +39,8 @@ export interface Body {
 export interface BodyParts {
   materials: Materials
   room: Room
+  /** The things of the room, for the words of its objects. */
+  wing: Wing
   look: RoomLook
   /** The size of an item of this room. */
   sizeOf: ItemKind['sizeOf']

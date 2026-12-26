@@ -131,7 +131,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     }
     const raise = (itemId: string | null) => { act(() => { crateModel.closeFloor(); raisedId = itemId }) }
     return {
-      books, isFull, raisedId, gap, news: null, problem: null, raise, letFall: none,
+      wing: description.wing, books, isFull, raisedId, gap, news: null, problem: null, raise, letFall: none,
       read: (itemId) => { act(() => { raise(null); const book = engine.field.bookOf(itemId); if (book) { closeCard(); reading = book; engine.open(book) } }) },
       close: () => { raise(null); return true },
       pull: () => { act(() => { if (gap?.isAll) { if (engine.objects.crate.isGapOpen) crateModel.empty() } else { raisedId = null; crateModel.openFloor() } }) },
