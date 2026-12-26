@@ -11,7 +11,7 @@ import { createSheet } from '../books/sheetGeometry.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { CanMaterials } from '../materials/itemMaterials.ts'
 import type { Rect } from '../papers/rect.ts'
-import { canBoxes, SEAM_MM, WALL_MM } from './canForm.ts'
+import { canBoxes, LID, SEAM_MM, WALL_MM } from './canForm.ts'
 import { createLid, createOpenCan } from './canGeometry.ts'
 import type { OpenCanPose } from './openCanPose.ts'
 import { createFlange, createWoundFilm } from './reelGeometry.ts'
@@ -147,7 +147,7 @@ export class HandCan {
 
   /** @param aside the way of the lid to its place beside the can, in millimeters of the can. A positive number is the left side of the reader. */
   placeLid({ lift, aside: way, down }: OpenCanPose, aside: number) {
-    this.lidHolder.position.set(lift * LIFT_MM - down * (LIFT_MM + this.size.thickness - SEAM_MM - WALL_MM), 0, way * aside)
+    this.lidHolder.position.set(lift * LIFT_MM - down * (LIFT_MM + this.size.thickness - SEAM_MM - WALL_MM - LID.skirt), 0, way * aside)
   }
 
   /** The point of the reel where the card lies, in the room. */

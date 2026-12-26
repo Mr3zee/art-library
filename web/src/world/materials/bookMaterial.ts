@@ -12,7 +12,7 @@ import { tokens } from '../../design/design.ts'
 import type { Tokens } from '../../design/schema.ts'
 import { CURVE, FAN_MM, JOINT_MM, SILK, type Binding } from '../books/caseGeometry.ts'
 import { FRONT_MARKS } from '../books/bookForm.ts'
-import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
+import { CAN_KIND, canColor, canPars, canVertex } from '../films/canShader.ts'
 import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
 import { readCell } from './readCell.ts'
@@ -288,6 +288,7 @@ const partFragmentPars = /* glsl */ `
   varying vec4 vCan;
   ${readCell}
   ${casePars}
+  ${canPars}
   vec3 toLinear(vec3 color) {
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
   }
@@ -437,6 +438,27 @@ ${caseColor}
     diffuseColor *= vColor;
   }`
 
+/**
+ * The tin of the cans and the metal of the cases reflect the room as the other metals do, see `solidMaterial.ts`: the picture of the light is soft, so a
+ * bright reflection gets brighter, and a dark one darker. The brightest light keeps its color and the lines of the brush.
+ */
+const metalReflection = /* glsl */ `
+  #if defined( RE_IndirectSpecular )
+    if (uKind >= ${String(CAN_KIND)} && foil > 0.0) {
+      const vec3 SEEN = vec3(0.2126, 0.7152, 0.0722);
+      float share = dot(radiance, SEEN) / max(1e-4, dot(irradiance, SEEN) * RECIPROCAL_PI);
+      share *= max(0.2, 1.0 + (detail.r - 0.5) * 3.0);
+      float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0);
+      radiance *= mix(1.0, clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night)), foil);
+    }
+  #endif`
+const metalHighlight = /* glsl */ `
+  if (uKind >= ${String(CAN_KIND)} && foil > 0.0) {
+    float light = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+    float most = mix(0.62, 0.3, clamp(toneMappingExposure - 1.0, 0.0, 1.0));
+    if (light > 0.5) outgoingLight *= mix(1.0, (1.0 + (detail.r - 0.5) * 1.4 * smoothstep(0.5, 1.0, light)) * (0.5 + most * (1.0 - exp(-(light - 0.5) / most))) / light, foil);
+  }`
+
 /** Only cloth has a sheen. Without this branch, each pixel of the other books computes it for nothing. */
 const sheenOnlyOnCloth = ShaderChunk.lights_physical_pars_fragment.replace(
   /#ifdef USE_SHEEN\n(\s*(?:sheenSpecularDirect \+=|float sheenAlbedo)[\s\S]*?)#endif/g,
@@ -527,15 +549,17 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) : onSide);
         } else if (uKind == ${String(CAN_KIND)} && vFocus > 0.5) {
           float toRim = 0.5 * vBookSize.y - length(vec2(vInBook.z + 0.5 * vBookSize.z, vInBook.y - 0.5 * vBookSize.y));
-          float onLid = mix(0.12, vPart < 1.5 ? smoothstep(2.4, 1.2, toRim) : 0.0, smoothstep(0.1, 0.7, vFacing));
-          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : onLid);
+          float onLid = vPart < 1.5 ? smoothstep(2.4, 1.2, toRim) * smoothstep(0.1, 0.7, vFacing) : 0.0;
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) : vPart < 3.0 ? onLid : 0.0);
         } else if (uKind == ${String(CASE_KIND)} && vFocus > 0.5) {
           vec2 toFront = min(vInBook.xy, vBookSize.xy - vInBook.xy);
           vec2 toSide = min(vec2(-vInBook.z, vInBook.y), vec2(vBookSize.z + vInBook.z, vBookSize.y - vInBook.y));
-          float line = vInBook.z > -4.0 ? smoothstep(3.4, 2.0, min(toFront.x, toFront.y)) + 0.05 : mix(0.12, smoothstep(3.4, 2.0, min(toSide.x, toSide.y)), smoothstep(0.1, 0.7, vFacing));
+          float line = vInBook.z > -4.0 ? smoothstep(3.4, 2.0, min(toFront.x, toFront.y)) : smoothstep(3.4, 2.0, min(toSide.x, toSide.y)) * smoothstep(0.1, 0.7, vFacing);
           totalEmissiveRadiance += uFocus * line;
         }`,
       )
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${metalReflection}`)
+      .replace('#include <opaque_fragment>', `${metalHighlight}\n#include <opaque_fragment>`)
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `
@@ -543,6 +567,8 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           bool isCover = uKind == ${String(COVER)} || uKind >= ${String(CAN_KIND)};
           float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.x, mix(vInBook.y, 0.5 * uSpace, max(0.0, -vFacing)), vInBook.z * (1.0 - max(0.0, vFacing))), uSpace, uKind == ${String(CASE_KIND)} ? step(vInBook.z, -4.0) : isCover ? step(0.5, vPart) : 0.35);
           if (uKind == ${String(COVER)} && vPart > 0.5 && vArea < 1.5) occlusion = max(occlusion, 0.3 * exp(vInBook.z / 160.0));
+          // The side of a can or of a case at the end of a row has no neighbor, so it keeps some light of the room and its form.
+          if (uKind >= ${String(CAN_KIND)} && vArea < 1.5) occlusion = max(occlusion, 0.34 * exp(vInBook.z / 190.0));
           // The joint beside the spine is a deep groove.
           float toJoint = -vInBook.z - uCase.x * vBookSize.x - uCase.y;
           if (uKind == ${String(COVER)} && vPart > 0.5 && vPart < 500.0) occlusion *= 1.0 - (uCase.z > 0.5 ? 0.35 : 0.6) * exp(-toJoint * toJoint / (uCase.z > 0.5 ? 0.3 : 2.2));

@@ -219,6 +219,26 @@ test('the reel turns by the length of the film that comes off it, in each frame'
   for (const { turn, out } of frames) expect(Math.abs((first.out - out) - (turn - first.turn) * radius)).toBeLessThan(first.out * 0.01)
 })
 
+/** The card lies on the reel, and the lid is closed over both before the can goes back to its board. */
+test('no card shows on the can when it goes back to its board', async ({ page }) => {
+  await openCan(page, false)
+  await page.evaluate(() => {
+    const can = Reflect.get(window, 'openFilm') as Can & { way: { value: number; target: number }; cover: { value: number }; card: Mesh }
+    const frames: { way: number; cover: number; isCardVisible: boolean; isReelVisible: boolean }[] = []
+    const { onChange } = can
+    can.onChange = () => {
+      onChange()
+      if (can.way.target === 0) frames.push({ way: can.way.value, cover: can.cover.value, isCardVisible: can.card.visible, isReelVisible: (can.reel as unknown as Mesh).visible })
+    }
+    Object.assign(window, { framesBack: frames })
+  })
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.evaluate(() => window.room.engine.pulled.awayId)).toBe(null)
+  const frames = await page.evaluate(() => Reflect.get(window, 'framesBack') as { way: number; isCardVisible: boolean; isReelVisible: boolean }[])
+  expect(frames.length).toBeGreaterThan(5)
+  expect(frames.filter(({ isCardVisible, isReelVisible }) => isCardVisible || isReelVisible)).toEqual([])
+})
+
 for (const [width, height] of [[390, 844], [768, 1024], [1150, 650]] as const) {
   test(`the card passes above the leader, ${String(width)}x${String(height)}`, async ({ page }) => {
     await page.setViewportSize({ width, height })

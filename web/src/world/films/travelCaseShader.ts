@@ -27,6 +27,8 @@ export const caseVertex = /* glsl */ `
  * because their text goes to each browser.
  *
  * - `fineGrain` gives the grain, or its mean when a pixel is larger than a grain.
+ * - `coverAt` reads the picture of an item. A picture that is larger than its pixels shows steps at its round lines with the usual filter, so four reads
+ *   make a smooth curve between the pixels there.
  * - `bendAt` is the bend of a pressed rim: 1 at the edge, and 0 where the metal is flat.
  */
 export const casePars = /* glsl */ `
@@ -40,6 +42,27 @@ export const casePars = /* glsl */ `
   float fineGrain(vec2 at) {
     return mix(grainAt(at), 0.5, smoothstep(0.4, 0.9, max(fwidth(at.x), fwidth(at.y))));
   }
+  vec4 coverAt(vec2 share) {
+    vec2 size = vec2(textureSize(uCover, 0));
+    vec2 ends = vec2(0.5) / size;
+    vec2 low = min(vCover.xy, vCover.xy + vCover.zw) + ends;
+    vec2 high = max(vCover.xy, vCover.xy + vCover.zw) - ends;
+    vec2 at = clamp(vCover.xy + share * vCover.zw, low, high);
+    vec4 usual = texture2D(uCover, at);
+    vec2 pixel = at * size - 0.5;
+    if (max(fwidth(pixel.x), fwidth(pixel.y)) > 0.8) return usual;
+    vec2 cell = floor(pixel);
+    vec2 on = pixel - cell;
+    vec2 off = 1.0 - on;
+    vec2 first = off * off * off / 6.0 + (4.0 - 3.0 * on * on * (2.0 - on)) / 6.0;
+    vec2 last = 1.0 - first;
+    vec2 from = cell - 0.5 + (4.0 - 3.0 * on * on * (2.0 - on)) / 6.0 / first;
+    vec2 to = cell + 1.5 + on * on * on / 6.0 / last;
+    from = clamp(from / size, low, high);
+    to = clamp(to / size, low, high);
+    return first.y * (first.x * textureLod(uCover, from, 0.0) + last.x * textureLod(uCover, vec2(to.x, from.y), 0.0))
+      + last.y * (first.x * textureLod(uCover, vec2(from.x, to.y), 0.0) + last.x * textureLod(uCover, to, 0.0));
+  }
   float bendAt(float distance, float width) {
     return pow(clamp(1.0 - distance / width, 0.0, 1.0), 1.5);
   }`
@@ -48,6 +71,7 @@ export const casePars = /* glsl */ `
  * The color of a travel case, part by part (`CASE_PART`). `bare` is the part without the relief of the leather, and `dent` bends the light.
  *
  * - The metal has fine lines of the brush and cloudy tarnish.
+ * - `toRight` and `toTop` are the ways in the atlas to the pixels beside. They come before the branches, see `readCell`.
  * - Panel: the poster is 2 wide and 3 high. The picture shows as much of it as fits, and more of its upper part. It goes over into the paper. The frame
  *   is a thin round wire.
  * - Leather: the seam where the front wall opens, a round waxed thread beside the edges of the front, and worn edges. One of the three distances is the
@@ -64,6 +88,9 @@ export const caseColor = /* glsl */ `
     float tarnish = grainAt(onSurface * 0.45 + vTraits.x * 91.0);
     vec3 metal = uBand[1] * (0.9 + 0.1 * fineGrain(onSurface * vec2(0.5, 9.0)) + 0.06 * tarnish);
     float fibers = 0.96 + 0.05 * fineGrain(onSurface * vec2(2.2, 6.0)) + 0.03 * fineGrain(onSurface * 7.0);
+    vec2 perMm = vAtlas.zw / vec2(vBookSize.x - ${glsl(2 * PANEL.side)}, ${glsl(PANEL.from - PANEL.to)});
+    vec2 toRight = dFdx(vInBook.xy) * perMm;
+    vec2 toTop = dFdy(vInBook.xy) * perMm;
     bare = 1.0;
     diffuseColor.rgb = leather;
     if (vPart < 0.5) {
@@ -76,12 +103,13 @@ export const caseColor = /* glsl */ `
         float across = min(1.0, place.x / place.y * 1.5);
         float down = min(1.0, place.y / place.x / 1.5);
         vec2 on = vec2(0.5 + (at.x / place.x - 0.5) * across, (1.0 - down) * 0.3 + at.y / place.y * down);
-        vec4 image = texture2D(uCover, vCover.xy + clamp(on, 0.0, 1.0) * vCover.zw);
+        vec4 image = coverAt(clamp(on, 0.0, 1.0));
         float end = isWide ? at.x / place.x : at.y / place.y;
         float isPicture = 1.0 - smoothstep(0.62, 1.0, end);
         paper = mix(paper, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPicture * image.a);
       }
-      vec4 text = texture2D(uAtlas, vAtlas.xy + clamp(at / whole, 0.0, 1.0) * vAtlas.zw);
+      vec2 inAtlas = vAtlas.xy + clamp(at / whole, 0.0, 1.0) * vAtlas.zw;
+      vec4 text = readCell(uAtlas, inAtlas, toRight, toTop, prepareCell(uAtlas, vAtlas, fwidth(vPart) > 0.001, inAtlas, toRight, toTop));
       paper = mix(paper, toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0)), text.a * vShares.y);
       float toFrame = min(min(at.x, whole.x - at.x), min(at.y, whole.y - at.y));
       float soft = max(0.05, fwidth(toFrame) * 0.75);
@@ -179,7 +207,7 @@ export const caseColor = /* glsl */ `
       letter = 1.0;
     } else {
       vec2 on = clamp(vec2((-vInBook.z - 0.5 * vBookSize.z) / ${glsl(SIDE_POSTER.width)} + 0.5, (${glsl(SIDE_POSTER.to)} - vInBook.y) / ${glsl(SIDE_POSTER.to - SIDE_POSTER.from)}), 0.0, 1.0);
-      vec4 image = texture2D(uCover, vCover.xy + on * vCover.zw);
+      vec4 image = coverAt(on);
       float isPoster = image.a * min(1.0, vShares.x);
       diffuseColor.rgb = mix(vColor.rgb * fibers, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPoster);
       print = 1.0;

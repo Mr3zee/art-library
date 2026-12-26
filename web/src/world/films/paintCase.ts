@@ -2,13 +2,13 @@ import type { BookView } from 'art-library-client'
 import { t } from '../../texts/texts.ts'
 import { paintSticker, type Sticker } from '../books/paintSpine.ts'
 import { directionOf } from '../books/textFit.ts'
-import { bandColors, CAPITALS, familyOf, fitTitle, FONT_PX, LEAST_MM, LINE, setFont, STICKER_MM, write, type BandTitle } from './paintBand.ts'
+import { bandColors, CAPITALS, familyOf, fitTitle, FONT_PX, LEAST_MM, LINE, setFont, STICKER_CORNER_MM, STICKER_MM, write, type BandTitle } from './paintBand.ts'
 import { PANEL, panelSize, PICTURE, pictureOf } from './travelCaseForm.ts'
 
 /** From the frame to the letters. */
 const AIR_MM = PANEL.frame + 1.6
 const ROW_MM = LEAST_MM * CAPITALS
-const STICKER: Sticker = { width: STICKER_MM, height: STICKER_MM, bottom: 0, text: LEAST_MM }
+const STICKER: Sticker = { width: STICKER_MM, height: STICKER_MM, bottom: 0, text: LEAST_MM, corner: STICKER_CORNER_MM }
 /** From one dot to the next one. */
 const DOT_MM = { usual: 9, least: 6 }
 /** The letters of the lines below the title, in parts of their usual width, at least. */

@@ -225,8 +225,8 @@ export class ItemInstances {
   private standOf(actor: Actor): { matrix: number[]; box: ItemBox } | null {
     const drawn = actor.drawn.find(({ rules }) => rules.isStand)
     if (!drawn || frontShown(actor.pose) === 0) return null
-    const { part: { mesh }, look: { size: [width, height, depth] }, index } = drawn
-    return { matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)), box: [[0, 0, -depth], [width, height, 0]] }
+    const { part: { mesh }, look: { size: [width, height, depth], legs = 0 }, index } = drawn
+    return { matrix: Array.from(mesh.instanceMatrix.array.slice(index * 16, index * 16 + 16)), box: [[0, legs, -depth], [width, height, 0]] }
   }
 
   /** Draws the frames without some items, or with all of them again, for the tests. */

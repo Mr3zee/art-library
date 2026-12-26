@@ -8,9 +8,9 @@ import { ratingText } from '../books/text.ts'
 import { FRAME, PICTURE, PRINT_LENGTH } from './film35.ts'
 import { filmStatus } from './filmText.ts'
 
-/** The numbers before the first picture. The numbers 2 and 1 are black on a real leader. */
+/** The numbers before the first picture. A real leader has no numbers 2 and 1: its last frames have only their thin border. */
 const COUNTDOWN = [8, 7, 6, 5, 4, 3] as const
-const BLACK_FRAMES = 2
+const EMPTY_FRAMES = 2
 /** The colored head has at least this number of frames, and more for a long status. */
 const HEAD_FRAMES = { least: 7, most: 13 }
 /** Space before and after the words. */
@@ -20,9 +20,11 @@ const MOST_PIXELS = 4096
 /** The picture has more pixels than the screen, so the numbers stay sharp in the bend. */
 const SHARP = 1.5
 /** The pictures of the film are darker than the poster, because no lamp is behind them. */
-const DENSITY = 0.42
+const DENSITY = 0.22
 /** The letters of the status stay between the holes. */
 const LETTERS = 0.46
+/** The size of the letters of a number of the countdown. */
+const NUMBER = 0.46
 /** Below this brightness, the ground is dark, and the letters are pale. */
 const DARK_GROUND = 0.42
 
@@ -62,11 +64,13 @@ export class LeaderPicture {
     this.key = keyOf(film)
     context.save()
     context.scale(this.size, this.size)
-    context.fillStyle = colors.acetate
+    context.fillStyle = colors.clearFilm
     context.fillRect(0, 0, PRINT_LENGTH, 1)
     const head = paintHead(context, film)
+    paintMarks(context, head)
     COUNTDOWN.forEach((number, index) => { paintNumber(context, head + index, number) })
-    for (let frame = head + COUNTDOWN.length + BLACK_FRAMES; frame * FRAME < PRINT_LENGTH; frame++) paintPicture(context, frame, poster)
+    for (let frame = 0; frame < EMPTY_FRAMES; frame++) paintBorder(context, head + COUNTDOWN.length + frame)
+    for (let frame = head + COUNTDOWN.length + EMPTY_FRAMES; frame * FRAME < PRINT_LENGTH; frame++) paintPicture(context, frame, poster)
     context.restore()
     this.texture.needsUpdate = true
   }
@@ -96,50 +100,67 @@ function paintHead(context: CanvasRenderingContext2D, film: BookView): number {
   return frames
 }
 
-/** The place of a picture between the holes, with its round corners. */
-function framePlace(frame: number) {
-  return { left: (frame + 0.5) * FRAME - PICTURE.along / 2, top: 0.5 - PICTURE.across / 2, width: PICTURE.along, height: PICTURE.across }
+/**
+ * Draws in one frame. The pictures of real film stand across it, and their upper side is to the free end. So the drawing has its own directions here: X goes
+ * across the film, Y goes to the reel, and the origin is the middle of the frame. The frame is `PICTURE.across` wide and `PICTURE.along` high.
+ */
+function inFrame(context: CanvasRenderingContext2D, frame: number, draw: (width: number, height: number) => void) {
+  const { along: height, across: width } = PICTURE
+  context.save()
+  context.translate((frame + 0.5) * FRAME, 0.5)
+  context.rotate(-Math.PI / 2)
+  context.beginPath()
+  context.roundRect(-width / 2, -height / 2, width, height, 0.02)
+  draw(width, height)
+  context.restore()
 }
 
-/** One frame of the countdown: clear film with two circles, a cross, and the number. */
+/** The marks of the maker between the pictures and the holes: a short line for each frame. The edge of the film beside the holes stays clear. */
+function paintMarks(context: CanvasRenderingContext2D, head: number) {
+  context.fillStyle = colors.band.darkInk
+  for (let frame = head; frame * FRAME < PRINT_LENGTH; frame++) context.fillRect((frame + 0.5) * FRAME - 0.05, 0.5 + PICTURE.across / 2 + 0.014, 0.1, 0.012)
+}
+
+function paintBorder(context: CanvasRenderingContext2D, frame: number) {
+  inFrame(context, frame, () => {
+    context.strokeStyle = colors.band.darkInk
+    context.lineWidth = 0.011
+    context.stroke()
+  })
+}
+
+/** One frame of the countdown: pale film with two circles, a cross, and the number. */
 function paintNumber(context: CanvasRenderingContext2D, frame: number, number: number) {
-  const { left, top, width, height } = framePlace(frame)
-  const [x, y] = [left + width / 2, top + height / 2]
-  context.fillStyle = colors.band.paper
-  context.beginPath()
-  context.roundRect(left, top, width, height, 0.02)
-  context.fill()
-  context.strokeStyle = context.fillStyle = colors.band.darkInk
-  context.lineWidth = 0.009
-  context.beginPath()
-  context.moveTo(left, y)
-  context.lineTo(left + width, y)
-  context.moveTo(x, top)
-  context.lineTo(x, top + height)
-  for (const radius of [0.205, 0.175]) {
-    context.moveTo(x + radius, y)
-    context.arc(x, y, radius, 0, Math.PI * 2)
-  }
-  context.stroke()
-  context.font = `600 0.38px ${familyOf(tokens['font.spine.condensed'])}`
-  context.textAlign = 'center'
-  context.fillText(String(number), x, y + 0.137)
-  context.textAlign = 'start'
+  inFrame(context, frame, (width, height) => {
+    context.fillStyle = colors.band.paper
+    context.fill()
+    context.strokeStyle = context.fillStyle = colors.band.darkInk
+    context.lineWidth = 0.009
+    context.beginPath()
+    context.moveTo(-width / 2, 0)
+    context.lineTo(width / 2, 0)
+    context.moveTo(0, -height / 2)
+    context.lineTo(0, height / 2)
+    for (const radius of [0.218, 0.196]) {
+      context.moveTo(radius, 0)
+      context.arc(0, 0, radius, 0, Math.PI * 2)
+    }
+    context.stroke()
+    context.font = `600 ${String(NUMBER)}px ${familyOf(tokens['font.spine.condensed'])}`
+    context.textAlign = 'center'
+    context.fillText(String(number), 0, NUMBER * 0.36)
+  })
 }
 
 /** One frame of the film. The camera goes slowly over the poster, so the next frame is a little different. */
 function paintPicture(context: CanvasRenderingContext2D, frame: number, poster: CanvasImageSource & { width: number; height: number }) {
-  const { left, top, width, height } = framePlace(frame)
-  const cut = poster.height * 0.5
-  const from = poster.height * (0.1 + 0.3 * (0.5 + 0.5 * Math.sin(frame * 0.35)))
-  const across = Math.min(poster.width, (cut * width) / height)
-  context.save()
-  context.beginPath()
-  context.roundRect(left, top, width, height, 0.02)
-  context.clip()
-  context.drawImage(poster, (poster.width - across) / 2, from, across, cut, left, top, width, height)
-  context.globalAlpha = DENSITY
-  context.fillStyle = colors.acetate
-  context.fillRect(left, top, width, height)
-  context.restore()
+  inFrame(context, frame, (width, height) => {
+    const cut = Math.min(poster.height, (poster.width * height) / width)
+    const from = (poster.height - cut) * (0.25 + 0.3 * (0.5 + 0.5 * Math.sin(frame * 0.35)))
+    context.clip()
+    context.drawImage(poster, 0, from, poster.width, cut, -width / 2, -height / 2, width, height)
+    context.globalAlpha = DENSITY
+    context.fillStyle = colors.acetate
+    context.fillRect(-width / 2, -height / 2, width, height)
+  })
 }

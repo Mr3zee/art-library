@@ -38,6 +38,8 @@ const OUT_WAY = 0.45
 /** The can looks at the reader here, so its lid can go up. */
 const OPEN_WAY = 0.95
 const QUARTER = Math.PI / 2
+/** Below this share, the lid is closed for the eye. The card and the reel are hidden from there on, and only then does the can go back. */
+const NEARLY = 0.02
 const MOST_PIXELS = 7
 /** The strip of the leader hangs this far below the edge of the can, in parts of its thickness. */
 const FLAT_SHARE = 0.25
@@ -210,7 +212,7 @@ export class OpenCan implements OpenItem {
     } else {
       cover.aim(0)
       if (this.isEntering) way.aim(0)
-      else if (cover.value < 0.02) {
+      else if (cover.value < NEARLY) {
         way.aim(0)
         // It waits in front of its gap until the cans beside it made room.
         if (way.value < OUT_WAY + 0.02) {
@@ -300,7 +302,7 @@ export class OpenCan implements OpenItem {
     const { hand } = this
     const { card } = hand
     // In the closed can, nobody sees the reel and the card.
-    hand.reel.visible = card.visible = this.cover.value > 0
+    hand.reel.visible = card.visible = this.cover.value >= NEARLY
     if (!card.visible) return
     const { left, top, width, height } = plan.card
     const start = hand.cardStart(this.axis)

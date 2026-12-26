@@ -23,7 +23,7 @@ import { paintCase } from './paintCase.ts'
 import { StripPicture, type StripPrint } from './paintStrip.ts'
 import { canLabel, firstOut } from './seriesPrint.ts'
 import { t } from '../../texts/texts.ts'
-import { drawSeasonSticker, SeasonCans, type CanPrint } from './seasonCans.ts'
+import { drawSeasonSticker, posterOnRim, SeasonCans, type CanPrint } from './seasonCans.ts'
 import { CAN_IN_CASE, CANS_OF_CASE, cansInCase, caseOfCan, LID_FRONT_MM, planBetween, planSeries, SEASON_CAN, SERIES_CARD, shapeOf, slotOf, wholeWidth, type SeriesPlan } from './seriesPlan.ts'
 import { createSingle, FREE, type Single } from './singleItem.ts'
 import { foldStrip, StripGeometry } from './stripGeometry.ts'
@@ -861,7 +861,9 @@ export class OpenCase implements OpenItem {
       pixels: Math.min(MOST_PIXELS, scale * Math.min(2, window.devicePixelRatio)),
     })
     cans.setPicture(hand.image !== null)
-    hand.write([item.variation / 10_000 + current * 0.07, 0, 0], new Color(bandColors(item).paper), cans.rectOf(current % CANS_OF_CASE))
+    const index = current % CANS_OF_CASE
+    // The same look as in its place in the case, so nothing changes when it comes out.
+    hand.write([item.variation / 10_000 + index * 0.07, posterOnRim(index, this.inActive(shown?.cans ?? []).length), 0], new Color(bandColors(item).paper), cans.rectOf(index))
   }
 
   /** Gives a case the poster that it has on its board. @returns what the poster is, see `shares` in `bookMaterial.ts` */
