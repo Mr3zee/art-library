@@ -266,7 +266,17 @@ export class DeskObject implements Body {
 
   setGuest(guest: DeskGuest | null) {
     this.guest = guest
-    this.start()
+    if (this.edge !== null) this.start()
+  }
+
+  /** The guest has something to do. Nobody sees the desk below the window, so there it is done at once, and the room draws no frame for it. */
+  wakeGuest() {
+    if (this.edge !== null) this.start()
+    else {
+      this.guest?.step(0)
+      this.guest?.show()
+      if (this.isMoving) this.start()
+    }
   }
 
   /** Goes along the desk to a place of the board. @param isInstant the window has a new size */

@@ -147,7 +147,7 @@ export const LID = [[8.7, 21.4], [10.7, 21.4], [11, 21.8], [11, 23.6], [10.6, 24
 export const PEN = [[0, -54], [1.1, -53.7], [1.7, -52.4], [2, -48], [2.6, -20], [3.05, 14], [3.1, 30], [2.8, 40], [2.7, 43]] as const
 /** The ring that holds the nib. */
 export const FERRULE = [[2.7, 42.4], [3.05, 42.4], [3.2, 42.8], [3.2, 45.8], [3, 46.2], [2.5, 46.4], [0, 46.4]] as const
-const NIB = { from: 45, length: 17, radius: 2.45, turn: 1.25, slit: 0.075 }
+const NIB = { from: 45, length: 19, radius: 2.5, turn: 1.5, slit: 0.09 }
 
 /** The nib: a bent leaf of metal that ends in a point. Its slit goes from the hole to the point. */
 export function addNib(brass: SolidBuilder, pose: Matrix4) {
@@ -156,9 +156,9 @@ export function addNib(brass: SolidBuilder, pose: Matrix4) {
     columns: 17, rows: 15, out: [side, 0, 0],
     at: (column, row, spot) => {
       const way = row / 14
-      const wide = radius * (way < 0.35 ? 1 : 0.06 + 0.94 * Math.cos(((way - 0.35) / 0.65) * (Math.PI / 2)) ** 1.25)
+      const wide = radius * (way < 0.45 ? 1 : 0.07 + 0.93 * Math.cos(((way - 0.45) / 0.55) * (Math.PI / 2)) ** 1.1)
       const angle = (column / 8 - 1) * turn
-      const reach = wide + side * 0.12
+      const reach = wide + side * 0.1
       Object.assign(spot, { x: Math.cos(angle) * reach - 0.5 * way * way, y: from + way * length, z: Math.sin(angle) * wide })
     },
   })

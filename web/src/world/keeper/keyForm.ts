@@ -39,16 +39,16 @@ const nearTo = (lines: readonly number[], y: number) => Math.max(...lines.map((l
 
 export function buildKey(): BufferGeometry {
   const brass = new SolidBuilder()
-  brass.add(turned(SHAFT, 28, 3), at(0, 0, 0), (_, y) => 1 - 0.62 * nearTo(GROOVES, y) + 0.3 * nearTo(RIDGES, y))
+  brass.add(turned(SHAFT, 40, 3), at(0, 0, 0), (_, y) => 1 - 0.62 * nearTo(GROOVES, y) + 0.3 * nearTo(RIDGES, y))
   for (const angle of [0, 1.98, -1.98]) {
     const [x, y] = [BOW.away * Math.sin(angle), BOW.away * Math.cos(angle)]
     // The polish also stays where the three rings meet.
-    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 14, 44), at(x, JOINT + y, 0), (u, v) => 1 - 0.55 * Math.exp(-((Math.hypot(u + x, v + y) / 2.6) ** 4)))
+    brass.add(new TorusGeometry(BOW.ring, BOW.wire, 20, 72), at(x, JOINT + y, 0), (u, v) => 1 - 0.55 * Math.exp(-((Math.hypot(u + x, v + y) / 2.6) ** 4)))
   }
-  brass.add(new SphereGeometry(2.6, 28, 18).scale(1, 1, 0.95), at(0, JOINT, 0))
-  brass.add(crowned(extrude(bitOutline(0.5), BIT.web, 0.25, 1), 4.4, 0.05), at(0, BIT.bottom, -BIT.web / 2), 0.5)
+  brass.add(new SphereGeometry(2.6, 40, 24).scale(1, 1, 0.95), at(0, JOINT, 0))
+  brass.add(crowned(extrude(bitOutline(0.5), BIT.web, 0.25, 1), 4.4, 0.07), at(0, BIT.bottom, -BIT.web / 2), 0.72)
   // A milled channel goes along the bit, so the parts beside it are thicker. Their edges are worn bright.
-  for (const [part, middle, crown] of [[root(), 2, 0.2], [bitOutline(5.3), 7.3, 0.13]] as const) brass.add(crowned(extrude(part, BIT.land, 0.5, 2), middle, crown), at(0, BIT.bottom, -BIT.land / 2), (_x, _y, z) => (z > BIT.land - 0.01 ? 1 : 1.35))
+  for (const [part, middle, crown] of [[root(), 2, 0.24], [bitOutline(5.3), 7.3, 0.2]] as const) brass.add(crowned(extrude(part, BIT.land, 0.5, 2), middle, crown), at(0, BIT.bottom, -BIT.land / 2), (_x, _y, z) => (z > BIT.land - 0.01 ? 1.3 : 1.45))
   return brass.build()
 }
 
@@ -65,7 +65,7 @@ function crowned(geometry: BufferGeometry, middle: number, crown: number): Buffe
     uv.setXY(index, uv.getX(index) / 8, uv.getY(index) / 8)
     const side = normal.getZ(index)
     if (Math.abs(side) < 0.99) continue
-    turned.set((position.getX(index) - middle) * crown, (position.getY(index) - BIT.height / 2) * 0.03, side).normalize()
+    turned.set((position.getX(index) - middle) * crown, (position.getY(index) - BIT.height / 2) * 0.075, side).normalize()
     normal.setXYZ(index, turned.x, turned.y, turned.z)
   }
   return geometry

@@ -1,14 +1,14 @@
 import { Group, Mesh } from 'three'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { TextSheet } from '../objects/TextSheet.ts'
-import { buildTag, buildTagFace, TAG } from './boardForm.ts'
+import { buildEyelet, buildString, buildTag, buildTagFace, TAG } from './boardForm.ts'
 import type { KeyTag } from './keyTag.ts'
 import { tagText } from './words.ts'
 
 /** The picture has this many times the pixels of the room, because the tag is near to the reader. */
 const SHARPNESS = 2
 
-/** The paper tag of the brass key. It hangs on its string, with the middle of its upper edge at the origin. */
+/** The paper tag of the brass key with its string. There is only one, and it goes with the key. The middle of its upper edge is the origin. */
 export class KeyTagPaper {
   readonly group = new Group()
   private readonly material: SharedMaterials['keyTag']
@@ -16,9 +16,9 @@ export class KeyTagPaper {
   private density = 0
   private tag: KeyTag = 'NOTHING'
 
-  constructor({ deskCard, keyTag }: Pick<SharedMaterials, 'deskCard' | 'keyTag'>) {
+  constructor({ deskCard, keyTag, deskBrass, deskTwine }: Pick<SharedMaterials, 'deskCard' | 'keyTag' | 'deskBrass' | 'deskTwine'>) {
     this.material = keyTag
-    this.group.add(new Mesh(buildTag(), deskCard), new Mesh(buildTagFace(), keyTag))
+    this.group.add(new Mesh(buildTag(), deskCard), new Mesh(buildTagFace(), keyTag), new Mesh(buildEyelet(), deskBrass), new Mesh(buildString(), deskTwine))
   }
 
   setTag(tag: KeyTag) {
