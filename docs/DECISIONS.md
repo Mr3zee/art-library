@@ -200,6 +200,10 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-189 | 2026-12-26 | The page "Only for you" of the address book lists the hidden items of all kinds: books, films, and later series and games. | The stakeholder on Q-081: "List all kinds". |
 | P-190 | 2026-12-26 | The red steel cabinet of the games room passes as the material proof, and the room is built around it. The bright shape on a door is the reflection of the window with four panes. The red stays a little brighter than in the sketch. | The stakeholder on the proof pictures: "Passes, build the room", and on Q-082 and Q-083: "The window", "Brighter, as built". |
 | P-191 | 2026-12-26 | Every reader loads the view models of the administration, because the Kotlin client is one script (19 kB more with gzip). The client isn't split for administrators. | The stakeholder: "Accept the size". |
+| P-192 | 2026-12-26 | The night of the rooms stays as dark as it is. A thing that loses its form at night gets its form back by its own highlights and edges, in the visual audit. | The stakeholder: "Keep the night". The audit had 25 findings of this kind (Q-095). |
+| P-193 | 2026-12-26 | The numbers of the countdown on the film leader lie sideways, as on real film. After the countdown come frames in the colors of the poster, and the film lets 7% of the light through. | The stakeholder: "Numbers sideways"; the other two as built (Q-099). |
+| P-194 | 2026-12-26 | The larger scripts of the first view are accepted for the time of the visual audit. The step "fine geometry after the first view" belongs to the next round of speed work. | The stakeholder: "Accept for now". About 45 kB more, 19 kB with gzip (Q-104). |
+| P-195 | 2026-12-26 | The catalog of elements shows each element only as it is now: no comparison of an old and a new version. It has every element that is in use. | The stakeholder: "Just no old/new comparisons, and keep all elements that are in use". |
 
 ## Technical decisions
 
