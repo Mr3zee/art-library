@@ -1,24 +1,72 @@
-import { CylinderGeometry, TorusGeometry } from 'three'
-import { at } from './parts.ts'
+import { CylinderGeometry, MathUtils, Quaternion, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
+import { at, facing } from './parts.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
-/** The ring, the length of its twine, and the place of a label below the hook. */
+/** The ring, the height of its strings, and the place of a label below the hook. */
 export const RING = { radius: 7, wire: 0.9, twine: 17, label: -35 }
+/** A pin in the wall with a round head. Rings and strings lie on its shaft, behind the head. The origin is on the shaft. */
+export const PIN = { radius: 1, head: 2.2, z: 4.4 }
+export const STRING_MM = 0.5
+/** The ring rests on the pin with the inner side of its wire, at this depth. */
+const RING_Z = 1.6
+export const RING_MIDDLE = PIN.radius + RING.wire - RING.radius
+/** The strings of all labels begin at a knot below the wire. */
+const KNOT = -2 * RING.radius
+/** A string ends behind the upper edge of its own label, and above the label behind it. */
+const END = { share: 0.97, z: 4.6 }
+
 /** An older label hangs a little lower and farther back. Only a few of them are visible behind the newest one. */
-const BEHIND = { low: 3.4, deep: 0.6, visible: 4 }
+export const BEHIND = { low: 3.4, deep: 0.6, visible: 4 }
 
 /** How far the label with this number is below the newest one, and how far behind it. The newest one has the number 0. */
 export const hangOf = (index: number) => ({ low: Math.min(index, BEHIND.visible) * BEHIND.low, deep: index * BEHIND.deep })
 
-/** The ring with two threads to the ends of a label. The origin is the hook. */
+export function buildPin(): BufferGeometry {
+  const pin = new SolidBuilder()
+  pin.add(new CylinderGeometry(PIN.radius, PIN.radius, 8, 24), facing(0, 0, 0))
+  pin.add(new SphereGeometry(PIN.head, 24, 16), at(0, 0, PIN.z))
+  return pin.build()
+}
+
+const UP = new Vector3(0, 1, 0)
+const turnTo = (way: Vector3) => new Quaternion().setFromUnitVectors(UP, way.clone().normalize())
+
+/** The two strings of a label. */
+export interface Strings {
+  /** The place of the label below and behind the newest one. */
+  low: number
+  deep: number
+  /** From 0 for strings that are still in the knot to 1 for strings that hold the label. They slip out first, and then they go apart. */
+  out: number
+}
+
+/** The strings with their knot at the ring. Each one keeps its length while the two go apart. */
+export function buildStrings(width: number, all: readonly Strings[]): BufferGeometry {
+  const twine = new SolidBuilder()
+  const from = new Vector3(0, KNOT, RING_Z)
+  // The loop goes around the wire of the ring, from the front to the back.
+  twine.add(new TorusGeometry(RING.wire + STRING_MM, STRING_MM, 10, 24), at(0, RING_MIDDLE - RING.radius, RING_Z).multiply(at(0, 0, 0).makeRotationY(Math.PI / 2)))
+  twine.add(new SphereGeometry(STRING_MM * 1.9, 14, 10), at(0, KNOT, RING_Z))
+  for (const { low, deep, out } of all) {
+    const length = MathUtils.smoothstep(out, 0, 0.45)
+    if (length < 0.02) continue
+    const apart = MathUtils.lerp(0.05, 1, MathUtils.smoothstep(out, 0.3, 1))
+    const reach = (width / 2 - 5) * END.share
+    const down = RING.twine * END.share + low
+    const angle = Math.atan2(reach, down) * apart
+    const long = Math.hypot(reach, down) * length
+    for (const side of [-1, 1]) {
+      const way = new Vector3(side * Math.sin(angle) * long, -Math.cos(angle) * long, (END.z - deep - RING_Z) * length)
+      const turn = at(0, 0, 0).makeRotationFromQuaternion(turnTo(way))
+      twine.add(new CylinderGeometry(STRING_MM, STRING_MM, way.length(), 10), turn.setPosition(from.clone().addScaledVector(way, 0.5)))
+    }
+  }
+  return twine.build()
+}
+
+/** The ring with the strings of its newest label. The origin is the hook. */
 export function buildLoop(width: number) {
   const brass = new SolidBuilder()
-  brass.add(new TorusGeometry(RING.radius, RING.wire, 10, 40), at(0, -RING.radius, 2))
-  const twine = new SolidBuilder()
-  const reach = width / 2 - 5
-  const length = Math.hypot(reach, RING.twine)
-  const from = -2 * RING.radius
-  for (const side of [-1, 1]) twine.add(new CylinderGeometry(0.5, 0.5, length, 8), at((side * reach) / 2, from - RING.twine / 2, 4).multiply(at(0, 0, 0).makeRotationZ(side * Math.atan2(reach, RING.twine))))
-  twine.add(new TorusGeometry(1.7, 0.6, 8, 20), at(0, from, 2.4))
-  return { brass: brass.build(), twine: twine.build() }
+  brass.add(new TorusGeometry(RING.radius, RING.wire, 14, 64), at(0, RING_MIDDLE, RING_Z))
+  return { brass: brass.build(), twine: buildStrings(width, [{ ...hangOf(0), out: 1 }]) }
 }
