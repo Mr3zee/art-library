@@ -54,6 +54,8 @@ const MAX_COVER_PX = 1500
 const LOOSE_SHEETS = 3
 /** How deep the card is in its pocket before the book is open, in parts of its height. */
 const CARD_IN_POCKET = 0.17
+/** The open board goes so far over the fold. */
+const JOINT_CLOSED_MM = 0.8
 /** The place of the ribbon on the open page. */
 const FROM_FOLD_MM = 1
 const WHITE = new Color(1, 1, 1)
@@ -412,6 +414,8 @@ export class PulledBook {
     this.front.rotation.y = -OPEN_ANGLE * this.opened
     // The board bends the joint and comes to lie on the round end of the spine.
     this.front.position.x = book.thicknessMm - board + liftOf(book) * smooth(0.35, 0.8, this.opened)
+    // The cloth of the joint closes the slit between the board and the pages. Otherwise a line of light goes through the shadow of the book.
+    this.front.position.z = -foldOf(book) - JOINT_CLOSED_MM * smooth(0.35, 0.8, this.opened)
     // The cover takes some pages with it. They fall back, the last one first.
     this.loose.forEach((sheet, index) => {
       const rise = Math.sin(Math.PI * smooth(0.08 + index * 0.05, 0.96 - index * 0.1, this.opened))
