@@ -220,7 +220,6 @@ export class CrateObject implements Body {
     for (const side of [0, 1]) {
       const geometry = createPaper(TAG.width, TAG.height, this.rectOf(this.shownWords)).translate(0, TAG.height / 2, side === 0 ? 0.05 : -0.05)
       const paper = new Mesh(side === 0 ? geometry : geometry.rotateX(Math.PI).translate(0, 0, -0.1), this.material)
-      // The tag lies on the boards of the crate, so nobody sees its shadow.
       if (side === 0) paper.userData[SOLID] = true
       paper.receiveShadow = true
       this.papers.push(paper)
@@ -237,9 +236,13 @@ export class CrateObject implements Body {
     return Math.round(this.turn.target / Math.PI) % 2 === 0 ? 0 : 1
   }
 
-  /** At rest, only the side with the words is there. */
+  /** At rest, only the side with the words is there. The tag lies on the boards of the crate then, so nobody sees its shadow. */
   private showSide() {
-    this.papers.forEach((paper, side) => { paper.visible = !this.turn.isAtRest || side === this.side })
+    const isMoving = [this.turn, this.swing, this.rock].some(({ isAtRest }) => !isAtRest)
+    this.papers.forEach((paper, side) => {
+      paper.visible = !this.turn.isAtRest || side === this.side
+      paper.castShadow = side === 0 && isMoving
+    })
   }
 
   /** What the crate says on its tag. */
