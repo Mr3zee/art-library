@@ -52,3 +52,12 @@ void test('the key goes with the walk, and it stays at its place from stop to st
   assert.equal(nearestStop(stops, -870), -900)
   assert.equal(nearestStop(stops, 0), -800)
 })
+
+void test('the hand is at the hook before the desk stops, and it never jumps or goes back', () => {
+  // With 1 % of the walk left, the ring is nearer than its 2 mm around the hook.
+  assert.ok((1 - keyShare([-900], -891)) * (KEY_PLACE.atCard - KEY_PLACE.atKeeper) < 1)
+  for (let x = 0; x < 900; x++) {
+    const step = keyShare([-900], -x - 1) - keyShare([-900], -x)
+    assert.ok(step > 0 && step < 1.2 / 900, `At ${String(x)} mm, the hand moves by ${String(step)}.`)
+  }
+})
