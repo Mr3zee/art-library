@@ -73,6 +73,8 @@ export interface PaintLook {
   roughness: number
   /** Fine lines of a brush, as on the brass. */
   isBrushed?: boolean
+  /** Polished metal, as the brass: it shows the room with hard light and deep darkness, and its edges are worn. */
+  isMetal?: boolean
 }
 
 /** The light of the lamp in a room. */

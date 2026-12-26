@@ -49,13 +49,13 @@ internal fun Route.exportRoutes(backends: Backends, limits: ExportLimits, librar
             val request = call.receiveJson<ExportRequest>()
             val owner = call.session.account
             setRequestLimit(call.application.timeLimits.export)
-            limits.withPlace(owner.id) {
+            limits.withPlace(owner.id) { place ->
                 val data = OwnerData(backends, owner.id, libraryAnswers)
                 // All that can fail with a reason for the reader comes before the first byte of the file.
                 val sharing = data.sharing()
                 val covers = data.covers()
                 limits.checkSize(covers.sumOf { it.bytes })
-                call.respondZip { zip -> writeExport(zip, request, owner, sharing, covers, data) }
+                call.respondZip(place) { zip -> writeExport(zip, request, owner, sharing, covers, data) }
             }
         }
     }
@@ -90,8 +90,12 @@ private suspend fun writeExport(
 /** The catalog makes the key: the hash of the picture. It stores each picture as a JPEG. */
 private val UploadedCover.file: String get() = "covers/$key.jpg"
 
-/** A failure in the middle breaks the connection, so that the browser doesn't take an incomplete file for a complete one. */
-private suspend fun ApplicationCall.respondZip(write: suspend (ZipAnswer) -> Unit) {
+/**
+ * A failure in the middle breaks the connection, so that the browser doesn't take an incomplete file for a complete one.
+ *
+ * @param place is free before the browser can see the end of the answer: a complete one, and a broken one too
+ */
+private suspend fun ApplicationCall.respondZip(place: ExportLimits.Place, write: suspend (ZipAnswer) -> Unit) {
     val name = archiveName(Clock.System.now())
     response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, name).toString())
     withTimeoutOrNull(application.timeLimits.export) {
@@ -102,6 +106,8 @@ private suspend fun ApplicationCall.respondZip(write: suspend (ZipAnswer) -> Uni
                 throw e
             } catch (e: Exception) {
                 failBrokenAnswer(e)
+            } finally {
+                place.free()
             }
         }
     } ?: closeConnection()

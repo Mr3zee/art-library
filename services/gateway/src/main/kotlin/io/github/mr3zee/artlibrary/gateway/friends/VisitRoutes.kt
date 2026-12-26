@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
+import io.github.mr3zee.artlibrary.gateway.LARGEST_COMPLETE_BODY
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.books.toApi
 import io.github.mr3zee.artlibrary.gateway.covers.coverSizeName
@@ -38,6 +39,7 @@ import io.ktor.server.application.install
 import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -45,6 +47,7 @@ import io.ktor.server.routing.route
 import io.ktor.server.util.getOrFail
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.Buffer
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteString
@@ -112,7 +115,6 @@ internal fun Route.visitRoutes(visits: VisitService, catalog: CatalogService, an
                         accountId = call.accountId
                         content = image
                         contentType = ContentType.Image.JPEG.toString()
-                        copiedFromFriend = true
                     },
                 )
             }
@@ -174,13 +176,7 @@ private suspend fun VisitService.readCover(account: String, friend: String, item
         val image = grpcStream(readFriendCover(request), COVER_ERRORS, timeout) { next ->
             val header = next()?.coverHeader() ?: error("A friend's cover has no message.")
             if (header.totalBytes > BookLimits.COVER_MAX_BYTES) return@grpcStream null
-            val content = Buffer()
-            while (true) {
-                content.write(next()?.coverChunk() ?: break)
-                check(content.size <= header.totalBytes) { "A friend's cover is larger than ${header.totalBytes} bytes." }
-            }
-            check(content.size == header.totalBytes) { "A friend's cover has ${content.size} of ${header.totalBytes} bytes." }
-            content.readByteString()
+            readImage(header) { next()?.coverChunk() }
         }
         if (image != null) return image
     }
@@ -193,12 +189,65 @@ private fun ReadFriendCoverResponse.coverHeader(): SharedCoverHeader = (part as?
 private fun ReadFriendCoverResponse.coverChunk(): ByteString = (part as? ReadFriendCoverResponse.Part.Chunk)?.value
     ?: error("A friend's cover has a message without a chunk.")
 
-/** The answer has no tag, because a tag with the key is a hash of the image. */
+/**
+ * Returns the image only when all its bytes are there. It fails when the stream ends too early or is too long.
+ *
+ * @param nextChunk returns `null` after the last chunk
+ */
+private suspend fun readImage(header: SharedCoverHeader, nextChunk: suspend () -> ByteString?): ByteString {
+    val content = Buffer()
+    while (true) {
+        content.write(nextChunk() ?: break)
+        check(content.size <= header.totalBytes) { "A friend's cover is larger than ${header.totalBytes} bytes." }
+    }
+    check(content.size == header.totalBytes) { "A friend's cover has ${content.size} of ${header.totalBytes} bytes." }
+    return content.readByteString()
+}
+
+/**
+ * Sends the cover of a friend's item to the browser. An error before the first message of [visits] has the answer of [COVER_ERRORS].
+ *
+ * What happens after a later failure depends on the size of the image, because a status can't change after the start of an answer:
+ * - Up to [LARGEST_COMPLETE_BODY], the answer starts after the last byte arrived. So a failure gives a normal error (P-197), see [readSmallImage].
+ * - A larger image goes to the browser while it arrives. The status 200 is sent then, so a failure ends the connection.
+ *
+ * The answer has no tag, because a tag with the key is a hash of the image.
+ */
 private suspend fun ApplicationCall.respondCover(visits: VisitService, request: ReadFriendCoverRequest) {
     // The federation service holds the complete image before the first message, so this message needs more time.
     grpcStream(visits.readFriendCover(request), COVER_ERRORS, application.timeLimits.friendCover) { next ->
         val header = next()?.coverHeader() ?: error("A friend's cover has no message.")
-        response.header(HttpHeaders.CacheControl, if (header.fallback) "private, max-age=60" else "private, max-age=900")
-        respondImage(ContentType.Image.JPEG, header.totalBytes, name = "of a friend") { next()?.coverChunk() }
+        if (header.totalBytes <= LARGEST_COMPLETE_BODY) {
+            val image = readSmallImage(header) { next()?.coverChunk() }
+            // Only now: the browser must not store an error.
+            allowBrowserToStore(header)
+            respondBytes(image.toByteArray(), ContentType.Image.JPEG)
+        } else {
+            allowBrowserToStore(header)
+            respondImage(ContentType.Image.JPEG, header.totalBytes, name = "of a friend") { next()?.coverChunk() }
+        }
     }
 }
+
+/** A fallback is larger than the size that the browser asked for, and the next request can get the right one. */
+private fun ApplicationCall.allowBrowserToStore(header: SharedCoverHeader) =
+    response.header(HttpHeaders.CacheControl, if (header.fallback) "private, max-age=60" else "private, max-age=900")
+
+/** Reads the image before the answer starts. Each failure becomes the one answer of [coverDidNotArrive]. */
+private suspend fun readSmallImage(header: SharedCoverHeader, nextChunk: suspend () -> ByteString?): ByteString = try {
+    readImage(header, nextChunk)
+} catch (e: CancellationException) {
+    // The browser left, so nobody gets an answer.
+    throw e
+} catch (e: Exception) {
+    throw coverDidNotArrive(e)
+}
+
+/**
+ * The answer for a cover that stopped on its way: the same as for a friend's instance that is offline. The reader must not learn whether the friend hid the
+ * item in this moment, ended the friendship, or has a broken instance.
+ *
+ * @param cause only for the log of this instance
+ */
+private fun coverDidNotArrive(cause: Exception) =
+    ApiException(HttpStatusCode.ServiceUnavailable, ApiErrorCode.FRIEND_OFFLINE, defaultMessage(ApiErrorCode.FRIEND_OFFLINE), cause)

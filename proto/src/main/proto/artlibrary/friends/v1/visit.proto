@@ -49,8 +49,8 @@ service VisitService {
   // from the instance of the owner in each call. The gateway waits for 17 seconds.
   //
   // Before each chunk, the service checks that the friendship is active and not paused, and that the friend still shows the
-  // item. Otherwise the stream ends with ABORTED for each reason. The gateway then breaks the answer to the browser, so
-  // the browser doesn't keep an incomplete image.
+  // item. Otherwise the stream ends with ABORTED for each reason. The gateway then answers a cover with at most 64 KiB
+  // as if the other instance were offline. It breaks the answer of a larger cover, so the browser doesn't keep an incomplete image.
   //
   // Errors. Each one except ABORTED comes before the first message:
   // - NOT_FOUND: the account has no such friend, the friend shows no item with this ID, or the item has no cover. The

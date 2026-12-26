@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { item, labelOf, objectOf, openBook as takeBook, pointOf, press, rest } from '../scale/room.ts'
 import { goTo } from '../scale/visits.ts'
+import { pickTogether, type Pick } from './pick.ts'
 import type { Drive, Step } from './types.ts'
 
 export { goTo, item, labelOf, objectOf, pointOf, press, rest }
@@ -44,6 +45,27 @@ export const hoveredItem = (title: string): Drive => async (page) => {
 
 /** The keyboard is at an object. The line of light around it is a part of the room. */
 export const focused = (name: string): Drive => (page) => page.locator(`[data-object="${name}"]`).focus()
+
+/** The IDs of the items as the room has them now. It fails when the room doesn't have what the entry says. */
+export async function idsOf(page: Page, pick: Pick): Promise<string[]> {
+  return pickTogether(pick, await page.evaluate(() => window.stand.shownItems)).map(({ id }) => id)
+}
+
+/** The keyboard is at the first item of a choice. */
+export const focusedItem = (pick: Pick): Drive => async (page) => {
+  const [id = ''] = await idsOf(page, pick)
+  await page.locator(`.mirror [data-item="${id}"]`).focus()
+}
+
+/** Puts items into the crate with the pointer, one after the other. */
+export const giveAway = (...titles: string[]): Drive => inTurn(...titles.map((title): Drive => async (page) => {
+  const [from, to] = [await pointOf(page, title), await overCrate(page)]
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 10 })
+  await rest(page)
+  await page.mouse.up()
+}))
 
 export const openBook = (title: string): Drive => (page) => takeBook(page, title)
 
@@ -110,6 +132,9 @@ export const overCrate = (page: Page) => page.evaluate(() => {
   const { x, y } = engine.project(engine.room.crate.x, engine.room.floor + 150, 0)
   return { x, y }
 })
+
+/** The keyboard isn't at an item any more, so the item has no line of light. */
+export const leave: Drive = (page) => page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
 
 /** The next change of the library fails, so a slip or a note comes. */
 export const failing: Drive = (page) => page.evaluate(() => { window.room.failNextChange() })

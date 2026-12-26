@@ -34,18 +34,18 @@ export class RolledHood {
   readonly geometry = new BufferGeometry()
   private readonly positions: BufferAttribute
   private readonly normals: BufferAttribute
+  private readonly uv: BufferAttribute
 
   constructor() {
     const rows = ALONG + ROLL + 2
     const count = rows * (AROUND + 1)
     this.positions = new BufferAttribute(new Float32Array(count * 3), 3)
     this.normals = new BufferAttribute(new Float32Array(count * 3), 3)
-    const uv = new Float32Array(count * 2)
+    this.uv = new BufferAttribute(new Float32Array(count * 2), 2)
     const indices: number[] = []
     for (let row = 0; row < rows; row++) {
       for (let step = 0; step <= AROUND; step++) {
         const here = row * (AROUND + 1) + step
-        uv.set([(step / AROUND) * 3, ((row / rows) * LENGTH) / CLOTH_MM], here * 2)
         if (row + 1 === rows || step === AROUND) continue
         const below = here + AROUND + 1
         indices.push(here, below, here + 1, here + 1, below, below + 1)
@@ -53,7 +53,7 @@ export class RolledHood {
     }
     this.geometry.setAttribute('position', this.positions)
     this.geometry.setAttribute('normal', this.normals)
-    this.geometry.setAttribute('uv', new BufferAttribute(uv, 2))
+    this.geometry.setAttribute('uv', this.uv)
     this.geometry.setIndex(indices)
     this.set(0)
   }
@@ -61,13 +61,13 @@ export class RolledHood {
   /** @param share 0 is the roll on the shoulder, and 1 is the hood over the complete bell */
   set(share: number) {
     const { reach, radius, out, way, middle } = rollAt(share)
-    const profile: { x: number; y: number; outX: number; outY: number; soft: number }[] = []
+    const profile: { x: number; y: number; outX: number; outY: number; soft: number; along: number }[] = []
     for (let step = 0; step <= ALONG; step++) {
       const at = (reach * step) / ALONG
       const { x, y } = cover.getPointAt(at)
       const tangent = cover.getTangentAt(at)
       // The felt has a rolled edge at the neck too.
-      profile.push({ x: step === 0 ? x - FELT_MM : x, y, outX: -tangent.y, outY: tangent.x, soft: at })
+      profile.push({ x: step === 0 ? x - FELT_MM : x, y, outX: -tangent.y, outY: tangent.x, soft: at, along: at * LENGTH })
     }
     // Around the roll: from the side of the bell over the lower side and out to the top, where it meets the hood again.
     for (let step = 0; step <= ROLL; step++) {
@@ -75,9 +75,9 @@ export class RolledHood {
       const [a, b] = [Math.cos(angle), Math.sin(angle)]
       const outX = out.x * a - way.x * b
       const outY = out.y * a - way.y * b
-      profile.push({ x: middle.x + outX * radius, y: middle.y + outY * radius, outX, outY, soft: reach })
+      profile.push({ x: middle.x + outX * radius, y: middle.y + outY * radius, outX, outY, soft: reach, along: reach * LENGTH + (step / ROLL) * 1.94 * Math.PI * radius })
     }
-    profile.forEach(({ x, y, outX, outY, soft }, row) => {
+    profile.forEach(({ x, y, outX, outY, soft, along }, row) => {
       for (let step = 0; step <= AROUND; step++) {
         const angle = (step / AROUND) * Math.PI * 2
         // Soft felt never lies flat: it has a few shallow folds.
@@ -86,6 +86,7 @@ export class RolledHood {
         const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
         const here = row * (AROUND + 1) + step
         this.positions.setXYZ(here, (x + fold) * sin, y, (x + fold) * cos)
+        this.uv.setXY(here, (step / AROUND) * 3, along / CLOTH_MM)
         const side = -lean / Math.max(1, x)
         const length = Math.hypot(outX, outY, side) || 1
         this.normals.setXYZ(here, (outX * sin + side * cos) / length, outY / length, (outX * cos - side * sin) / length)
@@ -93,6 +94,7 @@ export class RolledHood {
     })
     this.positions.needsUpdate = true
     this.normals.needsUpdate = true
+    this.uv.needsUpdate = true
     this.geometry.computeBoundingSphere()
     this.geometry.computeBoundingBox()
   }

@@ -6,10 +6,10 @@ import {
   SphereGeometry,
   type BufferGeometry,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { layBoard } from './floorBoard.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
@@ -279,7 +279,7 @@ export function buildFootShades(room: Room, tokens: Tokens, more: readonly Buffe
   const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
   own.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
   own.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
-  const merged = { flat: mergeGeometries(flat), ofReader: mergeGeometries([...round, ...own]), ofGuest: mergeGeometries(round) }
+  const merged = { flat: joinGeometries(flat), ofReader: joinGeometries([...round, ...own]), ofGuest: joinGeometries(round) }
   for (const geometry of [...flat, ...round, ...own]) geometry.dispose()
   return merged
 }
@@ -314,21 +314,21 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   for (const { x, z } of wheelsOf(room, tokens)) {
     // The tire touches the floor.
     const axle = floor + radius
-    rubber.add(turned(TIRE.map(([r, h]) => [r * radius, h * radius] as const), 52, 1), facing(x, axle, z))
-    for (const side of [1, -1]) brass.add(turned(HUB.map(([r, h]) => [r * radius, h * radius] as const), 36, 1), facing(x, axle, z).multiply(new Matrix4().makeRotationX(side === 1 ? 0 : Math.PI)))
+    rubber.add(turned(TIRE.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, axle, z))
+    for (const side of [1, -1]) brass.add(turned(HUB.map(([r, h]) => [r * radius, h * radius] as const)), facing(x, axle, z).multiply(new Matrix4().makeRotationX(side === 1 ? 0 : Math.PI)))
     for (let spoke = 0; spoke < 5; spoke++) {
       const angle = (spoke / 5) * Math.PI * 2
       brass.add(new SphereGeometry(radius * 0.09, 8, 6), at(x + Math.cos(angle) * radius * 0.34, axle + Math.sin(angle) * radius * 0.34, z + radius * 0.18), 0.35)
     }
     brass.add(new CylinderGeometry(radius * 0.13, radius * 0.13, radius * 1.05, 16), facing(x, axle, z))
     // The round nut at the front end of the axle.
-    brass.add(turned([[radius * 0.2, 0], [radius * 0.2, 0.7], [radius * 0.15, 1.3], [0, 1.6]], 20, 2), facing(x, axle, z + radius * 0.44 + 0.7))
+    brass.add(turned([[radius * 0.2, 0], [radius * 0.2, 0.7], [radius * 0.15, 1.3], [0, 1.6]]), facing(x, axle, z + radius * 0.44 + 0.7))
     // The fork holds the wheel at both sides and turns under a plate.
     for (const side of [-1, 1]) {
       brass.plate({ x: x - radius * 0.27, y: axle - radius * 0.27, z: z + side * radius * 0.44 - 0.8, width: radius * 0.54, height: radius * 1.57, depth: 1.6, bevel: 0.6, round: radius * 0.26, crown: 0.3 })
     }
     brass.block({ x: x - radius * 0.34, y: axle + radius * 1.24, z: z - radius * 0.56, width: radius * 0.68, height: 2, depth: radius * 1.12, bevel: 0.6, grain: 'x', seed: 6, crown: 0.2 })
-    brass.add(turned([[0, -1.6], [radius * 0.42, -1.6], [radius * 0.52, -0.9], [radius * 0.52, 0.3], [radius * 0.44, 0.9]], 32, 2), at(x, low - 0.4, z))
+    brass.add(turned([[0, -1.6], [radius * 0.42, -1.6], [radius * 0.52, -0.9], [radius * 0.52, 0.3], [radius * 0.44, 0.9]]), at(x, low - 0.4, z))
   }
   for (const x of [cart.left, cart.right - post]) {
     for (const z of [-post, -depth]) {
@@ -341,7 +341,7 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
         // The rolled rim where the cap ends on the wood.
         brass.block({ x: x - (beside || 1.5), y: y + rim, z: z - 1.5, width: post + 1.5 + wide, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
       }
-      brass.add(turned([[0, 0], [5.8, 0], [5.6, 1.2], [2.8, 2], [2.3, 2.8], [2.8, 3.6], [4.6, 5], [5.5, 7.4], [5, 10], [3, 12.2], [0, 13]], 32), at(x + post / 2, top, z + post / 2))
+      brass.add(turned([[0, 0], [5.8, 0], [5.6, 1.2], [2.8, 2], [2.3, 2.8], [2.8, 3.6], [4.6, 5], [5.5, 7.4], [5, 10], [3, 12.2], [0, 13]]), at(x + post / 2, top, z + post / 2))
     }
     // Slats at the sides keep the books on the cart.
     for (let board = 0; board < plan.rows; board++) {
@@ -355,7 +355,7 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const bar = (y: number, z: number) => {
     brass.add(new CylinderGeometry(2.6, 2.6, cart.right - cart.left - post, 24, 1), lying((cart.left + cart.right) / 2, y, z))
     // A round flange where the bar goes into a post.
-    const flange = () => turned([[2.5, 2.8], [3.1, 2.6], [3.5, 1.6], [4.8, 1.1], [5.2, 0.4], [5.2, -0.2]].reverse() as [number, number][], 24, 2)
+    const flange = () => turned([[2.5, 2.8], [3.1, 2.6], [3.5, 1.6], [4.8, 1.1], [5.2, 0.4], [5.2, -0.2]].reverse() as [number, number][])
     brass.add(flange(), lying(cart.right - post, y, z))
     brass.add(flange(), at(cart.left + post, y, z).multiply(new Matrix4().makeRotationZ(-Math.PI / 2)))
   }

@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.export.ExportRequest
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.Friends
 import io.github.mr3zee.artlibrary.api.friends.InviteState
@@ -45,6 +46,7 @@ import io.github.mr3zee.artlibrary.federation.TestInternet
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.opentelemetry.api.OpenTelemetry
 import java.awt.Color
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -307,7 +309,12 @@ class TwoInstancesTest {
             assertEquals(200, answer.statusCode())
             assertEquals("image/jpeg" to "private, max-age=900", answer.header("Content-Type") to answer.header("Cache-Control"))
             assertEquals(cover.width to cover.height, ImageIO.read(answer.body().inputStream()).let { it.width to it.height })
-            assertEquals(404, browser.get(cover.largeUrl.replace(shown, secret)).statusCode())
+            // P-046: a hidden item, an unknown one, and an unknown friend have one answer.
+            val answers = listOf(shown to secret, shown to "unknown", friend.id to "unknown")
+                .map { (old, new) -> browser.get(cover.largeUrl.replace(old, new)) }
+                .map { listOf(it.statusCode(), it.text, it.headers().map().mapKeys { (name) -> name.lowercase() } - "date") }
+            assertEquals(404, answers.first().first())
+            assertEquals(1, answers.toSet().size, "$answers")
             val text = browser.get("/api/v1/friends/${friend.id}/library?wing=BOOKS").text
             for (hidden in listOf(secret, "Secret", image.key, "/covers/")) assertFalse(hidden in text, hidden)
         }
@@ -335,6 +342,12 @@ class TwoInstancesTest {
             browser.signIn("ann")
             assertEquals(200, browser.get(ownCover.coverUrl).statusCode())
         }
+
+        // P-196: the export has it too, also after the end of the friendship. It says nothing about Kim.
+        val files = ByteArrayOutputStream().also { file -> ann.export.export(ExportRequest(privateNotes = true)) { file.write(it) } }.toByteArray().unzip()
+        assertEquals(listOf("covers/${ownCover.key}.jpg"), files.keys.filter { it.startsWith("covers/") })
+        val texts = files.keys + files.filterKeys { !it.startsWith("covers/") }.values.map { it.decodeToString() }
+        for (ofKim in listOf("kim", "b.example", friend.id, item.id, shown, image.key)) assertTrue(texts.none { ofKim in it.lowercase() }, ofKim)
     }
 
     /** P-079. The other instance learns only a pause and an end. */
