@@ -82,7 +82,7 @@ const canParts: readonly PartOfKind[] = [
   {
     name: 'can',
     createGeometry: createShelfCan,
-    triangles: 220,
+    triangles: 380,
     materialOf: (materials) => cansOf(materials).shelf,
     hasPictures: true,
     of: (film, { thickness, height, depth }) => ({ size: [thickness, height, depth], offset: [0, 0, 0], color: new Color(bandColors(film).paper), traits: [film.variation / 10_000, 0, tapeOf(film)] }),
@@ -197,7 +197,7 @@ export const films: ItemKind = {
       strap: createSolidMaterial({ roughness: 0.95, normalMap: cloth.normal, shadowSide: null }, { detail: cloth.detail, tile: cloth.tile }),
       tip: createSolidMaterial({ color: colors.strip.next, roughness: 0.6 }, { isTinted: false, night: shared.night }),
       // Without the detail of the brass, whose spots of tarnish aren't on steel.
-      reel: createSolidMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.38, normalMap: shared.surfaces.brass.normal, shadowSide: null }, { tile: shared.surfaces.brass.tile }),
+      reel: createSolidMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.38, normalMap: shared.surfaces.brass.normal, shadowSide: null }, { tile: shared.surfaces.brass.tile, isMetal: true }),
       film: createSolidMaterial({ color: colors.acetate, roughness: 0.34 }),
       leader: createFilmMaterial(),
       clip: createSolidMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'], shadowSide: null }, { isTinted: false, isMetal: true }),

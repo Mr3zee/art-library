@@ -1,4 +1,5 @@
 import type { ItemBox, ItemSize } from '../books/itemBox.ts'
+import { facetsOf } from '../objects/roundness.ts'
 
 /** The rim of a can around its axis, in millimeters. Its band is a paper strip between the two lips. */
 export const LIP_MM = 1.6
@@ -31,11 +32,8 @@ export const LID = { recess: 0.8, skirt: 3, inset: 1.5, thick: 0.5 } as const
 /** The cloth tape goes from the band over the edge, and this far onto the lid. */
 export const TAPE_ON_LID_MM = 25
 
-/**
- * The can has 56 sides on a board. The front of a standing can needs the most of them, and the back enough of them that a can that shows its lid is
- * round.
- */
-export const SHELF_FACES = { front: 32, back: 24 } as const
+/** The can on a board is round for a reader who looks near, see `facetsOf`. A can that shows its lid needs as many sides at its back as at its front. */
+export const SHELF_FACES = { front: facetsOf(92) / 2, back: facetsOf(92) / 2 } as const
 /** The can in front of the reader is about three times as large as on the shelf. */
 export const HAND_FACES = { front: 96, back: 96 } as const
 
