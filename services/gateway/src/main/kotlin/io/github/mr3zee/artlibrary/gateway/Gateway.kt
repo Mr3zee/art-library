@@ -11,6 +11,8 @@ import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.withSession
 import io.github.mr3zee.artlibrary.gateway.books.booksRoutes
 import io.github.mr3zee.artlibrary.gateway.covers.coverRoutes
+import io.github.mr3zee.artlibrary.gateway.export.ExportLimits
+import io.github.mr3zee.artlibrary.gateway.export.exportRoutes
 import io.github.mr3zee.artlibrary.gateway.friends.friendsRoutes
 import io.github.mr3zee.artlibrary.gateway.friends.instanceDocumentRoute
 import io.github.mr3zee.artlibrary.gateway.friends.sharingRoutes
@@ -36,6 +38,7 @@ import org.slf4j.LoggerFactory
 import java.net.BindException
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 class Gateway private constructor(
     private val server: EmbeddedServer<*, *>,
@@ -50,10 +53,14 @@ class Gateway private constructor(
     companion object {
         private val log = LoggerFactory.getLogger(Gateway::class.java)
 
-        /** @throws StartupException when the port is in use */
-        fun start(config: GatewayConfig, telemetry: OpenTelemetry): Gateway = start(config, telemetry, TimeLimits())
+        /**
+         * @param time for the pause between two exports. A test replaces it.
+         * @throws StartupException when the port is in use
+         */
+        fun start(config: GatewayConfig, telemetry: OpenTelemetry, time: TimeSource = TimeSource.Monotonic): Gateway =
+            start(config, telemetry, TimeLimits(), ExportLimits(time = time))
 
-        internal fun start(config: GatewayConfig, telemetry: OpenTelemetry, limits: TimeLimits): Gateway {
+        internal fun start(config: GatewayConfig, telemetry: OpenTelemetry, limits: TimeLimits, exports: ExportLimits = ExportLimits()): Gateway {
             val connections = BackendConnections(config, telemetry)
             try {
                 val server = embeddedServer(
@@ -69,7 +76,7 @@ class Gateway private constructor(
                         }
                     },
                 ) {
-                    gatewayModule(connections.backends, config, telemetry, limits)
+                    gatewayModule(connections.backends, config, telemetry, limits, exports = exports)
                 }
                 server.start(wait = false)
                 return Gateway(server, connections).also {
@@ -95,6 +102,7 @@ internal fun Application.gatewayModule(
     visitAnswers: AnswerLimits = AnswerLimits(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     recordRequests: AccountRequestLimits = AccountRequestLimits(),
+    exports: ExportLimits = ExportLimits(),
 ) {
     val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
     timeLimits = limits
@@ -117,6 +125,7 @@ internal fun Application.gatewayModule(
                 recordsRoutes(backends.records, backends.accounts, recordRequests)
                 coverRoutes(backends.catalog)
                 sharingRoutes(backends.sharing)
+                exportRoutes(backends, exports, libraryAnswers)
                 friendsRoutes(backends.friends, config.publicUrl)
                 visitRoutes(backends.visits, backends.catalog, visitAnswers)
                 federationAdminRoutes(backends.instanceSettings, backends.accounts)

@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.federation.Federation
 import io.github.mr3zee.artlibrary.federation.FederationConfig
 import io.github.mr3zee.artlibrary.federation.startFederation
+import io.github.mr3zee.artlibrary.gateway.Gateway
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
@@ -26,6 +27,7 @@ import io.opentelemetry.api.OpenTelemetry
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.Timestamp
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.TimeMark
@@ -41,7 +43,7 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode as LibraryRe
  */
 class RealStack(
     mode: RegistrationMode = RegistrationMode.OPEN,
-    private val clock: TestClock = TestClock(),
+    val clock: TestClock = TestClock(),
     private val postgres: PostgresServer = TestPostgres,
     private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     private val urlParameters: String = "",
@@ -97,6 +99,7 @@ class RealStack(
             { config, _ -> runCatalog(config) },
             { config, _ -> runLibrary(config) },
             { config, _ -> runFederation(config) },
+            { config, _ -> Gateway.start(config, telemetry, ClockTime(clock)) },
         )
     }
 
@@ -156,6 +159,11 @@ class RealStack(
     /** Runs [sql] in the database of the catalog. */
     fun changeCatalog(sql: String): Unit = catalogDatabase.connect { it.createStatement().execute(sql) }
 
+    /** Writes the file of a cover. Its row in the database is the work of the caller. */
+    fun storeCoverFile(key: String, content: ByteArray) {
+        Files.write(Files.createDirectories(coverDir.resolve(key.take(2))).resolve(key), content)
+    }
+
     /** Returns the paths of all stored covers. */
     fun storedCovers(): Set<String> =
         Files.walk(coverDir).use { files -> files.filter(Files::isRegularFile).map { it.toString() }.toList().toSet() }
@@ -165,6 +173,31 @@ class RealStack(
         mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase)
             .flatMap { (name, database) -> database.connect { it.readTables() }.map { (table, rows) -> "$name.$table" to rows } }
             .toMap()
+
+    /**
+     * Returns the values of each column in the databases of the catalog and the library, as `library.item.format`. A column without a value is there
+     * too. An array has its elements.
+     */
+    fun storedValues(): Map<String, Set<String>> = mapOf("catalog" to catalogDatabase, "library" to libraryDatabase).flatMap { (name, database) ->
+        database.connect { connection ->
+            connection.readTables().keys.flatMap { table -> connection.readColumns(table).map { (column, values) -> "$name.$table.$column" to values } }
+        }
+    }.toMap()
+
+    private fun Connection.readColumns(table: String): Map<String, Set<String>> =
+        createStatement().executeQuery("SELECT * FROM \"$table\"").use { rows ->
+            val columns = (1..rows.metaData.columnCount).associateBy { rows.metaData.getColumnName(it) }
+            val values = columns.keys.associateWith { mutableSetOf<String>() }
+            while (rows.next()) for ((column, index) in columns) values.getValue(column) += texts(rows.getObject(index))
+            values
+        }
+
+    private fun texts(value: Any?): List<String> = when (value) {
+        null -> emptyList()
+        is java.sql.Array -> (value.array as Array<*>).flatMap(::texts)
+        is Timestamp -> listOf(value.toInstant().toString())
+        else -> listOf(value.toString())
+    }
 
     private fun Connection.readTables(): Map<String, List<String>> {
         fun query(sql: String) = createStatement().executeQuery(sql).use { rows ->

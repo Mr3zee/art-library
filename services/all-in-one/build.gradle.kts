@@ -33,6 +33,7 @@ val slowTests = listOf(
     "*.RealFriendsApiTest.inviteOfFullMakerMakesNormalRequest",
     "*.RealFriendsApiTest.senderNeverLearnsWhyNothingHappens",
     "*.TwoInstancesTest.visitsALargeLibrary",
+    "*.LargeExportTest.*",
 )
 
 tasks.test {

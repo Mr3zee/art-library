@@ -11,10 +11,12 @@ import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.Gateway
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
+import io.github.mr3zee.artlibrary.gateway.export.ExportLimits
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.rpc.registerService
 
@@ -30,6 +32,8 @@ internal class RunningGateway(
     trustedProxies: TrustedProxies = TrustedProxies.NONE,
     administration: AccountAdministrationService = unused(),
     records: RecordService = unused(),
+    sharing: SharingService = unused(),
+    exports: ExportLimits = ExportLimits(),
 ) : AutoCloseable {
     private val services = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
@@ -38,6 +42,7 @@ internal class RunningGateway(
             registerService<LibraryService> { library }
             registerService<AccountService> { accounts }
             registerService<AccountAdministrationService> { administration }
+            registerService<SharingService> { sharing }
             registerService<VisitService> { visits }
             registerService<FriendsService> { friends }
         }
@@ -46,7 +51,7 @@ internal class RunningGateway(
         val config = GatewayConfig(
             LOOPBACK, port = 0, address, address, federationAddress = address, trustedProxies = trustedProxies,
         )
-        Gateway.start(config, telemetry, limits)
+        Gateway.start(config, telemetry, limits, exports)
     }
 
     val port = gateway.port

@@ -97,7 +97,7 @@ internal class BrokenAnswerException(cause: Throwable) : Exception(cause)
 
 /**
  * Logs a failure after the start of the response. Ktor must not see the exception, because it logs the complete path. It
- * closes the connection in any case, because the body of the response isn't complete.
+ * closes the connection, because the body of the response is shorter than its length. A response without a length must call [closeConnection] first.
  */
 internal fun ApplicationCall.failBrokenAnswer(e: Throwable): Nothing {
     // With an IOException, the browser closed the connection.
@@ -151,6 +151,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.INVALID_COVER -> "The file isn't a valid image."
     ApiErrorCode.COVER_NOT_FOUND -> "The cover doesn't exist. Upload it again."
     ApiErrorCode.PLATFORM_CODE_USED -> "Another platform of yours has this code."
+    ApiErrorCode.EXPORT_TOO_LARGE -> "Your pictures are too large for one copy."
     ApiErrorCode.WINGS_CHANGED -> "Your rooms changed. Try again."
     ApiErrorCode.ALREADY_IN_LIBRARY -> "You have this book already."
     ApiErrorCode.ITEM_HAS_READS -> "This book has a read, a rating, or a review, so it can't move to the cart."

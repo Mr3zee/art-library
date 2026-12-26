@@ -2630,7 +2630,8 @@ The notice is no oracle for P-046:
 
 `POST /friends/{friendId}/items/{itemId}/cover/copy` has no body. The gateway reads the cover with `VisitService.ReadFriendCover`, so the
 friendship, the visibility, the signature, and the limits are the ones of a visit. It takes the large image, or the medium one when the large one has
-more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` and returns the new `RecordCover`. An image that isn't complete never
+more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` with
+`copied_from_friend`, so the export of the visitor leaves the picture out, and returns the new `RecordCover`. An image that isn't complete never
 reaches the catalog.
 
 #### Where the tests are

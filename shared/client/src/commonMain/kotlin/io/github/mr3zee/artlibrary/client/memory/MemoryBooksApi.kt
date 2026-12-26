@@ -97,7 +97,7 @@ internal class MemoryBooksApi(
     }
 
     override suspend fun uploadCover(content: ByteArray, contentType: String): RecordCover = call {
-        state.session()
+        val account = state.session().account.id
         if (contentType !in BookLimits.COVER_CONTENT_TYPES) {
             fail(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, "A cover is a JPEG, PNG, or WebP image.")
         }
@@ -109,6 +109,7 @@ internal class MemoryBooksApi(
         }
         val hash = content.contentHashCode()
         val key = "cover-${hash.toUInt().toString(16)}-${content.size}"
+        state.uploads.getOrPut(account, ::mutableSetOf) += key
         state.covers.getOrPut(key) {
             RecordCover(
                 key = key,

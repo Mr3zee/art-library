@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataRequest
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListUploadedCoversRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
@@ -48,6 +49,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.awt.Color
 import java.nio.file.Path
 import java.sql.DriverManager
+import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 import kotlin.io.path.walk
@@ -83,11 +85,14 @@ class AccountDataTest {
         }
     }
 
-    private suspend fun CatalogService.upload(account: String, bytes: ByteArray): String = uploadCover(UploadCoverRequest {
+    private suspend fun CatalogService.upload(account: String, bytes: ByteArray, isCopy: Boolean = false): String = uploadCover(UploadCoverRequest {
         accountId = account
         content = ByteString(bytes)
         contentType = "image/png"
+        copiedFromFriend = isCopy
     }).cover.key
+
+    private suspend fun CatalogService.uploaded(account: String) = listUploadedCovers(ListUploadedCoversRequest { accountId = account }).covers
 
     private suspend fun CatalogService.create(account: String, text: String, cover: String? = null): Edition =
         createManualEdition(CreateManualEditionRequest {
@@ -182,6 +187,29 @@ class AccountDataTest {
             assertEquals(listOf(ofKept, fox.cover.key).sorted(), covers())
             assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.delete("") }
             assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.manual("") }
+        }
+    }
+
+    /** The export of an account has exactly these covers. */
+    @Test
+    fun listsOnlyTheCoversThatTheAccountUploadedItself() {
+        web.addFox()
+        web.bytes(FOX_COVER, image(Color.GREEN))
+        withCatalog { catalog ->
+            catalog.lookupByIsbn(LookupByIsbnRequest { isbn = FOX_ISBN })
+            val own = catalog.upload("ann", image(Color.RED))
+            val copy = catalog.upload("ann", image(Color.BLUE), isCopy = true)
+            catalog.upload("bob", image(Color.PINK))
+            assertEquals(listOf(own), catalog.uploaded("ann").map { it.key })
+            assertEquals(coverDir.walk().single { it.name == own }.fileSize(), catalog.uploaded("ann").single().bytes)
+
+            // An own upload of the same image counts more than the copy, in each order.
+            catalog.upload("ann", image(Color.RED), isCopy = true)
+            assertEquals(listOf(own), catalog.uploaded("ann").map { it.key })
+            catalog.upload("ann", image(Color.BLUE))
+            assertEquals(listOf(own, copy).sorted(), catalog.uploaded("ann").map { it.key })
+            assertEquals(emptyList(), catalog.uploaded("nobody"))
+            assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.uploaded("") }
         }
     }
 

@@ -441,6 +441,8 @@
   "client.problem.no-connection": "A problem on a paper. The app got no answer from the server.",
   "client.problem.pause": "A problem on a paper. The server got too many requests.",
   "client.problem.signed-out": "A problem on a paper. The session ended.",
+  "client.export.pause": "At the parcel with the copy of the user's data. The user started two copies in one minute.",
+  "client.export.too-large": "At the parcel with the copy of the user's data. The pictures that the user uploaded are more than 4 GiB.",
   "client.card.other-reader": "On the reader's card. Somebody signed in with another account in another tab.",
   "client.card.name-changed": "On the reader's card, after the change.",
   "client.card.password-changed": "On the reader's card, after the change.",

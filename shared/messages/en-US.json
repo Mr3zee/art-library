@@ -441,6 +441,8 @@
   "client.problem.no-connection": "The library doesn't answer. Check the connection.",
   "client.problem.pause": "The library needs a pause. Try again later.",
   "client.problem.signed-out": "You are signed out. Sign in and try again.",
+  "client.export.pause": "You made a copy a moment ago. Wait a minute, then try again.",
+  "client.export.too-large": "Your pictures are too large for one copy.",
   "client.card.other-reader": "Another reader is signed in now. Nothing was saved.",
   "client.card.name-changed": "Your name is changed.",
   "client.card.password-changed": "Your password is changed.",

@@ -457,6 +457,7 @@ One route for all wings was rejected. Its tag changes with each change in any wi
 | `ReadOnlyBookcaseViewModel`, `ReadOnlyBookViewModel`, `VisitViewModel` | General, with the same faces and parts |
 | `CopyViewModel`, `CopyStore`, `WishlistCopy` | General. Each kind has its own function that finds the public record. |
 | `SharingViewModel` | General. It gets one switch for each open wing. |
+| – | `ExportStore` and `ExportViewModel`, built in M10: the option, the progress, and the file. The store belongs to the session, so the file goes away with it. |
 | Friends, invites, letters, settings, reader's card | No change |
 | `BookLook`, `Isbn`, `BookTitles`, the spine code in `web` | Stay for books only |
 
@@ -531,10 +532,103 @@ So a waiting item isn't in `library`, and a friend can't see it. The planned tab
 
 ### Export
 
-- One archive has all wings. It has a version number, one JSON file for each wing, and the covers that the user uploaded.
-- It has the hidden items and the private notes, because only the owner can load it. An option leaves the private notes out (P-147).
-- `gateway` builds it from `library` and `catalog`. The tokens and the entries of `sync` aren't in it.
-- An import of an unknown kind reports the number of items that it skipped. The owner's own file has no secret from the owner.
+Built in M10. A reader gets one ZIP file with everything that they entered. `gateway` makes it from `library` and `catalog` while the browser loads it, so no
+file stays on the server. The code of the format is in `shared/api`, package `api.export`. The server and the in-memory gateway use the same code.
+
+**The files, in their order:**
+
+| File | Content |
+|---|---|
+| `account.json` | User name, display name, the switches of "What friends see", and the rooms in their order with their switch |
+| `rooms/books.json`, `rooms/video.json`, `rooms/games.json` | One for each room that the reader has, see below |
+| `csv/books.csv`, `csv/films.csv`, `csv/series.csv`, `csv/games.csv` | One row for each item, after the JSON file of its room |
+| `csv/seasons.csv` | One row for each season with a value of the reader. Absent when there is none. |
+| `covers/<key>.jpg` | The pictures that the reader uploaded, as the library stores them: JPEG. The key is the hash of the picture. |
+| `csv/history.csv` | One row for each read, showing, and play, of all rooms |
+| `records-without-item.json` | What the reader typed by hand, and what no room has any more |
+| `schema.json` | The JSON Schema of the JSON files, made from the types |
+| `README.txt` | What is in the file, and what isn't |
+| `manifest.json` | See below. It is last, so an archive without it isn't complete. |
+
+The download has the name `art-library-<date>.zip`. No file name has a text of the reader.
+
+**`manifest.json`:** `format` (`art-library-export`), `version` (1), `software` (the version of the instance), `createdAt`, `options.privateNotes`, `rooms`
+(room, file, number of items), and `covers` (their number).
+
+**A room** has these fields. A field without a value is absent, and each list is present.
+
+| Field | Content |
+|---|---|
+| `wing` | `BOOKS`, `VIDEO`, or `GAMES` |
+| `shelves` | In their order: `id`, `name`, `items`, and `handOrder` (the order by hand after a tidy-up) |
+| `wishlist` | The items on the cart, in their order |
+| `crate` | `item`, and its old place: `fromWishlist`, `fromShelf`, `fromIndex` |
+| `ownStatuses` | `id`, `name`, `color` |
+| `oldShelves`, `cutStatuses` | The labels of deleted shelves and statuses, with the items that come back with them |
+| `items` | Shelf by shelf, then the wishlist, then the crate |
+| `records` | What the items are about |
+
+| Field of an item | Content |
+|---|---|
+| `id`, `kind`, `record`, `addedAt` | `record` is an ID in `records` |
+| `status` or `ownStatus` | None on the wishlist |
+| `hiddenFromFriends` | |
+| `format` | Books only |
+| `history` | The newest line is first: `date` (year, month, or day), `ratingQuarters` (33 is 8.25), `review`, `season`, `venue`, `extent`, `minutes` |
+| `notFinished` | Rating and review without an end |
+| `privateNotes` | Only with the option |
+| `crossedOut` | `kind`, the values of the line, and `linesAbove`: its place in the history. The crossed-out private notes only with the option |
+| `stack`, `faceOut` | How the item stands or lies |
+| `copyOnShelf`, `copies` | `medium`, or `platform`, `case`, `store`, `ownPlatform` |
+| `seasons` | Series only: `season`, `episodes`, `notFinished`, `privateNotes` |
+| `totalMinutes` | Games only: the total that the reader wrote |
+| `standingCrop`, `lyingCrop` | The part of the cover: `left`, `top`, `height`, in 1/10,000 |
+
+| Field of a record | Content |
+|---|---|
+| `id`, `kind`, `typedByHand`, `title`, `people` | Always |
+| `keys` | The keys at outside sources, with the name of the source |
+| `cover` | Only for an uploaded picture: `file`, `width`, `height`, `colors` |
+| `originalTitle`, `language`, `published`, `publishers`, `book`, `film`, `series`, `game` | Only for a record that a user typed. A book of a source has its ISBN-13. |
+
+An ID is valid only inside the archive.
+
+**Never in the archive:** the password, sessions, links and invites, the role, friends and letters, pictures that the reader copied from a friend, data of an outside
+source except for the keys, title, and people, everything of `sync`, keys of the instance, and anything of another account.
+`ExportCompletenessTest` has the reason for each column that the export leaves out. A new column makes it fail until somebody decides.
+
+**Rules:**
+
+- **Private notes (P-147):** the option `privateNotes` is in the request without a default. `Library.withoutPrivateNotes()` is the only rule, for JSON and CSV.
+- **CSV:** UTF-8 with a byte order mark, lines end with CR LF, quotes by RFC 4180. A cell that starts with `=`, `+`, `-`, `@`, a tab, or a line break gets a `'`
+  before it, so that no spreadsheet runs it. The JSON has the exact text.
+- **Limits:** one export of an account in a minute and one at a time, two for the instance, 4 GiB of pictures, 30 minutes.
+- **A failure in the middle** breaks the connection. The gateway closes it before Ktor sees the exception, because Ktor sometimes ends an answer without a length as if it was complete. The client also looks for the end of the ZIP file, because a proxy can hide the failure.
+- **Changes during the export:** each room is read in one transaction. `csv/history.csv` reads it a second time, so it can have a line that is newer than the JSON.
+
+**Measured** with 2,000 books, 2,000 films, 400 series with 10 seasons, 2,000 games, and 500 pictures of 1 MiB: the file has 500 MiB and needs 3 seconds
+on a development machine. The four services and the client of the test share one heap of 512 MB. After each collection, 82 MiB at most are in use, and 39 MiB before
+the export. `LargeExportTest` repeats it and stops at 150 MiB more than before.
+
+### What the import needs
+
+The import is package M10 of `docs/media-services.md`, and it isn't built. It needs:
+
+1. **A call for a large file.** Today, a body has at most 2 MiB. The manifest is the last file, and the list of a ZIP file is at its end. So the
+   server needs the complete file before it starts, or the browser reads the file and sends each part.
+2. **Rules for a file of a stranger.** Read only the names in the table above, with a limit for the number of files, for each unpacked size, and for
+   their sum. Give each picture to `UploadCover`, which decodes and encodes it. Trust no width, color, or key of the file.
+3. **A strict reader.** `archiveJson` rejects unknown fields. Until the first release, only `version` 1 is valid. Later, a newer file is read without its
+   unknown kinds, and the reader sees how many items it skipped.
+4. **Catalog:** a record with `keys` or an ISBN-13 is looked up at its source. When there is no answer, or for `typedByHand`, it becomes a record by hand of the new owner.
+   So the import needs a call that makes many records, and a table from the old IDs to the new ones.
+5. **Library:** one call that writes a complete room in one transaction, only into an empty room. The calls of today can't set `addedAt`, a crossed-out line, an
+   old label, or the old place of an item in the crate. All limits and checks of the normal calls apply to each value.
+6. **Privacy:** the switches of `friendsSee` are only a proposal on the card "What friends see". Rule 14 stays: friends see nothing until the owner confirms the card.
+   `hiddenFromFriends` applies from the first moment.
+7. **The same file two times:** the archive has no ID of its own. With the rule "only into an empty room", the second import does nothing.
+8. **The proof:** `GatewayApi.fillAccount` in `shared/client-testing` makes an account with each fact. An export, an import into an empty account, and a second
+   export must give equal JSON files, except for the IDs and the manifest.
 
 ## 9. Security rules and where they live
 
@@ -561,6 +655,8 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 12 | The keys of the sources are only in `catalog`. The tokens of users are only in `sync`. | Their configuration | New keys | `TelemetryPrivacyTest` |
 | 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
 | 14 | Until the owner confirmed "What friends see", each wing has the answer of a closed wing. | L `sharing/VisibleItems.kt`, `wingsForFriends` | Built in M6 | `friendsSeeNoWingBeforeTheOwnerConfirmsTheCard` in `WingsTest`, `answerBeforeTheFirstReviewEqualsAnswerOfClosedWings` in `SharedLibraryPropertyTest`, `VisitApiSuite`, `TwoInstancesTest` |
+| 15 | Only the owner's session gets an export, and it has nothing of another account. | G `export/OwnerData.kt`; C `storage/CoverRepository.kt`, `uploadedBy` | Built in M10 | `ExportRoutesTest`, `ExportPrivacyTest` |
+| 16 | An export has the private notes only with the option (P-147). | `shared/api`, `export/PrivateNotes.kt` | Built in M10 | `ArchiveTest`, `ExportApiSuite` |
 
 The table with each fact and its switch is in "What a friend gets" of [Friends and federation](federation.md#what-a-friend-gets), and beside the code in
 `VisibleFacts.kt`.
@@ -856,6 +952,65 @@ wing. All switches and rooms are open as soon as the owner confirms (P-043, P-16
   the settings weren't loaded. The migration can't see the friendships, because they are in another database. So friends of an owner without the confirmation
   see no room until the owner confirms. The address book opens at the card then.
 
+### Reading guide for the security review of M10
+
+M10 gives everything of one account away in one file, with the private notes and the hidden items. Read in this order. After each file, a reviewer can answer its
+three questions.
+
+**1. G `export/ExportRoutes.kt` (about 120 lines).** It decides who gets a file, and the order of the work.
+
+- Where does the ID of the account come from? Only from `call.session`. The request has one field, `privateNotes`.
+- What does the reader get when a service fails in the middle? A broken connection, and never the end of the file.
+- What stays on the server afterwards? Nothing. No code writes a file.
+
+**2. G `export/OwnerData.kt`.** It has all calls to other services.
+
+- Can a call have another account? No. The class has one `accountId`, and no function has a parameter for it.
+- Which pictures can `readCover` read? Only the ones from `covers()`, which are the uploads of the account.
+- Does an error or a log line have content? No. `aFailureBreaksTheConnection` reads the log, and `LogStatementsTest` the code.
+
+**3. C `storage/CoverRepository.kt`, `store` and `uploadedBy`, and G `friends/VisitRoutes.kt`, the copy of a cover.** They decide whose picture it is.
+
+- When is a picture a friend's? When the gateway copied it from a visit: `copied_from_friend` is true then.
+- What happens when the reader uploads the same picture? It is an own one from then on.
+- Which test finds a friend's picture in the archive? `nobodyElseGetsAnythingAndTheOwnerGetsNothingOfAFriend`.
+
+**4. `shared/api/.../export/PrivateNotes.kt`.** It is the complete rule for the option.
+
+- Where can private notes be? On the item, on a season, and in a crossed-out line.
+- Does the CSV have a rule of its own? No. The function runs before both forms.
+- Which test compares it with an account that never had notes? `withoutPrivateNotesIsAsIfThereWereNone` in `ExportApiSuite`.
+
+**5. `shared/api/.../export/ArchiveRecords.kt`.** It decides what a record of the catalog gives away.
+
+- What does a record of a source have? Its keys, title, and people.
+- Does the archive say who typed a record? Only that a user typed it (`typedByHand`), without an account.
+- Can a picture of a source be in the archive? No. A record names a picture only when `covers()` has it.
+
+**6. G `export/ExportLimits.kt`.** It protects the instance.
+
+- What stops a script? One start in a minute for each account.
+- What stops many accounts? Two exports at the same time. Another one gets 503.
+- Does a browser that leaves free its place? Yes, at once: `aBrowserThatLeavesStopsTheWork`.
+
+**7. G `export/ZipAnswer.kt`.** It writes the file.
+
+- How much is in the memory? One room, or a part of one picture. `LargeExportTest` measures it.
+- Where can a file name come from? From the code, and from the hash of a picture.
+- When is the end of the file written? Only after all other files had no error.
+
+**8. `shared/api/.../export/Csv.kt`.** A spreadsheet must not run a text of the reader or of a friend's book.
+
+- Which cells get a `'`? The ones that start with `=`, `+`, `-`, `@`, their wide forms, a tab, or a line break.
+- Can a text make a new row or a new cell? No. A cell with a comma, a quote, or a line break has quotes.
+- Is the text changed in the JSON? No.
+
+**9. `shared/client/.../export/ExportStore.kt`.** The browser holds the file until the reader puts it away.
+
+- When does the file go away? With `putAway`, and with each end of the session, also when another account signs in.
+- Can the file of another account arrive? No. `WatchedGateway` checks the account of the cookie before the call.
+- Where is the file? In the memory of the page. Nothing writes it to the storage of the browser.
+
 ### Limits and time
 
 - The limits for a visit (T-107 to T-110) stay, and they apply to one wing.
@@ -896,7 +1051,7 @@ Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes ar
 | M7 | Visit for each wing in `gateway` and the client, `record` for each kind, the facts of M6 in `VisitedItem`, tests with mixed versions. **Done.** The room of a friend's films in the web app comes later. | M5a, M6 | L |
 | M8 | View models of an open film, series, and game, the card catalog for them, faces, demo data. **Done.** The objects of the rooms come with F6, F7, and G1. | M3, M4 | L |
 | M9 | Copy of a friend's film or game | M5b, M5c, M7, M8 | S |
-| M10 | Export of all wings | M4, M5a | M |
+| M10 | Export of all wings: `POST /library/export`, `ExportStore`, and `ExportViewModel`. **Done.** The object in the room is web work and comes later. | M4, M5a | M |
 | M11 | Import and sync for films and games. Only the abstract interface comes first (P-144). | `sync` for books, M5b, M5c | Sizes in `docs/media-services.md` |
 | M12 | Open the wing for films and series, then the wing for games | Its room, M6 to M9 | S for each |
 
