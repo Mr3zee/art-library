@@ -135,6 +135,6 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts', 'world/objects/bellForm.ts'], url: '/', parts: ['objects.deskBell'], papers: [], ground: 'floor', turn: [34, 20],
-    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('desk-call') }], motions: [{ name: 'Rings', how: 'Press the bell.', play: (page) => press(page, 'desk-call') }],
+    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('desk-call') }], motions: [{ name: 'Rings', how: 'Press the bell.', keepsView: true, atNight: true, play: (page) => press(page, 'desk-call') }],
   },
 ]

@@ -27,7 +27,7 @@ const HANG = BELL.dome.top
  * The striker hits the dome when the button is down. The dome swings so far, in radians, and so many times until it is quiet. Its rim comes near
  * the foot and never touches it.
  */
-const HIT = { tilt: 0.075, swings: 6, seconds: (tokens['motion.shake'] / 1000) * 1.4 } as const
+const HIT = { tilt: 0.09, swings: 6, seconds: (tokens['motion.shake'] / 1000) * 1.4 } as const
 
 /** The tilt of the dome so long after the hit. It is 0 at the start and at the end, and it gets smaller all the time. */
 export function tiltAfter(seconds: number): number {

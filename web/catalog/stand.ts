@@ -69,6 +69,9 @@ export class Stand {
   /** The styles of the page before the stand hid its other parts. */
   private readonly restyled: { element: HTMLElement; name: string; value: string; order: string }[] = []
 
+  /** The camera of a picture that doesn't follow the reader, see `Motion.keepsView`. */
+  private view: PerspectiveCamera | null = null
+
   constructor(engine: Engine) {
     this.engine = engine
     this.picture = new Picture(engine.renderer, true)
@@ -201,7 +204,7 @@ export class Stand {
 
   /** The part of the window that the element covers now, or `null` when it isn't there. */
   get rect(): Rect | null {
-    const { camera } = this.engine.rig
+    const camera = this.view ?? this.engine.rig.camera
     camera.updateMatrixWorld()
     const points = this.corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1).map(({ x, y }) => ({ x: ((x + 1) / 2) * window.innerWidth, y: ((1 - y) / 2) * window.innerHeight }))
     for (const element of this.papers) {
@@ -211,6 +214,14 @@ export class Stand {
     if (points.length === 0) return null
     const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)]
     return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+  }
+
+  /** From now on, the picture has the view of this moment, also when the reader walks away. */
+  keepView() {
+    const { camera } = this.engine.rig
+    camera.updateWorldMatrix(true, false)
+    this.view = camera.clone()
+    camera.matrixWorld.decompose(this.view.position, this.view.quaternion, this.view.scale)
   }
 
   /** The box around the element in millimeters of the room, or `null` when it isn't there. */
@@ -245,7 +256,7 @@ export class Stand {
    * @param zoom CSS pixels of the picture for one CSS pixel of the product
    */
   crop({ left, top }: Pick<Rect, 'left' | 'top'>, width: number, height: number, zoom: number, density: number) {
-    const camera = this.engine.rig.camera.clone()
+    const camera = (this.view ?? this.engine.rig.camera).clone()
     // The product moves the picture of its camera at the desk, so the crop is a step after that.
     const [across, down] = [(window.innerWidth * zoom) / width, (window.innerHeight * zoom) / height]
     const middle = { x: ((left + width / zoom / 2) / window.innerWidth) * 2 - 1, y: 1 - ((top + height / zoom / 2) / window.innerHeight) * 2 }

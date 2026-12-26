@@ -34,6 +34,8 @@ export interface Motion extends Shown {
   /** Brings the room to the start of the motion. */
   before?: Drive
   play: (page: Page, step: Step) => Promise<unknown>
+  /** The reader walks away while the thing still moves. The picture keeps the view from the start, or the thing seems to slide. */
+  keepsView?: boolean
   /** Record it with the lamp off too. */
   atNight?: boolean
   /** It has no end of its own, so the recording ends after this number of frames. */
