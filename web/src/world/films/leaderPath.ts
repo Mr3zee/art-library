@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { smooth } from '../books/pose.ts'
 import type { CanPlan } from './canPlan.ts'
 
 /** The wound film ends at this part of the radius of the can. */
@@ -47,11 +48,6 @@ export interface Station {
 }
 
 export const createStation = (): Station => ({ middle: new Vector3(), along: new Vector3(), across: new Vector3(), face: new Vector3(), low: -0.5 })
-
-const smooth = (value: number) => {
-  const share = Math.min(1, Math.max(0, value))
-  return share * share * (3 - 2 * share)
-}
 
 /** A smooth line through all points that never goes over or under them (Fritsch and Carlson). */
 function lineThrough(points: readonly (readonly [at: number, value: number])[]): (at: number) => number {
@@ -122,7 +118,7 @@ function trackOf(wide: number, level: number, left: number): Track {
       if (from < 0) {
         const back = -from / loose
         // The last turn lies a little lower, so its end is below the front of the wound film.
-        const ring = back < 1 ? away + (WOUND - away) * smooth(back) : WOUND - 0.006 * smooth((back - 1) * 2)
+        const ring = back < 1 ? away + (WOUND - away) * smooth(0, 1, back) : WOUND - 0.006 * smooth(1, 1.5, back)
         const at = angle - (back < 1 ? back * LOOSE : LOOSE + (-from - loose) / WOUND)
         return [ring * Math.cos(at), ring * Math.sin(at)]
       }
@@ -245,9 +241,8 @@ export class LeaderWay {
       const share = (wanted - (lengths[low] ?? 0)) / Math.max(1e-9, (lengths[low + 1] ?? 0) - (lengths[low] ?? 0))
       const [here, next] = [points[low], points[low + 1]]
       if (here && next) station.middle.lerpVectors(here, next, share)
-      const tilt = (track[low]?.tilt ?? 0) * (1 - share) + (track[low + 1]?.tilt ?? 0) * share
+      const [tilt, depth] = (['tilt', 'depth'] as const).map((name) => (track[low]?.[name] ?? 0) * (1 - share) + (track[low + 1]?.[name] ?? 0) * share) as [number, number]
       tilts[index] = tilt
-      const depth = (track[low]?.depth ?? 0) * (1 - share) + (track[low + 1]?.depth ?? 0) * share
       // Only the film on the reel stands on its edge and reaches the floor. The wound film and the flange are in front of that edge.
       station.low = tilt > 0.5 ? Math.max(-0.5, (this.floor + FLOOR_AIR - depth) / (this.wideMm * Math.sin(tilt))) : -0.5
     })

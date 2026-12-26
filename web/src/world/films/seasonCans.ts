@@ -1,17 +1,15 @@
 import type { BookView, RatingView } from 'art-library-client'
-import { CanvasTexture, Color, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, type IUniform, type Material, type Texture } from 'three'
+import { CanvasTexture, Color, LinearFilter, LinearMipmapLinearFilter, Matrix4, type InstancedMesh, type IUniform, type Material, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens } from '../../design/design.ts'
-import { setItemReach } from '../books/ItemInstances.ts'
 import type { ItemParts } from '../books/itemKind.ts'
-import { DRAW_ORDER } from '../drawOrder.ts'
-import { createShelfCan } from './canGeometry.ts'
 import { fade } from '../books/spineColors.ts'
+import { createShelfCan } from './canGeometry.ts'
 import { seasonNumber } from './canShader.ts'
 import { bandColors, familyOf } from './paintBand.ts'
 import { paintRating, writeFit } from './paintStrip.ts'
 import { CAN_IN_CASE, SEASON_CAN, slotOf } from './seriesPlan.ts'
-import { FREE } from './singleItem.ts'
+import { createItems, FREE } from './singleItem.ts'
 
 /** What the rim of the can of a season shows. */
 export interface CanPrint {
@@ -36,7 +34,7 @@ export function posterOnRim(index: number, count: number): number {
 /** The cans of the seasons in the open case. They have the shape and the shader of a film can, and their own print on the rims. */
 export class SeasonCans {
   readonly mesh: InstancedMesh
-  private readonly attributes: Record<'bookSize' | 'traits' | 'atlasRect' | 'coverRect' | 'shares', InstancedBufferAttribute>
+  private readonly attributes: ReturnType<typeof createItems>['attributes']
   private readonly canvas = document.createElement('canvas')
   private readonly print: IUniform<Texture | null>
   private texture: CanvasTexture | null = null
@@ -45,19 +43,11 @@ export class SeasonCans {
   private readonly matrix = new Matrix4()
 
   /** @param print the uniform of the material with the texts on the rims */
-  constructor(material: Material, print: IUniform<Texture | null>, { materials }: ItemParts) {
+  constructor(material: Material, print: IUniform<Texture | null>, parts: ItemParts) {
     this.print = print
-    const geometry = createShelfCan()
-    const values = (size: number) => new InstancedBufferAttribute(new Float32Array(MOST_CANS * size), size)
-    this.attributes = { bookSize: values(3), traits: values(4), atlasRect: values(4), coverRect: values(4), shares: values(2) }
-    for (const [name, attribute] of Object.entries(this.attributes)) geometry.setAttribute(name, attribute)
-    this.mesh = new InstancedMesh(geometry, material, MOST_CANS)
-    for (let index = 0; index < MOST_CANS; index++) this.mesh.setColorAt(index, new Color(1, 1, 1))
-    this.mesh.customDepthMaterial = materials.bookShadow
-    this.mesh.castShadow = this.mesh.receiveShadow = true
-    this.mesh.frustumCulled = false
-    this.mesh.renderOrder = DRAW_ORDER.openBook
-    setItemReach(this.mesh, this.attributes.bookSize, this.attributes.traits, materials.book)
+    const { mesh, attributes } = createItems(createShelfCan(), material, MOST_CANS, parts)
+    this.mesh = mesh
+    this.attributes = attributes
   }
 
   /** The place of the print of one can in the texture, as `atlasRect`. */
@@ -80,16 +70,15 @@ export class SeasonCans {
     this.print.value = this.texture
     this.key = ''
     const paper = new Color(bandColors(series).paper)
-    const { bookSize, traits, atlasRect, coverRect, shares } = this.attributes
+    const { bookSize, traits, atlasRect, shares } = this.attributes
     for (let index = 0; index < this.count; index++) {
       bookSize.setXYZ(index, thickness, height, depth)
       traits.setXYZW(index, series.variation / 10_000 + index * 0.07, posterOnRim(index, this.count), 0, FREE)
       atlasRect.setXYZW(index, ...this.rectOf(index))
-      coverRect.setXYZW(index, 0, 1, 1, -1)
       this.mesh.setColorAt(index, paper)
     }
     this.setPicture(hasPicture)
-    for (const each of [bookSize, traits, atlasRect, coverRect, shares, this.mesh.instanceColor]) if (each) each.needsUpdate = true
+    for (const each of [bookSize, traits, atlasRect, shares, this.mesh.instanceColor]) if (each) each.needsUpdate = true
     this.paint(series, cans)
     this.hide(null)
   }

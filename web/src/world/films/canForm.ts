@@ -14,7 +14,7 @@ export const TAPE = { angle: 1, half: 0.1 } as const
  * The places on the band, in millimeters along the rim. 0 is the front of the can, and a positive number is below it. `year` and `rating` are the
  * middles of two squares.
  */
-export const BAND = { title: { from: -80, to: 38 }, rule: 40, year: 48, yearHalf: 8.2, rating: 68, ratingHalf: 12.4 } as const
+export const BAND = { title: { from: -80, to: 38 }, rule: 40, year: 48, yearHalf: 7.4, rating: 68, ratingHalf: 12.4 } as const
 /**
  * On a can that lies on its side, the year and the rating stand upright, one beside the other. So the year is as long along the rim there as it is wide
  * on a standing can, and the sticker makes space for it.

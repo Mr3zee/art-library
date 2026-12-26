@@ -108,6 +108,19 @@ const PASS_MM = 330
 
 type SpringName = 'way' | 'wall' | 'out' | 'strip' | 'cover' | 'whole' | 'room' | 'swap'
 
+/** The end of the strap: cloth with a cut point, which bends to the reader. Its free end is at the left. */
+function createStrapEnd(): BufferGeometry {
+  const { width, height } = STRAP_END
+  const cloth = new BoxGeometry(width, height, 0.9, 16)
+  const place = cloth.getAttribute('position')
+  for (let index = 0; index < place.count; index++) {
+    const share = place.getX(index) / width + 0.5
+    place.setXYZ(index, place.getX(index), place.getY(index) * Math.min(1, 0.3 + 4 * share), place.getZ(index) + 5 * Math.max(0, 0.6 - share) ** 2)
+  }
+  cloth.computeVertexNormals()
+  return cloth
+}
+
 /**
  * The travel case that the reader took. It slides out of its row and comes to the reader. Its front wall falls down and is the lid, the can of a
  * season comes out to the right, and the strip goes out sideways over the lid. Everything goes back in the other order.
@@ -202,7 +215,7 @@ export class OpenCase implements OpenItem {
     this.bars = [bar(), bar()]
     this.rods = [rod(), rod()]
     this.tips = [tip(1), tip(-1)]
-    this.strapEnd = solidPiece(new BoxGeometry(STRAP_END.width, STRAP_END.height, 0.9), own.strap)
+    this.strapEnd = solidPiece(createStrapEnd(), own.strap)
     this.table.add(this.face, this.back, ...this.bars, ...this.rods, ...this.tips, this.strapEnd)
     // The inner side of the front wall is its back, so the strip has its upper edge at the hinge.
     this.table.rotation.x = Math.PI

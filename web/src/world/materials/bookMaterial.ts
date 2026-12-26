@@ -521,7 +521,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
         if (uKind != ${String(RIBBON)}) {
           vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
           // The stamp presses the grain and the threads flat, so they don't cut the letters.
-          mapN.xy *= 1.0 - max(foil * 0.8, min(1.0, letter * 1.6));
+          mapN.xy *= 1.0 - max(foil * (uKind == ${String(CAN_KIND)} ? 0.96 : 0.8), min(1.0, letter * 1.6));
           mapN.xy *= 1.0 - 0.8 * print;
           mapN = mix(mapN, vec3(0.0, 0.0, 1.0), bare);
           mapN.xy *= reliefShare(normal, vViewPosition);

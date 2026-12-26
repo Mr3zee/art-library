@@ -15,20 +15,28 @@ export interface Single {
   setPicture: (rect: readonly number[]) => void
 }
 
-export function createSingle(geometry: BufferGeometry, material: Material, { materials }: ItemParts): Single {
-  const values = (size: number) => new InstancedBufferAttribute(new Float32Array(size), size)
-  const [bookSize, traits, atlasRect, coverRect, shares] = [values(3), values(4), values(4), values(4), values(2)]
-  // The picture is a canvas, and its first line is its upper end.
-  coverRect.setXYZW(0, 0, 1, 1, -1)
-  for (const [name, attribute] of Object.entries({ bookSize, traits, atlasRect, coverRect, shares })) geometry.setAttribute(name, attribute)
-  const mesh = new InstancedMesh(geometry, material, 1)
-  mesh.setMatrixAt(0, new Matrix4())
-  mesh.setColorAt(0, new Color(1, 1, 1))
+/** Items outside of the shelves, with the shader of all items. */
+export function createItems(geometry: BufferGeometry, material: Material, count: number, { materials }: ItemParts) {
+  const values = (size: number) => new InstancedBufferAttribute(new Float32Array(count * size), size)
+  const attributes = { bookSize: values(3), traits: values(4), atlasRect: values(4), coverRect: values(4), shares: values(2) }
+  for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute)
+  const mesh = new InstancedMesh(geometry, material, count)
+  for (let index = 0; index < count; index++) {
+    // The picture is a canvas, and its first line is its upper end.
+    attributes.coverRect.setXYZW(index, 0, 1, 1, -1)
+    mesh.setMatrixAt(index, new Matrix4())
+    mesh.setColorAt(index, new Color(1, 1, 1))
+  }
   mesh.customDepthMaterial = materials.bookShadow
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.renderOrder = DRAW_ORDER.openBook
-  setItemReach(mesh, bookSize, traits, materials.book)
+  setItemReach(mesh, attributes.bookSize, attributes.traits, materials.book)
+  return { mesh, attributes }
+}
+
+export function createSingle(geometry: BufferGeometry, material: Material, parts: ItemParts): Single {
+  const { mesh, attributes: { bookSize, traits, atlasRect, coverRect, shares } } = createItems(geometry, material, 1, parts)
   return {
     mesh,
     setPicture: (rect) => {

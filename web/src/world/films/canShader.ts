@@ -89,7 +89,7 @@ export const canColor = /* glsl */ `
       vec2 toRight = vec2(dFdx(right), dFdx(down));
       vec2 toTop = vec2(dFdy(right), dFdy(down));
       float hasText = 1.0;
-      if (vAcross > 0.5 && down > ${glsl(LYING_BAND.year - LYING_BAND.yearHalf)}) {
+      if (vAcross > 0.5 && down > ${glsl(BAND.rule - 0.5)}) {
         bool isYear = down < ${glsl(LYING_BAND.year + LYING_BAND.yearHalf)};
         float middle = isYear ? ${glsl(LYING_BAND.year)} : ${glsl(LYING_BAND.rating)};
         float high = isYear ? ${glsl(1 / Math.cos(BAND.year / 92))} : 1.0;
@@ -147,7 +147,7 @@ export const canColor = /* glsl */ `
           foil = 1.0 - isPoster;
           print = isPoster;
           dent *= 1.0 - isPoster;
-          dent += vec2(sign(at.x) * step(inLabel.x, inLabel.y), sign(at.y) * step(inLabel.y, inLabel.x)) * 0.5 * isPoster * smoothstep(0.45, 0.1, toCut);
+          dent += vec2(sign(at.x) * step(inLabel.x, inLabel.y), sign(at.y) * step(inLabel.y, inLabel.x)) * 0.3 * isPoster * smoothstep(0.45, 0.1, toCut);
         }
         if (vCan.r >= 0.0) {
           const vec2 WAY = vec2(${glsl(Math.sin(TAPE.angle))}, ${glsl(Math.cos(TAPE.angle))});
