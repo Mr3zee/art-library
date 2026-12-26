@@ -87,10 +87,10 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   } else {
     // A plate with four screws at the side of the cabinet, and two arms that carry the lever.
     chrome.block({ x: -out, y: -46, z: -56, width: 3.4, height: 82, depth: 52, bevel: 1.2, grain: 'y', seed: 6 })
-    for (const y of [-38, 28]) for (const z of [-48, -26]) brass.add(turned([[0, 0], [3.4, 0], [3, 1.4], [0, 1.9]].reverse() as [number, number][], 20, 1), at(-out + 3.4, y, z).multiply(at(0, 0, 0).makeRotationZ(-Math.PI / 2)))
+    for (const y of [-38, 28]) for (const z of [-48, -26]) chrome.add(turned([[0, 0], [3.4, 0], [3, 1.4], [0, 1.9]].reverse() as [number, number][], 20, 1), at(-out + 3.4, y, z).multiply(at(0, 0, 0).makeRotationZ(-Math.PI / 2)))
     for (const y of [-34, 12]) {
       chrome.block({ x: -out + 0.5, y, z: -11, width: out + 8, height: 14, depth: 5, bevel: 1.3, grain: 'x', seed: 6, crown: 0.2 })
-      addScrew(brass, -out + 9, y + 7, -6, 2.6, y)
+      addScrew(chrome, -out + 9, y + 7, -6, 2.6, y)
     }
   }
 
@@ -122,7 +122,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   // The counter on its plate.
   chrome.plate({ x: 2, y: -52, z: 1.6, width: COUNTER.width + 4, height: COUNTER.height + 4, depth: 1.8, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
   const film = mergeGeometries([loop.front, loop.back].map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
-  const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), new Mesh(brass.build(), materials.brass), wheel, arrow]
+  const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), ...(isSmall ? [new Mesh(brass.build(), materials.brass)] : []), wheel, arrow]
   // The film is thin, and it lies in front of the plate that has its shadow.
   const strip = [film, print.geometry].map((geometry) => new Mesh(geometry, paintOf(materials, 'film')))
   return {

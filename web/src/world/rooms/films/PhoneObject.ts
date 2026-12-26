@@ -78,9 +78,9 @@ class PhoneObject implements Body {
     const wheel = new SolidBuilder()
     wheel.add(drilledDisc({ radius: DIAL.radius, inner: 10, depth: 1.6, holes: { reach: DIAL.reach, radius: DIAL.hole, first: (DIAL.first * Math.PI) / 180, step: (DIAL.step * Math.PI) / 180, count: 10 }, parts: 20 }), at(0, 0, 0))
     wheel.add(turned([[13, 1.6], [12.8, 2.4], [12, 2.8], [11.2, 2.4]], 72, 2), facing(0, 0, 0))
-    const middle = new SolidBuilder()
-    middle.add(turned([[11.6, 1.6], [11.4, 2.3], [9, 2.9], [5, 3.25], [0, 3.35]], 64, 3), facing(0, 0, 0))
-    this.dial.add(new Mesh(wheel.build(), paintOf(materials, 'chrome')), new Mesh(middle.build(), paintOf(materials, 'orange')))
+    // Nobody sees a turn of the round middle, so it is a part of the case.
+    bakelite.add(turned([[11.6, 1.6], [11.4, 2.3], [9, 2.9], [5, 3.25], [0, 3.35]], 64, 3), facing(0, DIAL.y, WHEEL_Z))
+    this.dial.add(new Mesh(wheel.build(), paintOf(materials, 'chrome')))
     this.dial.position.set(0, DIAL.y, WHEEL_Z)
 
     // The receiver lies across the top in the two forks. Each end has a cap with a groove.

@@ -169,12 +169,11 @@ export const projector: Extension = {
     parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -176], [176, floor + 20, -182], [190, floor + 4.4, -188], [208, floor + 4, -216], [212, floor + 5, WALL_Z + 6]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 14, 14), new Matrix4())
     const shade: Piece = { geometry: new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(middle, floor + 0.35, -136), material: materials.footShade, castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
-    // These parts lie on the ones with a shadow, so nobody sees their own. The parts that a narrow window doesn't show keep it: then the
-    // graphics card has them before the window gets wider.
-    const small = new Set([brass, graphite, ivory])
+    // A narrow window doesn't show the projector. The graphics card has a part before the window gets wider only when the part has a shadow. The
+    // brass is on the legs of the table, which each window shows.
     return [
       ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'chrome')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
-        .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', castsShadow: !small.has(builder) })),
+        .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', castsShadow: builder !== brass })),
       shade,
     ]
   },

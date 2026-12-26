@@ -64,10 +64,9 @@ class SpeakerObject implements Body {
     this.slide = new Mesh(slide.build(), paintOf(materials, 'black'))
     const knob = new SolidBuilder()
     knob.add(turned([[9.6, 0], [10, 1], [9.6, 2.4], [8, 3], [7.6, 8.4], [7.2, 9.6], [6, 10.3], [0, 10.5]], 72, 2), facing(0, 0, 0))
+    // The mark is a dark line in the lacquer.
+    knob.add(softPlate({ width: 1.3, height: 4.6, depth: 0.6, round: 0.6, bevel: 0.25, corners: 5, steps: 2 }), at(-0.65, 1.2, 10.2), 0.12)
     this.knob.add(new Mesh(knob.build(), paintOf(materials, 'orange')))
-    const mark = new SolidBuilder()
-    mark.add(softPlate({ width: 1.3, height: 4.6, depth: 0.6, round: 0.6, bevel: 0.25, corners: 5, steps: 2 }), at(-0.65, 1.2, 10.2))
-    this.knob.add(new Mesh(mark.build(), paintOf(materials, 'ivory')))
     this.knob.position.set(KNOB.x - 1, KNOB.y, -2.2)
     const box = new Mesh(wood.build(), materials.wood)
     this.group.add(box, new Mesh(brass.build(), materials.brass), new Mesh(cloth.build(), paintOf(materials, 'grille')), this.slide, this.knob)
