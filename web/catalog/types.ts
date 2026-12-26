@@ -57,6 +57,8 @@ export interface WorldElement extends Selection {
   context?: string
   /** It fills the window and is no part of the room, so the picture is the page as it is. */
   isPage?: boolean
+  /** It is larger than the window, and the picture shows only the part that the reader sees. */
+  isWide?: boolean
   url: string
   ground: Ground
   turn?: State['turn']

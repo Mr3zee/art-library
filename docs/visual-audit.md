@@ -75,7 +75,7 @@ How to write a row:
 | `can-reel` | Reel in the open can | Not checked | | | |
 | `can-leader` | Film leader with the countdown strip | Findings open | Stakeholder: "looks terrible"; the outline is jagged where the leader leaves the reel; the black is a flat fill; the bend into the countdown strip is crude | | |
 | `can-card` | Print inspection card | Not checked | | | |
-| `can-seasons` | Season lines on the card of a series | Not checked | | | |
+| `film-seasons` | Season lines on the card of a series | Not checked | | | |
 | `can-friends-label` | Label for friends on the inspection card | Not checked | | | |
 | `film-catalog` | Catalog cards of the films | Not checked | | | |
 | `paper-library-card` | Library card in the pocket of the book | Not checked | | | |

@@ -7,7 +7,14 @@ const halfway: Drive = async (page) => {
   await page.waitForFunction(() => Number(document.getElementById('first')?.style.getPropertyValue('--first-progress') ?? 0) > 0.4)
   await page.evaluate(() => { window.holdClock?.(true) })
 }
-const beforeLift: Drive = (page) => page.waitForFunction(() => document.getElementById('first')?.dataset['phase'] === 'load' && Number(document.getElementById('first')?.style.getPropertyValue('--first-progress') ?? 0) > 0.4)
+/** The held clock starts with the lift. The answers of the library come in the real time. */
+const beforeLift: Drive = async (page) => {
+  await halfway(page)
+  await page.evaluate(async () => {
+    const end = Date.now() + 60_000
+    while (document.getElementById('first')?.dataset['phase'] === 'load' && Date.now() < end) await window.stepClock?.()
+  })
+}
 const files = ['world/first/shutter.ts', 'world/first/progress.ts'] as const
 
 /** What the reader sees before the room, or in place of it. */

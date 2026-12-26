@@ -1,4 +1,4 @@
-import { drag, failing, hovered, hoveredItem, inTurn, item, keyed, openCan, openLabel, overCrate, pointOf, press, pressed, pull, word } from '../drives.ts'
+import { drag, failing, hovered, hoveredItem, inTurn, item, keyed, openCan, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
 import type { WorldElement } from '../types.ts'
 
 const ROOM = '/?room=films'
@@ -67,7 +67,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'films-old-labels', name: 'Ring with old tapes', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts'], url: ROOM, parts: ['objects.oldLabels'], ground: 'wall',
-    states: [{ name: 'With one old label', go: inTurn(openLabel('Long evenings'), word('Take the shelf away')) }], motions: [],
+    states: [{ name: 'With one old label', go: removeShelf('Long evenings') }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign'], ground: 'wall', states: [{ name: 'At rest', near: [0.12, 0.3] }], motions: [],
@@ -90,7 +90,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     id: 'can-standing', name: 'Film can that stands', room: 'films', zone: 'Cans', files: ['world/films/canGeometry.ts', 'world/films/canForm.ts', 'world/films/canStyle.ts', 'world/films/canShader.ts', 'world/films/paintBand.ts', 'world/films/films.ts'], url: ROOM, parts: [], items: [FILM_ID], papers: [], ground: 'floor',
     states: [{ name: 'At rest', near: [0.5, 0.4] }, { name: 'Under the pointer', go: hoveredItem(FILM) }, { name: 'With the keyboard', go: (page) => item(page, FILM).focus() }],
     motions: [
-      { name: 'Turns to its lid', how: 'Press R on the can.', before: (page) => item(page, FILM).focus(), play: (page) => page.keyboard.press('r') },
+      { name: 'Lies down', how: 'Press R on the can.', items: ['item-112'], before: (page) => item(page, 'Goodnight, Velvet Tractor').focus(), play: (page) => page.keyboard.press('r') },
       { name: 'Dropped into the crate', how: 'Drag the can to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, FILM), await overCrate(page), 50) } },
     ],
   },
@@ -114,7 +114,6 @@ export const FILM_ROOM: readonly WorldElement[] = [
     id: 'can-open', name: 'Open can', room: 'films', zone: 'Open can', files: ['world/films/OpenCan.ts', 'world/films/openCanPose.ts', 'world/films/FilmPage.tsx', 'world/films/StillFilmPage.tsx', 'world/films/filmPapers.ts'], url: ROOM, parts: ['pulled'], items: [], papers: CAN_PAPERS, ground: 'air',
     states: [
       { name: 'A film with two reads', turn: [24, 16], near: [0.3, 0.4], go: openCan(SEEN) },
-      { name: 'A series', turn: null, go: openCan("Grandmother's Weather Report") },
       { name: 'In the crate, only to read', turn: null, url: '/?room=films&crate=4', go: inTurn((page) => page.locator('[data-object^="crate-book "]').first().press('Enter'), word('Open it', '.crate-strip')) },
     ],
     motions: [
@@ -144,17 +143,17 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ], motions: [],
   },
   {
-    id: 'can-seasons', name: 'Season lines on the card of a series', room: 'films', zone: 'Open can', files: ['world/films/SeasonLines.tsx'], url: ROOM, parts: ['pulled.card'], items: [], papers: ['.film-card'], ground: 'air', turn: null,
-    states: [{ name: 'The other side of the card', near: [0.4, 0.4], go: inTurn(openCan("Grandmother's Weather Report"), (page) => page.locator('.film-seasons-word').first().click()) }], motions: [],
+    id: 'film-seasons', name: 'Season lines on the card of a series', room: 'films', zone: 'Papers', files: ['world/films/SeasonLines.tsx'], url: ROOM, parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], items: [], papers: ['.catalog-card'], ground: 'air', turn: null,
+    states: [{ name: 'With three seasons', near: [0.4, 0.4], go: inTurn(pressed('drawer-7'), word('Series', '.catalog-card, .catalog-guide'), word('Seasons…'), word('+ Season'), word('+ Season'), word('+ Season')) }], motions: [],
   },
   {
-    id: 'can-friends-label', name: 'Label for friends on the inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmPicture.tsx', 'world/papers/Bookplate.tsx', 'world/books/Bookplate3D.ts'], url: ROOM, parts: ['pulled.plate'], items: [], papers: ['.plate-layer'], ground: 'air', turn: null,
+    id: 'can-friends-label', name: 'Label for friends on the inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmPicture.tsx', 'world/papers/Bookplate.tsx', 'world/books/Bookplate3D.ts'], url: ROOM, parts: ['pulled.plate'], items: [], papers: ['.plate-layer .bookplate'], ground: 'air', turn: null,
     states: [{ name: 'Friends see this film', go: openCan(FILM) }, { name: 'Only for me', go: inTurn(openCan(FILM), (page) => page.locator('.bookplate').click()) }],
     motions: [{ name: 'Turns over', how: 'Press the label.', before: openCan(FILM), play: (page) => page.locator('.bookplate').click() }],
   },
   {
-    id: 'film-catalog', name: 'Catalog cards of the films', room: 'films', zone: 'Papers', files: ['world/films/FilmCatalog.tsx', 'world/papers/GuideCards.tsx', 'world/papers/ResultCards.tsx', 'world/papers/FindSide.tsx'], url: ROOM, parts: ['paper:.catalog-card'], items: [], papers: ['.catalog-card', '.catalog-results', '.catalog-guide'], ground: 'air', turn: null,
+    id: 'film-catalog', name: 'Catalog cards of the films', room: 'films', zone: 'Papers', files: ['world/films/FilmCatalog.tsx', 'world/papers/GuideCards.tsx', 'world/papers/ResultCards.tsx', 'world/papers/FindSide.tsx'], url: ROOM, parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], items: [], papers: ['.catalog-card', '.catalog-results', '.catalog-guide'], ground: 'air', turn: null,
     states: [{ name: 'Find in a drawer', near: [0.4, 0.3], go: pressed('drawer-3') }, { name: 'A card for a new film', near: [0.4, 0.3], go: pressed('drawer-7') }],
-    motions: [{ name: 'The card comes out of the drawer', how: 'Press the orange drawer.', parts: ['paper:.catalog-card', 'objects.drawers'], play: (page) => press(page, 'drawer-7') }],
+    motions: [{ name: 'The card comes out of the drawer', how: 'Press the orange drawer.', parts: ['paper:.catalog-card', 'paper:.catalog-guide', 'objects.drawers'], play: (page) => press(page, 'drawer-7') }],
   },
 ]

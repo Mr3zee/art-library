@@ -41,7 +41,7 @@ const STILL_FRAMES = 18
 const PAUSE_MS = 1400
 const STRIP = { count: 10, columns: 5, width: 480 }
 
-const QUALITY = { still: 0.92, motion: 0.82, strip: 0.88 }
+const QUALITY = { still: 0.92, motion: 0.74, strip: 0.88 }
 
 export interface Still {
   state: string
@@ -129,6 +129,10 @@ export function frame({ left, top, right, bottom }: Rect, width: number, [low, h
   const zoom = Math.min((width * FILL) / wide, (height * FILL) / tall)
   return { left: (left + right) / 2 - width / zoom / 2, top: (top + bottom) / 2 - height / zoom / 2, width, height, zoom }
 }
+
+/** Nobody sees more than the window. */
+const inWindow = ({ left, top, right, bottom }: Rect): Rect => ({ left: Math.max(left, -WINDOW.width * 0.1), top: Math.max(top, -WINDOW.height * 0.1), right: Math.min(right, WINDOW.width * 1.1), bottom: Math.min(bottom, WINDOW.height * 1.1) })
+
 type Frame = ReturnType<typeof frame>
 
 /** Takes a picture of a part of the window with the element. */
@@ -186,7 +190,7 @@ export async function compose(desk: Page, tiles: readonly Tile[], width: number,
 
 /** Takes the still pictures of one state: from the front, from the side, and near, by day and by night. */
 async function shootState(browser: Browser, server: string, desk: Page, element: WorldElement, state: State, shots: Shots) {
-  const page = await openStand(browser, server, { url: state.url ?? element.url, isPage: element.isPage, prepare: state.prepare })
+  let page = await openStand(browser, server, { url: state.url ?? element.url, isPage: element.isPage, prepare: state.prepare })
   try {
     if (element.isPage) {
       await state.go?.(page)
@@ -208,11 +212,21 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
           shots.notes.push(`${state.name}: only by day. ${state.onlyDay}`)
           break
         }
-        if (!(await setLamp(page, false))) throw new Error(`${state.name}: the lamp can't go off in this state.`)
+        if (!(await setLamp(page, false))) {
+          // The lamp is out of reach in this state, so it goes off before.
+          await page.context().close()
+          page = await openStand(browser, server, { url: state.url ?? element.url, prepare: state.prepare })
+          await setLamp(page, false)
+          await state.go?.(page)
+          await rest(page)
+          await select(page, element, state)
+          if (await page.evaluate(() => window.room.isLampOn)) throw new Error(`${state.name}: the lamp doesn't stay off in this state.`)
+        }
       }
       await page.evaluate((ground) => { window.stand.setGround(ground) }, state.ground ?? element.ground)
-      const rect = await rectOf(page)
-      if (!rect) throw new Error(`${state.name}: the element isn't there.`)
+      const whole = await rectOf(page)
+      if (!whole) throw new Error(`${state.name}: the element isn't there.`)
+      const rect = element.isWide ? inWindow(whole) : whole
       const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null) => {
         const name = `${slug(state.name)}-${view}-${light}.webp`
         const size = { width: width * DENSITY, height: height * DENSITY }
@@ -224,7 +238,7 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
       const turn = state.turn === undefined ? element.turn : state.turn
       if (turn !== null) {
         const [around, above] = turn ?? TURN
-        await page.evaluate(([around, above, width, height, density]) => { window.stand.turn(around, above, width, height, density) }, [around, above, WIDTH, front.height, DENSITY] as const)
+        await page.evaluate(([around, above, width, height, density, isWide]) => { window.stand.turn(around, above, width, height, density, isWide) }, [around, above, WIDTH, front.height, DENSITY, element.isWide === true] as const)
         await save('side', await take(page, WIDTH, front.height, false, QUALITY.still), WIDTH, front.height, null)
       }
       // A small element is larger than that from the front already.
@@ -295,8 +309,7 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
     await first.context().close()
   }
   if (all.left === Infinity) throw new Error(`${motion.name}: the element isn't there.`)
-  // Nobody sees more than the window.
-  const seen = { left: Math.max(all.left, -WINDOW.width * 0.1), top: Math.max(all.top, -WINDOW.height * 0.1), right: Math.min(all.right, WINDOW.width * 1.1), bottom: Math.min(all.bottom, WINDOW.height * 1.1) }
+  const seen = inWindow(all)
   const view = frame(seen.right > seen.left && seen.bottom > seen.top ? seen : all, MOTION.width, MOTION.heights)
   const every = Math.max(FRAMES_IN_PICTURE, Math.ceil(length / MOST_PICTURES))
   const hasPapers = (motion.papers ?? element.papers).length > 0
@@ -337,7 +350,10 @@ async function recordPage(browser: Browser, server: string, desk: Page, element:
 }
 
 /** Joins the pictures of a motion to the animated one, and to the strip. */
-async function save(desk: Page, motion: Motion, light: 'day' | 'night', pictures: readonly Buffer[], size: { width: number; height: number }, every: number, length: number, shots: Shots) {
+async function save(desk: Page, motion: Motion, light: 'day' | 'night', recorded: readonly Buffer[], size: { width: number; height: number }, every: number, length: number, shots: Shots) {
+  // The product can be busy for longer than the reader sees a change.
+  const end = recorded.at(-1)
+  const pictures = end ? recorded.slice(0, recorded.findLastIndex((each) => !each.equals(end)) + 2) : []
   const frames: { file: Buffer; milliseconds: number }[] = []
   for (const [index, file] of pictures.entries()) frames.push({ file: await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY.motion), milliseconds: index === pictures.length - 1 ? PAUSE_MS : Math.round((every * 1000) / 60) })
   const cell = { width: STRIP.width, height: Math.round((STRIP.width * size.height) / size.width) }
@@ -346,7 +362,7 @@ async function save(desk: Page, motion: Motion, light: 'day' | 'night', pictures
   const name = `${slug(motion.name)}-${light}`
   shots.files.set(`motion-${name}.webp`, animate(frames, size.width, size.height))
   shots.files.set(`strip-${name}.webp`, await compose(desk, chosen.map((file, index) => ({ file, x: (index % STRIP.columns) * cell.width, y: Math.floor(index / STRIP.columns) * cell.height, ...cell })), strip.width, strip.height, QUALITY.strip))
-  shots.motions.push({ motion: motion.name, how: motion.how, light, animated: `motion-${name}.webp`, strip: `strip-${name}.webp`, ...size, stripWidth: strip.width, stripHeight: strip.height, milliseconds: Math.round((length * 1000) / 60) })
+  shots.motions.push({ motion: motion.name, how: motion.how, light, animated: `motion-${name}.webp`, strip: `strip-${name}.webp`, ...size, stripWidth: strip.width, stripHeight: strip.height, milliseconds: Math.round((Math.min(length, (pictures.length - 1) * every) * 1000) / 60) })
 }
 
 /** All pictures of one element. A part that fails is an error in the result, and the other parts go on. */

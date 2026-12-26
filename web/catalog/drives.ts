@@ -47,14 +47,23 @@ export const focused = (name: string): Drive => (page) => page.locator(`[data-ob
 
 export const openBook = (title: string): Drive => (page) => takeBook(page, title)
 
-/** Takes a can with the keyboard, so it can be on each board. */
+/** Takes a can. The keyboard takes one that is out of the view, and the pointer all others, so the papers have no focus line. */
 export const openCan = (title: string): Drive => async (page) => {
-  await item(page, title).press('Enter')
+  const isInView = await page.evaluate((title) => window.room.books.some((each) => each.title === title), title)
+  if (isInView) {
+    const { x, y } = await pointOf(page, title)
+    await page.mouse.click(x, y)
+  } else await item(page, title).press('Enter')
   await page.locator('.film-page[data-ready="true"]').waitFor()
   await rest(page)
 }
 
 export const openLabel = (shelf: string): Drive => async (page) => { await press(page, await labelOf(page, shelf)) }
+
+/** Removes a shelf, and its books go to the first shelf of the list. Its label goes to the ring. */
+export const removeShelf = (shelf: string): Drive => inTurn(openLabel(shelf), word('Take the shelf away'), chooseShelf)
+
+export const chooseShelf: Drive = (page) => page.locator('.targets').getByRole('button').first().click()
 
 /** Lets the frames pass until nothing moves. */
 export async function settle(page: Page, step: Step) {

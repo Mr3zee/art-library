@@ -1,4 +1,4 @@
-import { drag, failing, focused, glide, hovered, hoveredItem, inTurn, item, keyed, labelOf as label, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pull, word } from '../drives.ts'
+import { chooseShelf, drag, failing, focused, glide, hovered, hoveredItem, inTurn, item, keyed, labelOf as label, objectOf, openBook, openLabel, overCrate, pointOf, press, pressed, pull, removeShelf, word } from '../drives.ts'
 import type { WorldElement } from '../types.ts'
 
 const NO_WORDS = { items: [], papers: [] } as const
@@ -116,7 +116,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-old-labels', name: 'Ring with old labels on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts'], url: '/', parts: ['objects.oldLabels'], ground: 'wall',
-    states: [{ name: 'With one old label', go: takeShelfAway }], motions: [{ name: 'A label comes to the ring', how: 'Remove a shelf with its label.', before: openLabel('Ideas'), play: (page) => word('Take the shelf away')(page) }],
+    states: [{ name: 'With one old label', go: removeShelf('Ideas') }], motions: [{ name: 'A label comes to the ring', how: 'Remove a shelf with its label.', before: inTurn(openLabel('Ideas'), word('Take the shelf away')), play: chooseShelf }],
   },
   {
     ...NO_WORDS, id: 'books-way-sign', name: 'Signs to the other rooms', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts', 'world/ways.ts'], url: '/', parts: ['objects.waySign'], ground: 'wall',
@@ -146,7 +146,8 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',
     states: [{ name: 'At rest', near: [0.5, 0.3] }, { name: 'Under the pointer', go: hoveredItem(BOOK) }, { name: 'With the keyboard', go: (page) => item(page, BOOK).focus() }],
     motions: [
-      { name: 'Turns to its cover', how: 'Press R on the book.', before: (page) => item(page, BOOK).focus(), play: (page) => page.keyboard.press('r') },
+      { name: 'Turns on its board', how: 'Press R on a book with space around it.', items: ['item-75'], before: (page) => item(page, 'Sapiens').focus(), play: (page) => page.keyboard.press('r') },
+      { name: 'Has no space to turn', how: 'Press R on a book between other books.', items: ['item-16'], before: (page) => item(page, 'Neuromancer').focus(), play: (page) => page.keyboard.press('r') },
       { name: 'Dropped into the crate', how: 'Drag the book to the crate.', parts: ['objects.crate'], play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) } },
     ],
   },
@@ -181,8 +182,4 @@ async function problemNote(page: Parameters<typeof failing>[0]) {
   await failing(page)
   await item(page, 'Dune').focus()
   await keyed('Space', 'ArrowRight', 'Space')(page)
-}
-
-async function takeShelfAway(page: Parameters<typeof failing>[0]) {
-  await inTurn(openLabel('Ideas'), word('Take the shelf away'))(page)
 }

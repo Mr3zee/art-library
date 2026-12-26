@@ -29,7 +29,7 @@ export const FRIENDS: readonly WorldElement[] = [
     ...FLAT, id: 'friends-address-book', name: 'Address book in the brass rack', files: ['world/objects/AddressBook.ts', 'world/friends/bookPlan.ts', 'world/friends/bookFaces.ts'], url: HOME, parts: BOOK, papers: [], turn: [34, 20],
     states: [{ name: 'Shut', near: [0.5, 0.3] }, { name: 'Under the pointer', go: hovered('address-book') }, { name: 'Of the films', url: '/?friends=1&room=films' }],
     motions: [
-      { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: openAddressBook },
+      { name: 'Comes and opens', how: 'Press the address book.', papers: ['.address-book'], play: (page) => press(page, 'address-book') },
       { name: 'Goes back', how: 'Press Escape.', papers: ['.address-book'], before: openAddressBook, play: keyed('Escape') },
     ],
   },
@@ -65,8 +65,8 @@ export const FRIENDS: readonly WorldElement[] = [
     ...FLAT, id: 'friends-clasp-slip', name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
   },
   {
-    ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card'], turn: [24, 10],
-    states: [{ name: 'Its edge in the room of a friend', near: [0.5, 0.5], go: visitMila }],
+    ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card'], turn: [24, 10], isWide: true,
+    states: [{ name: 'Its edge in the room of a friend', near: [0.5, 0.3], go: visitMila }],
     motions: [{ name: 'Covers the room and opens', how: 'Press "Visit" on the card of a friend.', play: (page) => goTo(page, 'mila') }],
   },
   {

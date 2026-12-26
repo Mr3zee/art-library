@@ -1,5 +1,5 @@
 import {
-  Box3, CanvasTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3,
+  Box3, CanvasTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, Vector4,
   type InstancedBufferAttribute, type Material, type Scene,
 } from 'three'
 import type { Engine } from '../src/world/Engine.ts'
@@ -42,7 +42,7 @@ interface Part {
 const LAYER = 11
 /** The gray of a photo studio. A pale paper and a black can both have an edge on it. */
 const GRAY = 0x8d8b88
-const WIDE_MM = 14_000
+const WIDE_MM = 60_000
 /** The depth of the wall in the rooms. */
 const WALL_Z = -262
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
@@ -60,7 +60,7 @@ export class Stand {
   private readonly canvas = document.createElement('canvas')
   private selection: Selection = { parts: [], items: [], papers: [] }
   /** The styles of the page before the stand hid its other parts. */
-  private readonly hidden: { element: HTMLElement; opacity: string; order: string }[] = []
+  private readonly restyled: { element: HTMLElement; name: string; value: string; order: string }[] = []
 
   constructor(engine: Engine) {
     this.engine = engine
@@ -71,9 +71,7 @@ export class Stand {
     this.contact = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: softSpot(), color: 0x000000, transparent: true, depthWrite: false, toneMapped: false }))
     for (const mesh of [this.wall, this.floor]) mesh.receiveShadow = true
     for (const mesh of [this.wall, this.floor, this.contact]) {
-      mesh.layers.set(LAYER)
       mesh.visible = false
-      this.scene.add(mesh)
     }
     Object.assign(this.canvas.style, { position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh', pointerEvents: 'none', display: 'none' })
     this.canvas.id = 'stand'
@@ -115,7 +113,11 @@ export class Stand {
       return found.map(({ group }) => ({ object: group, index }))
     }
     let value: unknown = this.engine
-    for (const key of name.split('.')) value = value instanceof Map ? value.get(key) : typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+    for (const key of name.split('.')) {
+      // An extra, such as the door of a visit, is there only at its time.
+      if (value instanceof Map && !value.has(key)) return []
+      value = value instanceof Map ? value.get(key) : typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+    }
     const objects = (Array.isArray(value) ? (value as unknown[]) : [value]).map((each) => (each instanceof Object3D ? each : typeof each === 'object' && each !== null ? (Reflect.get(each, 'group') ?? Reflect.get(each, 'mesh')) as unknown : null))
     return objects.map((object) => {
       if (!(object instanceof Object3D)) throw new Error(`The engine has no 3D part "${path}".`)
@@ -156,9 +158,10 @@ export class Stand {
       }
     }
     const books = this.engine.pulled.group
+    const hasBook = this.parts.some(({ object }) => object === books)
     for (const { mesh, index } of this.meshes) {
       // A shade and a halo of light are no edge of the element.
-      if (mesh.material instanceof ShaderMaterial || isBelow(mesh, books)) continue
+      if (mesh.material instanceof ShaderMaterial || (hasBook && isBelow(mesh, books))) continue
       const reach = reachOf(mesh) ?? reachOf(mesh.material as Material)
       if (!(mesh instanceof InstancedMesh)) {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
@@ -178,7 +181,7 @@ export class Stand {
       }
     }
     for (const { matrix: own, size } of this.itemPlaces) corners.push(...boxFrom(own, size).corners)
-    if (this.parts.some(({ object }) => object === books)) {
+    if (hasBook) {
       for (const { object, low, high } of this.engine.pulled.solids.parts) add(new Box3(new Vector3(...low), new Vector3(...high)), object.matrixWorld)
     }
     return corners
@@ -208,24 +211,17 @@ export class Stand {
     const box = new Box3().setFromPoints(this.corners)
     if (box.isEmpty()) box.set(new Vector3(0, 0, 0), new Vector3(1, 1, 1))
     const { min, max } = box
-    const [width, height, depth] = [max.x - min.x, max.y - min.y, max.z - min.z]
+    const [width, depth] = [max.x - min.x, max.z - min.z]
     const middle = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }
     this.floor.visible = ground === 'floor'
     this.wall.visible = ground !== 'none'
-    this.contact.visible = ground === 'floor' || ground === 'wall'
+    this.contact.visible = ground === 'floor'
     this.floor.position.set(middle.x, min.y - 0.4, middle.z)
     this.wall.position.set(middle.x, middle.y, ground === 'wall' ? min.z - 0.4 : Math.min(WALL_Z, min.z - depth))
-    if (ground === 'floor') {
-      this.contact.rotation.set(-Math.PI / 2, 0, 0)
-      this.contact.position.set(middle.x, min.y - 0.2, middle.z)
-      this.contact.scale.set(width * 1.16 + 6, depth * 1.3 + 6, 1)
-      this.contact.material.opacity = 0.6
-    } else {
-      this.contact.rotation.set(0, 0, 0)
-      this.contact.position.set(middle.x, middle.y - 1.5, min.z - 0.2)
-      this.contact.scale.set(width * 1.12 + 4, height * 1.12 + 4, 1)
-      this.contact.material.opacity = 0.35
-    }
+    this.contact.rotation.set(-Math.PI / 2, 0, 0)
+    this.contact.position.set(middle.x, min.y - 0.2, middle.z)
+    this.contact.scale.set(width * 1.16 + 6, depth * 1.3 + 6, 1)
+    this.contact.material.opacity = 0.6
   }
 
   /**
@@ -235,9 +231,20 @@ export class Stand {
    */
   crop({ left, top }: Pick<Rect, 'left' | 'top'>, width: number, height: number, zoom: number, density: number) {
     const camera = this.engine.rig.camera.clone()
-    camera.setViewOffset(window.innerWidth, window.innerHeight, left, top, width / zoom, height / zoom)
-    camera.updateProjectionMatrix()
-    this.draw(camera, width, height, density)
+    // The product moves the picture of its camera at the desk, so the crop is a step after that.
+    const [across, down] = [(window.innerWidth * zoom) / width, (window.innerHeight * zoom) / height]
+    const middle = { x: ((left + width / zoom / 2) / window.innerWidth) * 2 - 1, y: 1 - ((top + height / zoom / 2) / window.innerHeight) * 2 }
+    camera.projectionMatrix.premultiply(new Matrix4().set(across, 0, 0, -middle.x * across, 0, down, 0, -middle.y * down, 0, 0, 1, 0, 0, 0, 0, 1))
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    const restore = this.placeInk(({ x, y, z, w }, ratio) => {
+      const scale = (zoom * density) / ratio
+      return [(x - left * ratio) * scale, (y - (window.innerHeight - top - height / zoom) * ratio) * scale, z * scale, w * scale]
+    })
+    try {
+      this.draw(camera, width, height, density)
+    } finally {
+      restore()
+    }
     this.showPapers(left, top, zoom)
   }
 
@@ -245,9 +252,12 @@ export class Stand {
    * Shows the 3D parts from another side. The words that the page writes over a paper are only right from the front, so they aren't there.
    *
    * @param around the angle to the side, and `above` the one from above, in degrees
+   * @param isWide only the part in the window of the reader fills the picture
    */
-  turn(around: number, above: number, width: number, height: number, density: number) {
-    const { corners } = this
+  turn(around: number, above: number, width: number, height: number, density: number, isWide: boolean) {
+    const { camera: own } = this.engine.rig
+    const inside = (value: number) => Math.min(1.1, Math.max(-1.1, value))
+    const corners = isWide ? this.corners.map((corner) => corner.project(own)).map(({ x, y, z }) => new Vector3(inside(x), inside(y), z).unproject(own)) : this.corners
     if (corners.length === 0) throw new Error('The element has no 3D part, so it has no other side.')
     const middle = new Box3().setFromPoints(corners).getCenter(new Vector3())
     const distance = Math.max(700, this.engine.rig.camera.getWorldPosition(new Vector3()).distanceTo(middle))
@@ -265,7 +275,13 @@ export class Stand {
     camera.updateProjectionMatrix()
     const [aside, up] = [(low.x + high.x) / 2 / half, (low.y + high.y) / 2 / half]
     camera.setViewOffset(width, height, (aside * height) / 2, (-up * height) / 2, width, height)
-    this.draw(camera, width, height, density)
+    // Without a place on the window, the words lie on the paper itself.
+    const restore = this.placeInk(() => [0, 0, 0, 0])
+    try {
+      this.draw(camera, width, height, density)
+    } finally {
+      restore()
+    }
     this.showPapers(0, 0, 0)
   }
 
@@ -284,10 +300,23 @@ export class Stand {
     return this.picture.read()
   }
 
+  /** At rest, the words on a 3D paper have a place on the window and not on the paper, so another view needs another place. @returns puts it back */
+  private placeInk(move: (place: Vector4, ratio: number) => [number, number, number, number]): () => void {
+    const { materials: { ink, noteInk }, renderer } = this.engine
+    const places = [ink, noteInk].map(({ uInkPlace }) => uInkPlace.value).filter(({ z }) => z > 0)
+    const before = places.map((place) => place.clone())
+    for (const place of places) place.set(...move(place, renderer.getPixelRatio()))
+    return () => { for (const [index, place] of places.entries()) place.copy(before[index] ?? place) }
+  }
+
   private draw(camera: PerspectiveCamera, width: number, height: number, density: number) {
     const { engine: { renderer }, scene, canvas } = this
     const before = { ratio: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height }
     const restore = this.isolate()
+    // They are in the room only for this picture, so the product never draws them. Its watcher also gives each mesh the usual layer again.
+    const grounds = [this.wall, this.floor, this.contact]
+    for (const mesh of grounds) mesh.layers.set(LAYER)
+    scene.add(...grounds)
     camera.layers.set(LAYER)
     try {
       renderer.setPixelRatio(density)
@@ -296,8 +325,9 @@ export class Stand {
       this.picture.draw(scene, camera, true)
       Object.assign(canvas, { width: renderer.domElement.width, height: renderer.domElement.height })
       canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0)
-      Object.assign(canvas.style, { display: 'block', width: `${String(width)}px`, height: `${String(height)}px` })
+      Object.assign(canvas.style, { width: `${String(width)}px`, height: `${String(height)}px` })
     } finally {
+      scene.remove(...grounds)
       restore()
       renderer.setPixelRatio(before.ratio)
       renderer.setSize(before.width / before.ratio, before.height / before.ratio, false)
@@ -309,11 +339,17 @@ export class Stand {
     const { engine: { field }, scene, selection: { items } } = this
     const changed: (() => void)[] = []
     const lift = (object: Object3D) => {
-      const { mask } = object.layers
+      object.layers.mask = before.get(object) ?? object.layers.mask
       object.layers.enable(LAYER)
-      changed.push(() => { object.layers.mask = mask })
     }
-    scene.traverse((object) => { if ('isLight' in object) lift(object) })
+    // The shadows have a layer of their own, so the other things leave all layers.
+    const before = new Map<Object3D, number>()
+    scene.traverse((object) => {
+      before.set(object, object.layers.mask)
+      if ('isLight' in object) lift(object)
+      else object.layers.mask = 0
+    })
+    changed.push(() => { for (const [object, mask] of before) object.layers.mask = mask })
     const seen = new Set<Mesh>()
     for (const { mesh, index } of this.meshes) {
       if (seen.has(mesh)) continue
@@ -333,17 +369,23 @@ export class Stand {
   /** Hides the page except the papers of the element, and moves it so that it fits the picture. A `zoom` of 0 shows no paper. */
   private showPapers(left: number, top: number, zoom: number) {
     this.showPage()
+    this.canvas.style.display = 'block'
     const kept = zoom === 0 ? [] : this.papers
-    const hide = (element: HTMLElement) => {
-      this.hidden.push({ element, opacity: element.style.getPropertyValue('opacity'), order: element.style.getPropertyPriority('opacity') })
-      element.style.setProperty('opacity', '0', 'important')
+    const set = (element: HTMLElement, styles: Record<string, string>) => {
+      for (const [name, value] of Object.entries(styles)) {
+        this.restyled.push({ element, name, value: element.style.getPropertyValue(name), order: element.style.getPropertyPriority(name) })
+        element.style.setProperty(name, value, 'important')
+      }
     }
     const visit = (element: HTMLElement) => {
       if (element === this.canvas || kept.includes(element)) return
       if (!kept.some((paper) => element.contains(paper))) {
-        hide(element)
+        // The canvas of the product fades between two values, also when a style is important.
+        set(element, { transition: 'none', opacity: '0' })
         return
       }
+      // Only the paper is in front of the picture, and not the wall of the page or the focus line around the window.
+      set(element, { background: 'none', outline: 'none' })
       for (const child of element.children) if (child instanceof HTMLElement || child instanceof SVGElement) visit(child as HTMLElement)
     }
     for (const child of document.body.children) if (child instanceof HTMLElement) visit(child)
@@ -353,9 +395,9 @@ export class Stand {
 
   /** The page is as before, so the next action of the reader finds everything at its place. */
   showPage() {
-    for (const { element, opacity, order } of this.hidden.splice(0)) {
-      if (opacity) element.style.setProperty('opacity', opacity, order)
-      else element.style.removeProperty('opacity')
+    for (const { element, name, value, order } of this.restyled.splice(0).reverse()) {
+      if (value) element.style.setProperty(name, value, order)
+      else element.style.removeProperty(name)
     }
     const root = document.getElementById('root')
     if (root) Object.assign(root.style, { position: '', inset: '', zIndex: '', transformOrigin: '', transform: '' })

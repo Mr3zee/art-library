@@ -1,4 +1,4 @@
-import { clicked, failing, filled, inTurn, keyed, openBook, openLabel, press, pressed, word } from '../drives.ts'
+import { clicked, failing, filled, inTurn, keyed, labelOf, objectOf, openBook, openLabel, press, pressed, removeShelf, word } from '../drives.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
 const FLAT = { items: [], ground: 'air', turn: null, room: 'books' } as const
@@ -7,11 +7,13 @@ const rate: Drive = (page) => page.locator('.page').getByRole('button', { name: 
 const openStatus: Drive = (page) => page.locator('.page').getByRole('button', { name: /^Status|^No ribbon yet/ }).click()
 const moveShelfFails: Drive = async (page) => {
   await failing(page)
-  await openLabel('Ideas')(page)
-  await filled(/./, 'Late ideas', '.label-editor')(page)
-  await page.keyboard.press('Enter')
+  const [from, to] = [await objectOf(page, await labelOf(page, 'Classics')), await objectOf(page, await labelOf(page, 'Other worlds'))]
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 6 })
+  await page.mouse.up()
 }
-const crossOut: Drive = inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click(), word('Cross out', '.page'))
+const crossOut: Drive = inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click(), word(/^Cross out/, '.page'))
 const openCrossed: Drive = inTurn(crossOut, (page) => page.locator('.page').getByRole('button', { name: /^Crossed out/ }).first().click())
 
 /** The papers in the hand of the reader. */
@@ -33,7 +35,7 @@ export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'paper-crossed-line', name: 'Crossed-out line and the rubber', zone: 'Papers of a book', files: ['world/papers/CrossedLine.tsx', 'world/papers/crossedLines.ts', 'world/papers/RubberTool.ts', 'world/books/rubbing.ts'], url: '/', parts: ['pulled.card', 'rubber'], papers: ['.page-card'],
     states: [{ name: 'Crossed out', near: [0.4, 0.3], go: crossOut }, { name: 'Open, with the question', near: [0.4, 0.3], go: openCrossed }],
-    motions: [{ name: 'The pen crosses a line out', how: 'Open a line, and press "Cross out".', before: inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click()), play: word('Cross out', '.page') }, { name: 'The rubber rubs a line out', how: 'Press "Rub it out", and then "Rub all of it out".', before: openCrossed, play: async (page, step) => {
+    motions: [{ name: 'The pen crosses a line out', how: 'Open a line, and press "Cross out".', before: inTurn(openBook('Dune'), (page) => page.locator('.page').getByRole('button', { name: /^Change the line of/ }).first().click()), play: word(/^Cross out/, '.page') }, { name: 'The rubber rubs a line out', how: 'Press "Rub it out", and then "Rub all of it out".', before: openCrossed, play: async (page, step) => {
       await word(/^Rub it out/, '.page')(page)
       await step(80)
       await word(/^Rub all of it out/, '.page')(page)
@@ -44,17 +46,17 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'Unfolded and empty', near: [0.4, 0.3], go: inTurn(openBook('Neuromancer'), clicked('.note-corner')) }, { name: 'With words', near: [0.4, 0.3], go: inTurn(openBook('Neuromancer'), clicked('.note-corner'), keyed(...'Lent to a friend in May.'.split(''))) }],
     motions: [
       { name: 'Comes out and unfolds', how: 'Press the corner of the note in the pocket.', before: openBook('Neuromancer'), play: clicked('.note-corner') },
-      { name: 'Folds and goes back', how: 'Press "Fold it back".', before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word('Fold it back', '.page') },
+      { name: 'Folds and goes back', how: 'Press "Fold it back".', before: inTurn(openBook('Neuromancer'), clicked('.note-corner')), play: word(/^Fold .*back/) },
     ],
   },
   {
-    ...FLAT, id: 'paper-bookplate', name: 'Bookplate on the title page', zone: 'Papers of a book', files: ['world/papers/Bookplate.tsx', 'world/papers/BookPicture.tsx', 'world/papers/platePrint.ts', 'world/books/Bookplate3D.ts', 'world/books/plateShape.ts'], url: '/', parts: ['pulled.plate'], papers: ['.plate-layer'],
+    ...FLAT, id: 'paper-bookplate', name: 'Bookplate on the title page', zone: 'Papers of a book', files: ['world/papers/Bookplate.tsx', 'world/papers/BookPicture.tsx', 'world/papers/platePrint.ts', 'world/books/Bookplate3D.ts', 'world/books/plateShape.ts'], url: '/', parts: ['pulled.plate'], papers: ['.plate-layer .bookplate'],
     states: [{ name: 'Friends see this book', go: openBook('Hyperion') }, { name: 'Only for me', go: inTurn(openBook('Hyperion'), clicked('.bookplate')) }],
     motions: [{ name: 'Turns over', how: 'Press the bookplate.', before: openBook('Hyperion'), play: clicked('.bookplate') }],
   },
   {
     ...FLAT, id: 'paper-format', name: 'Format stamp on the title page', zone: 'Papers of a book', files: ['world/papers/FormatStamp.tsx'], url: '/', parts: ['pulled'], papers: ['.page-format'], context: 'The page of the book is its paper.',
-    states: [{ name: 'Printed', go: openBook('Hyperion') }, { name: 'The other stamps', go: inTurn(openBook('Hyperion'), clicked('.page-format button')) }], motions: [],
+    states: [{ name: 'Printed', go: openBook('Hyperion') }, { name: 'The other stamps', go: inTurn(openBook('Hyperion'), clicked('.page-format button:not([hidden])')) }], motions: [],
   },
   {
     ...FLAT, id: 'paper-ribbon', name: 'Ribbon bookmark of the book', zone: 'Papers of a book', files: ['world/books/PulledBook.ts', 'world/papers/statusWords.ts', 'world/papers/swatches.ts'], url: '/', parts: ['pulled.tail'], papers: [],
@@ -62,7 +64,7 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'paper-ribbon-card', name: 'Ribbon card with the statuses', zone: 'Papers of a book', files: ['world/papers/RibbonCard.tsx', 'world/papers/Ribbons3D.ts', 'world/useNotices.ts'], url: '/', parts: ['paper:.ribbon-card'], papers: ['.ribbon-card'],
-    states: [{ name: 'The statuses', near: [0.4, 0.3], go: inTurn(openBook('Foundation'), openStatus) }, { name: 'A status of your own', go: inTurn(openBook('Foundation'), openStatus, word('New status')) }],
+    states: [{ name: 'The statuses', near: [0.4, 0.3], go: inTurn(openBook('Foundation'), openStatus) }, { name: 'A status of your own', go: inTurn(openBook('Foundation'), openStatus, word('New ribbon')) }],
     motions: [{ name: 'Comes', how: 'Press the ribbon.', before: openBook('Foundation'), play: openStatus }, { name: 'A ribbon is chosen', how: 'Press another status.', before: inTurn(openBook('Foundation'), openStatus), play: word('Reading') }],
   },
   {
@@ -76,8 +78,8 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'paper-old-labels', name: 'Old labels in the hand', zone: 'Papers of the shelves', files: ['world/papers/OldLabels.tsx', 'world/papers/LabelFan3D.ts', 'world/papers/fan.ts'], url: '/', parts: ['paper:.old-labels'], papers: ['.old-labels'],
-    states: [{ name: 'One label', go: inTurn(removeIdeas, pressed('old-labels')) }],
-    motions: [{ name: 'Torn', how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeIdeas, pressed('old-labels'), word('Throw it away')), play: word('Tear it up') }],
+    states: [{ name: 'One label', go: inTurn(removeShelf('Ideas'), pressed('old-labels')) }],
+    motions: [{ name: 'Torn', how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') }],
   },
   {
     ...FLAT, id: 'paper-crate-strip', name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],
@@ -102,12 +104,12 @@ export const PAPERS: readonly WorldElement[] = [
     ...FLAT, id: 'paper-list-card', name: 'Index card: a list of ISBNs', zone: 'Papers of the catalog', files: ['world/papers/ListSide.tsx'], url: '/', parts: ['paper:.catalog-card'], papers: ['.catalog-card'], states: [{ name: 'Empty', near: [0.4, 0.4], go: inTurn(pressed('drawer-2'), word('A list')) }], motions: [],
   },
   {
-    ...FLAT, id: 'desk', name: 'Front desk', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/deskPlan.ts', 'world/useDesk.ts'], url: '/', parts: ['objects.desk.furniture', 'objects.desk.drawer'], papers: [], ground: 'air', turn: [26, 22],
-    states: [{ name: 'In front of the reader', near: [0.5, 0.4], go: pressed('desk-call') }], motions: [],
+    ...FLAT, id: 'desk', name: 'Front desk', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/deskPlan.ts', 'world/useDesk.ts'], url: '/', parts: ['objects.desk.furniture', 'objects.desk.drawer'], papers: [], ground: 'air', turn: [26, 22], isWide: true,
+    states: [{ name: 'In front of the reader', near: [0.5, 0.2], go: pressed('desk-call') }], motions: [],
   },
   {
     ...FLAT, id: 'desk-drawer', name: 'Drawer of the desk with the bell, the felt cap, and the brass slide', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/feltCap.ts', 'world/papers/DrawerList.tsx'], url: '/', parts: ['objects.desk.drawer', 'objects.desk.cap', 'objects.desk.knob', 'objects.desk.inside'], papers: ['.drawer-list'], ground: 'air',
-    states: [{ name: 'Open', near: [0.4, 0.4], go: pressed('desk-call', 'desk-drawer') }],
+    states: [{ name: 'Open', near: [0.35, 0.5], turn: [28, 34], go: pressed('desk-call', 'desk-drawer') }],
     motions: [
       { name: 'Opens', how: 'Press the drawer.', before: pressed('desk-call'), play: (page) => press(page, 'desk-drawer') },
       { name: 'The cap goes on the bell', how: 'Press the bell in the drawer.', before: pressed('desk-call', 'desk-drawer'), play: (page) => press(page, 'desk-bell') },
@@ -115,7 +117,7 @@ export const PAPERS: readonly WorldElement[] = [
     ],
   },
   {
-    ...FLAT, id: 'desk-reader-card', name: "Reader's card in the slot of the desk", zone: 'Front desk', files: ['world/papers/ReaderCard.tsx', 'world/papers/DeskPaper.tsx', 'world/objects/DeskCards.ts'], url: '/?signedOut=1&registration=INVITE', parts: ['objects.desk.cards'], papers: ['.reader-card'], ground: 'air',
+    ...FLAT, id: 'desk-reader-card', name: "Reader's card in the slot of the desk", zone: 'Front desk', files: ['world/papers/ReaderCard.tsx', 'world/papers/DeskPaper.tsx', 'world/objects/DeskCards.ts'], url: '/?signedOut=1&registration=INVITE', parts: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new', 'objects.desk.cards.shades'], papers: ['.reader-card'], ground: 'air',
     states: [
       { name: 'Signed out', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' }, { name: 'Signed in', url: '/', go: pressed('desk-call') },
       { name: 'Refused', onlyDay: 'Without a session, the lamp has no cord to pull.', go: keyed('Enter') }, { name: 'New reader', onlyDay: 'Without a session, the lamp has no cord to pull.', go: word('New reader: pull the blank card forward') },
@@ -130,7 +132,3 @@ export const PAPERS: readonly WorldElement[] = [
     states: [{ name: 'At rest' }], motions: [{ name: 'Rings', how: 'Press the bell.', play: (page) => press(page, 'desk-call') }],
   },
 ]
-
-function removeIdeas(page: Parameters<Drive>[0]) {
-  return inTurn(openLabel('Ideas'), word('Take the shelf away'), (page) => page.locator('.targets').getByRole('button').first().click())(page)
-}
