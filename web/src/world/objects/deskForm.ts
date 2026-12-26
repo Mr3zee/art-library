@@ -149,8 +149,8 @@ export function addThroat(brass: SolidBuilder) {
 
 /** A screw that looks up. */
 export function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: number, radius = 1.3, turn = x) {
-  brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), at(x, y, z).scale(new Vector3(1, 0.5, 1)), 0.95)
-  brass.add(new PlaneGeometry(radius * 1.7, radius * 0.34), at(x, y + radius * 0.52, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).multiply(new Matrix4().makeRotationZ(turn)), 0.12)
+  brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), at(x, y, z).scale(new Vector3(1, 0.5, 1)), 1)
+  brass.add(new PlaneGeometry(radius * 1.7, radius * 0.34), at(x, y + radius * 0.52, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).multiply(new Matrix4().makeRotationZ(turn)), 1)
 }
 
 /**
