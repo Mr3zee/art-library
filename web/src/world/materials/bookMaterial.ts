@@ -479,7 +479,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
           roughnessFactor = mix(roughnessFactor, uPrint, print * (1.0 - foil));
         } else if (uKind == ${String(CAN_KIND)}) roughnessFactor = mix(roughness, uFoil.y, foil) * (0.7 + 0.3 * detail.g);
-        else if (uKind == ${String(RIBBON)} && vCan.x > 0.5) roughnessFactor = 0.36;`,
+        else if (uKind == ${String(RIBBON)} && vCan.x > 0.5) roughnessFactor = 0.56;`,
       )
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = foil * uFoil.x;')
       .replace(
@@ -494,9 +494,9 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           mapN.xy += dent;
           normal = normalize(tbn * mapN);
         } else if (vCan.x > 0.5) {
-          // The ribbon is a little hollow across, and it has soft waves along its length. So the gloss of the silk breaks into short lines.
+          // Soft waves along its length. It is almost flat across, so the gloss of the silk is a band over its width and no point of light.
           float wave = vNormalMapUv.y * 10.0;
-          vec2 slope = vec2((vAcross - 0.5) * 0.55, 0.16 * sin(wave * 0.42 + vCan.w * 6.0) + 0.09 * sin(wave * 1.1 + vAcross * 2.0));
+          vec2 slope = vec2((vAcross - 0.5) * 0.1, 0.16 * sin(wave * 0.42 + vCan.w * 6.0) + 0.06 * sin(wave * 1.1 + vAcross * 2.0));
           normal = normalize(tbn * vec3(slope, 1.0));
         }`,
       )
