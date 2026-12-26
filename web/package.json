@@ -38,6 +38,7 @@
     "@fontsource-variable/josefin-sans": "5.3.1",
     "@fontsource-variable/oswald": "5.3.1",
     "@fontsource-variable/playfair-display": "5.3.1",
+    "@fontsource-variable/raleway": "5.3.1",
     "@fontsource/special-elite": "5.3.1",
     "@react-three/fiber": "9.8.2",
     "art-library-client": "file:../shared/client/build/dist/js/productionLibrary",

@@ -1,0 +1,52 @@
+/*
+ * Letters that a font of the design doesn't have. Each one is a part of the family of the design, so the canvas and the
+ * papers use it without a change, and `loadFonts` waits for it. A file loads only when a text has one of its letters.
+ * `companions/README.md` has the origin of the files.
+ */
+
+/* Special Elite has no Cyrillic and no Greek letters: TT2020, style E. */
+@font-face {
+  font-family: 'Special Elite';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./companions/tt2020-style-e-cyrillic.woff2) format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'Special Elite';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./companions/tt2020-style-e-cyrillic-ext.woff2) format('woff2');
+  unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F, U+20B4;
+}
+
+@font-face {
+  font-family: 'Special Elite';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./companions/tt2020-style-e-greek.woff2) format('woff2');
+  unicode-range: U+0370-03FF;
+}
+
+/* Josefin Sans has no Cyrillic letters: Raleway. */
+@font-face {
+  font-family: 'Josefin Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 700;
+  src: url(@fontsource-variable/raleway/files/raleway-cyrillic-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'Josefin Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 700;
+  src: url(@fontsource-variable/raleway/files/raleway-cyrillic-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}

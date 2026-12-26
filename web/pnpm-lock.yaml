@@ -203,6 +203,9 @@ importers:
       '@fontsource-variable/playfair-display':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/raleway':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/special-elite':
         specifier: 5.3.1
         version: 5.3.1
@@ -403,6 +406,9 @@ packages:
 
   '@fontsource-variable/playfair-display@5.3.1':
     resolution: {integrity: sha512-mdMgIReoDsChVlJ+HMEVLtSV0TdeMA0mCQxmMuBZhPQvJ2Cz92swOUx7L+f7tgZBj+iJF51auwTsAoItvL+ehw==}
+
+  '@fontsource-variable/raleway@5.3.1':
+    resolution: {integrity: sha512-TGHi5mqPBSOYs4SwDNbrcwxbDRiLAx2EJSLKtSQKYCcClB+MLKIDWm7SIpurYlxOCB1cJnfTxlDx5JQblqIh8A==}
 
   '@fontsource/special-elite@5.3.1':
     resolution: {integrity: sha512-FhXVJhNc+h6NCekbrLItM74x7maX1qg0PxCYVjJ9E20a5O6qqXJcH9BMvzoZlt3Cha9+y0Yio7rTsGerK5eTQA==}
@@ -1500,6 +1506,8 @@ snapshots:
   '@fontsource-variable/oswald@5.3.1': {}
 
   '@fontsource-variable/playfair-display@5.3.1': {}
+
+  '@fontsource-variable/raleway@5.3.1': {}
 
   '@fontsource/special-elite@5.3.1': {}
 
