@@ -268,7 +268,7 @@ export class OpenCan implements OpenItem {
     const near = this.isCrated || place?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
     const out = smooth(upWay, OUT_WAY, way)
     const turn = smooth(OUT_WAY, 1, way)
-    const scale = (2 * plan.can.radius * this.unitAt(READING_Z)) / diameter
+    const scale = (2 * plan.can.radius * this.hand.unitAt(READING_Z)) / diameter
     const wide = mix(1, scale, turn)
     // A thick can is flatter there, which the reader can't see from the front.
     const thick = mix(1, Math.min(scale, (READING_Z - TABLE_Z) / thickness), turn)
@@ -276,7 +276,7 @@ export class OpenCan implements OpenItem {
     const front = mix(start.z, Math.max(start.z, near + hand.reach(1, 1)), out)
     // The can grows while it turns, and its back must not go into the shelf again.
     const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + hand.reach(thick, wide)
-    const target = this.toRoom(plan.can.x, plan.can.y, READING_Z, this.middle)
+    const target = this.hand.toRoom(plan.can.x, plan.can.y, READING_Z, this.middle)
     can.position.set(
       mix(start.x - up * Math.tan(start.lean), target.x - (depth * scale) / 2, turn),
       mix(start.y + up, target.y - (diameter * scale) / 2, turn),
@@ -306,10 +306,10 @@ export class OpenCan implements OpenItem {
     if (!card.visible) return
     const { left, top, width, height } = plan.card
     const start = hand.cardStart(this.axis)
-    const end = this.toRoom(left + width / 2, top + height / 2, READING_Z, this.middle)
+    const end = this.hand.toRoom(left + width / 2, top + height / 2, READING_Z, this.middle)
     card.position.lerpVectors(start, end, across)
     card.position.z += cardLift('film', rise, across) * thick
-    card.scale.setScalar(plan.unit * this.unitAt(READING_Z) * mix(cardOnReel(plan), 1, across))
+    card.scale.setScalar(plan.unit * this.hand.unitAt(READING_Z) * mix(cardOnReel(plan), 1, across))
     hand.setCardShade(rise > 0)
     hand.placeNote(filmNote(plan))
     card.updateMatrixWorld()
@@ -326,23 +326,10 @@ export class OpenCan implements OpenItem {
     if (this.film?.key !== key) this.film = { key, way: new LeaderWay(plan, flat, height / 2, SEAM_MM + WALL_MM - thickness) }
     const { way } = this.film
     const edge = position.z + (thickness - SEAM_MM) * scale.x
-    way.place(this.unitAt(edge + flat * scale.x), (x, y, depth, target) => this.toRoom(x, y, edge + depth * scale.x, target))
+    way.place(this.hand.unitAt(edge + flat * scale.x), (x, y, depth, target) => this.hand.toRoom(x, y, edge + depth * scale.x, target))
     // At rest, the leader comes out between two spokes.
     reel.rotation.z = reelTurn((1 - share) * way.length, (height / 2) * scale.y)
     if (this.leader.visible) this.strip.lay(way, share * way.length)
-  }
-
-  /** The size of one CSS pixel in the room at this depth. */
-  private unitAt(z: number): number {
-    const { width, distance } = this.parts.rig.view
-    return (width / window.innerWidth) * ((distance - z) / distance)
-  }
-
-  /** The point of the room behind a place on the window. */
-  private toRoom(left: number, top: number, z: number, target: Vector3): Vector3 {
-    const { x, y } = this.parts.rig.view
-    const unit = this.unitAt(z)
-    return target.set(x + (left - window.innerWidth / 2) * unit, y + (window.innerHeight / 2 - top) * unit, z)
   }
 
   private build(item: BookView) {

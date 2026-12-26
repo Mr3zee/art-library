@@ -181,11 +181,22 @@ export class HandCan {
     this.clip.position.set(folded.left + 9 - width / 2, height / 2 - folded.top - 1, 0)
   }
 
+  /** The size of one CSS pixel in the room at this depth. */
+  unitAt(z: number): number {
+    const { width, distance } = this.parts.rig.view
+    return (width / window.innerWidth) * ((distance - z) / distance)
+  }
+
+  /** The point of the room behind a place on the window. */
+  toRoom(left: number, top: number, z: number, target: Vector3): Vector3 {
+    const { x, y } = this.parts.rig.view
+    const unit = this.unitAt(z)
+    return target.set(x + (left - window.innerWidth / 2) * unit, y + (window.innerHeight / 2 - top) * unit, z)
+  }
+
   /** The solid parts for the check of the collisions. */
   solids(isOpen: boolean, isCardOut: boolean): OpenItem['solids']['parts'] {
     const { can, lidHolder, card, size, cardSize: { width, height } } = this
-    type Corner = [number, number, number]
-    const part = (object: Group, low: readonly number[], high: readonly number[]) => ({ object, low: [...low] as Corner, high: [...high] as Corner })
     const boxes = canBoxes(size)
     const seam = size.thickness - SEAM_MM
     return [
@@ -234,6 +245,10 @@ export class HandCan {
     for (const { mesh } of [this.base, this.lid]) mesh.dispose()
   }
 }
+
+type Corner = readonly [number, number, number]
+/** A box for the check of the collisions. */
+export const part = (object: Group, low: Corner, high: Corner): OpenItem['solids']['parts'][number] => ({ object, low: [...low], high: [...high] })
 
 /** A solid thing in front of the reader. */
 export function solidPiece(geometry: BufferGeometry, material: Material, castsShadow = true): Mesh {

@@ -16,7 +16,7 @@ import { POSTER } from './canForm.ts'
 import { tapeOf, weightOf } from './canStyle.ts'
 import { SERIES_NOTE } from './filmSheets.ts'
 import { CaseTags } from './caseTags.ts'
-import { cardLift, solidPiece, type HandCan } from './HandCan.ts'
+import { cardLift, part, solidPiece, type HandCan } from './HandCan.ts'
 import { openCanPose } from './openCanPose.ts'
 import { bandColors, drawLabel } from './paintBand.ts'
 import { paintCase } from './paintCase.ts'
@@ -294,8 +294,6 @@ export class OpenCase implements OpenItem {
   get solids(): OpenItem['solids'] {
     const { item: book, box, wall, table, hand, size: { thickness, height, depth }, springs } = this
     if (!book) return { book, parts: [] }
-    type Corner = [number, number, number]
-    const part = (object: Group, low: Corner, high: Corner) => ({ object, low, high })
     const besideWidth = this.widthOf(this.other)
     const beside = this.beside.visible ? [part(this.beside, [0, 0, -depth], [besideWidth, height, 0])] : []
     if (springs.wall.value < 0.0005) return { book, parts: [part(box, [0, 0, -depth], [thickness, height, 0]), ...beside] }
@@ -624,12 +622,12 @@ export class OpenCase implements OpenItem {
     const out = smooth(upWay, OUT_WAY, way)
     const turn = smooth(OUT_WAY, 1, way)
     const level = this.levelOf(plan)
-    const scale = plan.scale * this.unitAt(level)
+    const scale = plan.scale * this.hand.unitAt(level)
     const wide = mix(1, scale, turn)
     // The hinge is behind the strip, which has its place at the reading depth.
     const front = level - LID_FRONT_MM * scale
     const deep = mix(1, Math.min(scale, (front - TABLE_Z) / depth), turn)
-    const target = this.toRoom(plan.hinge.left, plan.hinge.top, level, this.middle)
+    const target = this.hand.toRoom(plan.hinge.left, plan.hinge.top, level, this.middle)
     const before = mix(start.z, Math.max(start.z, near + depth), out)
     // A case that shows its front on the board turns its edge to the reader.
     const yaw = start.yaw * (1 - turn)
@@ -663,7 +661,7 @@ export class OpenCase implements OpenItem {
 
   /** The depth of the strip and the front of the case. */
   private levelOf({ scale, behind }: SeriesPlan): number {
-    return READING_Z - behind * scale * this.unitAt(READING_Z)
+    return READING_Z - behind * scale * this.hand.unitAt(READING_Z)
   }
 
   /** Where the open case comes from: its board, or the right edge of the window when its board isn't in the view. The closed one beside it has the left edge. */
@@ -671,7 +669,7 @@ export class OpenCase implements OpenItem {
     const { field, size } = this
     if (field.isInView(itemId)) return field.poseOf(itemId)
     const level = this.levelOf(plan)
-    const { x, y } = this.toRoom(window.innerWidth + 30, plan.hinge.top, level, this.axis)
+    const { x, y } = this.hand.toRoom(window.innerWidth + 30, plan.hinge.top, level, this.axis)
     return { x, y, z: BEFORE_CRATE_MM + size.depth, yaw: 0, tip: 0, lean: 0 }
   }
 
@@ -685,7 +683,7 @@ export class OpenCase implements OpenItem {
     beside.visible = place !== null && (from !== null || turn > 0)
     if (!place || !beside.visible) return
     const thin = (wide: number) => Math.min(scale, (front - TABLE_Z) / wide)
-    const low = this.toRoom(place.left, place.top + place.height, this.levelOf(plan), this.axis)
+    const low = this.hand.toRoom(place.left, place.top + place.height, this.levelOf(plan), this.axis)
     /** The short side of a case looks to the reader. Its depth goes to the right. */
     const side = (wide: number): CasePose => ({ x: low.x, y: low.y, z: front - wide * thin(wide), yaw: -QUARTER, wide: thin(wide), high: scale, deep: scale })
     const own: CasePose = { x: box.position.x, y: box.position.y, z: box.position.z, yaw: box.rotation.y, wide: box.scale.x, high: box.scale.y, deep: box.scale.z }
@@ -703,7 +701,7 @@ export class OpenCase implements OpenItem {
     } else {
       // The board of this case isn't in the view, so it comes over the left edge of the window. The floor is at the lower edge.
       const end = side(width)
-      const outside = this.toRoom(-place.width - 40, place.top, this.levelOf(plan), this.middle).x
+      const outside = this.hand.toRoom(-place.width - 40, place.top, this.levelOf(plan), this.middle).x
       this.setPose(beside, { ...end, x: outside }, end, smooth(0.1, 1, turn), 1, depth, 0)
     }
     beside.updateMatrixWorld()
@@ -735,7 +733,7 @@ export class OpenCase implements OpenItem {
     const forward = smooth(0, 0.42, way)
     const turn = smooth(0.36, 0.9, way)
     const back = smooth(0.8, 1, way)
-    const away = this.toRoom(plan.can.x, plan.can.y, this.levelOf(plan), this.axis)
+    const away = this.hand.toRoom(plan.can.x, plan.can.y, this.levelOf(plan), this.axis)
     const long = mix(deep, scale, turn)
     can.rotation.set(0, -QUARTER * turn, 0)
     can.scale.set(scale, scale, long)
@@ -760,13 +758,13 @@ export class OpenCase implements OpenItem {
     card.visible = cover.value >= NEARLY || whole.value > 0
     if (!card.visible) return
     const { left, top, width, height } = plan.card
-    const scale = plan.unit * this.unitAt(READING_Z)
+    const scale = plan.unit * this.hand.unitAt(READING_Z)
     const ground = this.levelOf(plan)
-    const mm = plan.scale * this.unitAt(ground)
+    const mm = plan.scale * this.hand.unitAt(ground)
     // Between the strip and the lid, so the card passes behind the leather bar. A card over the case is at the depth of the other papers.
     const level = plan.isCardBeside ? ground - 0.3 * mm : READING_Z
-    const levelUnit = plan.unit * this.unitAt(level)
-    const end = this.toRoom(left + width / 2, top + height / 2, level, this.middle)
+    const levelUnit = plan.unit * this.hand.unitAt(level)
+    const end = this.hand.toRoom(left + width / 2, top + height / 2, level, this.middle)
     if (cover.value > 0) {
       const start = hand.cardStart(this.axis)
       const small = Math.min(1, (plan.can.radius * ON_REEL) / (Math.hypot(SERIES_CARD.width, SERIES_CARD.height) / 2) / plan.unit)
@@ -775,7 +773,7 @@ export class OpenCase implements OpenItem {
       hand.setCardShade(rise > 0)
     } else {
       const out = clamp(whole.value)
-      const start = this.toRoom(plan.strip.left + plan.strip.width - width / 2 - 12 * plan.scale, plan.strip.top + height / 2, ground, this.axis)
+      const start = this.hand.toRoom(plan.strip.left + plan.strip.width - width / 2 - 12 * plan.scale, plan.strip.top + height / 2, ground, this.axis)
       const isAbove = !plan.isCardBeside
       const up = smooth(0, isAbove ? 0.8 : 1, out)
       card.position.set(mix(start.x, end.x, isAbove ? smooth(0.5, 1, out) : out), mix(start.y, end.y, up), mix(ground - 0.3 * mm, level, isAbove ? smooth(0.8, 1, out) : out))
@@ -967,19 +965,6 @@ export class OpenCase implements OpenItem {
     this.pictureKey = ''
     this.print?.dispose()
     this.print = this.materials.casePrint.value = null
-  }
-
-  /** The size of one CSS pixel in the room at this depth. */
-  private unitAt(z: number): number {
-    const { width, distance } = this.parts.rig.view
-    return (width / window.innerWidth) * ((distance - z) / distance)
-  }
-
-  /** The point of the room behind a place on the window. */
-  private toRoom(left: number, top: number, z: number, target: Vector3): Vector3 {
-    const { x, y } = this.parts.rig.view
-    const unit = this.unitAt(z)
-    return target.set(x + (left - window.innerWidth / 2) * unit, y + (window.innerHeight / 2 - top) * unit, z)
   }
 
   paintInk = (pages: HTMLElement, ratio: number) => { this.hand.text.paint(pages, ratio) }
