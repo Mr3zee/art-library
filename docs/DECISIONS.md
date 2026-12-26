@@ -222,6 +222,8 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-211 | 2026-12-26 | Cyrillic on Josefin Sans spines and cans has Raleway as a companion. | The stakeholder: "Raleway", from a picture of the candidates. It has Ukrainian letters, and Jost doesn't. |
 | P-212 | 2026-12-26 | Greek gets a companion for each face that doesn't have it. The Greek files load only when a library has Greek letters, before the text is painted. | The stakeholder: "Companions for all faces". A Greek shelf label that stays in a system font is a fault of the same step. |
 | P-213 | 2026-12-26 | Chinese, Japanese and Korean keep system fonts for now. Their own faces are a later step and load only for the letters that a library has. | The stakeholder: "Later, as its own step". One title needs 66 to 371 kB of such a font. |
+| P-214 | 2026-12-26 | Keyboard shortcuts (R and the others) are out of scope for now. The built code stays as it is and gets no more work. The catalog shows each motion as the pointer starts it, and the audit doesn't check keyboard states or shortcut keys. | The stakeholder, on the catalog: "I'm not sure why we have shortcuts. They are out of scope for now", and then "Keep, stop showing them". |
+| P-215 | 2026-12-26 | No focus ring shows after a click or a tap. A mark for the focus shows only while the reader moves with the keyboard, and then it is a thing of the room (pen lines, a light), never a frame of the browser. | The stakeholder, on the open book at night: "Remove focus rings", and then "Only for pointer use". |
 
 ## Technical decisions
 

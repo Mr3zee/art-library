@@ -1,6 +1,6 @@
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Box3, CylinderGeometry, Group, Mesh, TorusGeometry, Vector3 } from 'three'
 import type { LeverBuilder } from '../../objects/LeverObject.ts'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { leverOf, MAX_ANGLE } from '../../objects/LeverObject.ts'
 import { addScrew, at, facing, lying } from '../../objects/parts.ts'
 import { createPaper } from '../../objects/paperSheet.ts'
@@ -121,7 +121,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
 
   // The counter on its plate.
   chrome.plate({ x: 2, y: -52, z: 1.6, width: COUNTER.width + 4, height: COUNTER.height + 4, depth: 1.8, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
-  const film = mergeGeometries([loop.front, loop.back].map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
+  const film = joinGeometries([loop.front, loop.back].map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
   const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), ...(isSmall ? [new Mesh(brass.build(), materials.brass)] : []), wheel, arrow]
   // The film is thin, and it lies in front of the plate that has its shadow.
   const strip = [film, print.geometry].map((geometry) => new Mesh(geometry, paintOf(materials, 'film')))

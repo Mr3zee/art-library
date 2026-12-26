@@ -1,12 +1,32 @@
 import { MeshDepthMaterial, ShaderChunk, ShaderLib, type WebGLProgramParametersWithUniforms } from 'three'
 
 /**
- * The five places in the picture of a shadow that give the light of one pixel, in steps. In each direction along the picture, they are at -2, -1, 0,
- * 1, and 2. The graphics card mixes the four texels around each place, so an edge becomes one even slope.
+ * The light of one pixel comes from 5 x 5 places in the picture of a shadow, with weights like a tent. The graphics card mixes four texels in one
+ * read, so 9 reads are enough: three in each direction. The weights follow the pixel between the texels, so an edge is an even slope and doesn't
+ * show the steps of the picture. `Ignacio Castaño, Shadow Mapping Summary` has the numbers.
  */
-const PLACES = [[-2, -1], [-1, 2], [0, 0], [1, -2], [2, 1]] as const
-/** The step for a softness of 1, in texels. The outer places are near the edge of the softness. */
-const STEP = 0.4
+const FILTER = /* glsl */ `
+  float softShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, vec3 place ) {
+    vec2 at = place.xy * shadowMapSize + 0.5;
+    vec2 cell = floor( at );
+    vec2 s = at - cell;
+    vec2 texel = 1.0 / shadowMapSize;
+    vec2 base = ( cell - 0.5 ) * texel;
+    vec2 low = 4.0 - 3.0 * s;
+    vec2 high = 1.0 + 3.0 * s;
+    vec2 first = ( ( 3.0 - 2.0 * s ) / low - 2.0 ) * texel;
+    vec2 middle = ( ( 3.0 + s ) / 7.0 ) * texel;
+    vec2 last = ( s / high + 2.0 ) * texel;
+    #define READ( x, y ) texture( shadowMap, vec3( base + vec2( x, y ), place.z ) )
+    return (
+      low.y * ( low.x * READ( first.x, first.y ) + 7.0 * READ( middle.x, first.y ) + high.x * READ( last.x, first.y ) ) +
+      7.0 * ( low.x * READ( first.x, middle.y ) + 7.0 * READ( middle.x, middle.y ) + high.x * READ( last.x, middle.y ) ) +
+      high.y * ( low.x * READ( first.x, last.y ) + 7.0 * READ( middle.x, last.y ) + high.x * READ( last.x, last.y ) )
+    ) / 144.0;
+  }`
+/** The start of the function of three.js that reads a shadow. */
+const GET_SHADOW = 'float getShadow( sampler2DShadow'
+
 /**
  * At a smooth edge, the middle of a pixel can be outside of the triangle. On a side that the reader sees from its edge, the place in the picture
  * of the shadow is then wrong, and the pixel gets the shadow of another place. `centroid` reads the place inside of the triangle.
@@ -15,21 +35,26 @@ const PLACE = 'varying vec4 vSpotLightCoord['
 const INSIDE = `centroid ${PLACE}`
 
 /**
- * Makes the soft edge of a shadow smooth. three.js turns the places by another angle in each pixel. On a small thing, for example the top of a
- * book, the edge then looks like loose dots, and they sparkle while the shelves move. Here, all pixels have the same places. The number of the
- * reads is the same, and there is no noise to compute.
+ * Makes the soft edge of a shadow smooth. three.js reads five places and turns them by another angle in each pixel. On a small thing, for example
+ * the top of a book, the edge then looks like loose dots, and they sparkle while the shelves move.
+ *
+ * It also lets the picture of a light go on at its borders, because the picture of `BeamLight` ends at the edge of the room. The floor before the
+ * reader can be beside or behind the light. There, the picture would be upside down, so its lower border goes on.
  */
 export function smoothShadows() {
-  const { shadowmap_pars_fragment: chunk, shadowmap_pars_vertex: vertex } = ShaderChunk
-  if (chunk.includes('stepSize')) return
-  const reads = PLACES.map(([x, y]) => `texture( shadowMap, vec3( shadowCoord.xy + vec2( ${x.toFixed(1)}, ${y.toFixed(1)} ) * stepSize, shadowCoord.z ) )`)
+  const { shadowmap_pars_fragment: chunk, shadowmap_pars_vertex: vertex, lights_fragment_begin: lights } = ShaderChunk
+  if (chunk.includes('softShadow')) return
   const changed = chunk
     .replace(PLACE, INSIDE)
-    .replace('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', `vec2 stepSize = radius * ${STEP.toFixed(2)};`)
-    .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[^;]*;/, `shadow = ( ${reads.join(' + ')} ) * 0.2;`)
-  if (!changed.includes('stepSize') || changed.includes(', phi ) * radius') || !changed.includes(INSIDE) || !vertex.includes(PLACE)) throw new Error('three.js has another filter for its shadows.')
+    .replace(GET_SHADOW, `${FILTER}\n${GET_SHADOW}`)
+    .replace(/vec2 texelSize = vec2\( 1\.0 \)[^]*?shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[^;]*;/, 'shadow = softShadow( shadowMap, shadowMapSize, shadowCoord.xyz );')
+  const always = 'inSpotLightMap = true;'
+  const ahead = '.xyz / max( 0.001, vSpotLightCoord[ i ].w )'
+  const lit = lights.replace(/inSpotLightMap = all\([^;]*;/, always).replace('.xyz / vSpotLightCoord[ i ].w', ahead)
+  if (!changed.includes('shadow = softShadow(') || !changed.includes(INSIDE) || !vertex.includes(PLACE) || !lit.includes(always) || !lit.includes(ahead)) throw new Error('three.js has another filter for its shadows.')
   ShaderChunk.shadowmap_pars_fragment = changed
   ShaderChunk.shadowmap_pars_vertex = vertex.replace(PLACE, INSIDE)
+  ShaderChunk.lights_fragment_begin = lit
 }
 
 /**

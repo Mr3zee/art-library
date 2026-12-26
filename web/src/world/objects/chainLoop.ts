@@ -6,7 +6,8 @@ const LINK_MM = 5.4
 const WIRE_MM = 0.6
 /** Half of the width of a link, to the middle of its wire. */
 const HALF_MM = 1.9
-const LONG = 1.75
+/** From the middle of a link to the middle of each round end. */
+const END_MM = 1.42
 
 /** A closed chain around two wheels, one above the other. The middle of the lower wheel is the origin. */
 export interface ChainLoop {
@@ -36,9 +37,23 @@ export function placeOnLoop({ radius, high }: ChainLoop, distance: number): { x:
   return { x: Math.cos(turn) * radius, y: -Math.sin(turn) * radius, angle: Math.PI - turn }
 }
 
+/** A link has two straight sides and two round ends. All corners of its form are in the ends, so the few that it has are enough. */
 export function buildLink(isSmall: boolean): BufferGeometry {
+  const ofEnd = isSmall ? 4 : 6
+  const around = 2 * (ofEnd + 1)
+  const wire = new TorusGeometry(HALF_MM, WIRE_MM, 4, around)
+  const [place, normal] = [wire.getAttribute('position'), wire.getAttribute('normal')]
+  for (let index = 0; index < place.count; index++) {
+    const step = index % (around + 1) % around
+    const side = step <= ofEnd ? 1 : -1
+    const angle = ((step <= ofEnd ? step : step - 1) / ofEnd) * Math.PI
+    const reach = Math.hypot(place.getX(index), place.getY(index))
+    const out = Math.hypot(normal.getX(index), normal.getY(index)) * Math.sign(reach - HALF_MM + 1e-6)
+    place.setXY(index, Math.cos(angle) * reach, Math.sin(angle) * reach + side * END_MM)
+    normal.setXY(index, Math.cos(angle) * out, Math.sin(angle) * out)
+  }
   const link = new SolidBuilder()
-  link.add(isSmall ? new TorusGeometry(HALF_MM, WIRE_MM, 4, 8) : new TorusGeometry(HALF_MM, WIRE_MM, 4, 10), new Matrix4().makeScale(1, LONG, 1))
+  link.add(wire, new Matrix4())
   return link.build()
 }
 
