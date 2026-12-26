@@ -36,6 +36,7 @@ Other parameters start the demo at the front desk:
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
 | `pnpm site:shoot` | Takes the pictures of the documentation website again, and says which ones changed: `site/images`. With names, it takes only these: `pnpm site:shoot rating cart`. |
+| `pnpm catalog:shoot` | No check: takes the pictures of each element of the world, alone. With IDs, it takes only these. `pnpm catalog:page` makes a page of them. See "The catalog of the elements" in `docs/architecture.md`. |
 | `pnpm test:quick` | The most important tests of the room in one browser, Firefox by default. With names of specs, it runs all tests of these specs: `pnpm test:quick papers editing`. `--browser=webkit` selects another browser. |
 | `pnpm test:merge` | All tests of the room in Firefox, and in WebKit and Chromium the ones that depend on the browser engine, see `scale/engines.ts`. `tools/verify.sh` runs it after a merge. |
 | `pnpm test:names` | Checks that each title in `scale/engines.ts` and `scale/notInCi.ts` is the start of a test. It starts no browser. `tools/verify.sh --only web` runs it. |

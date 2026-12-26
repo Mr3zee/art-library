@@ -55,6 +55,8 @@ export interface BookProbe extends ScreenBox {
 
 /** The second kind of items, only for the tests. The build of the product removes the import, and `chunks.test.ts` checks it. */
 const loadCans = import.meta.env.VITE_GATEWAY === 'demo' || import.meta.env.DEV ? () => import('../../scale/cans/canRoom.ts') : null
+/** The stand of the catalog shows one element alone, see `catalog/stand.ts`. The build of the product removes the import too. */
+const loadStand = import.meta.env.VITE_GATEWAY === 'demo' || import.meta.env.DEV ? () => import('../../catalog/stand.ts') : null
 /** The red cabinet of the games room, alone in its light, only for the tests. */
 const loadCabinet = import.meta.env.VITE_GATEWAY === 'demo' || import.meta.env.DEV ? () => import('../../scale/cabinet/cabinetRoom.ts') : null
 
@@ -84,6 +86,7 @@ function createProbe(engine: Engine) {
   let collisions: CollisionCheck | null = null
   return {
     loadCans,
+    loadStand,
     loadCabinet,
     /** Looks for things that pass through each other in each frame until `stopCollisions`. */
     watchCollisions() {
