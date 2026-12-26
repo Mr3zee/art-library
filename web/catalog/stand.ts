@@ -6,6 +6,7 @@ import type { Engine } from '../src/world/Engine.ts'
 import { Picture } from '../src/world/picture/Picture.ts'
 import { reachOf } from '../src/world/picture/reach.ts'
 import { boxFrom } from '../src/world/testBoxes.ts'
+import type { Area } from '../src/world/books/Actor.ts'
 import type { ShownItem } from './pick.ts'
 
 /** A rectangle of the window in CSS pixels. */
@@ -30,6 +31,10 @@ export interface Selection {
   parts: readonly string[]
   /** The items that stay, by their IDs. */
   items: readonly string[]
+  /** All items on this furniture stay too, also the ones that come into the view later. */
+  itemsOf?: readonly Area[] | undefined
+  /** The picture is as large as the items need, and the parts around them go over its edge. */
+  isFitToItems?: boolean | undefined
   /** The papers and pages that stay, as CSS selectors. */
   papers: readonly string[]
 }
@@ -67,6 +72,8 @@ export class Stand {
   private readonly contact: Mesh<PlaneGeometry, MeshBasicMaterial>
   private readonly canvas = document.createElement('canvas')
   private selection: Selection = { parts: [], items: [], papers: [] }
+  /** The items of the selection. An item that leaves its furniture stays in the picture. */
+  private readonly ids = new Set<string>()
   /** The styles of the page before the stand hid its other parts. */
   private readonly restyled: { element: HTMLElement; name: string; value: string; order: string }[] = []
 
@@ -96,6 +103,14 @@ export class Stand {
   /** Chooses the element. The next pictures show only it. */
   select(selection: Selection) {
     this.selection = selection
+    this.ids.clear()
+    for (const id of selection.items) this.ids.add(id)
+  }
+
+  private get itemIds(): ReadonlySet<string> {
+    const { ids, selection: { itemsOf }, engine: { field } } = this
+    if (itemsOf) for (const { place: { area, book }, mode } of field.visible) if (itemsOf.includes(area) && mode !== 'crate') ids.add(book.itemId)
+    return ids
   }
 
   /** The objects of the selection. A path that leads to nothing is a mistake in the list of the elements. */
@@ -146,8 +161,8 @@ export class Stand {
   }
 
   private get itemPlaces() {
-    const { items } = this.selection
-    return items.length === 0 ? [] : this.engine.field.visible.filter(({ place, isAway }) => items.includes(place.book.itemId) && !isAway)
+    const { itemIds } = this
+    return itemIds.size === 0 ? [] : this.engine.field.visible.filter(({ place, isAway }) => itemIds.has(place.book.itemId) && !isAway)
   }
 
   /** The items that the reader sees now, on the boards and in the crate. The item in the hand counts too, at its place on the board. They come board by board, from the left. */
@@ -169,7 +184,8 @@ export class Stand {
 
   /** The items of the element, as they stand now. */
   get chosenItems(): ShownItem[] {
-    return this.shownItems.filter(({ id }) => this.selection.items.includes(id))
+    const { itemIds } = this
+    return this.shownItems.filter(({ id }) => itemIds.has(id))
   }
 
   private get corners(): Vector3[] {
@@ -216,11 +232,24 @@ export class Stand {
         if (matrix.determinant() !== 0) add(box, matrix.premultiply(many.matrixWorld), reach?.range?.value)
       }
     }
-    for (const { matrix: own, size } of this.itemPlaces) boxes.push(boxFrom(own, size).corners)
+    boxes.push(...this.itemBoxes)
     if (hasBook) {
       for (const { object, low, high } of this.engine.pulled.solids.parts) add(new Box3(new Vector3(...low), new Vector3(...high)), object.matrixWorld)
     }
     return boxes
+  }
+
+  /** The corners of the items. The furniture cuts the ones that are partly out of its opening. */
+  private get itemBoxes(): Vector3[][] {
+    const { cart, room } = this.engine
+    return this.itemPlaces.flatMap(({ matrix, size, mode, place: { area } }) => {
+      const { corners } = boxFrom(matrix, size)
+      if (mode !== 'shelf') return [corners]
+      const { bottom, top } = area === 'cart' ? cart : room.opening
+      if (corners.every(({ y }) => y <= bottom) || corners.every(({ y }) => y >= top)) return []
+      for (const corner of corners) corner.y = Math.min(top, Math.max(bottom, corner.y))
+      return [corners]
+    })
   }
 
   /** The papers of the selection that are on the window. */
@@ -232,7 +261,8 @@ export class Stand {
   private get rects(): Rect[] {
     const { camera } = this.engine.rig
     camera.updateMatrixWorld()
-    const rects = this.boxes.map((corners) => corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1)).filter((corners) => corners.length > 0).map((corners) => {
+    const { selection: { isFitToItems } } = this
+    const rects = (isFitToItems ? this.itemBoxes : this.boxes).map((corners) => corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1)).filter((corners) => corners.length > 0).map((corners) => {
       const [xs, ys] = [corners.map(({ x }) => ((x + 1) / 2) * window.innerWidth), corners.map(({ y }) => ((1 - y) / 2) * window.innerHeight)]
       return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
     })
@@ -397,7 +427,7 @@ export class Stand {
 
   /** Puts the element and the lights on the layer of the stand. @returns puts everything back */
   private isolate(): () => void {
-    const { engine: { field }, scene, selection: { items } } = this
+    const { engine: { field }, scene, itemIds } = this
     const changed: (() => void)[] = []
     const lift = (object: Object3D) => {
       object.layers.mask = before.get(object) ?? object.layers.mask
@@ -418,8 +448,8 @@ export class Stand {
       lift(mesh)
       if (index !== null && mesh instanceof InstancedMesh) changed.push(keepOnly(mesh as InstancedMesh, index))
     }
-    if (items.length > 0) {
-      const others = field.visible.map(({ place }) => place.book.itemId).filter((id) => !items.includes(id))
+    if (itemIds.size > 0) {
+      const others = field.visible.map(({ place }) => place.book.itemId).filter((id) => !itemIds.has(id))
       field.hide(others, true)
       changed.push(() => { field.hide(others, false) })
       field.group.traverse(lift)

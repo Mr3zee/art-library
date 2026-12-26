@@ -1,5 +1,7 @@
 import { AUDIT_STATES, type AuditRow, type AuditState, type SharedFault } from './audit.ts'
-import type { Result } from './results.ts'
+import type { Frame } from './frames.ts'
+import type { Look } from './look.ts'
+import { dateOf, type Result } from './results.ts'
 import type { WorldElement } from './types.ts'
 
 export interface Region { x: number; y: number; width: number; height: number }
@@ -9,13 +11,31 @@ export interface Entry {
   audit: AuditRow
   result: Result | null
   /** `null` when there is no picture. */
-  sheet: { name: string; width: number; height: number; stills: Region[]; strips: Region[]; animated: string[] } | null
+  sheet: Sheet | null
+  /** The words of the shoot that gave the element its look, see `stampOf`. */
+  stamp: string | null
 }
+
+/** The pictures of an element on the page, by the names of `stillKey` and `motionKey`. */
+export interface Sheet {
+  name: string
+  width: number
+  height: number
+  stills: Record<string, Region>
+  /** The steps of each motion beside each other. */
+  strips: Record<string, Region>
+  motions: Record<string, { file: string; width: number; height: number; frames: Frame[] }>
+}
+
+export const stillKey = ({ state, view, light }: Pick<Result['stills'][number], 'state' | 'view' | 'light'>) => `${state}, ${view}, ${light}`
+export const motionKey = ({ motion, light }: Pick<Result['motions'][number], 'motion' | 'light'>) => `${motion}, ${light}`
 
 export interface Build {
   commit: string
   date: string
   files: string[]
+  /** The look of each element, for the comparison in the next build. */
+  elements: Record<string, Look & { sheet: Sheet }>
   /** The elements with other pictures than in the last build, or `null` for the first build. */
   changed: string[] | null
   before: { commit: string; date: string } | null
@@ -25,6 +45,8 @@ const ROOM_NAMES = { books: 'Room of the books', films: 'Room of the films', gam
 /** A longer list of elements is shut at first. */
 const MOST_OPEN = 12
 const VIEWS = { front: 'As the reader sees it', side: 'From the side', near: 'Near' } as const
+
+const REVIEWS = [['', 'All'], ['open', 'Needs your review'], ['again', 'Needs re-review'], ['reviewed', 'Reviewed']] as const
 
 const MEANINGS: Readonly<Record<AuditState, string>> = {
   'Sent back by the stakeholder': 'You looked at it and want a change. Your words are the finding.',
@@ -36,7 +58,6 @@ const MEANINGS: Readonly<Record<AuditState, string>> = {
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const keyOf = (text: string) => text.toLowerCase().replaceAll(/[^a-z]+/g, '-')
-const dateOf = (date: string) => `${date.slice(0, 10)} ${date.slice(11, 16)} UTC`
 
 /** One picture of a sheet. It is cut out of the sheet, so an element has only one file. */
 function cut({ name, width, height }: NonNullable<Entry['sheet']>, { x, y, width: wide, height: high }: Region, text: string): string {
@@ -46,7 +67,7 @@ function cut({ name, width, height }: NonNullable<Entry['sheet']>, { x, y, width
 
 function stillsOf({ result, sheet }: Entry): string {
   if (!result || !sheet) return ''
-  const cells = result.stills.map((still, index) => ({ still, region: sheet.stills[index] })).filter((each): each is { still: Result['stills'][number]; region: Region } => each.region !== undefined)
+  const cells = result.stills.map((still) => ({ still, region: sheet.stills[stillKey(still)] })).filter((each): each is { still: Result['stills'][number]; region: Region } => each.region !== undefined)
   const states = [...new Set(cells.map(({ still }) => still.state))]
   return states.map((state) => {
     const own = cells.filter(({ still }) => still.state === state)
@@ -58,26 +79,30 @@ function stillsOf({ result, sheet }: Entry): string {
 
 function motionsOf({ result, sheet }: Entry): string {
   if (!result || !sheet) return ''
-  return result.motions.map((motion, index) => {
-    const region = sheet.strips[index]
-    if (!region) return ''
-    const name = `${motion.motion}, ${motion.light}`
-    return `<section class="motion"><h4>${escape(motion.motion)} <small>${motion.light === 'day' ? 'Day' : 'Night'}, ${(motion.milliseconds / 1000).toFixed(1)} s</small></h4><p>${escape(motion.how)}</p><div class="motion-pictures"><button type="button" class="picture" aria-label="${escape(name)}. Show it in full size."><img data-src="${sheet.animated[index] ?? ''}" width="${String(motion.width)}" height="${String(motion.height)}" alt="${escape(name)}"></button>${cut(sheet, region, `Steps of: ${name}`)}</div></section>`
+  return result.motions.map((motion) => {
+    const name = motionKey(motion)
+    const [region, own] = [sheet.strips[name], sheet.motions[name]]
+    if (!region || !own) return ''
+    const frames = own.frames.map(({ x, y, width, height, left, top, milliseconds }) => [x, y, width, height, left, top, milliseconds])
+    return `<section class="motion"><h4>${escape(motion.motion)} <small>${motion.light === 'day' ? 'Day' : 'Night'}, ${(motion.milliseconds / 1000).toFixed(1)} s</small></h4><p>${escape(motion.how)}</p><div class="motion-pictures"><div class="player" data-sheet="${own.file}" data-size="${String(own.width)},${String(own.height)}" data-frames="${JSON.stringify(frames)}" data-name="${escape(name)}"></div>${cut(sheet, region, `Steps of: ${name}`)}</div></section>`
   }).join('')
 }
 
+/** The mark of the reader. The script shows it when the page has its database. */
+const REVIEW = ' <span class="review" hidden><span class="badge"></span> <button type="button">Mark as reviewed</button> <span class="review-error" role="status"></span></span>'
+
 function writeEntry(entry: Entry, isChanged: boolean, shared: readonly (SharedFault & { key: string })[]): string {
-  const { element, audit, result, sheet } = entry
+  const { element, audit, result, sheet, stamp } = entry
   const errors = sheet ? (result?.errors ?? []) : ['There are no pictures.', ...(result?.errors ?? [])]
   const facts = [
     ['Where', `${ROOM_NAMES[element.room]}, ${element.zone}`],
     ['Beside it', element.context ?? null],
     ['What changed', audit.changed ? `${audit.changed}${audit.commit ? ` (${audit.commit})` : ''}` : 'Nothing yet'],
-    ['Pictures', result ? `${result.commit}, ${dateOf(result.date)}` : null],
+    ['Pictures', stamp],
   ] as const
-  return `<article id="${element.id}" data-state="${keyOf(audit.state)}" data-room="${element.room}"${errors.length > 0 ? ' data-red' : ''}>
+  return `<article id="${element.id}"${stamp === null ? '' : ` data-pictures="${escape(stamp)}"`} data-state="${keyOf(audit.state)}" data-room="${element.room}"${errors.length > 0 ? ' data-red' : ''}>
 <h3><a href="#${element.id}">${escape(element.name)}</a> <code>${element.id}</code></h3>
-<p class="state"><span class="badge" data-state="${keyOf(audit.state)}">${escape(audit.state)}</span>${isChanged ? ' <span class="badge">New pictures</span>' : ''}</p>
+<p class="state"><span class="badge" data-state="${keyOf(audit.state)}">${escape(audit.state)}</span>${isChanged ? ' <span class="badge">New pictures</span>' : ''}${stamp === null ? '' : REVIEW}</p>
 ${audit.findings.length > 0 ? `<ul class="findings">${audit.findings.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
 ${shared.length > 0 ? `<p class="shared">Also in many elements: ${shared.map(({ key, name }) => `<a href="#${key}">${escape(name)}</a>`).join(', ')}</p>` : ''}
 ${errors.length > 0 ? `<ul class="errors">${errors.map((each) => `<li>${escape(each)}</li>`).join('')}</ul>` : ''}
@@ -109,12 +134,14 @@ export function writePage(entries: readonly Entry[], shared: readonly SharedFaul
 <p>Each element of the rooms, alone, drawn by the product itself. ${String(entries.length)} elements, ${String(entries.reduce((sum, { result }) => sum + (result?.motions.length ?? 0), 0))} recorded motions.</p>
 <p class="stamp">Commit <code>${build.commit}</code>, ${dateOf(build.date)}. ${build.before ? `The last build was <code>${build.before.commit}</code>, ${dateOf(build.before.date)}. ` : ''}${changed}</p>${others.length > 0 ? `<details class="stamp"><summary>New pictures</summary><ul>${others.map(link).join('')}</ul></details>` : ''}
 <form id="filters"><fieldset><legend>State</legend><label><input type="radio" name="state" value="" checked> All ${String(entries.length)}</label>${AUDIT_STATES.map((state) => `<label><input type="radio" name="state" value="${keyOf(state)}"> ${escape(state)} ${String(count(state))}</label>`).join('')}</fieldset>
-<fieldset><legend>Room</legend><label><input type="radio" name="room" value="" checked> All</label>${groups.map(({ room, name, own }) => `<label><input type="radio" name="room" value="${room}"> ${name} ${String(own.length)}</label>`).join('')}</fieldset></form></header>
+<fieldset><legend>Room</legend><label><input type="radio" name="room" value="" checked> All</label>${groups.map(({ room, name, own }) => `<label><input type="radio" name="room" value="${room}"> ${name} ${String(own.length)}</label>`).join('')}</fieldset>
+<fieldset id="reviews" hidden><legend>Your review</legend>${REVIEWS.map(([value, text]) => `<label><input type="radio" name="review" value="${value}"${value === '' ? ' checked' : ''}> ${text} <span></span></label>`).join('')}</fieldset><p id="no-reviews" class="stamp" role="status">Your review marks load.</p></form></header>
 <main><section class="intro"><h2>How to read this</h2><ul>
 <li>Each element has a sheet. The left picture is by day and the right one by night: as the reader sees it, from the side, and near.</li>
-<li>Below are the motions. The left picture plays the motion, and the right one shows ten steps of it. Press a picture to see it in full size.</li>
+<li>Below are the motions. The left picture plays the motion, and the words under it show one frame after the other. The right picture shows ten steps of it. Press a picture to see it in full size.</li>
 <li>The ground is a neutral gray on purpose, so nothing around the element helps it or hides it. The light is the one of its room. Its neighbors are not there, so a thing can hang in the air.</li>
-<li>A finding is short: one line for one fault. The critic looked for faults only, so the list doesn't say what is good.</li></ul>
+<li>A finding is short: one line for one fault. The critic looked for faults only, so the list doesn't say what is good.</li>
+<li>"Mark as reviewed" is your own mark, and it doesn't change the state. When an element looks different in a new build, its mark says "Needs re-review".</li></ul>
 <dl class="states">${AUDIT_STATES.map((state) => `<div><dt><span class="badge" data-state="${keyOf(state)}">${escape(state)}</span></dt><dd>${escape(MEANINGS[state])}</dd></div>`).join('')}</dl></section>
 <section class="faults"><h2>The same in many elements <small>${String(faults.length)}</small></h2><p>One change of a shared material or motion can repair many elements.</p>${faults.map(({ key, name, look, elements }) => `<article id="${key}" class="fault"><h3>${escape(name)} <small>${String(elements.length)} elements</small></h3><p>${escape(look)}</p><details><summary>The elements</summary><ul>${elements.map((id) => `<li><a href="#${id}">${escape(nameOf.get(id) ?? id)}</a></li>`).join('')}</ul></details></article>`).join('')}</section>
 <div class="urgent">${urgent.join('')}</div>
@@ -146,38 +173,174 @@ dl{margin:8px 0}dl div{display:flex;gap:8px}dt{flex:0 0 104px}dd{margin:0;overfl
 .pair,.motion-pictures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px;align-items:start}
 .motion-pictures{grid-template-columns:minmax(0,2fr) minmax(0,5fr)}
 figure{margin:0}.picture{display:block;width:100%;padding:0;border:0;background:#8d8b88;cursor:zoom-in;line-height:0}
-.picture svg,.picture img{display:block;width:100%;height:auto}.picture:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.picture svg,.picture canvas{display:block;width:100%;height:auto}.picture:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .motion p{margin:0 0 6px}
+button{font:inherit}.stepper button,.review button{font-size:14px;color:inherit;background:none;border:1px solid var(--line);border-radius:4px;padding:4px 10px;cursor:pointer}
+.stepper button:focus-visible,.review button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}.review button:disabled{opacity:.5}
+.review{white-space:nowrap}.review-error{color:var(--red);font-size:14px}.badge[data-review=reviewed]{color:var(--green)}.badge[data-review=again]{color:var(--amber)}
+.stepper{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px 0;line-height:1.4}.stepper button{min-height:40px;padding:4px;touch-action:manipulation}.stepper input{grid-column:1/-1;width:100%;margin:4px 0}.stepper output{grid-column:1/-1;font-size:14px;font-variant-numeric:tabular-nums;text-align:center}
+#full .stepper{position:sticky;left:0;bottom:0;max-width:480px;margin:auto;padding:8px 12px;background:#111;color:#eee;--line:#777}
 #full{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#111}#full div{width:100%;height:100%;overflow:auto}
-#full svg,#full img{display:block;max-width:none;height:auto;margin:auto}#shut{position:fixed;right:12px;top:12px;font:inherit;padding:8px 14px;z-index:1}
+#full svg,#full canvas{display:block;max-width:none;height:auto;margin:auto}#shut{position:fixed;right:12px;top:12px;font:inherit;padding:8px 14px;z-index:1}
 [hidden]{display:none!important}
 @media(max-width:700px){.pair,.motion-pictures{grid-template-columns:1fr}dt{flex-basis:92px}.states div{display:block}}
 `
 
 const SCRIPT = `
+const make=(tag,props={},...children)=>{const node=Object.assign(document.createElement(tag),props);node.append(...children);return node}
 const all=[...document.querySelectorAll('article:not(.fault)')]
-const load=(root)=>{for(const each of root.querySelectorAll('[data-src]')){each.setAttribute(each.tagName==='IMG'?'src':'href',each.dataset.src);delete each.dataset.src}}
-const watcher=new IntersectionObserver((seen)=>{for(const {isIntersecting,target} of seen)if(isIntersecting){load(target);watcher.unobserve(target)}},{rootMargin:'1200px'})
-for(const each of all)watcher.observe(each)
+const stills=matchMedia('(prefers-reduced-motion: reduce)')
+
+// Plays the frames of a motion. A frame has only the rectangle that changed, so a step back draws from the first frame on.
+const createPlayer=(host,{sheet,size,frames,name},canvas,start=null)=>{
+  const list=JSON.parse(frames)
+  const pen=canvas.getContext('2d')
+  const [width,height]=size.split(',').map(Number)
+  Object.assign(canvas,{width,height})
+  const button=(text,label,act)=>{const each=make('button',{type:'button',textContent:text,onclick:act});if(label)each.setAttribute('aria-label',label);return each}
+  const range=make('input',{type:'range',min:1,max:list.length,value:1,oninput:()=>{stop();show(range.value-1)}})
+  range.setAttribute('aria-label','Frame of: '+name)
+  const words=make('output',{textContent:'Frame 1 of '+list.length})
+  let image=null,at=-1,wanted=start?start.at:0,timer=0,isPlaying=start?start.isPlaying:!stills.matches,isSeen=false
+  const play=button('',null,()=>{if(isPlaying)stop();else{isPlaying=true;label();next()}})
+  const label=()=>{play.textContent=isPlaying?'Pause':'Play'}
+  const show=(index)=>{
+    wanted=(index+list.length)%list.length
+    range.value=wanted+1
+    words.value='Frame '+(wanted+1)+' of '+list.length
+    if(!image?.naturalWidth)return
+    for(let each=wanted>at?at+1:0;each<=wanted;each++){const [x,y,w,h,left,top]=list[each];pen.drawImage(image,left,top,w,h,x,y,w,h)}
+    at=wanted
+  }
+  const next=()=>{
+    clearTimeout(timer)
+    if(!isPlaying||!isSeen||!image?.naturalWidth)return
+    timer=setTimeout(()=>{show(wanted+1);next()},list[wanted][6])
+  }
+  const stop=()=>{isPlaying=false;clearTimeout(timer);label()}
+  const step=(by)=>()=>{stop();show(wanted+by)}
+  host.append(make('div',{className:'stepper'},button('Previous','Previous frame',step(-1)),play,button('Next','Next frame',step(1)),range,words))
+  label()
+  show(wanted)
+  return {
+    stop,
+    // Far from the window, the picture leaves the memory: a phone has little of it.
+    load:(isNear)=>{
+      if(!isNear){clearTimeout(timer);image=null;return}
+      if(image)return
+      image=make('img',{src:sheet,onload:()=>{show(wanted);next()},onerror:()=>{words.value='The frames did not load.'}})
+    },
+    see:(isNow)=>{isSeen=isNow;next()},
+    get state(){return{at:wanted,isPlaying}},
+  }
+}
+const players=new Map()
+for(const host of document.querySelectorAll('.player')){
+  const canvas=make('canvas')
+  canvas.setAttribute('role','img')
+  canvas.setAttribute('aria-label',host.dataset.name)
+  const picture=make('button',{type:'button',className:'picture'},canvas)
+  picture.setAttribute('aria-label',host.dataset.name+'. Show it in full size.')
+  host.append(picture)
+  players.set(host,createPlayer(host,host.dataset,canvas))
+}
+
+const near=new IntersectionObserver((seen)=>{for(const {isIntersecting,target} of seen){
+  if(isIntersecting)for(const each of target.querySelectorAll('[data-src]')){each.setAttribute('href',each.dataset.src);delete each.dataset.src}
+  for(const host of target.querySelectorAll('.player'))players.get(host).load(isIntersecting)
+}},{rootMargin:'1200px'})
+for(const each of all)near.observe(each)
+const visible=new IntersectionObserver((seen)=>{for(const {isIntersecting,target} of seen)players.get(target).see(isIntersecting)})
+for(const host of players.keys())visible.observe(host)
+
 const form=document.getElementById('filters')
+const reviews=new Map()
 const filter=()=>{
-  const {state,room}=Object.fromEntries(new FormData(form))
-  for(const each of all)each.hidden=(state!==''&&each.dataset.state!==state)||(room!==''&&each.dataset.room!==room)
+  const {state,room,review}=Object.fromEntries(new FormData(form))
+  for(const each of all){
+    const own=reviews.get(each)
+    const isOther=review&&own&&(review==='open'?own==='reviewed':own!==review)
+    each.hidden=Boolean((state!==''&&each.dataset.state!==state)||(room!==''&&each.dataset.room!==room)||isOther)
+  }
   for(const each of [...document.querySelectorAll('.zone,.room')])each.hidden=!each.querySelector('article:not([hidden])')
   document.getElementById('nothing').hidden=all.some((each)=>!each.hidden)
 }
 form.addEventListener('change',filter)
 filter()
+
+const full=document.getElementById('full')
+let large=null
 document.addEventListener('click',(event)=>{
   const link=event.target.closest('a[href^="#"]')
   if(link&&document.getElementById(link.hash.slice(1))?.hidden){form.reset();filter()}
   const picture=event.target.closest('.picture')
   if(!picture)return
-  const copy=picture.firstElementChild.cloneNode(true)
-  copy.style.width=(copy.dataset.width??copy.getAttribute('width'))/Math.min(2,devicePixelRatio)+'px'
-  const full=document.getElementById('full')
-  full.lastElementChild.replaceChildren(copy)
+  const host=picture.closest('.player')
+  const place=full.lastElementChild
+  const copy=host?make('canvas'):picture.firstElementChild.cloneNode(true)
+  place.replaceChildren(copy)
+  if(host){
+    large=createPlayer(place,host.dataset,copy,players.get(host).state)
+    players.get(host).stop()
+    large.load(true)
+    large.see(true)
+  }
+  copy.style.width=(copy.dataset.width??copy.width)/Math.min(2,devicePixelRatio)+'px'
   full.showModal()
 })
-document.getElementById('shut').addEventListener('click',()=>document.getElementById('full').close())
+full.addEventListener('close',()=>{large?.load(false);large=null;full.lastElementChild.replaceChildren()})
+document.getElementById('shut').addEventListener('click',()=>full.close())
+
+// The marks of the reader: the collection "reviews" has one document for each element, { pictures, at }.
+const startReviews=async()=>{
+  const note=document.getElementById('no-reviews')
+  const NONE='The page has no database here, so it shows no review marks. All other parts work.'
+  const slow=setTimeout(()=>{note.textContent=NONE},10000)
+  const fail=()=>{clearTimeout(slow);if(reviews.size===0)note.textContent=NONE}
+  let store
+  try{
+    const db=await window.claude?.use('db')
+    if(!db)throw new Error('no database')
+    store=db.collection('reviews')
+  }catch{fail();return}
+  const sheets=all.filter((each)=>each.dataset.pictures).map((article)=>{
+    const [badge,button,error]=article.querySelector('.review').children
+    button.addEventListener('click',async()=>{
+      button.disabled=true
+      error.textContent=''
+      try{
+        if(reviews.get(article)==='reviewed')await store.doc(article.id).delete()
+        else await store.doc(article.id).set({pictures:article.dataset.pictures,at:new Date().toISOString()})
+      }catch{error.textContent='Not saved. Try again.'}
+      button.disabled=false
+    })
+    return {article,badge,button}
+  })
+  const paint=(marks)=>{
+    const count={'':sheets.length,open:0,again:0,reviewed:0}
+    for(const {article,badge,button} of sheets){
+      const mark=marks.get(article.id)
+      const review=!mark?'none':mark.pictures===article.dataset.pictures?'reviewed':'again'
+      reviews.set(article,review)
+      if(review in count)count[review]++
+      if(review!=='reviewed')count.open++
+      const day=mark?.at?' '+new Date(mark.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):''
+      badge.textContent={none:'Not reviewed yet',reviewed:'Reviewed'+day,again:'Needs re-review: new pictures'}[review]
+      badge.dataset.review=review
+      button.textContent=review==='reviewed'?'Undo':'Mark as reviewed'
+      article.querySelector('.review').hidden=false
+    }
+    for(const each of form.querySelectorAll('[name=review]'))each.nextElementSibling.textContent=count[each.value]
+    document.getElementById('reviews').hidden=false
+    note.hidden=true
+  }
+  store.onSnapshot((found)=>{
+    clearTimeout(slow)
+    const isFirst=reviews.size===0
+    paint(new Map(found.docs.map((each)=>[each.id,each.data()])))
+    // A new mark leaves its element in the list until the reader filters again, so nothing jumps under the pointer.
+    if(isFirst)filter()
+  },fail)
+}
+void startReviews()
 `

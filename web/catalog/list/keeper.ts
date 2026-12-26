@@ -27,7 +27,7 @@ export const KEEPER: readonly WorldElement[] = [
     context: 'Only an administrator has it. The paper tag hangs on the board, and it is an element of its own.',
     states: [{ name: 'On the hook', go: atDesk }, { name: 'Under the pointer', go: inTurn(atDesk, hovered('keeper-key')) }],
     motions: [
-      { name: 'Comes with the desk', how: 'Press the bell "Front desk".', before: waitForKey, play: (page) => press(page, 'desk-call'), ...ON_DESK },
+      { name: 'Comes with the desk', how: 'Press the bell "Front desk".', before: waitForKey, play: (page) => press(page, 'desk-call'), ...ON_DESK, parts: [...ON_DESK.parts, 'objects.deskBell'] },
       { name: 'Goes into the card slot', how: 'The session ends.', before: atDesk, play: endSession, ...ON_DESK },
     ],
   },
