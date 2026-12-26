@@ -2,8 +2,8 @@ import { DataTexture, DataUtils, HalfFloatType, LightShadow, LinearFilter, MathU
 import type { Tokens } from '../../design/schema.ts'
 import { isCut, type Room } from '../room.ts'
 
-/** The size of the picture of a beam. A beam has only soft edges. */
-const PICTURE = 128
+/** The points in the picture of a beam. At the sides of the room, the light ends on a short way, so the picture has more points in a row. */
+const PICTURE = { wide: 256, high: 128 }
 /** The part of the light of the lamp that goes up, from the pale things below it. */
 const BOUNCE_UP = 0.03
 /** The rows and columns of the panes in the window. */
@@ -25,7 +25,7 @@ const FIRST = 0.24
 /** At the end of its cone, a light can't get much stronger. */
 const MOST_FILL = 14
 /** Below this part of the light in its cone, the light gets no full help. */
-const SOFT_END = 0.35
+const SOFT_END = 0.15
 
 interface Beam {
   position: Vector3
@@ -180,20 +180,20 @@ function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom,
   camera.lookAt(target.position)
   const toBeam = camera.quaternion.clone().invert()
   const wide = Math.tan(angle)
-  const data = new Uint16Array(PICTURE * PICTURE * 4)
+  const data = new Uint16Array(PICTURE.wide * PICTURE.high * 4)
   const direction = new Vector3()
   const inBeam = new Vector3()
-  for (let row = 0; row < PICTURE; row++) {
-    for (let column = 0; column < PICTURE; column++) {
-      direction.set(MathUtils.lerp(left, right, (column + 0.5) / PICTURE), MathUtils.lerp(bottom, top, (row + 0.5) / PICTURE), -1).normalize()
+  for (let row = 0; row < PICTURE.high; row++) {
+    for (let column = 0; column < PICTURE.wide; column++) {
+      direction.set(MathUtils.lerp(left, right, (column + 0.5) / PICTURE.wide), MathUtils.lerp(bottom, top, (row + 0.5) / PICTURE.high), -1).normalize()
       inBeam.copy(direction).applyQuaternion(toBeam)
       // Beside and behind the beam, the cone of the light is dark.
       const ahead = Math.max(1e-3, -inBeam.z) * wide
       const share = DataUtils.toHalfFloat(shape(direction, MathUtils.clamp(inBeam.x / ahead, -1, 1), MathUtils.clamp(inBeam.y / ahead, -1, 1)))
-      data.fill(share, (row * PICTURE + column) * 4, (row * PICTURE + column + 1) * 4)
+      data.fill(share, (row * PICTURE.wide + column) * 4, (row * PICTURE.wide + column + 1) * 4)
     }
   }
-  const picture = new DataTexture(data, PICTURE, PICTURE, RGBAFormat, HalfFloatType)
+  const picture = new DataTexture(data, PICTURE.wide, PICTURE.high, RGBAFormat, HalfFloatType)
   picture.minFilter = picture.magFilter = LinearFilter
   picture.needsUpdate = true
   return picture

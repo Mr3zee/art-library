@@ -38,13 +38,13 @@ for (const [name, beam] of Object.entries(beams)) {
     own.reachTo({ ...room, ends: { left: -900, right: room.width + 900 } })
     own.updateMatrixWorld()
     own.shadow.updateMatrices(own)
-    const { data, width } = (own.map as DataTexture).image as unknown as { data: Uint16Array; width: number }
+    const { data, width, height } = (own.map as DataTexture).image as unknown as { data: Uint16Array; width: number; height: number }
     const forward = own.target.position.clone().sub(own.position).normalize()
     let step = 0
-    for (let row = 0; row < width; row++) {
+    for (let row = 0; row < height; row++) {
       let before = { passes: 1, light: 0 }
       for (let column = 0; column < width; column++) {
-        const direction = new Vector3(((column + 0.5) / width) * 2 - 1, ((row + 0.5) / width) * 2 - 1, 0.5).unproject(own.shadow.camera).sub(own.position).normalize()
+        const direction = new Vector3(((column + 0.5) / width) * 2 - 1, ((row + 0.5) / height) * 2 - 1, 0.5).unproject(own.shadow.camera).sub(own.position).normalize()
         const passes = MathUtils.smoothstep(direction.dot(forward), Math.cos(own.angle), Math.cos(own.angle * (1 - own.penumbra)))
         const light = passes * DataUtils.fromHalfFloat(data[(row * width + column) * 4] ?? 0)
         if (Math.min(passes, before.passes) < 0.03) step = Math.max(step, Math.abs(light - before.light))
