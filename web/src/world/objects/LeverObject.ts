@@ -104,28 +104,28 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   const high = wheelsHigh(way)
   plate.plate({ x: AXLE_X - 6, y: way - 24, z: -5.4, width: 12, height: 24, depth: 3, bevel: 0.8, round: 5.4, corners: 12 })
   for (const [y, front] of [[high, 8.4], [0, 9.4]] as const) plate.add(new CylinderGeometry(1.7, 1.7, front + 4, 24), facing(AXLE_X, y, (front - 4) / 2))
-  plate.add(turned([[0, 0], [2.7, 0], [2.7, 0.9], [2.1, 1.7], [0, 2]], 28, 2), facing(AXLE_X, high, 7.7))
+  plate.add(turned([[0, 0], [2.7, 0], [2.7, 0.9], [2.1, 1.7], [0, 2]]), facing(AXLE_X, high, 7.7))
   const wheel = new SolidBuilder()
-  wheel.add(turned([[0, -3.7], [6.1, -3.7], [6.4, -3.4], [6.3, -3], [4.5, -2.7], [4.2, -1.4], [4.2, 1.4], [4.5, 2.7], [6.3, 3], [6.4, 3.4], [6.1, 3.7], [0, 3.7]], 36, 1), facing(0, 0, 0))
+  wheel.add(turned([[0, -3.7], [6.1, -3.7], [6.4, -3.4], [6.3, -3], [4.5, -2.7], [4.2, -1.4], [4.2, 1.4], [4.5, 2.7], [6.3, 3], [6.4, 3.4], [6.1, 3.7], [0, 3.7]]), facing(0, 0, 0))
   for (let spoke = 0; spoke < 5; spoke++) wheel.add(new CylinderGeometry(0.95, 0.95, 0.1, 12), facing(Math.cos(spoke * 1.2566) * 4.2, Math.sin(spoke * 1.2566) * 4.2, 3.72), 0.2)
   const pulley = new Mesh(wheel.build(), materials.brass)
   pulley.position.set(AXLE_X, high, CHAIN.z)
 
   const gear = new SolidBuilder()
   gear.add(cutGear(), at(0, 0, 6.6))
-  gear.add(turned([[0, -3.1], [6.2, -3.1], [6.2, -2.7], [4.4, -2.5], [4.2, -1.4], [4.2, 1.4], [4.4, 2.5], [6.2, 2.7], [6.2, 2.9], [0, 2.9]], 40, 1), facing(0, 0, CHAIN.z))
+  gear.add(turned([[0, -3.1], [6.2, -3.1], [6.2, -2.7], [4.4, -2.5], [4.2, -1.4], [4.2, 1.4], [4.4, 2.5], [6.2, 2.7], [6.2, 2.9], [0, 2.9]]), facing(0, 0, CHAIN.z))
   const gearWheel = new Mesh(gear.build(), materials.darkBrass)
   gearWheel.position.set(AXLE_X, 0, 0)
 
   const arm = new SolidBuilder()
-  arm.add(turned([[5.9, -2.5], [5.8, -0.6], [5, 0.4], [4.9, 1.8], [4.3, 2.5], [0, 2.7]], 36), facing(0, 0, 0))
+  arm.add(turned([[5.9, -2.5], [5.8, -0.6], [5, 0.4], [4.9, 1.8], [4.3, 2.5], [0, 2.7]]), facing(0, 0, 0))
   addScrew(arm, 0, 0, 2.6, 2.6, 0.5)
   // A turned rod with a dark wooden grip.
-  const rod = turned([[0, 0], [2.6, 0], [2.6, 5], [1.9, 7], [1.7, 25.6], [2.7, 26.8], [2.2, 28], [2.9, 29.2], [2.7, 30.4], [1.8, 31]], 24)
+  const rod = turned([[0, 0], [2.6, 0], [2.6, 5], [1.9, 7], [1.7, 25.6], [2.7, 26.8], [2.2, 28], [2.9, 29.2], [2.7, 30.4], [1.8, 31]])
   arm.add(rod, at(0, 0, 0).makeRotationZ(-Math.PI / 2))
   const grip = new SolidBuilder()
   grip.addTurned(
-    turned([[0, 30], [2.6, 30.4], [3.6, 32], [3.2, 34.6], [3.9, 38], [4.7, 43], [4.6, 47], [3.4, 50.6], [1.6, 52], [0, 52.3]], 32),
+    turned([[0, 30], [2.6, 30.4], [3.6, 32], [3.2, 34.6], [3.9, 38], [4.7, 43], [4.6, 47], [3.4, 50.6], [1.6, 52], [0, 52.3]]),
     at(0, 0, 0).makeRotationZ(-Math.PI / 2),
     17,
     0.42,
@@ -141,7 +141,7 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   chain.frustumCulled = false
   const pointer = new SolidBuilder()
   pointer.block({ x: SCALE.x - 0.6, y: -2.6, z: -2.4, width: 6.8, height: 5.2, depth: 4, bevel: 1.4, grain: 'x', seed: 8, crown: 0.24 })
-  pointer.add(turned([[0, 0], [2.2, 0], [1.9, 1], [0.9, 3.4], [0, 5.4]], 20, 2), at(SCALE.x + 6, 0, 0).multiply(at(0, 0, 0).makeRotationZ(-Math.PI / 2)))
+  pointer.add(turned([[0, 0], [2.2, 0], [1.9, 1], [0.9, 3.4], [0, 5.4]]), at(SCALE.x + 6, 0, 0).multiply(at(0, 0, 0).makeRotationZ(-Math.PI / 2)))
   const arrow = new Mesh(pointer.build(), materials.brass)
 
   // The counter below the lever.

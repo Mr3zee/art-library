@@ -207,7 +207,9 @@ function roundFormOf(geometry: BufferGeometry, scale: number): BufferGeometry | 
   if (geometry instanceof TorusGeometry) {
     const { radius, tube, radialSegments, tubularSegments, arc } = geometry.parameters
     if (tubularSegments < ROUND_FROM || isChanged(geometry, new TorusGeometry(radius, tube, radialSegments, tubularSegments, arc))) return null
-    return scaleGrain(new TorusGeometry(radius, tube, facetsOf(tube * scale), Math.ceil((facetsOf((radius + tube) * scale) * arc) / (Math.PI * 2)), arc), radius, Math.PI * 2 * tube)
+    // A ring hangs on its top and stands on its foot, so it has a corner at each quarter, and the contact is exact.
+    const around = isWhole(arc) ? Math.ceil(facetsOf((radius + tube) * scale) / 4) * 4 : Math.ceil((facetsOf((radius + tube) * scale) * arc) / (Math.PI * 2))
+    return scaleGrain(new TorusGeometry(radius, tube, facetsOf(tube * scale), around, arc), radius, Math.PI * 2 * tube)
   }
   return null
 }

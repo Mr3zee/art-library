@@ -58,6 +58,10 @@ interface SolidOptions {
   isMetal?: boolean
   /** The glow gets weaker from the start of a turned piece to this way along its profile, in millimeters: the inner side of a lamp shade. */
   glowEnd?: number
+  /** Felt: short fibers without a weave. They make the tone uneven, and their ends catch the light at the outline. From 0 to 1, and it needs `detail`. */
+  nap?: number
+  /** The bright parts of the picture stand out from the ground by so many millimeters: letters of enamel. */
+  raised?: number
 }
 
 const place = /* glsl */ `
@@ -146,6 +150,8 @@ const fragmentPars = /* glsl */ `
   uniform float uWear;
   uniform bool uIsMetal;
   uniform float uGlowEnd;
+  uniform float uNap;
+  uniform float uRaised;
   uniform float uInkShare;
   uniform vec4 uInkPlace;
   uniform float uInkTone;
@@ -175,7 +181,9 @@ const color = /* glsl */ `
   if (uHasRoots) {
     worn = smoothstep(0.06, 0.4, curve) * uWear * (0.35 + 0.65 * smoothstep(0.35, 0.75, sampledDiffuseColor.g * 1.4));
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.02, worn);
-  }`
+  }
+  // Fine fibers, and thin and thick places in the felt.
+  if (uNap > 0.0) diffuseColor.rgb *= max(0.3, 1.0 + uNap * (3.4 * (detail.r - 0.5) + 1.8 * (texture2D(uDetail, vNormalMapUv * 0.31).r - 0.5)));`
 
 const roughness = /* glsl */ `
   float roughnessFactor = roughness * detail.g;
@@ -187,6 +195,17 @@ const relief = /* glsl */ `
     vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
     mapN.xy *= normalScale;
     normal = normalize(tbn * mapN);
+  }
+  if (uRaised > 0.0) {
+    // The slope of the picture, as three.js computes it for a bump map.
+    float toneHere = dot(sampledDiffuseColor.rgb, vec3(0.3333));
+    vec2 slope = uRaised * (vec2(dot(texture2D(map, vMapUv + dFdx(vMapUv)).rgb, vec3(0.3333)), dot(texture2D(map, vMapUv + dFdy(vMapUv)).rgb, vec3(0.3333))) - toneHere);
+    vec3 toRight = dFdx(-vViewPosition);
+    vec3 toTop = dFdy(-vViewPosition);
+    vec3 across = cross(toTop, normal);
+    vec3 up = cross(normal, toRight);
+    float area = dot(toRight, across);
+    normal = normalize(abs(area) * normal - sign(area) * (slope.x * across + slope.y * up));
   }`
 
 const occlusion = /* glsl */ `
@@ -243,6 +262,10 @@ const highlight = /* glsl */ `
     }
   }`
 
+/** The ends of the fibers stand around the outline of a felt, and the light goes through them. */
+const fuzz = /* glsl */ `
+  if (uNap > 0.0) outgoingLight *= 1.0 + uNap * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);`
+
 /** A material without its own picture reads this one, so all solid things have the same shader. */
 export const blank = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
 blank.needsUpdate = true
@@ -267,7 +290,7 @@ export function shareSides(shader: WebGLProgramParametersWithUniforms) {
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0 }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false, isTinted = true, end, isMetal = false, glowEnd = 0, nap = 0, raised = 0 }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters, map: parameters.map ?? blank, normalMap: parameters.normalMap ?? blank })
   const uniforms: Record<string, IUniform> = {
@@ -284,6 +307,8 @@ export function createSolidMaterial(
     uWear: { value: wear },
     uIsMetal: { value: isMetal },
     uGlowEnd: { value: glowEnd },
+    uNap: { value: nap },
+    uRaised: { value: raised },
     uEnd: end ?? { value: NO_END },
     uOwnLight: { value: Number(!!night || isOnDesk) },
     uInk: { value: null },
@@ -317,7 +342,7 @@ export function createSolidMaterial(
       .replace('#include <normal_fragment_maps>', relief)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${reflection}`)
       .replace('#include <aomap_fragment>', occlusion)
-      .replace('#include <opaque_fragment>', `${highlight}\n${glow}\n${lightOnPage}\n#include <opaque_fragment>`)
+      .replace('#include <opaque_fragment>', `${highlight}\n${glow}\n${fuzz}\n${lightOnPage}\n#include <opaque_fragment>`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${inkOnPage}`)
   }
   material.customProgramCacheKey = () => 'solid'

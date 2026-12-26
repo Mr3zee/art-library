@@ -1,4 +1,4 @@
-import { DoubleSide } from 'three'
+import { DoubleSide, Vector2, type ColorRepresentation } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import { createSolidMaterial, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import type { Oak, Surfaces } from './surfaces.ts'
@@ -39,5 +39,11 @@ export function createRecipes(surfaces: Surfaces, tokens: Tokens, night: NightUn
       { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, night },
     )
-  return { wood, brass, paper, message }
+  /** Pressed wool. It has no threads, so the picture of the linen would be wrong on it, and its lines would show a moire. */
+  const felt = (color: ColorRepresentation, isOnDesk = false) =>
+    createSolidMaterial(
+      { color, roughness: tokens['material.felt.roughness'], normalMap: surfaces.paper.normal, normalScale: new Vector2(1.6, 1.6), shadowSide: null },
+      { detail: surfaces.paper.detail, isTinted: false, isOnDesk, nap: 1 },
+    )
+  return { wood, brass, paper, message, felt }
 }

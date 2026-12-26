@@ -32,7 +32,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     bookcase: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
     cart: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
   }
-  const { wood, brass, paper, message } = recipes
+  const { wood, brass, paper, message, felt } = recipes
   const createHand = () => {
     const { color, metalness, roughness } = look.hand
     return Object.assign(brass(), { color: new Color(color), metalness, roughness })
@@ -85,7 +85,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     crateTag: paper(),
     spareLabel: label(),
     /** The words on the signs of the ways. The picture has the color of the enamel. */
-    waySign: createSolidMaterial({ ...glaze, color: 'white', side: DoubleSide }, { hasPictures: true, tile: surfaces.paper.tile }),
+    waySign: createSolidMaterial({ ...glaze, color: 'white', side: DoubleSide }, { hasPictures: true, tile: surfaces.paper.tile, raised: 0.35 }),
     wayEnamel: createSolidMaterial({ ...glaze, color: ways.enamel }, { tile: surfaces.paper.tile }),
     /** The arrow of each sign has a lamp behind it. */
     wayLamp: { left: createWayLamp(), right: createWayLamp() },
@@ -140,10 +140,7 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
       { isTinted: false, isMetal: true },
     ),
     cord: createPlainMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
-    felt: createSolidMaterial(
-      { color: tokens['color.ribbon.dropped'], roughness: tokens['material.felt.roughness'], normalMap: surfaces.cloth.normal, normalScale: new Vector2(0.5, 0.5), shadowSide: null },
-      { detail: surfaces.cloth.detail, isTinted: false },
-    ),
+    felt: felt(tokens['color.ribbon.dropped']),
     feather: feathers.look,
     featherShadow: feathers.shadow,
   }

@@ -172,7 +172,7 @@ export class LampObject implements Body {
     const { materials, body, drop } = this
     const { radius, height } = SHADE
     body.position.set(room.lamp.x, room.lamp.top, LAMP_Z)
-    const shape = (profile: readonly (readonly [number, number])[]) => turned([...profile].reverse(), 96).translate(0, -drop, 0)
+    const shape = (profile: readonly (readonly [number, number])[]) => turned([...profile].reverse()).translate(0, -drop, 0)
     const shade = new Mesh(
         shape([...outside, [radius, -height]]),
         materials.enamel,
@@ -187,15 +187,14 @@ export class LampObject implements Body {
         materials.enamelRim,
       ),
       new Mesh(shape([[radius - 0.4, -height - 2.4], ...inside]), materials.enamelInside),
-      new Mesh(turned(BULB_FORM, 40, 2).translate(0, -drop, 0), materials.bulb),
-      this.glowInside(shape([[radius - 1.2, -height - 2], ...inside.map(([x, y]) => [Math.max(0, x - 0.5), y - 0.5] as const)]), turned(BULB_FORM.map(([x, y]) => [x * 1.02, y - 0.1] as const), 40, 2).translate(0, -drop, 0)),
+      new Mesh(turned(BULB_FORM).translate(0, -drop, 0), materials.bulb),
+      this.glowInside(shape([[radius - 1.2, -height - 2], ...inside.map(([x, y]) => [Math.max(0, x - 0.5), y - 0.5] as const)]), turned(BULB_FORM.map(([x, y]) => [x * 1.02, y - 0.1] as const)).translate(0, -drop, 0)),
     )
     const brass = new SolidBuilder()
     // The fitting: a ribbed cap, a gallery with three screws, and the socket.
     brass.add(
       turned(
         [[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.6, 27], [3.3, 30.6], [2.9, GRIP.top], [2.2, GRIP.top], [2, GRIP.top - 0.8], [2, GRIP.hole], [0, GRIP.hole]],
-        48,
       ),
       at(0, -drop, 0),
     )
@@ -203,14 +202,14 @@ export class LampObject implements Body {
       const x = Math.sin(angle) * 14.6
       addScrew(brass, x, -drop + 1.1, Math.cos(angle) * 14.6, 1.5, angle)
     }
-    brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]], 32), at(0, -drop, 0))
+    brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]]), at(0, -drop, 0))
     body.add(new Mesh(brass.build(), materials.brass))
     body.add(new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord))
 
     const chain = new SolidBuilder()
     const count = Math.round(CORD_MM / 2.7)
     for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 10, 8), at(0, -index * 2.7, 0))
-    chain.add(turned([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]], 28), at(0, -CORD_MM, 0))
+    chain.add(turned([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]]), at(0, -CORD_MM, 0))
     this.string.add(new Mesh(chain.build(), materials.hand))
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
@@ -221,6 +220,8 @@ export class LampObject implements Body {
     const bulb = new Vector3(0, BULB.y - this.drop, 0)
     const [place, normal] = [new Vector3(), new Vector3()]
     const lay = (geometry: BufferGeometry, light: () => number) => {
+      // The halo shows only light, and the pieces of one geometry have the same attributes.
+      geometry.deleteAttribute('shade')
       const [points, normals, uv] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv')]
       for (let index = 0; index < points.count; index++) {
         place.fromBufferAttribute(points, index)

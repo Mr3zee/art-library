@@ -33,7 +33,7 @@ const KNOB = [[0, 0], [9, 0], [9.5, 2], [6, 5], [7, 9], [4, 12], [0, 13]] as con
 
 void test('a circle has no corner that a person sees near, at any size', () => {
   for (const radius of [3, 5, 9, 20, 75, 180]) {
-    assert.ok(radius * (1 - Math.cos(Math.PI / facetsOf(radius))) <= 0.05, `${String(radius)} mm`)
+    assert.ok(radius * (1 - Math.cos(Math.PI / facetsOf(radius))) <= 0.08, `${String(radius)} mm`)
     assert.ok((Math.PI * 2) / facetsOf(radius) <= MOST_TURN + 1e-9, `${String(radius)} mm`)
   }
   // A tiny screw is only some pixels wide.

@@ -728,8 +728,8 @@ function buildCords(handle: number) {
 
 function buildHook(): BufferGeometry {
   const hook = new SolidBuilder()
-  hook.add(turned([[0, 0], [9, 0], [9.5, 0.9], [8.6, 2], [7.4, 2.2], [6.8, 3], [4.6, 3.6], [2.6, 5.4]], 40, 2), at(0, 0, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
-  hook.add(turned([[2.6, 0], [PEG.radius, 4], [PEG.radius, 34 + PEG.front - 3], [PEG.ball * 0.8, 34 + PEG.front - 1.8], [PEG.ball, 34 + PEG.front], [PEG.ball * 0.7, 34 + PEG.front + 2], [0, 34 + PEG.front + 2.8]], 28, 2), at(0, 0, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
+  hook.add(turned([[0, 0], [9, 0], [9.5, 0.9], [8.6, 2], [7.4, 2.2], [6.8, 3], [4.6, 3.6], [2.6, 5.4]]), at(0, 0, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
+  hook.add(turned([[2.6, 0], [PEG.radius, 4], [PEG.radius, 34 + PEG.front - 3], [PEG.ball * 0.8, 34 + PEG.front - 1.8], [PEG.ball, 34 + PEG.front], [PEG.ball * 0.7, 34 + PEG.front + 2], [0, 34 + PEG.front + 2.8]]), at(0, 0, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
   return hook.build()
 }
 
@@ -742,12 +742,12 @@ function buildDuster() {
     [0, 0], [3.2, -0.6], [4.8, -3], [4.9, -5.4], [3.6, -7.8], [2.6, -8.8], [2.6, -9.6], [4.2, -10.2], [4.4, -11.2], [3.4, -12], [3, -14], [3.6, -19], [4.8, -26], [5.3, -33],
     [5, -40], [4, -47], [3.2, -51], [3.2, -52], [4.8, -52.8], [5, -54.2], [4, -55.2], [4, -56], [5.2, -57], [5.2, -58.6], [3.8, -59.8], [3.4, -64],
   ] as const
-  wood.addTurned(turned(profile.map(([x, y]) => [x, (y * handle) / 64] as const).reverse(), 40, 2), new Matrix4(), 23)
+  wood.addTurned(turned(profile.map(([x, y]) => [x, (y * handle) / 64] as const).reverse()), new Matrix4(), 23)
   const brass = new SolidBuilder()
   brass.add(new TorusGeometry(RING.radius, RING.wire, 10, 44), at(0, RING.y, 0))
   // The ferrule: a rolled rim that holds the feathers, two pressed rings, and a neck around the wood.
   brass.add(
-    turned([[5.2, -11.6], [6.5, -12], [7.3, -11.2], [7.2, -10.2], [6.5, -9.7], [6.4, -8.6], [6.9, -8], [6.8, -7.2], [6.2, -6.8], [6.1, -5.8], [6.5, -5.2], [6.3, -4.4], [5.8, -3.8], [5, -1.6], [4.9, -0.6], [4.4, 0], [3.5, 0.2]], 40, 2),
+    turned([[5.2, -11.6], [6.5, -12], [7.3, -11.2], [7.2, -10.2], [6.5, -9.7], [6.4, -8.6], [6.9, -8], [6.8, -7.2], [6.2, -6.8], [6.1, -5.8], [6.5, -5.2], [6.3, -4.4], [5.8, -3.8], [5, -1.6], [4.9, -0.6], [4.4, 0], [3.5, 0.2]]),
     at(0, -handle, 0),
   )
   brass.add(new CylinderGeometry(0.6, 0.6, 4, 8), lying(0, 0.6, 0))

@@ -589,7 +589,7 @@ function buildLeaf(room: Room, rows: number) {
   for (const share of [0.12, 0.88]) {
     // Three knuckles on one pin, with a round head at each end.
     for (const [y, h] of [[-9, 6], [-2.6, 5.2], [3, 6]] as const) {
-      brass.add(turned([[1.7, 0], [2.1, 0.5], [2.1, h - 0.5], [1.7, h]], 12, 1), at(0.2, height * share + y, z + 9.2))
+      brass.add(turned([[1.7, 0], [2.1, 0.5], [2.1, h - 0.5], [1.7, h]]), at(0.2, height * share + y, z + 9.2))
     }
     for (const y of [-10, 9.8]) brass.add(new SphereGeometry(1.5, 10, 5), at(0.2, height * share + y, z + 9.2))
   }
