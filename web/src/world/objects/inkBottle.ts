@@ -1,0 +1,88 @@
+import { BufferAttribute, BufferGeometry } from 'three'
+import { turned } from './turned.ts'
+
+/**
+ * A ring of the bottle: a half of its width, its height, how square it is, and how much glass the reader looks through there. 2 is a circle. With a
+ * larger number, the ring is a square with round corners and with sides that bend out a little, so a line of light runs over each side.
+ */
+type Ring = readonly [half: number, y: number, square: number, thick?: number]
+
+const SQUARE = 7
+/** The foot of the glass is a thick block, and the ink stands on it up to its level. */
+const [FLOOR, LEVEL] = [4.4, 17.4]
+/** The ink reaches the wall of the glass, which is thinner than the one of the neck. */
+const FILLED = 17.35
+
+/** The outer side of a square bottle, in millimeters: a thick foot, straight sides, shoulders, and a short round neck with a lip. */
+export const BOTTLE: readonly Ring[] = [
+  [16.8, 0, SQUARE, 0.5], [17.8, 0.7, SQUARE, 0.5], [18, 1.8, SQUARE, 0.42], [18, FLOOR - 0.5, SQUARE, 0.3], [18, FLOOR, SQUARE], [18, 21, SQUARE], [17.6, 22.6, 6.2], [16.4, 24, 5.2],
+  [13.6, 25.7, 3.6], [10.4, 27.2, 2.2], [9.1, 28.8, 2], [8.9, 31.4, 2], [10.2, 32, 2, 0.2], [10.7, 33, 2, 0.3], [10.2, 33.9, 2, 0.3], [9.2, 34.2, 2, 0.3], [7.6, 34.2, 2, 0.3],
+]
+/** The inner side of the glass above the ink. Its outline beside the outer one shows how thick the wall is. */
+const INNER: readonly Ring[] = [[16.9, LEVEL + 0.6, SQUARE], [16.9, 20.8, SQUARE], [15.4, 23, 5.2], [12.2, 24.8, 3.4], [8.6, 26.6, 2.2], [7.5, 28.6, 2], [7.5, 34, 2]]
+/** The ink climbs a little at the glass, and this thin line takes the light. */
+const LINE: readonly Ring[] = [[FILLED + 0.1, LEVEL - 0.1, SQUARE, 0.7], [FILLED + 0.1, LEVEL + 0.2, SQUARE, 0.7]]
+const INK: readonly (readonly Ring[])[] = [[[FILLED - 0.5, FLOOR - 0.4, SQUARE], [FILLED, FLOOR, SQUARE], [FILLED, LEVEL, SQUARE]], [[FILLED, LEVEL, SQUARE], [0, LEVEL, SQUARE]]]
+/** The cork as [radius, height]. It is wider at its top, its upper edge is worn round, and its lower part is in the neck. */
+export const CORK = [[7.3, 29.6], [7.5, 34], [8.3, 39.2], [8.2, 40.3], [7.6, 41.1], [6.6, 41.5], [0, 41.6]] as const
+
+/** The points around the bottle. */
+const AROUND = 48
+/** The picture of the cork covers a square of this size, in millimeters. */
+const CORK_TILE = 24
+
+/** The distance of the outline from the axis in one direction. */
+function reach(half: number, square: number, angle: number): number {
+  return half / (Math.abs(Math.cos(angle)) ** square + Math.abs(Math.sin(angle)) ** square) ** (1 / square)
+}
+
+/** A round corner needs more points than a side, so the points are closer there. @param way 0 to 1 around the bottle */
+function cornerWay(way: number): number {
+  const turn = way * 4
+  const part = turn - Math.floor(turn)
+  return ((Math.floor(turn) + part + Math.sin(part * Math.PI * 2) * 0.1) * Math.PI) / 2
+}
+
+/** Pieces from rings, each one from below to its top. A piece is smooth, and an edge is between two pieces. `uv.x` is how thick the glass is. */
+function loft(pieces: readonly (readonly Ring[])[]): BufferGeometry {
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  for (const rings of pieces) {
+    const start = positions.length / 3
+    rings.forEach(([half, y, square, thick = 0], ring) => {
+      for (let index = 0; index < AROUND; index++) {
+        const angle = cornerWay(index / AROUND)
+        const away = reach(half, square, angle)
+        positions.push(Math.cos(angle) * away, y, Math.sin(angle) * away)
+        uvs.push(thick, 0)
+        if (ring === 0) continue
+        const [high, next] = [start + ring * AROUND + index, start + ring * AROUND + ((index + 1) % AROUND)]
+        indices.push(high - AROUND, high, next - AROUND, next - AROUND, high, next)
+      }
+    })
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** The complete glass. The desk hides its lower side. The far pieces come first, so the near ones lie over them. */
+export const buildGlass = (): BufferGeometry => loft([INNER, LINE, BOTTLE])
+export const buildInk = (): BufferGeometry => loft(INK)
+
+/** The cork with the size of its pores. Its picture lies flat on the top. */
+export function buildCork(): BufferGeometry {
+  const geometry = turned(CORK)
+  const [position, normal, uv] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv')]
+  for (let index = 0; index < position.count; index++) {
+    const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)]
+    // `uv.x` goes from the one side of the seam to the other one, also where the angle jumps.
+    if (normal.getY(index) > 0.6) uv.setXY(index, x / CORK_TILE, z / CORK_TILE)
+    else uv.setXY(index, (uv.getX(index) / uv.getX(position.count - 1)) * 2, y / CORK_TILE)
+  }
+  return geometry
+}

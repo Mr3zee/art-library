@@ -350,6 +350,7 @@ async function startMotion(browser: Browser, server: string, element: WorldEleme
   await motion.before?.(page)
   await rest(page)
   await select(page, element, motion)
+  if (motion.keepsView) await page.evaluate(() => { window.stand.keepView() })
   return page
 }
 

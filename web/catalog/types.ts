@@ -40,6 +40,8 @@ export interface Motion extends Shown {
   /** Brings the room to the start of the motion. */
   before?: Drive
   play: (page: Page, step: Step) => Promise<unknown>
+  /** The reader walks away while the thing still moves. The picture keeps the view from the start, or the thing seems to slide. */
+  keepsView?: boolean
   /** What is true of its items after the motion, in words for the error, and as a check. */
   ends?: readonly [what: string, isTrue: (items: readonly ShownItem[]) => boolean]
   /** Record it with the lamp off too. */

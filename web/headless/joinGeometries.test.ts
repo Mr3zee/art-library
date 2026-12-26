@@ -31,7 +31,7 @@ const BUILDERS: Readonly<Record<string, () => BufferGeometry>> = {
   slab: () => slab({ width: 20, height: 10, depth: 3 }),
   extrude: () => extrude(square(), 3, 0.5),
   tube: () => tube([[0, 0, 0], [5, 5, 0], [10, 0, 0]], 1),
-  feltCap: () => feltCap(20),
+  feltCap: () => feltCap(),
   buildFeatherHead: () => buildFeatherHead(80, true),
   createPaper: () => createPaper(20, 10, [0, 0, 1, 1]),
   createTagCard: () => createTagCard(20, 10, [0, 0, 1, 1], { below: 2, radius: 0.8 }),

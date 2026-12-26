@@ -77,6 +77,9 @@ export class Stand {
   /** The styles of the page before the stand hid its other parts. */
   private readonly restyled: { element: HTMLElement; name: string; value: string; order: string }[] = []
 
+  /** The camera of a picture that doesn't follow the reader, see `Motion.keepsView`. */
+  private view: PerspectiveCamera | null = null
+
   constructor(engine: Engine) {
     this.engine = engine
     this.picture = new Picture(engine.renderer, true)
@@ -259,7 +262,7 @@ export class Stand {
 
   /** The part of the window that each part of the element covers now. */
   private get rects(): Rect[] {
-    const { camera } = this.engine.rig
+    const camera = this.view ?? this.engine.rig.camera
     camera.updateMatrixWorld()
     const { selection: { isFitToItems } } = this
     const rects = (isFitToItems ? this.itemBoxes : this.boxes).map((corners) => corners.map((corner) => corner.project(camera)).filter(({ z }) => z < 1)).filter((corners) => corners.length > 0).map((corners) => {
@@ -287,6 +290,14 @@ export class Stand {
     const covered = steps.flatMap((across) => steps.map((down) => ({ x: left + (right - left) * across, y: top + (bottom - top) * down })))
       .filter(({ x, y }) => rects.some((rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom))
     return covered.length / steps.length ** 2
+  }
+
+  /** From now on, the picture has the view of this moment, also when the reader walks away. */
+  keepView() {
+    const { camera } = this.engine.rig
+    camera.updateWorldMatrix(true, false)
+    this.view = camera.clone()
+    camera.matrixWorld.decompose(this.view.position, this.view.quaternion, this.view.scale)
   }
 
   /** The box around the element in millimeters of the room, or `null` when it isn't there. */
@@ -321,7 +332,7 @@ export class Stand {
    * @param zoom CSS pixels of the picture for one CSS pixel of the product
    */
   crop({ left, top }: Pick<Rect, 'left' | 'top'>, width: number, height: number, zoom: number, density: number) {
-    const camera = this.engine.rig.camera.clone()
+    const camera = (this.view ?? this.engine.rig.camera).clone()
     // The product moves the picture of its camera at the desk, so the crop is a step after that.
     const [across, down] = [(window.innerWidth * zoom) / width, (window.innerHeight * zoom) / height]
     const middle = { x: ((left + width / zoom / 2) / window.innerWidth) * 2 - 1, y: 1 - ((top + height / zoom / 2) / window.innerHeight) * 2 }

@@ -1,4 +1,4 @@
-import { clicked, drag, failing, filled, inTurn, labelOf, objectOf, openBook, openLabel, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, word, written } from '../drives.ts'
+import { clicked, drag, failing, filled, hovered, inTurn, labelOf, objectOf, openBook, openLabel, press, pressed, pressedBeside, pressedInCrate, pressedItem, removeShelf, word, written } from '../drives.ts'
 import { inCrate, neighbors, titled } from '../pick.ts'
 import type { Drive, WorldElement } from '../types.ts'
 
@@ -116,7 +116,7 @@ export const PAPERS: readonly WorldElement[] = [
     ...FLAT, id: 'paper-list-card', name: 'Index card: a list of ISBNs', zone: 'Papers of the catalog', files: ['world/papers/ListSide.tsx'], url: '/', parts: ['paper:.catalog-card'], papers: ['.catalog-card'], states: [{ name: 'Empty', near: [0.4, 0.4], go: inTurn(pressed('drawer-2'), word('A list')) }], motions: [],
   },
   {
-    ...FLAT, id: 'desk', name: 'Front desk', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/deskPlan.ts', 'world/useDesk.ts'], url: '/', parts: ['objects.desk.furniture', 'objects.desk.drawer'], papers: [], ground: 'air', turn: [26, 22], isWide: true,
+    ...FLAT, id: 'desk', name: 'Front desk', zone: 'Front desk', files: ['world/objects/DeskObject.ts', 'world/objects/deskForm.ts', 'world/objects/deskPaints.ts', 'world/deskPlan.ts', 'world/useDesk.ts'], url: '/', parts: ['objects.desk.furniture', 'objects.desk.drawer'], papers: [], ground: 'air', turn: [26, 22], isWide: true,
     states: [{ name: 'In front of the reader', near: [0.3, 0.47], go: pressed('desk-call') }], motions: [],
   },
   {
@@ -129,7 +129,7 @@ export const PAPERS: readonly WorldElement[] = [
     ],
   },
   {
-    ...FLAT, id: 'desk-reader-card', name: "Reader's card in the slot of the desk", zone: 'Front desk', files: ['world/papers/ReaderCard.tsx', 'world/papers/DeskPaper.tsx', 'world/objects/DeskCards.ts'], url: '/?signedOut=1&registration=INVITE', parts: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new', 'objects.desk.cards.shades'], papers: ['.reader-card'], ground: 'air',
+    ...FLAT, id: 'desk-reader-card', name: "Reader's card in the slot of the desk", zone: 'Front desk', files: ['world/papers/ReaderCard.tsx', 'world/papers/DeskPaper.tsx', 'world/objects/DeskCards.ts', 'world/objects/Exchange.ts'], url: '/?signedOut=1&registration=INVITE', parts: ['objects.desk.cards.groups.reader', 'objects.desk.cards.groups.new', 'objects.desk.cards.shades'], papers: ['.reader-card'], ground: 'air',
     states: [
       { name: 'Signed out', near: [0.4, 0.4], onlyDay: 'Without a session, the lamp has no cord to pull.' }, { name: 'Signed in', url: '/', go: pressed('desk-call') },
       { name: 'Refused', onlyDay: 'Without a session, the lamp has no cord to pull.', go: clicked(CARD_EDGE) }, { name: 'New reader', onlyDay: 'Without a session, the lamp has no cord to pull.', go: word('New reader: pull the blank card forward') },
@@ -145,7 +145,7 @@ export const PAPERS: readonly WorldElement[] = [
     } }],
   },
   {
-    ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts'], url: '/', parts: ['objects.deskBell'], papers: [], ground: 'floor', turn: [34, 20],
-    states: [{ name: 'At rest' }], motions: [{ name: 'Rings', how: 'Press the bell.', play: (page) => press(page, 'desk-call') }],
+    ...FLAT, id: 'desk-bell', name: 'Bell on the bookcase with the card "Front desk"', zone: 'Bookcase', files: ['world/objects/DeskBell.ts', 'world/objects/bellForm.ts'], url: '/', parts: ['objects.deskBell'], papers: [], ground: 'floor', turn: [34, 20],
+    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('desk-call') }], motions: [{ name: 'Rings', how: 'Press the bell.', keepsView: true, atNight: true, play: (page) => press(page, 'desk-call') }],
   },
 ]
