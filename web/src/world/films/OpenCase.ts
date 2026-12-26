@@ -20,7 +20,8 @@ import { cardLift, solidPiece, type HandCan } from './HandCan.ts'
 import { openCanPose } from './openCanPose.ts'
 import { bandColors, drawLabel } from './paintBand.ts'
 import { paintCase } from './paintCase.ts'
-import { StripPicture, type StripPrint } from './paintStrip.ts'
+import { StripPicture } from './paintStrip.ts'
+import { punchedPrint, type StripPrint } from './stripPunch.ts'
 import { canLabel, firstOut } from './seriesPrint.ts'
 import { t } from '../../texts/texts.ts'
 import { drawSeasonSticker, posterOnRim, SeasonCans, type CanPrint } from './seasonCans.ts'
@@ -41,6 +42,8 @@ const UP_WAY_OF_CRATE = 0.24
 const { top: STRIP_TOP_MM, left: STRIP_SIDE_MM, sides: STRIP_SIDES_MM } = STRIP_PLACE
 /** A part is at its end when it is nearer than this, and the next part starts. */
 const NEARLY = 0.02
+/** The most time of the punch in one frame, in seconds. A slow frame doesn't skip its holes. */
+const LONGEST_FRAME = 0.1
 /** The leather bar at the free end of the strip. */
 const BAR = { width: 7, height: 196, depth: 5 } as const
 const ROD_RADIUS = 1.5
@@ -170,6 +173,8 @@ export class OpenCase implements OpenItem {
   private isEntering = false
   private isLanding = false
   private isReading = false
+  /** The print before the last change, and the time since then: the holes come one after the other. */
+  private punch: { from: StripPrint; seconds: number } | null = null
   private still: SeriesStill = { strip: false, card: null, isTableFree: true }
   private readonly axis = new Vector3()
   private readonly middle = new Vector3()
@@ -386,6 +391,7 @@ export class OpenCase implements OpenItem {
     const { item } = this
     const isFirst = this.shown === null
     const before = this.shown
+    this.punch = before && { from: this.printNow().print, seconds: 0 }
     this.shown = shown
     if (!item) return
     if (isFirst) {
@@ -509,6 +515,7 @@ export class OpenCase implements OpenItem {
     const { item, springs, run, tip, field } = this
     if (!item) return false
     this.aimAll(item)
+    if (this.punch) this.punch.seconds += Math.min(seconds, LONGEST_FRAME)
     for (const each of Object.values(springs)) each.step(seconds)
     run.step(seconds)
     tip.step(seconds)
@@ -539,7 +546,8 @@ export class OpenCase implements OpenItem {
     this.onChange()
     const isAtRest = [...Object.values(springs), run, tip].every((each) => each.isAtRest)
     const isWhole = this.shown !== null && this.shown.out === this.current && strip.target === 1
-    return !this.isOpen || !isWhole || !isAtRest || way.target !== 1
+    if (this.punch && this.printNow().isAtEnd) this.punch = null
+    return !this.isOpen || !isWhole || !isAtRest || way.target !== 1 || this.punch !== null
   }
 
   /** With more than two cases, only the open one and one beside it are in front of the reader. */
@@ -831,7 +839,15 @@ export class OpenCase implements OpenItem {
       materials.strip.map = this.picture.texture
       this.run.jump(Math.min(this.run.target, farthestRun(plan)))
     }
-    this.picture?.paint(shown.print)
+    this.picture?.paint(this.printNow().print)
+  }
+
+  /** The print with the holes that the punch made until now. */
+  private printNow(): { print: StripPrint; isAtEnd: boolean } {
+    const { shown, punch } = this
+    if (!shown) throw new Error('No series is open.')
+    if (prefersReducedMotion() || !punch) return { print: shown.print, isAtEnd: true }
+    return punchedPrint(punch.from, shown.print, punch.seconds)
   }
 
   private build(item: BookView) {

@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { Group, Matrix4, Mesh, PlaneGeometry, TorusGeometry, Vector3, type BufferGeometry, type Color, type Material } from 'three'
+import { Group, Matrix4, Mesh, PlaneGeometry, Vector3, type BufferGeometry, type Color, type Material } from 'three'
 import { Bookplate3D } from '../books/Bookplate3D.ts'
 import type { CoverShelf } from '../books/CoverShelf.ts'
 import { CoverPicture } from '../books/coverPicture.ts'
@@ -14,6 +14,7 @@ import type { Rect } from '../papers/rect.ts'
 import { canBoxes, LID, SEAM_MM, WALL_MM } from './canForm.ts'
 import { createLid, createOpenCan } from './canGeometry.ts'
 import type { OpenCanPose } from './openCanPose.ts'
+import { createPaperClip } from './paperClip.ts'
 import { createFlange, createWoundFilm } from './reelGeometry.ts'
 import { createSingle, FREE, type Single } from './singleItem.ts'
 
@@ -98,7 +99,7 @@ export class HandCan {
     this.reel.rotation.y = QUARTER
     this.sheet = solidPiece(createSheet({ left: 0, top: 0, width: 1, height: 1 }, 'none'), materials.card)
     this.shade = solidPiece(new PlaneGeometry(1, 1), materials.shade, false)
-    this.clip = solidPiece(new TorusGeometry(2.6, 0.5, 6, 20).scale(1, 2.2, 1).translate(0, 0, 1.4), own.clip)
+    this.clip = solidPiece(createPaperClip(), own.clip)
     this.card.add(this.shade, this.sheet, this.plate.group, this.clip, this.note.group)
     this.can.add(this.base.mesh, this.lidHolder, this.reel)
     this.can.rotation.order = 'YZX'

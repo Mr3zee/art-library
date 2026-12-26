@@ -6,32 +6,8 @@ import { graphemes } from '../../texts/Formats.ts'
 import { inkMiddle } from '../inkMiddle.ts'
 import { quartersOf, ringFill, wholeOf } from '../ratingRing.ts'
 import { familyOf } from './paintBand.ts'
+import type { StripPrint, StripSeason } from './stripPunch.ts'
 import { DIAL, partsOfRow, RATING_RADIUS, ringsOf, rowPlace, type StripPlan } from './stripPlan.ts'
-
-/** What the strip says about one season. All texts are ready to draw. */
-export interface StripSeason {
-  number: number
-  /** The number, a year, or "S" for the specials. */
-  label: string
-  count: number | null
-  seen: number
-  hasDial: boolean
-  counter: string
-  date: string
-  /** The offer after the last punch. It stands in the place of the date. */
-  offer: string
-  hasReview: boolean
-  rating: RatingView | null
-}
-
-export interface StripPrint {
-  title: string
-  subtitle: string
-  hasReview: boolean
-  seasons: readonly StripSeason[]
-  /** The index of the season whose can is out. */
-  current: number
-}
 
 /** The smallest letters have this height on the window. */
 const LEAST_PX = 11.3
@@ -147,25 +123,43 @@ export class StripPicture {
       context.arc(x, y, radius, 0, 2 * Math.PI)
       context.stroke()
       context.setLineDash([])
-      if (!isSeen) return
-      context.beginPath()
-      context.fillStyle = colors.strip.hole
-      context.arc(x, y, radius * 0.86, 0, 2 * Math.PI)
-      context.fill()
-      // The far edge of the paper is in the light.
-      context.beginPath()
-      context.strokeStyle = colors.strip.paper
-      context.globalAlpha = 0.5
-      context.lineWidth = radius * 0.12
-      context.arc(x, y, radius * 0.88, 0.15 * Math.PI, 0.75 * Math.PI)
-      context.stroke()
-      context.globalAlpha = 1
+      if (isSeen) paintHole(context, x, y, radius * 0.92)
     })
   }
 
   dispose() {
     this.texture.dispose()
   }
+}
+
+/**
+ * A round hole in the thick paper. The light comes from the upper right: the paper throws a shadow into the hole there, and its cut edge is bright on the
+ * other side. The edge of the paper around the hole is pressed down a little by the punch.
+ */
+function paintHole(context: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+  context.save()
+  context.translate(x, y)
+  const pressed = context.createRadialGradient(0, 0, radius, 0, 0, radius * 1.32)
+  pressed.addColorStop(0, `${colors.strip.ring}73`)
+  pressed.addColorStop(1, `${colors.strip.ring}00`)
+  context.fillStyle = pressed
+  context.beginPath()
+  context.arc(0, 0, radius * 1.32, 0, 2 * Math.PI)
+  context.fill()
+  context.fillStyle = colors.strip.fold
+  context.beginPath()
+  context.arc(0, 0, radius, 0, 2 * Math.PI)
+  context.fill()
+  context.clip()
+  const deep = context.createLinearGradient(radius, -radius, -radius, radius)
+  deep.addColorStop(0, colors.strip.hole)
+  deep.addColorStop(0.65, colors.strip.hole)
+  deep.addColorStop(1, colors.strip.ring)
+  context.fillStyle = deep
+  context.beginPath()
+  context.arc(radius * 0.1, -radius * 0.12, radius * 0.97, 0, 2 * Math.PI)
+  context.fill()
+  context.restore()
 }
 
 interface Written { x: number; y: number; size: number; least: number; width: number; weight?: number; align?: 'left' | 'center' }
