@@ -17,6 +17,8 @@ import { bakeSurfaces } from './surfaces.ts'
 
 /** The colors of the papers near the reader are so much brighter, because the lamp is weak at their place. The light of the night isn't. */
 const NEAR_LIGHT = 3
+/** The roughness of wet ink. */
+const WET = 0.16
 
 export type SharedMaterials = ReturnType<typeof createSharedMaterials>
 
@@ -83,7 +85,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
 
   const all = {
     /** The wood and the brass of the tools in the hand. */
-    toolWood: wood(),
+    toolWood: Object.assign(wood(), { normalScale: new Vector2(0.3, 0.3), roughness: tokens['material.wood.roughness'] * 0.62 }),
     toolBrass: brass(),
     /** The desk is near to the reader, so its relief is softer. */
     deskWood: Object.assign(wood(undefined, true), { normalScale: new Vector2(0.45, 0.45) }),
@@ -149,11 +151,10 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: nightOfSlip },
     ),
     twine: createPlainMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
-    padFelt: createPlainMaterial({
-      color: tokens['color.pad.felt'],
-      roughness: tokens['material.felt.roughness'],
-    }),
-    padTin: createPlainMaterial({ color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
+    padFelt: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.felt'], roughness: tokens['material.felt.roughness'] }),
+    /** The ink that stands on the felt. */
+    padInk: createPlainMaterial({ color: new Color(tokens['color.pad.felt']).multiplyScalar(0.62), roughness: WET }),
+    padTin: createSolidMaterial({ shadowSide: null, color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
     /** A ribbon on a roll. Each roll has its own color. */
     roll: createPlainMaterial({ roughness: tokens['material.ribbon.roughness'] }),
     endpaper: createSolidMaterial(

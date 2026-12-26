@@ -229,6 +229,7 @@
     "motion.open": 720,
     "motion.light": 700,
     "motion.fade": 160,
+    "motion.ink": 620,
     "motion.stamp": 260,
     "motion.write": 240,
     "motion.strike": 720,

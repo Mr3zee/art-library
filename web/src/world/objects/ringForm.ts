@@ -17,7 +17,7 @@ export const STRING_TOP = PIN.radius + STRING_MM
 const RING_Z = 1.6
 export const RING_MIDDLE = PIN.radius + RING.wire - RING.radius
 /** The strings of all labels begin at a knot below the wire. */
-const KNOT = -2 * RING.radius
+export const KNOT = -2 * RING.radius
 /** A string ends behind the upper edge of its own label, and above the label behind it. */
 const END = { share: 0.97, z: 4.6 }
 
@@ -34,6 +34,14 @@ export const stringAt = (share: number) => KNOT - RING.twine * share
 export function addKnot(twine: SolidBuilder, x: number, y: number, z: number) {
   twine.add(new CircleGeometry(STRING_MM * 3.4, 24), at(x, y, z + 0.05), 0.8)
   twine.add(new SphereGeometry(STRING_MM * 2.1, 14, 10).scale(1, 0.85, 0.7), at(x, y, z + 0.3))
+}
+
+/** A straight string between two points. */
+export function addString(twine: SolidBuilder, from: Vector3, to: Vector3) {
+  const way = to.clone().sub(from)
+  if (way.length() < 0.05) return
+  const turn = at(0, 0, 0).makeRotationFromQuaternion(turnTo(way))
+  twine.add(new CylinderGeometry(STRING_MM, STRING_MM, way.length(), 10), turn.setPosition(from.clone().addScaledVector(way, 0.5)))
 }
 
 export function buildPin(): BufferGeometry {
@@ -90,9 +98,9 @@ export function buildStrings(width: number, all: readonly Strings[]): BufferGeom
   return twine.build()
 }
 
-/** The ring with the strings of its newest label. The origin is the hook. */
-export function buildLoop(width: number) {
+/** The ring with the strings of its newest label. The origin is the hook. @param labels without a label, there is only the knot */
+export function buildLoop(width: number, labels: readonly Strings[] = [{ ...hangOf(0), out: 1 }]) {
   const brass = new SolidBuilder()
   brass.add(new TorusGeometry(RING.radius, RING.wire, 10, 48), at(0, RING_MIDDLE, RING_Z))
-  return { brass: brass.build(), twine: buildStrings(width, [{ ...hangOf(0), out: 1 }]) }
+  return { brass: brass.build(), twine: buildStrings(width, labels) }
 }

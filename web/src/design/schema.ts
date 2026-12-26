@@ -319,6 +319,8 @@ export const tokenSchema = {
   'motion.open': number('ms', 200, 1500),
   'motion.light': number('ms', 100, 2000),
   'motion.fade': number('ms', 60, 400),
+  /** The stamp gets up beside its pad and takes its ink. */
+  'motion.ink': number('ms', 200, 1200),
   /** The time until the stamp hits the paper. */
   'motion.stamp': number('ms', 120, 600),
   /** A line of the library card gets its space, and a removed line is struck through and goes away. */

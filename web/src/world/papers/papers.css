@@ -326,10 +326,10 @@
   pointer-events: none;
 }
 
-/* The complete pad with its stamp turns the wheel. */
+/* The complete stamp beside the pad turns its wheel. */
 .stamp-wheel {
   position: absolute;
-  inset: -18% 0 0;
+  inset: 0 55% 0 0;
   pointer-events: auto;
   touch-action: none;
   cursor: pointer;
@@ -338,10 +338,10 @@
 /* The faces are for the keyboard and for screen readers. They have the place of the wheel of the 3D scene. */
 .stamp-wheel button {
   position: absolute;
-  top: 10%;
-  left: 32%;
-  width: 46%;
-  height: 40%;
+  top: 62%;
+  left: 24%;
+  width: 40%;
+  height: 20%;
   padding: 0;
   border: none;
   border-radius: 0.2em;
@@ -393,6 +393,10 @@
   --up: calc((1 - clamp(0, (var(--way) - 0.35) / 0.65, 1)) * (100% + var(--tag-gap, 0px)));
   transform: translateY(calc(var(--up) * -1));
   clip-path: inset(max(0px, var(--up) - var(--tag-gap, 0px)) 0 0);
+}
+
+.label-tag[data-empty='true'] {
+  --up: 0%;
 }
 
 .label-tag > div {
@@ -451,7 +455,8 @@
 
 .old-label small {
   flex: 1;
-  padding-inline-end: 0.5em;
+  /* The hole of the string is in the upper corner. */
+  padding-inline-end: 1.3em;
   color: var(--color-ink-pencil);
   font-family: var(--font-handwriting);
   font-size: var(--size-slip-note);
@@ -472,12 +477,10 @@
 }
 
 .old-label[data-half='left'] {
-  clip-path: inset(0 50% 0 0);
   transform-origin: 25% center;
 }
 
 .old-label[data-half='right'] {
-  clip-path: inset(0 0 0 50%);
   transform-origin: 75% center;
 }
 

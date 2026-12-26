@@ -36,7 +36,11 @@ export const PAPERS: readonly WorldElement[] = [
   {
     ...FLAT, id: 'paper-ink-pad', name: 'Ink pad and rating stamp with its brass wheel', zone: 'Papers of a book', files: ['world/papers/InkPad.tsx', 'world/papers/StampTool.ts', 'world/papers/RatingStamp.ts', 'world/papers/RatingWheel.ts', 'world/papers/wheelShape.ts'], url: '/', parts: ['paper:.ink-pad', 'stamp'], papers: ['.ink-pad'],
     states: [{ name: 'Ready', near: [0.8, 0.5], go: inTurn(openBook('Hyperion'), writeLine) }],
-    motions: [{ name: 'The wheel turns to a quarter', how: 'Press the brass wheel.', before: inTurn(openBook('Hyperion'), writeLine), play: clicked('.stamp-wheel') }],
+    motions: [
+      { name: 'The wheel turns to a quarter', how: 'Press the brass wheel.', before: inTurn(openBook('Hyperion'), writeLine), play: clicked('.stamp-wheel') },
+      { name: 'Takes ink and prints', how: 'Press a number on the card.', before: inTurn(openBook('Hyperion'), writeLine), parts: ['pulled.card', 'paper:.ink-pad', 'stamp'], papers: ['.page-card', '.ink-pad'], play: rate },
+      { name: 'Comes', how: 'Press "Write a line".', before: openBook('Hyperion'), play: writeLine },
+    ],
   },
   {
     ...FLAT, id: 'paper-crossed-line', name: 'Crossed-out line and the rubber', zone: 'Papers of a book', files: ['world/papers/CrossedLine.tsx', 'world/papers/PenStrokes.tsx', 'world/papers/crossedLines.ts', 'world/papers/RubberTool.ts', 'world/books/rubbing.ts'], url: '/', parts: ['pulled.card', 'rubber'], papers: ['.page-card'],

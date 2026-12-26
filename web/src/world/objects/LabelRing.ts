@@ -177,7 +177,9 @@ export class LabelRing implements Body {
   }
 
   private build() {
-    this.there.aim(this.labels.length > 0 || this.isAway ? 1 : 0)
+    // The reader threw the last label away, and the empty ring left from the hand.
+    if (this.isAway && this.labels.length === 0) this.there.jump(0)
+    else this.there.aim(this.labels.length > 0 || this.isAway ? 1 : 0)
     // The ring that was there before the reader came doesn't come while the reader looks.
     if (this.isFirst && this.there.target === 1) {
       this.there.jump(1)

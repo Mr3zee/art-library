@@ -4,18 +4,24 @@ import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { FACES } from './RatingStamp.ts'
-import { WHEEL } from './wheelShape.ts'
+import { STAMP, WHEEL } from './wheelShape.ts'
 
 const CHEEK = 0.55
+/** How far the cheeks reach to the front and to the back. */
+const FRAME = 5.6
 const GAP = 0.15
 const RIM = 1
-const TEETH = 26
+/** Fine teeth for the thumb. */
+const TEETH = 60
+const TOOTH = 0.17
 /** The height of the window. The bars above and below it are this much in front of the wheel. */
 const WINDOW = { height: 4.5, bar: 0.9, depth: 0.9 }
 const STEPS = 48
 /** Pixels for one millimeter. The number doesn't depend on the window (T-078). */
 const DENSITY = 24
 const FACE = Math.PI / 2
+/** The window looks to the side that is up while the stamp lies, and the numbers stand upright then. */
+const TO_READER = Math.PI / 2
 
 /** The wheel turns, and its holder is a part of the stamp. */
 export class RatingWheel {
@@ -42,29 +48,28 @@ export class RatingWheel {
     // The axle.
     rims.add(new CylinderGeometry(0.9, 0.9, 2 * side + 2 * RIM + 0.8, 20), new Matrix4().makeRotationZ(Math.PI / 2))
     this.group.add(new Mesh(this.drum, this.material), new Mesh(rims.build(), materials.toolBrass))
-    this.group.position.set(0, WHEEL.y, WHEEL.z)
+    this.group.position.set(0, 0, WHEEL.z)
     this.turnTo(0)
   }
 
-  /** The two cheeks from the foot to the wheel, and the bars of the window. */
+  /** The brass frame between the mount and the handle: two cheeks with the wheel between them, a bridge over it, and the bars of the window. */
   static addHolder(brass: SolidBuilder) {
-    const { y, z, width, lean, radius } = WHEEL
+    const { z, width, radius } = WHEEL
+    const half = width / 2 + GAP + CHEEK
     for (const side of [-1, 1]) {
-      const x = side * (width / 2 + GAP + CHEEK / 2) - CHEEK / 2
-      brass.block({ x, y: 2, z: 2.6, width: CHEEK, height: y - 2 + 1.6, depth: z - 2.6 + 1.6, bevel: 0.2, grain: 'y', seed: 5 })
-      const cheek = new CylinderGeometry(radius + 0.35, radius + 0.35, CHEEK, 40)
-      brass.add(cheek, new Matrix4().makeTranslation(x + CHEEK / 2, y, z).multiply(new Matrix4().makeRotationZ(Math.PI / 2)))
+      brass.block({ x: side * (half - CHEEK / 2) - CHEEK / 2, y: -FRAME / 2, z: STAMP.mount - 0.1, width: CHEEK, height: FRAME, depth: STAMP.frame - STAMP.mount - 0.5, bevel: 0.18, grain: 'z', seed: 5 })
     }
-    const toReader = new Matrix4().makeTranslation(0, y, z).multiply(new Matrix4().makeRotationX(-lean))
+    brass.block({ x: -half - 0.3, y: -FRAME / 2 - 0.2, z: STAMP.frame - 1.3, width: 2 * half + 0.6, height: FRAME + 0.4, depth: 1.4, bevel: 0.35, grain: 'x', seed: 6 })
+    const toReader = new Matrix4().makeTranslation(0, 0, z).multiply(new Matrix4().makeRotationX(TO_READER))
     for (const side of [-1, 1]) {
       const bar = new Matrix4().makeTranslation(0, side * (WINDOW.height / 2 + WINDOW.bar / 2), Math.sqrt(radius ** 2 - (WINDOW.height / 2) ** 2) + GAP + WINDOW.depth / 2)
-      brass.add(new BoxGeometry(width + 2 * (GAP + CHEEK), WINDOW.bar, WINDOW.depth), toReader.clone().multiply(bar))
+      brass.add(new BoxGeometry(2 * half, WINDOW.bar, WINDOW.depth), toReader.clone().multiply(bar))
     }
   }
 
   /** @param face from 0 to 3, or a number between two faces. The wheel can go round more than one time. */
   turnTo(face: number) {
-    this.group.rotation.x = -WHEEL.lean - face * FACE
+    this.group.rotation.x = TO_READER - face * FACE
   }
 
   /** Engraves the numbers. The fonts are there when the reader opens a book. */
@@ -125,12 +130,12 @@ function createDrum(): BufferGeometry {
 function createRim(): BufferGeometry {
   const shape = new Shape()
   for (let step = 0; step < TEETH * 2; step++) {
-    const radius = step % 2 === 0 ? WHEEL.rim : WHEEL.rim - 0.4
+    const radius = step % 2 === 0 ? WHEEL.rim : WHEEL.rim - TOOTH
     const angle = (step / (TEETH * 2)) * 2 * Math.PI
     const [x, y] = [radius * Math.cos(angle), radius * Math.sin(angle)]
     if (step === 0) shape.moveTo(x, y)
     else shape.lineTo(x, y)
   }
   shape.closePath()
-  return new ExtrudeGeometry(shape, { depth: RIM, bevelEnabled: false })
+  return new ExtrudeGeometry(shape, { depth: RIM - 0.24, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 1 })
 }

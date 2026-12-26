@@ -8,7 +8,7 @@ import { PaperLayer } from '../papers/PaperLayer.tsx'
 import type { Paper } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
 import { CARD_Z, homeOf, middleOf } from './cardPlace.ts'
-import { halfOf, tearLine } from './tearLine.ts'
+import { halfOf, tearLine } from '../papers/tearLine.ts'
 import { TornCard3D, type HalfPlace } from './TornCard3D.ts'
 
 const UNIT = tokens['size.slip-grain']

@@ -14,6 +14,7 @@ import { noticeText } from './noticeText.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import { fromWall } from './route.ts'
+import { halfOf, polygonOf, seedOf, tearLine } from './tearLine.ts'
 
 const LABEL_Z = 150
 const MARGIN = tokens['size.near-margin']
@@ -88,7 +89,11 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
   const unit = plan.label.width / labelPaper().width
   const fan = useRef<LabelFan3D | null>(null)
   const texts = useRef(new Map<string, HTMLElement>())
+  // An empty ring goes away after the last label is on the floor.
+  const isEmpty = things.length === 0 && torn.length === 0
   const wayHome = (scene: Engine): ScreenPose => {
+    // The wall has a ring only while a label hangs on it. The empty one leaves as it came into the room: up, and as large as it is.
+    if (isEmpty) return { x: plan.rect.left + plan.rect.width / 2, y: -plan.rect.height / 2 - MARGIN, scale: 1, angle: 0, z: LABEL_Z }
     const { place } = scene.objects.oldLabels
     const hook = scene.project(place.x, place.y - RING.label, place.z)
     const scale = hook.scale / unit
@@ -99,7 +104,7 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
     for (const pose of poses) {
       const element = texts.current.get(`${pose.id} ${pose.half ?? ''}`)
       if (!element) continue
-      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad) scale(${pose.scale.toFixed(4)})`
+      element.style.transform = `translate(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px) rotate(${pose.angle.toFixed(4)}rad) scale(${pose.scale.toFixed(4)}, ${(pose.scale * pose.flat).toFixed(4)})`
       element.style.setProperty('--open', pose.open.toFixed(3))
       // The newest label covers the other ones on the wall.
       element.style.opacity = pose.isFront ? '1' : String(Math.max(0, (pose.open - 0.6) * 2.5))
@@ -139,12 +144,13 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
     }
     // A torn label isn't one of the labels anymore.
     for (const { id } of torn) fan.current?.tear(id)
+    fan.current?.setEmpty(isEmpty)
     fan.current?.setLabels(things.map(({ id }) => id), chosen?.id ?? null, view.looseId ?? null)
   })
   const tears = torn.length
   const last = torn.at(-1)
   useEffect(() => {
-    if (tears > 0) playSound('strike')
+    if (tears > 0) playSound('tear')
   }, [tears])
   const { tornName } = { tornName: last?.name }
   const say = useRef(announce)
@@ -154,8 +160,6 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
   useEffect(() => {
     if (tornName !== undefined) say.current(t('ring.throw.done', { name: tornName }))
   }, [tornName, lastTear])
-  // An empty ring goes away after the last label is on the floor.
-  const isEmpty = things.length === 0 && torn.length === 0
   const close = useRef(onClose)
   useLayoutEffect(() => {
     close.current = onClose
@@ -241,13 +245,13 @@ function Fan({ engine, isOpen, view, model, screen, onHangUp, onClose, onGone, a
         ))}
         {torn.flatMap(({ id, name, bookCount }) =>
           (['left', 'right'] as const).map((half) => (
-            <div key={`${id} ${half}`} ref={keep(`${id} ${half}`)} className="old-label" data-half={half} aria-hidden style={styleOf(0)}>
+            <div key={`${id} ${half}`} ref={keep(`${id} ${half}`)} className="old-label" data-half={half} aria-hidden style={{ ...styleOf(0), clipPath: polygonOf(halfOf(tearLine(seedOf(id)), half)) }}>
               <LabelText name={name} count={bookCount} height={height} width={width} />
             </div>
           )),
         )}
         {told && (
-          <div className="label-tag" inert={chosen === null} style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
+          <div className="label-tag" data-empty={isEmpty} inert={chosen === null} style={{ left: plan.tag.left, top: plan.tag.top, width: plan.tag.width, height: plan.tag.height }}>
             <p aria-live="polite" data-problem={isLost || notice !== null}>
               {notice ?? t(isLost ? 'ring.throw.lost' : 'ring.hang-up.note', { name: told.name })}
             </p>

@@ -6,7 +6,7 @@ import { PAPER_MM, SheetCrop } from '../objects/paperSheet.ts'
 import { within, type Point } from '../papers/cutOut.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { halfOf, tearLine } from './tearLine.ts'
+import { halfOf, tearLine } from '../papers/tearLine.ts'
 
 const TILE = { width: 1300, height: 325 }
 /** The hands pull the halves apart for this part of the motion. Then the halves fall below the window. */

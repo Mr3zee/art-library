@@ -2,22 +2,23 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, 
 import { Mesh, PlaneGeometry } from 'three'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
-import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import { digitOf, FACES, StepCounter, type RatingStamp } from './RatingStamp.ts'
 import type { Rect } from './rect.ts'
-import { PAD, PAD_MM, PAGE_Z } from './StampTool.ts'
+import { PAD, PAD_PARTS, padMiddle } from './padPlace.ts'
+import { buildPad } from './stampForm.ts'
+import { PAGE_Z } from './StampTool.ts'
 
 /** The pad comes and goes in front of the cover, which can turn at the same time. */
 const HOME_Z = 700
 /** The dark air at the edge of the pad ends this far from it. The lamp is at the upper right, so it is a little wider at the lower left. */
 const CONTACT_MM = 1.9
 
-/** The ink pad with the stamp. It lies on the pocket of the card while the reader writes a line. */
+/** The ink pad with the stamp beside it. They lie on the pocket of the card while the reader writes a line. */
 export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine; stamp: RatingStamp; isOpen: boolean; pocket: Rect; unit: number }) {
   const size = { width: PAD.width * unit, height: PAD.height * unit }
-  const rect: Rect = { left: pocket.left + pocket.width * 0.84 - size.width / 2, top: pocket.top + (pocket.height - size.height) / 2, ...size }
+  const rect: Rect = { left: padMiddle(pocket, unit) - size.width / 2, top: pocket.top + (pocket.height - size.height) / 2, ...size }
   const x = rect.left + rect.width / 2
   const y = rect.top + rect.height / 2
   useEffect(() => {
@@ -59,7 +60,7 @@ const SCROLL_PX = 100
 const LINE_PX = 34
 
 /**
- * The brass wheel for the quarters. The complete pad is its place for the finger, because the wheel alone is too small. A
+ * The brass wheel for the quarters. The complete stamp is its place for the finger, because the wheel alone is too small. A
  * click turns it to the next face. The mouse wheel, a drag, and the arrows turn it in both directions.
  */
 function Wheel({ stamp }: { stamp: RatingStamp }) {
@@ -139,18 +140,10 @@ function Wheel({ stamp }: { stamp: RatingStamp }) {
 }
 
 function createPad(materials: Materials): PaperParts {
-  const { width, height } = PAD
-  const tin = new SolidBuilder()
-  const rim = 1.5
-  tin.block({ x: -width / 2, y: -height / 2, z: 0, width, height, depth: 2.6, bevel: 0.9, grain: 'x', seed: 1 })
-  for (const side of [-1, 1]) {
-    tin.block({ x: -width / 2, y: side * (height / 2 - rim / 2) - rim / 2, z: 1, width, height: rim, depth: 3, bevel: 0.5, grain: 'x', seed: 2 })
-    tin.block({ x: side * (width / 2 - rim / 2) - rim / 2, y: -height / 2, z: 1, width: rim, height, depth: 3, bevel: 0.5, grain: 'y', seed: 3 })
-  }
-  const felt = new SolidBuilder()
-  felt.block({ x: -width / 2 + rim, y: -height / 2 + rim, z: 1, width: width - 2 * rim, height: height - 2 * rim, depth: PAD_MM - 1, bevel: 0.7, grain: 'x', seed: 4 })
-  const under = new PlaneGeometry(width + 2 * CONTACT_MM, height + 2 * CONTACT_MM).translate(-0.5, -0.7, 0.1)
-  const meshes = [new Mesh(under, materials.shade), new Mesh(tin.build(), materials.padTin), new Mesh(felt.build(), materials.padFelt)]
+  const { tin: { x, y }, size: { width, height }, gap } = PAD_PARTS
+  const { tin, felt, ink } = buildPad()
+  const under = new PlaneGeometry(width + 2 * CONTACT_MM, 2 * height + gap + 2 * CONTACT_MM).translate(x - 0.5, y + (height + gap) / 2 - 0.7, 0.1)
+  const meshes = [new Mesh(under, materials.shade), new Mesh(tin, materials.padTin), new Mesh(felt, materials.padFelt), new Mesh(ink, materials.padInk)]
   for (const mesh of meshes.slice(1)) {
     mesh.castShadow = true
     mesh.receiveShadow = true
