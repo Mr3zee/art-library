@@ -1,13 +1,14 @@
-import { Box3, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
-import { addFrame, addScrew, at, WALL_Z } from './parts.ts'
+import { addFrame, addScrew, facing, WALL_Z } from './parts.ts'
 import { CART_POST_MM } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { createPaper } from './paperSheet.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
+import { turned } from './turned.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 
 const REFUSAL = 'This book has a line on its card. It stays in the library.'
@@ -119,13 +120,17 @@ export const sign = defineObject({
   },
 })
 
+/** The pin of the note, from the paper to the front, as points of [radius, height]: a collar that holds the paper, a neck, and a round head. */
+const PIN_FORM = [[3, 0.2], [3.1, 0.7], [2.5, 1.1], [1.7, 1.7], [1.7, 2.3], [2.9, 3.1], [4, 4.4], [4.4, 5.9], [4.1, 7.3], [3, 8.5], [1.6, 9.1], [0, 9.3]] as const
+
 /** The largest width of the note, and the size of its words in ink and in pencil. */
 const NOTE = { width: 330, ink: 18, pencil: 16.2 }
 /** The pin is this far below the upper edge of the note, and the words begin below its head. */
 const PIN_MM = 7
 const HEAD_MM = 13
 /** The pin is in the wall above the picture rail, and the note hangs down in front of the rail. The cornice doesn't cover its lower edge. */
-const NOTE_Z = WALL_Z + 13
+const OFF_WALL_MM = 13
+const NOTE_Z = WALL_Z + OFF_WALL_MM
 const OVER_RAIL_MM = 36
 /** Nobody pins a note exactly level. */
 const TILT = 0.016
@@ -152,7 +157,8 @@ export class PinnedNote implements Body {
     this.group.position.copy(this.place)
     this.group.visible = false
     const pin = new SolidBuilder()
-    pin.add(new SphereGeometry(4.4, 24, 14), at(0, 0, 3.4))
+    // The shaft goes through the paper and into the wall.
+    pin.add(turned([[0.9, -OFF_WALL_MM - 1], [0.9, 0.2], ...PIN_FORM], 40), facing(0, 0, 0))
     this.pin = new Mesh(pin.build(), materials.brass)
     this.pin.castShadow = true
     this.group.add(this.pin)
