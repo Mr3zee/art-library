@@ -355,22 +355,30 @@ test('a refused press on a hidden film keeps it hidden, and the slip tries it ag
   expect(await titlesForFriends(page, 'VIDEO')).toContain(title)
 })
 
+/** The library of the room beside this one comes at rest. No room in the app shows the games, so their library comes only with the address book. */
+const WITH_LATE_ROOM = 'wings=BOOKS,GAMES'
+/** Lets all answers arrive. A call starts the next one at once, so without a held answer nothing is on its way. */
+const releaseAll = async (page: Page) => {
+  await releaseAnswer(page)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { releaseAnswer: () => number }).releaseAnswer())).toBe(0)
+}
+
 test('a room that is still coming has its place on the page, and its list comes with a leaf', async ({ page }) => {
-  await openWithHeldAnswers(page, 'hidden=1')
+  await openWithHeldAnswers(page, `hidden=1&${WITH_LATE_ROOM}`)
   await openBook(page)
   await turnToHidden(page)
   await expect(listOf(page, 'BOOKS').locator('li')).toHaveCount(2)
-  await expect(listOf(page, 'VIDEO')).toContainText('This list isn’t written yet.')
+  await expect(listOf(page, 'GAMES')).toContainText('This list isn’t written yet.')
   await page.evaluate(() => {
     const seen: string[] = []
     Object.assign(window, { seen })
-    // Only the leaf has these sides.
+    // Only the leaf has this side.
     new MutationObserver((changes) => {
       for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLElement && node.dataset['side'] === 'front') seen.push('leaf')
     }).observe(document.body, { childList: true, subtree: true })
   })
-  await releaseAnswer(page)
-  await expect(listOf(page, 'VIDEO').locator('li')).toHaveCount(2)
+  await releaseAll(page)
+  await expect(listOf(page, 'GAMES').locator('li')).toHaveCount(2)
   await rest(page)
   expect(await page.evaluate(() => Reflect.get(window, 'seen') as string[])).toEqual(['leaf'])
   await expect(book(page)).not.toContainText('This list isn’t written yet.')
@@ -378,38 +386,45 @@ test('a room that is still coming has its place on the page, and its list comes 
 
 for (const key of ['ArrowRight', 'ArrowLeft'] as const) {
   test(`a room that came while the reader was at other pages is there after ${key}, and no page is lost`, async ({ page }) => {
-    await openWithHeldAnswers(page, 'hidden=300')
+    await openWithHeldAnswers(page, `hidden=300&${WITH_LATE_ROOM}`)
     await openBook(page)
+    const read = () => book(page).locator('.book-side:not([inert])').allInnerTexts()
+    const walkTo = async (direction: typeof key) => {
+      const [games, cards] = [new Set<string>(), new Set<string>()]
+      for (let count = 0; count < 60; count++) {
+        const before = await read()
+        for (const title of await listOf(page, 'GAMES').locator('li b').allInnerTexts()) games.add(title)
+        for (const { address } of await readCards(page)) cards.add(address)
+        await turnPage(page, direction)
+        if (before.join() === (await read()).join()) return { games: [...games].sort(), cards: [...cards].sort() }
+      }
+      throw new Error('The book has no last page.')
+    }
     await turnPage(page, key === 'ArrowRight' ? 'Home' : 'End')
-    const before = await book(page).locator('.book-side:not([inert])').allInnerTexts()
-    await releaseAnswer(page)
+    const before = await read()
+    await releaseAll(page)
     await rest(page)
     // The pages in front of the reader stay as they are.
-    expect(await book(page).locator('.book-side:not([inert])').allInnerTexts()).toEqual(before)
-    const [films, cards] = [new Set<string>(), new Set<string>()]
-    for (let count = 0; count < 200; count++) {
-      const last = await book(page).locator('.book-side:not([inert])').allInnerTexts()
-      for (const title of await listOf(page, 'VIDEO').locator('li button').evaluateAll((words) => words.map((word) => word.getAttribute('aria-label') ?? ''))) films.add(title)
-      for (const { address } of await readCards(page)) cards.add(address)
-      await turnPage(page, key)
-      if (last.join() === (await book(page).locator('.book-side:not([inert])').allInnerTexts()).join()) break
-    }
-    expect(films.size).toBe(300)
-    expect([...cards]).toEqual(expect.arrayContaining(Object.keys(CARDS)))
+    expect(await read()).toEqual(before)
+    const found = await walkTo(key)
+    // Now all lists have their places, so each way shows the same.
+    expect(found).toEqual(await walkTo(key === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight'))
+    expect(found.games.length).toBeGreaterThan(20)
+    expect(found.cards).toEqual(expect.arrayContaining(Object.keys(CARDS)))
   })
 }
 
 test('a room that doesn\'t load says why on the page, and "Try again" brings its list', async ({ page }) => {
-  await openHome(page, 'hidden=1')
-  await page.evaluate(() => { window.room.failRoom('VIDEO', true) })
+  await openHome(page, `hidden=1&${WITH_LATE_ROOM}`)
+  await page.evaluate(() => { window.room.failRoom('GAMES', true) })
   await openBook(page)
   await turnToHidden(page)
   await expect(listOf(page, 'BOOKS').locator('li')).toHaveCount(2)
-  await expect(listOf(page, 'VIDEO')).toContainText('The library doesn\'t answer.')
+  await expect(listOf(page, 'GAMES')).toContainText('The library doesn\'t answer.')
   await expect(slip(page)).toHaveCount(0)
-  await page.evaluate(() => { window.room.failRoom('VIDEO', false) })
-  await listOf(page, 'VIDEO').getByRole('button', { name: 'Try again' }).click()
-  await expect(listOf(page, 'VIDEO').locator('li')).toHaveCount(2)
+  await page.evaluate(() => { window.room.failRoom('GAMES', false) })
+  await listOf(page, 'GAMES').getByRole('button', { name: 'Try again' }).click()
+  await expect(listOf(page, 'GAMES').locator('li')).toHaveCount(2)
 })
 
 test('a room that is closed for friends keeps its list', async ({ page }) => {
