@@ -83,7 +83,6 @@
     "light.shade-rim": 0.35,
     "light.halo": 0.5,
     "light.lamp-distance": 0.56,
-    "light.shadow-softness": 2.5,
     "material.cloth.roughness": 0.92,
     "material.cloth.sheen": 0.35,
     "material.leather.roughness": 0.52,

@@ -1,6 +1,5 @@
 import { expect, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
-import { drawFrames } from '../catalog/frames.ts'
 import { writePage, type Entry } from '../catalog/html.ts'
 import type { Result } from '../catalog/results.ts'
 import { test } from './silent.ts'
@@ -9,32 +8,32 @@ import { test } from './silent.ts'
 
 const STAMP = 'aaaaaaaa, 2026-12-26 10:00 UTC'
 const SIZE = { width: 320, height: 200 }
-const STEPS = [20, 80, 140, 200, 260]
-/** The box is over one of these points in each frame, 10 pixels right of its edge. */
-const POINTS = STEPS.map((x) => x + 10)
+/** The box is over one of these points in each frame. */
+const POINTS = [30, 90, 150, 210, 270]
+/** A white box goes to the right over blue in five frames. `drawFrames` made it in Firefox, because WebKit can show a WebP and can't write one. */
+const BOX = 'UklGRtICAABXRUJQVlA4IMYCAACwLwCdASpQAWABPpFEnEmlpCKhKkgAsBIJZ27hc9UmXMOD+06En15+v2gNn/z//dAJ3N8AfIBT/ognxup73y1AJrsxPpuz//psxPpk+tZz39jbv6ao0WjzwvxqwkVfnGecu7u7u7u7u7s++zzl3d3d3d3d3dn32ecu7u7u7u7u7s++YqiKjQMcWJu7u7u7uzO5NizLaMzMzMzMzLsR/fu2CIiIiIiIiIYuXYxQUju7u7u7u7ukCyxIEzMzMzMzMzKG2Wf7xMzMzMzMzMrJZNlM5ERERERERD4cAd/JmZmZmZmZmYdIRhprsxPpuz//psxPpuz//psxPkTbqASrEfrEdp8/jiJeChaqczKdjfjiCP2UgBc+OWK7/ussfHk1NkqpD2hDxEQ+G//75lXdR1CI57aKJotJQzD//mz5Ppuz/1+0xPpuzgV7iSNuoBXChBqhbZTQI5i1rWta1asLE46h1fsVVVVVVVVVVU3KUS9a7u7u7u7jSf+yHUAmjPirOv//////+8AA/vj//x7/AH//OcEsL52zUN5KD45lullaOTSwsZMG/AfHMt0srRyaWFjJg34C+Tvx2SW+MTbYAAAB6JN9qAOOpQAcEQsAv0ftDj9G++6iAGI/MtgC5elQAm4OEpn+MMA4AUTf2AgfQgAuT54BNiwwC2+Sw+lIeUHZDK5QdkMrlB2QyuUHy/x/9A+8G6jShVspshykcsPoBUx/PKcAv+SyP+Out249WMhqpvt5TgF/yXQlRYoTWEWtHgVjs7yh/h5YnuuPdajygzSH0bgwwldAHedEZiBchuRJGuYgWhzzx4eyH520dz4/1Nu5a+tFYoqCQMQF15eN3Dry+8rHhhf/0y44qHsamT4bxWqRa70B0opOlRvrF6KoUydy/1AADMQW2ini77oAAqUjXYpbZYEegVpUnlT5NU4DV3yIAAAAAA=='
+const FRAMES = [
+  { x: 0, y: 0, width: 320, height: 200, left: 8, top: 8, milliseconds: 50 },
+  { x: 20, y: 80, width: 80, height: 40, left: 8, top: 232, milliseconds: 50 },
+  { x: 80, y: 80, width: 80, height: 40, left: 104, top: 232, milliseconds: 50 },
+  { x: 140, y: 80, width: 80, height: 40, left: 200, top: 232, milliseconds: 50 },
+  { x: 200, y: 80, width: 80, height: 40, left: 8, top: 296, milliseconds: 1400 },
+]
 
 /** @param marks the marks in the database, or `null` for a page without one */
 async function openPage(page: Page, directory: (name: string) => string, marks: Record<string, { pictures: string; at: string }> | null) {
-  const urls = await page.evaluate(({ size, steps }) => steps.map((x) => {
-    const context = Object.assign(document.createElement('canvas'), size).getContext('2d')
-    if (!context) throw new Error('No canvas')
-    Object.assign(context, { fillStyle: '#224466' }).fillRect(0, 0, size.width, size.height)
-    Object.assign(context, { fillStyle: '#ffffff' }).fillRect(x, 80, 20, 40)
-    return context.canvas.toDataURL()
-  }), { size: SIZE, steps: STEPS })
-  const { file, frames } = await drawFrames(page, urls, SIZE, 50, 1400)
   const still = { state: 'At rest', light: 'day', view: 'front', file: '', ...SIZE, zoom: 1 } as const
   const result: Result = {
     id: 'box', commit: 'aaaaaaaa', date: '2026-12-26T10:00:00.000Z', seconds: 1, notes: [], errors: [], stills: [still],
-    motions: [{ motion: 'Goes', how: 'Press it.', light: 'day', sheet: '', frames, strip: '', ...SIZE, stripWidth: 1, stripHeight: 1, milliseconds: 250 }],
+    motions: [{ motion: 'Goes', how: 'Press it.', light: 'day', sheet: '', frames: FRAMES, strip: '', ...SIZE, stripWidth: 1, stripHeight: 1, milliseconds: 250 }],
   }
   const entry = (id: string): Entry => ({
     element: { id, name: id, room: 'books', zone: 'Zone', files: [], url: '/', ground: 'air', parts: [], items: [], papers: [], states: [], motions: [] },
     audit: { id, name: id, state: 'Not checked', findings: [], changed: null, commit: null },
     result, stamp: STAMP,
-    sheet: { name: 'box.webp', ...SIZE, stills: { 'At rest, front, day': { x: 0, y: 0, ...SIZE } }, strips: { 'Goes, day': { x: 0, y: 0, ...SIZE } }, motions: { 'Goes, day': { file: 'box.webp', ...SIZE, frames } } },
+    sheet: { name: 'box.webp', ...SIZE, stills: { 'At rest, front, day': { x: 0, y: 0, ...SIZE } }, strips: { 'Goes, day': { x: 0, y: 0, ...SIZE } }, motions: { 'Goes, day': { file: 'box.webp', ...SIZE, frames: FRAMES } } },
   })
-  writeFileSync(directory('box.webp'), file)
+  writeFileSync(directory('box.webp'), Buffer.from(BOX, 'base64'))
   writeFileSync(directory('index.html'), writePage(['box', 'other', 'third'].map(entry), [], { commit: 'aaaaaaaa', date: result.date, files: [], elements: {}, changed: null, before: null }))
   if (marks) {
     await page.addInitScript((start) => {
