@@ -12,6 +12,7 @@ interface Result {
   errors?: { message?: string; location?: { file: string; line: number } }[]
 }
 export interface Suite {
+  title?: string
   specs?: Spec[]
   suites?: Suite[]
 }

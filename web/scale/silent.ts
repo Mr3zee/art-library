@@ -55,6 +55,11 @@ export const launch = (engine: Engine, options: { software?: boolean } = {}): Pr
 export const launchProfile = async (engine: Engine, directory: string, { software = false, ...context }: { software?: boolean } & Pick<BrowserContextOptions, 'viewport' | 'deviceScaleFactor'> = {}): Promise<BrowserContext> =>
   prepare(await TYPES[engine].launchPersistentContext(directory, { ...context, ...launchOptions(engine, { software }) }))
 
+type Clock = 'fast' | 'counted' | 'real'
+const clocks = new WeakMap<BrowserContext, Clock>()
+/** The clock that a test asked for. The context of a script has none. */
+export const clockOf = (context: BrowserContext) => clocks.get(context)
+
 /** How much faster than on a screen the frames of a motion come, see `clock.ts`. `scripts/scale.ts` sets it. */
 const SPEED = Number(process.env['SCALE_SPEED'] ?? 1)
 
@@ -65,12 +70,13 @@ const COUNTED_FRAME = process.env['CI'] ? 50 : SCREEN_FRAME
  * Use this `test` in all files, so no page can forget it.
  *
  * `clock`: the CI and `pnpm test:scale` have the real clock in place of the `fast` one. A test that compares times or steps of a motion takes the
- * `counted` one: there too, each frame has the same time for the page, so a slow computer changes nothing.
+ * `counted` one: there too, each frame has the same time for the page, so a slow computer changes nothing. A long `pass` needs it too.
  */
-export const test = base.extend<{ clock: 'fast' | 'counted' | 'real' }>({
+export const test = base.extend<{ clock: Clock }>({
   clock: ['fast', { option: true }],
   context: async ({ context, clock }, provide, { tags }) => {
     await prepare(context)
+    clocks.set(context, clock)
     // A test with the tag `ALONE` of `room.ts` measures.
     const isFast = clock === 'fast' && !tags.includes('@alone') && SPEED > 1
     if (isFast || clock === 'counted') await context.addInitScript(fastClock, { speed: SPEED, frame: clock === 'counted' ? COUNTED_FRAME : SCREEN_FRAME })

@@ -9,7 +9,7 @@ import type { Materials } from '../materials/materials.ts'
 import { labelPaper, labelSize } from '../objects/labelForm.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
 import { at } from '../objects/parts.ts'
-import { addKnot, THREAD_MM } from '../objects/ringForm.ts'
+import { addKnot, STRING_MM } from '../objects/ringForm.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 import { describeMove } from '../useLabels.ts'
@@ -326,7 +326,7 @@ function buildParts(materials: Materials, look: LabelLook, unit: number, height:
   // Outside of the words.
   const hole = width / 2 - TAG.inset / unit - 3
   for (const side of [-1, 1]) {
-    threads.add(new CylinderGeometry(THREAD_MM, THREAD_MM, thread, 10), at(side * hole, tag / 2 + thread / 2 - 3, 0.5))
+    threads.add(new CylinderGeometry(STRING_MM, STRING_MM, thread, 10), at(side * hole, tag / 2 + thread / 2 - 3, 0.5))
     addKnot(threads, side * hole, tag / 2 - 3, 0)
   }
   const twine = new Mesh(threads.build(), materials.twine)

@@ -13,7 +13,7 @@ Usage: tools/ci-like.sh [--part N] [--name NAME]
 
 Runs the room tests as the job "room" of the CI does: in Chromium, in the Linux image of Playwright, without a graphics card,
 with two processors. At the end, it prints the failed tests of all parts and removes its container and its volume.
-All $parts parts need about an hour. Run it before you push a change of the room.
+All $parts parts need about two hours. Run it before you push a change of the room.
 
   --part N     Only this part, from 1 to $parts. The CI job has the same parts. A worktree needs this option.
   --name NAME  The name of the container and of its volume. It starts with "al-".
@@ -39,7 +39,7 @@ case $part in *[!0-9]*) echo "--part needs a number from 1 to $parts." >&2; exit
 if [ -n "$part" ] && { [ "$part" -lt 1 ] || [ "$part" -gt "$parts" ]; }; then echo "--part needs a number from 1 to $parts." >&2; exit 2; fi
 # As `isMainCheckout` in tools/slots.mjs: in a worktree, `.git` is a file.
 if [ -z "$part" ] && [ ! -d "$root/.git" ]; then
-  echo "All $parts parts hold the lock of the heavy runs for about an hour, so only the main checkout runs them together." >&2
+  echo "All $parts parts hold the lock of the heavy runs for about two hours, so only the main checkout runs them together." >&2
   echo "In a worktree, name the part that you need: tools/ci-like.sh --part N, from 1 to $parts." >&2
   exit 2
 fi

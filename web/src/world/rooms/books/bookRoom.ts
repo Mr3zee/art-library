@@ -1,3 +1,4 @@
+import { Vector2 } from 'three'
 import colors from '../../../design/books.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { books } from '../../books/books.ts'
@@ -19,12 +20,16 @@ import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
+import { createSolidMaterial } from '../../materials/solidMaterial.ts'
 import { createRoom } from '../../room.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
 import { furniture } from './furniture.ts'
 import { readingChair } from './readingChair.ts'
 import { paint, wallpaper } from './surfaces.ts'
+
+/** The leather of the chair has a finer grain than the one of the old books. */
+const FURNITURE_LEATHER = { width: 34, height: 34 }
 
 /** The room of the books: old wallpaper over painted boards, oak, and brass. */
 export const room: RoomDescription = {
@@ -44,8 +49,8 @@ export const room: RoomDescription = {
     bookCloth: tokens['color.ribbon.dropped'],
     // The things of the reading corner.
     paints: {
-      leather: { color: colors.leather, metalness: 0, roughness: 0.42 },
-      cover: { color: colors.cover, metalness: 0, roughness: 0.85 },
+      leather: ({ surfaces: { leather } }) => createSolidMaterial({ color: colors.leather, roughness: 0.5, normalMap: leather.normal, normalScale: new Vector2(0.4, 0.4) }, { ...leather, tile: FURNITURE_LEATHER }),
+      cover: ({ surfaces: { cloth } }) => createSolidMaterial({ color: colors.cover, roughness: 0.85, normalMap: cloth.normal, normalScale: new Vector2(0.7, 0.7) }, cloth),
       pages: { color: colors.pages, metalness: 0, roughness: 0.95 },
     },
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },

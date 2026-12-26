@@ -1,18 +1,16 @@
-import { Box3, BufferGeometry, CylinderGeometry, Group, Mesh, SphereGeometry, Vector3 } from 'three'
+import { Box3, BufferGeometry, Group, MathUtils, Mesh, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import { smooth } from '../books/pose.ts'
 import { behind } from '../room.ts'
-import { SoftSpring, Spring, type Motor } from '../springs.ts'
-import { at, facing, WALL_Z } from './parts.ts'
+import { Spring, type Motor } from '../springs.ts'
+import { WALL_Z } from './parts.ts'
 import { createPaper, PAPER_MM } from './paperSheet.ts'
 import { RING_HANG_MM, ringPlace } from './ringPlace.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot } from './RoomObject.ts'
 import { labelPaper } from './labelForm.ts'
-import { buildLoop, hangOf, PIN_MM, RING } from './ringForm.ts'
-import { SolidBuilder } from './SolidBuilder.ts'
+import { BEHIND, buildLoop, buildPin, buildStrings, hangOf, RING, RING_MIDDLE, type Strings } from './ringForm.ts'
 import type { SpareLabel } from './SpareLabel.ts'
 
 const FRONT_Z = 5.2
@@ -21,8 +19,8 @@ const HAND_Z = 82
 /** The label goes to the side when it is this far in front of the furniture, and back only this near to its place. */
 const FREE_Z = 60
 const NEAR_MM = 1
-/** The part of the way of the ring after which it is in front of its pin. */
-const LOWERED = 0.6
+/** The ring comes from above the room, in front of everything. Then it goes over the head of the pin, and drops onto the shaft. */
+const COMES = { above: 90, over: 0.72, drops: 0.9 }
 /** A shorter way of the hand is a click. */
 const DRAG_MM = 9
 
@@ -31,12 +29,13 @@ export interface OldLabel {
   name: string
 }
 
-/**
- * The labels of the removed shelves on a brass ring. The ring hangs on a hook on the wall, and it is there only while it has a label. A label
- * comes from its shelf, and the user can pull the newest one back to a shelf.
- */
 /** The spare label prints the names of the old ones. */
 type SpareText = Pick<SpareLabel, 'onPrint' | 'setNames' | 'rectOf'>
+
+/**
+ * The labels of the removed shelves on a brass ring. The ring hangs on a pin in the wall, and it is there only while it has a label. A label
+ * comes from its shelf, and the user can pull the newest one back to a shelf.
+ */
 
 export class LabelRing implements Body {
   readonly group = new Group()
@@ -48,15 +47,21 @@ export class LabelRing implements Body {
   private readonly onHook = new Group()
   private readonly swinging = new Group()
   private readonly swing = new Spring(0, 0.002, tokens['motion.swing'])
-  /** From 0 without labels to 1. */
-  private readonly there = new SoftSpring(0, 0.002, tokens['motion.paper'], tokens['motion.take'])
-  /** A hand brings the ring from above the window, and takes the empty one away there. The furniture is below it. */
-  private readonly above: number
+  /** From 0 for a ring above the room to 1 for a ring on its pin. */
+  private readonly there = new Spring(0, 0.002, { ...tokens['motion.settle'], bounce: 0 })
+  /** The strings of the newest label, see `Strings`. */
+  private readonly tied = new Spring(0, 0.01, { ...tokens['motion.wheel'], bounce: 0 })
+  /** The labels go to their next places: from 1 when a new label came, or from -1 when the newest one left, to 0. */
+  private readonly shift = new Spring(0, 0.01, tokens['motion.settle'])
   private readonly x = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly y = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly z = new Spring(0, 0.1, { ...tokens['motion.settle'], bounce: 0 })
-  /** The bare pin, while the reader has the ring. */
+  /** The bare pin. The ring on it has the pin in its own drawing. */
   private readonly pin: Mesh
+  private readonly ring: Mesh
+  private readonly rings: Readonly<Record<'loose' | 'onPin', BufferGeometry>>
+  private readonly twine: Mesh
+  private strung = ''
   /** All labels, or only the newest one while it is away from the other ones. */
   private readonly front: Mesh
   private readonly older: Mesh
@@ -86,21 +91,18 @@ export class LabelRing implements Body {
     this.place = this.hook.clone().add(new Vector3(0, RING.label, FRONT_Z))
     const { width } = labelPaper()
     this.box = new Box3(this.hook.clone().add(new Vector3(-width / 2 - 3, -RING_HANG_MM, -4)), this.hook.clone().add(new Vector3(width / 2 + 3, 6, 10)))
-    const pin = new SolidBuilder()
-    pin.add(new CylinderGeometry(PIN_MM, PIN_MM, 8, 24), facing(0, 0, 0))
-    // The head is flat, so the ring lies behind it, and the ring in the hand passes in front of it.
-    pin.add(new SphereGeometry(2.2, 32, 20).scale(1, 1, 0.7), at(0, 0, 4.5))
-    const loop = buildLoop(width, FRONT_Z + 0.3)
-    this.above = room.height - y + 2 * RING_HANG_MM
     this.front = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.older = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.leavingPaper = new Mesh(new BufferGeometry(), materials.spareLabel)
-    // The pin is round, so it can swing with the ring, and both are one drawing. The pin of its own is there while the ring is away or on its way.
-    const head = pin.build()
-    this.pin = new Mesh(head, materials.brass)
-    const twine = new Mesh(loop.twine, materials.twine)
-    this.swinging.add(new Mesh(mergeGeometries([loop.brass, head]), materials.brass), twine, this.older, this.front)
-    loop.brass.dispose()
+    const loop = buildLoop(width)
+    loop.twine.dispose()
+    const pin = buildPin()
+    this.pin = new Mesh(pin, materials.brass)
+    // The pin is round, so it can swing with the ring, and both are one drawing.
+    this.rings = { loose: loop.brass, onPin: mergeGeometries([loop.brass, pin]) }
+    this.ring = new Mesh(this.rings.loose, materials.brass)
+    this.twine = new Mesh(new BufferGeometry(), materials.twine)
+    this.swinging.add(this.ring, this.twine, this.older, this.front)
     this.onHook.add(this.pin, this.swinging)
     this.onHook.position.copy(this.hook)
     this.group.add(this.onHook, this.leavingPaper)
@@ -109,8 +111,8 @@ export class LabelRing implements Body {
       object.receiveShadow = true
     })
     // The shadow of a thread is thinner than a point of the shadow picture.
-    twine.castShadow = false
-    this.onHook.visible = false
+    this.twine.castShadow = false
+    this.placeRing()
     this.leavingPaper.visible = false
   }
 
@@ -162,9 +164,13 @@ export class LabelRing implements Body {
   /** A label starts its way to the ring. @returns call it when the label is there */
   expect(): () => void {
     this.expected++
+    // The label gets strings of its own.
+    this.tied.jump(0)
     this.build()
     return () => {
       this.expected--
+      if (this.shown.length > 1) this.shift.jump(1)
+      this.shift.aim(0)
       this.build()
       this.touch()
     }
@@ -173,18 +179,20 @@ export class LabelRing implements Body {
   private build() {
     this.there.aim(this.labels.length > 0 || this.isAway ? 1 : 0)
     // The ring that was there before the reader came doesn't come while the reader looks.
-    if (this.isFirst && this.there.target === 1) this.there.jump(1)
+    if (this.isFirst && this.there.target === 1) {
+      this.there.jump(1)
+      this.tied.jump(1)
+    }
     if (this.spare) this.isFirst = false
-    const key = JSON.stringify([this.shown.map(({ id, name }) => [id, name]), this.isAway, this.isPulled])
+    const key = JSON.stringify([this.shown.map(({ id, name }) => [id, name]), this.isAway, this.mustPart])
     if (key !== this.printed) {
       this.printed = key
-      this.swinging.visible = !this.isAway
       const { width, height } = labelPaper()
       const papers = this.shown.map(({ name }, index) => {
         const { low, deep } = hangOf(index)
         return createPaper(width, height, this.spare?.rectOf(name) ?? [0, 0, 0, 0], { thickness: PAPER_MM.card, corner: 1.2, seed: index }).translate(0, RING.label + height / 2 - low, FRONT_Z - deep)
       })
-      this.isApart = this.isPulled
+      this.isApart = this.mustPart
       const newest = this.isApart ? 1 : papers.length
       for (const [mesh, parts] of [[this.front, papers.slice(0, newest)], [this.older, papers.slice(newest)]] as const) {
         mesh.geometry.dispose()
@@ -194,7 +202,48 @@ export class LabelRing implements Body {
       for (const paper of papers) paper.dispose()
     }
     this.showLeaving()
+    this.placeRing()
     this.motor.start(this.step)
+  }
+
+  /** Something moves the newest label or the other ones alone. */
+  private get mustPart(): boolean {
+    return this.isPulled || !this.shift.isAtRest
+  }
+
+  private placeRing() {
+    const { swinging, pin, ring, there, isAway } = this
+    const isOnPin = there.isAtRest && there.value === 1
+    pin.visible = isAway || !isOnPin
+    ring.geometry = isOnPin ? this.rings.onPin : this.rings.loose
+    swinging.visible = !isAway && there.value > 0.005
+    // Before it drops, the head of the pin is in the middle of the ring.
+    const above = (COMES.above - this.hook.y) * (1 - MathUtils.smoothstep(there.value, 0, COMES.over))
+    const front = (HAND_Z - this.hook.z) * (1 - MathUtils.smoothstep(there.value, COMES.over, COMES.drops))
+    swinging.position.set(0, above - RING_MIDDLE * (1 - MathUtils.smoothstep(there.value, COMES.drops, 1)), front)
+    const shift = this.shift.value
+    this.older.position.set(0, shift * BEHIND.low, shift * BEHIND.deep)
+    // A new label is at its place already, but the next one comes from behind.
+    const next = Math.min(0, shift)
+    this.front.position.set(this.x.value, this.y.value + next * BEHIND.low, this.z.value + next * BEHIND.deep)
+    this.tie()
+  }
+
+  /** Each visible label has two strings. The ones of a label that comes or goes slip out of the knot and into it. */
+  private tie() {
+    const [out, shift] = [this.tied.value, this.shift.value]
+    const newest: Strings = { ...hangOf(0), out }
+    const shown = this.shown.slice(0, BEHIND.visible + 1).map((_, index): Strings => {
+      const { low, deep } = hangOf(index)
+      const from = index === 0 ? Math.min(0, shift) : shift
+      return { low: low - from * BEHIND.low, deep: deep - from * BEHIND.deep, out: index === 0 && this.expected === 0 ? out : 1 }
+    })
+    const strings = this.expected > 0 ? [newest, ...shown] : shown
+    const key = JSON.stringify(strings)
+    if (key === this.strung) return
+    this.strung = key
+    this.twine.geometry.dispose()
+    this.twine.geometry = buildStrings(labelPaper().width, strings)
   }
 
   touch(strength = 1) {
@@ -224,6 +273,12 @@ export class LabelRing implements Body {
   leave(id: string, place: Vector3) {
     const label = this.labels.find((each) => each.id === id)
     if (!label) return
+    if (this.frontId === id && this.shown.length > 1) {
+      // The next label has its strings already, and it comes to the front.
+      this.tied.jump(1)
+      this.shift.jump(-1)
+      this.shift.aim(0)
+    }
     this.leaving = { ...label, place }
     this.takenId = id
     this.build()
@@ -273,27 +328,20 @@ export class LabelRing implements Body {
     const isAside = Math.hypot(this.x.value, this.y.value) > NEAR_MM
     this.z.aim(hand || isAside ? HAND_Z - place.z : 0)
     const isFree = this.z.value > FREE_Z - place.z
-    const springs = [this.swing, this.there, this.z, ...(isFree || !hand ? [this.x, this.y] : [])]
+    const isOnPin = this.there.value > 0.99
+    this.tied.aim(isOnPin && !hand && !isAside && (this.expected > 0 || this.shown.length > 0) ? 1 : 0)
+    const springs = [this.swing, this.there, this.tied, this.shift, this.z, ...(isFree || !hand ? [this.x, this.y] : [])]
     const isMoving = springs.reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
     this.swinging.rotation.z = this.swing.value * 0.4
-    this.front.position.set(this.x.value, this.y.value, this.z.value)
     this.placeRing()
-    if (this.isApart && !this.isPulled) this.build()
+    if (this.isApart !== this.mustPart) this.build()
     this.onMove()
     return isMoving || [this.x, this.y, this.z].some(({ isAtRest }) => !isAtRest)
   }
 
-  /** The hand brings the ring down in front of the wall, and then hangs it on its pin. */
-  private placeRing() {
-    const { value } = this.there
-    const [down, back] = [smooth(0, LOWERED, value), smooth(LOWERED, 1, value)]
-    this.swinging.position.set(0, (1 - down) * this.above, (1 - back) * (HAND_Z - this.hook.z))
-    this.onHook.visible = value > 0.001
-    this.pin.visible = this.isAway || value < 1
-  }
-
   dispose() {
     this.motor.stop(this.step)
+    for (const geometry of Object.values(this.rings)) geometry.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
