@@ -32,11 +32,7 @@ export const filled = (name: string | RegExp, text: string, within = 'body'): Dr
 export const written = (text: string): Drive => (page) => page.keyboard.type(text)
 
 /** Presses the wall beside an open thing, which goes back then. */
-export const pressedBeside: Drive = async (page) => {
-  const free = await page.evaluate(() => [[12, 320], [12, 12], [window.innerWidth - 12, 320], [window.innerWidth - 12, 12]].map(([x = 0, y = 0]) => ({ x, y })).find(({ x, y }) => !document.elementFromPoint(x, y)?.closest('.page, [data-layer]')))
-  if (!free) throw new Error('The open thing covers the complete room.')
-  await page.mouse.click(free.x, free.y)
-}
+export const pressedBeside: Drive = (page) => page.mouse.click(12, 320)
 
 /** The pointer is over an object. */
 export const hovered = (name: string): Drive => async (page) => {

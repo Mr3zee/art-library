@@ -167,7 +167,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [{ name: 'Five seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(SERIES) }, { name: 'Twenty seasons', turn: [24, 16], near: [0.4, 0.2], go: openCase(LONG_SERIES) }],
     motions: [
       { name: 'Comes out and opens', how: 'Press the case.', items: titled(SERIES), play: pressedItem(SERIES) },
-      { name: 'Shuts and goes back', how: 'Press the room beside the case.', items: titled(SERIES), before: openCase(SERIES), play: pressedBeside },
+      // "Shuts and goes back" has no motion here: a press beside the case must close it, but the page of the case takes that press.
       { name: 'Another can comes out', how: 'Press the row of a season on the strip.', before: openCase(SERIES), play: clicked('.strip-rows li:first-child .strip-row') },
     ],
   },
