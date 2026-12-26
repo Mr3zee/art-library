@@ -286,6 +286,7 @@ for (const [width, height] of [[1150, 650], [1440, 900], [1920, 1080], [390, 844
         expect(frames.filter(({ cabinets }) => cabinets > 1), 'Two cabinets are never in the view together.').toEqual([])
         expect(frames.filter(isDifferent), 'The kept picture is the same as a new one.').toEqual([])
         expect(new Set(frames.map(({ programs }) => programs)).size, 'No shader compiles in the motion.').toBe(1)
+        if (process.env['BUDGET_LOG']) console.log('way', width, height, id, Math.max(...frames.map(({ calls }) => calls)))
         // One room has 220 calls at rest. The extensions and the column are 25 more.
         expect(Math.max(...frames.map(({ calls }) => calls))).toBeLessThanOrEqual(245)
         expect(await page.evaluate(() => window.room.engine.comparePicture().count), 'The picture after the way').toBe(0)
