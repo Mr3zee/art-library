@@ -1972,6 +1972,9 @@ the tests load it, so the app has nothing of it.
   in the last build.
 - A new object, item, or paper in the world needs its entry in `web/catalog/list` and its row in `docs/visual-audit.md`. `catalog/elements.test.ts`
   fails without them.
+- `docs/visual-audit.md` also has the faults that many elements share, each with its elements. An element with a fixed finding leaves this list.
+- The games room isn't in the list of the rooms yet. Its elements load through `loadCabinet` of the test hook, as in `scale/cabinet.spec.ts`.
+- A frame of a motion has only the rectangle that changed, so the page stays below its limits of 200 files and 50 MiB.
 - The pictures never go into Git.
 
 ## Federation (milestone 2)
