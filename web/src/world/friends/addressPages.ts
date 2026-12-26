@@ -17,6 +17,9 @@ export interface PlacedCard {
   height: number
 }
 
+/** The facts of a line. */
+export type HiddenLine = Pick<HiddenItemView, 'itemId' | 'kind' | 'title' | 'people' | 'firstYear' | 'lastYear'>
+
 /**
  * The hidden items of a room, or a part of them on one page.
  *
@@ -24,7 +27,7 @@ export interface PlacedCard {
  */
 export interface HiddenPart {
   wing: string
-  items: readonly HiddenItemView[] | null
+  items: readonly HiddenLine[] | null
 }
 
 export type Leaf =
@@ -87,7 +90,7 @@ interface Contents {
   isSplit: boolean
 }
 
-type RoomNow = Pick<HiddenRoomView, 'wing' | 'items'>
+type RoomNow = Pick<HiddenRoomView, 'wing'> & { items: readonly HiddenLine[] | null | undefined }
 
 /** The lists of an opening book. A room without a hidden item has none. */
 export const listRooms = (rooms: readonly RoomNow[]): HiddenPart[] =>
@@ -121,7 +124,7 @@ function layOutHidden(rooms: readonly HiddenPart[], space: number): Leaf[] {
       left = space
     }
     left -= LINE.room
-    const items: HiddenItemView[] = []
+    const items: HiddenLine[] = []
     page.push({ wing, items })
     return items
   }

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { HiddenItemView } from 'art-library-client'
-import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, initialOf, isAtRight, lastSpread, layOutPages, LINE, listRooms, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab } from './addressPages.ts'
+import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, initialOf, isAtRight, lastSpread, layOutPages, LINE, listRooms, PAGE_FOOT, PAGE_HEAD, pagesOfSpread, placeTab, type HiddenLine } from './addressPages.ts'
 import { sidesOf } from './bookFaces.ts'
 import { BOOK, planBook } from './bookPlan.ts'
 
@@ -109,10 +108,10 @@ void test('the open book is inside of each window', () => {
   }
 })
 
-const itemsOf = (name: string, count: number): HiddenItemView[] =>
+const itemsOf = (name: string, count: number): HiddenLine[] =>
   Array.from({ length: count }, (_, index) => ({ itemId: `${name}-${String(index)}`, kind: 'BOOK', title: `${name} ${String(index)}`, people: [], firstYear: null, lastYear: null }))
-const listOf = (wing: string, items: readonly HiddenItemView[] | null) => ({ wing, items })
-const roomOf = (wing: string, items: HiddenItemView[] | null) => ({ wing, items })
+const listOf = (wing: string, items: readonly HiddenLine[] | null) => ({ wing, items })
+const roomOf = (wing: string, items: HiddenLine[] | null) => ({ wing, items })
 const layHidden = (hidden: ReturnType<typeof listOf>[], height = 547) => layOutPages({ cards: cardsOf(['Kim', 'Zoe']), hidden, blocks: [], empty: EMPTY, isSplit: false }, height, compare).pages
 
 void test('each room has its list of hidden items, and each item has one line', () => {

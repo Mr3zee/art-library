@@ -1,4 +1,4 @@
-import { changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway, shelfGatewayOf } from '../gateway.ts'
@@ -455,6 +455,12 @@ function createProbe(engine: Engine) {
     get seenByFriends() {
       const seen = seeAsFriend(gateway)
       return seen && { titles: [...seen.titles], hasRatings: seen.hasRatings, hasDates: seen.hasDates, hasReviews: seen.hasReviews, hasWishlist: seen.hasWishlist }
+    },
+    /** The titles that each friend sees in an own room, from the server of the demo. */
+    titlesForFriends: (wing: string) => [...(seeAsFriend(shelfGatewayOf(wing))?.titles ?? [])],
+    /** The library of a room doesn't load, or it loads again. */
+    failRoom(wing: string, isFailing: boolean) {
+      failRoom(shelfGatewayOf(wing), isFailing)
     },
     /** The card "What friends see", from the server of the demo. */
     async readSharing() {

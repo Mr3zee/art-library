@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { findPaleWords, readSheet, turnLampOff } from './contrast.ts'
 import { announced, expectStill, lift, logDifference, MOST_DIFFERENT, objectOf, pointOf, press, rest, slip, test } from './room.ts'
-import { doorAt, heading, isHome, openHome, refused } from './visits.ts'
+import { doorAt, heading, isHome, openHome, openWithHeldAnswers, refused, releaseAnswer } from './visits.ts'
 import { LEAST_SIZE, readSizes } from './words.ts'
 
 declare global {
@@ -298,6 +298,154 @@ test('a hidden book is in the list, and friends see it again after a press', asy
   await row.getByRole('button', { name: `Hide ${title} from friends again` }).click()
   await expect.poll(titles).not.toContain(title)
 })
+
+/** The list of a room on the page "Only for you". */
+const listOf = (page: Page, wing: string) => book(page).locator(`.book-side:not([inert]) .book-list [data-wing="${wing}"]`)
+const titlesForFriends = (page: Page, wing: string) => page.evaluate((name) => window.room.titlesForFriends(name), wing)
+const turnPage = async (page: Page, key: string) => {
+  await page.keyboard.press(key)
+  await rest(page)
+}
+/** The page "Only for you" is behind the first pair of pages. */
+async function turnToHidden(page: Page) {
+  await turnPage(page, 'Home')
+  await turnPage(page, 'ArrowRight')
+}
+
+test('the page "Only for you" has the hidden items of each room in the words of their kind, and a press shows each one again', async ({ page }) => {
+  await openHome(page, 'hidden=1&wings=VIDEO,BOOKS,GAMES')
+  await openBook(page)
+  await confirm(page)
+  await turnToHidden(page)
+  // A small page has the rooms of the card first.
+  if ((await listOf(page, 'GAMES').count()) === 0) await turnPage(page, 'ArrowRight')
+  const list = book(page).locator('.book-list').filter({ hasText: 'Only for you' })
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText(['Books', 'Films', 'Games'])
+  await expect(list).toContainText('Friends don’t see any of this.')
+  await expect(listOf(page, 'BOOKS').locator('li i')).toHaveText(['Ursula K. Le Guin', 'Jorge Luis Borges'])
+  await expect(listOf(page, 'VIDEO').locator('li i')).toHaveText([/^Tobiah Quillfeather, 1938$/, /^Series, 1990–2002$/])
+  await expect(listOf(page, 'GAMES').locator('li i').first()).toHaveText('Bent Spoon Arithmetic, 1988')
+  for (const wing of ['BOOKS', 'VIDEO', 'GAMES']) {
+    for (const row of await listOf(page, wing).locator('li').all()) {
+      const title = await row.locator('b').innerText()
+      expect(await titlesForFriends(page, wing)).not.toContain(title)
+      await row.getByRole('button', { name: `Show ${title} to friends again`, exact: true }).click()
+      await expect.poll(() => titlesForFriends(page, wing), title).toContain(title)
+      await row.getByRole('button', { name: `Hide ${title} from friends again`, exact: true }).click()
+      await expect.poll(() => titlesForFriends(page, wing), title).not.toContain(title)
+    }
+  }
+})
+
+test('a refused press on a hidden film keeps it hidden, and the slip tries it again', async ({ page }) => {
+  await openHome(page, 'hidden=1')
+  await openBook(page)
+  await confirm(page)
+  await turnToHidden(page)
+  const row = listOf(page, 'VIDEO').locator('li').first()
+  const title = await row.locator('b').innerText()
+  await page.evaluate(() => { window.room.failNextChange() })
+  await row.getByRole('button').click()
+  await expect(slip(page)).toHaveAttribute('data-still', 'true')
+  await expect(row).toHaveAttribute('data-struck', 'false')
+  expect(await titlesForFriends(page, 'VIDEO')).not.toContain(title)
+  await slip(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(row).toHaveAttribute('data-struck', 'true')
+  await expect(slip(page)).toHaveCount(0)
+  expect(await titlesForFriends(page, 'VIDEO')).toContain(title)
+})
+
+test('a room that is still coming has its place on the page, and its list comes with a leaf', async ({ page }) => {
+  await openWithHeldAnswers(page, 'hidden=1')
+  await openBook(page)
+  await turnToHidden(page)
+  await expect(listOf(page, 'BOOKS').locator('li')).toHaveCount(2)
+  await expect(listOf(page, 'VIDEO')).toContainText('This list isn’t written yet.')
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { seen })
+    // Only the leaf has these sides.
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLElement && node.dataset['side'] === 'front') seen.push('leaf')
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await releaseAnswer(page)
+  await expect(listOf(page, 'VIDEO').locator('li')).toHaveCount(2)
+  await rest(page)
+  expect(await page.evaluate(() => Reflect.get(window, 'seen') as string[])).toEqual(['leaf'])
+  await expect(book(page)).not.toContainText('This list isn’t written yet.')
+})
+
+for (const key of ['ArrowRight', 'ArrowLeft'] as const) {
+  test(`a room that came while the reader was at other pages is there after ${key}, and no page is lost`, async ({ page }) => {
+    await openWithHeldAnswers(page, 'hidden=300')
+    await openBook(page)
+    await turnPage(page, key === 'ArrowRight' ? 'Home' : 'End')
+    const before = await book(page).locator('.book-side:not([inert])').allInnerTexts()
+    await releaseAnswer(page)
+    await rest(page)
+    // The pages in front of the reader stay as they are.
+    expect(await book(page).locator('.book-side:not([inert])').allInnerTexts()).toEqual(before)
+    const [films, cards] = [new Set<string>(), new Set<string>()]
+    for (let count = 0; count < 200; count++) {
+      const last = await book(page).locator('.book-side:not([inert])').allInnerTexts()
+      for (const title of await listOf(page, 'VIDEO').locator('li button').evaluateAll((words) => words.map((word) => word.getAttribute('aria-label') ?? ''))) films.add(title)
+      for (const { address } of await readCards(page)) cards.add(address)
+      await turnPage(page, key)
+      if (last.join() === (await book(page).locator('.book-side:not([inert])').allInnerTexts()).join()) break
+    }
+    expect(films.size).toBe(300)
+    expect([...cards]).toEqual(expect.arrayContaining(Object.keys(CARDS)))
+  })
+}
+
+test('a room that doesn\'t load says why on the page, and "Try again" brings its list', async ({ page }) => {
+  await openHome(page, 'hidden=1')
+  await page.evaluate(() => { window.room.failRoom('VIDEO', true) })
+  await openBook(page)
+  await turnToHidden(page)
+  await expect(listOf(page, 'BOOKS').locator('li')).toHaveCount(2)
+  await expect(listOf(page, 'VIDEO')).toContainText('The library doesn\'t answer.')
+  await expect(slip(page)).toHaveCount(0)
+  await page.evaluate(() => { window.room.failRoom('VIDEO', false) })
+  await listOf(page, 'VIDEO').getByRole('button', { name: 'Try again' }).click()
+  await expect(listOf(page, 'VIDEO').locator('li')).toHaveCount(2)
+})
+
+test('a room that is closed for friends keeps its list', async ({ page }) => {
+  await openHome(page, 'hidden=1')
+  await openBook(page)
+  for (const room of [BOOKS_ROOM, FILMS_ROOM]) await box(page, room).click()
+  await expect.poll(async () => (await stored(page)).openRooms).toEqual([])
+  await turnToHidden(page)
+  for (const wing of ['BOOKS', 'VIDEO']) await expect(listOf(page, wing).locator('li')).toHaveCount(2)
+})
+
+for (const [width, height] of [[1150, 650], [820, 460], [390, 844]] as const) {
+  test(`the page "Only for you" has space for all its words in the test language, ${String(width)}x${String(height)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await openHome(page, 'hidden=12&language=test&wings=BOOKS,VIDEO,GAMES')
+    await page.locator('[data-object="address-book"]').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.room.addressBook.isStill)
+    await rest(page)
+    const items = new Set<string>()
+    await walk(page, async (name) => {
+      const found = await book(page).locator('.book-side:not([inert]) .book-page[data-kind="hidden"]').evaluateAll((pages) => pages.map((each) => ({
+        over: Math.max(each.scrollHeight - each.clientHeight, each.scrollWidth - each.clientWidth),
+        cut: [...each.querySelectorAll<HTMLElement>('h2, h3, p, li > span, li button')].filter((word) => word.scrollHeight > word.clientHeight + 1 && word.clientHeight > 0).map((word) => word.textContent),
+        items: [...each.querySelectorAll('li button')].map((word) => word.getAttribute('aria-label') ?? ''),
+      })))
+      for (const { over, cut, items: names } of found) {
+        expect.soft(over, name).toBeLessThanOrEqual(0)
+        expect.soft(cut, name).toEqual([])
+        for (const one of names) items.add(one)
+      }
+      expect.soft((await readSizes(page)).filter(({ size }) => size < LEAST_SIZE - 0.05), name).toEqual([])
+    })
+    expect(items.size).toBe(36)
+  })
+}
 
 test('without contact to other libraries, the book is there and says it', async ({ page }) => {
   await openHome(page, 'contact=off')

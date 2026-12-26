@@ -226,9 +226,9 @@ fun failFriends(gateway: JsGateway, isFailing: Boolean) {
     (gateway.api as? InMemoryGateway)?.isFriendsFailing = isFailing
 }
 
-/** The own library as each friend sees it now. `null` without a gateway of [createInMemoryGateway] and without a session. */
+/** The own library of the room of [gateway] as each friend sees it now. `null` without a gateway of [createInMemoryGateway] and without a session. */
 @JsExport
-fun seeAsFriend(gateway: JsGateway): SeenLibrary? = (gateway.api as? InMemoryGateway)?.seeAsFriend()?.let(::SeenLibrary)
+fun seeAsFriend(gateway: JsGateway): SeenLibrary? = (gateway.api as? InMemoryGateway)?.seeAsFriend(gateway.wing)?.let(::SeenLibrary)
 
 /** The user opens or closes a room for friends on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it. */
 @OptIn(DelicateCoroutinesApi::class)

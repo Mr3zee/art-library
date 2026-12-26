@@ -203,7 +203,7 @@
 /* `addressPages.ts` counts with these heights. */
 .book-list h3 {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   height: var(--room-line);
   margin: 0;
   font-family: var(--font-typewriter);
@@ -233,8 +233,11 @@
 }
 
 .book-list li > span {
+  box-sizing: border-box;
   min-width: 0;
   max-height: var(--line);
+  /* The letters reach below the last line. */
+  padding-block: 0.15em;
   overflow: hidden auto;
   scrollbar-width: none;
 }

@@ -30,7 +30,7 @@ class HiddenItemsTest {
     private suspend fun FriendsRoom.itemOf(kind: ItemKind, wing: Wing): LibraryItem =
         server.library(wing).getLibrary().items.first { it.kind == kind }
 
-    /** Two books and three items of the room of the films. The room of the books is there already, and it learns it. */
+    /** Two books, a film, and a series. The room of the books is there already, and it learns it. */
     private suspend fun FriendsRoom.hideSomeItems() {
         server.hideSomeItems()
         session.catchUp()
@@ -195,7 +195,7 @@ class HiddenItemsTest {
         val model = room.sharing()
         model.refresh()
         val hidden = model.state.value.hidden.flatMap { it.items.orEmpty() }.map { it.itemId }
-        assertEquals(5, hidden.size)
+        assertEquals(4, hidden.size)
         room.expire()
         assertEquals(emptyList(), model.state.value.hidden)
         room.registerOther()

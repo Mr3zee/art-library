@@ -1,11 +1,10 @@
-import type { HiddenItemView } from 'art-library-client'
 import { t } from '../../texts/texts.ts'
-import type { HiddenPart } from './addressPages.ts'
+import type { HiddenLine, HiddenPart } from './addressPages.ts'
 import { kindName, roomWord, untitled } from './roomWords.ts'
 import type { AddressBookState } from './useAddressBook.ts'
 
 /** The line below the title: the people, or else the name of the kind, and then the years. */
-function factsOf({ kind, people, firstYear, lastYear }: HiddenItemView): string {
+function factsOf({ kind, people, firstYear, lastYear }: HiddenLine): string {
   const names = people.length > 0 ? people : [kindName(kind)]
   if (firstYear == null) return names.join(', ')
   const first = String(firstYear)
@@ -21,7 +20,7 @@ interface HiddenPageProps {
 /** A page of the list "Only for you". A line stays after its press, so the reader can take the press back. */
 export function HiddenPage({ parts, sharing, model }: HiddenPageProps) {
   const hidden = new Set(sharing.hidden.flatMap(({ items }) => items?.map(({ itemId }) => itemId) ?? []))
-  const lineOf = (item: HiddenItemView) => {
+  const lineOf = (item: HiddenLine) => {
     const { itemId } = item
     const isHidden = hidden.has(itemId)
     const title = item.title ?? untitled(item.kind)
