@@ -3,13 +3,34 @@ import { hash } from '../../design/noise.ts'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import type { Engine } from '../Engine.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { DEPTH, type CardPlace } from './catalogRect.ts'
 import type { PaperParts } from './PaperLayer.tsx'
+import type { ScreenPose } from './Papers.ts'
 import { CARD_LIMIT, cardsFor } from './pile.ts'
+import { standIn } from './standIn.ts'
 
 /** A new card comes from this height over the pile. */
 const FALL = 12
 const THICKNESS = 0.16
+/** The pile lies on the card of the list. */
+const PILE_Z = DEPTH.list + 0.6
+/** The pile of cards on the list, in CSS pixels from the upper right corner of the card. */
+const PILE = { right: 22, top: 46, width: 104, height: 84 }
+
+/** The pile leaves while its card stays. So it goes straight down into the drawer in front of the card, and not through it. */
+export function placePile(engine: Engine, drawer: number, place: CardPlace) {
+  const { rect: card } = place
+  const { home, stands } = standIn(engine, drawer, place)
+  return {
+    rect: { left: card.left + card.width - PILE.width - PILE.right, top: card.top + PILE.top, width: PILE.width, height: PILE.height },
+    z: PILE_Z,
+    home: (scene: Engine): ScreenPose => ({ ...home(scene), z: PILE_Z - scene.objects.drawers.restOf(drawer) }),
+    // The pile goes with its card, so it stands on the same drawer.
+    drift: stands.drift,
+  }
+}
 
 /**
  * A pile of small index cards on the card of a list. The reader looks at it from above: each card lies a little different, so
