@@ -211,15 +211,12 @@ test.describe('the messages of the room', () => {
       await page.evaluate(() => {
         const { note, sign } = window.room.engine.objects
         note.show('The library doesn\'t answer. Try again later.')
-        // The room has no news, so its next render would take this note down, for example when a late script arrives.
-        note.show = () => undefined
         sign.refuse(true)
       })
       await expectReadable(page, 'note', light)
       await expectReadable(page, 'sign', light)
       await page.evaluate(() => {
         const { note, sign } = window.room.engine.objects
-        Reflect.deleteProperty(note, 'show')
         note.show(null)
         sign.refuse(false)
       })

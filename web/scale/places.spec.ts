@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, restTexts, someBook, START_LIMIT, test, WINDOWS } from './room.ts'
+import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, restTexts, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 /** 10 of them are the chair and the sign, which only a room with a neighbor has. */
@@ -161,9 +161,6 @@ test('a reload and another window keep the place of each book', { tag: NIGHTLY }
 
 test('the scene stays in its budgets and draws nothing at rest', async ({ page }) => {
   await open(page)
-  // The late scripts load while the room is at rest, one after the other. The pages of a book and then the key of the keeper cost one frame.
-  await page.waitForFunction(() => window.desk.keeper !== null, null, { timeout: START_LIMIT })
-  await rest(page)
   // The last frame can have only a part of the picture.
   const atRest = await page.evaluate(() => {
     window.room.engine.takePicture()
