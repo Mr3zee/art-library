@@ -42,3 +42,18 @@ void test('the frames don’t change the curve', () => {
   rough.step(0.2)
   assert.ok(Math.abs(fine.light - rough.light) < 1e-6)
 })
+
+void test('the wire still glows a little when it lights nothing, and then it is dark', () => {
+  const filament = new Filament(1.25)
+  filament.isOn = true
+  filament.jump()
+  assert.equal(filament.ember, 1)
+  filament.isOn = false
+  // While the light goes away, the wire is always the brighter one of the two.
+  for (let time = 0.4; time < 1.2; time += 0.1) {
+    run(filament, time === 0.4 ? 0.4 : 0.1)
+    assert.ok(filament.ember > filament.light && filament.ember > 0, `${String(time)}: ${String(filament.light)} ${String(filament.ember)}`)
+  }
+  run(filament, 4)
+  assert.equal(filament.ember, 0)
+})
