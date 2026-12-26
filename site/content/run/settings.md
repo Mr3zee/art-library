@@ -13,7 +13,7 @@ An empty value is the same as no value. The tables show what you get then.
 |---|---|---|
 | `INSTANCE_NAME` | `Art Library` | The name on the card at the front desk |
 | `REGISTRATION_MODE` | `invite` | Who can register: `open`, `invite`, or `closed`. The first account always can. It counts only at the first start. See [Accounts](accounts.md#who-can-register). |
-| `LIBRARY_OPEN_WINGS` | `books` | The rooms that the instance has, with commas between them: `books`, `video` for films and series, and `games`. `books` must be in the list. Films, series, and games have no room in the web app yet, so keep the default. |
+| `LIBRARY_OPEN_WINGS` | `books` | The rooms that the instance has, with commas between them: `books`, `video` for films and series, and `games`. `books` must be in the list. The web app has no way to open a second room yet, so keep the default: another value changes nothing for your readers. |
 | `CRATE_MAX_BOOKS` | `64` | The most books that can wait in the "Give away" crate of one account, from 24 to 1,000. The room refuses a book much earlier, when the crate is full. This limit only stops a wrong client. |
 | `CARD_MAX_CROSSED_OUT_LINES` | `50` | The most crossed-out lines and crossed-out private notes that one book keeps, from 1 to 1,000. On a full card, the reader must rub one out before the next text can be crossed out. |
 
@@ -52,7 +52,7 @@ The database reads a password only when it creates its data. For a later change,
 |---|---|---|
 | `CATALOG_MAX_NEW_RECORDS_PER_DAY` | `500` | How many films, series, and games one user can write by hand in 24 hours: 1 to 100,000 |
 
-This release has no room for films, series, and games yet, so the setting has no effect for now.
+No reader can open a room for films, series, or games yet, so the setting has no effect for now.
 
 ## Reverse proxy
 

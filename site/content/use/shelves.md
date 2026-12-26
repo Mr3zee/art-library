@@ -1,6 +1,6 @@
 ---
 title: Shelves and order
-description: After this page, you can name, move, sort, and remove your shelves.
+description: After this page, you can name, move, sort, and remove your shelves, and turn a book.
 ---
 
 Each shelf has a name on a brass holder. You decide what a shelf means: a topic, a room at home, or the books for this winter.
@@ -49,16 +49,15 @@ The ring keeps the labels of the shelves that you removed. An empty shelf leaves
 2. Choose a label.
 3. Choose "Hang it up again".
 
-The shelf comes back to its old place, with its books in their old order. A book that you moved since then stays where it is. With a mouse, you can also drag the newest label from the
-ring to a place in the bookcase.
+The shelf comes back to its old place, with its books in their old order. A book that you moved since then stays where it is. With a mouse, you can also drag the newest label from the ring to a place in the bookcase.
 
 To throw a label away, choose "Throw it away", and then "Tear it up". The books stay where they are, but this shelf can't come back. The ring has space for 10 labels.
 
-## Turn a book or a film {objects: Item on its shelf}
+## Turn a book {objects: Item on its shelf}
 
-A book can stand, lie, or show its front cover. In the film room, a can does the same.
+A book can stand, lie, or show its front cover.
 
-| With | Turn the item |
+| With | Turn the book |
 |---|---|
 | Mouse | Click it with the right button. |
 | Finger | Hold it with one finger, and tap with a second one. |
@@ -66,12 +65,12 @@ A book can stand, lie, or show its front cover. In the film room, a can does the
 
 The first turn lays it down. The second one shows its cover, and the third one lets it stand again.
 
-- A lying item goes onto the stack at its left, or it starts a new stack. A stack has at most 8 items.
-- You can also drag an item onto a stack.
-- A lying item and a front cover need more space than a spine. When the board is full, its last items go to the next board. The order stays the same.
-- To take a turn back, turn the item again.
+- A lying book goes onto the stack at its left, or it starts a new stack. A stack has at most 8 books.
+- You can also drag a book onto a stack.
+- A lying book and a front cover need more space than a spine. When the board is full, its last books go to the next board. The order stays the same.
+- To take a turn back, turn the book again.
 
-The library remembers how each item is, also when you sort the shelf. Your friends see it too. On the wishlist cart and in the crate, all items stand.
+The library remembers how each book is, also when you sort the shelf. Your friends see it too. On the wishlist cart and in the crate, all books stand.
 
 ## Tidy up a shelf
 

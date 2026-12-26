@@ -3,31 +3,41 @@ title: What comes next
 description: What people are working on, and what the library can't do yet.
 ---
 
-This page has no dates, because nobody can promise them. Everything here is in work or planned. Nothing here works in the room today.
+This page has no dates, because nobody can promise them. Nothing here works for a reader today, except where the text says so.
 
-## Friends in the room
+## Films and series
 
-Two libraries can already talk to each other behind the scenes. The room has no objects for it yet. They will be an address book, letters, and a door to the room of a friend. [Friends](use/friends.md) explains what a friend will see.
+Films and series get a room of their own beside the room for books. A large part of it is built, but the library has no way to open it yet. The room for games comes after it.
 
-## More things that wait
+You will write the card of a film, a series, or a game by hand.
 
-A book in the crate and a crossed-out line on a library card wait for you, with no hurry. Removed shelves will do the same.
+## A book from a friend
+
+You can visit a friend and read the cards of their books. You can't take a copy of a book home to your wishlist yet.
 
 ## Care for the library, in the room
 
-The administrator will find the accounts, the backup, and the contact with other libraries as objects in the room. Until then, some of these tasks need a terminal.
+The administrator has the [brass key](run/accounts.md#the-keepers-side-of-the-desk) and the way to the keeper's side of the desk. The desk is still empty there. These tasks get their objects on it:
+
+- The accounts of the readers
+- A link for a new password, and the card on which the reader writes it
+- The contact with other libraries, and its test
+- The key of the library
+- The choice who can register
+
+Until then, these tasks need [a terminal](run/accounts.md#accounts-in-the-terminal).
+
+## A copy of your data, in the room
+
+The library can already make [a copy of your data](use/privacy.md#take-your-data-with-you). It needs a command in a terminal. An object in the drawer of the front desk is planned for it.
 
 ## A help book
 
 A real book on the front desk will explain the room, one object on each page.
 
-## More than books
+## New books in a crate, and lists from other services
 
-Movies, series, and video games will get their own places. Music comes after them.
-
-## Bring your books from another service
-
-You will be able to bring your list from another book service. New books will arrive in a delivery crate, and you will put them on the shelves.
+New books will arrive in a delivery crate, and you put them on the shelves. Then you will also be able to bring your list from another book service.
 
 ## Other languages
 
@@ -36,3 +46,10 @@ The room speaks American English today. Dates have the order of your region alre
 ## A first release
 
 There is no version number that you can rely on, and no tested way from an old version to a new one. Both come with the first release.
+
+## Not planned for now
+
+- Music
+- Data, pictures, and lists from other services for films, series, and games
+- A room that is made for the window of a phone, and an app for a phone
+- A library that the project runs for you

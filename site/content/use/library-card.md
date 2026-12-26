@@ -90,16 +90,13 @@ To change the status, press the ribbon in the open book and choose another one. 
 
 ### Sew a ribbon on again {objects: Cut ribbon on the ribbon card}
 
-A ribbon that you cut off stays on the paper, with loose threads at its end. "Sew it on again" brings it back, and its books get it again. A book that got another ribbon since then keeps
-the new one.
+A ribbon that you cut off stays on the paper, with loose threads at its end. "Sew it on again" brings it back, and its books get it again. A book that got another ribbon since then keeps the new one.
 
 To throw a cut ribbon away, press its name. Then choose "Throw it away" and "Throw it away for good".
 
 ## A book that you didn't finish {objects: Foot of the library card}
 
 You can keep a rating and a review for a book that you never finished. Press "Not finished? Write why" at the foot of the card. The line gets the mark "Not finished" and has no date.
-
-![The card with a line that has the mark Not finished and a short text.](not-finished.webp "A line for a book that you stopped")
 
 The offer is there until the card has a read. If you finish the book later, the line stays, and the sticker shows the rating of the new read.
 

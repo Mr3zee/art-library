@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import type { Tokens } from 'marked'
 import exceptions from '../objects.json' with { type: 'json' }
+import topics from '../topics.json' with { type: 'json' }
 import { codeOf, loadPages, marked, output, plain, repository, root, site, walk } from './pages.ts'
 import { contrast, dark, light, PAIRS } from './palette.ts'
 
@@ -16,6 +17,7 @@ checkImages()
 checkCommands()
 checkSettings()
 checkObjects()
+checkTopics()
 checkColors()
 checkPrivacy()
 
@@ -236,6 +238,25 @@ function checkObjects() {
   for (const [name, path] of marks) if (!objects.has(name)) report(path, `The table "World objects" has no object "${name}".`)
   for (const name of left) if (!objects.has(name)) report('site/objects.json', `The table "World objects" has no object "${name}".`)
   console.log(`${String(marks.size)} of ${String(objects.size)} objects have a section, ${String(left.size)} are exceptions.`)
+}
+
+/**
+ * Each group of texts of the app has a section, so a new object in the room can't come without a look at the site. A planned group has a section on
+ * the page `next`, and the check fails when the app has its first text.
+ */
+function checkTopics() {
+  const { built, planned, ignored }: Record<'built' | 'planned' | 'ignored', Record<string, string>> = topics
+  const messages = Object.keys(JSON.parse(read('shared/messages/en-US.json')) as Record<string, string>)
+  const isIn = (key: string, group: string) => key === group || key.startsWith(`${group}.`)
+  const sections = new Set(pages.flatMap(({ path, headings }) => headings.map(({ id }) => `${path}#${id}`)))
+  for (const [group, section] of Object.entries({ ...built, ...planned })) if (!sections.has(section)) report('site/topics.json', `"${group}" names the section ${section}, and no page has it.`)
+  for (const group of Object.keys({ ...built, ...ignored })) if (!messages.some((key) => isIn(key, group))) report('site/topics.json', `The app has no text "${group}" any more. Remove the line, and check its section.`)
+  for (const [group, section] of Object.entries(planned)) {
+    if (messages.some((key) => isIn(key, group))) report('site/topics.json', `The app has texts "${group}" now. Is the object there for a reader? Then describe it, change ${section}, and move the line to "built". Otherwise move the line only.`)
+  }
+  const known = Object.keys({ ...built, ...planned, ...ignored })
+  const unknown = new Set(messages.filter((key) => !known.some((group) => isIn(key, group))).map((key) => key.split('.').slice(0, 2).join('.')))
+  for (const group of unknown) report('site/topics.json', `The app has new texts "${group}". Describe the object, remove it from content/next.md, and add a line to "built" with its section.`)
 }
 
 function checkColors() {
