@@ -10,6 +10,7 @@ import {
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Binding } from '../books/caseGeometry.ts'
+import { readCell } from '../books/smallVersions.ts'
 import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
 import { setUniforms } from '../picture/reach.ts'
 import { shareShadow } from './shadows.ts'
@@ -219,6 +220,7 @@ const partFragmentPars = /* glsl */ `
   varying float vAcross;
   varying float vFacing;
   varying vec4 vCan;
+  ${readCell}
   vec3 toLinear(vec3 color) {
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
   }`
@@ -243,23 +245,31 @@ ${canColor}
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.75 + vec3(0.11, 0.095, 0.075), rubbed);
     diffuseColor.rgb *= 1.0 + (detail.r - 0.5) * uTone;
     float ink = 0.0;
+    // All of this is outside of the branches, see readCell.
+    // The triangles of the round ends are smaller than a pixel, and the card finds wrong ways there too.
+    bool isAtEdge = fwidth(vPart) > 0.001 || toEnd < 1.5;
+    vec2 at = vAtlas.xy + clamp(vec2(vInBook.x / vBookSize.x, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0) * vAtlas.zw;
+    vec2 onCover = vCover.xy + clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0) * vCover.zw;
+    vec2 toRight = dFdx(at);
+    vec2 toTop = dFdy(at);
+    vec2 coverToRight = dFdx(onCover);
+    vec2 coverToTop = dFdy(onCover);
+    bool needsWays = prepareCell(uAtlas, vAtlas, isAtEdge, at, toRight, toTop);
+    bool coverNeedsWays = prepareCell(uCover, vCover, isAtEdge, onCover, coverToRight, coverToTop);
     if (vPart < 0.5 && vShares.y > 0.0 && vNormal.z > -2.0) {
-      vec2 share = vec2(vInBook.x / vBookSize.x, 1.0 - vInBook.y / vBookSize.y);
-      vec2 at = vAtlas.xy + clamp(share, 0.0, 1.0) * vAtlas.zw;
-      vec4 text = texture2D(uAtlas, at);
+      vec4 text = readCell(uAtlas, at, toRight, toTop, needsWays);
       vec3 color = toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0));
       ink = text.a * vShares.y;
       letter = ink * smoothstep(0.32, 0.5, distance(sqrt(color), sqrt(vColor.rgb)));
       foil = ink * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold)));
       dent = vec2(
-        texture2D(uAtlas, at + vec2(uAtlasTexel.x, 0.0)).a - texture2D(uAtlas, at - vec2(uAtlasTexel.x, 0.0)).a,
-        texture2D(uAtlas, at - vec2(0.0, uAtlasTexel.y)).a - texture2D(uAtlas, at + vec2(0.0, uAtlasTexel.y)).a
+        readCell(uAtlas, at + vec2(uAtlasTexel.x, 0.0), toRight, toTop, needsWays).a - readCell(uAtlas, at - vec2(uAtlasTexel.x, 0.0), toRight, toTop, needsWays).a,
+        readCell(uAtlas, at - vec2(0.0, uAtlasTexel.y), toRight, toTop, needsWays).a - readCell(uAtlas, at + vec2(0.0, uAtlasTexel.y), toRight, toTop, needsWays).a
       ) * uStamp * vShares.y;
       diffuseColor.rgb = mix(diffuseColor.rgb, color * (1.0 - 0.1 * (0.5 - detail.r)), ink);
     }
     if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
-      vec2 onCover = clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0);
-      vec4 image = texture2D(uCover, vCover.xy + onCover * vCover.zw);
+      vec4 image = readCell(uCover, onCover, coverToRight, coverToTop, coverNeedsWays);
       print = image.a * min(1.0, vShares.x);
       vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));

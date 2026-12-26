@@ -115,8 +115,8 @@ export const slowFrames = (page: Page, milliseconds: number) =>
 export const restTexts = (page: Page) => page.waitForFunction(() => !window.room.engine.atlas.hasWork, undefined, { polling: 100 })
 
 /**
- * The largest difference between the kept picture of the room and a complete new one, from 0 to 255. Almost all values are equal. At the round
- * sides of a spine, the filter of the graphics card reads a little of the text beside it in the texture, so a new text there changes a few values.
+ * The largest difference between the kept picture of the room and a complete new one, from 0 to 255. Almost all values are equal. The shader of
+ * the cans can still read a little of another picture at a round side, so a new text there changes a few values. The books have no such difference.
  */
 export const MOST_DIFFERENT = 2
 /** The most values that differ in one frame. */

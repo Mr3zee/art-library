@@ -15,6 +15,40 @@ export const MIXED_PX = 1.5 * WHOLE_PX
 /** The distance of the picture from the edge of its cell. Nearer to the edge, the filter also reads the next cell. */
 export const INSET_PX = WHOLE_PX / 2
 
+const glsl = (value: number) => value.toFixed(1)
+
+/**
+ * Reads the cell of one item in an atlas. The filter compares the place of a pixel with the places of the pixels beside it, to find how much of the atlas
+ * the pixel covers. In two cases it finds too much, and then it mixes the texts of items that nobody sees into this one:
+ *
+ * - At an edge of a part (`isAtEdge`), a pixel beside this one can take another branch of the shader. It has no place in the atlas then, and the result is
+ *   undefined. So the shader finds `toRight` and `toTop`, the ways in the atlas to the pixels beside, before its branches.
+ * - On a face that the reader sees almost from its edge, a pixel covers a long line of the atlas. So the ways have a longest length here.
+ *
+ * All other pixels use the usual filter, because explicit ways can cost more.
+ */
+export const readCell = /* glsl */ `
+  // Keeps the place one pixel inside of the cell, and gives the ways their longest length. The result is true when the usual filter is wrong for this pixel.
+  bool prepareCell(sampler2D atlas, vec4 cell, bool isAtEdge, inout vec2 at, inout vec2 toRight, inout vec2 toTop) {
+    vec2 size = vec2(textureSize(atlas, 0));
+    // The relief of the letters also reads the pixels beside the place.
+    vec2 edge = 1.0 / size;
+    at = clamp(at, cell.xy + edge, cell.xy + cell.zw - edge);
+    float right = length(toRight * size);
+    float top = length(toTop * size);
+    float reach = max(right, top);
+    toRight *= min(1.0, ${glsl(WHOLE_PX)} / max(right, 0.001));
+    toTop *= min(1.0, ${glsl(WHOLE_PX)} / max(top, 0.001));
+    // The usual filter can use the ways of one pixel for all four that the card draws together.
+    return isAtEdge || reach + fwidth(reach) > ${glsl(INSET_PX)};
+  }
+  vec4 readCell(sampler2D atlas, vec2 at, vec2 toRight, vec2 toTop, bool needsWays) {
+    // Before the branch, because the pixels beside this one must read it too.
+    vec4 usual = texture2D(atlas, at);
+    if (needsWays) return textureGrad(atlas, at, toRight, toTop);
+    return usual;
+  }`
+
 /**
  * Keeps the pictures of two items apart: the graphics card gets no version of the atlas in which they are mixed. Otherwise, it takes a very small
  * version for a side that the reader sees from its edge. The top of an item then has the colors of other items, and it changes with each new
