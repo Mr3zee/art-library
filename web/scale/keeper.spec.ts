@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { turnLampOff } from './contrast.ts'
-import { expectStill, objectOf, open, openWithoutScene, pass, press, rest, START_LIMIT, test } from './room.ts'
+import { expectStill, focusFrame, objectOf, open, openWithoutScene, pass, press, rest, START_LIMIT, test } from './room.ts'
 import { openHome } from './visits.ts'
 import { expectSolid } from './watch.ts'
 
@@ -151,6 +151,25 @@ test('the key leads along the desk to the keeper’s side, and back to the card'
   await expect(group(page)).toHaveCount(0)
   await expect(card(page)).toBeInViewport()
   await expectStill(page)
+})
+
+test('the key swings under the pointer and comes to rest, and in the hand it shows its flat side', async ({ page }) => {
+  await openDesk(page)
+  const widthOf = (probe: KeeperProbe | null) => (probe ? probe.metal.max[0] - probe.metal.min[0] : 0)
+  const still = await keeperOf(page)
+  await watchDesk(page)
+  const { x, y } = await objectOf(page, 'keeper-key')
+  await page.mouse.move(x, y, { steps: 2 })
+  await rest(page)
+  const sides = (await stopDesk(page)).flatMap(({ keeper }) => (keeper ? [keeper.metal.max[0]] : []))
+  expect(Math.max(...sides) - Math.min(...sides)).toBeGreaterThan(1)
+  expect((await keeperOf(page))?.metal).toEqual(still?.metal)
+  await expectStill(page)
+  await watchDesk(page)
+  await press(page, 'keeper-key')
+  await rest(page)
+  // The bow is 20 mm wide, and the bit makes the key wider on one side. A thin edge has 5 mm.
+  for (const { keeper } of await stopDesk(page)) expect(widthOf(keeper)).toBeGreaterThan(15)
 })
 
 test('an open drawer closes before the desk moves', async ({ page }) => {
@@ -473,4 +492,13 @@ test('the tag of the key says what needs attention, in words and for a screen re
   await expect(keyButton(page)).toHaveAccessibleName('Keeper’s side. No copy of the key.')
   await goToKeeper(page)
   await expect(keyButton(page)).toHaveAccessibleName('Back to your card. No copy of the key.')
+})
+
+test('a click on the brass key leaves no focus ring', async ({ page }) => {
+  await openDesk(page)
+  await goToKeeper(page)
+  expect(await focusFrame(page), 'at the side of the keeper').toBeNull()
+  await press(page, 'keeper-key')
+  await rest(page)
+  expect(await focusFrame(page), 'back at the card').toBeNull()
 })

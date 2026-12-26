@@ -1,0 +1,215 @@
+import { BufferAttribute, BufferGeometry, Matrix4, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
+import { hash } from '../../design/noise.ts'
+import { DESK } from '../deskPlan.ts'
+import { LiveForm, type Patch } from './LiveForm.ts'
+import { at } from './parts.ts'
+import { GRAIN_TILE, SolidBuilder } from './SolidBuilder.ts'
+
+/** The desk goes on beyond a very wide window, also while the reader is at the keeper's side at its left. */
+export const ENDS = { left: -1800, right: 1500 } as const
+/** The thickness of the desk top. */
+export const TOP = 12
+/** A half of the slot in the desk top, and the brass around it. The slot has space for two cards. */
+export const SLOT = { width: 103, depth: 4.6, rim: 6.6, end: 13, height: 1.2, round: 2 } as const
+/** The front of the desk is behind the edge of the top, so the top throws a shadow on it. */
+export const APRON = { z: 164, depth: 12, bottom: -64 } as const
+export const FRONT = APRON.z + APRON.depth
+const FLOOR = -460
+/** The posts divide the front into equal parts, and the drawer is one of them. */
+export const POST = { width: 56, pitch: 390, proud: 2 } as const
+/** The desk is nearer than the bookcase, and its wood has the same grain on the window. */
+const GRAIN = 2.1
+/** The picture of the wood starts again after this length, so no board is longer. */
+export const LONGEST_BOARD = GRAIN_TILE.length / GRAIN - 25
+/** The worked edge of the top as [z, y], from below: a flat lower side, a small step, and a round nose. */
+const NOSE = [[176, -12], [191.6, -12], [192, -11.6], [192, -10.4], [193.4, -10.2], [196.6, -9.2], [199, -6.9], [200, -4], [199.6, -1.7], [198.4, -0.4], [196.6, 0], [176, 0]] as const
+/** The half-round bar below the drawer. */
+const BEAD = [[170, -63.4], [179.4, -63.4], [180.6, -62.7], [181.2, -61.4], [180.6, -60.1], [179.4, -59.4], [170, -59.4]] as const
+const FOOT = [[170, -460], [189, -460], [189, -436], [188, -434.6], [185, -433], [183.4, -430.6], [183, -428], [170, -428]] as const
+
+/** Makes the grain of the wood finer. */
+export function fineGrain(geometry: BufferGeometry): BufferGeometry {
+  const uv = geometry.getAttribute('uv')
+  for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) * GRAIN, uv.getY(index) * GRAIN)
+  return geometry
+}
+
+/** Divides a length into boards. @param shift moves the joints, so they aren't in one line with the ones of the next row */
+export function boardsOf(from: number, to: number, shift: number): (readonly [from: number, to: number])[] {
+  const joints = [from]
+  for (let next = from + LONGEST_BOARD * (0.45 + 0.55 * shift); next < to - 60; next += LONGEST_BOARD) joints.push(next)
+  return joints.map((start, index) => [start, joints[index + 1] ?? to] as const)
+}
+
+/** The middle of each post that the desk has. */
+export const postsOf = (): number[] => {
+  const first = POST.pitch / 2
+  const count = Math.floor((ENDS.right + first - ENDS.left) / POST.pitch)
+  return Array.from({ length: count }, (_, index) => first - POST.pitch * (Math.ceil((first - ENDS.left) / POST.pitch) - 1) + index * POST.pitch).filter((x) => x < ENDS.right)
+}
+
+const STILL = new Matrix4()
+/**
+ * A board of the desk top with the grain of a block of `SolidBuilder`. It has only its upper side: the other boards, the bars, and the brass hide
+ * the other sides. The corners of its lower side show the collision check how thick it is.
+ */
+function addStave(wood: SolidBuilder, from: number, to: number, back: number, front: number, seed: number) {
+  const [middleX, middleZ] = [(from + to) / 2, (back + front) / 2]
+  const corners = [0, -TOP].flatMap((y) => ([[from, front], [to, front], [to, back], [from, back]] as const).map(([x, z]) => [x, y, z] as const))
+  const stave = new BufferGeometry()
+  stave.setAttribute('position', new BufferAttribute(new Float32Array(corners.flat()), 3))
+  stave.setAttribute('normal', new BufferAttribute(new Float32Array(corners.flatMap(() => [0, 1, 0])), 3))
+  // `add` makes a picture 10 times longer and 5 times wider.
+  stave.setAttribute('uv', new BufferAttribute(new Float32Array(corners.flatMap(([x, , z]) => [((x - middleX) / GRAIN_TILE.length) * 10, ((z - middleZ) / GRAIN_TILE.width) * 5])), 2))
+  stave.setIndex([0, 1, 2, 0, 2, 3])
+  wood.add(stave, STILL, 0.93 + hash(seed, 1, 5) * 0.14, seed)
+}
+
+/** The top from staves with a bar around its front edge, and the front from posts, rails, and panels. */
+export function addDesk(wood: SolidBuilder) {
+  let seed = 811
+  const { left, right } = ENDS
+  const stave = (from: number, to: number, back: number, front: number) => {
+    addStave(wood, from, to, back, front, seed++)
+  }
+  const rows = [[DESK.back, -150], [-150, -108], [-108, -62], [-62, -20], [20, 70], [70, 122], [122, 176]] as const
+  rows.forEach(([back, front], row) => {
+    for (const [from, to] of boardsOf(left, right, (row * 0.37) % 1)) stave(from, to, back, front)
+  })
+  // The row with the slot.
+  for (const [from, to] of [...boardsOf(left, -SLOT.width, 0.2), ...boardsOf(SLOT.width, right, 0.7)]) stave(from, to, -20, 20)
+  for (const [back, front] of [[-20, -SLOT.depth], [SLOT.depth, 20]] as const) stave(-SLOT.width, SLOT.width, back, front)
+  // The bars are narrow, so nobody sees the grain start again, and a joint would show.
+  wood.molding(NOSE, left, right, 859)
+
+  const posts = postsOf()
+  for (const x of posts) wood.block({ x: x - POST.width / 2, y: FLOOR, z: APRON.z - 14, width: POST.width, height: -TOP - FLOOR, depth: FRONT + POST.proud - APRON.z + 14, bevel: 0.9, grain: 'y', seed: seed++ })
+  const bays = [left, ...posts.map((x) => x + POST.width / 2)].map((from, index) => [from, (posts[index] ?? right + POST.width / 2) - POST.width / 2] as const)
+  for (const [from, to] of bays) {
+    const width = to - from
+    if (width < 20) continue
+    // Behind the drawer, the same bay is open.
+    if (from !== -to) {
+      wood.block({ x: from, y: DESK.drawer.bottom, z: APRON.z - 2, width, height: -TOP - DESK.drawer.bottom, depth: 10, bevel: 0.4, grain: 'x', seed: seed++, tint: 0.92 })
+      addField(wood, from + 9, DESK.drawer.bottom + 5, FRONT - 4, width - 18, -TOP - DESK.drawer.bottom - 10, seed++)
+    }
+    wood.block({ x: from, y: APRON.bottom - 6, z: APRON.z - 14, width, height: DESK.drawer.bottom - 1.4 - APRON.bottom + 6, depth: APRON.depth + 14, bevel: 0.5, grain: 'x', seed: seed++ })
+    wood.block({ x: from, y: FLOOR + 32, z: APRON.z - 2, width, height: 34, depth: APRON.depth + 1, bevel: 0.7, grain: 'x', seed: seed++ })
+    // The panel is from three upright boards.
+    const board = width / 3
+    for (let index = 0; index < 3; index++) wood.block({ x: from + index * board, y: FLOOR + 60, z: APRON.z - 6, width: board, height: APRON.bottom - FLOOR - 62, depth: 8, bevel: 0.2, grain: 'y', seed: seed++, tint: 0.94 })
+  }
+  wood.molding(BEAD, left, right, 861)
+  wood.molding(FOOT, left, right, 863)
+  // A box below the slot holds the cards, so nobody sees them through the open drawer.
+  wood.block({ x: -DESK.drawer.width / 2 - 2, y: -170, z: SLOT.depth + 4, width: DESK.drawer.width + 4, height: 170 - TOP, depth: 6, bevel: 0.8, grain: 'x', seed: 845, tint: 0.3 })
+}
+
+/** The raised middle of a panel: a flat face with a wide slope around it. The slope takes the light at the top and at the left. */
+export function addField(wood: SolidBuilder, x: number, y: number, z: number, width: number, height: number, seed: number) {
+  wood.block({ x, y, z, width, height, depth: 4, bevel: 3.2, grain: 'x', seed })
+}
+
+/** The brass around the slot as [distance to the slot, y], from the inside over the lip to the outer edge. */
+const LIP = (rim: number) => [[0, -TOP], [0, -5], [0, -1.4], [0.05, 0.1], [0.3, 0.75], [0.95, SLOT.height], [rim - 1.5, SLOT.height], [rim - 0.5, SLOT.height * 0.72], [rim, -0.05]] as const
+
+/**
+ * The throat of the slot: one plate of brass with a round lip that goes down into the desk top. Cards and hands polish the lip, and no light
+ * comes into the depth. Each side is a part of its own, so the collision check sees the hole.
+ */
+export function addThroat(brass: SolidBuilder) {
+  const { width, depth, rim, end, round } = SLOT
+  const shine = (x: number, y: number) => (y < -0.4 ? 0.5 * Math.exp((y + 0.4) / 1.6) : y > SLOT.height - 0.02 ? 1 + 0.16 * Math.exp(-((x / 80) ** 2)) : 1)
+  const add = (columns: number, wayOf: (share: number) => { x: number; z: number; nx: number; nz: number }) => {
+    const patch: Patch = {
+      columns, rows: LIP(rim).length, out: [0, 1, 0],
+      at: (column, row, spot) => {
+        const { x, z, nx, nz } = wayOf(column / (columns - 1))
+        const [away, y] = LIP(rim + (end - rim) * nx * nx)[row] ?? [0, 0]
+        Object.assign(spot, { x: x + nx * away, y, z: z + nz * away })
+      },
+    }
+    brass.add(new LiveForm([patch]).geometry, at(0, 0, 0), shine)
+  }
+  for (const side of [1, -1]) {
+    add(9, (share) => ({ x: (width - round) * (share * 2 - 1), z: side * depth, nx: 0, nz: side }))
+    // Around the end of the slot, from the front to the back.
+    add(25, (share) => {
+      const straight = depth - round
+      const length = Math.PI * round + 2 * straight
+      const way = share * length
+      const arc = (Math.PI / 2) * round
+      const turn = way < arc ? way / round : way < arc + 2 * straight ? Math.PI / 2 : (way - 2 * straight) / round
+      const z = way < arc ? straight : way < arc + 2 * straight ? straight - (way - arc) : -straight
+      return { x: side * (width - round + round * Math.sin(turn)), z: z + round * Math.cos(turn), nx: side * Math.sin(turn), nz: Math.cos(turn) }
+    })
+    addScrewOnTop(brass, side * (width + end * 0.55), SLOT.height, 0, 1.9, side * 0.5)
+  }
+}
+
+/** A screw that looks up. */
+export function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: number, radius = 1.3, turn = x) {
+  brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), at(x, y, z).scale(new Vector3(1, 0.5, 1)), 1)
+  brass.add(new PlaneGeometry(radius * 1.7, radius * 0.34), at(x, y + radius * 0.52, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).multiply(new Matrix4().makeRotationZ(turn)), 1)
+}
+
+/** The penholder of black rubber as [radius, way along the pen]. It is thickest where the fingers hold it. */
+export const PEN = [[0, -54], [1.1, -53.7], [1.7, -52.4], [2, -48], [2.6, -20], [3.05, 14], [3.1, 30], [2.8, 40], [2.7, 43]] as const
+/** The ring that holds the nib. */
+export const FERRULE = [[2.7, 42.4], [3.05, 42.4], [3.2, 42.8], [3.2, 45.8], [3, 46.2], [2.5, 46.4], [0, 46.4]] as const
+const NIB = { from: 45, length: 19, radius: 2.5, turn: 1.5, slit: 0.09 }
+
+/** The nib: a bent leaf of metal that ends in a point. Its slit goes from the hole to the point. */
+export function addNib(brass: SolidBuilder, pose: Matrix4) {
+  const { from, length, radius, turn, slit } = NIB
+  const leaf = (side: 1 | -1): Patch => ({
+    columns: 11, rows: 11, out: [side, 0, 0],
+    at: (column, row, spot) => {
+      const way = row / 10
+      const wide = radius * (way < 0.45 ? 1 : 0.07 + 0.93 * Math.cos(((way - 0.45) / 0.55) * (Math.PI / 2)) ** 1.1)
+      const angle = (column / 5 - 1) * turn
+      const reach = wide + side * 0.1
+      Object.assign(spot, { x: Math.cos(angle) * reach - 0.5 * way * way, y: from + way * length, z: Math.sin(angle) * wide })
+    },
+  })
+  brass.add(new LiveForm([leaf(1), leaf(-1)]).geometry, pose, (_x, y, z) => (y > from + length * 0.42 && Math.abs(z) < slit ? 0.1 : 1))
+}
+
+/** A flat piece for `footShade`. One value of the texture is the complete shadow, and the other one is none. */
+interface Fade {
+  /** The corners: two where the shadow is complete, and then two where it ends, in the same order. */
+  dark: readonly [Point, Point]
+  clear: readonly [Point, Point]
+}
+type Point = readonly [x: number, y: number, z: number]
+
+/** Shadows that are dark at one edge and end softly, for `footShade`: the edge of the picture of a round shadow, stretched along a line. */
+export function fades(parts: readonly Fade[]): BufferGeometry {
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  for (const { dark, clear } of parts) {
+    const start = positions.length / 3
+    for (const point of [...dark, ...clear]) positions.push(...point)
+    uvs.push(0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 1)
+    indices.push(start, start + 2, start + 1, start + 1, start + 2, start + 3)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
+  geometry.setIndex(indices)
+  return geometry
+}
+
+/** The shadow of the top on the front of the desk, on both sides of the drawer. The drawer has its own one, because it goes out of the shadow. */
+export const SHADOW = { height: 21, start: -TOP - 0.2, drawer: FRONT + 4.3 } as const
+export function buildTopShadow(): BufferGeometry {
+  const z = FRONT + POST.proud + 0.3
+  const inner = DESK.drawer.width / 2 + 1.5
+  const { start, height } = SHADOW
+  return fades([[ENDS.left, -inner], [inner, ENDS.right]].map(([from = 0, to = 0]) => ({ dark: [[from, start, z], [to, start, z]], clear: [[from, start - height, z], [to, start - height, z]] })))
+}
+export function buildDrawerShadow(): BufferGeometry {
+  const half = DESK.drawer.width / 2
+  return fades([{ dark: [[-half, 0, 0], [half, 0, 0]], clear: [[-half, -SHADOW.height, 0], [half, -SHADOW.height, 0]] }])
+}

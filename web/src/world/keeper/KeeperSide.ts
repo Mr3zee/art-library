@@ -39,6 +39,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   private onGone: () => void = () => undefined
   private readonly engine: Engine
   private stops: readonly number[] = [KEEPER_SIDE.middle]
+  /** The place of the walk in the last step. */
+  private walked = 0
   private state: KeeperState = { isKeeper: false, isAtKeeper: false, tag: 'NOTHING' }
 
   constructor(engine: Engine) {
@@ -77,7 +79,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     this.state = state
     this.key.tag.setTag(state.tag)
     if (before.isAtKeeper !== state.isAtKeeper) this.walk(state.isAtKeeper ? (this.stops[0] ?? KEEPER_SIDE.middle) : 0)
-    if (before.isKeeper !== state.isKeeper) this.desk.start()
+    if (before.isKeeper !== state.isKeeper) this.desk.wakeGuest()
   }
 
   private walk(x: number) {
@@ -154,7 +156,7 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   get isMoving(): boolean {
     const { way, lift } = this.key
     // On the desk top, the lift is 0. So a key in the hand still has to go down.
-    return this.needsSlot || lift.value !== 0 || (this.shareLeft >= NEAR && way.value === 1)
+    return this.needsSlot || lift.value !== 0 || this.key.isSwinging || (this.shareLeft >= NEAR && way.value === 1)
   }
 
   readonly step = (seconds: number) => {
@@ -171,6 +173,8 @@ export class KeeperSide implements RoomExtra, DeskGuest {
     way.step(seconds)
     key.setLifted(way.value === 1 && this.shareLeft >= NEAR)
     lift.step(seconds)
+    key.swing(seconds, seconds > 0 ? (desk.walk.x - this.walked) / seconds : 0)
+    this.walked = desk.walk.x
     if (goal === 0 && way.value === 0 && desk.walk.isHome) this.onGone()
   }
 
@@ -195,7 +199,14 @@ export class KeeperSide implements RoomExtra, DeskGuest {
   }
 
   get keySpot(): Hotspot {
-    return this.spot(this.key.boardX - BOARD.width / 2 - 4, -2, KEY_PLACE.z - 20, BOARD.width + 8, BOARD.height + 4, 30, 26)
+    return { ...this.spot(this.key.boardX - BOARD.width / 2 - 4, -2, KEY_PLACE.z - 20, BOARD.width + 8, BOARD.height + 4, 30, 26), onHover: this.answer }
+  }
+
+  /** The key swings on its hook under the pointer. */
+  private readonly answer = (isHovered: boolean) => {
+    if (!isHovered) return
+    this.key.touch()
+    this.desk.start()
   }
 
   /** The complete desk top with its front, for the hand that moves it. */
