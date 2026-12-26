@@ -152,7 +152,8 @@ const fragmentPars = /* glsl */ `
   uniform float uNight;
   uniform vec3 uNightPage;
   uniform float uDayPage;
-  float worn = 0.0;`
+  float worn = 0.0;
+  float scratch = 0.0;`
 
 const discardOutside = 'if (vFront > uEnd || (uIsInShelf && (vHeight < uRange.x || vHeight > uRange.y))) discard;'
 
@@ -167,6 +168,7 @@ const color = /* glsl */ `
   diffuseColor.rgb *= (0.5 + detail.r) * vTint;
   float curve = uHasRoots || uIsMetal ? length(fwidth(vNormal)) / max(0.02, length(fwidth(vViewPosition))) : 0.0;
   if (uIsMetal) {
+    if (uHasDetail) scratch = detail.r - texture2D(uDetail, vNormalMapUv, 3.0).r;
     worn = smoothstep(0.25, 1.4, curve);
     diffuseColor.rgb *= 1.0 + 0.28 * worn;
   }
@@ -213,14 +215,15 @@ const glow = /* glsl */ `
 /**
  * The picture of the light around the furniture is soft, so a metal would show one even tone, like soap. A real metal shows each lamp hard and the
  * dark room between them. So a reflection that is brighter than the mean light gets brighter, and a darker one gets darker.
- * The scratches of the brush break a wide reflection into fine lines.
+ * The scratches of the brush break a wide reflection into fine lines. `scratch` has only these lines, without the spots of the tarnish: on a long
+ * rail, strong spots would show where the picture of the brass starts again.
  */
 const reflection = /* glsl */ `
   #if defined( RE_IndirectSpecular )
     if (uIsMetal) {
       const vec3 SEEN = vec3(0.2126, 0.7152, 0.0722);
       float share = dot(radiance, SEEN) / max(1e-4, dot(irradiance, SEEN) * RECIPROCAL_PI);
-      share *= 1.0 + (detail.r - 0.5) * 5.0;
+      share *= max(0.2, 1.0 + scratch * 5.0);
       float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight);
       radiance *= clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night));
     }
@@ -235,7 +238,7 @@ const highlight = /* glsl */ `
     float light = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
     float most = mix(0.62, 0.3, clamp(toneMappingExposure - 1.0, 0.0, 1.0) * (1.0 - uOwnLight));
     if (light > 0.5) {
-      float brushed = 1.0 + (detail.r - 0.5) * 2.4 * smoothstep(0.5, 1.0, light);
+      float brushed = 1.0 + scratch * 2.4 * smoothstep(0.5, 1.0, light);
       outgoingLight *= brushed * (0.5 + most * (1.0 - exp(-(light - 0.5) / most))) / light;
     }
   }`
