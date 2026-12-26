@@ -35,7 +35,7 @@ const LATE: Limits = {
   NoCard: [2, 1],
   BookPages: [58.5, 19.2],
   /** Only a reader with films loads it. */
-  filmRoom: [68.1, 27.2],
+  filmRoom: [76.2, 30.6],
   /** The papers of an open film can and of the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [20.9, 7.7],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */

@@ -1,5 +1,5 @@
 import { getCanStandMm, getStackRules, type BookView } from 'art-library-client'
-import { Color, DoubleSide, type IUniform, type Texture } from 'three'
+import { Color, type IUniform, type Texture } from 'three'
 import colors from '../../design/films.colors.json' with { type: 'json' }
 import { tokens as design } from '../../design/design.ts'
 import { formats, t } from '../../texts/texts.ts'
@@ -17,6 +17,7 @@ import { createShelfCan, createStand } from './canGeometry.ts'
 import { planCan } from './canPlan.ts'
 import { restOf, tapeOf, weightOf } from './canStyle.ts'
 import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand } from './paintBand.ts'
+import { createFilmMaterial } from './filmMaterial.ts'
 import { filmStatus } from './filmText.ts'
 import { OpenCan } from './OpenCan.ts'
 
@@ -114,9 +115,9 @@ export const films: ItemKind = {
     const own = {
       shelf: create(materials.covers),
       hand: create(poster),
-      reel: createPlainMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.42 }),
-      film: createSolidMaterial({ color: colors.black, roughness: 0.38, metalness: 0.2 }),
-      leader: createSolidMaterial({ roughness: 0.45, side: DoubleSide }, { isTinted: false }),
+      reel: createSolidMaterial({ color: colors.tin.light, metalness: 0.75, roughness: 0.42, normalMap: shared.surfaces.brass.normal, shadowSide: null }, { detail: shared.surfaces.brass.detail, tile: shared.surfaces.brass.tile, isTinted: false }),
+      film: createSolidMaterial({ color: colors.acetate, roughness: 0.34 }),
+      leader: createFilmMaterial(),
       clip: createPlainMaterial({ color: design['color.brass.base'], metalness: design['material.brass.metalness'], roughness: design['material.brass.roughness'] }),
     }
     return {
