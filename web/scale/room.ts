@@ -2,6 +2,7 @@ import { expect, test as current, type Locator, type Page } from '@playwright/te
 import { SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
 import { within } from '../scripts/limits.ts'
 import type { RoomProbe } from '../src/world/testHook.ts'
+import { clockOf } from './silent.ts'
 
 declare global {
   interface Window {
@@ -49,13 +50,22 @@ export async function open(page: Page, books = BOOKS, crated: number | 'full' = 
   await rest(page)
 }
 
-/** Lets time pass for the page. `page.waitForTimeout` waits for real time, and the page can have a faster clock, see `scale/clock.ts`. */
-export const pass = (page: Page, milliseconds: number) =>
-  page.evaluate(async (time) => {
+const LONG_WAIT = 60_000
+
+/**
+ * Lets time pass for the page. `page.waitForTimeout` waits for real time, and the page can have a faster clock, see `scale/clock.ts`. Only the
+ * `counted` clock skips a wait in the CI and in `pnpm test:scale`, so a long wait needs it.
+ */
+export async function pass(page: Page, milliseconds: number) {
+  if (milliseconds > LONG_WAIT && clockOf(page.context()) !== 'counted') {
+    throw new Error(`A wait of ${String(milliseconds / 1000)} s needs test.use({ clock: 'counted' }). With another clock, the CI waits for the real time.`)
+  }
+  await page.evaluate(async (time) => {
     window.setHurry?.(1)
     await new Promise((resolve) => setTimeout(resolve, time))
     window.setHurry?.(-1)
   }, milliseconds)
+}
 
 /** The room can take this time to start and to come to rest. The first frames of a room take about 50 seconds on a runner of the CI. */
 export const START_LIMIT = within(90_000, 300)
