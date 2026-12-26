@@ -436,9 +436,26 @@ for (const query of ['friends=40', 'hidden=1&wings=VIDEO,BOOKS,GAMES']) {
       for (const start of openings.keys()) {
         await turnPage(page, step > 0 ? 'Home' : 'End')
         for (let count = 0; count < start; count++) await turnPage(page, key)
+        // The last page alone doesn't show that a leaf turned, so each leaf on its way is counted by the words on its front.
+        await page.evaluate(() => {
+          const fronts: string[] = []
+          Object.assign(window, { fronts })
+          const look = () => {
+            const words = document.querySelector('.address-book .book-side[data-side="front"]')?.textContent
+            if (typeof words === 'string' && words !== fronts.at(-1)) fronts.push(words)
+          }
+          const observer = new MutationObserver(look)
+          observer.observe(document.querySelector('.address-book') ?? document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+          Object.assign(window, { stopLooking: () => { observer.disconnect() } })
+        })
         for (let count = 0; count < 3; count++) await page.keyboard.press(key)
         await rest(page)
         const reached = Math.min(last, start + 3)
+        const leaves = await page.evaluate(() => {
+          (Reflect.get(window, 'stopLooking') as () => void)()
+          return (Reflect.get(window, 'fronts') as string[]).length
+        })
+        expect(leaves, `${key} from opening ${String(start)}`).toBe(reached - start)
         expect(await read()).toBe(openings[step > 0 ? reached : last - reached])
       }
     }

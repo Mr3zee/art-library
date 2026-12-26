@@ -227,9 +227,11 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   const { left: leftPage } = pagesOfSpread(spread, hasTwoPages)
   const shownPages = [leftPage, pagesOfSpread(spread, hasTwoPages).right]
 
-  // The next turn begins when the leaf lies.
-  if (turn === null && spread !== (engine ? to : spread)) setTurn({ from: to, to: isLeafByLeaf ? to + Math.sign(spread - to) : spread, old: null, isForward: spread >= to })
-  const settled = useRef(spread)
+  /** What the reader wants now. A leaf reads it when it lies, because a press during its turn waits until then. */
+  const wish = useRef({ spread, isLeafByLeaf })
+  useLayoutEffect(() => {
+    wish.current = { spread, isLeafByLeaf }
+  })
   const body = engine?.objects.addressBook
   useLayoutEffect(() => {
     body?.setPlan(plan)
@@ -250,8 +252,10 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   useLayoutEffect(() => {
     if (!body || !turn) return
     body.turnLeaf(turn.isForward, turn.to / Math.max(1, last), () => {
-      settled.current = turn.to
-      setTurn(null)
+      const { to: lying } = turn
+      const { spread: wanted, isLeafByLeaf: isOneByOne } = wish.current
+      // The next leaf begins at once, from the pages that lie open now.
+      setTurn(wanted === lying ? null : { from: lying, to: isOneByOne ? lying + Math.sign(wanted - lying) : wanted, old: null, isForward: wanted > lying })
     })
     // The number of the pages can change during a turn. The leaf goes on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
