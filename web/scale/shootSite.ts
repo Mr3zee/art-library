@@ -105,7 +105,7 @@ const SHOTS: Record<string, Shot> = {
       await press(page, 'desk-call')
       await rest(page)
       const box = await deskBox(page)
-      return { ...box, left: box.left - 40, right: box.right + 40 }
+      return { ...box, left: box.left - 60, right: box.right + 60 }
     },
   },
   'desk-drawer': {

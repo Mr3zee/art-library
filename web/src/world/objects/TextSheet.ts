@@ -118,14 +118,14 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     context.strokeStyle = tokens[edge]
     context.lineWidth = EDGE.width
     // The line keeps its distance to a cut corner.
-    const corner = cut > 0 ? cut + inset * (Math.SQRT2 - 1) * Math.SQRT2 : 0
+    const corner = cut > 0 ? cut + inset * (Math.SQRT2 - 1) : inset
     context.beginPath()
-    context.moveTo(corner + (corner > 0 ? 0 : inset), inset)
-    context.lineTo(width - (corner || inset), inset)
-    context.lineTo(width - inset, corner || inset)
+    context.moveTo(corner, inset)
+    context.lineTo(width - corner, inset)
+    context.lineTo(width - inset, corner)
     context.lineTo(width - inset, height - inset)
     context.lineTo(inset, height - inset)
-    context.lineTo(inset, corner || inset)
+    context.lineTo(inset, corner)
     context.closePath()
     context.stroke()
   }
