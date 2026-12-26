@@ -33,7 +33,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
   const chrome = new SolidBuilder()
   const petrol = new SolidBuilder()
   const ivory = new SolidBuilder()
-    const brass = new SolidBuilder()
+  const brass = new SolidBuilder()
   const { width, below, above } = PLATE
 
   chrome.plate({ x: -3, y: -below - 3, z: -6, width: width + 6, height: below + above + 6, depth: 4, bevel: 1.4, round: 11, corners: 12, crown: 0.04 })
@@ -60,7 +60,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
     const { turn, z, side } = each
     const middle = { x: FILM.left + FILM.width / 2, z: z - side * BAR.radius }
     // The bar with a stud at each end, which holds it on the plate behind it.
-    chrome.add(turned([[0, -BAR.half], [BAR.radius - 0.8, -BAR.half], [BAR.radius - 0.25, -BAR.half + 0.6], [BAR.radius - 0.25, BAR.half - 0.6], [BAR.radius - 0.8, BAR.half], [0, BAR.half]], segments, 2), at(middle.x, turn, middle.z).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 4)))
+    chrome.add(turned([[0, -BAR.half], [BAR.radius - 1, -BAR.half], [BAR.radius - 0.5, -BAR.half + 0.6], [BAR.radius - 0.5, BAR.half - 0.6], [BAR.radius - 1, BAR.half], [0, BAR.half]], segments, 2), at(middle.x, turn, middle.z).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 4)))
     for (const end of [-1, 1]) {
       const reach = end * (BAR.half - 1.3) * Math.SQRT1_2
       const long = middle.z + 8.4

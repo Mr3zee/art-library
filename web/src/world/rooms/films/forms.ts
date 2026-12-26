@@ -1,5 +1,4 @@
-import { BufferAttribute, BufferGeometry, Curve, ExtrudeGeometry, LatheGeometry, Path, Shape, Vector2, Vector3 } from 'three'
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+import { BufferAttribute, BufferGeometry, Curve, LatheGeometry, Vector2, Vector3 } from 'three'
 import { at } from '../../objects/parts.ts'
 import { GRAIN_TILE, type Block, type SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { hash } from '../../../design/noise.ts'
@@ -227,15 +226,74 @@ export function ribbon(line: Curve<Vector3>, parts: number, width: number, thick
   return surface.build()
 }
 
-/** A round plate with round holes and soft edges. Its middle is the origin, and its back is at z = 0. */
-export function drilledDisc({ radius, depth, holes, bevel = 0.35, parts = 24 }: { radius: number; depth: number; holes: readonly (readonly [x: number, y: number, radius: number])[]; bevel?: number; parts?: number }): BufferGeometry {
-  const shape = new Shape().absarc(0, 0, radius - bevel, 0, Math.PI * 2, false)
-  for (const [x, y, hole] of holes) shape.holes.push(new Path().absarc(x, y, hole + bevel, 0, Math.PI * 2, true))
-  const disc = new ExtrudeGeometry(shape, { depth: depth - 2 * bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: parts }).translate(0, 0, bevel)
-  // An edge of the round stays soft, and the flat faces stay flat.
-  const smooth = toCreasedNormals(disc, 0.8)
-  if (smooth !== disc) disc.dispose()
-  return smooth
+export interface DrilledDisc {
+  radius: number
+  /** The free middle of the disc. A hub covers it. */
+  inner: number
+  depth: number
+  bevel?: number
+  /** A circle of holes: the distance from the middle of the disc, the radius, the angle of the first one, and the angle to the next one. */
+  holes: { reach: number; radius: number; first: number; step: number; count: number }
+  /** The parts of a hole, and of the outline between two holes. */
+  parts?: number
+}
+
+/**
+ * A round plate with a circle of holes and soft edges. Its middle is the origin, and its back is at z = 0. Each hole has a cell of its own: a part of
+ * the ring between two angles. Straight lines go from the edge of the hole to the edge of its cell, so no triangle can cross another hole.
+ */
+export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts = 32 }: DrilledDisc): BufferGeometry {
+  const surface = new Surface()
+  const { reach, step, first, count } = holes
+  const [outline, half, edge] = [radius - bevel, step / 2, holes.radius + bevel]
+  // The round edge from the front to the back: how far it is behind the outline, and where it looks.
+  const rounds = [90, 45, 0, 0, -45, -90].map((degrees, index) => {
+    const angle = (degrees * Math.PI) / 180
+    return { back: bevel * (1 - Math.cos(angle)), out: Math.cos(angle), z: (index < 3 ? depth - bevel : bevel) + bevel * Math.sin(angle), front: Math.sin(angle) }
+  })
+  /** Two rows of points, the outer one first, as the front and as the back of the disc. */
+  const faces = (outer: readonly (readonly [number, number])[], within: readonly (readonly [number, number])[]) => {
+    for (const [z, front, rows] of [[depth, 1, [outer, within]], [0, -1, [within, outer]]] as const) {
+      const start = surface.count
+      for (const [x, y] of rows.flat()) surface.push([x, y, z], [0, 0, front], y, x)
+      surface.grid(start, 2, outer.length)
+    }
+  }
+  const arc = (from: number, to: number, size: number) => Array.from({ length: parts + 1 }, (_, part) => {
+    const angle = from + ((to - from) * part) / parts
+    return [Math.cos(angle) * size, Math.sin(angle) * size] as const
+  })
+  const corners = [[outline, -half], [outline, half], [inner, half], [inner, -half]].map(([size = 0, angle = 0]) => Math.atan2(Math.sin(angle) * size, Math.cos(angle) * size - reach))
+  const rays = [...Array.from({ length: parts }, (_, part) => (part / parts) * Math.PI * 2 - Math.PI), Math.PI, ...corners].sort((a, b) => a - b)
+  /** The way from the middle of a hole to the edge of its cell. */
+  const wayOut = (angle: number) => {
+    const [x, y] = [Math.cos(angle), Math.sin(angle)]
+    const toCircle = (size: number, sign: 1 | -1) => -reach * x + sign * Math.sqrt((reach * x) ** 2 - reach ** 2 + size ** 2)
+    const toSide = (side: number) => (reach * Math.sin(side)) / (y * Math.cos(side) - x * Math.sin(side))
+    return Math.min(...[toCircle(outline, 1), toCircle(inner, -1), toSide(half), toSide(-half)].filter((way) => way > 0))
+  }
+  for (let hole = 0; hole < count; hole++) {
+    const turn = first + hole * step
+    const place = (angle: number, way: number) => {
+      const [x, y] = [reach + Math.cos(angle) * way, Math.sin(angle) * way]
+      return [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)] as const
+    }
+    faces(rays.map((angle) => place(angle, wayOut(angle))), rays.map((angle) => place(angle, edge)))
+    const start = surface.count
+    for (const { back, out, z, front } of rounds) for (const angle of rays) {
+      surface.push([...place(angle, holes.radius + back), z], [-Math.cos(angle + turn) * out, -Math.sin(angle + turn) * out, front], z, angle * holes.radius)
+    }
+    surface.grid(start, rounds.length, rays.length)
+  }
+  const [from, to] = [first + (count - 0.5) * step, first - half + Math.PI * 2]
+  if (to - from > 1e-3) faces(arc(from, to, outline), arc(from, to, inner))
+  const start = surface.count
+  const around = Array.from({ length: 97 }, (_, part) => (part / 96) * Math.PI * 2)
+  for (const { back, out, z, front } of rounds.toReversed()) for (const angle of around) {
+    surface.push([Math.cos(angle) * (radius - back), Math.sin(angle) * (radius - back), z], [Math.cos(angle) * out, Math.sin(angle) * out, front], z, angle * radius)
+  }
+  surface.grid(start, rounds.length, around.length)
+  return surface.build()
 }
 
 /** The edges of many turns of film, seen from the side: each turn has its own height and tone. The axis is Y, and the middle is at y = 0. */

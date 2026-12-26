@@ -1,4 +1,4 @@
-import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, CurvePath, LineCurve3, QuadraticBezierCurve3, Vector3, type BufferGeometry } from 'three'
+import { CylinderGeometry, Matrix4, PlaneGeometry, TorusGeometry, TubeGeometry, CurvePath, LineCurve3, QuadraticBezierCurve3, Shape, ShapeGeometry, Vector2, Vector3, type BufferGeometry } from 'three'
 import type { Tokens } from '../../../design/schema.ts'
 import { hash } from '../../../design/noise.ts'
 import { DRAW_ORDER } from '../../drawOrder.ts'
@@ -40,8 +40,11 @@ function boardOutline(back: number, front: number, top: number, thick: number) {
   ] as [number, number][]
 }
 
-function buildBoard(wood: SolidBuilder, left: number, right: number, top: number, thick: number, depth: number, seed: number) {
+/** @param hasEnds the reader sees the end grain of the board. In the cabinet, the sides hide it */
+function buildBoard(wood: SolidBuilder, left: number, right: number, top: number, thick: number, depth: number, seed: number, hasEnds = false) {
   const outline = boardOutline(-depth, 0, top, thick)
+  // From the left, the outline is a mirror picture, because Z goes to the right there.
+  if (hasEnds) for (const [x, side] of [[left, 1], [right, -1]] as const) wood.add(new ShapeGeometry(new Shape(outline.map(([z, y]) => new Vector2(side * z, y)))), at(x, 0, 0).multiply(new Matrix4().makeRotationY((-side * Math.PI) / 2)), 0.72, seed)
   wood.molding(outline, left, right, seed, { front: -GROOVE.front, middle: -(GROOVE.front + GROOVE.back) / 2, floor: top - GROOVE.deep })
 }
 
@@ -210,7 +213,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
 
 function buildTrolleyBoards({ cart, row, plank }: Room, boards: number, tokens: Tokens): BufferGeometry {
   const wood = new SolidBuilder()
-  for (let board = 0; board < boards; board++) buildBoard(wood, cart.boardLeft, cart.boardLeft + cart.boardWidth, -(board + 1) * row + plank, plank, tokens['size.board-depth'], 451 + board)
+  for (let board = 0; board < boards; board++) buildBoard(wood, cart.boardLeft, cart.boardLeft + cart.boardWidth, -(board + 1) * row + plank, plank, tokens['size.board-depth'], 451 + board, true)
   return wood.build()
 }
 

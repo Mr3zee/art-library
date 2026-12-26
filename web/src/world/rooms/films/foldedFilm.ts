@@ -52,8 +52,16 @@ const endsOf = ({ left, width, turn, bar, axis, end }: FilmWay) => ({
   from: axis ? axis.y - AROUND * axis.radius : turn - width * 3,
   to: turn + width / 2 + Math.PI * bar * DIAGONAL + left - end,
 })
-/** Here the strip is round, so it needs more points. */
-const isBent = ({ width, turn, axis }: FilmWay, from: number, to: number) => (axis !== undefined && from < axis.y) || (to > turn - width * 0.6 && from < turn + width * 1.7)
+/** A bend has this many flat parts. */
+const PARTS = 14
+/** A line across the strip. A leaning one runs along the bar: it goes down by 1 mm for each millimeter to the right. `y` is its place on the left edge. */
+interface Line {
+  y: number
+  lean: 0 | 1
+}
+/** The lines of the bend around the bar. All of them run along it, so each part between two lines is really flat. */
+const bendOf = ({ width, turn, bar }: FilmWay): Line[] =>
+  Array.from({ length: PARTS + 1 }, (_, part) => ({ y: turn + width / 2 + (part / PARTS) * Math.PI * bar * Math.SQRT2, lean: 1 }))
 
 class Mesh {
   readonly positions: number[] = []
@@ -96,24 +104,24 @@ function onFace(way: FilmWay, x: number, y: number, off: number): Placed {
 
 /** The strip with its two faces and its two cut edges. */
 export function foldedFilm(way: FilmWay, fine = 1): BufferGeometry {
-  const { width } = way
+  const { width, axis } = way
   const { from, to } = endsOf(way)
-  const stops = [from]
-  while ((stops.at(-1) ?? to) < to - 0.01) {
-    const last = stops.at(-1) ?? to
-    stops.push(Math.min(to, last + (isBent(way, last, last + 1) ? 0.8 / fine : 6)))
-  }
+  const lines: Line[] = [{ y: from, lean: 0 }]
+  const round = axis ? Math.ceil((axis.y - from) / (0.8 / fine)) : 0
+  if (axis) for (let part = 1; part <= round; part++) lines.push({ y: from + ((axis.y - from) * part) / round, lean: 0 })
+  const bend = bendOf(way)
+  // A line across the strip comes before and after the bend, where the leaning lines leave its two edges.
+  lines.push({ y: (bend[0]?.y ?? 0) - width, lean: 0 }, ...bend, { y: bend.at(-1)?.y ?? 0, lean: 0 }, { y: to, lean: 0 })
   const mesh = new Mesh()
-  stops.slice(1).forEach((until, index) => {
-    const start = stops[index] ?? 0
-    const along = (v: number) => start + (until - start) * v
-    const columns = isBent(way, start, until) ? Math.round(10 * fine) : 1
-    for (const face of [1, -1]) mesh.patch((u, v) => onFace(way, u * width, along(v), (face * FILM_THICK) / 2), columns, 1, 1, face === 1)
+  lines.slice(1).forEach((until, index) => {
+    const start = lines[index] ?? until
+    const along = (x: number, v: number) => start.y - start.lean * x + (until.y - until.lean * x - start.y + start.lean * x) * v
+    for (const face of [1, -1]) mesh.patch((u, v) => onFace(way, u * width, along(u * width, v), (face * FILM_THICK) / 2), 1, 1, 1, face === 1)
     for (const x of [0, width]) {
       mesh.patch((u, v) => {
-        const [px, py, pz, nx, ny, nz] = placeOnFilm(way, x, along(v))
+        const [px, py, pz, nx, ny, nz] = placeOnFilm(way, x, along(x, v))
         const off = (u - 0.5) * FILM_THICK
-        const [bx, by, bz] = placeOnFilm(way, width - x, along(v))
+        const [bx, by, bz] = placeOnFilm(way, width - x, along(x, v))
         return [px + nx * off, py + ny * off, pz + nz * off, (px - bx) / width, (py - by) / width, (pz - bz) / width]
       }, 1, 1, 1.5, x === 0)
     }
@@ -160,28 +168,49 @@ export class FilmPrint {
 
   private draw(shift: number): Mesh {
     const { way, from, to, slots } = this
-    const { width, turn } = way
+    const { width, turn, axis } = way
     const mesh = new Mesh()
+    const bend = bendOf(way)
+    const [low, high] = [(bend[0]?.y ?? 0) - width, bend.at(-1)?.y ?? 0]
     const done = Math.floor(shift / FRAME_MM)
     const rest = shift - done * FRAME_MM
     for (let slot = 0; slot < slots; slot++) {
       const start = from + (slot - 1) * FRAME_MM
       const y = start + rest
-      const bent = isBent(way, start, start + 2 * FRAME_MM)
-      const [columns, rows] = bent ? [4, 4] : [1, 1]
+      // The place of the slot in the list, and not of its frame, chooses the form. So the number of the points never changes.
+      const isBent = start + 2 * FRAME_MM > low && start < high
+      const isRound = axis !== undefined && start < axis.y
       // Behind the bar, the reader sees the other face. In front of it, only the first one.
       const faces = start > turn + width * 1.6 ? [-1] : start < turn - width * 1.2 ? [1] : [1, -1]
       const frame = slot - done
       for (const face of faces) {
-        const patch = (left: number, low: number, wide: number, high: number, tint: number, off: number, parts: readonly [number, number]) => {
-          mesh.patch((u, v) => onFace(way, left + u * wide, Math.max(from, Math.min(to, low + v * high)), face * (FILM_THICK / 2 + off)), parts[0], parts[1], tint, face === 1)
+        const patch = (left: number, bottom: number, wide: number, tall: number, tint: number) => {
+          const [floor, top] = [bottom, bottom + tall].map((value) => Math.max(from, Math.min(to, value))) as [number, number]
+          const place = (x: number, at: number) => onFace(way, x, at, face * (FILM_THICK / 2 + 0.03))
+          if (!isBent) {
+            mesh.patch((u, v) => place(left + u * wide, floor + v * (top - floor)), 1, isRound ? 4 : 1, tint, face === 1)
+            return
+          }
+          // Cut the picture along the lines of the bend, so it lies on the flat parts of the film. A line that misses the picture stays at its corner.
+          const [first, last] = [floor + left, top + left + wide]
+          const cuts = [first, first + Math.min(wide, top - floor), last - Math.min(wide, top - floor), last, ...bend.map((line) => Math.max(first, Math.min(last, line.y)))].sort((a, b) => a - b)
+          cuts.slice(1).forEach((until, index) => {
+            const since = cuts[index] ?? until
+            mesh.patch((u, v) => {
+              const sum = v === 0 ? since : until
+              const [least, most] = [Math.max(left, sum - top), Math.min(left + wide, sum - floor)]
+              const x = least + (most - least) * u
+              return place(x, sum - x)
+            }, 1, 1, tint, face === 1)
+          })
         }
         // A frame is a small picture: a sky above, and something dark below.
         const ground = 1.8 + hash(frame >> 2, 1, 21) * 2.2
         const tone = 0.42 + hash(frame >> 2, 2, 21) * 0.5
-        patch(HOLE.margin + HOLE.width + 1.1, y + 0.6, width - 2 * (HOLE.margin + HOLE.width + 1.1), ground, tone * 0.34, 0.03, [columns, Math.max(1, rows / 2)])
-        patch(HOLE.margin + HOLE.width + 1.1, y + 0.6 + ground, width - 2 * (HOLE.margin + HOLE.width + 1.1), FRAME_MM - 1.2 - ground, tone, 0.03, [columns, Math.max(1, rows / 2)])
-        for (const x of [HOLE.margin, width - HOLE.margin - HOLE.width]) for (const each of [0, 1]) patch(x, y + each * HOLE_MM + 0.95, HOLE.width, HOLE.height, 0.07, 0.03, bent ? [2, 2] : [1, 1])
+        const side = HOLE.margin + HOLE.width + 1.1
+        patch(side, y + 0.6, width - 2 * side, ground, tone * 0.34)
+        patch(side, y + 0.6 + ground, width - 2 * side, FRAME_MM - 1.2 - ground, tone)
+        for (const x of [HOLE.margin, width - HOLE.margin - HOLE.width]) for (const each of [0, 1]) patch(x, y + each * HOLE_MM + 0.95, HOLE.width, HOLE.height, 0.07)
       }
     }
     return mesh

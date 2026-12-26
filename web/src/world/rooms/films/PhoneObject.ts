@@ -1,6 +1,4 @@
 import { Box3, CatmullRomCurve3, Group, Mesh, TubeGeometry, Vector3, type MeshStandardMaterial } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import colors from '../../../design/films.colors.json' with { type: 'json' }
 import { tokens } from '../../../design/design.ts'
 import { t } from '../../../texts/texts.ts'
 import { deskBell, type DeskBell } from '../../objects/DeskBell.ts'
@@ -23,9 +21,8 @@ const FRONT = 30
 /** The receiver rises this far from its forks when the phone rings. */
 const HOP_MM = 5
 /** The dial on the case. The holes go counter-clockwise from the 1, and the stop for the finger is between the 1 and the 0. */
-const DIAL = { y: -12, radius: 28.4, hole: 4.5, reach: 20.4, first: 60, step: 27, stop: -29 }
-const DIGIT = { width: 6, height: 7 }
-/** The numbers lie on this plane, and the wheel turns in front of it. */
+const DIAL = { y: -12, radius: 28.4, hole: 4.2, reach: 20.4, first: 60, step: 27, stop: -29 }
+/** The face of the dial. The wheel turns in front of it. */
 const FACE_Z = FRONT + 2.4
 const WHEEL_Z = FACE_Z + 0.9
 const placeOfHole = (hole: number) => {
@@ -67,17 +64,18 @@ class PhoneObject implements Body {
     bakelite.add(softPlate({ width: WIDTH, height: 116, depth: FRONT - 6, round: 15, bevel: 8, corners: 16, steps: 8, taper: 0.03 }), at(-WIDTH / 2, -58, 6))
     // The forks of the receiver.
     for (const x of [-26, 26]) chrome.add(turned([[7.6, 0], [7.4, 1], [6.2, 2], [5.6, 6], [6, 9.4], [8, 12], [7.6, 13], [0, 13.4]], 48, 2), facing(x, 48, FRONT - 1))
-    // The ring with the numbers lies in the case, and a chrome ring is around it.
+    // The pale face of the dial lies in the case, and a chrome ring is around it. A dot shows the place of the finger in each hole.
     ivory.add(turned([[32, 0], [32, 1.7], [31.2, 2.4], [0, 2.4]], 96, 1), facing(0, DIAL.y, FRONT))
     chrome.add(turned([[34.4, -0.4], [34.2, 1.2], [33.4, 2], [32.4, 1.9], [31.9, 1]], 96, 2), facing(0, DIAL.y, FRONT))
+    for (let hole = 0; hole < 10; hole++) black.add(turned([[1.15, 0], [1.05, 0.12], [0, 0.15]], 20, 1), facing(placeOfHole(hole)[0], DIAL.y + placeOfHole(hole)[1], FACE_Z))
     // The stop for the finger is a bent strip. It starts outside of the wheel and goes over it.
     const stop = at(0, DIAL.y, 0).multiply(at(0, 0, 0).makeRotationZ((DIAL.stop * Math.PI) / 180))
     chrome.add(softPlate({ width: 15.4, height: 3.6, depth: 1, round: 1.6, bevel: 0.4, corners: 6, steps: 2 }), stop.clone().multiply(at(17.4, -1.8, WHEEL_Z + 2.4)))
     chrome.add(softPlate({ width: 2, height: 3.6, depth: WHEEL_Z + 3 - FRONT, round: 0.6, bevel: 0.3, corners: 4, steps: 2 }), stop.clone().multiply(at(30.6, -1.8, FRONT)))
 
-    // The wheel with the finger holes turns in front of the numbers.
+    // The wheel with the finger holes turns in front of the face.
     const wheel = new SolidBuilder()
-    wheel.add(drilledDisc({ radius: DIAL.radius, depth: 1.6, holes: Array.from({ length: 10 }, (_, hole) => [...placeOfHole(hole), DIAL.hole] as const) }), at(0, 0, 0))
+    wheel.add(drilledDisc({ radius: DIAL.radius, inner: 10, depth: 1.6, holes: { reach: DIAL.reach, radius: DIAL.hole, first: (DIAL.first * Math.PI) / 180, step: (DIAL.step * Math.PI) / 180, count: 10 } }), at(0, 0, 0))
     wheel.add(turned([[13, 1.6], [12.8, 2.4], [12, 2.8], [11.2, 2.4]], 72, 2), facing(0, 0, 0))
     const middle = new SolidBuilder()
     middle.add(turned([[11.6, 1.6], [11.4, 2.3], [9, 2.9], [5, 3.25], [0, 3.35]], 64, 3), facing(0, 0, 0))
@@ -124,21 +122,13 @@ class PhoneObject implements Body {
       this.group.remove(this.label)
       this.label.geometry.dispose()
     }
-    const digit = { ...DIGIT, size: 6, font: 'font.label', tape: { ground: colors.ivory, ink: colors.black }, lines: 1 } as const
-    const digits = Array.from({ length: 10 }, (_, hole) => ({ ...digit, text: String((hole + 1) % 10) }))
-    this.sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), size: 13.8, font: 'font.label', tape: TAPE, lines: 1 }, ...digits, ...(this.neighbor ? [this.neighbor.text()] : [])], density)
+    this.sheet = new TextSheet([{ ...LABEL, text: t('desk.bell.tent'), size: 13.8, font: 'font.label', tape: TAPE, lines: 1 }, ...(this.neighbor ? [this.neighbor.text()] : [])], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
-    // The sign and the numbers of the dial are one picture, so they are one drawing.
-    const { sheet } = this
-    const papers = digits.map((_, hole) => {
-      const [x, y] = placeOfHole(hole)
-      return createPaper(DIGIT.width, DIGIT.height, sheet.rectOf(hole + 1)).translate(x, DIAL.y + y + DIGIT.height / 2, FACE_Z + 0.05)
-    })
-    this.label = new Mesh(mergeGeometries([createPaper(LABEL.width, LABEL.height, sheet.rectOf(0)).translate(0, -60.6, 3.3), ...papers]), this.material)
+    this.label = new Mesh(createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)).translate(0, -60.6, 3.3), this.material)
     this.label.receiveShadow = true
     this.group.add(this.label)
-    this.neighbor?.onPrint(this.sheet.rectOf(digits.length + 1))
+    this.neighbor?.onPrint(this.sheet.rectOf(1))
   }
 
   /** The receiver hops on its forks, and the dial turns a little. */

@@ -70,12 +70,9 @@ function addTable(parts: Parts, place: Matrix4, middle: number, floor: number) {
 /** Two flanges with windows, the film between them, and the hub. */
 function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
   const { radius } = REEL
-  const holes = Array.from({ length: 5 }, (_, index) => {
-    const angle = (index / 5) * Math.PI * 2 + 0.31
-    return [Math.cos(angle) * radius * 0.6, Math.sin(angle) * radius * 0.6, radius * 0.255] as const
-  })
+  const holes = { reach: radius * 0.6, radius: radius * 0.255, first: 0.31, step: (Math.PI * 2) / 5, count: 5 }
   for (const z of [0, -17]) {
-    steel.add(drilledDisc({ radius, depth: 1.6, holes, bevel: 0.5, parts: 36 }), chain(place, at(0, 0, z - 1.6)))
+    steel.add(drilledDisc({ radius, inner: radius * 0.2, depth: 1.6, holes, bevel: 0.5, parts: 48 }), chain(place, at(0, 0, z - 1.6)))
     steel.add(new TorusGeometry(radius - 0.8, 1.5, 10, 96), chain(place, at(0, 0, z - 0.8)))
   }
   // Each turn of the film has its own tone, because the light goes through it at another angle.

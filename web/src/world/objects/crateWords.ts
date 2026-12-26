@@ -1,5 +1,6 @@
 import { t } from '../../texts/texts.ts'
-import type { Wing } from '../rooms/RoomDescription.ts'
+
+type Wing = 'BOOKS' | 'VIDEO' | 'GAMES'
 
 const KINDS = { BOOKS: 'other', VIDEO: 'VIDEO', GAMES: 'GAMES' } as const satisfies Record<Wing, string>
 

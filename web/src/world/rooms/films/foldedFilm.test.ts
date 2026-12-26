@@ -29,7 +29,7 @@ void test('the strip has a thickness, and it ends at its slot', () => {
   const position = foldedFilm(WAY).getAttribute('position')
   const xs = Array.from({ length: position.count }, (_, index) => position.getX(index))
   assert.ok(Math.abs(Math.min(...xs) - WAY.end) < 0.01, String(Math.min(...xs)))
-  const flat = Array.from({ length: position.count }, (_, index) => index).filter((index) => position.getY(index) > 40 && position.getY(index) < 100).map((index) => position.getZ(index))
+  const flat = Array.from({ length: position.count }, (_, index) => index).filter((index) => position.getY(index) > 13.99 && position.getY(index) < 143.5).map((index) => position.getZ(index))
   assert.ok(Math.abs(Math.max(...flat) - Math.min(...flat) - FILM_THICK) < 0.001)
 })
 

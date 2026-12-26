@@ -51,8 +51,9 @@ class SpeakerObject implements Body {
       const x = SLOTS.left + slot * SLOTS.pitch
       brass.block({ x: x - (SLOTS.pitch - SLOTS.width), y: low, z: -4.4, width: SLOTS.pitch - SLOTS.width, height: high - low, depth: 1.6, bevel: 0.6, grain: 'y', seed: 4, crown: 0.24 })
     }
-    for (const y of [6, high]) brass.block({ x: left + wall, y, z: -4.4, width: width - 2 * wall, height: 3, depth: 1.8, bevel: 0.6, grain: 'x', seed: 5, crown: 0.2 })
-    brass.plate({ x: 11, y: 7, z: -5, width: 26, height: height - 9, depth: 2.6, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
+    // The two rails end under the plate of the knob.
+    for (const y of [6, high]) brass.block({ x: left + wall, y, z: -4.4, width: 52, height: 3, depth: 1.8, bevel: 0.6, grain: 'x', seed: 5, crown: 0.2 })
+    brass.plate({ x: 11, y: 5.8, z: -5, width: 26.4, height: height - 7.6, depth: 2.6, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
     for (const y of [11.4, height - 6.4]) addScrew(brass, KNOB.x - 1, y, -2.4, 1.4, y)
     const slide = new SolidBuilder()
     for (let slot = 0; slot < SLOTS.count; slot++) slide.block({ x: SLOTS.left + slot * SLOTS.pitch + 0.1, y: low - 1, z: -6.6, width: SLOTS.width - 0.2, height: high - low + 2, depth: 1.4, bevel: 0.3, grain: 'y', seed: 6 })

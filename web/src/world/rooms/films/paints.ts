@@ -20,12 +20,12 @@ const brushed = (color: string, wear: number) => ({ surfaces: { pages } }: Share
 
 export const PAINTS = {
   chrome: { color: colors.chrome, metalness: 0.9, roughness: 0.34, isBrushed: true },
-  petrol: lacquer(colors.petrol, 0.27),
+  petrol: lacquer(colors.petrol, 0.5),
   ivory: { color: colors.ivory, metalness: 0, roughness: 0.46 },
   /** The pale rail on the wall. */
   rail: { color: colors.rail, metalness: 0, roughness: 0.62 },
-  /** Developed film with an amber tone. The surface of the base shines. */
-  film: { color: colors.film, metalness: 0, roughness: 0.24 },
+  /** Developed film with an amber tone. It is as glossy as the film of the leader, so a lamp is a small light on it and no pale cloud. */
+  film: { color: colors.film, metalness: 0, roughness: 0.13 },
   /** The edges of many turns of film on a reel, and the strip of the lever. */
   stock: { color: colors.stock, metalness: 0, roughness: 0.2 },
   black: { color: colors.black, metalness: 0, roughness: 0.42 },

@@ -68,15 +68,24 @@ void test('a coil starts and ends on its line, and turns around it', () => {
   near(Math.hypot(middle.x, middle.z - 5), 2.9, 'radius')
 })
 
-void test('a drilled disc has real holes and a round outline', () => {
-  const disc = drilledDisc({ radius: 28, depth: 1.6, holes: [[20, 0, 4.5], [0, 20, 4.5]] })
+void test('a drilled disc has open holes, no triangle twice, and exact normals', () => {
+  const holes = { reach: 20.4, radius: 4.2, first: Math.PI / 3, step: (27 * Math.PI) / 180, count: 10 }
+  const disc = drilledDisc({ radius: 28.4, inner: 9, depth: 1.6, holes })
   const { min, max } = boxOf(disc)
-  near(max.x - min.x, 56, 'width')
+  near(max.x - min.x, 56.8, 'width')
   near(max.z - min.z, 1.6, 'depth')
-  const position = disc.getAttribute('position')
-  for (let index = 0; index < position.count; index++) assert.ok(Math.hypot(position.getX(index) - 20, position.getY(index)) > 4.49, 'a corner is in the hole')
-  // The edge around a hole is 0.35 mm wide, so two parts are enough for it.
-  assert.ok(worstFacet(disc) > Math.cos((25 * Math.PI) / 180), String(worstFacet(disc)))
+  const [position, normal, index] = [disc.getAttribute('position'), disc.getAttribute('normal'), disc.getIndex()]
+  const point = (at: number) => new Vector3().fromBufferAttribute(position, at)
+  let front = 0
+  for (let first = 0; first < (index?.count ?? 0); first += 3) {
+    const [a, b, c] = [0, 1, 2].map((each) => index?.getX(first + each) ?? 0) as [number, number, number]
+    const face = point(b).sub(point(a)).cross(point(c).sub(point(a)))
+    if (face.length() < 1e-6) continue
+    assert.ok(face.dot(new Vector3().fromBufferAttribute(normal, a)) > -1e-6, 'a triangle looks to the wrong side')
+    if ([a, b, c].every((each) => normal.getZ(each) === 1)) front += face.length() / 2
+  }
+  const area = Math.PI * (28.05 ** 2 - 9 ** 2 - holes.count * 4.55 ** 2)
+  assert.ok(Math.abs(front / area - 1) < 0.01, `${String(front)} instead of ${String(area)}`)
 })
 
 void test('the wound film has the width of the film between its first and its last turn', () => {
