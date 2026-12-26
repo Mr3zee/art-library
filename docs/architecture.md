@@ -1924,7 +1924,8 @@ while the room is at rest, before it moves.
 
 - The scripts of the first view. The page names all of them, so they load at the same time.
 - The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the
-  room is at rest. The page doesn't name them, and no script of the first view needs them at once.
+  room is at rest. The page doesn't name them, and no script of the first view needs them at once. The script of the next room ends together with the
+  library of that room. After the last one, `Engine.isStartComplete` is true, and `rest()` of the browser tests waits for it.
 
 A new late script is a `createLateScript` in the list `late` of `World.tsx`. Its object must have a way to wait without it.
 

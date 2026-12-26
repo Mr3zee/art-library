@@ -62,7 +62,7 @@ import { useOldLabels } from './useOldLabels.ts'
 import { useOpenItem } from './useOpenItem.ts'
 import { usePointer } from './usePointer.ts'
 import { modelsOf } from './roomModels.ts'
-import { useRooms } from './useRooms.ts'
+import { loadLibrary, useRooms } from './useRooms.ts'
 import { withWays } from './ways.ts'
 import { useSameLibrary } from './useSameLibrary.ts'
 import { useSecondFrame } from './useSecondFrame.ts'
@@ -95,9 +95,9 @@ chooseRegion()
 
 /** The scripts that load after the shutter is gone. */
 const ROOM_SCRIPTS = new Map(ROOMS.map(({ id, wing, load }) => [id, createLateScript(async () => {
-  // The library of the room comes with its script.
-  modelsOf(wing)
-  return load()
+  // The library of the room comes with its script. The script ends with it, so nothing of the start is open after the last one.
+  const [module] = await Promise.all([load(), loadLibrary(wing)])
+  return module
 })]))
 
 const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
