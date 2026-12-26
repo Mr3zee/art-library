@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSyn
 import { launch, prepare } from '../scale/silent.ts'
 import { readAudit } from './audit.ts'
 import { ELEMENTS } from './elements.ts'
-import { writePage, type Build, type Entry, type Region } from './html.ts'
+import { writePage, type Build, type Entry } from './html.ts'
 import { currentCommit, OUT, readResult, type Result } from './results.ts'
-import { compose, openDesk, type Tile } from './shots.ts'
+import { layoutSheet, type Layout } from './sheet.ts'
+import { compose, openDesk } from './shots.ts'
 
 const HELP = `Builds the page of the catalog from the pictures of pnpm catalog:shoot.
 
@@ -18,44 +19,14 @@ The page uses nothing from another host. An element without pictures, or with an
 `
 /** The page must have fewer files and bytes than that. */
 const MOST = { files: 200, bytes: 50 * 1024 * 1024 }
-/** The width of a picture on a sheet. The pictures of the shoot have 1600 pixels or more, and the page keeps them. */
-const TILE = 1600
-const GAP = 16
-const STRIP_WIDTH = 2400
-/** A WebP has at most 16383 pixels in each direction. */
-const HIGHEST = 16_000
 const QUALITY = 0.8
 
-interface Sheet { file: Buffer; width: number; height: number; stills: Region[]; strips: Region[] }
-
-/** Puts all pictures of an element on one sheet: day at the left, night at the right, and the strips below them. */
-async function buildSheet(desk: Page, from: string, { id, stills, motions }: Result): Promise<Sheet> {
-  const read = (name: string) => readFileSync(`${from}/${id}/${name}`)
-  const tiles: Tile[] = []
-  const regions: { stills: Region[]; strips: Region[] } = { stills: [], strips: [] }
-  const rows = new Map<string, typeof stills>()
-  for (const still of stills) rows.set(`${still.state} ${still.view}`, [...(rows.get(`${still.state} ${still.view}`) ?? []), still])
-  let y = 0
-  for (const row of rows.values()) {
-    for (const still of row) {
-      const place = { x: still.light === 'day' ? 0 : TILE + GAP, y, width: TILE, height: Math.round((still.height * TILE) / still.width) }
-      tiles.push({ file: read(still.file), ...place })
-      regions.stills.push(place)
-    }
-    y += Math.max(...regions.stills.slice(-row.length).map(({ height }) => height)) + GAP
-  }
-  for (const motion of motions) {
-    const place = { x: 0, y, width: STRIP_WIDTH, height: Math.round((motion.stripHeight * STRIP_WIDTH) / motion.stripWidth) }
-    tiles.push({ file: read(motion.strip), ...place })
-    regions.strips.push(place)
-    y += place.height + GAP
-  }
-  const width = Math.max(...tiles.map((tile) => tile.x + tile.width))
-  // The browser makes no higher WebP, so a very long sheet gets smaller pictures.
-  const share = Math.min(1, HIGHEST / y)
-  const fit = <T extends Region>(region: T): T => ({ ...region, x: Math.round(region.x * share), y: Math.round(region.y * share), width: Math.round(region.width * share), height: Math.round(region.height * share) })
-  const size = { width: Math.round(width * share), height: Math.round(y * share) }
-  return { file: await compose(desk, tiles.map(fit), size.width, size.height, QUALITY), ...size, stills: regions.stills.map(fit), strips: regions.strips.map(fit) }
+/** Puts all pictures of an element on one sheet. */
+async function buildSheet(desk: Page, from: string, result: Result): Promise<Layout & { file: Buffer }> {
+  const layout = layoutSheet(result)
+  const names = [...result.stills.map(({ file }) => file), ...result.motions.map(({ strip }) => strip)]
+  const tiles = [...layout.stills, ...layout.strips].map((place, index) => ({ file: readFileSync(`${from}/${result.id}/${names[index] ?? ''}`), ...place }))
+  return { ...layout, file: await compose(desk, tiles, layout.width, layout.height, QUALITY) }
 }
 
 /** Two shoots of the same thing differ by a few bytes. A change is a number of pixels with another color. */

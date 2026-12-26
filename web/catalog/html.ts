@@ -87,13 +87,14 @@ export function writePage(entries: readonly Entry[], build: Build): string {
     return `<section><h2>${escape(state)} <small>${String(own.length)}</small></h2>${own.length > 0 ? `<ul>${own.map((entry) => `<li><a href="#${entry.element.id}">${escape(entry.element.name)}</a>: ${escape(entry.audit.findings.join('; '))}</li>`).join('')}</ul>` : '<p>None.</p>'}</section>`
   })
   const groups = Object.entries(ROOM_NAMES).map(([room, name]) => ({ room, name, own: entries.filter(({ element }) => element.room === room) })).map((group) => ({ ...group, zones: [...new Set(group.own.map(({ element }) => element.zone))].map((zone) => ({ zone, own: group.own.filter(({ element }) => element.zone === zone) })) }))
-  const changed = build.changed === null ? 'This is the first build.' : build.changed.length === 0 ? 'No element has other pictures than in the last build.' : `Other pictures than in the last build: ${entries.filter(isChanged).map(({ element }) => `<a href="#${element.id}">${escape(element.name)}</a>`).join(', ')}.`
+  const changed = build.changed === null ? 'This is the first build.' : build.changed.length === 0 ? 'No element has other pictures than in the last build.' : `${String(build.changed.length)} ${build.changed.length === 1 ? 'element has' : 'elements have'} other pictures than in the last build.`
+  const others = entries.filter(isChanged)
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Catalog of the world elements</title>
 <style>${STYLES}</style></head><body>
 <header><h1>Catalog of the world elements</h1>
 <p>Each element of the rooms, alone, drawn by the product itself. ${String(entries.length)} elements, ${String(entries.reduce((sum, { result }) => sum + (result?.motions.length ?? 0), 0))} recorded motions.</p>
-<p class="stamp">Commit <code>${build.commit}</code>, ${dateOf(build.date)}. ${build.before ? `The last build was <code>${build.before.commit}</code>, ${dateOf(build.before.date)}. ` : ''}${changed}</p>
+<p class="stamp">Commit <code>${build.commit}</code>, ${dateOf(build.date)}. ${build.before ? `The last build was <code>${build.before.commit}</code>, ${dateOf(build.before.date)}. ` : ''}${changed}</p>${others.length > 0 ? `<details class="stamp"><summary>New pictures</summary><ul>${others.map(link).join('')}</ul></details>` : ''}
 <form id="filters"><fieldset><legend>State</legend><label><input type="radio" name="state" value="" checked> All ${String(entries.length)}</label>${AUDIT_STATES.map((state) => `<label><input type="radio" name="state" value="${keyOf(state)}"> ${escape(state)} ${String(count(state))}</label>`).join('')}</fieldset>
 <fieldset><legend>Room</legend><label><input type="radio" name="room" value="" checked> All</label>${groups.map(({ room, name, own }) => `<label><input type="radio" name="room" value="${room}"> ${name} ${String(own.length)}</label>`).join('')}</fieldset></form></header>
 <main><div class="urgent">${urgent.join('')}</div>
