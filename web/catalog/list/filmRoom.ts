@@ -9,8 +9,8 @@ const FILM = 'Kettle Drum Harbor'
 const SEEN = "The Lamplighter's Ninth Ledger"
 /** Three cans that follow each other on a shelf. With R on one after the other, each one lies down on the one before it. */
 const THREE_CANS = ['Teacups in Zero Weather', 'Стеклянный трамвай', 'Goodnight, Velvet Tractor'] as const
-/** The crate has the space for five cans only when some of them are thin. */
-const FIVE_THAT_FIT = ['A Tram Named Gideon Moss', 'Moths over Ostrava Lane', 'Sundial for a Night Porter', 'Стеклянный трамвай', 'Goodnight, Velvet Tractor'] as const
+/** Between the posts of the crate there is a space for four cans. Five of the thinnest ones need 5 mm more. */
+const FOUR_CANS = ['Moths over Ostrava Lane', ...THREE_CANS] as const
 /** The demo with three things in the crate: two cans and a case. No other thing fits beside the case. */
 const CRATED_ROOM = '/?room=films&crate=3'
 /** Travel cases side by side, with one to five seasons. */
@@ -87,7 +87,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'films-crate', name: 'Painted crate on the floor', room: 'films', zone: 'Floor', files: ['world/rooms/films/things.ts', 'world/objects/CrateObject.ts', 'world/objects/trapdoor.ts'], url: ROOM, parts: ['objects.crate'], ground: 'floor',
-    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'With five cans', items: inCrate(5), near: [0.4, 0.2], go: giveAway(...FIVE_THAT_FIT) }, { name: 'With an open floor', url: CRATED_ROOM, items: inCrate(3), ground: 'air', go: pressed('crate-ring') }],
+    states: [{ name: 'Empty', near: [0.5, 0.4] }, { name: 'With four cans', items: inCrate(4), near: [0.4, 0.2], go: giveAway(...FOUR_CANS) }, { name: 'With an open floor', url: CRATED_ROOM, items: inCrate(3), ground: 'air', go: pressed('crate-ring') }],
     motions: [
       { name: 'The floor opens', how: 'Pull the ring one time.', url: CRATED_ROOM, items: inCrate(3), ground: 'air', play: (page) => press(page, 'crate-ring') },
       { name: 'The cans fall', how: 'Pull the ring a second time.', url: CRATED_ROOM, items: inCrate(3), ground: 'air', before: pressed('crate-ring'), play: (page) => press(page, 'crate-ring') },
