@@ -130,7 +130,7 @@ class BookcaseViewModel(
     private fun carryToBoard(from: ItemTarget, step: Int) {
         val state = state.value
         val held = state.held ?: return
-        val slot = state.row(from.place)?.books?.getOrNull(from.index)?.slot
+        val slot = state.row(from.place)?.books?.find { it.slot.index == from.index }?.slot
         val current = from.place to (slot?.board ?: 0)
         // The boards that have a book without the held one. An empty row has one board to land on.
         val boards = (state.shelves + state.cart).flatMap { row ->
@@ -189,7 +189,12 @@ class BookcaseViewModel(
         val place = item.place as? ItemPlace.OnShelf ?: return
         val face = rows.faces[itemId] ?: return
         val slots = rows.arrange(place, library.itemIds(place).orEmpty())
-        val position = face.position.next
+        val position = face.positionAfter(face.position)
+        if (position == face.position) {
+            val refusal = RefusedTurn(itemId, place.shelfId, (state.value.refusedTurn?.number ?: 0) + 1)
+            update { it.copy(refusedTurn = refusal, notice = null) }
+            return
+        }
         own.turnProblem = null
         update { it.copy(notice = null) }
         saveTurn(itemId, turnTarget(slots, face, place, position), position)
@@ -225,7 +230,7 @@ class BookcaseViewModel(
         val slot = slots.first { it.itemId == face.itemId }
         val stack = slots.filter { it.stackId != null && it.stackId == slot.stackId }
         if (position != ItemPosition.LYING) return ItemTarget(place, stack.lastOrNull()?.index ?: slot.index, position.pose)
-        val left = slots.getOrNull(slot.index - 1)?.takeIf { it.board == slot.board && it.stackId != null }
+        val left = slots.lastOrNull { it.index < slot.index }?.takeIf { it.board == slot.board && it.stackId != null }
         val leftStack = left?.let { slots.filter { it.stackId == left.stackId } }.orEmpty()
         val pose = if (left != null && rows.canLieOn(leftStack, face)) ItemPose.StackOf(left.itemId) else ItemPose.NewStack
         return ItemTarget(place, slot.index, pose)
@@ -243,7 +248,8 @@ class BookcaseViewModel(
         }
         val slots = rows.arrange(target.place, library?.itemIds(target.place).orEmpty() - held.face.itemId)
         val onStack = rows.landings(slots, held.face).find { it.index == target.index && it.onItemId != null }
-        aim(target.place, onStack?.takeIf { now.next == ItemPosition.LYING } ?: Landing(target.index), now.next)
+        val next = held.face.positionAfter(now)
+        aim(target.place, onStack?.takeIf { next == ItemPosition.LYING } ?: Landing(target.index), next)
     }
 
     /** Puts the held book into its new place. An illegal place and the old place have the effect of [putBack]. */

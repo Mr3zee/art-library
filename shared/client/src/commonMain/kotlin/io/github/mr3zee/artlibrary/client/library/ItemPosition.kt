@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.client.items.SeriesCase
 import kotlin.math.min
 
 /** How an item is on a shelf (P-140, P-158). */
@@ -13,6 +14,16 @@ enum class ItemPosition {
     /** The position after one more turn. */
     val next: ItemPosition get() = entries[(ordinal + 1) % entries.size]
 }
+
+/** A travel case never lies, and only a short one can show its front (MF22). [cases] is empty for everything that isn't a series. */
+internal fun ItemPosition.isPossibleFor(cases: List<SeriesCase>): Boolean = when (this) {
+    ItemPosition.STANDING -> true
+    ItemPosition.LYING -> cases.isEmpty()
+    ItemPosition.FACE_OUT -> cases.isEmpty() || cases.sumOf { it.cans.size } <= MOST_CANS_FACE_OUT
+}
+
+/** The position after one more turn that this item can have. It is [now] when there is no other one. */
+internal fun BookFace.positionAfter(now: ItemPosition): ItemPosition = generateSequence(now.next) { it.next }.first { it == now || it.isPossibleFor(cases) }
 
 /** The largest number of items in one stack. */
 const val MOST_IN_STACK = 8
@@ -33,5 +44,6 @@ val BookFace.depthMm: Int get() = if (isCan) look.widthMm else min(look.widthMm,
 fun BookFace.widthMm(position: ItemPosition): Int = when (position) {
     ItemPosition.STANDING -> look.thicknessMm
     ItemPosition.LYING -> look.heightMm
-    ItemPosition.FACE_OUT -> if (isCan) CAN_STAND_MM else depthMm
+    // A case stands on its own side.
+    ItemPosition.FACE_OUT -> if (isCan && cases.isEmpty()) CAN_STAND_MM else depthMm
 }

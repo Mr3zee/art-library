@@ -152,7 +152,7 @@ export class CanInHand implements OpenItem {
     if (!item || !start || !place) return
     const { height, depth } = this.field.sizeOf(item)
     const { x, y } = this.parts.rig.view
-    const up = (this.field.kind.positions[place.position ?? 'standing']?.lift ?? 0) * smooth(0, UP_WAY, way)
+    const up = (this.field.kind.positionsOf(this.field.sizeOf(item))[place.position ?? 'standing']?.lift ?? 0) * smooth(0, UP_WAY, way)
     const out: Pose = { ...start, y: start.y + up, z: start.z + smooth(UP_WAY, OUT_WAY, way) * (FRONT_MM + depth - start.z) }
     const reading: Pose = { x: x - depth / 2, y: y - height / 2, z: READING_Z, tip: 0, lean: 0, yaw: -QUARTER, size: 1 }
     mixPose(this.pose, out, reading, smooth(OUT_WAY, 1, way))

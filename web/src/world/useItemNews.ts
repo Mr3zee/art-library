@@ -22,7 +22,7 @@ export function newsOf(before: CardState, now: CardState, words: CardWords): str
   const { item, entry, notesDraft, privateNotes, hasProblem } = now
   const old = before.item
   if (now.rubbingId && now.rubbingId !== before.rubbingId) return t('card.crossed.news.first-press.spoken')
-  if (old.itemId !== item.itemId || hasProblem) return null
+  if (old.itemId !== item.itemId || before.season !== now.season || hasProblem) return null
   if (before.entry?.isSaving && !entry) {
     if (before.entry.isOpinion) return item.opinion ? words.news.opinion() : null
     const { lineId, understoodDate } = before.entry

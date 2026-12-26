@@ -58,6 +58,13 @@ export const openCan = (title: string): Drive => async (page) => {
   await rest(page)
 }
 
+/** Takes the travel case of a series with the keyboard, also when its board is out of the view. */
+export const openCase = (title: string): Drive => async (page) => {
+  await item(page, title).press('Enter')
+  await page.locator('.series-page[data-ready="true"]').waitFor()
+  await rest(page)
+}
+
 export const openLabel = (shelf: string): Drive => async (page) => { await press(page, await labelOf(page, shelf)) }
 
 /** Removes a shelf, and its books go to the first shelf of the list. Its label goes to the ring. */

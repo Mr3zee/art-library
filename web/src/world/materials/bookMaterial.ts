@@ -13,6 +13,7 @@ import type { Tokens } from '../../design/schema.ts'
 import { CURVE, FAN_MM, JOINT_MM, SILK, type Binding } from '../books/caseGeometry.ts'
 import { FRONT_MARKS } from '../books/bookForm.ts'
 import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
+import { CASE_KIND, caseColor, casePars, caseVertex } from '../films/travelCaseShader.ts'
 import { setUniforms } from '../picture/reach.ts'
 import { readCell } from './readCell.ts'
 import { shareShadow } from './shadows.ts'
@@ -208,6 +209,8 @@ const partVertex = /* glsl */ `
   vCan = vec4(0.0);
   if (uKind == ${String(CAN_KIND)}) {
 ${canVertex}
+  } else if (uKind == ${String(CASE_KIND)}) {
+${caseVertex}
   } else if (uKind == ${String(COVER)}) {
     // On the spine, the texture goes along the curve.
     vec2 onSurface = part.x < 0.5 ? vec2(part.z * bookSize.x, inBook.y) : vec2(-inBook.z, inBook.y);
@@ -284,6 +287,7 @@ const partFragmentPars = /* glsl */ `
   varying float vFacing;
   varying vec4 vCan;
   ${readCell}
+  ${casePars}
   vec3 toLinear(vec3 color) {
     return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
   }
@@ -306,8 +310,12 @@ const partColor = /* glsl */ `
   float foil = 0.0;
   float print = 0.0;
   vec2 dent = vec2(0.0);
+  // The part without the grain of the texture.
+  float bare = 0.0;
   if (uKind == ${String(CAN_KIND)}) {
 ${canColor}
+  } else if (uKind == ${String(CASE_KIND)}) {
+${caseColor}
   } else if (uKind == ${String(COVER)}) {
     diffuseColor.rgb *= vColor.rgb;
     // The wear: the threads at the ends and at the edges are pale, in the color of the book. The corners get the most of it.
@@ -478,7 +486,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           roughnessFactor = mix(roughnessFactor, uInkRoughness, letter);
           roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
           roughnessFactor = mix(roughnessFactor, uPrint, print * (1.0 - foil));
-        } else if (uKind == ${String(CAN_KIND)}) roughnessFactor = mix(roughness, uFoil.y, foil) * (0.7 + 0.3 * detail.g);
+        } else if (uKind >= ${String(CAN_KIND)}) roughnessFactor = mix(roughness, uFoil.y, foil) * mix(0.7 + 0.3 * detail.g, 1.0, bare);
         else if (uKind == ${String(RIBBON)} && vCan.x > 0.5) roughnessFactor = 0.56;`,
       )
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = foil * uFoil.x;')
@@ -490,6 +498,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           // The stamp presses the grain and the threads flat, so they don't cut the letters.
           mapN.xy *= 1.0 - max(foil * 0.8, min(1.0, letter * 1.6));
           mapN.xy *= 1.0 - 0.8 * print;
+          mapN = mix(mapN, vec3(0.0, 0.0, 1.0), bare);
           mapN.xy *= reliefShare(normal, vViewPosition);
           mapN.xy += dent;
           normal = normalize(tbn * mapN);
@@ -520,14 +529,19 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           float toRim = 0.5 * vBookSize.y - length(vec2(vInBook.z + 0.5 * vBookSize.z, vInBook.y - 0.5 * vBookSize.y));
           float onLid = mix(0.12, vPart < 1.5 ? smoothstep(2.4, 1.2, toRim) : 0.0, smoothstep(0.1, 0.7, vFacing));
           totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, min(vInBook.x, vBookSize.x - vInBook.x)) + 0.05 : onLid);
+        } else if (uKind == ${String(CASE_KIND)} && vFocus > 0.5) {
+          vec2 toFront = min(vInBook.xy, vBookSize.xy - vInBook.xy);
+          vec2 toSide = min(vec2(-vInBook.z, vInBook.y), vec2(vBookSize.z + vInBook.z, vBookSize.y - vInBook.y));
+          float line = vInBook.z > -4.0 ? smoothstep(3.4, 2.0, min(toFront.x, toFront.y)) + 0.05 : mix(0.12, smoothstep(3.4, 2.0, min(toSide.x, toSide.y)), smoothstep(0.1, 0.7, vFacing));
+          totalEmissiveRadiance += uFocus * line;
         }`,
       )
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `
         if (uKind != ${String(RIBBON)}) {
-          bool isCover = uKind == ${String(COVER)} || uKind == ${String(CAN_KIND)};
-          float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.x, mix(vInBook.y, 0.5 * uSpace, max(0.0, -vFacing)), vInBook.z * (1.0 - max(0.0, vFacing))), uSpace, isCover ? step(0.5, vPart) : 0.35);
+          bool isCover = uKind == ${String(COVER)} || uKind >= ${String(CAN_KIND)};
+          float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.x, mix(vInBook.y, 0.5 * uSpace, max(0.0, -vFacing)), vInBook.z * (1.0 - max(0.0, vFacing))), uSpace, uKind == ${String(CASE_KIND)} ? step(vInBook.z, -4.0) : isCover ? step(0.5, vPart) : 0.35);
           if (uKind == ${String(COVER)} && vPart > 0.5 && vArea < 1.5) occlusion = max(occlusion, 0.3 * exp(vInBook.z / 160.0));
           // The joint beside the spine is a deep groove.
           float toJoint = -vInBook.z - uCase.x * vBookSize.x - uCase.y;
@@ -627,6 +641,19 @@ export function createCanMaterial(surface: Surface, uniforms: BookUniforms, tins
     uTile: { value: [surface.tile.width, surface.tile.height] },
     uFoil: { value: [0.85, 0.42] },
     uBand: { value: [new Color(tins.light), new Color(tins.dark)] },
+    uCover,
+  })
+  return material
+}
+
+/** The travel case of a series. The color of an instance is the color of the paper on its front, and `traits` has the same numbers as for a can. */
+export function createTravelCaseMaterial(surface: Surface, uniforms: BookUniforms, colors: { leather: string; metal: string }, uCover: IUniform<Texture | null>): MeshPhysicalMaterial {
+  const material = new MeshPhysicalMaterial({ roughness: 0.72, metalness: 0, normalMap: surface.normal, shadowSide: DoubleSide })
+  sharePartShader(material, CASE_KIND, uniforms, {
+    uDetail: { value: surface.detail },
+    uTile: { value: [surface.tile.width, surface.tile.height] },
+    uFoil: { value: [0.88, 0.27] },
+    uBand: { value: [new Color(colors.leather), new Color(colors.metal)] },
     uCover,
   })
   return material
