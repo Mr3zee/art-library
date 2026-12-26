@@ -63,8 +63,8 @@ export const NOBODY_HEAD = 120
 export const PAGE_HEAD = 30
 export const PAGE_FOOT = 34
 export const CARD_GAP = 5
-/** A line of the list of hidden items, the name of a room in this list, the words in the place of its items, and a line of the list of blocks. */
-export const LINE = { hidden: 44, room: 30, note: 62, blocked: 46 }
+/** A line of the list of hidden items (a title of two lines and its facts), the name of a room in this list, the words in the place of its items, and a line of the list of blocks. */
+export const LINE = { hidden: 54, room: 30, note: 62, blocked: 46 }
 /** The title and the first sentence of these lists. */
 const LIST_HEAD = 74
 /** A tab isn't lower than this, so its letter has a size for reading. */
