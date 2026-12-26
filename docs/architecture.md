@@ -1450,7 +1450,8 @@ The film can (`films/`):
 - The color of the tape is one number in `traits`, because the shader has no free attribute.
 - `OpenCan` is the can in front of the reader. Its body and its lid have a finer mesh and the program of the cans on the boards. The reel, the leader, and the clip have the one of all solid things.
 - `canPlan.ts` gives the places of the lid, the can, the leader, and the card in CSS pixels. `OpenCan` and the HTML use the same plan, so the words lie on their papers in each window.
-- The leader is one strip along a way (`leaderPath.ts`). Its geometry changes in each frame of its motion, and its memory stays the same.
+- The leader is one ribbon with real holes along a way (`leaderPath.ts`). The way stays, and the film goes along it. Its geometry changes in each frame of its motion, and its memory
+  stays the same. It lets a little light through with a constant of the graphics card, so it needs no shader of its own. It comes after all other things (`DRAW_ORDER.film`).
 - `opensAs` in the kind says which papers the DOM shows for the item in front of the reader: the ones of a book, or the ones of a film. `canOpen` says which items the reader can take.
 
 The papers of the kinds:
@@ -1761,13 +1762,19 @@ Address book:
   with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is for the letters.
 - One body has all states of the book: in the rack, on its way, open, and with a turning leaf. Three springs move it: the way, the cover, and the
   leaf. The book leaves its rack only when no other thing is in front of the shelves (`canLeave`).
-- The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
+- The cloth of the shut book is one mesh, and the wires of the rack throw no shadow. So the book in its rack has only four meshes: the cloth, the pages, the label,
+  and the word on it.
+- `LiveForm` is a surface that bends: it asks each patch for its points again, so paper keeps its length and its texture. The spine, the pages at both sides
+  (`PageStack`), and the leaf that turns (`TurningLeaf`) are such forms. `bookForms.ts` has the shapes.
+- The page materials make the light of the room even, so the words stay readable. So the shadows on the pages are in the brightness of their points (`dim`, `pageTint`).
+- `Handled` moves the book, its cover, and the leaf: a thing follows a hand, starts softly, and lands with the rest of its speed.
 - The front desk waits until the book is in its rack (`isBookLeaving` in `useDesk`), because the camera moves down with it.
 - `useAddressBook` has the phases `none`, `open`, and `leaving`. The visit of a card waits in it until the book is in the rack.
 - `BookPages` and everything below it is a late script (`bookScript.ts`). The rack and the shut book are in the script of the room. When the reader presses the
   book before the script is there, `OpenBook` brings the shut book to the reader, and it waits there without a frame. The cover opens after the first
   `setPages`. When the script doesn't load, the book goes back, and `ClaspSlip` has the reason and "Try again".
-- `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns. In front of the reader,
+- `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns.
+  On the leaf, `WordStrips` shows them in seven flat strips that follow its bend. In front of the reader,
   the pages have no perspective, so the letters lie on whole pixels. The cards, the tabs, and the pocket are parts of one mesh for each side.
 - `layOutPages` fills the pages once for each opening. So a torn card leaves its slits empty, and no card jumps below the pointer. Only the open pages
   are in the HTML. A hidden list for the screen reader has the friends of the other pages, and it is there only while the book is open.
@@ -1934,7 +1941,8 @@ while the room is at rest, before it moves.
 
 - The scripts of the first view. The page names all of them, so they load at the same time.
 - The late scripts, for example `BookPages` with the open address book and the open letters. `useLateScripts` loads them one after the other when the shutter is gone and the
-  room is at rest. The page doesn't name them, and no script of the first view needs them at once.
+  room is at rest. The page doesn't name them, and no script of the first view needs them at once. The script of the next room ends together with the
+  library of that room. After the last one, `Engine.isStartComplete` is true, and `rest()` of the browser tests waits for it.
 
 A new late script is a `createLateScript` in the list `late` of `World.tsx`. Its object must have a way to wait without it.
 
@@ -1982,7 +1990,7 @@ the tests load it, so the app has nothing of it.
   fails without them.
 - `docs/visual-audit.md` also has the faults that many elements share, each with its elements. An element with a fixed finding leaves this list.
 - The games room isn't in the list of the rooms yet. Its elements load through `loadCabinet` of the test hook, as in `scale/cabinet.spec.ts`.
-- A frame of a motion has only the rectangle that changed, so the page stays below its limits of 200 files and 50 MiB.
+- A frame of a motion has only the rectangle that changed, so the page stays below its limits of 240 files and 60 MiB. The host of the page takes at most 256 files in one call and 64 MiB.
 - The pictures never go into Git.
 
 ## Federation (milestone 2)

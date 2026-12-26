@@ -1,4 +1,3 @@
-import type { BookView } from 'art-library-client'
 import { Color, Group, InstancedBufferAttribute, InstancedMesh, type BufferGeometry, type Ray } from 'three'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -25,8 +24,8 @@ class Part {
   readonly traits = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
   readonly rects = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
   readonly covers = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
-  /** What the front shows, and how much of the text is visible, for its fade. See `createCoverMaterial`. */
-  readonly shares = new InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2)
+  /** What the front shows, how much of the text is visible, for its fade, and the two numbers of `PartOfItem.shares`. See `createCoverMaterial`. */
+  readonly shares = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
 
   constructor(geometry: BufferGeometry, material: InstancedMesh['material'], shadow: InstancedMesh['customDepthMaterial'], hasPictures: boolean, uniforms: BookUniforms) {
     this.mesh = new InstancedMesh(geometry, material, CAPACITY)
@@ -148,7 +147,7 @@ export class ItemInstances {
     const { part, index } = bodyOf(actor)
     const text = this.atlas.find(book)
     if (text) part.rects.setXYZW(index, ...text.rect)
-    for (const each of actor.drawn) if (text && each.rules.printOf) each.part.covers.setXYZW(each.index, ...this.printOf(book, each.rules.printOf(book), text.rect))
+    for (const each of actor.drawn) if (text && each.rules.printOf) each.part.covers.setXYZW(each.index, ...cellOf(this.kind.edge.sizeOf(book), each.rules.printOf(book), text.rect))
     const cover = actor.picture === null ? null : this.covers.cell(actor.picture)
     if (cover) part.covers.setXYZW(index, ...cover.rect)
     this.writeShares(actor)
@@ -156,17 +155,11 @@ export class ItemInstances {
 
   writeShares(actor: Actor) {
     if (actor.drawn.length === 0) return
-    const { part, index } = bodyOf(actor)
+    const { part, look, index } = bodyOf(actor)
     const hasText = this.atlas.find(actor.place.book)?.isPainted === true
     const front = actor.picture === null || !this.covers.cell(actor.picture) ? 0 : this.covers.isPicture(actor.picture) ? 2 : 1
-    part.shares.setXY(index, front, hasText ? actor.text.value : 0)
-    for (const each of actor.drawn) if (each.rules.printOf) each.part.shares.setXY(each.index, hasText ? 1 : 0, 0)
-  }
-
-  /** The part of a cell of the texts that has one place of the print. */
-  private printOf(book: BookView, { x, y, width, height }: { x: number; y: number; width: number; height: number }, [left, top, cellWidth, cellHeight]: readonly [number, number, number, number]) {
-    const whole = this.kind.edge.sizeOf(book)
-    return [left + (x / whole.width) * cellWidth, top + (y / whole.height) * cellHeight, (width / whole.width) * cellWidth, (height / whole.height) * cellHeight] as const
+    part.shares.setXYZW(index, front, hasText ? actor.text.value : 0, ...(look.shares ?? [0, 0]))
+    for (const each of actor.drawn) if (each.rules.printOf) each.part.shares.setXYZW(each.index, hasText ? 1 : 0, 0, ...(each.look.shares ?? [0, 0]))
   }
 
   writeMatrices(actor: Actor) {
@@ -236,6 +229,11 @@ export class ItemInstances {
   }
 }
 
+/** The part of a cell of the texts that has one place of the print. @param whole the size of the print */
+export function cellOf(whole: { width: number; height: number }, { x, y, width, height }: { x: number; y: number; width: number; height: number }, [left, top, cellWidth, cellHeight]: readonly [number, number, number, number]) {
+  return [left + (x / whole.width) * cellWidth, top + (y / whole.height) * cellHeight, (width / whole.width) * cellWidth, (height / whole.height) * cellHeight] as const
+}
+
 /** The part with the text and the front. The other parts hang on it. */
 function bodyOf(actor: Actor): DrawnPart {
   const body = actor.drawn.find(({ rules }) => rules.hasPictures)
@@ -274,7 +272,7 @@ function hit(m: ArrayLike<number>, at: number, ray: Ray, [from, to]: ItemBox): n
 /** The raised bands and the headbands stand out of the size of the book. */
 const BANDS_MM = 5
 /** The shader swings the free end of a ribbon by its traits, see `createRibbonMaterial`. The slanted end is longer than the ribbon, see `createTail`. */
-const RIBBON = { across: 60, depth: 40, curl: 4, end: 4 }
+const RIBBON = { across: 60, depth: 40, curl: 4, end: 4, hang: 12 }
 
 /** The shader makes the item from the size of the instance, see `bookMaterial.ts`. */
 export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribute, traits: InstancedBufferAttribute, { uClip }: BookUniforms) {
@@ -286,7 +284,9 @@ export function setItemReach(mesh: InstancedMesh, sizes: InstancedBufferAttribut
       box.max.set(width + BANDS_MM, height + BANDS_MM, BANDS_MM)
       // A ribbon hangs down from its origin, and it has no depth.
       if (depth > 1) return
-      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across, Math.abs(traits.getZ(index)) * RIBBON.depth + RIBBON.curl]
+      // A ribbon of silk bends to the floor on a lying book, and it hangs away from the spine of a tipped one.
+      const isSilk = depth > 0 && depth < 1
+      const [across, out] = [Math.abs(traits.getY(index)) * RIBBON.across + (isSilk ? 0.8 * height : 0), Math.abs(traits.getZ(index)) * RIBBON.depth + RIBBON.curl + (isSilk ? RIBBON.hang : 0)]
       box.min.set(-across - 1, -height - RIBBON.end, -out)
       box.max.set(width + across + 1, 1, out)
     },

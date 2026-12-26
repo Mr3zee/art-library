@@ -13,6 +13,7 @@ import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
+import { canWords } from './crateWords.ts'
 import { furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
 import { cartLever, lever } from './lever.ts'
@@ -29,6 +30,7 @@ export const room: RoomDescription = {
   wing: 'VIDEO',
   items: films,
   ...onlyItems(true),
+  crateWords: canWords,
   layout: layOutFilmRoom,
   look: {
     wall: { surface: arches, color: colors.wall },
@@ -38,7 +40,8 @@ export const room: RoomDescription = {
     lampShade: ORANGE,
     label: { holder: buildTapeHolder, metal: PAINTS.chrome, letters: 12.8, tape: TAPE, spareTape: HAND_TAPE },
     cratePaint: PAINTS.ivory.color,
-    bookCloth: ORANGE,
+    // The orange of the hand is a paint. Cloth takes the dye deeper, so the book is not the loudest thing on the wall.
+    bookCloth: colors.bookCloth,
     paints: PAINTS,
     hand: { color: ORANGE, metalness: 0, roughness: 0.3 },
     light: WARM_LIGHT,

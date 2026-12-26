@@ -119,6 +119,9 @@ function createProbe(engine: Engine) {
     get isSettled() {
       return engine.isSettled
     },
+    get isStartComplete() {
+      return engine.isStartComplete
+    },
     get stats() {
       return {
         drawCalls: info.render.calls,

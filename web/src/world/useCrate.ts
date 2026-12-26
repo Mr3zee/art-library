@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { formats, say, t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import type { Engine } from './Engine.ts'
+import type { CrateWords } from './objects/crateWords.ts'
 
 /** The floor is open a little under these books, or they fall. */
 export interface CrateGap {
@@ -14,6 +15,7 @@ export interface CrateGap {
 }
 
 export interface CrateControls {
+  words: CrateWords
   /** From the oldest to the newest one. A book from the crate stays in the list while the hand has it, so its place stays free. */
   books: readonly CrateBookView[]
   isFull: boolean
@@ -49,6 +51,7 @@ export function writingOf({ book, privateNotes, crossedOutNotes }: CrateBookView
 }
 
 interface CrateOptions {
+  words: CrateWords
   engine: Engine | null
   view: CrateView
   model: CrateViewModel
@@ -62,7 +65,7 @@ interface CrateOptions {
 }
 
 /** The two steps of the crate. Nothing is lost before the second one. */
-export function useCrate({ engine, view, model, isElsewhere, announce, focusItem, lift, canRead, read }: CrateOptions): CrateControls {
+export function useCrate({ words, engine, view, model, isElsewhere, announce, focusItem, lift, canRead, read }: CrateOptions): CrateControls {
   const [raised, setRaised] = useState<string | null>(null)
   const { floor, floorItemIds, isFull, lastFall, notice } = view
   const books: readonly CrateBookView[] = view.books
@@ -84,26 +87,27 @@ export function useCrate({ engine, view, model, isElsewhere, announce, focusItem
   useEffect(() => {
     if (seenFall.current === fallNumber || !lastFall) return
     seenFall.current = fallNumber
-    latest.announce(t('crate.fell.spoken', { count: lastFall.itemIds.length }))
+    latest.announce(t('crate.fell.spoken', { things: words.things(lastFall.itemIds.length) }))
     latest.focusItem('crate-ring')
-  }, [fallNumber, lastFall, latest])
+  }, [fallNumber, lastFall, latest, words])
   const kind = notice?.kind
   const text = notice ? say(notice.message) : undefined
   const wasFinal = useRef(false)
   useEffect(() => {
     // The room tells about a book without space when the hand lets it go.
-    if (text !== undefined && kind !== 'NO_SPACE') latest.announce(wasFinal.current ? `${text} ${t('crate.not-emptied.spoken')}` : text)
+    if (text !== undefined && kind !== 'NO_SPACE') latest.announce(wasFinal.current ? `${text} ${t('crate.not-emptied.spoken', words.kind)}` : text)
     wasFinal.current = isFinal
-  }, [kind, text, isFinal, latest])
+  }, [kind, text, isFinal, latest, words])
 
   const news = kind === 'CHANGED_ELSEWHERE' && !isElsewhere ? (text ?? null) : null
   const openFloor = (itemIds: readonly string[], open: () => void) => {
     open()
-    announce(t('crate.will-fall.spoken', { count: itemIds.length }))
+    announce(t('crate.will-fall.spoken', { count: itemIds.length, things: words.things(itemIds.length) }))
   }
   /** Two quick presses are one pull. The second one works when the books are at rest in the gap. */
   const canDrop = () => !engine || engine.objects.crate.isGapOpen
   return {
+    words,
     books,
     isFull,
     raisedId,
@@ -130,7 +134,7 @@ export function useCrate({ engine, view, model, isElsewhere, announce, focusItem
       } else if (books.length > 0) {
         setRaised(null)
         openFloor(books.map(({ book }) => book.itemId), () => { model.openFloor() })
-      } else announce(t('crate.nothing.spoken'))
+      } else announce(t('crate.nothing.spoken', words.kind))
     },
     letFall: (itemId) => {
       if (isFinal) return

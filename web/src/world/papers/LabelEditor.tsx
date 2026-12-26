@@ -299,7 +299,6 @@ function placeOf(engine: Engine | null, shelfId: string | null) {
   return place && engine ? { ...engine.project(place.x, place.y, 1), z: 1 } : null
 }
 
-/** The holder at the upper end, and the paper tag on two threads below it. The unit is a millimeter of the label. */
 /** Where the label goes from the reader: to its shelf, or to the ring on the wall. */
 class Flight {
   isToRing = false
@@ -309,6 +308,7 @@ class Flight {
   }
 }
 
+/** The holder at the upper end, and the paper tag on two threads below it. The unit is a millimeter of the label. */
 function buildParts(materials: Materials, look: LabelLook, unit: number, height: number, tag: number, flight: Flight): PaperParts {
   const { width, height: holderHeight } = labelSize()
   const own = labelPaper()
@@ -322,7 +322,8 @@ function buildParts(materials: Materials, look: LabelLook, unit: number, height:
   paperGroup.position.set(0, middle, 0.8)
   const sheet = createPaperSheet(materials, width - (2 * TAG.inset) / unit, tag)
   const threads = new SolidBuilder()
-  const thread = TAG.gap / unit + 4
+  // From the hole, 3 mm below the edge of the tag, to 3 mm above the lower edge of the holder. Its end is behind the brass, which starts 1.4 mm above this edge.
+  const thread = TAG.gap / unit + 6
   // Outside of the words.
   const hole = width / 2 - TAG.inset / unit - 3
   for (const side of [-1, 1]) {

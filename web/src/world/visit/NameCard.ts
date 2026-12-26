@@ -2,18 +2,16 @@ import { CanvasTexture, Group, Mesh, SRGBColorSpace } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import type { Engine, RoomExtra } from '../Engine.ts'
-import { at } from '../objects/parts.ts'
+import { hash } from '../../design/noise.ts'
 import { createPaper } from '../objects/paperSheet.ts'
-import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { planTent, TENT, type TentPlan } from './fitText.ts'
+import { buildTent, FOLD, leanOf } from './tentForm.ts'
 
-/** The feet of the folded card are this far apart, so it stands on the bookcase behind the front edge, also when it is high. */
-const FOOT_MM = 17.6
-const THICKNESS = 0.7
 const Z = -14
 
 const fontOf = (family: string) => `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
-const PRINT = fontOf(tokens['font.typewriter'])
+/** The letters are large, and those of the typewriter have rough outlines at this size. So a printer made this card. */
+const PRINT = fontOf(tokens['font.print'])
 
 /**
  * The card on the bookcase that says whose room it is: the name and the complete address (T-101). It is a folded card, as the one with the words
@@ -40,15 +38,8 @@ export class NameCard implements RoomExtra {
     this.plan = planTent(name, address, isLoading, (text) => (context?.measureText(text).width ?? 0) / 100)
     const { room, materials } = engine
     const { width, height } = this.plan
-    const lean = Math.asin(FOOT_MM / 2 / height)
-    this.lean = lean
-    const paper = new SolidBuilder()
-    for (const side of [1, -1]) {
-      const half = new SolidBuilder()
-      half.block({ x: -width / 2, y: -height, z: 0, width, height, depth: THICKNESS, bevel: 0.15, grain: 'x', seed: 31 })
-      paper.add(half.build(), at(0, height * Math.cos(lean), 0).multiply(at(0, 0, 0).makeRotationX(-lean * side)).multiply(at(0, 0, side > 0 ? 0 : -THICKNESS)))
-    }
-    this.halves = new Mesh(paper.build(), materials.bellPaper)
+    this.lean = leanOf(height)
+    this.halves = new Mesh(buildTent(width, height), materials.bellPaper)
     this.halves.castShadow = this.halves.receiveShadow = true
     this.group.position.set(room.deskBell.x, room.bookcase.top + 0.2, Z)
     this.group.rotation.y = 0.03
@@ -77,6 +68,7 @@ export class NameCard implements RoomExtra {
     context.scale(canvas.width / width, canvas.height / height)
     context.fillStyle = tokens['color.leather.light']
     context.fillRect(0, 0, width, height)
+    drawFibers(context, width, height)
     context.fillStyle = tokens['color.night-ink.print']
     context.textAlign = 'center'
     context.textBaseline = 'middle'
@@ -99,7 +91,10 @@ export class NameCard implements RoomExtra {
     nameCard.needsUpdate = true
     if (this.front) return
     this.front = new Mesh(createPaper(width, height, [0, 0, 1, 1]), nameCard)
-    this.front.position.set(0, plan.height * Math.cos(this.lean), THICKNESS + 0.1)
+    // It begins where the round fold ends, and it lies on the front of the card.
+    const [sin, cos] = [Math.sin(this.lean), Math.cos(this.lean)]
+    const [down, out] = [0.5, 0.15]
+    this.front.position.set(0, (plan.height - down) * cos + out * sin, FOLD * cos + down * sin + out * cos)
     this.front.rotation.x = -this.lean
     this.front.receiveShadow = true
     this.group.add(this.front)
@@ -111,4 +106,24 @@ export class NameCard implements RoomExtra {
     this.front?.geometry.dispose()
     this.halves.geometry.dispose()
   }
+}
+
+/** The short fibers in the paper, some darker and some brighter than it. */
+function drawFibers(context: CanvasRenderingContext2D, width: number, height: number) {
+  context.save()
+  context.lineCap = 'round'
+  const count = Math.round((width * height) / 26)
+  for (let index = 0; index < count; index++) {
+    const part = (salt: number) => hash(index, salt, 9)
+    const [x, y, angle, long] = [part(1) * width, part(2) * height, part(3) * Math.PI, 0.7 + part(4) * 2.4]
+    const [dx, dy] = [Math.cos(angle) * long, Math.sin(angle) * long]
+    context.strokeStyle = tokens[part(5) < 0.6 ? 'color.night-ink.pencil' : 'color.paper.light']
+    context.globalAlpha = 0.05 + part(6) * 0.1
+    context.lineWidth = 0.07 + part(7) * 0.1
+    context.beginPath()
+    context.moveTo(x, y)
+    context.quadraticCurveTo(x + dx / 2 - dy * (part(8) - 0.5), y + dy / 2 + dx * (part(8) - 0.5), x + dx, y + dy)
+    context.stroke()
+  }
+  context.restore()
 }

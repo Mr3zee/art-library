@@ -1,18 +1,19 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import { buildSheet, PAPER_MM } from '../objects/paperSheet.ts'
-import type { Sheet } from './spread.ts'
+import { ACROSS_PAGE, gutterAt } from './bookForm.ts'
 
 const TILE = { width: 1300, height: 325 }
 
 /**
  * A sheet of paper of the open book. Each point knows its place on the pages (`spread`), where the ink is.
  *
- * @param fold the side at the fold. The paper bends down there. Only its light bends, because the pages are below it.
+ * @param fold the side at the fold. The paper bends down there. On the cover, only its light bends, because the board is below it.
+ * @param isPage the sheet lies on the pages, so it goes down into the fold with them
  */
-export function createSheet({ left, top, width, height }: Sheet, fold: 'left' | 'right' | 'none'): BufferGeometry {
+export function createSheet({ left, top, width, height }: Record<'left' | 'top' | 'width' | 'height', number>, fold: 'left' | 'right' | 'none', isPage = false): BufferGeometry {
   // A loose card or slip has cut edges of its own. The other sheets are pages in their book.
   if (fold === 'none') return buildSheet({ width, height, thickness: PAPER_MM.slip, corner: 1.1, ink: { left, top } })
-  const columns = [0, 0.012, 0.03, 0.06, 0.1, 0.16, 0.26, 0.5, 1]
+  const columns = ACROSS_PAGE
   const positions: number[] = []
   const normals: number[] = []
   const uvs: number[] = []
@@ -22,12 +23,12 @@ export function createSheet({ left, top, width, height }: Sheet, fold: 'left' | 
   for (const column of fold === 'right' ? columns.map((share) => 1 - share).reverse() : columns) {
     const toFold = fold === 'right' ? 1 - column : column
     const bend = Math.exp(-toFold * 17)
-    const tilt = bend * 0.75 * (fold === 'right' ? 1 : -1)
+    const tilt = bend * (isPage ? 0.5 : 0.75) * (fold === 'right' ? 1 : -1)
     for (const row of [0, 1]) {
-      positions.push(column * width, row * height, 0)
+      positions.push(column * width, row * height, isPage ? -gutterAt(toFold * width) : 0)
       normals.push(tilt, 0, Math.sqrt(1 - tilt * tilt))
       uvs.push((left + column * width) / TILE.width, (row * height) / TILE.height)
-      tints.push(1 - 0.6 * bend - 0.04 * toFold)
+      tints.push(1 - (isPage ? 0.78 : 0.6) * bend - 0.04 * toFold)
       spread.push(left + column * width, top + (1 - row) * height)
     }
   }

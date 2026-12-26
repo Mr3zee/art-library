@@ -1,4 +1,4 @@
-import { InstancedMesh, Matrix4, Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
+import { InstancedMesh, Matrix4, Mesh, Vector3, type BufferAttribute, type BufferGeometry, type Material, type Object3D } from 'three'
 import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/crateForm.ts'
 import { objectsOf } from './objects/index.ts'
@@ -71,12 +71,14 @@ interface Source {
  * Looks for things that pass through each other while a test runs. The volumes come from the geometry and the matrices
  * that the graphics card draws. Nothing of it runs without a test.
  */
+const versionOf = (geometry: BufferGeometry) => (geometry.getAttribute('position') as BufferAttribute).version
+
 export class CollisionCheck {
   private readonly engine: Engine
   private readonly found = new Map<string, Collision>()
   private readonly cache = new Map<string, Volume[]>()
   private readonly marks = new Map<string, string>()
-  private readonly parts = new WeakMap<BufferGeometry, [Vector3, Vector3][]>()
+  private readonly parts = new WeakMap<BufferGeometry, { version: number; boxes: [Vector3, Vector3][] }>()
   private samples = 0
   private time = 0
   private cost = 0
@@ -255,7 +257,7 @@ export class CollisionCheck {
   /** The volumes of a mesh. A mesh that stays at its place keeps them. */
   private volumesOf({ mesh, kind, name, owner, clip }: Source): Volume[] {
     const range = clip()
-    let mark = `${mesh.geometry.uuid} ${mesh.matrixWorld.elements.join()} ${range?.join() ?? ''}`
+    let mark = `${mesh.geometry.uuid} ${String(versionOf(mesh.geometry))} ${mesh.matrixWorld.elements.join()} ${range?.join() ?? ''}`
     const instances: Matrix4[] = []
     if (mesh instanceof InstancedMesh) {
       for (let index = 0; index < mesh.count; index++) {
@@ -280,10 +282,11 @@ export class CollisionCheck {
     return volumes
   }
 
-  /** The boxes of the pieces in a geometry. A geometry of another source is one piece. */
+  /** The boxes of the pieces in a geometry. A geometry of another source is one piece. A thing that bends gets new ones with each new form. */
   private partsOf(geometry: BufferGeometry): [Vector3, Vector3][] {
     const known = this.parts.get(geometry)
-    if (known) return known
+    const version = versionOf(geometry)
+    if (known && known.version === version) return known.boxes
     const position = geometry.getAttribute('position')
     const ranges = (geometry.userData['parts'] as SolidPart[] | undefined) ?? [{ start: 0, end: position.count }]
     const boxes = ranges.map(({ start, end, back }): [Vector3, Vector3] => {
@@ -298,7 +301,7 @@ export class CollisionCheck {
       if (back !== undefined) low.z = Math.min(low.z, back)
       return [low, high]
     })
-    this.parts.set(geometry, boxes)
+    this.parts.set(geometry, { version, boxes })
     return boxes
   }
 

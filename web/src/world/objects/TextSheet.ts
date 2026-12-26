@@ -52,6 +52,10 @@ export class TextSheet {
       if (context) {
         context.save()
         context.translate(x, y)
+        // A paper paints a little over its edge. Without the clip, it covers the end of the paper beside it.
+        context.beginPath()
+        context.rect(-GAP / 2, -GAP / 2, width, height)
+        context.clip()
         context.scale(density, density)
         paintPaper(context, text)
         context.restore()
@@ -70,6 +74,8 @@ export class TextSheet {
 }
 
 const LINE = 1.16
+/** The least ground between a letter and the edge of a tape, in millimeters. */
+const TAPE_EDGE = 1
 /** The free space at the two sides of a paper, in parts of the size of the text. */
 const SIDES = 0.8
 /** The line along the edge of a paper, in millimeters: its width, and its distance to the edge. */
@@ -107,6 +113,14 @@ export function widthFor({ text, size, font }: Pick<PaperText, 'text' | 'size' |
   if (!context) return least
   setFont(context, font, size)
   return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
+}
+
+/** A tape is hardly higher than its letters, so the line moves until no letter passes an edge. */
+function onTape(context: CanvasRenderingContext2D, line: string, y: number, height: number): number {
+  const { actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = context.measureText(line)
+  const free = Math.max(0, (height - above - below) / 2)
+  const least = Math.min(TAPE_EDGE, free)
+  return Math.max(above + least, Math.min(height - below - least, y))
 }
 
 function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, below }: PaperText) {
@@ -152,7 +166,8 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
   shown.forEach((line, index) => {
-    context.fillText(line, width / 2, head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05)
+    const y = head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05
+    context.fillText(line, width / 2, tape && lines === 1 ? onTape(context, line, y, height) : y)
   })
   if (!below) return
   context.fillStyle = tokens['color.night-ink.pencil']

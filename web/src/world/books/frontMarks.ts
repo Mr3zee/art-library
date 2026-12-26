@@ -1,7 +1,8 @@
 import type { BookView } from 'art-library-client'
-import { Color } from 'three'
+import { Color, type BufferGeometry } from 'three'
 import { tokens } from '../../design/design.ts'
 import { ribbonColor } from './bookStyle.ts'
+import { FRONT_MARKS } from './bookForm.ts'
 import { createPlate } from './caseGeometry.ts'
 import type { ItemBox, ItemSize, PartOfItem, PartOfKind } from './itemKind.ts'
 import type { Sticker } from './paintSpine.ts'
@@ -16,10 +17,12 @@ export interface FrontMarks {
   printed: (item: BookView) => Pick<Sticker, 'width' | 'height'>
   /** The upper edge of the sticker on the print of the edge, from the upper end of the print. */
   printedAt: (item: BookView) => number
+  /** The cloth is a ribbon of silk, and the sticker has round corners. Without it, both are flat plates. */
+  soft?: { createCloth: () => BufferGeometry; triangles: number; corner: number }
 }
 
 /** The front has more space than an edge, so the sticker is larger there. */
-export const FRONT_STICKER_MM = 19
+export const FRONT_STICKER_MM = FRONT_MARKS.sticker
 const STICKER_THICK_MM = 0.4
 const paper = new Color(tokens['color.paper.light'])
 
@@ -37,13 +40,19 @@ const partIn = ([low, high]: ItemBox, color: Color): PartOfItem => ({
   traits: [0.5, 0, 0],
 })
 
+/** The place of the sticker in the print of the edge. */
+function printOfSticker(item: BookView, marks: FrontMarks) {
+  const { width, height } = marks.printed(item)
+  return { x: (item.thicknessMm - width) / 2, y: marks.printedAt(item), width, height }
+}
+
 export function frontParts(marks: FrontMarks): readonly PartOfKind[] {
   return [
     {
       name: 'cloth on the front',
-      createGeometry: createPlate,
-      triangles: 10,
-      materialOf: ({ cover }) => cover.CLOTH,
+      createGeometry: marks.soft?.createCloth ?? createPlate,
+      triangles: marks.soft?.triangles ?? 10,
+      materialOf: marks.soft ? ({ ribbon }) => ribbon : ({ cover }) => cover.CLOTH,
       shownOn: 'front',
       of: (item, size) => {
         const color = ribbonColor(item, new Color())
@@ -56,11 +65,8 @@ export function frontParts(marks: FrontMarks): readonly PartOfKind[] {
       triangles: 10,
       materialOf: ({ sticker }) => sticker,
       shownOn: 'front',
-      printOf: (item) => {
-        const { width, height } = marks.printed(item)
-        return { x: (item.thicknessMm - width) / 2, y: marks.printedAt(item), width, height }
-      },
-      of: (item, size) => (item.shelfRating ? partIn(stickerBox(item, size, marks), paper) : null),
+      printOf: (item) => printOfSticker(item, marks),
+      of: (item, size) => (item.shelfRating ? { ...partIn(stickerBox(item, size, marks), paper), ...(marks.soft && { shares: [marks.soft.corner, 0] as const }) } : null),
     },
   ]
 }
