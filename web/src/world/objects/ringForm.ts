@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three'
+import { CatmullRomCurve3, CircleGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three'
 import { at } from './parts.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
@@ -29,6 +29,12 @@ export function buildThread(points: readonly (readonly [number, number, number])
   twine.add(new TubeGeometry(new CatmullRomCurve3(all, false, 'centripetal'), 96, THREAD_MM, 10), at(0, 0, 0))
   for (const { x, y, z } of [all[0], all.at(-1)].filter((point) => point !== undefined)) twine.add(new SphereGeometry(THREAD_MM * 2.1, 14, 10).scale(1, 0.85, 0.7), at(x, y, z))
   return twine.build()
+}
+
+/** A hole in a tag with the knot of the thread in front of it. The thread itself comes from above. */
+export function addKnot(twine: SolidBuilder, x: number, y: number, z: number) {
+  twine.add(new CircleGeometry(THREAD_MM * 3.4, 24), at(x, y, z + 0.05), 0.2)
+  twine.add(new SphereGeometry(THREAD_MM * 2.1, 14, 10).scale(1, 0.85, 0.7), at(x, y, z + 0.3))
 }
 
 /** The ring with a thread to the two ends of a label. The thread comes from the front, goes through the ring, and comes down behind it. The origin is the hook. */

@@ -273,12 +273,8 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--line) * 0.5),
-    var(--color-ink-pen) calc(var(--line) * 0.5) calc(var(--line) * 0.55),
-    transparent calc(var(--line) * 0.55) var(--line)
-  );
+  background: var(--color-ink-pen);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 11C20 8 36 12.4 55 10.6S86 8.6 100 9.6' fill='none' stroke='%23000' stroke-width='1.1'/%3E%3C/svg%3E") 0 0 / 100% var(--line) repeat-y;
   animation: stroke calc(var(--motion-strike) * 0.45) ease-out both;
 }
 
@@ -359,7 +355,7 @@
   white-space: nowrap;
 }
 
-.crossed-ink > :not(.crossed-start, p, .crossed-strokes) + .crossed-start {
+.crossed-ink > :not(.crossed-start, p) + .crossed-start {
   margin-inline-start: calc(var(--mm) * 2.5);
 }
 
@@ -370,13 +366,12 @@
 .crossed-strokes {
   position: absolute;
   inset: 0;
-  color: var(--color-ink-pen);
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--line) * 0.52),
-    currentcolor calc(var(--line) * 0.52) calc(var(--line) * 0.57),
-    transparent calc(var(--line) * 0.57) var(--line)
-  );
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-ink-pen);
+  stroke-linecap: round;
   pointer-events: none;
 }
 
@@ -389,12 +384,8 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--line) * 0.52),
-    var(--color-ink-pen) calc(var(--line) * 0.52) calc(var(--line) * 0.57),
-    transparent calc(var(--line) * 0.57) var(--line)
-  );
+  background: var(--color-ink-pen);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 11C20 8 36 12.4 55 10.6S86 8.6 100 9.6' fill='none' stroke='%23000' stroke-width='1.1'/%3E%3C/svg%3E") 0 0 / 100% var(--line) repeat-y;
   animation: stroke-lifts calc(var(--motion-strike) * 0.7) ease-in both;
 }
 
@@ -637,6 +628,10 @@
 .note-actions,
 .note-more {
   font-size: max(min(calc(var(--size-page-type) * 0.92), 5.4cqi), var(--least));
+}
+
+.entry-actions .paper-word {
+  white-space: nowrap;
 }
 
 /* On the note of a small book, the words need two lines. */

@@ -97,6 +97,11 @@
   row-gap: 0.2em;
 }
 
+/* The words of the actions have room around them for the finger. Their letters start on the line of the title. */
+:is(.strip-actions, .slip-actions) .paper-word {
+  margin-inline: -0.15em;
+}
+
 .strip-actions .paper-word {
   overflow: hidden;
   max-width: 100%;

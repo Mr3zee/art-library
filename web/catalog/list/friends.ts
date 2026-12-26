@@ -62,7 +62,7 @@ export const FRIENDS: readonly WorldElement[] = [
     motions: [{ name: 'Comes out of its envelope', how: 'Press the letters.', parts: ['paper:.letter', 'objects.letters'], play: (page) => press(page, 'letters') }, { name: 'Torn', how: 'Press "Decline", and then "Tear the letter".', before: inTurn(pressed('letters'), word('Decline', '.letter-text')), play: word('Tear the letter', '.letter-text') }],
   },
   {
-    ...FLAT, id: 'friends-clasp-slip', name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
+    ...FLAT, id: 'friends-clasp-slip', isWide: true, name: 'Slip at the closed clasp', files: ['world/friends/ClaspSlip.tsx'], url: '/?friends=1&friendsFail=1', parts: ['paper:.clasp-slip'], papers: ['.clasp-slip'], states: [{ name: "The friends didn't load", go: pressed('address-book') }], motions: [],
   },
   {
     ...FLAT, id: 'visit-door', name: 'Wide sliding door', files: ['world/visit/SlidingDoor.ts', 'world/visit/doorParts.ts', 'world/visit/doorPlan.ts', 'world/visit/useSlidingDoor.ts'], url: HOME, zone: 'Visit', parts: ['extras.door'], papers: ['.door-card', '.door-note'], turn: [24, 10], isWide: true,

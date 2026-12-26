@@ -9,6 +9,7 @@ import { useCardWords } from './cardKind.ts'
 import { NotFinished, Numbers } from './EntryForm.tsx'
 import { holdStill } from './holdStill.ts'
 import type { Line } from './lines.ts'
+import { PenStrokes } from './PenStrokes.tsx'
 import type { Rubbing } from './useRubbing.ts'
 import { describeWriting, type Writing } from './writing.ts'
 
@@ -198,7 +199,7 @@ function CrossedInk({ ref, read: { kind, date, venue, rating, text }, isFull, is
       )}
       {rating && <Numbers rating={rating} isShort={isShort} />}
       {isFull && review && <p dir="auto">{review}</p>}
-      <i className="crossed-strokes" data-strokes aria-hidden />
+      <PenStrokes />
     </div>
   )
 }

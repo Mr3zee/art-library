@@ -3,7 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { LENS } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { at } from '../objects/parts.ts'
-import { buildLoop, hangOf, RING, threadAt } from '../objects/ringForm.ts'
+import { addKnot, buildLoop, hangOf, RING, THREAD_MM, threadAt } from '../objects/ringForm.ts'
 import { labelPaper } from '../objects/labelForm.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
@@ -95,7 +95,8 @@ export class LabelFan3D {
       for (const x of [left / unit - width / 2 + 5, (left + plan.label.width) / unit - width / 2 - 5]) {
         const from = threadAt(Math.abs(x) / reach)
         const to = -(plan.tag.top / unit) - 3
-        threads.add(new CylinderGeometry(0.5, 0.5, from - to, 8), at(x, (from + to) / 2, 1.6))
+        threads.add(new CylinderGeometry(THREAD_MM, THREAD_MM, from - to, 10), at(x, (from + to) / 2, 1.6))
+        addKnot(threads, x, to, 0)
       }
     }
     this.threads = new Mesh(threads.build(), materials.twine)

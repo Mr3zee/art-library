@@ -82,12 +82,12 @@ export const PAPERS: readonly WorldElement[] = [
     motions: [{ name: 'Torn', how: 'Press "Throw it away", and then "Tear it up".', before: inTurn(removeShelf('Ideas'), pressed('old-labels'), word('Throw it away')), play: word('Tear it up') }],
   },
   {
-    ...FLAT, id: 'paper-crate-strip', name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],
+    ...FLAT, id: 'paper-crate-strip', isWide: true, name: 'Strip of paper at the crate', zone: 'Papers of the room', files: ['world/papers/CrateStrip.tsx', 'world/papers/stripRect.ts'], url: '/?crate=4', parts: ['paper:.crate-strip'], papers: ['.crate-strip'],
     states: [{ name: 'About one book', go: (page) => page.locator('[data-object^="crate-book"]').first().press('Enter') }, { name: 'Above the open floor', go: pressed('crate-ring') }],
     motions: [{ name: 'Comes', how: 'Press a book in the crate.', play: (page) => page.locator('[data-object^="crate-book"]').first().press('Enter') }],
   },
   {
-    ...FLAT, id: 'paper-problem-slip', name: 'Paper slip with a problem', zone: 'Papers of the room', files: ['world/papers/ProblemSlip.tsx', 'world/papers/slipRect.ts', 'world/useProblem.ts'], url: '/', parts: ['paper:.slip'], papers: ['.slip'],
+    ...FLAT, id: 'paper-problem-slip', isWide: true, name: 'Paper slip with a problem', zone: 'Papers of the room', files: ['world/papers/ProblemSlip.tsx', 'world/papers/slipRect.ts', 'world/useProblem.ts'], url: '/', parts: ['paper:.slip'], papers: ['.slip'],
     states: [{ name: 'A change that failed', go: moveShelfFails }], motions: [{ name: 'Comes', how: 'A change fails.', play: moveShelfFails }],
   },
   {

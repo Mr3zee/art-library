@@ -9,6 +9,7 @@ import type { Materials } from '../materials/materials.ts'
 import { labelPaper, labelSize } from '../objects/labelForm.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
 import { at } from '../objects/parts.ts'
+import { addKnot, THREAD_MM } from '../objects/ringForm.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import type { LabelLook } from '../rooms/RoomDescription.ts'
 import { describeMove } from '../useLabels.ts'
@@ -322,7 +323,10 @@ function buildParts(materials: Materials, look: LabelLook, unit: number, height:
   const sheet = createPaperSheet(materials, width - (2 * TAG.inset) / unit, tag)
   const threads = new SolidBuilder()
   const thread = TAG.gap / unit + 4
-  for (const side of [-1, 1]) threads.add(new CylinderGeometry(0.4, 0.4, thread, 8), at(side * width * 0.36, tag / 2 + thread / 2 - 3, 0.5))
+  for (const side of [-1, 1]) {
+    threads.add(new CylinderGeometry(THREAD_MM, THREAD_MM, thread, 10), at(side * width * 0.36, tag / 2 + thread / 2 - 3, 0.5))
+    addKnot(threads, side * width * 0.36, tag / 2 - 3, 0)
+  }
   const twine = new Mesh(threads.build(), materials.twine)
   const hanging = new Group()
   hanging.add(...sheet.parts, twine)
