@@ -175,7 +175,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-note', name: 'Note on a pin in the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/PaperSigns.ts', 'world/papers/noticeText.ts'], url: '/', parts: ['objects.note'], ground: 'wall',
-    states: [{ name: 'With a problem', near: [0.4, 0.3], go: problemNote }], motions: [{ name: 'Comes', how: 'A book falls into the crate, and the library can\'t save it.', play: problemNote }],
+    states: [{ name: 'With a problem', near: [0.4, 0.3], go: problemNote }], motions: [{ name: 'Comes', how: 'Drop a book into the crate. The library can\'t save it.', before: failing, play: async (page, step) => { await drag(page, step, await pointOf(page, BOOK), await overCrate(page), 50) } }],
   },
   {
     ...NO_WORDS, id: 'books-spare-label', name: 'Spare label holders on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/SpareLabel.ts'], url: '/', parts: ['objects.spareLabel'], ground: 'wall',

@@ -38,6 +38,8 @@ const FRAMES_IN_PICTURE = 3
 const MOST_PICTURES = 64
 /** A motion that takes longer than this never ends. */
 const LONGEST_FRAMES = 60 * 14
+/** The longest time without a step in the action of a motion. It is longer than the waits of Playwright, which have better words. */
+const LONGEST_WAIT_MS = 45_000
 /** Nothing moves for so long at the end, so no late motion is missing. */
 const STILL_FRAMES = 18
 /** The page waits at its end before it starts again. */
@@ -302,8 +304,10 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
 /** Plays a motion with the held clock. @param onFrames runs after each step, with the number of the frames since the start */
 async function play(page: Page, motion: Motion, onFrames: (count: number) => Promise<void>, every: number): Promise<number> {
   let count = 0
+  let lastStep = Date.now()
   const step = async (frames: number) => {
     for (let left = frames; left > 0; left--) {
+      lastStep = Date.now()
       await page.evaluate(() => window.stepClock?.())
       count++
       if (count % every === 0) await onFrames(count)
@@ -311,7 +315,17 @@ async function play(page: Page, motion: Motion, onFrames: (count: number) => Pro
   }
   await page.evaluate(() => { window.holdClock?.(true) })
   await onFrames(0)
-  await motion.play(page, step)
+  // The clock stands still here, so a drive that waits for the rest of the room would wait for all time.
+  const played = motion.play(page, step)
+  const isOver = await Promise.race([played.then(() => true), (async () => {
+    while (Date.now() - lastStep < LONGEST_WAIT_MS) await new Promise((resolve) => setTimeout(resolve, 500).unref())
+    return false
+  })()])
+  if (!isOver) {
+    // It still waits, and it fails when the page closes.
+    played.catch(() => undefined)
+    throw new Error(`${motion.name}: the action waits, but the clock stands still. Use step, and not rest.`)
+  }
   if (motion.frames !== undefined) await step(Math.max(0, motion.frames - count))
   else {
     // An element that waits for an answer, such as the door to a friend, comes some frames after the action.
