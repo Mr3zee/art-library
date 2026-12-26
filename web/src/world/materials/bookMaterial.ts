@@ -10,7 +10,7 @@ import {
 } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Tokens } from '../../design/schema.ts'
-import { CURVE, JOINT_MM, SILK, type Binding } from '../books/caseGeometry.ts'
+import { CURVE, FAN_MM, JOINT_MM, SILK, type Binding } from '../books/caseGeometry.ts'
 import { FRONT_MARKS } from '../books/bookForm.ts'
 import { CAN_KIND, canColor, canVertex } from '../films/canShader.ts'
 import { setUniforms } from '../picture/reach.ts'
@@ -213,7 +213,7 @@ ${canVertex}
     if (shares.w > 0.0) vCan.x = silkBend(downInBook(), mod(shares.z, 100.0), shares.w);
   } else if (uKind == ${String(PAGES)}) {
     // The pages of a paperback are cut straight, and they have glue and no headband.
-    if (traits.y > 0.5) {
+    if (traits.y > 0.5 && traits.z < 0.5) {
       inBook.y = clamp(inBook.y, 0.0, bookSize.y);
       inBook.z = min(-anchor.z * bookSize.z, 0.0);
     }
@@ -346,7 +346,8 @@ ${canColor}
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
       // A drawn title has few pixels. Its soft edges keep their form only with a mix in the tones that the eye sees.
       vec3 soft = mix(sqrt(diffuseColor.rgb), sqrt(color), print);
-      diffuseColor.rgb = soft * soft;
+      // The sticker of a can keeps its look.
+      diffuseColor.rgb = vPart > 500.0 && vShares.z == 0.0 ? mix(diffuseColor.rgb, color, print) : soft * soft;
     }
     if (vPart > 500.0) {
       // The sticker is paper with round corners, and one corner is loose.
@@ -395,6 +396,14 @@ ${canColor}
     } else if (vTraits.y > 0.5) {
       // The glue of a paperback goes some tenths of a millimeter between the pages.
       diffuseColor.rgb *= mix(vec3(0.82, 0.76, 0.66), vec3(1.0), smoothstep(-0.5, -1.4, vInBook.z));
+    }
+    // The leaves of the open book are steps at the edge that opens: each one has a bright upper edge and a shadow below.
+    if (vTraits.z > 0.5) {
+      float toOutside = vInBook.z + vBookSize.z - ${glsl(FAN_MM)};
+      float leaf = toOutside / 0.45;
+      float sharp = 1.0 - smoothstep(0.4, 1.0, fwidth(leaf));
+      float isLeaf = 1.0 - smoothstep(2.2, 2.4, toOutside);
+      diffuseColor.rgb *= mix(1.0, (0.58 + 0.42 * smoothstep(0.0, 0.6, 1.0 - fract(leaf))) * (0.8 + 0.09 * clamp(toOutside, 0.0, 2.2)), sharp * isLeaf);
     }
     diffuseColor *= vColor;
   } else if (vCan.x > 0.5) {

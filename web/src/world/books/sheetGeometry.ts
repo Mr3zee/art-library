@@ -21,12 +21,12 @@ export function createSheet({ left, top, width, height }: Sheet, fold: 'left' | 
   for (const column of fold === 'right' ? columns.map((share) => 1 - share).reverse() : columns) {
     const toFold = fold === 'right' ? 1 - column : column
     const bend = fold === 'none' ? 0 : Math.exp(-toFold * 17)
-    const tilt = bend * 0.75 * (fold === 'right' ? 1 : -1)
+    const tilt = bend * (isPage ? 0.5 : 0.75) * (fold === 'right' ? 1 : -1)
     for (const row of [0, 1]) {
       positions.push(column * width, row * height, isPage ? -gutterAt(toFold * width) : 0)
       normals.push(tilt, 0, Math.sqrt(1 - tilt * tilt))
       uvs.push((left + column * width) / TILE.width, (row * height) / TILE.height)
-      tints.push(fold === 'none' ? 1 : 1 - 0.6 * bend - 0.04 * toFold)
+      tints.push(fold === 'none' ? 1 : 1 - (isPage ? 0.78 : 0.6) * bend - 0.04 * toFold)
       spread.push(left + column * width, top + (1 - row) * height)
     }
   }

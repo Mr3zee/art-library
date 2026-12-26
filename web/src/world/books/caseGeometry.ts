@@ -315,7 +315,7 @@ export function createBlock(): BufferGeometry {
 }
 
 /** The open pages are not over each other any more: the upper ones stand back at the edge that opens. */
-const FAN_MM = 1.7
+export const FAN_MM = 0.4
 
 /** The pages of the open book: they go down into the fold, and the reader sees the leaves at the edge that opens. @param width of the pages, from the fold */
 export function createOpenBlock(width: number): BufferGeometry {

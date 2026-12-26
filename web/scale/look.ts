@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util'
 import { ENGINES } from '../scripts/browserArgs.ts'
 import { serveRoom } from '../scripts/serveRoom.ts'
-import { press, rest } from './room.ts'
+import { openBook, press, rest } from './room.ts'
 import { launch, prepare } from './silent.ts'
 
 const HELP = `Takes a picture of the room at rest, with the real graphics card. It opens no window.
@@ -14,13 +14,14 @@ Usage: pnpm look [URL] --out FILE.png [options]
   --scale N        The pixels for one CSS pixel. The default is 2.
   --lamp on|off    The default is on.
   --press NAME     Presses an object of the room and waits for its motion, for example desk-call, or drawer-2. You can give it more than one time.
+  --open TITLE     Opens the book with this title, or with a title that contains it.
   --browser NAME   firefox, webkit, or chromium. The default is firefox.`
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: 'string' }, size: { type: 'string', default: '1150x650' }, scale: { type: 'string', default: '2' }, lamp: { type: 'string', default: 'on' },
-    press: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: 'firefox' }, help: { type: 'boolean', default: false },
+    press: { type: 'string', multiple: true, default: [] }, open: { type: 'string' }, browser: { type: 'string', default: 'firefox' }, help: { type: 'boolean', default: false },
   },
 })
 
@@ -49,6 +50,7 @@ async function look(path: string) {
         await rest(page)
         await press(page, name)
       }
+      if (values.open !== undefined) await openBook(page, values.open)
       // The pointer changes the thing below it.
       await page.mouse.move(3, 3)
       await rest(page)

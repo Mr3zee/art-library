@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Matrix4, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
-import { BOARD_MM, createBlock, createCase, createFrontRibbon, createHeadRibbon, createOpenRibbon, createPages, OVERHANG_MM, PART, SHOULDER_MM, TRIANGLES } from './caseGeometry.ts'
+import { BOARD_MM, createBlock, createCase, createFrontRibbon, createHeadRibbon, createOpenBlock, createOpenRibbon, createPages, OVERHANG_MM, PART, SHOULDER_MM, TRIANGLES } from './caseGeometry.ts'
 
 /**
  * Each face must look to the side of its normals. Otherwise its light is wrong. Returns the part of the surface with
@@ -49,7 +49,7 @@ void test('the faces of a book look to the outside', () => {
       assert.ok(wrongShare(geometry, pointsOf(geometry), isInner) < 0.001, `${binding} ${parts}`)
     }
   }
-  for (const pages of [createPages(), createBlock()]) assert.equal(wrongShare(pages, pointsOf(pages)), 0)
+  for (const pages of [createPages(), createBlock(), createOpenBlock(130)]) assert.equal(wrongShare(pages, pointsOf(pages)), 0)
   // The shader bends the free part, so here only its first form counts.
   for (const [name, ribbon] of Object.entries({ head: createHeadRibbon(), front: createFrontRibbon(), open: createOpenRibbon() })) {
     assert.equal(wrongShare(ribbon, pointsOf(ribbon)), 0, name)

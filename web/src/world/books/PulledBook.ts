@@ -55,7 +55,7 @@ const LOOSE_SHEETS = 3
 /** How deep the card is in its pocket before the book is open, in parts of its height. */
 const CARD_IN_POCKET = 0.17
 /** The place of the ribbon on the open page. */
-const FROM_FOLD_MM = 1.4
+const FROM_FOLD_MM = 1
 const WHITE = new Color(1, 1, 1)
 const RADIANS = Math.PI / 180
 /** The depth of the private note between the card and the front of the pocket, and on the page. */
@@ -103,6 +103,7 @@ export class PulledBook {
   private ribbons: InstancedBufferAttribute[] = []
   private ribbonMeshes: InstancedMesh[] = []
   private tail: Mesh | null = null
+  private tailShade: Mesh | null = null
   /** The end of the same ribbon on the spine of the closed book. It goes back into the book when the other end comes out. */
   private head: Mesh | null = null
   /** The ribbon on the front of a book that showed it. */
@@ -409,6 +410,8 @@ export class PulledBook {
     )
     this.group.scale.set(thick, size, deep)
     this.front.rotation.y = -OPEN_ANGLE * this.opened
+    // The board bends the joint and comes to lie on the round end of the spine.
+    this.front.position.x = book.thicknessMm - board + liftOf(book) * smooth(0.35, 0.8, this.opened)
     // The cover takes some pages with it. They fall back, the last one first.
     this.loose.forEach((sheet, index) => {
       const rise = Math.sin(Math.PI * smooth(0.08 + index * 0.05, 0.96 - index * 0.1, this.opened))
@@ -427,6 +430,7 @@ export class PulledBook {
       sizes.setXYZ(0, tokens['size.ribbon'], Math.max(0.1, length), Math.min(0.99, onPage / Math.max(1, length)))
       sizes.needsUpdate = true
       this.tail.visible = length > 1
+      if (this.tailShade) this.tailShade.visible = length >= onPage
       setDrop(this.head, ribbonLength(book) * (1 - smooth(0, 0.5, this.opened)))
       if (this.frontCloth) {
         const [, [, end]] = frontMarks.cloth(book, sizeOf(book))
@@ -525,7 +529,7 @@ export class PulledBook {
     }
     group.add(coverPart('without-front'))
 
-    const block = single(createOpenBlock(width - overhang - fold), materials.pages, [thickness - 2 * board - 0.3, height - 2 * overhang, width - overhang - fold], [variation, binding === 'PAPER' ? 1 : 0, 0, 2], WHITE)
+    const block = single(createOpenBlock(width - overhang - fold), materials.pages, [thickness - 2 * board - 0.3, height - 2 * overhang, width - overhang - fold], [variation, binding === 'PAPER' ? 1 : 0, 1, 2], WHITE)
     block.position.set(board, overhang, -fold)
     group.add(block)
 
@@ -561,7 +565,7 @@ export class PulledBook {
       this.front.add(this.shadeOn(sign, -0.45), this.onCover(createSheet(sign, 'none'), sign, -0.56, materials.pastedown))
     }
     // The place of the pages, seen from the open cover.
-    const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top, 0, -fold).invert()
+    const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top + liftOf(book), 0, -fold).invert()
     if (this.hasNote) {
       const { folded, open } = noteSheets(pages)
       this.note.build({
@@ -577,7 +581,7 @@ export class PulledBook {
     group.add(this.front)
 
     this.ribbons = []
-    this.tail = this.head = this.frontCloth = null
+    this.tail = this.tailShade = this.head = this.frontCloth = null
     this.addFrontMarks(book, single)
     const ribbon = ribbonColor(book, new Color())
     if (ribbon) {
@@ -589,7 +593,14 @@ export class PulledBook {
       const [near, far] = [gutterAt(FROM_FOLD_MM), gutterAt(FROM_FOLD_MM + tokens['size.ribbon'])]
       tail.rotation.y = Math.PI / 2 - Math.atan((near - far) / tokens['size.ribbon'])
       tail.position.set(top + 0.3 - near, height - overhang, -fold - FROM_FOLD_MM)
-      group.add(head, tail)
+      // Its soft shadow on the page, on the side away from the lamp.
+      const lies: Sheet = { left: FROM_FOLD_MM, top: page.top, width: tokens['size.ribbon'] - 1.6, height: page.height - 2 }
+      const shade = this.shadeOn(lies, 0)
+      shade.rotation.y = tail.rotation.y
+      shade.position.x = top + 0.1 - gutterAt(FROM_FOLD_MM + tokens['size.ribbon'] / 2)
+      shade.position.z = -fold - lies.left - lies.width / 2
+      this.tailShade = shade
+      group.add(head, shade, tail)
       this.tail = tail
       this.head = head
       this.ribbonMeshes = [head, tail]
@@ -688,7 +699,7 @@ export class PulledBook {
     this.group.visible = false
     this.ribbons = []
     this.ribbonMeshes = []
-    this.tail = this.head = this.frontCloth = null
+    this.tail = this.tailShade = this.head = this.frontCloth = null
     for (const each of this.owned.splice(0)) each.dispose()
   }
 
@@ -698,6 +709,9 @@ export class PulledBook {
     this.text.forget()
   }
 }
+
+/** The open cover lies on the end of the spine, so it is this much higher than the pages. */
+const liftOf = (book: BookView) => BOARD_MM[bindingOf(book)] + (bindingOf(book) === 'LEATHER' ? 0.7 : 0.2)
 
 /** Makes one solid part of the book. */
 type Single = (geometry: BufferGeometry, own: Material, size: readonly [number, number, number], traits: readonly number[], tone?: Color) => InstancedMesh
