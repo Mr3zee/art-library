@@ -44,7 +44,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The open can has its own papers and shaders.',
-    tests: ['all words of the open can are readable', 'the open can keeps the budgets', 'no control of the open film lies under', 'without WebGL, no control of the open film'],
+    tests: ['all words of the open can are readable', 'the open can keeps the budgets', 'no control of the open film lies under', 'without WebGL, no control of the open film', 'the leader of an open film is'],
   },
   {
     reason: 'The address book sets its words on turning pages, and the engine decides where its focus goes.',

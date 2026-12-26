@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import type { Mesh, PerspectiveCamera, Vector3 } from 'three'
+import type { Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three'
 import type { LeaderWay } from '../src/world/films/leaderPath.ts'
 import { turnLampOff } from './contrast.ts'
 import { NIGHTLY, rest, restTexts, START_LIMIT, test } from './room.ts'
@@ -33,24 +33,34 @@ async function openCan(page: Page, isNight: boolean) {
   await rest(page)
 }
 
-/** A picture with the film, and one without it. The shadow of the film stays in both. */
+/** A picture with the film, one with a film that shines, and one without a film. The shadow of the film is in all of them. */
 async function takePair(page: Page) {
   const show = async (isShown: boolean) => {
     await page.evaluate((isShown) => {
+      // Nothing tells the lamps about it, so they keep the shadow of the film.
       const { leader } = window.room.engine.pulled as unknown as Can
-      // The film draws nothing, and it still casts its shadow.
-      const [material] = [leader.material].flat()
-      if (material) Object.assign(material, { colorWrite: isShown, depthWrite: isShown })
+      leader.visible = isShown
       window.room.engine.motor.redraw()
     }, isShown)
     await rest(page)
   }
   const take = async () => (await page.screenshot({ scale: 'device' })).toString('base64')
+  const shine = (glow: number) => page.evaluate((glow) => {
+    const { leader } = window.room.engine.pulled as unknown as Can
+    ;(leader.material as MeshStandardMaterial).emissive.setScalar(glow)
+  }, glow)
   const film = await take()
   await show(false)
   const behind = await take()
+  await shine(20)
   await show(true)
-  return { film, behind }
+  const bright = await take()
+  await show(false)
+  await shine(0)
+  await show(true)
+  expect(film === behind, 'The two pictures are the same, so they show nothing about the film.').toBe(false)
+  expect(film === bright, 'The film does not shine.').toBe(false)
+  return { film, bright, behind }
 }
 
 /** Reads the pair of pictures at the places of the film. All sizes are in pixels of the screen. */
@@ -67,10 +77,10 @@ async function readFilm(page: Page) {
       context.drawImage(image, 0, 0)
       return context.getImageData(0, 0, image.width, image.height)
     }
-    const [film, behind] = [await read(pair.film), await read(pair.behind)]
+    const [film, bright, behind] = [await read(pair.film), await read(pair.bright), await read(pair.behind)]
     const colorAt = ({ data, width }: ImageData, x: number, y: number) => [0, 1, 2].map((channel) => data[(Math.round(y) * width + Math.round(x)) * 4 + channel] ?? 0)
     const differenceAt = (x: number, y: number) => {
-      const [a, b] = [colorAt(film, x, y), colorAt(behind, x, y)]
+      const [a, b] = [colorAt(bright, x, y), colorAt(behind, x, y)]
       return Math.max(...a.map((value, channel) => Math.abs(value - (b[channel] ?? 0))))
     }
     const { film: { way }, axis } = window.room.engine.pulled as unknown as Can
@@ -86,7 +96,7 @@ async function readFilm(page: Page) {
       const [outside, inside] = [onScreen(distance, side * 0.58), onScreen(distance, side * 0.46)]
       const steps = 60
       const seen = Array.from({ length: steps }, (_, step) => differenceAt(outside.x + ((inside.x - outside.x) * step) / steps, outside.y + ((inside.y - outside.y) * step) / steps))
-      const first = seen.findIndex((value) => value > 4)
+      const first = seen.findIndex((value) => value > 24)
       return first < 0 ? null : 0.58 - (0.12 * first) / steps
     }
     const length = way.length / way.width
@@ -99,26 +109,33 @@ async function readFilm(page: Page) {
       const [middle, beside] = [onScreen(distance, side * HOLES.middle), onScreen(distance + 0.5 * HOLES.pitch * way.width, side * HOLES.middle)]
       holes.push({ at: distance / way.width, hole: differenceAt(middle.x, middle.y), film: differenceAt(beside.x, beside.y) })
     }
-    return { length, edges, holes }
+    // The clear edge of the film beside its holes, from the lip of the can across the join to the numbers.
+    const colors = Array.from({ length: 120 }, (_, index) => {
+      const { x, y } = onScreen((from + (5.5 * index) / 119) * way.width, 0.472)
+      return colorAt(film, x, y)
+    })
+    return { length, edges, holes, colors }
   }, { pair, HOLES, DENSITY })
 }
 
 for (const time of ['day', 'night'] as const) {
   test(`the leader of an open film is one strip of film with real holes, ${time}`, { tag: NIGHTLY }, async ({ page }) => {
     await openCan(page, time === 'night')
-    const { edges, holes } = await readFilm(page)
-    // Dark film in front of dark wood has no edge that a test can find in each place.
+    const { edges, holes, colors } = await readFilm(page)
     for (const side of ['upper', 'lower'] as const) {
       const found = edges.flatMap(({ at, [side]: edge }) => (edge === null ? [] : [{ at, edge }]))
-      expect(found.length, `The ${side} edge isn't in the picture.`).toBeGreaterThan(edges.length * 0.6)
+      expect(found.length, `The ${side} edge isn't in the picture.`).toBeGreaterThan(edges.length * 0.98)
       // The edge is where a ribbon of one width has it, so it has no step, and the width has no jump.
-      expect(found.filter(({ edge }) => Math.abs(edge - 0.5) > 0.035), `the ${side} edge`).toEqual([])
+      expect(found.filter(({ edge }) => Math.abs(edge - 0.5) > 0.02), `the ${side} edge`).toEqual([])
       const bends = found.slice(2).map(({ edge }, index) => Math.abs(edge - 2 * (found[index + 1]?.edge ?? edge) + (found[index]?.edge ?? edge)))
-      expect(Math.max(...bends), `a step in the ${side} edge`).toBeLessThan(0.06)
+      expect(Math.max(...bends), `a step in the ${side} edge`).toBeLessThan(0.03)
     }
     // Through a hole, the picture is the one without the film.
-    expect(holes.filter(({ hole }) => hole > 6), 'holes with something in them').toEqual([])
-    expect(holes.filter(({ film }) => film > 6).length, 'film between the holes').toBeGreaterThan(holes.length * 0.6)
+    expect(holes.filter(({ hole }) => hole > 2), 'holes with something in them').toEqual([])
+    expect(holes.filter(({ film }) => film > 60).length, 'film between the holes').toBeGreaterThan(holes.length * 0.98)
+    // The film has one color before and after its bend into the flat strip.
+    const jumps = colors.slice(1).map((color, index) => Math.max(...color.map((value, channel) => Math.abs(value - (colors[index]?.[channel] ?? value)))))
+    expect(Math.max(...jumps), 'a jump in the color of the film').toBeLessThan(24)
   })
 
   test(`the leader of an open film is behind the flange of the reel, ${time}`, { tag: NIGHTLY }, async ({ page }) => {
