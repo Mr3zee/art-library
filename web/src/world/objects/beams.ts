@@ -1,4 +1,4 @@
-import { DataTexture, DataUtils, HalfFloatType, LightShadow, LinearFilter, MathUtils, Object3D, PerspectiveCamera, RGBAFormat, SpotLight, Vector3, type ColorRepresentation } from 'three'
+import { DataTexture, DataUtils, Frustum, HalfFloatType, LightShadow, LinearFilter, MathUtils, Matrix4, Object3D, PerspectiveCamera, RGBAFormat, SpotLight, Vector3, type ColorRepresentation } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import { isCut, type Room } from '../room.ts'
 import { WALL_Z } from './parts.ts'
@@ -75,6 +75,7 @@ export class BeamLight extends SpotLight {
   readonly full: number
   private readonly home: number
   private readonly aimedAt: number
+  private readonly cone = new PerspectiveCamera()
   private frame: Frame
 
   constructor(room: Room, { position, target, power, color, shape, beside }: Beam) {
@@ -103,9 +104,23 @@ export class BeamLight extends SpotLight {
       ahead.matrixWorld.copyPosition(this.matrixWorld)
       ahead.matrixWorld.elements[14] -= 1
       LightShadow.prototype.updateMatrices.call(shadow, { matrixWorld: this.matrixWorld, target: ahead } as unknown as SpotLight)
+      this.leaveOutTheDark()
     }
     this.frame = this.look(room)
     this.map = drawBeam(this, this.frame, shape)
+  }
+
+  /** The picture of the shadows is wider than the cone. Outside the cone there is no light, so a thing there has no shadow and needs no drawing. */
+  private leaveOutTheDark() {
+    const { cone, shadow } = this
+    cone.fov = MathUtils.radToDeg(this.angle) * 2
+    cone.position.copy(this.position)
+    cone.lookAt(this.target.position)
+    cone.updateMatrixWorld()
+    cone.updateProjectionMatrix()
+    const { planes } = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(cone.projectionMatrix, cone.matrixWorldInverse))
+    // The first four planes are the sides. The near and the far one stay as they are.
+    planes.slice(0, 4).forEach((plane, side) => shadow.getFrustum().planes[side]?.copy(plane))
   }
 
   /** Turns the picture of the shadows to the room. */

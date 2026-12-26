@@ -29,6 +29,18 @@ for (const [name, beam] of Object.entries(beams)) {
     }
   })
 
+  void test(`only things in the cone of the light are in the picture of its shadows: ${name}`, () => {
+    const { position, target, angle } = beam
+    const forward = target.position.clone().sub(position)
+    const side = new Vector3(0, 1, 0).cross(forward).normalize()
+    const axis = new Vector3().crossVectors(forward, side).normalize()
+    // The near and the far plane come from the depth of the room.
+    const sides = beam.shadow.getFrustum().planes.slice(0, 4)
+    const isIn = (turn: number) => sides.every((plane) => plane.distanceToPoint(forward.clone().applyAxisAngle(axis, turn).add(position)) > 0)
+    for (const part of [-0.98, 0, 0.98]) assert.ok(isIn(angle * part), `${String(part)} of the angle`)
+    for (const part of [-1.05, 1.05]) assert.ok(!isIn(angle * part), `${String(part)} of the angle`)
+  })
+
   void test(`a wall behind one thing alone still gets its shadow: ${name}`, () => {
     // The catalog of elements puts its wall there.
     for (const x of [0, room.width]) for (const y of [0, room.height]) assert.ok(Math.max(...placeOf(x, y, -400).toArray().map(Math.abs)) <= 1)
