@@ -526,7 +526,7 @@ export class PulledBook {
       const geometry = createCase(binding, part)
       geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
       geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 0, 1, 1]), 4))
-      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([1, 1, ...marksOnCase(book)]), 4))
+      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([picture.image ? 2 : 1, 1, ...marksOnCase(book)]), 4))
       return single(geometry, material, [thickness, height, width], [variation, wearOf(book), isGilded(book) ? 1 : 0, 2])
     }
     group.add(coverPart('without-front'))

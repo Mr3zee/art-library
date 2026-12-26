@@ -346,7 +346,8 @@ ${canColor}
     }
     if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
       vec4 image = readCell(uCover, onCover, coverToRight, coverToTop, coverNeedsWays);
-      print = image.a * min(1.0, vShares.x);
+      // A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge.
+      print = image.a * min(1.0, vShares.x) * (vPart < 1.5 && vShares.x < 1.5 ? smoothstep(0.02, 0.3, vFacing) : 1.0);
       vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
       // A drawn title has few pixels. Its soft edges keep their form only with a mix in the tones that the eye sees.
