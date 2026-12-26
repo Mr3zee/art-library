@@ -38,7 +38,8 @@ const INSIDE = `centroid ${PLACE}`
  * Makes the soft edge of a shadow smooth. three.js reads five places and turns them by another angle in each pixel. On a small thing, for example
  * the top of a book, the edge then looks like loose dots, and they sparkle while the shelves move.
  *
- * It also lets the picture of a light go on at its borders, because the picture of `BeamLight` ends at the edge of the room.
+ * It also lets the picture of a light go on at its borders, because the picture of `BeamLight` ends at the edge of the room. The floor before the
+ * reader can be beside or behind the light. There, the picture would be upside down, so its lower border goes on.
  */
 export function smoothShadows() {
   const { shadowmap_pars_fragment: chunk, shadowmap_pars_vertex: vertex, lights_fragment_begin: lights } = ShaderChunk
@@ -48,8 +49,9 @@ export function smoothShadows() {
     .replace(GET_SHADOW, `${FILTER}\n${GET_SHADOW}`)
     .replace(/vec2 texelSize = vec2\( 1\.0 \)[^]*?shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[^;]*;/, 'shadow = softShadow( shadowMap, shadowMapSize, shadowCoord.xyz );')
   const always = 'inSpotLightMap = true;'
-  const lit = lights.replace(/inSpotLightMap = all\([^;]*;/, always)
-  if (!changed.includes('shadow = softShadow(') || !changed.includes(INSIDE) || !vertex.includes(PLACE) || !lit.includes(always)) throw new Error('three.js has another filter for its shadows.')
+  const ahead = '.xyz / max( 0.001, vSpotLightCoord[ i ].w )'
+  const lit = lights.replace(/inSpotLightMap = all\([^;]*;/, always).replace('.xyz / vSpotLightCoord[ i ].w', ahead)
+  if (!changed.includes('shadow = softShadow(') || !changed.includes(INSIDE) || !vertex.includes(PLACE) || !lit.includes(always) || !lit.includes(ahead)) throw new Error('three.js has another filter for its shadows.')
   ShaderChunk.shadowmap_pars_fragment = changed
   ShaderChunk.shadowmap_pars_vertex = vertex.replace(PLACE, INSIDE)
   ShaderChunk.lights_fragment_begin = lit
