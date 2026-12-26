@@ -38,7 +38,7 @@ const LATE: Limits = {
   /** The papers of an open film can and of the card catalog. They load after the shutter is gone, or with the first press on a can or on a drawer. */
   filmPapers: [20.9, 7.7],
   /** The objects of the keeper's side of the desk. Only an administrator loads them. */
-  keeperRoom: [9.8, 4.2],
+  keeperRoom: [14.7, 6.3],
 }
 /** Each room is a script of its own, and the engine doesn't need any of them to start. */
 const ROOMS = ['bookRoom', 'filmRoom']
