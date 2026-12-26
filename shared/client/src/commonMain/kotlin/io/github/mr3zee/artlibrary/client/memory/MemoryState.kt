@@ -192,6 +192,9 @@ internal class MemoryState(var registrationMode: RegistrationMode, val clock: Cl
     val editions = mutableMapOf<String, StoredEdition>()
     val covers = mutableMapOf<String, RecordCover>()
 
+    /** The keys of the covers that each account uploaded itself, by its ID. A copy of a friend's cover isn't one. */
+    val uploads = mutableMapOf<String, MutableSet<String>>()
+
     /** The films, the series, and the games by their IDs. */
     val records = mutableMapOf<String, StoredRecord>()
 

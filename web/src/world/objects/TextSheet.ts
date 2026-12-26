@@ -17,6 +17,12 @@ export interface PaperText {
   lines: number
   /** The free upper edge of the paper. */
   head?: number
+  /** The free lower part of the paper. */
+  foot?: number
+  /** A colored line along the edge of the paper. */
+  edge?: 'color.ink.stamp' | undefined
+  /** The two upper corners of the paper are cut off by this length, as on a luggage tag. */
+  cut?: number
   /** Small words in pencil below the text, on lines of their own. */
   below?: { text: string; size: number; lines: number }
 }
@@ -66,6 +72,8 @@ export class TextSheet {
 const LINE = 1.16
 /** The free space at the two sides of a paper, in parts of the size of the text. */
 const SIDES = 0.8
+/** The line along the edge of a paper, in millimeters: its width, and its distance to the edge. */
+const EDGE = { width: 1.1, inset: 1.2 }
 /** Letters with this part of their size look the same on the paper. */
 const SMALLER = 0.85
 
@@ -101,10 +109,26 @@ export function widthFor({ text, size, font }: Pick<PaperText, 'text' | 'size' |
   return Math.min(most, Math.max(least, context.measureText(text).width * SMALLER + size * SIDES + 0.5))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, below }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, below }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
+  if (edge) {
+    const inset = EDGE.inset + EDGE.width / 2
+    context.strokeStyle = tokens[edge]
+    context.lineWidth = EDGE.width
+    // The line keeps its distance to a cut corner.
+    const corner = cut > 0 ? cut + inset * (Math.SQRT2 - 1) : inset
+    context.beginPath()
+    context.moveTo(corner, inset)
+    context.lineTo(width - corner, inset)
+    context.lineTo(width - inset, corner)
+    context.lineTo(width - inset, height - inset)
+    context.lineTo(inset, height - inset)
+    context.lineTo(inset, corner)
+    context.closePath()
+    context.stroke()
+  }
   context.fillStyle = tape?.ink ?? tokens[color]
   context.textAlign = 'center'
   context.textBaseline = 'middle'
@@ -116,7 +140,9 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     setFont(context, font, below.size)
     small.push(...breakLines(below.text, room, below.lines, measure))
   }
-  const free = height - head - small.length * (below?.size ?? 0) * LINE - (head > 0 ? size * SIDES : 0)
+  // The lines stay off the colored line of the edge.
+  const rim = edge ? EDGE.inset + EDGE.width : 0
+  const free = height - head - foot - 2 * rim - small.length * (below?.size ?? 0) * LINE - (head > 0 ? size * SIDES : 0)
   // A long text gets smaller letters first. Then it gets an ellipsis.
   let used = size
   let shown: string[] = []
@@ -126,7 +152,7 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
   shown.forEach((line, index) => {
-    context.fillText(line, width / 2, head + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05)
+    context.fillText(line, width / 2, head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05)
   })
   if (!below) return
   context.fillStyle = tokens['color.night-ink.pencil']

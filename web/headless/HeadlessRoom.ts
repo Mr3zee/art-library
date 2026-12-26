@@ -149,8 +149,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
       oldLabels: { view: oldLabelsModel.getSnapshot(), isInFront: false, open: none, hangUp: (id, index) => { oldLabelsModel.bringBack(id, index ?? undefined) } },
       catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, crate: crateOf(),
       desk: {
-        view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,
-        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, toggleSound: none,
+        view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, isKeeper: false, isAtKeeper: false, hasForm: false, hasLostName: false,
+        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, setAtKeeper: none, toggleSound: none,
       },
       isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, addressBook: { isOpen: false, isClasped: false, open: () => undefined },
       lastFocusedId: () => null,
@@ -185,11 +185,7 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
     carryAway: () => { model.carryAway() },
     drop: () => { const { hasTarget, isRefused } = model.getSnapshot(); if (hasTarget || isRefused) model.drop(); else model.putBack() },
     turn: (itemId) => {
-      if (isCrated(itemId)) return
-      const before = state.view.refusedTurn?.number
-      model.turn(itemId)
-      const { refusedTurn } = model.getSnapshot()
-      if (refusedTurn && refusedTurn.number !== before) engine.refuseTurn(refusedTurn)
+      if (!isCrated(itemId)) model.turn(itemId)
     },
     give: (itemId) => {
       if (!isCrated(itemId)) crateModel.put(itemId)

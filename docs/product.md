@@ -77,7 +77,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
-| Turn an item | Item on its shelf | Press R, right-click it, or hold it and tap with a second finger. It stands, lies in a stack, or shows its front cover. Without space it goes back, and the label shows the missing millimeters. |
+| Turn an item | Item on its shelf | Press R, right-click it, or hold it and tap with a second finger. It stands, lies in a stack, or shows its front cover. On a full board, the last items go to the next board. |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. A thin brass rail comes out below its handle, and five paper tags hang from it: author, title, date read, rating, or color. Pick one. The books move to their new positions. |
 | A problem of the room | Note on a pin in the wall above the bookcase | The message is in ink and the cause is in pencil, without a code. The note is readable with the lamp on and off. |
 | Bring a removed shelf back | Ring with old labels on the wall | It keeps the labels of removed shelves, at most 10. Hang a label up again, or throw it away in two steps (P-126). |
@@ -92,6 +92,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Load the library | Hanging lamp | The lamp is lit when the library is loaded. Pull the cord to load the library again. When the loading fails, the lamp is out and a pinned note shows the reason. |
 | Front desk | Bell on the bookcase with the card "Front desk" | Ring the bell. The front desk comes into view. The bell, a click into the room, or the Escape key sends it away. |
 | Sign in, account | Reader's card in the slot of the front desk | Write on the lines and push the card down into the slot. Pull the card up out of the slot to leave the library. |
+| Go to the keeper's side | Brass key with a paper tag on the front desk | Only the administrator has the key. Press it to walk along the desk to the place for the care of the library. The key, a press into the room, or the Escape key leads back to the card. The tag says when the key of the library needs attention. |
 | Registration | Blank card "New reader" behind the reader's card | Pull it forward, write on the lines, and push it into the slot. It is there only when the library takes new readers. |
 | Sounds | Bell with a felt cap in the desk drawer | Put the cap on the bell for silence. |
 | Motion | Brass slide in the desk drawer | Move the knob to one of three notches: calm, as this device, lively. |

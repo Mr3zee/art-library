@@ -14,7 +14,7 @@ import { writeMessages } from './messages.ts'
  * On the command line: `node scripts/builtApp.ts <port>` builds the app when it is necessary, and serves it.
  */
 const web = fileURLToPath(new URL('..', import.meta.url))
-const INPUTS = ['src', 'scale/cans', 'public', 'index.html', 'firstPicture.ts', 'vite.config.ts', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'tsconfig.app.json', 'node_modules/art-library-client']
+const INPUTS = ['src', 'scale/cans', 'scale/cabinet', 'public', 'index.html', 'firstPicture.ts', 'vite.config.ts', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'tsconfig.app.json', 'node_modules/art-library-client']
 
 function filesOf(path: string): string[] {
   if (!existsSync(path)) return []

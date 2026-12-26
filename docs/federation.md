@@ -1850,8 +1850,8 @@ The routes of the gateway are in [HTTP API](architecture.md#friends-and-visits).
 
 ### The door and the visit
 
-The administrator part is a second compartment of the desk drawer: the modes, the lists, the account switches, the
-state of the key, the backup, and the self-test.
+The administrator part is the keeper's side of the front desk: the modes, the lists, the account switches, the state of
+the key, the backup, and the self-test. See [The administration in the room](admin-room.md).
 
 The objects are the door with the mail slot and the address book (P-048):
 
@@ -2630,7 +2630,8 @@ The notice is no oracle for P-046:
 
 `POST /friends/{friendId}/items/{itemId}/cover/copy` has no body. The gateway reads the cover with `VisitService.ReadFriendCover`, so the
 friendship, the visibility, the signature, and the limits are the ones of a visit. It takes the large image, or the medium one when the large one has
-more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` and returns the new `RecordCover`. An image that isn't complete never
+more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` with
+`copied_from_friend`, so the export of the visitor leaves the picture out, and returns the new `RecordCover`. An image that isn't complete never
 reaches the catalog.
 
 #### Where the tests are

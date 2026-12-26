@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.export.ExportApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
@@ -81,6 +82,7 @@ class InMemoryGateway(
     override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls) { isFriendsFailing }
     override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls, openWings)
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
+    override val export: ExportApi = MemoryExportApi(state, calls, sharing, ::library)
     override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls, selfTestOutcome)
     override val accounts: AccountAdminApi = MemoryAccountAdminApi(state, memoryFriends, calls)
 

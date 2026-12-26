@@ -6,3 +6,7 @@ question leaves this list.
 
 | ID | Question | Default in use | Asked |
 |---|---|---|---|
+| Q-085 | The export has CSV files for books, films, series, games, seasons, and the history. Which columns do they have? As built, the app's own readable columns, with each value as the app has it (a rating of 8.25 stays 8.25). The alternative is the formats of Goodreads and Letterboxd, which other services read, and which lose data: 8.25 becomes 4 stars. | The app's own columns. An export in another service's format is a part of the later work on imports. | 2026-12-26 |
+| Q-086 | A record that you typed by hand and that is in no room any more (you gave the item away): is it in the export? As built, yes, in its own file. | Yes. You entered it. | 2026-12-26 |
+| Q-087 | You copied a book from a friend, and the copy has the friend's cover. As built, the export has the text of the copied book, and it doesn't have that cover, because the picture is the friend's upload. Should the export have the cover too? | No, as built. | 2026-12-26 |
+| Q-088 | The limits of the export: one start in a minute for a reader, two exports at the same time for an instance, at most 4 GiB of covers, and at most 30 minutes. Are they right? The alternative is stricter, for example one export a day. | As built. | 2026-12-26 |

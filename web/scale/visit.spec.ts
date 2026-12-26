@@ -255,10 +255,11 @@ test('after a visit nothing of the friend is left', async ({ page }) => {
       texts: engine.atlas.books.filter(({ itemId }) => isTheirs(itemId)).length,
       covers: engine.covers.urls.filter((url) => theirCovers.includes(url)),
       ink: window.room.hasPagePicture,
-      extras: [...engine.extras.keys()],
+      extras: [...engine.extras.keys()].sort(),
     }
   }, [ids, theirCovers] as const)
-  expect(left).toEqual({ dom: [], books: 0, texts: 0, covers: [], ink: false, extras: ['door'] })
+  // The brass key belongs to the own desk: the reader of the demo is an administrator.
+  expect(left).toEqual({ dom: [], books: 0, texts: 0, covers: [], ink: false, extras: ['door', 'keeper'] })
   expect(await wordsOf(page)).not.toMatch(/Mila|mila@/)
   await expect.poll(() => page.evaluate(() => ({ textures: window.room.stats.textures, geometries: window.room.stats.geometries }))).toEqual(own)
 })

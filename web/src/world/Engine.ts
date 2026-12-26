@@ -1,4 +1,4 @@
-import type { BookcaseView, BookView, RefusedTurnView } from 'art-library-client'
+import type { BookcaseView, BookView } from 'art-library-client'
 import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, SpotLight, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { areFontsLoaded, tokens } from '../design/design.ts'
@@ -50,6 +50,8 @@ export interface RoomExtra {
   place?: () => void
   /** Draws the texts again. @param density pixels for one millimeter */
   print?: (density: number) => void
+  /** The measured values for the tests. */
+  probe?: () => unknown
   dispose: () => void
 }
 
@@ -102,6 +104,8 @@ const FOCUS_MARGIN = 5
 const SHADOW_SIDES = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
+/** The camera goes this part of a walk along the desk. The desk slides the rest of the way. */
+const ASIDE_SHARE = 0.15
 
 /**
  * The 3D scene. React creates it one time for the fixed room and gives it the library and the size of the window. The
@@ -155,6 +159,8 @@ export class Engine {
   /** The next states of the library. They wait until the motions before them end. */
   private readonly next: Change[] = []
   /** The drawer of the new books and of the books that go back. A change of the library keeps it while it waits. */
+  /** The number of the last dropped or turned book in the state that the room shows. */
+  private placedNumber = 0
   private readonly source: Source = { list: null, book: null }
   /** The motions play faster while a state of the library waits for them. */
   private pace = 1
@@ -258,6 +264,9 @@ export class Engine {
     this.desk.project = (x, y, z) => this.project(x, y, z)
     this.desk.group.name = 'desk'
     this.desk.onMove = this.changeShadows
+    this.desk.onWalk = (x) => {
+      this.rig.stepAside(x * ASIDE_SHARE)
+    }
     this.standing = this.build(description, shape, compiler, null)
     this.focusLine = new Mesh(new PlaneGeometry(1, 1), shared.focus)
     this.focusLine.renderOrder = 5
@@ -342,7 +351,7 @@ export class Engine {
     }
     // Without the motion, the new shelves appear in a short cross-fade.
     travel.onJump = () => {
-      this.renderer.domElement.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: tokens['motion.fade'] })
+      this.fade()
     }
     return travel
   }
@@ -665,9 +674,14 @@ export class Engine {
     this.framing = framing
     this.deskPlan = planDesk(framing, tokens)
     this.objects.desk.setPlan(this.deskPlan)
-    this.rig.frame(this.guest.isFriend ? besideEdge(framing) : framing)
+    this.rig.frame(this.guest.isFriend ? besideEdge(framing) : framing, this.room.ends.left)
     this.field.look(this.rig.targetX)
     this.look(this.deskView, true)
+  }
+
+  /** The reader hasn't seen the room yet, so a thing can be at its place at once. */
+  get isBeforeFirstPicture(): boolean {
+    return this.frames < SHOWN_FRAMES
   }
 
   /** Looks at the library, at the desk, or into its drawer. */
@@ -852,6 +866,11 @@ export class Engine {
     if (this.whole) this.arrange(this.whole)
   }
 
+  /** A short cross-fade in place of a motion, for a reader who wants less motion. */
+  fade() {
+    this.renderer.domElement.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: tokens['motion.fade'] })
+  }
+
   /** Draws the texts of the objects. */
   private print() {
     this.isPrintedEarly = !areFontsLoaded()
@@ -1020,7 +1039,7 @@ export class Engine {
       if (!isCalm) this.putBeside(old, -step)
       this.replaceRoom(old, next)
       if (isCalm) {
-        this.renderer.domElement.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: tokens['motion.fade'] })
+        this.fade()
         return true
       }
       // A narrow window comes to the bay beside the column first.
@@ -1242,9 +1261,12 @@ export class Engine {
     // The open book from the crate goes back between the books that it left.
     const { awayId } = this.pulled
     if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
-    for (const place of this.field.stopsOf({ boards, heldId, kept })) this.revealBoard(place)
+    const placed = view.lastPlaced ?? null
+    const turnedId = placed && placed.number !== this.placedNumber ? placed.itemId : null
+    for (const place of this.field.stopsOf({ boards, heldId, turnedId, kept })) this.revealBoard(place)
     this.field.easeHand()
-    if (!this.field.canArrange({ boards, heldId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
+    if (!this.field.canArrange({ boards, heldId, turnedId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
+    this.placedNumber = placed?.number ?? 0
     this.showEmptyShelves(false)
     this.showCart(view.hasCart)
     this.standing.plan = plan
@@ -1268,13 +1290,6 @@ export class Engine {
     // The pointer went on while its book was still in the row.
     this.onShift()
     return true
-  }
-
-  /** An item has no space for its next position. The label of its shelf tells how much is missing. */
-  refuseTurn({ itemId, shelfId, missingMm }: RefusedTurnView) {
-    playSound('refusal')
-    this.field.refuseTurn(itemId)
-    this.objects.labels.say(shelfId, t('shelf.turn.missing', { count: missingMm }))
   }
 
   /** Holds the book of the keyboard in front of its place, or `null` when the pointer has it. */

@@ -179,6 +179,7 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
 | Gateway, until the browser read a complete own library or one page of a friend's library | 30 seconds after the last call to a service |
 | Gateway, for a connection without traffic | 75 seconds |
+| `POST /library/export`, the complete answer | 30 minutes. Each call to a service has its normal limit. The client waits for 31 minutes. |
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
 When a request has no time left, the gateway starts no more calls and returns 504. So the gateway starts no
@@ -192,7 +193,7 @@ change after the browser stopped waiting. These calls return a stream:
 ### Memory for libraries
 
 The gateway holds the JSON of a complete library, or of one page of a friend's library, until the browser read it. These limits apply to
-`GET /library`, and separately to the pages of friends:
+`GET /library` together with the rooms of an export, and separately to the pages of friends:
 
 | Limit | Value | Then |
 |---|---|---|
@@ -677,12 +678,15 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
 | `PUT /library/sharing/wings/{wing}` | `SetWingSharedRequest` | `SharingSettings` | `404` with the code `NOT_FOUND` |
 | `DELETE /library/sharing/letter` | | `SharingSettings` | |
+| `POST /library/export` | `ExportRequest` | A ZIP file, as a stream | 409 `EXPORT_TOO_LARGE`, 429 `TOO_MANY_REQUESTS`, 503 `SERVICE_UNAVAILABLE` |
 | `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 
 - Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.
 - **P-046:** `POST /friends/requests` returns no error for an unknown user, an instance that doesn't answer, a block by the
   other user, a full list of requests, or a wrong invite code. The answer and its time are the same as for a delivered
   request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
+- `POST /library/export` returns everything of the own account. The files are in [Export](media-model.md#export). It has `Content-Disposition: attachment` and
+  no length. An account can start one export in a minute. A failure after the first byte breaks the connection.
 - `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
 - The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
 - The first page has `room`: the shelves with their numbers of items. `room` is absent when `version` is the current one. A `version` that the
@@ -1037,6 +1041,7 @@ Rules for the modules:
 | `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
 | `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
 | `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. `tryAgain` does a failed change again. |
+| `ExportViewModel` | The copy of the own data | The option for the private notes, the progress in MB, the file, and the problem. No object of the room uses it yet. |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
 | `ReadOnlyBookViewModel` | Open book of a friend, or of the own crate | The book |
@@ -1249,7 +1254,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
 | `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
-| `cover_upload` | Cover, account that uploaded it. Two accounts can upload the same image. |
+| `cover_upload` | Cover, account that uploaded it, and whether the picture is a copy of a friend's cover. Two accounts can upload the same image. The export has no copies. |
 | `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
 
 `federation` database:
@@ -1422,8 +1427,8 @@ An item on a shelf is a value too:
 - While an item comes out of a stack or goes in, the ones above it are in the air. The reader has it, so then they lie on each other.
 - `BoardLayout` in `shared/client` is the only owner of the places. It gives each item its board, its place from the left, its position, its stack, and its height
   in the stack. `ItemPosition.kt` has the widths and the limits of a stack for each kind, and the web kinds read them from there.
-- `BookcaseViewModel.turn` gives an item its next position and saves it. When the board has too little space, nothing changes, and `refusedTurn` has the missing
-  millimeters. Then `ItemField.refuseTurn` moves the item a little out and back, and the labels of the shelf show the number.
+- `BookcaseViewModel.turn` gives an item its next position and saves it as a move of this item. `BoardLayout` then gives the last items of a full board their
+  places on the next board, as after a drop. `lastPlaced` names the item, and `ItemField.stopsOf` brings its board into the view when it changes.
 - `PointerControl` and `useKeys` turn an item with the key R, a right click, or a second finger. An item in the hand turns too: its gap gets the new width.
 - An item that lies and then shows its front makes one quarter turn after the other. With both at the same time, a long item would reach back into the shelf.
 - `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.
@@ -1515,6 +1520,7 @@ Scripts:
 | `filmRoom` | What only the room of the films has | Nobody loads it while the room is closed. An open room loads while the first one is at rest after the lift (`useLateScripts.ts`). |
 | `BookPages` | The open address book | At rest after the lift |
 | `filmPapers` | The card of an open film can, and the index cards of the films and series | At rest after the lift in the room of the films, or with the first press on a can or on a drawer |
+| `keeperRoom` | The objects and the words of the keeper's side of the front desk (`world/keeper/`) | At rest after the lift, only for an account with the role `ADMINISTRATOR`. Another reader never loads it. |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
 - `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.

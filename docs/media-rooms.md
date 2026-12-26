@@ -158,6 +158,23 @@ The pictures come from a sketch tool. Before the room is built, the renderer of 
 
 The sketch shows 1 to 5, 7, and 8. The vents are still too soft: their dark slot can't be seen from the front. The product must do this better.
 
+**The proof is built.** The renderer of the product draws the cabinet with its wall and its floor. The code is in `web/src/world/rooms/games/`, and the build of the room uses it without a change. The room itself isn't in the app yet. `web/scale/cabinet.spec.ts` checks the pictures with the lamp on and at night, and `cabinet.test.ts` checks the shape.
+
+[Lamp on](media-sketches/round-5/games-cabinet-lamp.jpg), [night](media-sketches/round-5/games-cabinet-night.jpg), [from the front](media-sketches/round-5/games-cabinet-front.jpg), [corner, vents, lock, and gap](media-sketches/round-5/games-cabinet-close.jpg)
+
+| Property | Best picture | What the tests check |
+|---|---|---|
+| 1 Round folds | Corner | The radius is 1.5 mm, and the light follows a true curve |
+| 2 A thin line of light | Corner | The line on the lid, on the upper edge of a door, and on its side is brighter than the door at each point, from near and from far away |
+| 3 An even door | Front | The brightest point of a door is less than 1.15 times as bright as its darkest one, also from the side |
+| 4 A sharp reflection | Front | The window is brighter than the door, and its edge is less than 8 mm wide |
+| 5 Dark gaps | Gap | The gap is 3 mm, the door is 1 mm behind the frame, and the gap has less than half the light of the door |
+| 6 Vents with thickness | Vents | Each vent has a hood, a round edge of 1.2 mm, and an open slot. The slot is dark from the front |
+| 7 Locks of metal | Lock | The bevel has a highlight, and the slot of the key is dark |
+| 8 Contact | Lamp on | The floor is darker below the cabinet and at a leg, and the wall is darker behind the cabinet |
+
+The clear coat doesn't show the general picture of the surroundings, because that gave the soft glow of soap. It shows a few things with clear edges: the window, the lit foot of the wall behind the reader, and the edges of the ceiling and of the side walls. Only a sheet that bends shows these edges, so a flat door has no glow.
+
 ## Games shelves: the first pass
 
 This part has the reasons for A and the details of the console and of face-out. Its walls and its small cabinets are not valid anymore. In the first pass, two cabinets at 37% of their real size stood below the shelves.
@@ -279,7 +296,7 @@ An item has three positions now: standing, lying, and face-out.
 1. **Anywhere.** An item can be face-out at each place of a row. A display part, as in your picture, comes when the user puts several beside each other. We build no special shelf for it.
 2. **The same control.** The key R, a right click, or a tap with a second finger goes from standing to lying to face-out, and back to standing.
 3. **Nothing is behind it.** The room says no place for a second item there, because the user would forget it.
-4. **No space, no turn.** When the shelf has too little free space, the item goes back to its old position, and the shelf label shows the missing millimeters. No other item leaves the shelf (P-037).
+4. **A full board makes space.** When an item needs more width than its board has free, the last items of the board go to the next board of the same named shelf, as after a drop (P-061, P-184). The order doesn't change. A turn is never refused for missing space.
 5. **The tidy-up** keeps the position and the order. It only closes the gaps.
 6. **Sorting** treats a face-out item as all others.
 7. A new item stands. The lower shelf of the trolley and the crate don't have face-out.
@@ -849,7 +866,7 @@ round can that only the tests have (`web/scale/cans`) goes through all of it: it
 | Step | Is there | Is missing |
 |---|---|---|
 | F3, the film can on the shelf (done) | A solid that isn't a box, the lift out of the groove, boxes inside of a round shape, the textures for the edge and the front, the marks on the edge and on the lid, shaders that are ready before the first frame | The final shape and look, the band and its painter, the crop, the size of a film from its record, and the crate for cans (D-F1-1) |
-| F5, standing, lying, and face-out (done) | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the refusal with the missing millimeters | The separators (D-F5-1) |
+| F5, standing, lying, and face-out (done) | The three positions with their footprints and motions, the order and the limit of a stack, the air in a stack, the stand that unfolds, and the full board that makes space | The separators (D-F5-1) |
 | F6, the open can (done) | `create` of a kind can bring its own thing in front of the reader (`OpenItem`), and `later` names its shaders for `Engine.compile` | Nothing. The members of `OpenItem` still have the names of the book. |
 | G1, the games | The same as for F3. Each case is a part, as each binding of a book is one | The cases, their painter, and the open case |
 
@@ -1033,8 +1050,10 @@ A friend sees it and can't change it.
 | Largest stack | 8 items, and the height of the board without 6 mm of air. The film room has lower rows than the book room (`canSpaceMm` in `BookcaseShape`), so the thick cans reach the height first: 6 of up to 33 mm, or 4 of 40 mm. |
 | An open item | No input turns it. It goes back to its position, also into the middle of a stack. The items above it lie on each other until it comes back. |
 | An item that leaves a stack | It goes directly to the right of the stack. |
-| No space | The free space counts on the board of the item only. The item comes out a little and goes back, and all labels of the shelf show "152 mm missing" for 2.6 seconds. No other item moves. |
-| The turn after a refusal | The next position. So an item that has no space to lie still tries to show its front. |
+| A full board | The same rule and the same motions as for a drop (P-184). The last items go to the next board, also a complete stack, and the boards after it make space in the same way. A named shelf gets one more board when its last one is full. With less width, the items come back. |
+| An item that has no space at the end of its board | It goes to the next board itself, as a dropped item does. The shelves move until that board is in the view. |
+| Refusal | None for space. A drop on a named shelf isn't refused either, because each item is narrower than a board, and a shelf always gets one more board. |
+| Another device | The server saves the turn as one move of one item. Each device computes the boards from it, so no device sees a half of it. While an item is open there, the others move after it is back. |
 | Drag | An item keeps its position. Over a stack, it goes onto the stack. Between two items, a lying item starts its own stack there. |
 | In the hand | The item stays upright. A turn changes the width of the gap where it lands. |
 | Trolley, crate | All items stand. An item that comes back from there stands too. |

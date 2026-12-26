@@ -157,6 +157,10 @@ class TelemetryPrivacyTest {
         for (text in listOf("null", "\"$PRIVATE_MARKER\"")) ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":$text}""")
         ann.send("GET", "/api/v1/library?wing=BOOKS").also(::mark)
 
+        // The second one is too early.
+        ann.send("POST", "/api/v1/library/export", """{"privateNotes":true}""")
+        ann.send("POST", "/api/v1/library/export", """{"privateNotes":true}""", expected = 429..429)
+
         // Both books go into the crate. One returns, and the other one falls.
         ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$item","expectedCrateIds":[]}""").also(::mark)
         ann.send("POST", "/api/v1/library/crate/items", """{"itemId":"$wish","expectedCrateIds":[]}""", expected = 409..409)

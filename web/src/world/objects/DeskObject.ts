@@ -4,8 +4,10 @@ import { playSound } from '../../sound/player.ts'
 import { t, type PlainName } from '../../texts/texts.ts'
 import type { SharedMaterials } from '../materials/materials.ts'
 import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
+import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
 import { feltCap } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at, facing, points } from './parts.ts'
@@ -14,8 +16,9 @@ import { defineObject, type Body, type GrabPoint, type Hotspot, type RoomItem } 
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, widthFor } from './TextSheet.ts'
 
-/** The desk goes on beyond a very wide window. */
-const SIDE = 1500
+/** The desk goes on beyond a very wide window, also while the reader is at the keeper's side at its left. */
+const LEFT = -1800
+const RIGHT = 1500
 const TOP = 12
 /** A half of the slot in the desk top, and the brass around it. The slot has space for two cards. */
 const SLOT = { width: 103, depth: 4.6, rim: 6 }
@@ -57,6 +60,19 @@ export interface PaperPlace {
 export type PaperName = CardName | 'list'
 type Project = (x: number, y: number, z: number) => { x: number; y: number; scale: number }
 
+/** A thing on the desk top that comes and goes through the card slot. The desk doesn't know what it is. */
+export interface DeskGuest {
+  /** It is in the slot, or it waits to go in. No card comes up then. */
+  readonly needsSlot: boolean
+  /** It doesn't stand on the desk top, so the desk can move below it. */
+  readonly isLifted: boolean
+  readonly isMoving: boolean
+  /** The desk calls it first in each step of its motion. */
+  step: (seconds: number) => void
+  /** The desk calls it last in each step, when everything has its new place. */
+  show: () => void
+}
+
 /** The front desk with the cards, and its drawer with the switches of the room. */
 interface DeskParts {
   materials: SharedMaterials
@@ -69,6 +85,10 @@ export class DeskObject implements Body {
   /** The engine sets it. */
   project: Project = () => ({ x: 0, y: 0, scale: 1 })
   readonly cards: DeskCards
+  readonly walk = new DeskWalk()
+  /** The engine sets it. The camera goes a small part of the walk. */
+  onWalk: (x: number) => void = () => undefined
+  private guest: DeskGuest | null = null
   /** The back edge of the desk on the window, or `null` while the desk is below it. */
   edge: number | null = null
   /** Everything except the light: a scene with another number of lights would compile its materials again. */
@@ -101,26 +121,28 @@ export class DeskObject implements Body {
     this.materials = materials
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
-    const width = 2 * SIDE
-    wood.block({ x: -SIDE, y: -TOP, z: DESK.back, width, height: TOP, depth: -DESK.back - SLOT.depth, bevel: 1.6, grain: 'x', seed: 811 })
-    wood.block({ x: -SIDE, y: -TOP, z: SLOT.depth, width, height: TOP, depth: DESK.front - SLOT.depth, bevel: 2.4, grain: 'x', seed: 823 })
+    const width = RIGHT - LEFT
+    wood.block({ x: LEFT, y: -TOP, z: DESK.back, width, height: TOP, depth: -DESK.back - SLOT.depth, bevel: 1.6, grain: 'x', seed: 811 })
+    wood.block({ x: LEFT, y: -TOP, z: SLOT.depth, width, height: TOP, depth: DESK.front - SLOT.depth, bevel: 2.4, grain: 'x', seed: 823 })
     // The slot is open. Beside it, a strip of brass closes the space between the two boards.
-    for (const x of [-SIDE, SLOT.width]) brass.block({ x, y: -TOP, z: -SLOT.depth, width: SIDE - SLOT.width, height: TOP, depth: 2 * SLOT.depth, bevel: 0.3, grain: 'x', seed: 4 })
+    for (const [from, to] of [[LEFT, -SLOT.width], [SLOT.width, RIGHT]] as const) brass.block({ x: from, y: -TOP, z: -SLOT.depth, width: to - from, height: TOP, depth: 2 * SLOT.depth, bevel: 0.3, grain: 'x', seed: 4 })
     for (const z of [-SLOT.depth - SLOT.rim, SLOT.depth]) brass.block({ x: -SLOT.width - 9, y: -0.2, z, width: 2 * SLOT.width + 18, height: 1.7, depth: SLOT.rim, bevel: 0.7, grain: 'x', seed: 9 })
     for (const x of [-1, 1]) for (const z of [-1, 1]) addScrewOnTop(brass, x * (SLOT.width + 4.5), 1.5, z * (SLOT.depth + SLOT.rim / 2))
 
-    const beside = SIDE - DRAWER.width / 2 - 2
+    const beside = DRAWER.width / 2 + 2
     const front = { z: APRON.z, depth: APRON.depth, bevel: 1.2, grain: 'x' } as const
-    for (const [x, seed] of [[-SIDE, 831], [DRAWER.width / 2 + 2, 837]] as const) wood.block({ ...front, x, y: APRON.bottom, width: beside, height: -TOP - APRON.bottom, seed })
+    for (const [from, to, seed] of [[LEFT, -beside, 831], [beside, RIGHT, 837]] as const) wood.block({ ...front, x: from, y: APRON.bottom, width: to - from, height: -TOP - APRON.bottom, seed })
     wood.block({ ...front, x: -DRAWER.width / 2 - 2, y: APRON.bottom, width: DRAWER.width + 4, height: DRAWER.bottom - 1.4 - APRON.bottom, seed: 839 })
 
     this.addPen(brass)
     // The desk goes down to the floor.
-    wood.block({ x: -SIDE, y: -460, z: APRON.z - 8, width, height: 460 + APRON.bottom, depth: APRON.depth, bevel: 1.2, grain: 'x', seed: 843, tint: 0.9 })
+    wood.block({ x: LEFT, y: -460, z: APRON.z - 8, width, height: 460 + APRON.bottom, depth: APRON.depth, bevel: 1.2, grain: 'x', seed: 843, tint: 0.9 })
     // A box below the slot holds the cards, so nobody sees them through the open drawer.
     wood.block({ x: -DRAWER.width / 2 - 20, y: -170, z: SLOT.depth + 4, width: DRAWER.width + 40, height: 170 - TOP, depth: 6, bevel: 0.8, grain: 'x', seed: 845, tint: 0.3 })
     const { furniture } = this
     furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.penHolder(materials.rubber))
+    // The things on the desk top throw no shadow on the room, and a guest must not go through them.
+    for (const mesh of furniture.children) mesh.userData[SOLID] = true
 
     this.cards = new DeskCards(materials)
     furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
@@ -246,15 +268,29 @@ export class DeskObject implements Body {
     this.apply()
   }
 
-  /** The place of the desk top in front of the camera. */
+  /** The place of the desk top in front of the camera. The walk moves the desk to the side. */
   place(x: number, y: number, z: number) {
-    this.group.position.set(x, y, z)
+    this.group.position.set(x - this.walk.x, y, z)
     this.group.updateMatrixWorld()
     const edge = this.project(x, y, z + DESK.back).y
     this.edge = edge < window.innerHeight ? edge : null
     // In the library view, nothing of the desk costs a draw call.
     this.furniture.visible = this.edge !== null
     this.report()
+  }
+
+  setGuest(guest: DeskGuest | null) {
+    this.guest = guest
+    this.start()
+  }
+
+  /** Goes along the desk to a place of the board. @param isInstant the window has a new size */
+  walkTo(x: number, isInstant = false) {
+    if (isInstant) {
+      this.walk.jump(x)
+      this.onWalk(x)
+    } else this.walk.goTo(x)
+    this.start()
   }
 
   setCards(state: CardsState) {
@@ -303,12 +339,19 @@ export class DeskObject implements Body {
     this.start()
   }
 
-  private start() {
+  /** Starts the motion again, for a change of the guest. */
+  start() {
     this.motor.start(this.step)
   }
 
   private readonly step = (seconds: number): boolean => {
-    this.cards.step(seconds)
+    const { cards, guest, walk } = this
+    guest?.step(seconds)
+    const isFree = cards.isAllGone && this.slide.value === 0 && (guest?.isLifted ?? true)
+    if (walk.step(seconds, isFree)) this.onWalk(walk.x)
+    // The slot must be in front of the reader before a card comes up.
+    cards.isSlotTaken = !walk.isHome || (guest?.needsSlot ?? false)
+    cards.step(seconds)
     for (const spring of this.free()) spring.step(seconds)
     this.apply()
     this.report()
@@ -331,6 +374,7 @@ export class DeskObject implements Body {
 
   private apply() {
     this.cards.apply()
+    this.guest?.show()
     const slide = this.slide.value
     this.drawer.position.z = slide * DRAWER.travel
     this.inside.visible = slide > 0
@@ -348,6 +392,8 @@ export class DeskObject implements Body {
     this.capShade.position.x = cap.position.x
     this.knob.position.x = this.notch.value
     const { x, y, z, power } = LIGHT
+    // The lamp is behind the reader, so it goes along the desk too.
+    this.light.position.x = x + this.walk.x
     this.light.intensity = power * Math.max(0, this.glow.value) * (x * x + y * y + z * z)
   }
 
@@ -431,7 +477,7 @@ export class DeskObject implements Body {
   }
 
   get isMoving(): boolean {
-    return this.cards.isMoving || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
+    return this.cards.isMoving || this.walk.isMoving || (this.guest?.isMoving ?? false) || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
   }
 
   /** For the tests: the solid parts that move. */
@@ -451,7 +497,7 @@ export class DeskObject implements Body {
 }
 
 /** A soft shadow on a level place. @param turn the angle around the vertical axis, in radians */
-function flatShade(material: SharedMaterials['shade'], x: number, y: number, z: number, width: number, depth: number, turn = 0): Mesh {
+export function flatShade(material: SharedMaterials['shade'], x: number, y: number, z: number, width: number, depth: number, turn = 0): Mesh {
   const shade = new Mesh(new PlaneGeometry(width, depth).rotateX(-Math.PI / 2), material)
   shade.position.set(x, y, z)
   shade.rotation.y = turn
@@ -504,9 +550,9 @@ export const desk = defineObject({
     body.setLight(Number(view !== 'library'))
   },
   describe: (body, { desk, settings, settingsModel, announce }): RoomItem[] => {
-    const { view, isDrawerOpen, isCardUp, hasForm } = desk
-    // In the library, the bell on the bookcase stands for the desk.
-    if (view === 'library') return []
+    const { view, isDrawerOpen, isCardUp, isAtKeeper, hasForm } = desk
+    // In the library, the bell on the bookcase stands for the desk. The slot and the drawer aren't at the keeper's side.
+    if (view === 'library' || isAtKeeper) return []
     const spot = (find: (body: DeskObject) => Hotspot) => () => (body ? find(body) : null)
     const items: RoomItem[] = []
     if (isCardUp) {

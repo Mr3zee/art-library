@@ -140,6 +140,8 @@ interface ItemBase {
   name: string
   /** The text for a screen reader. */
   label: string
+  /** The keyboard and the mirror have the action under another name. */
+  isPointerOnly?: boolean
   /** `null` while the item isn't there. The pointer asks for it in each frame. */
   hotspot: () => Hotspot | null
   /** The keyboard comes to the item, for example to bring its shelf into the view. */
@@ -201,6 +203,8 @@ export interface GroupItem {
   role: 'group'
   name: string
   label: string
+  /** Each item is a stop of the Tab key, and the arrow keys are for the room. */
+  hasTabStops?: boolean
   items: ButtonItem[]
 }
 

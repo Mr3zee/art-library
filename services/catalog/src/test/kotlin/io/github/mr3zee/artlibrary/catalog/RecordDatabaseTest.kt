@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog
 
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
-import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import org.flywaydb.core.Flyway
 import java.sql.DriverManager
@@ -28,8 +27,9 @@ class RecordDatabaseTest {
     @Test
     fun migrationChangesNothingOfTheBooks() {
         val config = TestPostgres.createDatabase()
-        Flyway.configure().dataSource(config.jdbcUrl, config.user, config.password)
-            .locations("classpath:db/catalog").target("5").load().migrate()
+        fun migrateTo(version: String) = Flyway.configure().dataSource(config.jdbcUrl, config.user, config.password)
+            .locations("classpath:db/catalog").target(version).load().migrate()
+        migrateTo("5")
         val (work, source, manual, batch) = List(4) { UUID.randomUUID() }
         config.execute(
             """
@@ -48,7 +48,7 @@ class RecordDatabaseTest {
         val tables = listOf("cover", "work", "edition", "edition_isbn", "edition_alias", "isbn_batch", "cover_upload", "deleted_account")
         val before = tables.associateWith { config.rows(it) }
         assertTrue(before.values.none { it.isEmpty() })
-        ServiceDatabase.open("catalog", config).close()
+        migrateTo("6")
         assertEquals(before, tables.associateWith { config.rows(it) })
         assertEquals(emptyList(), config.rows("record"))
     }

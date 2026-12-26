@@ -27,7 +27,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: [
       'the lamp lights the things below it', 'at night, the papers and the spines sink into the dark room', 'at night, all papers in front of the reader have the same light',
       'each light has its own shadows', 'the light follows the wire of the bulb', 'the papers change their inks while the light changes',
-      'after a failed load, the room has the light of the night', 'at the front desk, only the desk has warm light',
+      'after a failed load, the room has the light of the night', 'at the front desk, only the desk has warm light', 'the red cabinet looks like painted steel',
     ],
   },
   {
@@ -43,7 +43,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: [
       'all words of the film room are readable', 'all words of the open can are readable', 'the titles on the cans are readable', 'all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable',
       'the address book stands in its rack, and its word is readable', 'all words of the address book are readable', 'all words of the letters are readable',
-      'all words of the empty card and of the calling cards are readable', 'all words of three rooms and of a refused tick are readable', 'the rating on a front and the number on the label are readable', 'the print of the bookplate is readable', 'the print of the label of a film is readable', 'the words on the cards of the films are easy to read',
+      'all words of the empty card and of the calling cards are readable', 'all words of three rooms and of a refused tick are readable', 'the rating on a front is readable', 'the print of the bookplate is readable', 'the print of the label of a film is readable', 'the words on the cards of the films are easy to read',
     ],
   },
   {

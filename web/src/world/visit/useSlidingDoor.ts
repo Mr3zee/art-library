@@ -50,9 +50,6 @@ export function useSlidingDoor(engine: Engine | null, framing: Framing, visit: V
   return door
 }
 
-/** The mirror has this item under another name. */
-export const POINTER_ONLY = 'door-edge'
-
 /** What the reader can use at the door. */
 export function describeDoor(door: SlidingDoor | null, visit: Visit): ButtonItem[] {
   const { isActive, canEnter, isBlocked, isFriendRoom, refusal, goHome, enter } = visit
@@ -84,6 +81,6 @@ export function describeDoor(door: SlidingDoor | null, visit: Visit): ButtonItem
   }
   items.push(home)
   // The complete edge works, and the mirror has it one time.
-  if (isFriendRoom) items.push({ ...home, name: POINTER_ONLY, hotspot: () => door?.edge ?? null })
+  if (isFriendRoom) items.push({ ...home, name: 'door-edge', isPointerOnly: true, hotspot: () => door?.edge ?? null })
   return items
 }

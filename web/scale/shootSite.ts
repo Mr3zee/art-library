@@ -100,9 +100,12 @@ const SHOTS: Record<string, Shot> = {
   'desk-bell': { take: async (page) => around(await objectOf(page, 'desk-call'), 170, 60) },
   'reader-card': {
     take: async (page) => {
+      // The brass key comes with its own script, after the room is at rest.
+      await page.waitForFunction(() => window.desk.keeper !== null)
       await press(page, 'desk-call')
       await rest(page)
-      return deskBox(page)
+      const box = await deskBox(page)
+      return { ...box, left: box.left - 60, right: box.right + 60 }
     },
   },
   'desk-drawer': {

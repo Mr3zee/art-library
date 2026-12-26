@@ -74,15 +74,19 @@ function watch() {
         motion.currentTime = 0
         const knob = document.querySelector('.first-knob')
         const run = document.querySelector('.first-run')?.getBoundingClientRect()
-        const way = knob?.getAnimations().find((each) => each instanceof CSSTransition)
+        // Near the end of a motion, WebKit can give the last place that it computed. So both motions get each new time together.
+        const [way, fillWay] = ['.first-knob', '.first-fill'].map((name) => document.querySelector(name)?.getAnimations().find((each) => each instanceof CSSTransition))
+        const seek = (time: number) => {
+          for (const each of [way, fillWay]) if (each) each.currentTime = time
+        }
         if (knob && run) {
           const place = () => (knob.getBoundingClientRect().left - run.left) / run.width
           const now = Number(way?.currentTime ?? 0)
           const end = Number(way?.effect?.getComputedTiming().endTime ?? 0)
-          if (way) way.currentTime = end - 0.01
+          seek(end - 0.01)
           // Without a motion, the knob is at its last place already.
           log.knobAtLift = { end: place(), left: way ? (end - now) / way.playbackRate : 0 }
-          if (way) way.currentTime = now
+          seek(now)
         }
       }
       if (log.room === null && 'room' in window) {

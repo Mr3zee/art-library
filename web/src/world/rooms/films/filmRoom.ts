@@ -6,6 +6,7 @@ import { addressBook } from '../../objects/AddressBook.ts'
 import { rangeOf } from '../../objects/drawerLetters.ts'
 import { friendsRack } from '../../objects/FriendsRack.ts'
 import { oldLabels } from '../../objects/LabelRing.ts'
+import { WARM_LIGHT } from '../../objects/lampLight.ts'
 import { note, sign } from '../../objects/PaperSigns.ts'
 import { doors, labels } from '../../objects/ShelfFittings.ts'
 import { spareLabel } from '../../objects/SpareLabel.ts'
@@ -40,6 +41,7 @@ export const room: RoomDescription = {
     bookCloth: ORANGE,
     paints: PAINTS,
     hand: { color: ORANGE, metalness: 0, roughness: 0.3 },
+    light: WARM_LIGHT,
     // The walnut and the black tape are darker than the things of the first room.
     nightLight: tokens['light.night'] * 1.7,
   },
