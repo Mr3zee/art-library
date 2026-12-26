@@ -52,7 +52,7 @@ void test('the wire still glows a little when it lights nothing, and then it is 
   // While the light goes away, the wire is always the brighter one of the two.
   for (let time = 0.4; time < 1.2; time += 0.1) {
     run(filament, time === 0.4 ? 0.4 : 0.1)
-    assert.ok(filament.ember > filament.light && filament.ember > 0, `${String(time)}: ${String(filament.light)} ${String(filament.ember)}`)
+    assert.ok(filament.ember > filament.light, `${String(time)}: ${String(filament.light)} ${String(filament.ember)}`)
   }
   run(filament, 4)
   assert.equal(filament.ember, 0)
