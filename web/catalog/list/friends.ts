@@ -3,11 +3,17 @@ import type { Drive, WorldElement } from '../types.ts'
 
 const HOME = '/?friends=1'
 const FLAT = { items: [], ground: 'air', turn: null, zone: 'Friends', room: 'both' } as const
-/** The rubber and the ink are motions of the page, so the stand doesn't know when they end. */
-const rubTickOut: Drive = async (page) => {
+/** The rubber and the ink are motions of the page, so the stand doesn't know when they end. The held clock moves them only with a step. */
+const rubTickOut: WorldElement['motions'][number]['play'] = async (page, step) => {
   await page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click()
-  await page.waitForFunction(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).some(({ playState }) => playState === 'running'))
-  await page.waitForFunction(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).every(({ playState }) => playState !== 'running'))
+  const countMoving = () => page.evaluate(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).filter(({ playState }) => playState === 'running' || playState === 'paused').length ?? 0)
+  for (let frames = 0, wasMoving = false; frames < 240; frames++) {
+    await step(1)
+    const isMoving = await countMoving() > 0
+    if (wasMoving && !isMoving) return
+    wasMoving ||= isMoving
+  }
+  throw new Error('The tick has no motion, or the motion has no end.')
 }
 const openAddressBook: Drive = async (page) => {
   await press(page, 'address-book')
