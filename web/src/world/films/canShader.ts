@@ -53,6 +53,8 @@ export const canPars = /* glsl */ `
  *   the pixels beside come from the can and not from the place in the atlas, so no line shows between two parts.
  * - The cans of the seasons show one poster together, see `seasonNumber`.
  * - Tape: one piece of cloth goes from the band over the lip, and onto the lid. It lies a little higher, so a dark line is beside it.
+ *   Its end is cut with pinking shears, so the cloth doesn't lose its threads.
+ * - The lip throws a shadow on the band. The cut ends of the paper are pale, with a shadow on the tin.
  * - Lid: a flat front with two pressed rings, and a printed label with a cut edge and round corners, which lies inside of the rings.
  */
 export const canColor = /* glsl */ `
@@ -100,7 +102,6 @@ export const canColor = /* glsl */ `
       vec2 share = clamp(onText / vBookSize.xy + 0.5, 0.0, 1.0);
       vec4 text = textureGrad(uAtlas, vAtlas.xy + share * vAtlas.zw, toRight * mmInAtlas, toTop * mmInAtlas) * hasText;
       paper = mix(paper, toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0)), text.a * vShares.y);
-      // The shadow of the lip on the band, and the cut ends of the paper: a pale edge, and its shadow on the tin.
       paper *= 0.55 + 0.45 * smoothstep(${glsl(LIP_MM)}, ${glsl(LIP_MM + 0.75)}, toEnd);
       paper = mix(paper, paper * 1.25 + 0.06, smoothstep(0.7, 0.2, toCut) * 0.6);
       tin *= 1.0 - 0.6 * (1.0 - lip) * smoothstep(-1.8, 0.0, toCut);
@@ -112,7 +113,6 @@ export const canColor = /* glsl */ `
         float most = ${glsl(TAPE.half)} * radius;
         vec2 bend;
         vec3 cloth = vCan.rgb * clothTone(vec2(vInBook.x, across), most, detail.r, bend);
-        // The tape bridges the hollow beside the lip.
         cloth *= 1.0 - 0.3 * smoothstep(1.2, 0.0, abs(toEnd - ${glsl(LIP_MM + 0.5)}));
         float isTape = smoothstep(-along, along, most - abs(across));
         diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * smoothstep(1.5, 0.0, abs(across) - most)), cloth, isTape);
@@ -154,7 +154,6 @@ export const canColor = /* glsl */ `
           float along = radius - dot(at, WAY);
           float across = dot(at, vec2(WAY.y, -WAY.x));
           float most = ${glsl(TAPE.half)} * radius;
-          // The end is cut with pinking shears, so the cloth doesn't lose its threads.
           float toEnd = ${glsl(TAPE_ON_LID_MM)} - along - abs(fract(across / 2.4) - 0.5) * 2.0;
           float inside = min(most - abs(across), toEnd);
           float soft = max(0.04, fwidth(across) * 0.75);
@@ -169,7 +168,6 @@ export const canColor = /* glsl */ `
         }
       }
     } else {
-      // The brass wire of the stand.
       diffuseColor.rgb = vec3(0.60, 0.42, 0.18);
       foil = 1.0;
       bare = 1.0;

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, ShapeUtils, Vector2 } from 'three'
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, ShapeUtils, Vector2, Vector3 } from 'three'
 import { HOLE, PITCH, PRINT_LENGTH, THICKNESS } from './film35.ts'
 import { createStation, type LeaderWay } from './leaderPath.ts'
 
@@ -23,11 +23,9 @@ function createPiece() {
   /** @param isSeen the triangle must look to the normal of its first point */
   const face = (...corners: [number, number, number]) => {
     const [a, b, c] = corners.map((index) => points[index]) as [Point, Point, Point]
-    const place = ({ u, v, side }: Point) => [-u * PITCH, v, (side * THICKNESS) / 2] as const
-    const [first, second, third] = [place(a), place(b), place(c)]
-    const [p, q] = [second.map((value, index) => value - (first[index] ?? 0)), third.map((value, index) => value - (first[index] ?? 0))] as [number[], number[]]
-    const cross = [0, 1, 2].map((axis) => (p[(axis + 1) % 3] ?? 0) * (q[(axis + 2) % 3] ?? 0) - (p[(axis + 2) % 3] ?? 0) * (q[(axis + 1) % 3] ?? 0))
-    const looks = cross.reduce((sum, value, axis) => sum + value * (a.normal[axis] ?? 0), 0)
+    const place = ({ u, v, side }: Point) => new Vector3(-u * PITCH, v, (side * THICKNESS) / 2)
+    const first = place(a)
+    const looks = place(b).sub(first).cross(place(c).sub(first)).dot(new Vector3(...a.normal))
     triangles.push(...(looks > 0 ? corners : [corners[0], corners[2], corners[1]] as const))
   }
   const [long, high, round] = [HOLE.along / 2 / PITCH, HOLE.across / 2, HOLE.corner]

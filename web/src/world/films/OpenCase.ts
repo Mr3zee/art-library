@@ -391,7 +391,7 @@ export class OpenCase implements OpenItem {
     const { item } = this
     const isFirst = this.shown === null
     const before = this.shown
-    this.punch = before && { from: this.printNow().print, seconds: 0 }
+    this.punch = before && { from: this.printNow(before).print, seconds: 0 }
     this.shown = shown
     if (!item) return
     if (isFirst) {
@@ -546,7 +546,7 @@ export class OpenCase implements OpenItem {
     this.onChange()
     const isAtRest = [...Object.values(springs), run, tip].every((each) => each.isAtRest)
     const isWhole = this.shown !== null && this.shown.out === this.current && strip.target === 1
-    if (this.punch && this.printNow().isAtEnd) this.punch = null
+    if (this.shown && this.printNow(this.shown).isAtEnd) this.punch = null
     return !this.isOpen || !isWhole || !isAtRest || way.target !== 1 || this.punch !== null
   }
 
@@ -839,15 +839,13 @@ export class OpenCase implements OpenItem {
       materials.strip.map = this.picture.texture
       this.run.jump(Math.min(this.run.target, farthestRun(plan)))
     }
-    this.picture?.paint(this.printNow().print)
+    this.picture?.paint(this.printNow(shown).print)
   }
 
   /** The print with the holes that the punch made until now. */
-  private printNow(): { print: StripPrint; isAtEnd: boolean } {
-    const { shown, punch } = this
-    if (!shown) throw new Error('No series is open.')
-    if (prefersReducedMotion() || !punch) return { print: shown.print, isAtEnd: true }
-    return punchedPrint(punch.from, shown.print, punch.seconds)
+  private printNow({ print }: SeriesShown) {
+    const { punch } = this
+    return prefersReducedMotion() || !punch ? { print, isAtEnd: true } : punchedPrint(punch.from, print, punch.seconds)
   }
 
   private build(item: BookView) {

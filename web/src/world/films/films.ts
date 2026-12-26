@@ -16,7 +16,7 @@ import { BAND, canBoxes, frontFoot, LEAN_BACK, lidTape, LYING_BAND, rimBox, STAN
 import { createShelfCan, createStand, STAND_TRIANGLES } from './canGeometry.ts'
 import { planCan } from './canPlan.ts'
 import { restOf, tapeOf, weightOf } from './canStyle.ts'
-import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand, STICKER_CORNER_MM } from './paintBand.ts'
+import { bandColors, canSticker, drawLabel, forgetBands, paintBand, planBand, STICKER_CORNER_MM, STICKER_MM } from './paintBand.ts'
 import { createFilmMaterial } from './filmMaterial.ts'
 import { filmStatus } from './filmText.ts'
 import { OpenFilmItem } from './OpenFilmItem.ts'
@@ -31,6 +31,9 @@ function cansOf({ can }: ItemMaterials): CanMaterials {
 
 const stackRules = getStackRules()
 
+/** The front shows the sticker of the edge larger. */
+const CORNER_MM = (STICKER_CORNER_MM * FRONT_STICKER_MM) / STICKER_MM
+
 /** The tape goes from the band onto the lid, and the sticker is on the right lower corner of the label, inside of the rings. */
 const frontMarks: FrontMarks = {
   cloth: (_, size) => lidTape(size),
@@ -40,6 +43,7 @@ const frontMarks: FrontMarks = {
     const { width, height } = canSticker(film)
     return { x: (film.thicknessMm - width) / 2, y: film.heightMm / 2 + BAND.rating - height / 2 }
   },
+  corner: CORNER_MM,
 }
 
 /** The strap goes around a travel case, so its front needs no cloth of its own. The sticker is on the lower corner of the poster. */
@@ -49,6 +53,7 @@ const caseMarks: FrontMarks = {
   printed: stickerOnPanel,
   // The year can be at the left of it, so it isn't in the middle.
   printedAt: stickerOnPanel,
+  corner: CORNER_MM,
 }
 const marksOnFront = (item: BookView) => (item.case ? caseMarks : frontMarks)
 const anyFrontMarks: FrontMarks = {
@@ -56,6 +61,7 @@ const anyFrontMarks: FrontMarks = {
   sticker: (item, size) => marksOnFront(item).sticker(item, size),
   printed: (item) => marksOnFront(item).printed(item),
   printedAt: (item) => marksOnFront(item).printedAt(item),
+  corner: CORNER_MM,
 }
 
 /** Each item is a can or a travel case, and never both. */
@@ -95,16 +101,7 @@ const canParts: readonly PartOfKind[] = [
     },
   },
 ]
-/** The shader of a can draws its tape on the band and on the lid as one piece of cloth. */
-const stickers = frontParts(anyFrontMarks).filter(({ name }) => name === 'sticker on the front').map((part): PartOfKind => ({
-  ...part,
-  of: (item, size) => {
-    const look = part.of(item, size)
-    return look && { ...look, shares: [(STICKER_CORNER_MM * FRONT_STICKER_MM) / marksOnFront(item).printed(item).width, 0] }
-  },
-}))
-
-const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), ...stickers, travelCase]
+const parts: readonly PartOfKind[] = [...canParts.map(onlyCans), ...frontParts(anyFrontMarks), travelCase]
 
 const canPositions: PositionsOfKind = {
   // The rim is 3 mm down in the groove, so the can goes up before it comes out.

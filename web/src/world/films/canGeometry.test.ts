@@ -68,10 +68,10 @@ void test('the rails of the stand touch the can, and its feet touch the board, f
     const foot = frontFoot(thickness)
     const geometry = createStand()
     assert.equal(trianglesOf(geometry).length, STAND_TRIANGLES)
-    const points = trianglesOf(geometry, [thickness + right - left, top - foot, front - back]).flatMap(({ points }) => points.map((point) => point.add(new Vector3(left, foot, front))))
+    const points = trianglesOf(geometry, [thickness + right - left, top - foot, front - back]).flatMap(({ points }) => points.flatMap((point, corner) => [0, 0.25, 0.5, 0.75].map((share) => point.clone().lerp(points[(corner + 1) % 3] ?? point, share).add(new Vector3(left, foot, front)))))
     const toCan = points.filter(({ x }) => x > 0 && x < thickness).map(({ y, z }) => Math.hypot(y - RADIUS, z + RADIUS) - RADIUS)
-    // A wire has eight sides, so a side is at most this much inside of its circle.
-    const flat = WIRE.radius * (1 - Math.cos(Math.PI / 8))
+    // A wire has ten sides, so a side is at most this much inside of its circle.
+    const flat = WIRE.radius * (1 - Math.cos(Math.PI / 10))
     assert.ok(Math.abs(Math.min(...toCan)) < 0.1 + flat, `The rails are ${String(Math.min(...toCan))} mm from a can of ${String(thickness)} mm.`)
     for (const isAtLid of [false, true]) {
       const toBoard = points.filter(({ x }) => (x > thickness / 2) === isAtLid).map(({ x, y }) => (y - boardBelow(x)) * Math.cos((7 * Math.PI) / 180))

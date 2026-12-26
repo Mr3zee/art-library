@@ -6,6 +6,7 @@ import { setItemReach } from '../books/ItemInstances.ts'
 import type { ItemParts } from '../books/itemKind.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
 import { createShelfCan } from './canGeometry.ts'
+import { fade } from '../books/spineColors.ts'
 import { seasonNumber } from './canShader.ts'
 import { bandColors, familyOf } from './paintBand.ts'
 import { paintRating, writeFit } from './paintStrip.ts'
@@ -23,7 +24,6 @@ export interface CanPrint {
 const MOST_CANS = 20
 /** The places on the rim, in millimeters below its upper end. */
 const RIM = { rule: 101.5, sticker: 114, dot: 131, rating: 147, end: 165 } as const
-const SHADOW = 'rgb(20 10 4 / 55%)'
 const STICKER_RADIUS = 7.4
 /** So many cans beside each other show one poster. More of them show it again. */
 const CANS_OF_POSTER = 6
@@ -153,10 +153,8 @@ function paintRim(context: CanvasRenderingContext2D, { label, state, rating }: C
   context.fillStyle = ink
   for (const [y, line] of [[RIM.rule, 0.7], [RIM.rule + 1.5, 0.3], [RIM.end, 0.3], [RIM.end + 1.2, 0.7]] as const) context.fillRect(0, y, 2 * middle, line)
   if (label) {
-    context.shadowColor = SHADOW
-    context.shadowBlur = context.getTransform().a * 1.1
-    context.shadowOffsetX = context.getTransform().a * -0.3
-    context.shadowOffsetY = context.getTransform().a * 0.4
+    context.shadowColor = fade(tokens['color.shadow'], 0.55)
+    context.shadowBlur = context.shadowOffsetY = context.getTransform().a * 0.7
     disc(RIM.sticker, STICKER_RADIUS, tokens['color.paper.light'])
     context.shadowColor = 'transparent'
     context.fillStyle = tokens['color.ink.print']

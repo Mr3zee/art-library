@@ -80,7 +80,7 @@ export const boardBelow = (x: number) => -(STAND_RISE + x * Math.sin(SLOPE)) / M
 /** The stand of a can that shows its lid: two rails of bent wire, where the round can lies. The feet below this box reach the board. */
 export const STAND: ItemBox = [[-5, -4, -128], [4, 14, -56]]
 /** The wire, the distance of the rails from the middle of the can, and the round of a bend. */
-export const WIRE = { radius: 1.5, rail: 31, bend: 3.5 } as const
+export const WIRE = { radius: 1.5, rail: 31, bend: 2 } as const
 /** The loop below the rails at the lid stands this far behind the lid. */
 export const FRONT_FOOT_MM = 5
 /** The middle of the wire of the front foot. The board is lower there for a thicker can. */

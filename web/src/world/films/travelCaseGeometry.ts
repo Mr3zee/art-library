@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three'
+import { Vector3, type BufferGeometry } from 'three'
 import { ShapeBuilder } from './canGeometry.ts'
 import { CASE_PART } from './travelCaseShader.ts'
 import { BUCKLE, CASE_WALL_MM, CORNER_MM, FRONT_WALL_MM, LEATHER, PANEL, SIDE_POSTER, STRAP, TRAY } from './travelCaseForm.ts'
@@ -39,13 +39,10 @@ function addBlock(builder: CaseBuilder, low: At, high: At, part: number, sides: 
       from[axis] = side === 1 ? high : low
       from[u] = a === 1 ? high : low
       from[v] = b === 1 ? high : low
-      const point: At = {
-        share: AXES.map((each) => from[each]?.share[each] ?? 0) as unknown as Triple,
-        offset: AXES.map((each) => from[each]?.offset[each] ?? 0) as unknown as Triple,
-      }
+      const pick = (name: keyof At) => from.map((end, each) => end[name][each]) as unknown as Triple
+      const point: At = { share: pick('share'), offset: pick('offset') }
       // The place on the plate, from 0 to 1. On the front, X goes to the right and Y goes up.
-      const local = axis === 2 ? [a, b] : axis === 0 ? [b, a] : [b, a]
-      return { point, local: [local[0] ?? 0, local[1] ?? 0] as const }
+      return { point, local: axis === 2 ? [a, b] as const : [b, a] as const }
     })
     // The depth looks to the back, so the order of the corners is the other way around than in the room.
     const ordered = side === 1 ? [...corners].reverse() : corners
@@ -72,13 +69,10 @@ function addLeather(builder: CaseBuilder, ends: Ends = WHOLE) {
   }
   const normalOf = (axis: 0 | 1 | 2, side: 0 | 1): Triple => AXES.map((each) => (each === axis ? (side === 1 ? 1 : -1) : 0)) as unknown as Triple
   const add = (points: { point: At; normal: Triple }[], out: Triple) => {
-    const place = ({ share, offset }: At): [number, number, number] => AXES.map((each) => share[each] * 100 + offset[each]) as [number, number, number]
-    const [a, b, c] = points.map(({ point }) => place(point))
+    const [a, b, c] = points.map(({ point: { share, offset } }) => new Vector3(...share).multiplyScalar(100).add(new Vector3(...offset)))
     if (!a || !b || !c) return
-    const [p, q] = [AXES.map((each) => b[each] - a[each]), AXES.map((each) => c[each] - a[each])] as [number[], number[]]
-    const cross = [(p[1] ?? 0) * (q[2] ?? 0) - (p[2] ?? 0) * (q[1] ?? 0), (p[2] ?? 0) * (q[0] ?? 0) - (p[0] ?? 0) * (q[2] ?? 0), (p[0] ?? 0) * (q[1] ?? 0) - (p[1] ?? 0) * (q[0] ?? 0)]
     // The third axis is turned around in the room.
-    const isOut = AXES.reduce<number>((sum, each) => sum + (cross[each] ?? 0) * out[each], 0) < 0
+    const isOut = b.sub(a).cross(c.sub(a)).dot(new Vector3(...out)) < 0
     const ordered = isOut ? points : [...points].reverse()
     const indices = ordered.map(({ point, normal }) => builder.corner(point, normal, CASE_PART.leather))
     const [first = 0, ...rest] = indices

@@ -302,6 +302,9 @@ const partFragmentPars = /* glsl */ `
 /**
  * The places in the atlases, and the ways to the pixels beside, come before all branches: see `readCell`. `isAtEdge` also has the round ends of the
  * spine (`toEnd`): their triangles are smaller than a pixel, and the card finds wrong ways there too.
+ *
+ * A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge. Such a title has few pixels, and its
+ * soft edges keep their form only with a mix in the tones that the eye sees. The sticker of a can keeps its look.
  */
 const partColor = /* glsl */ `
   vec4 detail = texture2D(uDetail, vNormalMapUv);
@@ -355,13 +358,10 @@ ${caseColor}
     }
     if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
       vec4 image = readCell(uCover, onCover, coverToRight, coverToTop, coverNeedsWays);
-      // A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge.
       print = image.a * min(1.0, vShares.x) * (vPart < 1.5 && vShares.x < 1.5 ? smoothstep(0.02, 0.3, vFacing) : 1.0);
       vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
-      // A drawn title has few pixels. Its soft edges keep their form only with a mix in the tones that the eye sees.
       vec3 soft = mix(sqrt(diffuseColor.rgb), sqrt(color), print);
-      // The sticker of a can keeps its look.
       diffuseColor.rgb = vPart > 500.0 && vShares.z == 0.0 ? mix(diffuseColor.rgb, color, print) : soft * soft;
     }
     if (vPart > 500.0) {
@@ -459,6 +459,9 @@ const metalHighlight = /* glsl */ `
     if (light > 0.5) outgoingLight *= mix(1.0, (1.0 + (detail.r - 0.5) * 1.4 * smoothstep(0.5, 1.0, light)) * (0.5 + most * (1.0 - exp(-(light - 0.5) / most))) / light, foil);
   }`
 
+/** The side of a can or of a case at the end of a row has no neighbor. It keeps this part of the light of the room, and its form. */
+const LEAST_ON_SIDE = '0.34'
+
 /** Only cloth has a sheen. Without this branch, each pixel of the other books computes it for nothing. */
 const sheenOnlyOnCloth = ShaderChunk.lights_physical_pars_fragment.replace(
   /#ifdef USE_SHEEN\n(\s*(?:sheenSpecularDirect \+=|float sheenAlbedo)[\s\S]*?)#endif/g,
@@ -537,13 +540,12 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
         // The fibers shine, and the ink on them doesn't.
         material.sheenColor *= 1.0 - letter;`,
       )
+      // The focus is a warm line of light around the spine, and around a front that the reader sees. Light on all of it would change the colors of the cover.
       .replace(
         '#include <emissivemap_fragment>',
         /* glsl */ `
-        // The focus is a warm line of light around the spine.
         if (uKind == ${String(COVER)} && vFocus > 0.5) {
           float toEdge = min(min(vInBook.x, vBookSize.x - vInBook.x), min(vInBook.y, vBookSize.y - vInBook.y));
-          // A front that the reader sees has the same line. Light on all of it would change the colors of the cover.
           float toFrontEdge = min(min(-vInBook.z, vBookSize.z + vInBook.z), min(vInBook.y, vBookSize.y - vInBook.y));
           float onSide = mix(0.0, vPart < 1.5 ? smoothstep(2.4, 1.2, toFrontEdge) : 0.0, smoothstep(0.1, 0.7, vFacing));
           totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) : onSide);
@@ -567,8 +569,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           bool isCover = uKind == ${String(COVER)} || uKind >= ${String(CAN_KIND)};
           float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.x, mix(vInBook.y, 0.5 * uSpace, max(0.0, -vFacing)), vInBook.z * (1.0 - max(0.0, vFacing))), uSpace, uKind == ${String(CASE_KIND)} ? step(vInBook.z, -4.0) : isCover ? step(0.5, vPart) : 0.35);
           if (uKind == ${String(COVER)} && vPart > 0.5 && vArea < 1.5) occlusion = max(occlusion, 0.3 * exp(vInBook.z / 160.0));
-          // The side of a can or of a case at the end of a row has no neighbor, so it keeps some light of the room and its form.
-          if (uKind >= ${String(CAN_KIND)} && vArea < 1.5) occlusion = max(occlusion, 0.34 * exp(vInBook.z / 190.0));
+          if (uKind >= ${String(CAN_KIND)} && vArea < 1.5) occlusion = max(occlusion, ${LEAST_ON_SIDE} * exp(vInBook.z / 190.0));
           // The joint beside the spine is a deep groove.
           float toJoint = -vInBook.z - uCase.x * vBookSize.x - uCase.y;
           if (uKind == ${String(COVER)} && vPart > 0.5 && vPart < 500.0) occlusion *= 1.0 - (uCase.z > 0.5 ? 0.35 : 0.6) * exp(-toJoint * toJoint / (uCase.z > 0.5 ? 0.3 : 2.2));

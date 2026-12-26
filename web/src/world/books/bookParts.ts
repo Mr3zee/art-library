@@ -58,7 +58,8 @@ export const frontMarks: FrontMarks = {
     const { bottom, width, height } = stickerOf(book)
     return { x: (book.thicknessMm - width) / 2, y: book.heightMm - bottom - height }
   },
-  soft: { createCloth: createFrontRibbon, triangles: TRIANGLES.frontRibbon, corner: 1.6 },
+  corner: 1.6,
+  silk: { create: createFrontRibbon, triangles: TRIANGLES.frontRibbon },
 }
 
 /** A book is its case with the block of its pages, and the ribbon of its status. */

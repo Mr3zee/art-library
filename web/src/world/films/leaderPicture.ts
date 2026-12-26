@@ -67,9 +67,10 @@ export class LeaderPicture {
     context.fillStyle = colors.clearFilm
     context.fillRect(0, 0, PRINT_LENGTH, 1)
     const head = paintHead(context, film)
-    paintMarks(context, head)
     COUNTDOWN.forEach((number, index) => { paintNumber(context, head + index, number) })
-    for (let frame = 0; frame < EMPTY_FRAMES; frame++) paintBorder(context, head + COUNTDOWN.length + frame)
+    context.strokeStyle = colors.band.darkInk
+    context.lineWidth = 0.011
+    for (let frame = 0; frame < EMPTY_FRAMES; frame++) inFrame(context, head + COUNTDOWN.length + frame, () => { context.stroke() })
     for (let frame = head + COUNTDOWN.length + EMPTY_FRAMES; frame * FRAME < PRINT_LENGTH; frame++) paintPicture(context, frame, poster)
     context.restore()
     this.texture.needsUpdate = true
@@ -113,20 +114,6 @@ function inFrame(context: CanvasRenderingContext2D, frame: number, draw: (width:
   context.roundRect(-width / 2, -height / 2, width, height, 0.02)
   draw(width, height)
   context.restore()
-}
-
-/** The marks of the maker between the pictures and the holes: a short line for each frame. The edge of the film beside the holes stays clear. */
-function paintMarks(context: CanvasRenderingContext2D, head: number) {
-  context.fillStyle = colors.band.darkInk
-  for (let frame = head; frame * FRAME < PRINT_LENGTH; frame++) context.fillRect((frame + 0.5) * FRAME - 0.05, 0.5 + PICTURE.across / 2 + 0.014, 0.1, 0.012)
-}
-
-function paintBorder(context: CanvasRenderingContext2D, frame: number) {
-  inFrame(context, frame, () => {
-    context.strokeStyle = colors.band.darkInk
-    context.lineWidth = 0.011
-    context.stroke()
-  })
 }
 
 /** One frame of the countdown: pale film with two circles, a cross, and the number. */
