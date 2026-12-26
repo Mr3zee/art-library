@@ -1,18 +1,18 @@
 import './fakeBrowser.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Box3, MeshStandardMaterial, type BufferGeometry } from 'three'
+import { Box3, Group, MeshStandardMaterial, type BufferGeometry } from 'three'
 
 const { SolidBuilder } = await import('../src/world/objects/SolidBuilder.ts')
 const { turned } = await import('../src/world/objects/turned.ts')
 const { BELL, buildBellFoot, buildButton, buildDome } = await import('../src/world/objects/bellForm.ts')
-const { addDesk, addThroat, APRON, FERRULE, FRONT, GLASS, INK, LID, SLOT, TOP } = await import('../src/world/objects/deskForm.ts')
+const { addDesk, addThroat, APRON, FRONT, INKWELL_FORM, LID, SLOT, TOP } = await import('../src/world/objects/deskForm.ts')
 const { CARD, DeskCards } = await import('../src/world/objects/DeskCards.ts')
+const { createHeadlessRoom } = await import('./HeadlessRoom.ts')
 const { DESK } = await import('../src/world/deskPlan.ts')
 const { Exchange } = await import('../src/world/objects/Exchange.ts')
 const { buildTent, leanOf } = await import('../src/world/visit/tentForm.ts')
 
-type Profile = readonly (readonly [number, number])[]
 const pointsOf = (geometry: BufferGeometry) => {
   const position = geometry.getAttribute('position')
   return Array.from({ length: position.count }, (_, index) => [position.getX(index), position.getY(index), position.getZ(index)] as const)
@@ -31,7 +31,7 @@ function cornerOf(geometry: BufferGeometry): number {
 const ROUND_MM = 0.04
 
 void test('the bell, the inkwell, and the lid have no corners', () => {
-  for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()], ['lid', turned(LID, 56)]] as const) {
+  for (const [name, geometry] of [['foot', buildBellFoot().build()], ['dome', buildDome().build()], ['button', buildButton().build()], ['lid', turned(LID, 48, 1)]] as const) {
     assert.ok(cornerOf(geometry) < ROUND_MM, `${name}: ${cornerOf(geometry).toFixed(3)} mm`)
   }
 })
@@ -46,16 +46,12 @@ void test('a bell is one thing: the post goes through the dome, and the button s
   assert.ok(Math.abs(29.2 - BELL.travel - dome.max.y) < 0.1, `${String(29.2 - BELL.travel)} and ${String(dome.max.y)}`)
 })
 
-void test('the ink is in the glass, and the lid is on it', () => {
-  const widthAt = (profile: Profile, y: number) => {
-    const next = profile.findIndex(([, high], index) => index > 0 && high >= y)
-    const [[r0, y0], [r1, y1]] = [profile[next - 1] ?? [0, 0], profile[next] ?? [0, 0]]
-    return y1 === y0 ? r1 : r0 + ((r1 - r0) * (y - y0)) / (y1 - y0)
-  }
-  for (const [radius, y] of INK) assert.ok(radius < widthAt(GLASS, y), `At ${String(y)}, the ink is out of the glass.`)
-  const neck = GLASS.at(-1)
+void test('the foot, the ink, and the shoulder of the inkwell are one outline, and the lid is on its neck', () => {
+  const { foot, ink, glass } = INKWELL_FORM
+  assert.deepEqual(foot.at(-1), ink[0])
+  assert.deepEqual(ink.at(-1), glass[0])
+  const neck = glass.at(-1)
   assert.ok(neck && LID[0][0] > neck[0] && LID[0][1] < neck[1], 'The lid is not around the neck.')
-  assert.ok(FERRULE.length > 3)
 })
 
 void test('the top is thicker than a board, stands over the front, and has a real hole for the cards', () => {
@@ -137,4 +133,50 @@ void test('an exchange has a soft start, goes on evenly, and turns back without 
   const steps = values.slice(1).map((value, index) => value - (values[index] ?? 0))
   assert.ok((steps[0] ?? 1) < 0.005)
   assert.ok(steps.every((step) => Math.abs(step) < 0.018))
+})
+
+void test('the button of the bell goes down under a finger and with a press, and the dome swings and gets quiet', async () => {
+  const { engine, run } = await createHeadlessRoom(40)
+  await run(2)
+  const { deskBell } = engine.objects as unknown as { deskBell: { hotspot: { onHover?: (isHovered: boolean) => void }; ring: () => void; button: Group; dome: Group } }
+  const { button, dome } = deskBell
+  deskBell.hotspot.onHover?.(true)
+  await run(1)
+  assert.ok(button.position.y < -0.5 && button.position.y > -BELL.travel / 2, String(button.position.y))
+  deskBell.hotspot.onHover?.(false)
+  await run(1)
+  assert.equal(button.position.y, 0)
+  deskBell.ring()
+  let [lowest, turns, last] = [0, 0, 0]
+  for (let frame = 0; frame < 60; frame++) {
+    await run(1 / 60)
+    lowest = Math.min(lowest, button.position.y)
+    if (last * dome.rotation.z < 0) turns++
+    last = dome.rotation.z || last
+    // The rim is 1.5 mm above the foot at the least.
+    assert.ok(Math.abs(dome.rotation.z) * BELL.dome.radius < 1)
+  }
+  assert.ok(lowest < -0.9 * BELL.travel, `The button goes only ${String(-lowest)} mm down.`)
+  assert.ok(turns >= 4, `The dome turns back only ${String(turns)} times.`)
+  await run(3)
+  assert.equal(dome.rotation.z, 0)
+  assert.equal(button.position.y, 0)
+})
+
+void test('a thing of the desk that nobody sees joins the room without a frame', async () => {
+  const { engine, run } = await createHeadlessRoom(40)
+  await run(2)
+  const { desk, motor } = engine as unknown as { desk: { setGuest: (guest: unknown) => void; wakeGuest: () => void }; motor: { isMoving: boolean; redraw: () => void } }
+  let redraws = 0
+  const redraw = motor.redraw.bind(motor)
+  motor.redraw = () => { redraws++; redraw() }
+  const steps: string[] = []
+  const group = new Group()
+  group.visible = false
+  engine.addExtra('guest', { group, kind: 'thing', dispose: () => undefined } as never)
+  desk.setGuest({ needsSlot: false, isLifted: false, isMoving: false, step: () => steps.push('step'), show: () => steps.push('show') })
+  desk.wakeGuest()
+  assert.deepEqual(steps, ['step', 'show'])
+  assert.equal(redraws, 0)
+  assert.equal(motor.isMoving, false)
 })

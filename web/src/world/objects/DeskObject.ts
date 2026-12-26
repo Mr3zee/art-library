@@ -8,7 +8,7 @@ import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
 import { buildBellFoot, buildButton, buildDome, SEAM_BEHIND } from './bellForm.ts'
-import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, GLASS, INK, LID, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
+import { addDesk, addField, addNib, addScrewOnTop, addThroat, APRON, buildDrawerShadow, buildTopShadow, FERRULE, fineGrain, FRONT, INKWELL_FORM, LID, PEN, SHADOW, SLOT, TOP } from './deskForm.ts'
 import { createEbonite, createGlass, createInk } from './deskPaints.ts'
 import { DeskWalk } from './DeskWalk.ts'
 import { engrave, type Engraving } from './engraving.ts'
@@ -122,12 +122,11 @@ export class DeskObject implements Body {
     const brass = new SolidBuilder()
     addDesk(wood)
     addThroat(brass)
-    const { furniture, paints } = this
+    const { furniture } = this
     furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), ...this.buildPen(materials))
     // The things on the desk top throw no shadow on the room, and a guest must not go through them.
     for (const mesh of furniture.children) mesh.userData[SOLID] = true
-    // The glass is around the ink, and the ink is solid.
-    furniture.add(new Mesh(turnedAt(GLASS, INKWELL), paints.glass), new Mesh(buildTopShadow(), materials.footShade))
+    furniture.add(new Mesh(buildTopShadow(), materials.footShade))
 
     this.cards = new DeskCards(materials)
     furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
@@ -152,15 +151,17 @@ export class DeskObject implements Body {
 
   /** An inkwell at the left of the card, and a pen at the right. */
   private buildPen(materials: SharedMaterials): Mesh[] {
-    const { ebonite, ink } = this.paints
+    const { ebonite, ink, glass } = this.paints
     const brass = new SolidBuilder()
     const pen = penPose()
-    brass.add(turned(LID, 56), INKWELL.clone().multiply(SEAM_BEHIND))
-    brass.add(turned(FERRULE, 32), pen)
+    brass.add(turned(LID, 48, 1), INKWELL.clone().multiply(SEAM_BEHIND))
+    brass.add(turned(FERRULE, 24, 1), pen)
     addNib(brass, pen)
+    const clear = new SolidBuilder()
+    for (const part of [INKWELL_FORM.foot, INKWELL_FORM.glass]) clear.add(turned(part, 56, 2), INKWELL)
     const holder = new SolidBuilder()
-    holder.add(turned(PEN, 32), pen)
-    return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(turnedAt(INK, INKWELL), ink)]
+    holder.add(turned(PEN, 24, 1), pen)
+    return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(turnedAt(INKWELL_FORM.ink, INKWELL), ink), new Mesh(clear.build(), glass)]
   }
 
   private buildDrawer(materials: SharedMaterials) {
@@ -199,7 +200,7 @@ export class DeskObject implements Body {
     brass.add(plate.build(), this.platePose)
     for (const x of [from + 1, from + long - 1]) addScrewOn(brass, this.platePose, x - from - long / 2, SLIDE.plate / 2)
     const knob = new SolidBuilder()
-    knob.add(turned([[3.6, 0], [3.8, 0.4], [3.4, 0.9], [2.2, 1.3], [2, 2.2], [2.6, 3], [4.8, 3.7], [5.9, 4.9], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1], [0, 10.2]], 48), SEAM_BEHIND)
+    knob.add(turned([[3.6, 0], [3.8, 0.4], [3.4, 0.9], [2.2, 1.3], [2, 2.2], [2.6, 3], [4.8, 3.7], [5.9, 4.9], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1], [0, 10.2]], 36, 1), SEAM_BEHIND)
     this.knob.add(new Mesh(knob.build(), materials.deskBrass))
     this.knob.position.set(NOTCHES[1], rail + 0.6, z - 2.6)
 
@@ -519,7 +520,7 @@ function penPose(): Matrix4 {
 const INKWELL = at(-156, 0, 34)
 
 /** A round piece at its place, for a material without a brightness for each piece. */
-const turnedAt = (profile: Parameters<typeof turned>[0], pose: Matrix4) => turned(profile, 64).applyMatrix4(pose)
+const turnedAt = (profile: Parameters<typeof turned>[0], pose: Matrix4) => turned(profile, 56, 2).applyMatrix4(pose)
 
 /** The face of the engraved plate with its round corners. It covers all of the plate, so the picture of the words has no visible border. Its middle is the origin. */
 function plateFace(width: number, height: number, round: number): BufferGeometry {

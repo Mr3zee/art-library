@@ -35,20 +35,20 @@ function domeProfile(): (readonly [number, number])[] {
 /** The foot with the works of the bell. They fill the dome, so nobody looks through the gap below it. */
 export function buildBellFoot(): SolidBuilder {
   const foot = new SolidBuilder()
-  foot.add(turned(FOOT, 72), SEAM_BEHIND)
+  foot.add(turned(FOOT, 56, 1), SEAM_BEHIND)
   return foot
 }
 
 export function buildDome(): SolidBuilder {
   const dome = new SolidBuilder()
-  dome.add(turned(domeProfile(), 88), SEAM_BEHIND)
+  dome.add(turned(domeProfile(), 72, 1), SEAM_BEHIND)
   // The nut holds the dome on the post.
-  dome.add(turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]], 40), SEAM_BEHIND)
+  dome.add(turned([[3.9, 24.1], [4.1, 24.5], [3.9, 25.3], [3.3, 25.7], [2, 25.8]], 32, 1), SEAM_BEHIND)
   return dome
 }
 
 export function buildButton(): SolidBuilder {
   const button = new SolidBuilder()
-  button.add(turned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]], 48), SEAM_BEHIND)
+  button.add(turned([[1.55, 20], [1.55, 28.7], [1.9, 29.2], [3.7, 29.8], [4.7, 30.7], [4.9, 31.7], [4.4, 33], [3, 34], [1.4, 34.5], [0, 34.6]], 36, 2), SEAM_BEHIND)
   return button
 }

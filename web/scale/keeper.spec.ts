@@ -153,6 +153,25 @@ test('the key leads along the desk to the keeper’s side, and back to the card'
   await expectStill(page)
 })
 
+test('the key swings under the pointer and comes to rest, and in the hand it shows its flat side', async ({ page }) => {
+  await openDesk(page)
+  const widthOf = (probe: KeeperProbe | null) => (probe ? probe.metal.max[0] - probe.metal.min[0] : 0)
+  const still = await keeperOf(page)
+  await watchDesk(page)
+  const { x, y } = await objectOf(page, 'keeper-key')
+  await page.mouse.move(x, y, { steps: 2 })
+  await rest(page)
+  const sides = (await stopDesk(page)).flatMap(({ keeper }) => (keeper ? [keeper.metal.max[0]] : []))
+  expect(Math.max(...sides) - Math.min(...sides)).toBeGreaterThan(1)
+  expect((await keeperOf(page))?.metal).toEqual(still?.metal)
+  await expectStill(page)
+  await watchDesk(page)
+  await press(page, 'keeper-key')
+  await rest(page)
+  // The bow is 20 mm wide, and the bit makes the key wider on one side. A thin edge has 5 mm.
+  for (const { keeper } of await stopDesk(page)) expect(widthOf(keeper)).toBeGreaterThan(15)
+})
+
 test('an open drawer closes before the desk moves', async ({ page }) => {
   await openDesk(page)
   const frontOf = () => page.evaluate(() => window.desk.parts.drawer.max[2])
