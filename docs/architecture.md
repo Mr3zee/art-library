@@ -1921,7 +1921,7 @@ belong to the room, and they are in its description (`RoomBudgets`):
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
-The room at rest has 144 draw calls with 2,000 books and a neighbor. The bound is below 150. All letters in the rack together add one, so a room with letters has one more.
+The room at rest has 136 draw calls with 2,000 books, and 146 with a neighbor. The bound is below 150. All letters in the rack together add one, so a room with letters has one more.
 
 Three rules keep the counts low and change no pixel:
 

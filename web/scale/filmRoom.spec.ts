@@ -20,7 +20,7 @@ const roomOf = (page: Page) => page.evaluate(() => window.room.engine.descriptio
 /** The largest difference between the picture on the screen and a complete new one, from 0 to 255. */
 const difference = async (page: Page) => logDifference(await page.evaluate(() => window.room.engine.comparePicture())).most
 
-/** The most that the room costs at rest, with the projector. The room of the books has 144. */
+/** The most that the room costs at rest, with the projector. The room of the books has 146. */
 const DRAW_CALLS_AT_REST = 160
 
 /** The motions of the things of this room, in an order that works. `films.spec.ts` has the ones of the cans. */
