@@ -32,9 +32,9 @@ export class DeskBell implements Body {
   readonly hotspot: Hotspot
   private readonly button = new Group()
   private readonly dome = new Group()
-  private readonly press = new Spring(0, 0.01, { ...tokens['motion.pull'], bounce: 0.2 })
+  private readonly press = new Spring(0, 0.01, tokens['motion.pull'])
   /** Struck metal swings many times and gets quiet slowly. */
-  private readonly shake = new Spring(0, 0.0003, { duration: tokens['motion.shake'] / 6000, bounce: 0.75 })
+  private readonly shake = new Spring(0, 0.0003, { duration: tokens['motion.shake'] / 6000, bounce: tokens['motion.swing'].bounce * 1.5 })
   private readonly ebonite: Material = createEbonite(false)
   private readonly motor: Motor
   private readonly material: MeshStandardMaterial
