@@ -159,11 +159,11 @@ const NIB = { from: 45, length: 19, radius: 2.5, turn: 1.5, slit: 0.09 }
 export function addNib(brass: SolidBuilder, pose: Matrix4) {
   const { from, length, radius, turn, slit } = NIB
   const leaf = (side: 1 | -1): Patch => ({
-    columns: 17, rows: 15, out: [side, 0, 0],
+    columns: 11, rows: 11, out: [side, 0, 0],
     at: (column, row, spot) => {
-      const way = row / 14
+      const way = row / 10
       const wide = radius * (way < 0.45 ? 1 : 0.07 + 0.93 * Math.cos(((way - 0.45) / 0.55) * (Math.PI / 2)) ** 1.1)
-      const angle = (column / 8 - 1) * turn
+      const angle = (column / 5 - 1) * turn
       const reach = wide + side * 0.1
       Object.assign(spot, { x: Math.cos(angle) * reach - 0.5 * way * way, y: from + way * length, z: Math.sin(angle) * wide })
     },

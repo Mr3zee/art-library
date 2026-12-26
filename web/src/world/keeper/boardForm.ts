@@ -69,8 +69,8 @@ export function buildFittings(): BufferGeometry {
   const rose = [[3.1, 0], [3.1, 0.35], [2.7, 0.7], [1.9, 0.8], [1.5, 1.05], [0, 1.1]] as const
   for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(turned(rose, 32, 1), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
   const { arm, tip } = HOOK
-  brass.add(tube([[0, 0, 0.4], [0, 0, 2.2], [0, 0, 3.4], [0, 0, 4.3], [0, 0.5, 4.87], [0, tip.y, tip.z]], arm, 6, 16), at(HOOK.x, HOOK.y, 0))
-  brass.add(new SphereGeometry(tip.radius, 20, 12), at(HOOK.x, HOOK.y + tip.y, tip.z))
+  brass.add(tube([[0, 0, 0.4], [0, 0, 2.2], [0, 0, 3.4], [0, 0, 4.3], [0, 0.5, 4.87], [0, tip.y, tip.z]], arm, 5, 14), at(HOOK.x, HOOK.y, 0))
+  brass.add(new SphereGeometry(tip.radius, 16, 10), at(HOOK.x, HOOK.y + tip.y, tip.z))
   const { radius, front } = PIN
   brass.add(turned([[radius, 0], [radius, front - 0.9], [1.25, front - 0.7], [1.35, front - 0.3], [0.9, front], [0, front + 0.1]], 24, 1), facing(TAG.x, PIN.y, 0))
   return brass.build()
@@ -119,14 +119,14 @@ const PLY = 0.27
 function addTwine(string: SolidBuilder, points: readonly (readonly [number, number, number])[]) {
   const way: Curve<Vector3> = new CatmullRomCurve3(points.map((point) => new Vector3(...point)), false, 'centripetal')
   const length = way.getLength()
-  const count = Math.ceil(length * 3.5)
+  const count = Math.ceil(length * 2.4)
   const { normals, binormals } = way.computeFrenetFrames(count)
   for (const side of [0, Math.PI]) {
     const ply = Array.from({ length: count + 1 }, (_, index) => {
       const turn = side + ((index / count) * length * Math.PI * 2) / 2.6
       return way.getPointAt(index / count).addScaledVector(normals[index] ?? new Vector3(), Math.cos(turn) * PLY * 0.8).addScaledVector(binormals[index] ?? new Vector3(), Math.sin(turn) * PLY * 0.8)
     })
-    string.add(new TubeGeometry(new CatmullRomCurve3(ply), count, PLY, 6), at(0, 0, 0), side === 0 ? 1 : 0.86)
+    string.add(new TubeGeometry(new CatmullRomCurve3(ply), count, PLY, 5), at(0, 0, 0), side === 0 ? 1 : 0.86)
   }
 }
 

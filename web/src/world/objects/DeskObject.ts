@@ -158,7 +158,7 @@ export class DeskObject implements Body {
     brass.add(turned(FERRULE, 24, 1), pen)
     addNib(brass, pen)
     const clear = new SolidBuilder()
-    for (const part of [INKWELL_FORM.foot, INKWELL_FORM.glass]) clear.add(turned(part, 56, 2), INKWELL)
+    for (const part of [INKWELL_FORM.foot, INKWELL_FORM.glass]) clear.add(turned(part, 48, 1), INKWELL)
     const holder = new SolidBuilder()
     holder.add(turned(PEN, 24, 1), pen)
     return [new Mesh(brass.build(), materials.deskBrass), new Mesh(holder.build(), ebonite), new Mesh(turnedAt(INKWELL_FORM.ink, INKWELL), ink), new Mesh(clear.build(), glass)]
@@ -181,9 +181,10 @@ export class DeskObject implements Body {
 
     // The bell of the desk.
     const dark = new SolidBuilder()
+    const metal = new SolidBuilder()
     const place = at(BELL.x, FELT, BELL.z).multiply(new Matrix4().makeScale(BELL.size, BELL.size, BELL.size))
     dark.add(buildBellFoot().build(), place, 1)
-    for (const part of [buildDome(), buildButton()]) brass.add(part.build(), place, 1)
+    for (const part of [buildDome(), buildButton()]) metal.add(part.build(), place, 1)
     this.cap.position.z = BELL.z
 
     // The slide with three notches, and its plate.
@@ -191,14 +192,14 @@ export class DeskObject implements Body {
     dark.block({ x: from - 3, y: FELT, z: z - 13, width: long + 6, height, depth: 20, bevel: 1.2, grain: 'x', seed: 21 })
     dark.block({ x: from - 3, y: FELT, z: z + 6, width: long + 6, height: height * 0.45, depth: 5, bevel: 0.8, grain: 'x', seed: 25 })
     const rail = FELT + height - 0.4
-    brass.block({ x: from, y: rail, z: z - 11, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 22 })
-    brass.block({ x: from, y: rail, z: z + 0.4, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 23 })
-    for (const x of [from + 4, from + long - 4]) for (const side of [-8.2, 3.2]) addScrewOnTop(brass, x, rail + 1.4, z + side)
+    metal.block({ x: from, y: rail, z: z - 11, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 22 })
+    metal.block({ x: from, y: rail, z: z + 0.4, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 23 })
+    for (const x of [from + 4, from + long - 4]) for (const side of [-8.2, 3.2]) addScrewOnTop(metal, x, rail + 1.4, z + side)
     for (const x of NOTCHES) for (const side of [-11, 0.4]) dark.block({ x: x - 0.6, y: rail + 0.6, z: z + side, width: 1.2, height: 1, depth: 5.6, bevel: 0.1, grain: 'z', seed: 24 })
     const plate = new SolidBuilder()
     plate.plate({ x: -long / 2 - 2, y: 0, z: 0, width: long + 4, height: SLIDE.plate, ...PLATE, crown: 0.02 })
-    brass.add(plate.build(), this.platePose)
-    for (const x of [from + 1, from + long - 1]) addScrewOn(brass, this.platePose, x - from - long / 2, SLIDE.plate / 2)
+    metal.add(plate.build(), this.platePose)
+    for (const x of [from + 1, from + long - 1]) addScrewOn(metal, this.platePose, x - from - long / 2, SLIDE.plate / 2)
     const knob = new SolidBuilder()
     knob.add(turned([[3.6, 0], [3.8, 0.4], [3.4, 0.9], [2.2, 1.3], [2, 2.2], [2.6, 3], [4.8, 3.7], [5.9, 4.9], [6.1, 6.4], [5.4, 8.1], [3.6, 9.5], [1.6, 10.1], [0, 10.2]], 36, 1), SEAM_BEHIND)
     this.knob.add(new Mesh(knob.build(), materials.deskBrass))
@@ -211,7 +212,7 @@ export class DeskObject implements Body {
     for (const [z, depth, height] of [[LIST.z - 5.4, 4.4, 5.6], [LIST.z + 1, 3.6, 3.4]] as const) wood.block({ x: LIST.x - 46, y: FELT, z, width: 92, height, depth, bevel: 0.7, grain: 'x', seed: 865 })
     this.drawerShadow = new Mesh(buildDrawerShadow(), materials.footShade)
     this.drawerShadow.position.set(0, SHADOW.start, SHADOW.drawer)
-    this.inside.add(new Mesh(felt, materials.keyFelt), new Mesh(dark.build(), this.paints.ebonite), this.cap, this.knob, list)
+    this.inside.add(new Mesh(felt, materials.keyFelt), new Mesh(dark.build(), this.paints.ebonite), new Mesh(metal.build(), materials.deskBrass), this.cap, this.knob, list)
     this.inside.add(this.capShade, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
     drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.drawerShadow, this.inside)
     this.furniture.add(drawer)
