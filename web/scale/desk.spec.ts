@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
-import { announced, expectStill, failMove, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
+import { announced, expectStill, failMove, focusFrame, labelOf, lift, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
 
 declare global {
   interface Window {
@@ -842,4 +842,27 @@ test('the card and everything in the drawer are in each window', async ({ page }
     await page.keyboard.press('Escape')
     await rest(page)
   }
+})
+
+test('a click on a thing of the desk leaves no focus ring', async ({ page, browserName }) => {
+  await open(page)
+  const step = async (name: string, act: () => Promise<unknown>) => {
+    await act()
+    await rest(page)
+    expect.soft(await focusFrame(page), name).toBeNull()
+  }
+  await step('the desk comes', () => press(page, 'desk-call'))
+  await step('the drawer opens', () => press(page, 'desk-drawer'))
+  await step('the slide moves', () => pressLively(page))
+  await step('the cap goes on the bell', () => press(page, 'desk-bell'))
+  await step('the drawer closes', () => press(page, 'desk-drawer'))
+  await step('the form for a new name', () => word(page, 'Write another name').click())
+  await step('the reader clicks a line', () => card(page).locator('input').first().click())
+  await step('the card goes back', () => press(page, 'desk-slot'))
+  await step('the desk goes', async () => {
+    if (await page.evaluate(() => !window.desk.isAway)) await press(page, 'desk-slot')
+  })
+  // With the keyboard, the mark is there. On a Mac, WebKit goes to a button only with the option key.
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+  await expect.poll(() => page.evaluate(() => window.room.focusMark !== null)).toBe(true)
 })

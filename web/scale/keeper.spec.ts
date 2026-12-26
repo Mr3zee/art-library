@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { turnLampOff } from './contrast.ts'
-import { expectStill, objectOf, open, openWithoutScene, pass, press, rest, START_LIMIT, test } from './room.ts'
+import { expectStill, focusFrame, objectOf, open, openWithoutScene, pass, press, rest, START_LIMIT, test } from './room.ts'
 import { openHome } from './visits.ts'
 import { expectSolid } from './watch.ts'
 
@@ -492,4 +492,13 @@ test('the tag of the key says what needs attention, in words and for a screen re
   await expect(keyButton(page)).toHaveAccessibleName('Keeper’s side. No copy of the key.')
   await goToKeeper(page)
   await expect(keyButton(page)).toHaveAccessibleName('Back to your card. No copy of the key.')
+})
+
+test('a click on the brass key leaves no focus ring', async ({ page }) => {
+  await openDesk(page)
+  await goToKeeper(page)
+  expect(await focusFrame(page), 'at the side of the keeper').toBeNull()
+  await press(page, 'keeper-key')
+  await rest(page)
+  expect(await focusFrame(page), 'back at the card').toBeNull()
 })
