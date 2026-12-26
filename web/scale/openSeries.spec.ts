@@ -309,6 +309,40 @@ test('a hole on the open card and on the strip is the same hole', async ({ page 
   await expect(cardOf(page).locator('.series-ring[data-state="seen"]')).toHaveCount(1)
 })
 
+test('the holes on the card of a season look the same on the moving card and on the card at rest', async ({ page }) => {
+  await openRoom(page)
+  await openSeries(page, 1)
+  await openCan(page)
+  await cardOf(page).locator('.strip-ring').nth(3).click()
+  await expect(cardOf(page).locator('.series-ring[data-state="seen"]')).toHaveCount(4)
+  await rest(page)
+  const place = await cardOf(page).locator('.series-rings svg').boundingBox()
+  if (!place) throw new Error('The card has no rings.')
+  const clip = { x: Math.floor(place.x), y: Math.floor(place.y), width: Math.ceil(place.width), height: Math.ceil(place.height) }
+  const look = async () => {
+    await page.mouse.move(2, 2)
+    await rest(page)
+    return page.evaluate(async (data) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d')
+      context?.drawImage(image, 0, 0)
+      return [...(context?.getImageData(0, 0, image.width, image.height).data ?? [])]
+    }, (await page.screenshot({ clip })).toString('base64'))
+  }
+  const text = await look()
+  await page.evaluate(() => { window.room.engine.pulled.setCovered(true, false) })
+  await rest(page)
+  expect(await page.evaluate(() => window.room.pageText)).toEqual({ picture: 1, elements: 0 })
+  const picture = await look()
+  const other = text.reduce((sum, value, at) => sum + Math.abs(value - (picture[at] ?? 0)), 0) / text.length
+  expect(other).toBeLessThan(6)
+})
+
 test('the can of a season has its own card: a showing, a private note, and the line “Not finished”', async ({ page }) => {
   await openRoom(page)
   await openSeries(page, 1)
