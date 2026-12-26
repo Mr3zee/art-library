@@ -28,6 +28,7 @@ export function stampText(context: CanvasRenderingContext2D, text: string, size:
   const high = 2 * half + 2 * margin
   sheet ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   if (!sheet || wide < 1 || high < 1) return
+  // A new size also resets the state, so the ink is black.
   const { canvas } = sheet
   canvas.width = wide
   canvas.height = high
@@ -36,7 +37,6 @@ export function stampText(context: CanvasRenderingContext2D, text: string, size:
   sheet.letterSpacing = context.letterSpacing
   sheet.textAlign = context.textAlign
   sheet.textBaseline = context.textBaseline
-  sheet.fillStyle = '#000'
   const start = context.textAlign === 'left' ? half + margin : context.textAlign === 'right' ? wide - half - margin : wide / 2
   sheet.setTransform(scale, 0, 0, scale, start, high / 2)
   sheet.fillText(text, 0, 0)

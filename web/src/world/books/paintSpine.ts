@@ -1,5 +1,5 @@
 import type { BookView, RatingView } from 'art-library-client'
-import { colorsOfSpine } from './spineColors.ts'
+import { colorsOfSpine, fade } from './spineColors.ts'
 import { layOutSpine, type SpineLayout } from './spineLayout.ts'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
@@ -287,7 +287,7 @@ function paintLabel(context: CanvasRenderingContext2D, width: number, height: nu
   const loose = { x: -width / 2, y: height / 2 }
   // The light comes from the upper right, so the shadow is on the left and below. It is wider below the loose corner.
   for (const [grow, x, y, alpha] of [[0.5, -0.25, 0.3, 0.12], [0.25, -0.2, 0.25, 0.16], [0, -0.15, 0.2, 0.2]] as const) {
-    context.fillStyle = `rgb(20 12 4 / ${String(alpha)})`
+    context.fillStyle = fade(tokens['color.shadow'], alpha)
     context.beginPath()
     context.roundRect(-width / 2 - grow + x, -height / 2 - grow + y, width + 2 * grow, height + 2 * grow, corner + grow)
     context.fill()
@@ -299,21 +299,18 @@ function paintLabel(context: CanvasRenderingContext2D, width: number, height: nu
   context.fill(paper)
   context.save()
   context.clip(paper)
-  // The loose corner turns to the light, and its fold is a soft line.
+  // The loose corner turns to the light, so the rest is a little darker, and its fold is a soft line.
   const reach = corner * 3.2
   const bend = context.createLinearGradient(loose.x, loose.y, loose.x + reach, loose.y - reach)
-  bend.addColorStop(0, 'rgb(255 255 255 / 0.5)')
-  bend.addColorStop(0.45, 'rgb(255 255 255 / 0.15)')
-  bend.addColorStop(0.55, 'rgb(60 40 20 / 0.12)')
-  bend.addColorStop(0.8, 'rgb(60 40 20 / 0)')
+  for (const [at, alpha] of [[0, 0], [0.45, 0.02], [0.55, 0.13], [0.8, 0.04]] as const) bend.addColorStop(at, fade(tokens['color.shadow'], alpha))
   context.fillStyle = bend
-  context.fillRect(loose.x, loose.y - reach, reach, reach)
+  context.fillRect(-width / 2, -height / 2, width, height)
   // The cut edge: bright where the light comes from, and dark on the other side.
   context.lineWidth = 0.3
-  context.strokeStyle = 'rgb(70 50 30 / 0.35)'
+  context.strokeStyle = fade(tokens['color.shadow'], 0.3)
   context.stroke(paper)
   context.translate(-0.15, 0.15)
-  context.strokeStyle = 'rgb(255 252 240 / 0.7)'
+  context.strokeStyle = fade(tokens['color.paper.light'], 0.8)
   context.stroke(paper)
   context.restore()
 }
