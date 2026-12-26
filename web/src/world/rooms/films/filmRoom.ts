@@ -13,6 +13,7 @@ import { spareLabel } from '../../objects/SpareLabel.ts'
 import { waySign } from '../../objects/WaySigns.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
+import { canWords } from './crateWords.ts'
 import { furniture } from './furniture.ts'
 import { layOutFilmRoom } from './layout.ts'
 import { cartLever, lever } from './lever.ts'
@@ -29,6 +30,7 @@ export const room: RoomDescription = {
   wing: 'VIDEO',
   items: films,
   ...onlyItems(true),
+  crateWords: canWords,
   layout: layOutFilmRoom,
   look: {
     wall: { surface: arches, color: colors.wall },

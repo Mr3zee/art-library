@@ -24,6 +24,7 @@ import { createSolidMaterial } from '../../materials/solidMaterial.ts'
 import { createRoom } from '../../room.ts'
 import { t } from '../../../texts/texts.ts'
 import type { RoomDescription } from '../RoomDescription.ts'
+import { bookWords } from './crateWords.ts'
 import { furniture } from './furniture.ts'
 import { readingChair } from './readingChair.ts'
 import { paint, wallpaper } from './surfaces.ts'
@@ -37,6 +38,7 @@ export const room: RoomDescription = {
   wing: 'BOOKS',
   items: books,
   ...onlyItems(false),
+  crateWords: bookWords,
   layout: createRoom,
   look: {
     wall: { surface: wallpaper, color: tokens['color.wall.base'] },
