@@ -13,7 +13,7 @@ const CHAIR = { width: 262, low: 46, turn: 0.2 }
 const PLACES = { chair: { x: -40, z: -92 }, table: { x: 154, z: -70 } }
 const TABLE = { height: 196, radius: 57 }
 /** The distances of the buttons in the back, how far the pattern is below its middle, and the parts of the leather between two buttons. */
-export const TUFT = { x: 47, y: 42, low: 4.2, parts: 20 }
+export const TUFT = { x: 47, y: 42, low: 4.2, parts: 14 }
 
 /** A chain of steps from the thing to the room. The last one comes first. */
 const chain = (...steps: Matrix4[]) => steps.reduce((all, step) => all.multiply(step), new Matrix4())
@@ -100,7 +100,7 @@ function cushion(): BufferGeometry {
 }
 
 /** The cord in a seam: a closed way around the cushion, or an open one around the back. */
-const cord = (points: readonly Point[], place: (x: number, y: number) => readonly [number, number, number], radius: number) => tube(points.map(([x, y]) => place(x, y)), radius, 7, 12)
+const cord = (points: readonly Point[], place: (x: number, y: number) => readonly [number, number, number], radius: number) => tube(points.map(([x, y]) => place(x, y)), radius, 2, 8)
 
 /** The back without its frame: the width and the height of the tufted part, and the round of its upper corners. */
 export const TUFTS = { width: 4 * TUFT.x, height: 4 * TUFT.y, round: 46 }
@@ -170,7 +170,7 @@ function addTufts(leather: SolidBuilder, place: Matrix4) {
       if ((column + row) % 2 !== 0) continue
       const [x, y] = [(column * TUFT.x) / 2, (row * TUFT.y) / 2 - TUFT.low]
       if (Math.abs(x) > width / 2 - 17 || Math.abs(y) > height / 2 - 15 || puffAt(x, y) < 11) continue
-      leather.add(turned([[4.4, 0], [4.2, 1.2], [2.8, 3], [0, 3.7]], 18, 2), chain(place, facing(x, y, puffAt(x, y) - 0.4)), 0.86)
+      leather.add(turned([[4.4, 0], [4.2, 1.2], [2.8, 3], [0, 3.7]], 14, 1), chain(place, facing(x, y, puffAt(x, y) - 0.4)), 0.86)
     }
   }
 }
@@ -211,26 +211,26 @@ function backSeam(): Point[] {
 function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
   const { width, low } = CHAIR
   const add = (geometry: BufferGeometry, step: Matrix4, tint = 1) => { leather.add(layLeather(geometry), chain(place, step), tint) }
-  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.5], [1.8, 1.5], [0, 2]], 14, 2), chain(place, facing(x, y, z))) }
+  const nail = (x: number, y: number, z: number) => { brass.add(turned([[2.7, 0], [2.6, 0.5], [1.8, 1.5], [0, 2]], 12, 1), chain(place, facing(x, y, z))) }
 
-  add(soften(slab({ width: width - 34, height: 62, depth: 168, round: 8, bevel: 7, steps: 4 })), at(-(width - 34) / 2, low, 78), 0.94)
+  add(soften(slab({ width: width - 34, height: 62, depth: 168, round: 8, bevel: 7, steps: 3 })), at(-(width - 34) / 2, low, 78), 0.94)
   // The back leans to the wall.
   const back = chain(at(0, low + 92, -52), turnX(-0.13))
-  add(soften(slab({ width: BACK.width, height: BACK.height, depth: BACK.depth, round: [64, 64, 10, 10], bevel: BACK.bevel, steps: 6 })), chain(back, at(-BACK.width / 2, BACK.low, BACK.front)))
+  add(soften(slab({ width: BACK.width, height: BACK.height, depth: BACK.depth, round: [64, 64, 10, 10], bevel: BACK.bevel, steps: 4 })), chain(back, at(-BACK.width / 2, BACK.low, BACK.front)))
   addTufts(leather, chain(place, back, at(0, 84, 5)))
   add(cord(backSeam(), (x, y) => [x, y, BACK.front - 3], 2.8), back, 0.9)
 
   const roll = { radius: 29, height: 136 }
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - 12)
-    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 6)), at(x, low, -75))
+    add(soften(extrude(scroll(roll.radius - 5, roll.height - 5, 13), 160, 5, 3)), at(x, low, -75))
     for (const { x: across, y } of scroll(roll.radius - 7, roll.height - 9, 11).getSpacedPoints(44)) if (y > 6) nail(x + across, low + y + 2, 84.6)
   }
   const seat = chain(at(0, low + 62 + SEAT.height / 2, 14), turnX(0.02))
   add(cushion(), seat, 1.15)
   const seam = roundOutline(SEAT.width - 5, SEAT.depth - 5, SEAT.round - 2.5, 8)
   for (const y of [SEAT.height / 2 - 4, 4 - SEAT.height / 2]) add(cord([...seam, ...seam.slice(0, 1)], (x, z) => [x, y, z], 2.2), seat, 0.95)
-  add(soften(slab({ width: 192, height: 40, depth: 8, round: 6, bevel: 3, steps: 4 })), at(-96, low + 4, 84))
+  add(soften(slab({ width: 192, height: 40, depth: 8, round: 6, bevel: 3, steps: 2 })), at(-96, low + 4, 84))
   for (let index = 0; index <= 30; index++) nail(-90 + index * 6, low + 9, 84.2)
 
   for (const [x, z] of [[-width / 2 + 24, 66], [width / 2 - 24, 66], [-width / 2 + 34, -66], [width / 2 - 34, -66]] as const) {
@@ -243,15 +243,15 @@ function addChair({ leather, wood, brass }: Parts, place: Matrix4) {
 /** A round table on one turned pillar with three feet. */
 function addTable(wood: SolidBuilder, place: Matrix4) {
   const { height, radius } = TABLE
-  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]], 96, 3), place, 3, 1.05)
-  wood.addTurned(turned([[0, 30], [10, 30], [15, 36], [15, 44], [9, 50], [7, 58], [12, 72], [15, 88], [12, 106], [7, 128], [6, 144], [7, 148.6], [9.2, 151], [10, 154], [9.2, 157], [7.2, 159.6], [8, 165], [12, 175], [20, height - 9], [0, height - 9]], 48, 3), place, 8, 0.98)
+  wood.addTurned(turned([[0, height - 9], [radius - 5, height - 9], [radius - 1.2, height - 7.4], [radius + 0.6, height - 4.6], [radius - 0.4, height - 1.6], [radius - 3, height], [0, height]], 80, 2), place, 3, 1.05)
+  wood.addTurned(turned([[0, 30], [10, 30], [15, 36], [15, 44], [9, 50], [7, 58], [12, 72], [15, 88], [12, 106], [7, 128], [6, 144], [7, 148.6], [9.2, 151], [10, 154], [9.2, 157], [7.2, 159.6], [8, 165], [12, 175], [20, height - 9], [0, height - 9]], 32, 2), place, 8, 0.98)
   const foot = new Shape()
   foot.moveTo(6, 30)
   foot.bezierCurveTo(26, 34, 32, 14, 50, 0)
   foot.lineTo(58, 0)
   foot.bezierCurveTo(52, 26, 34, 48, 6, 46)
   foot.lineTo(6, 30)
-  for (let index = 0; index < 3; index++) wood.add(soften(extrude(foot, 10, 2.4, 5).translate(0, 2.4, -5)), chain(place, turnY(0.52 + index * 2.094)), 0.96, 14 + index)
+  for (let index = 0; index < 3; index++) wood.add(soften(extrude(foot, 10, 2.4, 3).translate(0, 2.4, -5)), chain(place, turnY(0.52 + index * 2.094)), 0.96, 14 + index)
 }
 
 /** The boards of the open book from the middle to the edge: they lie on the table there, and the leaves lift them. */
@@ -262,14 +262,14 @@ const bendAt = (share: number) => BOOK.top * (1 - share ** 1.7)
 
 /** A sheet along the bend of the open book, as an outline that is pulled along Z. */
 function bent(from: number, to: number, low: number, high: number, depth: number): BufferGeometry {
-  const steps = 14
+  const steps = 9
   const line = (lift: number) => Array.from({ length: steps + 1 }, (_, index): Point => {
     const x = from + ((to - from) * index) / steps
     return [x, bendAt(x / BOOK.reach) + lift]
   })
   const shape = new Shape()
   ;[...line(low), ...line(high).reverse()].forEach(([x, y], index) => { if (index === 0) shape.moveTo(x, y); else shape.lineTo(x, y) })
-  return soften(extrude(shape, depth, 0.35, 2)).translate(0, 0, -depth / 2)
+  return soften(extrude(shape, depth, 0.35, 1)).translate(0, 0, -depth / 2)
 }
 
 /** A book lies with its pages down, as a reader leaves it for a minute. */
@@ -293,8 +293,8 @@ function addOpenBook(cover: SolidBuilder, pages: SolidBuilder, brass: SolidBuild
     return shape
   }
   const spine = chain(place, at(0, top - 2.4, 0))
-  cover.add(soften(extrude(arch(6), depth, 0.3, 6)).translate(0, 0, -depth / 2), spine)
-  for (const z of [-22, -19.6, 19.6, 22]) brass.add(soften(extrude(arch(6.35), 0.7, 0.1, 6)).translate(0, 0, z - 0.35), spine)
+  cover.add(soften(extrude(arch(6), depth, 0.3, 2)).translate(0, 0, -depth / 2), spine)
+  for (const z of [-22, -19.6, 19.6, 22]) brass.add(soften(extrude(arch(6.35), 0.7, 0.1, 1)).translate(0, 0, z - 0.35), spine)
 }
 
 /** The end of the room beside the shelves of the wishlist: a place to read. */

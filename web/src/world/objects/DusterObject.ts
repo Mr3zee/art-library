@@ -209,7 +209,7 @@ export class DusterObject implements Body {
       const paper = new Mesh(createTagCard(TAG.width, TAG.height, this.sheet.rectOf(index), { below: EYE.below, radius: EYE.radius - 0.4 }), this.materials.tag)
       const string = new Mesh(buildThread(), this.materials.twine)
       string.userData[SOLID] = true
-      const eye = new Mesh(new TorusGeometry(EYE.radius, EYE.wire, 10, 28).translate(0, -EYE.below, 0), this.materials.brassRing)
+      const eye = new Mesh(new TorusGeometry(EYE.radius, EYE.wire, 8, 20).translate(0, -EYE.below, 0), this.materials.brassRing)
       paper.castShadow = true
       paper.receiveShadow = true
       card.add(paper, eye)
@@ -683,9 +683,9 @@ function buildThread(): BufferGeometry {
   const knot = eye + 5
   const thread = new SolidBuilder()
   const side = (z: number) => [[0.2 * Math.sign(z), knot, z * 0.1], [0.5 * Math.sign(z), knot * 0.62, z * 0.62], [0.3 * Math.sign(z), knot * 0.3, z * 0.95], [0, 0, z]] as const
-  thread.add(tube([...side(over), [0, over * 0.72, over * 0.72], [0, over, 0], [0, over * 0.72, -over * 0.72], ...side(-over).toReversed()], 0.45, 5, 8), new Matrix4())
-  thread.add(tube([[0, knot, 0.2], [0.7, knot - 2.4, 0.9], [0.4, eye, 0.9], [0, eye - 0.7, -0.3], [-0.5, eye, -1.3], [-0.7, knot - 2.4, -0.8], [0, knot, -0.2]], 0.45, 5, 8), new Matrix4())
-  thread.add(new SphereGeometry(1, 14, 10), at(0, knot, 0))
+  thread.add(tube([...side(over), [0, over * 0.72, over * 0.72], [0, over, 0], [0, over * 0.72, -over * 0.72], ...side(-over).toReversed()], 0.45, 3, 6), new Matrix4())
+  thread.add(tube([[0, knot, 0.2], [0.7, knot - 2.4, 0.9], [0.4, eye, 0.9], [0, eye - 0.7, -0.3], [-0.5, eye, -1.3], [-0.7, knot - 2.4, -0.8], [0, knot, -0.2]], 0.45, 3, 6), new Matrix4())
+  thread.add(new SphereGeometry(1, 10, 8), at(0, knot, 0))
   return thread.build()
 }
 
@@ -699,7 +699,7 @@ function buildTwist(): BufferGeometry {
       const angle = start + share * turns * Math.PI * 2
       return [Math.cos(angle) * 0.34, (share - 0.5) * TWIST_MM, Math.sin(angle) * 0.34] as const
     })
-    twist.add(tube(path, 0.4, 1, 7), new Matrix4())
+    twist.add(tube(path, 0.4, 1, 5), new Matrix4())
   }
   return twist.build().scale(1, 1 / TWIST_MM, 1)
 }
