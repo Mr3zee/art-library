@@ -21,4 +21,10 @@ If you do both, start with the [quick start](run/quick-start.md). It takes about
 
 ## What works today
 
-The room for books works: shelves, a wishlist, a search for books, ratings, reviews, and private notes. Friends, movies, and video games are not in the room yet. [What comes next](next.md) has the list.
+The room for books works:
+
+- Shelves, a wishlist, and a search for books
+- Ratings, reviews, and private notes
+- Friends: an address book, letters, and a door to the room of a friend
+
+Films, series, and games have no room that you can open yet. [What comes next](next.md) has the list.
