@@ -41,7 +41,7 @@ const block = (x: number, y: number, z: number, width: number, height: number, d
 
 /** A can of tinned steel for a reel: the lid goes over the body, and a paper label is on its rim. */
 function addCan({ steel, ivory, dark }: Parts, place: Matrix4, radius: number, turn: number) {
-  steel.add(turned([[0, 0], [radius - 1, 0], [radius, 0.8], [radius, 5.6], [radius + 1, 6], [radius + 1.2, 12], [radius + 0.4, 13.2], [radius - 6, 13.4], [radius - 7.4, 12.6], [radius * 0.5, 12.5], [0, 12.4]], 96, 2), place)
+  steel.add(turned([[0, 0], [radius - 1, 0], [radius, 0.8], [radius, 5.6], [radius + 1, 6], [radius + 1.2, 12], [radius + 0.4, 13.2], [radius - 6, 13.4], [radius - 7.4, 12.6], [radius * 0.5, 12.5], [0, 12.4]], 80, 1), place)
   // The label lies around the rim of the lid, and its two lines are the writing.
   const label = (high: number, middle: number, out: number, wide: number) => new CylinderGeometry(radius + 1.25 + out, radius + 1.25 + out, high, 24, 1, true, turn - wide / 2, wide).translate(0, middle, 0)
   ivory.add(label(4.6, 9.2, 0, 0.72), place)
@@ -72,8 +72,8 @@ function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
   const { radius } = REEL
   const holes = { reach: radius * 0.6, radius: radius * 0.255, first: 0.31, step: (Math.PI * 2) / 5, count: 5 }
   for (const z of [0, -17]) {
-    steel.add(drilledDisc({ radius, inner: radius * 0.2, depth: 1.6, holes, bevel: 0.5, parts: 48 }), chain(place, at(0, 0, z - 1.6)))
-    steel.add(new TorusGeometry(radius - 0.8, 1.5, 10, 96), chain(place, at(0, 0, z - 0.8)))
+    steel.add(drilledDisc({ radius, inner: radius * 0.2, depth: 1.6, holes, bevel: 0.5, parts: 28 }), chain(place, at(0, 0, z - 1.6)))
+    steel.add(new TorusGeometry(radius - 0.8, 1.5, 7, 80), chain(place, at(0, 0, z - 0.8)))
   }
   // Each turn of the film has its own tone, because the light goes through it at another angle.
   film.add(woundFilm(radius * 0.26, radius * full, 14), chain(place, facing(0, 0, -9.4)), (x, _, z) => 0.62 + hash(Math.round(Math.hypot(x, z) / 1.3), 2, 9) * 0.76)
@@ -169,9 +169,11 @@ export const projector: Extension = {
     parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -176], [176, floor + 20, -182], [190, floor + 4.4, -188], [208, floor + 4, -216], [212, floor + 5, WALL_Z + 6]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 14, 14), new Matrix4())
     const shade: Piece = { geometry: new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(middle, floor + 0.35, -136), material: materials.footShade, castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
+    // The small parts lie on the ones with a shadow, so nobody sees their own.
+    const small = new Set([brass, graphite, ivory, orange, glass])
     return [
       ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'chrome')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
-        .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector' })),
+        .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', castsShadow: !small.has(builder) })),
       shade,
     ]
   },

@@ -59,7 +59,6 @@ class PhoneObject implements Body {
     const bakelite = new SolidBuilder()
     const chrome = new SolidBuilder()
     const ivory = new SolidBuilder()
-    const black = new SolidBuilder()
     // The plate on the wall with four screws, and the case.
     chrome.plate({ x: -WIDTH / 2 - 11, y: -52, z: 0, width: WIDTH + 22, height: 98, depth: 7, bevel: 1.2, round: 9, corners: 12, crown: 0.05 })
     for (const x of [-WIDTH / 2 - 5.4, WIDTH / 2 + 5.4]) for (const y of [-45, 39]) addScrew(chrome, x, y, 7, 2.6, x + y)
@@ -69,7 +68,7 @@ class PhoneObject implements Body {
     // The pale face of the dial lies in the case, and a chrome ring is around it. A dot shows the place of the finger in each hole.
     ivory.add(turned([[32, 0], [32, 1.7], [31.2, 2.4], [0, 2.4]], 96, 1), facing(0, DIAL.y, FRONT))
     chrome.add(turned([[34.4, -0.4], [34.2, 1.2], [33.4, 2], [32.4, 1.9], [31.9, 1]], 96, 2), facing(0, DIAL.y, FRONT))
-    for (let hole = 0; hole < 10; hole++) black.add(turned([[1.15, 0], [1.05, 0.12], [0, 0.15]], 20, 1), facing(placeOfHole(hole)[0], DIAL.y + placeOfHole(hole)[1], FACE_Z))
+    for (let hole = 0; hole < 10; hole++) ivory.add(turned([[1.15, 0], [1.05, 0.12], [0, 0.15]], 20, 1), facing(placeOfHole(hole)[0], DIAL.y + placeOfHole(hole)[1], FACE_Z), 0.06)
     // The stop for the finger is a bent strip. It starts outside of the wheel and goes over it.
     const stop = at(0, DIAL.y, 0).multiply(at(0, 0, 0).makeRotationZ((DIAL.stop * Math.PI) / 180))
     chrome.add(softPlate({ width: 15.4, height: 3.6, depth: 1, round: 1.6, bevel: 0.4, corners: 6, steps: 2 }), stop.clone().multiply(at(17.4, -1.8, WHEEL_Z + 2.4)))
@@ -77,7 +76,7 @@ class PhoneObject implements Body {
 
     // The wheel with the finger holes turns in front of the face.
     const wheel = new SolidBuilder()
-    wheel.add(drilledDisc({ radius: DIAL.radius, inner: 10, depth: 1.6, holes: { reach: DIAL.reach, radius: DIAL.hole, first: (DIAL.first * Math.PI) / 180, step: (DIAL.step * Math.PI) / 180, count: 10 } }), at(0, 0, 0))
+    wheel.add(drilledDisc({ radius: DIAL.radius, inner: 10, depth: 1.6, holes: { reach: DIAL.reach, radius: DIAL.hole, first: (DIAL.first * Math.PI) / 180, step: (DIAL.step * Math.PI) / 180, count: 10 }, parts: 20 }), at(0, 0, 0))
     wheel.add(turned([[13, 1.6], [12.8, 2.4], [12, 2.8], [11.2, 2.4]], 72, 2), facing(0, 0, 0))
     const middle = new SolidBuilder()
     middle.add(turned([[11.6, 1.6], [11.4, 2.3], [9, 2.9], [5, 3.25], [0, 3.35]], 64, 3), facing(0, 0, 0))
@@ -88,26 +87,26 @@ class PhoneObject implements Body {
     const receiver = new SolidBuilder()
     const [y, z] = [50, FRONT + 15]
     const handle = [[-47, -2, -3], [-34, 5, 0], [-16, 9, 1], [16, 9, 1], [34, 5, 0], [47, -2, -3]].map(([x = 0, dy = 0, dz = 0]) => new Vector3(x, y + dy, z + dz))
-    receiver.add(new TubeGeometry(new CatmullRomCurve3(handle), 72, 8.4, 36), at(0, 0, 0))
+    receiver.add(new TubeGeometry(new CatmullRomCurve3(handle), 56, 8.4, 32), at(0, 0, 0))
     for (const side of [-1, 1]) {
       const cup = [[0, -14], [13.6, -14], [15.4, -13], [16, -11.4], [16, -9.2], [15.5, -8.9], [15.5, -8.3], [16.2, -8], [16.1, -5], [14.2, -0.6], [11, 3], [7, 7], [0, 8]] as const
-      receiver.add(turned(cup, 72, 3), at(side * 45, y - 2, z - 2).multiply(at(0, 0, 0).makeScale(1, 1, 0.72)))
+      receiver.add(turned(cup, 56, 2), at(side * 45, y - 2, z - 2).multiply(at(0, 0, 0).makeScale(1, 1, 0.72)))
     }
 
-    // The coil of the cord with a plug at each end. Its lower end is the origin, so it stretches with the hop of the receiver.
+    // The coil of the cord with a dark plug at each end. Its lower end is the origin, so it stretches with the hop of the receiver.
     const line = new CatmullRomCurve3(CORD.map(([x, high, deep]) => new Vector3(x, high - CORD_END[1], deep)), false, 'centripetal')
     line.arcLengthDivisions = 400
     const cord = new SolidBuilder()
-    cord.add(new TubeGeometry(new Coil(line, 34, 2.7), 34 * 22, 0.95, 7), at(0, 0, 0))
-    black.add(turned([[3.6, 0], [3.4, 3], [2.4, 6], [1.2, 7]].reverse().map(([radius = 0, high = 0]) => [radius, -high] as const), 32, 2), at(CORD[0][0], CORD[0][1] + 1.6, CORD[0][2]))
-    black.add(turned([[4.4, -1], [4.2, 1.4], [3, 2.6], [1.2, 6]], 32, 2), at(CORD_END[0] + 1.2, CORD_END[1], CORD_END[2]).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)))
+    cord.add(new TubeGeometry(new Coil(line, 34, 2.7), 34 * 14, 0.95, 6), at(0, 0, 0))
+    ivory.add(turned([[3.6, 0], [3.4, 3], [2.4, 6], [1.2, 7]].reverse().map(([radius = 0, high = 0]) => [radius, -high] as const), 32, 2), at(CORD[0][0], CORD[0][1] + 1.6, CORD[0][2]), 0.06)
+    ivory.add(turned([[4.4, -1], [4.2, 1.4], [3, 2.6], [1.2, 6]], 32, 2), at(CORD_END[0] + 1.2, CORD_END[1], CORD_END[2]).multiply(at(0, 0, 0).makeRotationZ(Math.PI / 2)), 0.06)
     this.cord = new Mesh(cord.build(), paintOf(materials, 'orange'))
     this.cord.position.y = CORD_END[1]
     chrome.plate({ x: -51, y: -79, z: 0, width: 102, height: 20, depth: 3, bevel: 0.8, round: 3, corners: 8, crown: 0.05 })
 
     const [plate, body, ear] = [new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(bakelite.build(), paintOf(materials, 'orange')), new Mesh(receiver.build(), paintOf(materials, 'orange'))]
     this.receiver.add(ear)
-    this.group.add(plate, body, new Mesh(ivory.build(), paintOf(materials, 'ivory')), new Mesh(black.build(), paintOf(materials, 'black')), this.dial, this.receiver, this.cord)
+    this.group.add(plate, body, new Mesh(ivory.build(), paintOf(materials, 'ivory')), this.dial, this.receiver, this.cord)
     this.group.traverse((object) => {
       object.receiveShadow = true
       object.userData[SOLID] = true

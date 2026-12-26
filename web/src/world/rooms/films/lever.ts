@@ -55,7 +55,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
     // The back of the loop goes in front of its bar, or it would touch the wall plate.
     back: { ...fold, z: FILM.back, turn: way - TURNS.low, side: -1 },
   } as const satisfies Record<string, FilmWay>
-  const print = { front: new FilmPrint(loop.front), back: new FilmPrint(loop.back) }
+  const print = new FilmPrint([loop.front, loop.back])
   for (const each of Object.values(loop)) {
     const { turn, z, side } = each
     const middle = { x: FILM.left + FILM.width / 2, z: z - side * BAR.radius }
@@ -121,11 +121,10 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
 
   // The counter on its plate.
   chrome.plate({ x: 2, y: -52, z: 1.6, width: COUNTER.width + 4, height: COUNTER.height + 4, depth: 1.8, bevel: 0.8, round: 2.4, corners: 8, crown: 0.05 })
-  const prints = [print.front, print.back].map(({ geometry }) => new Mesh(geometry, paintOf(materials, 'film')))
   const film = mergeGeometries([loop.front, loop.back].map((each) => foldedFilm(each, isSmall ? 0.6 : 1)))
   const flat = [new Mesh(ivory.build(), paintOf(materials, 'ivory')), new Mesh(brass.build(), materials.brass), wheel, arrow]
   // The film is thin, and it lies in front of the plate that has its shadow.
-  const strip = [new Mesh(film, paintOf(materials, 'film')), ...prints]
+  const strip = [film, print.geometry].map((geometry) => new Mesh(geometry, paintOf(materials, 'film')))
   return {
     parts: [
       new Mesh(chrome.build(), paintOf(materials, 'chrome')), new Mesh(petrol.build(), paintOf(materials, 'petrol')), crank, ...flat, ...strip,
@@ -137,8 +136,7 @@ const buildFilmLever: LeverBuilder = (materials, way, size, area) => {
       crank.rotation.z = tilt * MAX_ANGLE
       wheel.rotation.x = -position / (SPROCKET.radius * size)
       // The front of the loop goes up with the boards, and its back comes down.
-      print.front.move(position / size)
-      print.back.move(-position / size)
+      print.move([position / size, -position / size])
       arrow.position.y = marks.bottom + marks.height * (1 - share)
     },
   }

@@ -298,13 +298,13 @@ export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts =
   return surface.build()
 }
 
-/** The edges of many turns of film, seen from the side: each turn has its own height and tone. The axis is Y, and the middle is at y = 0. */
+/** The edges of many turns of film, seen from the side: each turn has its own height and tone. The axis is Y, and the middle is at y = 0. A flat disc closes the back, because a reel hides it. */
 export function woundFilm(from: number, to: number, width: number): BufferGeometry {
-  const turns = Math.round((to - from) / 1.3)
+  const turns = Math.round((to - from) / 1.9)
   const half = width / 2
-  const edge = Array.from({ length: turns + 1 }, (_, turn) => {
+  const front = Array.from({ length: turns + 1 }, (_, turn) => {
     const radius = from + ((to - from) * turn) / turns
-    return [[radius - 0.35, half - 0.1 - hash(turn, 3, 9) * 0.5], [radius, half - hash(turn, 5, 9) * 0.35]] as const
+    return [new Vector2(radius - 0.35, half - 0.1 - hash(turn, 3, 9) * 0.5), new Vector2(radius, half - hash(turn, 5, 9) * 0.35)]
   }).flat()
-  return new LatheGeometry([...edge.map(([x, y]) => [x, -y] as const), ...edge.toReversed()].map(([x, y]) => new Vector2(x, y)), 72)
+  return new LatheGeometry([new Vector2(from, -half), new Vector2(to, -half), ...front.toReversed()], 72)
 }

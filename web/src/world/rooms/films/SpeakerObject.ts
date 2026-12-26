@@ -38,17 +38,17 @@ class SpeakerObject implements Body {
     const { width, height, depth, front } = CASE
     this.group.position.set(room.bookcase.right - FROM_RIGHT_MM, room.bookcase.top, front)
     const wood = new SolidBuilder()
-    const dark = new SolidBuilder()
     const brass = new SolidBuilder()
+    // The cloth, and in a dark tone the inside and the feet.
+    const cloth = new SolidBuilder()
     const [left, wall] = [-width / 2, 4]
     // A case of walnut, open at the front, on two feet of rubber.
     // One bent strip, so the grain goes around the corners.
     wood.add(hoop({ width, height, depth, wall, round: 6, bevel: 1.2 }), at(left, 2, -depth), 1, 53)
-    dark.block({ x: left + 2, y: 4, z: -depth, width: width - 4, height: height - 4, depth: depth - 12, bevel: 0.4, grain: 'x', seed: 1, tint: 0.5 })
+    cloth.block({ x: left + 2, y: 4, z: -depth, width: width - 4, height: height - 4, depth: depth - 12, bevel: 0.4, grain: 'x', seed: 1, tint: 0.08 })
     // The cloth of the loudspeaker, behind the slide.
-    const cloth = new SolidBuilder()
     cloth.block({ x: SLOTS.left - 4, y: 7, z: -9.4, width: SLOTS.count * SLOTS.pitch + 5, height: height - 9, depth: 1.4, bevel: 0.2, grain: 'x', seed: 2 })
-    for (const x of [-30, 24]) dark.block({ x, y: 0, z: -30, width: 6, height: 2.4, depth: 22, bevel: 0.6, grain: 'x', seed: 1 })
+    for (const x of [-30, 24]) cloth.block({ x, y: 0, z: -30, width: 6, height: 2.4, depth: 22, bevel: 0.6, grain: 'x', seed: 1, tint: 0.12 })
     // The front of brass sheet with upright openings.
     const [low, high] = [9, height - 5]
     for (let slot = 0; slot <= SLOTS.count; slot++) {
@@ -70,7 +70,7 @@ class SpeakerObject implements Body {
     this.knob.add(new Mesh(mark.build(), paintOf(materials, 'ivory')))
     this.knob.position.set(KNOB.x - 1, KNOB.y, -2.2)
     const box = new Mesh(wood.build(), materials.wood)
-    this.group.add(box, new Mesh(dark.build(), materials.rubber), new Mesh(brass.build(), materials.brass), new Mesh(cloth.build(), paintOf(materials, 'grille')), this.slide, this.knob)
+    this.group.add(box, new Mesh(brass.build(), materials.brass), new Mesh(cloth.build(), paintOf(materials, 'grille')), this.slide, this.knob)
     this.group.traverse((object) => {
       object.receiveShadow = true
       object.userData[SOLID] = true

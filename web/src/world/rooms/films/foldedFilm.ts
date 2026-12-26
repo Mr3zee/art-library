@@ -134,31 +134,22 @@ export const HOLE_MM = 3.8
 export const FRAME_MM = 2 * HOLE_MM
 const HOLE = { width: 1.8, height: 1.9, margin: 1 }
 
-/** The frames and the holes of a strip. `move` puts them on their places along it, so they go around the bar and into the slot. */
+/** The frames and the holes of the strips of one loop. `move` puts them on their places along it, so they go around the bar and into the slot. */
 export class FilmPrint {
   readonly geometry: BufferGeometry
-  private readonly way: FilmWay
-  private readonly from: number
-  private readonly to: number
-  private readonly slots: number
-  private shift = NaN
+  private readonly ways: readonly FilmWay[]
+  private shifts: readonly number[] = []
 
-  /** @param from the first frame along the strip */
-  constructor(way: FilmWay, from = endsOf(way).from) {
-    this.way = way
-    const { to } = endsOf(way)
-    this.from = from
-    this.to = to
-    // One frame comes in at the start while another one goes into the slot.
-    this.slots = Math.ceil((to - from) / FRAME_MM) + 1
-    this.geometry = this.draw(0).build()
+  constructor(ways: readonly FilmWay[]) {
+    this.ways = ways
+    this.geometry = this.draw(ways.map(() => 0)).build()
   }
 
-  /** @param shift how far the film went along its way, in millimeters */
-  move(shift: number) {
-    if (Math.abs(shift - this.shift) < 1e-4) return
-    this.shift = shift
-    const { positions, normals, tints } = this.draw(shift)
+  /** @param shifts how far each strip went along its way, in millimeters */
+  move(shifts: readonly number[]) {
+    if (shifts.every((shift, index) => Math.abs(shift - (this.shifts[index] ?? NaN)) < 1e-4)) return
+    this.shifts = shifts
+    const { positions, normals, tints } = this.draw(shifts)
     for (const [name, values] of [['position', positions], ['normal', normals], ['tint', tints]] as const) {
       const attribute = this.geometry.getAttribute(name) as BufferAttribute
       attribute.array.set(values)
@@ -166,53 +157,59 @@ export class FilmPrint {
     }
   }
 
-  private draw(shift: number): Mesh {
-    const { way, from, to, slots } = this
-    const { width, turn, axis } = way
+  private draw(shifts: readonly number[]): Mesh {
     const mesh = new Mesh()
-    const bend = bendOf(way)
-    const [low, high] = [(bend[0]?.y ?? 0) - width, bend.at(-1)?.y ?? 0]
-    const done = Math.floor(shift / FRAME_MM)
-    const rest = shift - done * FRAME_MM
-    for (let slot = 0; slot < slots; slot++) {
-      const start = from + (slot - 1) * FRAME_MM
-      const y = start + rest
-      // The place of the slot in the list, and not of its frame, chooses the form. So the number of the points never changes.
-      const isBent = start + 2 * FRAME_MM > low && start < high
-      const isRound = axis !== undefined && start < axis.y
-      // Behind the bar, the reader sees the other face. In front of it, only the first one.
-      const faces = start > turn + width * 1.6 ? [-1] : start < turn - width * 1.2 ? [1] : [1, -1]
-      const frame = slot - done
-      for (const face of faces) {
-        const patch = (left: number, bottom: number, wide: number, tall: number, tint: number) => {
-          const [floor, top] = [bottom, bottom + tall].map((value) => Math.max(from, Math.min(to, value))) as [number, number]
-          const place = (x: number, at: number) => onFace(way, x, at, face * (FILM_THICK / 2 + 0.08))
-          if (!isBent) {
-            mesh.patch((u, v) => place(left + u * wide, floor + v * (top - floor)), 1, isRound ? 4 : 1, tint, face === 1)
-            return
-          }
-          // Cut the picture along the lines of the bend, so it lies on the flat parts of the film. A line that misses the picture stays at its corner.
-          const [first, last] = [floor + left, top + left + wide]
-          const cuts = [first, first + Math.min(wide, top - floor), last - Math.min(wide, top - floor), last, ...bend.map((line) => Math.max(first, Math.min(last, line.y)))].sort((a, b) => a - b)
-          cuts.slice(1).forEach((until, index) => {
-            const since = cuts[index] ?? until
-            mesh.patch((u, v) => {
-              const sum = v === 0 ? since : until
-              const [least, most] = [Math.max(left, sum - top), Math.min(left + wide, sum - floor)]
-              const x = least + (most - least) * u
-              return place(x, sum - x)
-            }, 1, 1, tint, face === 1)
-          })
-        }
-        // A frame is a small picture: a sky above, and something dark below.
-        const ground = 1.8 + hash(frame >> 2, 1, 21) * 2.2
-        const tone = 0.42 + hash(frame >> 2, 2, 21) * 0.5
-        const side = HOLE.margin + HOLE.width + 1.1
-        patch(side, y + 0.6, width - 2 * side, ground, tone * 0.34)
-        patch(side, y + 0.6 + ground, width - 2 * side, FRAME_MM - 1.2 - ground, tone)
-        for (const x of [HOLE.margin, width - HOLE.margin - HOLE.width]) for (const each of [0, 1]) patch(x, y + each * HOLE_MM + 0.95, HOLE.width, HOLE.height, 0.07)
-      }
-    }
+    this.ways.forEach((way, index) => { drawPrint(mesh, way, shifts[index] ?? 0) })
     return mesh
+  }
+}
+
+function drawPrint(mesh: Mesh, way: FilmWay, shift: number) {
+  const { width, turn, axis } = way
+  const { from, to } = endsOf(way)
+  // One frame comes in at the start while another one goes into the slot.
+  const slots = Math.ceil((to - from) / FRAME_MM) + 1
+  const bend = bendOf(way)
+  const [low, high] = [(bend[0]?.y ?? 0) - width, bend.at(-1)?.y ?? 0]
+  const done = Math.floor(shift / FRAME_MM)
+  const rest = shift - done * FRAME_MM
+  for (let slot = 0; slot < slots; slot++) {
+    const start = from + (slot - 1) * FRAME_MM
+    const y = start + rest
+    // The place of the slot in the list, and not of its frame, chooses the form. So the number of the points never changes.
+    const isBent = start + 2 * FRAME_MM > low && start < high
+    const isRound = axis !== undefined && start < axis.y
+    // Behind the bar, the reader sees the other face. In front of it, only the first one.
+    const faces = start > turn + width * 1.6 ? [-1] : start < turn - width * 1.2 ? [1] : [1, -1]
+    const frame = slot - done
+    for (const face of faces) {
+      const patch = (left: number, bottom: number, wide: number, tall: number, tint: number) => {
+        const [floor, top] = [bottom, bottom + tall].map((value) => Math.max(from, Math.min(to, value))) as [number, number]
+        const place = (x: number, at: number) => onFace(way, x, at, face * (FILM_THICK / 2 + 0.08))
+        if (!isBent) {
+          mesh.patch((u, v) => place(left + u * wide, floor + v * (top - floor)), 1, isRound ? 4 : 1, tint, face === 1)
+          return
+        }
+        // Cut the picture along the lines of the bend, so it lies on the flat parts of the film. A line that misses the picture stays at its corner.
+        const [first, last] = [floor + left, top + left + wide]
+        const cuts = [first, first + Math.min(wide, top - floor), last - Math.min(wide, top - floor), last, ...bend.map((line) => Math.max(first, Math.min(last, line.y)))].sort((a, b) => a - b)
+        cuts.slice(1).forEach((until, index) => {
+          const since = cuts[index] ?? until
+          mesh.patch((u, v) => {
+            const sum = v === 0 ? since : until
+            const [least, most] = [Math.max(left, sum - top), Math.min(left + wide, sum - floor)]
+            const x = least + (most - least) * u
+            return place(x, sum - x)
+          }, 1, 1, tint, face === 1)
+        })
+      }
+      // A frame is a small picture: a sky above, and something dark below.
+      const ground = 1.8 + hash(frame >> 2, 1, 21) * 2.2
+      const tone = 0.42 + hash(frame >> 2, 2, 21) * 0.5
+      const side = HOLE.margin + HOLE.width + 1.1
+      patch(side, y + 0.6, width - 2 * side, ground, tone * 0.34)
+      patch(side, y + 0.6 + ground, width - 2 * side, FRAME_MM - 1.2 - ground, tone)
+      for (const x of [HOLE.margin, width - HOLE.margin - HOLE.width]) for (const each of [0, 1]) patch(x, y + each * HOLE_MM + 0.95, HOLE.width, HOLE.height, 0.07)
+    }
   }
 }
