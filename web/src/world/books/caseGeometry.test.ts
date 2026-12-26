@@ -130,7 +130,7 @@ void test('a ribbon comes out of the pages and goes around the edge without a co
     const around = path.filter(({ free }) => free === 0)
     const ways = around.slice(1).map(({ up, out }, index) => Math.atan2(up - (around[index]?.up ?? 0), out - (around[index]?.out ?? 0)))
     const turns = ways.slice(1).map((way, index) => Math.abs(way - (ways[index] ?? 0)))
-    assert.ok(Math.max(...turns) < 0.9, `${name}: ${turns.map((turn) => turn.toFixed(2)).join(', ')}`)
+    assert.ok(Math.max(...turns) < 0.8, `${name}: ${turns.map((turn) => turn.toFixed(2)).join(', ')}`)
   }
 })
 
