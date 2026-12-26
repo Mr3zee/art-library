@@ -12,6 +12,8 @@ import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemPose
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
@@ -138,14 +140,14 @@ fun failNextLookup(gateway: JsGateway) {
 }
 
 /**
- * The user changes the crate of the room of [gateway] on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it.
+ * The user changes the library of the room of [gateway] on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it.
  *
  * @param event `PUT` and `TAKE_BACK` need the ID of a book. `EMPTY` lets all books fall, and `DELETE_SHELF` deletes the shelf of a book in
- *   the crate together with the books on it.
+ *   the crate together with the books on it. `TURN` lays an item of a shelf down.
  */
 @OptIn(DelicateCoroutinesApi::class)
 @JsExport
-fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Promise<Unit> = GlobalScope.promise {
+fun changeLibraryElsewhere(gateway: JsGateway, event: String, itemId: String?): Promise<Unit> = GlobalScope.promise {
     val api = checkNotNull((gateway.api as? InMemoryGateway)?.library(gateway.wing)) { "Only the demo has another device." }
     val library = api.getLibrary()
     val crated = library.crate.map { it.item.id }
@@ -159,6 +161,10 @@ fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Pr
             for ((index, id) in fallen.withIndex()) api.putInCrate(id, crated + fallen.take(index))
             if (fallen.isNotEmpty()) api.emptyCrate(fallen)
             api.deleteShelf(place.shelfId)
+        }
+        "TURN" -> {
+            val place = library.items.first { it.id == itemId }.place
+            api.moveItem(checkNotNull(itemId), ItemTarget(place, library.itemIds(place).orEmpty().indexOf(itemId), ItemPose.NewStack))
         }
         else -> error("The event $event doesn't exist.")
     }
@@ -195,10 +201,17 @@ fun turnContactOff(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.turnContactOff()
 }
 
-/** Hides one book of a shelf and one of the cart from friends. Only a gateway of [createInMemoryGateway] with a session can do it. */
+/** Hides items of each room from friends. See `InMemoryGateway.hideSomeItems`. Only a gateway of [createInMemoryGateway] with a session can do it. */
 @JsExport
-fun hideSomeBooks(gateway: JsGateway) {
-    (gateway.api as? InMemoryGateway)?.hideSomeBooks()
+fun hideSomeItems(gateway: JsGateway, count: Int) {
+    (gateway.api as? InMemoryGateway)?.hideSomeItems(count)
+}
+
+/** The library of the room of [gateway] doesn't load, or it loads again. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun failRoom(gateway: JsGateway, isFailing: Boolean) {
+    val failing = (gateway.api as? InMemoryGateway)?.failingRooms ?: return
+    if (isFailing) failing += gateway.wing else failing -= gateway.wing
 }
 
 /** Lays some items of each shelf on each other, and turns the fronts of others to the reader. Only for the tests of the UI with [createInMemoryGateway]. */
@@ -213,9 +226,9 @@ fun failFriends(gateway: JsGateway, isFailing: Boolean) {
     (gateway.api as? InMemoryGateway)?.isFriendsFailing = isFailing
 }
 
-/** The own library as each friend sees it now. `null` without a gateway of [createInMemoryGateway] and without a session. */
+/** The own library of the room of [gateway] as each friend sees it now. `null` without a gateway of [createInMemoryGateway] and without a session. */
 @JsExport
-fun seeAsFriend(gateway: JsGateway): SeenLibrary? = (gateway.api as? InMemoryGateway)?.seeAsFriend()?.let(::SeenLibrary)
+fun seeAsFriend(gateway: JsGateway): SeenLibrary? = (gateway.api as? InMemoryGateway)?.seeAsFriend(gateway.wing)?.let(::SeenLibrary)
 
 /** The user opens or closes a room for friends on another device. The app finds it with its next request. Only a gateway of [createInMemoryGateway] can do it. */
 @OptIn(DelicateCoroutinesApi::class)

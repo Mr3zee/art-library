@@ -1,4 +1,4 @@
-import { changeCrateElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { changeLibraryElsewhere, createFriendsViewModel, failFriends, failNextChange, failNextLookup, failRoom, friendsOnServer, knownBySender, openInvitesOnServer, requestFromMany, requestsOnServer, seeAsFriend, shareWingElsewhere, sharingOnServer, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, Group, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway, shelfGatewayOf } from '../gateway.ts'
@@ -406,9 +406,9 @@ function createProbe(engine: Engine) {
     failNextChange() {
       failNextChange(gateway)
     },
-    /** The user changes the crate on another device, and then looks at this page again. See `changeCrateElsewhere`. */
-    async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF', itemId: string | null = null, isSeen = true) {
-      await changeCrateElsewhere(shelfGatewayOf(engine.description.wing), event, itemId)
+    /** The user changes the library on another device, and then looks at this page again. See `changeLibraryElsewhere`. */
+    async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF' | 'TURN', itemId: string | null = null, isSeen = true) {
+      await changeLibraryElsewhere(shelfGatewayOf(engine.description.wing), event, itemId)
       if (isSeen) document.dispatchEvent(new Event('visibilitychange'))
     },
     /** A friend of the demo ends the friendship. The next request says so. */
@@ -458,6 +458,12 @@ function createProbe(engine: Engine) {
     get seenByFriends() {
       const seen = seeAsFriend(gateway)
       return seen && { titles: [...seen.titles], hasRatings: seen.hasRatings, hasDates: seen.hasDates, hasReviews: seen.hasReviews, hasWishlist: seen.hasWishlist }
+    },
+    /** The titles that each friend sees in an own room, from the server of the demo. */
+    titlesForFriends: (wing: string) => [...(seeAsFriend(shelfGatewayOf(wing))?.titles ?? [])],
+    /** The library of a room doesn't load, or it loads again. */
+    failRoom(wing: string, isFailing: boolean) {
+      failRoom(shelfGatewayOf(wing), isFailing)
     },
     /** The card "What friends see", from the server of the demo. */
     async readSharing() {

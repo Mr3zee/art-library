@@ -86,7 +86,7 @@ class InMemoryGateway(
     override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls, selfTestOutcome)
     override val accounts: AccountAdminApi = MemoryAccountAdminApi(state, memoryFriends, calls)
 
-    override fun library(wing: Wing): LibraryApi = MemoryLibraryApi(state, calls, wing)
+    override fun library(wing: Wing): LibraryApi = MemoryLibraryApi(state, calls, wing) { wing in failingRooms }
 
     /** What happens on the other instances. */
     val otherInstances: SimulatedInstances get() = memoryFriends.instances
@@ -116,12 +116,23 @@ class InMemoryGateway(
         memoryFriends.mode = FederationMode.OFF
     }
 
-    /** Hides the second book of the first shelf and the last one of the cart from friends. For tests of the UI. */
-    fun hideSomeBooks() {
-        val books = state.session().wing(Wing.BOOKS)
-        val ids = listOfNotNull(books.library.shelves.first().itemIds.getOrNull(1), books.library.cart.lastOrNull())
-        books.apply(MemoryChange(items = books.library.items.filter { it.id in ids }.map { it.copy(hidden = true) }))
+    /**
+     * Hides these items of each room from friends: the second item of the first shelf, the last one of the cart, and the first one of each kind that these
+     * two don't have. Then it hides the next items of the library until the room has [count] hidden ones. For tests of the UI.
+     */
+    fun hideSomeItems(count: Int = 0) {
+        for (room in state.session().wings) {
+            val items = room.library.items
+            val ids = setOf(room.library.shelves.first().itemIds.getOrNull(1), room.library.cart.lastOrNull())
+            val first = items.filter { it.id in ids }
+            val others = items.filter { it.kind !in first.map { each -> each.kind } }.distinctBy { it.kind }
+            val hidden = (first + others + items).distinct().take(maxOf(count, first.size + others.size))
+            room.apply(MemoryChange(items = hidden.map { it.copy(hidden = true) }))
+        }
     }
+
+    /** The libraries of these rooms fail to load with the HTTP status 503. For tests of the UI. */
+    val failingRooms: MutableSet<Wing> = mutableSetOf()
 
     /** In each group of 50 items of a shelf, 5 lie in a stack and one shows its front, in all rooms of all users of this instance. For tests of the UI. */
     fun turnSomeItems() {

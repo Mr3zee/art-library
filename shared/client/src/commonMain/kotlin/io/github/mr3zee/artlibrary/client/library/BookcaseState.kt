@@ -12,10 +12,9 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  * @property hasCart false: a friend doesn't show the wishlist, so no cart stands there
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
- * @property refusedTurn the last turn that had no space, until the next action with a book
  * @property problem the reason why the last turn wasn't saved. The book has its old position again.
  * @property canTryAgain [BookcaseViewModel.tryAgain] can do this turn again
- * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
+ * @property lastPlaced the last book that the user dropped, turned, or added, at the place where it is now, or `null`
  */
 data class BookcaseState(
     val loading: Loading = Loading.NotStarted,
@@ -26,7 +25,6 @@ data class BookcaseState(
     val held: HeldBook? = null,
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,
-    val refusedTurn: RefusedTurn? = null,
     val problem: Problem? = null,
     val canTryAgain: Boolean = false,
     val lastPlaced: BookLocation? = null,
@@ -101,15 +99,6 @@ data class HeldBook(
     val isRefused: Boolean = false,
     val position: ItemPosition? = null,
 )
-
-/**
- * A book kept its position, because its board has too little free space for the new one (P-158).
- *
- * @property position the position that the book didn't get
- * @property board the number of the board in the shelf, from 0 at the top
- * @property number is different for each refusal
- */
-data class RefusedTurn(val itemId: String, val shelfId: String, val board: Int, val position: ItemPosition, val missingMm: Int, val number: Int)
 
 sealed interface Duster {
     data object OnHook : Duster

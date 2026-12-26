@@ -697,6 +697,9 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 - `room.wings` has the rooms that the friend shows, in the friend's order. A `wing` that isn't in it has an empty room, also a missing or an unknown name. The answer
   is never 404 `NOT_FOUND`, because this would tell the reader more than the list (P-046).
 - When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
+- A body with at most 64 KiB is complete before its answer starts. When it fails, the browser gets the status, the headers, and the end of the
+  connection. When a larger body or one without a length fails, the gateway closes the connection first, so that Ktor can't end the answer like a complete one.
+  `BodiesInParts.kt` does both for all routes.
 - A friend on another instance uses the same routes. `federation` makes the call, checks the answer, and stores nothing of it. The browser never
   contacts the other instance.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
@@ -1040,7 +1043,7 @@ Rules for the modules:
 | `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
 | `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
 | `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
-| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden books. `tryAgain` does a failed change again. |
+| `SharingViewModel` | Card "What friends see" | The five switches, one line for each open room, and the hidden items of each own room. It reads them from the `LibraryStore` of each room, and `refresh` loads the rooms that aren't there yet. `tryAgain` does a failed change again. |
 | `ExportViewModel` | The copy of the own data | The option for the private notes, the progress in MB, the file, and the problem. No object of the room uses it yet. |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
@@ -1174,7 +1177,7 @@ The change happens behind the closed door, and the door opens after 3 frames wit
 | `?friends=1` | One friend in each state |
 | `?friends=200&each=0` | 200 friends. 0, 1, and 12 work too. |
 | `?friends=switches` | A friend who sees what the switches allow |
-| `?hidden=1` | Some books are hidden from friends |
+| `?hidden=1` | Two or three items of each room are hidden from friends. `?hidden=300` hides this number in each room. |
 | `?contact=off` | The administrator turned off the contact with other instances |
 | `?friendsFail=1` | The friends don't load |
 | `?visit=<friend>` | The visit starts at once |
@@ -1427,8 +1430,8 @@ An item on a shelf is a value too:
 - While an item comes out of a stack or goes in, the ones above it are in the air. The reader has it, so then they lie on each other.
 - `BoardLayout` in `shared/client` is the only owner of the places. It gives each item its board, its place from the left, its position, its stack, and its height
   in the stack. `ItemPosition.kt` has the widths and the limits of a stack for each kind, and the web kinds read them from there.
-- `BookcaseViewModel.turn` gives an item its next position and saves it. When the board has too little space, nothing changes, and `refusedTurn` has the missing
-  millimeters. Then `ItemField.refuseTurn` moves the item a little out and back, and the labels of the shelf show the number.
+- `BookcaseViewModel.turn` gives an item its next position and saves it as a move of this item. `BoardLayout` then gives the last items of a full board their
+  places on the next board, as after a drop. `lastPlaced` names the item, and `ItemField.stopsOf` brings its board into the view when it changes.
 - `PointerControl` and `useKeys` turn an item with the key R, a right click, or a second finger. An item in the hand turns too: its gap gets the new width.
 - An item that lies and then shows its front makes one quarter turn after the other. With both at the same time, a long item would reach back into the shelf.
 - `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.
@@ -1472,7 +1475,8 @@ Each atlas with the pictures of many items must keep two items apart (`books/sma
 - `SpineAtlas` and `CoverShelf` do it for each kind. The sides of a front picture must be multiples of 4 pixels.
 - A kind that makes its own atlas must call `shared.keepItemsApart(atlas)` in `createMaterials`. The atlas then has no small version in which two
   pictures are mixed. Its pictures need `MIXED_PX` between them, or cells with `WHOLE_PX` and `INSET_PX`.
-- Without it, a new picture of a hidden item changes the edge of a visible one, and the room draws no frame for it.
+- The shader of the books reads an atlas with `readCell` (`materials/readCell.ts`). The usual filter of the graphics card reads too far at the edges of a spine.
+- Without these rules, a new picture of a hidden item changes the edge of a visible one, and the room draws no frame for it.
 
 `Engine.enterRoom` puts another room in place of the current one:
 

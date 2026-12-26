@@ -77,7 +77,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
-| Turn an item | Item on its shelf | Press R, right-click it, or hold it and tap with a second finger. It stands, lies in a stack, or shows its front cover. Without space it goes back, and the label shows the missing millimeters. |
+| Turn an item | Item on its shelf | Press R, right-click it, or hold it and tap with a second finger. It stands, lies in a stack, or shows its front cover. On a full board, the last items go to the next board. |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. A thin brass rail comes out below its handle, and five paper tags hang from it: author, title, date read, rating, or color. Pick one. The books move to their new positions. |
 | A problem of the room | Note on a pin in the wall above the bookcase | The message is in ink and the cause is in pencil, without a code. The note is readable with the lamp on and off. |
 | Bring a removed shelf back | Ring with old labels on the wall | It keeps the labels of removed shelves, at most 10. Hang a label up again, or throw it away in two steps (P-126). |
@@ -123,7 +123,7 @@ The objects for friends (P-048):
 | A request on its way | Pencil card of a sent request | The day it was sent, and the day it goes away. The rubber takes the request back with two presses. It looks the same for each result (P-046). |
 | Invite links | Calling cards in the pocket of the address book | Write a link for one person and copy it. The list above the pocket has the cards that you gave away. Two pulls tear a card, and its link stops (P-057). |
 | What friends see | Card "What friends see" in the address book | Boxes for all friends: ratings, dates, reviews, and the wishlist, and the progress for a reader with films or games (P-162). One box for each room opens or closes it for friends (P-163). Friends see nothing before the reader confirmed the card one time (P-170). |
-| Hidden books | Page "Only for you" in the address book | Show a book to friends again. The bookplate of the open book hides it. |
+| Hidden items | Page "Only for you" in the address book | See the hidden items of each room, and show an item to friends again. The bookplate of the open book and the label of the open film hide them. |
 | Add a friend | Empty card in the address book | Write an address on the card, or paste an invite link. An invite link works one time, for 7 days (P-045). |
 | Visit | The door | Go through the door to the room of a friend, and back. |
 | New lock | Letter about a new lock | When the lock of the library of a friend changes, the letter shows both keys and asks the user to confirm the new one (P-053). |

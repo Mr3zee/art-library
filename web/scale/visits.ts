@@ -13,8 +13,8 @@ export async function openHome(page: Page, options = '') {
   await rest(page)
 }
 
-/** Opens the own room. From then on, an answer comes only when the test releases it. */
-export async function openWithHeldAnswers(page: Page) {
+/** Opens the own room. From then on, an answer comes only when the test releases it. @param options more of the address, as in `openHome` */
+export async function openWithHeldAnswers(page: Page, options = '') {
   await page.addInitScript((time) => {
     const start = window.setTimeout.bind(window)
     const held: (() => void)[] = []
@@ -33,7 +33,7 @@ export async function openWithHeldAnswers(page: Page) {
       },
     })
   }, ANSWER_MS)
-  await openHome(page, `delay=${String(ANSWER_MS)}`)
+  await openHome(page, `delay=${String(ANSWER_MS)}${options && `&${options}`}`)
   await page.evaluate(() => { (window as unknown as { holdAnswers: () => void }).holdAnswers() })
 }
 
