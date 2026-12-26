@@ -73,7 +73,7 @@ function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
   const holes = { reach: radius * 0.6, radius: radius * 0.255, first: 0.31, step: (Math.PI * 2) / 5, count: 5 }
   for (const z of [0, -17]) {
     steel.add(drilledDisc({ radius, inner: radius * 0.2, depth: 1.6, holes, bevel: 0.5, parts: 28 }), chain(place, at(0, 0, z - 1.6)))
-    steel.add(new TorusGeometry(radius - 0.8, 1.5, 7, 80), chain(place, at(0, 0, z - 0.8)))
+    steel.add(new TorusGeometry(radius - 0.8, 1.5, 6, 72), chain(place, at(0, 0, z - 0.8)))
   }
   // Each turn of the film has its own tone, because the light goes through it at another angle.
   film.add(woundFilm(radius * 0.26, radius * full, 14), chain(place, facing(0, 0, -9.4)), (x, _, z) => 0.62 + hash(Math.round(Math.hypot(x, z) / 1.3), 2, 9) * 0.76)
@@ -83,7 +83,7 @@ function addReel({ steel, film, dark }: Parts, place: Matrix4, full: number) {
 }
 
 /** A knob or the cap of a roller: its side goes round into a face that is a little higher in the middle. */
-const cap = (radius: number, high: number) => turned([[radius, 0], [radius, high * 0.55], [radius * 0.93, high * 0.82], [radius * 0.78, high * 0.94], [radius * 0.4, high], [0, high * 1.02]], Math.max(28, Math.round(radius * 5)), 2)
+const cap = (radius: number, high: number) => turned([[radius, 0], [radius, high * 0.55], [radius * 0.93, high * 0.82], [radius * 0.78, high * 0.94], [radius * 0.4, high], [0, high * 1.02]], Math.max(28, Math.round(radius * 3.6)), 2)
 
 /** The body with its film side to the reader, the lamp house with its slots, and the lens. */
 function addBody(parts: Parts, place: Matrix4) {
@@ -108,7 +108,7 @@ function addBody(parts: Parts, place: Matrix4) {
     const angle = (ridge / 40) * Math.PI * 2
     add(dark, front({ width: 13, height: 1.7, depth: 1.4, round: 0.4, bevel: 0.4, corners: 2, steps: 1 }), chain(at(...lens), new Matrix4().makeRotationX(angle), at(-51, -0.85, 24.9)))
   }
-  for (const [out, radius] of [[13, 27.4], [35, 24.4], [53, 24.4], [64, 25.4], [84.6, 24.7]] as const) add(steel, new TorusGeometry(radius - 0.7, 0.9, 10, 72), chain(at(lens[0] - out, lens[1], lens[2]), new Matrix4().makeRotationY(Math.PI / 2)))
+  for (const [out, radius] of [[13, 27.4], [35, 24.4], [53, 24.4], [64, 25.4], [84.6, 24.7]] as const) add(steel, new TorusGeometry(radius - 0.7, 0.9, 6, 56), chain(at(lens[0] - out, lens[1], lens[2]), new Matrix4().makeRotationY(Math.PI / 2)))
   // The front glass is a cap of a ball. Its edge is in the mouth.
   add(glass, turned(Array.from({ length: 9 }, (_, step) => {
     const angle = 0.62 * (1 - step / 8)
@@ -169,8 +169,9 @@ export const projector: Extension = {
     parts.dark.add(tube([[106, top + 30, -146], [134, top + 22, -156], [156, top + 6, -162], [171, top - 14, -166], [172, floor + 120, -176], [176, floor + 20, -182], [190, floor + 4.4, -188], [208, floor + 4, -216], [212, floor + 5, WALL_Z + 6]].map(([x = 0, y = 0, z = 0]) => [middle + x, y, z] as const), 2.7, 14, 14), new Matrix4())
     const shade: Piece = { geometry: new PlaneGeometry(430, 330).rotateX(-Math.PI / 2).translate(middle, floor + 0.35, -136), material: materials.footShade, castsShadow: false, receivesShadow: false }
     const { wood, brass, sage, graphite, dark, steel, ivory, orange, film, glass } = parts
-    // The small parts lie on the ones with a shadow, so nobody sees their own.
-    const small = new Set([brass, graphite, ivory, orange, glass])
+    // These parts lie on the ones with a shadow, so nobody sees their own. The parts that a narrow window doesn't show keep it: then the
+    // graphics card has them before the window gets wider.
+    const small = new Set([brass, graphite, ivory])
     return [
       ...([[wood, materials.wood], [brass, materials.brass], [sage, paintOf(materials, 'sage')], [graphite, paintOf(materials, 'graphite')], [dark, paintOf(materials, 'black')], [steel, paintOf(materials, 'chrome')], [ivory, paintOf(materials, 'ivory')], [orange, paintOf(materials, 'orange')], [film, paintOf(materials, 'stock')], [glass, paintOf(materials, 'glass')]] as const)
         .map(([builder, material]) => ({ geometry: builder.build(), material, name: 'projector', castsShadow: !small.has(builder) })),

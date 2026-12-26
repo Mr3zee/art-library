@@ -182,7 +182,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
       wood.addTurned(turned([[0, low], [4.4, low], [5, low + 3], [CART_WOOD, low + 60], [CART_WOOD, top - 8], [CART_WOOD - 0.6, top], [0, top]], 28, 2), at(x, 0, z), 401 + Math.round(x + z))
       for (const y of [low + 2, top - 4]) brass.add(turned([[CART_POST - 1.4, -3], [CART_POST - 0.1, -2.6], [CART_POST - 0.1, 2.6], [CART_POST - 1.4, 3]], 28, 1), at(x, y, z))
       const hub = floor + WHEEL + 0.4
-      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 12, 72), at(x, hub, z))
+      rubber.add(new TorusGeometry(WHEEL - 2.4, 2.4, 10, 60), at(x, hub, z))
       brass.add(new TorusGeometry(WHEEL - 5, 0.9, 8, 64), at(x, hub, z))
       for (let spoke = 0; spoke < 5; spoke++) brass.add(new CylinderGeometry(0.55, 0.55, 2 * WHEEL - 9, 6), at(x, hub, z).multiply(new Matrix4().makeRotationZ((spoke * Math.PI) / 5)))
       brass.add(new CylinderGeometry(2.8, 2.8, 7, 20), facing(x, hub, z))
@@ -199,7 +199,7 @@ function buildTrolley(room: Room, plan: CartPlan, tokens: Tokens) {
     bow.add(new LineCurve3(spot(first + corner, high), spot(last - corner, high)))
     bow.add(new QuadraticBezierCurve3(spot(last - corner, high), spot(last, high), spot(last, high - corner)))
     bow.add(new LineCurve3(spot(last, high - corner), spot(last, end)))
-    brass.add(new TubeGeometry(bow, 120, 2.7, 24), at(0, 0, 0))
+    brass.add(new TubeGeometry(bow, 90, 2.7, 16), at(0, 0, 0))
     if (z !== front) continue
     grip.add(turned([[2.7, -42], [5.2, -41], [5.7, -38], [5.3, 0], [5.7, 38], [5.2, 41], [2.7, 42]], 48, 3), lying(middle, high, z))
     for (const side of [-1, 1]) brass.add(turned([[2.7, -1.8], [6.4, -1.4], [6.4, 1.4], [2.7, 1.8]], 32, 1), lying(middle + side * 43.6, high, z))

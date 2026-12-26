@@ -290,7 +290,7 @@ export function drilledDisc({ radius, inner, depth, bevel = 0.35, holes, parts =
   const [from, to] = [first + (count - 0.5) * step, first - half + Math.PI * 2]
   if (to - from > 1e-3) faces(arc(from, to, outline), arc(from, to, inner))
   const start = surface.count
-  const around = Array.from({ length: 97 }, (_, part) => (part / 96) * Math.PI * 2)
+  const around = Array.from({ length: 73 }, (_, part) => (part / 72) * Math.PI * 2)
   for (const { back, out, z, front } of rounds.toReversed()) for (const angle of around) {
     surface.push([Math.cos(angle) * (radius - back), Math.sin(angle) * (radius - back), z], [Math.cos(angle) * out, Math.sin(angle) * out, front], z, angle * radius)
   }
