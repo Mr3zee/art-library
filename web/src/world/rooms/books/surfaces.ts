@@ -28,6 +28,9 @@ const wallpaperSource = /* glsl */ `
       shape = max(shape, 0.024 - length(point - vec2(0.0, 0.04)));
       shape = max(shape, 0.011 - length(point - vec2(0.17, 0.17)));
       shape = max(shape, 0.008 - length(point - vec2(0.2, -0.02)));
+      // All leaves grow from one stalk, which gets thinner to its end.
+      shape = max(shape, min(mix(0.0055, 0.0115, smoothstep(-0.24, -0.06, point.y)) - point.x, 0.13 - abs(point.y + 0.1)));
+      shape = max(shape, 0.024 - length(point - vec2(0.0, -0.014)));
       // The stems are thin lines.
       shape = max(shape, 0.0045 - abs(length(point - vec2(0.17, -0.02)) - 0.12) - step(0.0, point.y - 0.09));
       return shape;

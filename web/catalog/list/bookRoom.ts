@@ -74,12 +74,14 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     states: [{ name: 'Lit or out', near: [0.5, 0.75] }, { name: 'Under the pointer', go: hovered('lamp') }],
     motions: [
       { name: 'Put out', how: 'Pull the cord of the lit lamp.', play: (page) => press(page, 'lamp') },
+      { name: 'The wire cools', how: 'The first second after the cord of the lit lamp.', frames: 70, play: (page) => press(page, 'lamp') },
+      { name: 'The wire gets hot', how: 'The first half second after the cord of the lamp that is out.', frames: 32, before: pressed('lamp'), play: (page) => press(page, 'lamp') },
       { name: 'Lit again', how: 'Pull the cord of the lamp that is out.', before: pressed('lamp'), play: (page) => press(page, 'lamp') },
     ],
   },
   {
-    ...NO_WORDS, id: 'books-bell', name: 'Brass bell on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/BellObject.ts', 'world/objects/feltCap.ts'], url: '/', parts: ['objects.bell'], ground: 'wall',
-    states: [{ name: 'At rest' }, { name: 'Under the pointer', go: hovered('bell') }, { name: 'With the felt hood: no sound', go: pressed('bell') }],
+    ...NO_WORDS, id: 'books-bell', name: 'Brass bell on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/BellObject.ts', 'world/objects/rolledHood.ts', 'world/objects/feltCap.ts'], url: '/', parts: ['objects.bell'], ground: 'wall',
+    states: [{ name: 'At rest', near: [0.5, 0.45] }, { name: 'Under the pointer', go: hovered('bell') }, { name: 'With the felt hood: no sound', near: [0.5, 0.55], go: pressed('bell') }],
     motions: [
       { name: 'Swings, and gets its hood', how: 'Press the bell.', play: (page) => press(page, 'bell') },
       { name: 'Rings, and the hood goes away', how: 'Press the bell with the hood.', before: pressed('bell'), play: (page) => press(page, 'bell') },

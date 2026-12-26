@@ -202,6 +202,9 @@ function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom,
   return picture
 }
 
+/** The place of the light in front of the furniture, see `lampBeam`. */
+export const beamPlace = ({ lamp, width }: Pick<Room, 'lamp' | 'width'>, { distance }: { distance: number }, rim: number) => new Vector3(lamp.x, rim, width * distance)
+
 /**
  * The light of the lamp on the fronts of the furniture. The lamp hangs in the plane of the fronts, so its own light can't
  * reach the spines. This light comes from a point in front of it, at the height of the rim: the opaque shade keeps
@@ -209,7 +212,7 @@ function drawBeam({ position, target, angle }: SpotLight, { left, right, bottom,
  */
 export function lampBeam(room: Room, { color, power, distance }: { color: ColorRepresentation; power: number; distance: number }, rim: number): BeamLight {
   return new BeamLight(room, {
-    position: new Vector3(room.lamp.x, rim, room.width * distance),
+    position: beamPlace(room, { distance }, rim),
     target: new Vector3(room.width * 0.5, room.height * 0.42, -60),
     power,
     color,

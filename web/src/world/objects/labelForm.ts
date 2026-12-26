@@ -24,7 +24,7 @@ export function buildHolder(): BufferGeometry {
     const x = side * (width / 2 - HOLDER_SIDE / 2)
     // The inner corners of the tab are behind the frame.
     const tab = HOLDER_SIDE + 0.4
-    brass.plate({ x: side === 1 ? width / 2 - tab : -width / 2, y: -height / 2 + 1.4, z: 0, width: tab, height: height - 2.8, depth: 1.5, bevel: 0.6, round: 3, crown: 0.26, corners: 2 })
+    brass.plate({ x: side === 1 ? width / 2 - tab : -width / 2, y: -height / 2 + 1.4, z: 0, width: tab, height: height - 2.8, depth: 1.5, bevel: 0.6, round: 3, crown: 0.26, corners: 5 })
     addScrew(brass, x, 0, 1.4, 2, side * 0.6)
   }
   return brass.build()
