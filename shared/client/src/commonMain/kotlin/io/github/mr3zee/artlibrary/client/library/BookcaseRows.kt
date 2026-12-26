@@ -108,23 +108,6 @@ internal class BookcaseRows(private val shape: BookcaseShape) {
         return cases.map { BoardItem(itemId, it.look.thicknessMm, look.heightMm, canLean, look.variation, position, it.widthMm(position), stackId, index, it.caseNumber) }
     }
 
-    /**
-     * Whether an item can turn on its board. No other item leaves the board, and no item goes to another one, see P-037.
-     *
-     * @param before the places on the shelf now
-     * @param turned the library after the turn
-     * @return the missing millimeters, or `null` when it can turn
-     */
-    fun missingFor(before: List<BookSlot>, itemId: String, place: ItemPlace, turned: Library): Int? {
-        val board = before.first { it.itemId == itemId }.board
-        val onBoard = before.filter { it.board == board }.map { it.itemId to it.caseNumber }.toSet()
-        val next = BookcaseRows(shape).also { it.faces = faces.update(turned) }
-        val ids = turned.itemIds(place).orEmpty()
-        if (next.arrange(place, ids).none { it.itemId to it.caseNumber in onBoard && it.board > board }) return null
-        val items = ids.mapNotNull { next.faces[it] }.flatMapIndexed { index, face -> face.onBoard(place, index, canLean = false) }.filter { it.itemId to it.caseNumber in onBoard }
-        return missingOnBoard(items, widthOf(place), next.tallestStackOf(ids)).coerceAtLeast(1)
-    }
-
     /** The place for a book whose center is at this point of a board. Over a stack with enough space, the book goes on the stack. */
     fun landingAt(slots: List<BookSlot>, board: Int, offsetMm: Double, held: BookFace): Landing {
         val onBoard = slots.filter { it.board == board }

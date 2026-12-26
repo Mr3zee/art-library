@@ -113,7 +113,7 @@ class TravelCaseTest {
             model.turn(id)
             assertEquals(ItemPosition.STANDING, model.cases(id).single().slot.position)
             val refused = assertNotNull(model.state.value.refusedTurn)
-            assertEquals(Triple(id, ItemPosition.FACE_OUT, null), Triple(refused.itemId, refused.position, refused.missingMm))
+            assertEquals(id, refused.itemId)
             model.turn(id)
             assertEquals(refused.number + 1, model.state.value.refusedTurn?.number)
         }

@@ -499,7 +499,7 @@ export default function World() {
     const { title } = placed.book
     if (refusedTurn && refusedTurn.number !== before) {
       engine?.refuseTurn(refusedTurn)
-      announce(refusedTurn.missingMm == null ? t('room.turn.too-deep.spoken', { title }) : t('room.turn.refused.spoken', { title, count: refusedTurn.missingMm }))
+      announce(t('room.turn.too-deep.spoken', { title }))
     } else announce(turnedText(title, placed))
   }
   /** The book goes from the hand into the crate. It stays there until the reader takes it out or lets it fall. */

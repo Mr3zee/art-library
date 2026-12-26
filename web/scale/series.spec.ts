@@ -154,18 +154,12 @@ test('the strap of a case has the color of the status', async ({ page }) => {
 
 test('a case of up to 9 seasons turns to its front, and a longer one says why it stays', async ({ page }) => {
   await openRoom(page, 'books=300')
-  // The board needs space for the front.
+  // The board makes space for the front: its last items go to the next one.
   const small = await page.evaluate(() => {
     const { field, room, travels } = window.room.engine
     const inView = Math.round(travels.bookcase.position / room.row)
-    const place = field.places.find(({ area, board, book }) => {
-      if (area !== 'bookcase' || !book.case || book.case.cans.length > 9 || board < inView || board >= inView + room.visibleRows) return false
-      const own = field.places.filter((each) => each.area === area && each.board === board)
-      const { left, right } = room.bays.find((bay) => field.places.some((each) => each.book === book && each.x >= bay.left - 1 && each.x < bay.right)) ?? { left: 0, right: 0 }
-      const used = own.filter(({ x }) => x >= left - 1 && x < right).reduce((sum, each) => sum + field.spaceOf(each).right - field.spaceOf(each).left, 0)
-      return right - left - used > 190
-    })
-    if (!place) throw new Error('No case has space for its front.')
+    const place = field.places.find(({ area, board, book }) => area === 'bookcase' && book.case && book.case.cans.length <= 9 && board >= inView && board < inView + room.visibleRows)
+    if (!place) throw new Error('There is no short case in the view.')
     return { itemId: place.book.itemId }
   })
   await expectSolid(page, 'the case turns', async () => {

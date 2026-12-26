@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -114,13 +113,6 @@ internal fun arrangeOnBoards(items: List<BoardItem>, boardMm: Double, tallestSta
         previous = block
     }
     return slots
-}
-
-/** The length by which the books are too long for one board, or 0. */
-internal fun missingOnBoard(items: List<BoardItem>, boardMm: Double, tallestStackMm: Int): Int {
-    val blocks = blocksOf(items, tallestStackMm)
-    val length = blocks.sumOf { it.widthMm + it.gapMm } - (blocks.lastOrNull()?.gapMm ?: 0.0)
-    return ceil(length - boardMm).toInt().coerceAtLeast(0)
 }
 
 private class Lean(val degrees: Double, val footMm: Double)

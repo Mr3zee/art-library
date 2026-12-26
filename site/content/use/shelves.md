@@ -68,7 +68,7 @@ The first turn lays it down. The second one shows its cover, and the third one l
 
 - A lying item goes onto the stack at its left, or it starts a new stack. A stack has at most 8 items.
 - You can also drag an item onto a stack.
-- A front cover needs more space than a spine. When the shelf has too little, the item goes back, and the label shows how many millimeters are missing. Move an item away, and try again.
+- A lying item and a front cover need more space than a spine. When the board is full, its last items go to the next board. The order stays the same.
 - To take a turn back, turn the item again.
 
 The library remembers how each item is, also when you sort the shelf. Your friends see it too. On the wishlist cart and in the crate, all items stand.

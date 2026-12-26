@@ -1427,8 +1427,8 @@ An item on a shelf is a value too:
 - While an item comes out of a stack or goes in, the ones above it are in the air. The reader has it, so then they lie on each other.
 - `BoardLayout` in `shared/client` is the only owner of the places. It gives each item its board, its place from the left, its position, its stack, and its height
   in the stack. `ItemPosition.kt` has the widths and the limits of a stack for each kind, and the web kinds read them from there.
-- `BookcaseViewModel.turn` gives an item its next position and saves it. When the board has too little space, nothing changes, and `refusedTurn` has the missing
-  millimeters. Then `ItemField.refuseTurn` moves the item a little out and back, and the labels of the shelf show the number.
+- `BookcaseViewModel.turn` gives an item its next position and saves it as a move of this item. `BoardLayout` then gives the last items of a full board their
+  places on the next board, as after a drop. `lastPlaced` names the item, and `ItemField.stopsOf` brings its board into the view when it changes.
 - `PointerControl` and `useKeys` turn an item with the key R, a right click, or a second finger. An item in the hand turns too: its gap gets the new width.
 - An item that lies and then shows its front makes one quarter turn after the other. With both at the same time, a long item would reach back into the shelf.
 - `ItemField.spaceOf` has the bounds of an item at its place, for each position. `Picture` and `SceneWatch` can choose the items by them.

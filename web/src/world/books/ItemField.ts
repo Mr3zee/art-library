@@ -29,6 +29,12 @@ export interface Arrangement {
   dustedAt: (x: number, y: number) => number | null
 }
 
+/** A change that can still wait. */
+interface Planned extends Pick<Arrangement, 'boards' | 'heldId' | 'kept'> {
+  /** The book that the user turned. It can go to another board, and the view follows it. */
+  turnedId: string | null
+}
+
 const RADIANS = Math.PI / 180
 /** The books of the crate fall one after the other. */
 const PLUNGE_EVERY_SECONDS = 0.06
@@ -51,7 +57,7 @@ const COVER_PAINT_MS = 30
 /** So many books come out of a drawer or go back at the usual speed. With more of them, the same motion plays faster. */
 const CALM_BOOKS = 10
 const MOST_SPEED = 3
-/** An item that has no space to turn starts to the front with this speed, in millimeters for each second. */
+/** An item that can't turn starts to the front with this speed, in millimeters for each second. */
 const REFUSED_TURN_SPEED = 260
 /** The boards above and below the view whose texts are planned at rest. */
 const AHEAD_BOARDS = 12
@@ -469,11 +475,11 @@ export class ItemField {
    * - Doors open for a new shelf only after each book left its drawer, also when the new books themselves come later.
    * - A travel of the boards ends always. A book that must be in the view gets its travel first, and then it starts.
    */
-  canArrange({ boards, heldId, kept, opensDoors }: Pick<Arrangement, 'boards' | 'heldId' | 'kept'> & { opensDoors: boolean }): boolean {
+  canArrange({ boards, heldId, turnedId, kept, opensDoors }: Planned & { opensDoors: boolean }): boolean {
     const active = [...this.actors.values()].filter((actor) => actor.mode === 'hand' || actor.mode === 'flight')
     if (!this.hasBooks) return true
     const isGift = (itemId: string) => kept.some(({ place: { book } }) => book.itemId === itemId)
-    const { coming, landings, isMoving, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval } = this.changesTo({ boards, heldId, kept })
+    const { coming, landings, isMoving, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval } = this.changesTo({ boards, heldId, turnedId, kept })
     if (!isMoving && !opensDoors) return true
     if (!this.isCardAway()) return false
     if (this.pulled || this.awayId !== null || active.some((actor) => actor.isBehind || actor.isAtDrawer)) return false
@@ -539,18 +545,18 @@ export class ItemField {
     return !this.isCrateBusy && this.trap?.isShut !== false && actor.standX.isAtRest
   }
 
-  /** The places that must be in the view for a change of the library: where the hand takes a book, and where one from the hand or from the crate lands. */
-  stopsOf({ boards, heldId, kept }: Pick<Arrangement, 'boards' | 'heldId' | 'kept'>): Place[] {
+  /** The places that must be in the view for a change of the library: where the hand takes a book, where one from the hand or from the crate lands, and where a turned one goes. */
+  stopsOf({ boards, heldId, turnedId, kept }: Planned): Place[] {
     // The boards stay while the reader takes a book from them.
     if (this.pulled || this.hasNewBook) return []
     const taken = heldId === null || heldId === this.heldId ? undefined : this.boards.of(heldId)
     if (taken && this.actors.get(taken.book.itemId)?.mode !== 'hand') return [taken]
-    if (this.heldId === null && ![...this.actors.values()].some((actor) => actor.isGiven)) return []
-    return this.changesTo({ boards, heldId, kept }).landings
+    if (this.heldId === null && turnedId === null && ![...this.actors.values()].some((actor) => actor.isGiven)) return []
+    return this.changesTo({ boards, heldId, turnedId, kept }).landings
   }
 
   /** What a change of the library moves: the single books that come to the front, and a group that goes to other boards. */
-  private changesTo({ boards, heldId, kept }: Pick<Arrangement, 'boards' | 'heldId' | 'kept'>): { coming: Actor[]; landings: Place[]; isMoving: boolean; isGroup: boolean; hasArrivals: boolean; hasReturn: boolean; hasLost: boolean; hasRemoval: boolean } {
+  private changesTo({ boards, heldId, turnedId, kept }: Planned): { coming: Actor[]; landings: Place[]; isMoving: boolean; isGroup: boolean; hasArrivals: boolean; hasReturn: boolean; hasLost: boolean; hasRemoval: boolean } {
     const places = new Map<string, Place>()
     for (const area of AREAS) for (const row of boards[area]) for (const place of row) places.set(place.book.itemId, place)
     const coming: Actor[] = []
@@ -592,6 +598,7 @@ export class ItemField {
         continue
       }
       if (!isSamePlace(actor.place, place)) isMoving = true
+      if (itemId === turnedId && actor.mode === 'shelf' && this.rowKey(actor.place) !== this.rowKey(place)) landings.push(place)
       if (this.rowKey(actor.place) !== this.rowKey(place) || positionOf(actor.place) !== positionOf(place)) isGroup = true
       else if (actor.mode === 'shelf') {
         const key = this.rowKey(place)
@@ -1744,7 +1751,7 @@ export class ItemField {
     this.wake(held)
   }
 
-  /** The item wants to turn, and its board has no space. It comes out a little and goes back. */
+  /** The item can't turn. It comes out a little and goes back. */
   refuseTurn(itemId: string) {
     const actor = this.actors.get(itemId)
     if (actor?.mode !== 'shelf') return
