@@ -11,8 +11,8 @@ interface Print {
   shown: number | null
   /** The print that goes away. */
   old: number | null
-  /** `lands`: the stamp is on its way, and it brings `shown` for `old`. `fades`: the user removed `old`. */
-  change: 'none' | 'lands' | 'fades'
+  /** `falls`: the stamp is on its way, and it brings `shown` for `old`. `lands`: `shown` is on the paper. `fades`: the user removed `old`. */
+  change: 'none' | 'falls' | 'lands' | 'fades'
 }
 
 export interface StampState {
@@ -26,8 +26,8 @@ export interface StampState {
 export interface StampParts {
   /** The line gets the rating. */
   write: (rating: number | null) => void
-  /** The stamp falls on a number. */
-  press: (whole: number) => void
+  /** The stamp falls on a number. Returns `false` when no stamp falls, so the print is there at once. Otherwise `landed` follows. */
+  press: (whole: number) => boolean
   /** The wheel turns by some faces to the face `face`. */
   turn: (face: Quarters, steps: number) => void
   /** The wheel moves a little against its stop, and springs back. */
@@ -36,8 +36,6 @@ export interface StampParts {
   erase: () => void
   /** Nothing moves, so the print changes at once. */
   isStill: () => boolean
-  /** The time of the fall in milliseconds. */
-  fall: number
 }
 
 /**
@@ -51,7 +49,6 @@ export class RatingStamp {
   private rating: number | null = null
   private wait = 0
   private timer: ReturnType<typeof setTimeout> | undefined
-  private fellAt = -Infinity
   private readonly listeners = new Set<() => void>()
 
   constructor(parts: StampParts) {
@@ -78,7 +75,6 @@ export class RatingStamp {
     this.stop()
     this.line = line
     this.rating = rating
-    this.fellAt = -Infinity
     const face = rating === null ? 0 : quartersOf({ quarters: rating })
     this.turnTo(face)
     this.set({ face, print: { shown: rating, old: null, change: 'none' }, message: '' })
@@ -146,15 +142,21 @@ export class RatingStamp {
   private land() {
     const { rating } = this
     if (rating === null) return
-    this.set({ print: { shown: rating, old: this.visible, change: 'lands' }, message: nameOf(rating) })
-    this.fellAt = performance.now()
-    this.parts.press(wholeOf({ quarters: rating }))
+    const old = this.visible
+    const isFalling = this.parts.press(wholeOf({ quarters: rating }))
+    this.set({ print: { shown: rating, old, change: isFalling ? 'falls' : 'lands' }, message: nameOf(rating) })
+  }
+
+  /** The foot of the stamp is on the paper. */
+  landed() {
+    const { print } = this.state
+    if (print.change === 'falls') this.set({ print: { ...print, change: 'lands' } })
   }
 
   /** The print that the reader sees now. A stamp that is still in the air has printed nothing. */
   private get visible(): number | null {
     const { shown, old, change } = this.state.print
-    return change === 'lands' && performance.now() - this.fellAt < this.parts.fall ? old : shown
+    return change === 'falls' ? old : shown
   }
 
   private turnTo(face: Quarters) {

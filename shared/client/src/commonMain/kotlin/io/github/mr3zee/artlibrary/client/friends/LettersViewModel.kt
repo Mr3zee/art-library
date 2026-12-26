@@ -25,6 +25,8 @@ import kotlin.time.Instant
  * @property letters the oldest first. A letter without a time counts from the moment when this app saw it.
  * @property readIds the letters that the user opened. The server doesn't store it, so all letters are unread after a reload of the page.
  * @property busyIds the letters with an action that didn't end yet
+ * @property isComplete the first request for all kinds of letters ended, so a letter that comes after it is new. The letters that waited before the
+ *   sign-in come in several answers.
  * @property problem the reason why the last action failed, until the next action
  */
 data class LettersState(
@@ -32,6 +34,7 @@ data class LettersState(
     val letters: List<MailLetter> = emptyList(),
     val readIds: Set<String> = emptySet(),
     val busyIds: Set<String> = emptySet(),
+    val isComplete: Boolean = false,
     val problem: Problem? = null,
 )
 
@@ -58,6 +61,9 @@ class LettersViewModel(
     private var isVisible = true
     private var accountId: String? = null
     private var askedAt = Instant.DISTANT_PAST
+
+    /** All requests of the first round for this account have an answer, or they failed. */
+    private var hasAsked = false
     private var timer: Job? = null
 
     override fun onFirstSubscribe() {
@@ -71,6 +77,7 @@ class LettersViewModel(
                 if (id != accountId) {
                     accountId = id
                     askedAt = Instant.DISTANT_PAST
+                    hasAsked = false
                     schedule(MIN_GAP)
                 }
                 show()
@@ -108,11 +115,15 @@ class LettersViewModel(
     }
 
     private suspend fun ask() {
+        val asker = accountId
         // This call also updates the account with the letter about its password.
         friends.refresh()
         sharing.refresh()
         // Only for an administrator. Without the role, it sends no call.
         settings.refresh()
+        if (asker != accountId || hasAsked) return
+        hasAsked = true
+        show()
     }
 
     /** The user opened the letter. */
@@ -217,6 +228,7 @@ class LettersViewModel(
         if (stored.owner != owner) {
             owner = stored.owner
             firstSeen.clear()
+            hasAsked = false
             mutableState.value = LettersState(stored.loading)
             return
         }
@@ -234,6 +246,7 @@ class LettersViewModel(
             letters = letters.sortedBy { letter -> letter.receivedAt ?: firstSeen.getOrPut(letter.id) { now } },
             readIds = readIds intersect ids,
             busyIds = busyIds,
+            isComplete = hasAsked && stored.friends != null,
             problem = problem,
         )
     }

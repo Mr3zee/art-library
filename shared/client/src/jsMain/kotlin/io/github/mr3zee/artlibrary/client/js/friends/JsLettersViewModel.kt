@@ -63,13 +63,14 @@ class JsLettersViewModel internal constructor(private val model: LettersViewMode
     }
 }
 
-/** See `LettersState` in `shared/client`. @property letters the oldest first */
+/** See `LettersState` in `shared/client`. @property letters the oldest first @property isComplete a letter that comes from now on is new */
 @JsExport
 class LettersView internal constructor(state: LettersState) {
     val isLoading: Boolean = state.loading == Loading.Running
     val failure: String? = (state.loading as? Loading.Failed)?.message
     val letters: Array<LetterView> =
         state.letters.map { LetterView(it, it.id in state.readIds, it.id in state.busyIds) }.toTypedArray()
+    val isComplete: Boolean = state.isComplete
     val problem: ProblemView? = state.problem?.let(::ProblemView)
 }
 
