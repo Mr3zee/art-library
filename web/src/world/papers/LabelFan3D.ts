@@ -1,4 +1,4 @@
-import { BufferGeometry, CircleGeometry, Group, Mesh, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three'
+import { BufferGeometry, CircleGeometry, Group, Mesh, PlaneGeometry, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import { LENS } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -17,6 +17,8 @@ import { buildTornHalf, poseOfHalf } from './tornLabel.ts'
 
 /** The halves of a torn label come nearer to the reader on this part of the way to the eye, so they leave the window in front of the floor. */
 const NEAR = 0.36
+/** The soft shadow of a half is so much larger than the paper, in millimeters. */
+const SOFT = 5
 /** The strings let a torn label go in this time, in seconds. */
 const LETS_GO = 0.12
 const CHOSEN_Z = 3
@@ -137,11 +139,14 @@ export class LabelFan3D {
     const { width, height } = this.plan.label
     const [wide, tall] = [width / this.unit, height / this.unit]
     const sheet = createPaperSheet(this.materials, wide, tall, this.materials.lowCard)
+    const halfShade = new PlaneGeometry(wide / 2 + SOFT, tall + SOFT).translate(-0.4, -1.4, -0.2)
     const half = (side: 'left' | 'right') => {
       const paper = new Mesh(buildTornHalf(wide, tall, side, seedOf(id)), this.materials.lowCard)
       paper.receiveShadow = true
       paper.userData[SOLID] = true
       paper.visible = false
+      // The wall is far behind the ring, so a real shadow would be a strip beside the paper.
+      paper.add(new Mesh(halfShade, this.materials.shade))
       return paper
     }
     const [left, right] = [half('left'), half('right')]
@@ -163,6 +168,7 @@ export class LabelFan3D {
       dispose: () => {
         sheet.dispose()
         for (const { geometry } of [holes, left, right]) geometry.dispose()
+        halfShade.dispose()
       },
     }
     this.labels.set(id, label)

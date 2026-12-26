@@ -173,7 +173,7 @@ export function createSharedMaterials(renderer: WebGLRenderer, tokens: Tokens, i
     /** The folded note of the reader. Each face is an own sheet, because the back has another text. */
     privateNote: createSolidMaterial(
       { color: tokens['color.paper.note'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: noteInk, night },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink: noteInk, night, folds: 0.4 },
     ),
     /** The bookplate or the label: the side for friends, and the side of a hidden item. */
     plateShown: plateOf(plateInks[0]),

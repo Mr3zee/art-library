@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, PlaneGeometry, Q
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
+import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { InkPicture } from './InkPicture.ts'
 import { notePose } from './noteShape.ts'
@@ -15,7 +16,6 @@ const LAYERS_SIDE = 5.2
 const PRESSED = 0.054
 /** A book that goes back doesn't wait for a slow note. */
 const HURRIED = 0.55
-const TILE = 325
 /**
  * A crease of a paper that was folded flat, in millimeters from the fold: the broken fibers, and the end of its slope. `steep` and `loose` are the
  * slopes at the fold and of the whole panel, which never gets flat again. The light of a page is even by day, so only a steep slope shows in it.
@@ -274,7 +274,7 @@ function createFace(x: number, y: number, width: number, height: number, side: '
       const long = Math.hypot(leanX, leanY, 1)
       positions?.push(x + column * width, y + row * height, 0)
       normals?.push((sign * leanX) / long, (sign * leanY) / long, sign / long)
-      uvs?.push((x + column * width) / TILE, (y + row * height) / TILE)
+      uvs?.push((x + column * width) / GRAIN_TILE.length, (y + row * height) / GRAIN_TILE.width)
       tints?.push(isEdge ? CREASE.tint : 1)
       const across = side === 'front' ? column : 1 - column
       if (ink) spread?.push(ink.left + across * ink.width, ink.top + (1 - row) * ink.height)

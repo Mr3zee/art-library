@@ -2,7 +2,7 @@ import { BoxGeometry, CircleGeometry, CylinderGeometry, Matrix4, PlaneGeometry, 
 import { hash } from '../../design/noise.ts'
 import { at } from '../objects/parts.ts'
 import { extrude } from '../objects/shapes.ts'
-import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { GRAIN_TILE, SolidBuilder } from '../objects/SolidBuilder.ts'
 import { turned } from '../objects/turned.ts'
 import { PAD_MM, PAD_PARTS } from './padPlace.ts'
 import { RatingWheel } from './RatingWheel.ts'
@@ -24,15 +24,15 @@ export function buildStamp(foot: StampFoot): Record<'wood' | 'rubber' | 'brass',
     rubber.add(new CylinderGeometry(3.6, 3.7, STAMP.rubber, 48), on(STAMP.rubber / 2))
     const { radius } = STAMP
     const tall = STAMP.mount - STAMP.rubber
-    wood.addTurned(turned([[0, 0], [radius - 0.3, 0], [radius, 0.35], [radius, tall - 0.8], [radius - 0.5, tall - 0.1], [0, tall]]), on(STAMP.rubber), 7, 0.6)
+    wood.addTurned(turned([[0, 0], [radius - 0.3, 0], [radius, 0.35], [radius, tall - 0.8], [radius - 0.5, tall - 0.1], [0, tall]], 64, 4), on(STAMP.rubber), 7, 0.6)
     RatingWheel.addHolder(brass)
     start = STAMP.frame
   } else {
     rubber.add(new BoxGeometry(31, 1.6, 9.4), on(0.8))
     wood.block({ x: -17, y: -6, z: 1.6, width: 34, height: 12, depth: 6, bevel: 1, grain: 'x', seed: 11, tint: 0.7 })
   }
-  brass.add(turned(RING), on(start))
-  wood.addTurned(turned(HANDLE), on(start + STAMP.ring - STAMP.frame), 4, 0.82)
+  brass.add(turned(RING, 64, 4), on(start))
+  wood.addTurned(turned(HANDLE, 64, 5), on(start + STAMP.ring - STAMP.frame), 4, 0.82)
   return { wood: wood.build(), rubber: rubber.build(), brass: brass.build() }
 }
 
@@ -46,6 +46,8 @@ function roundRect<T extends Shape>(shape: T, width: number, height: number, rad
   return shape
 }
 
+/** The fibers of the felt are so many times finer than the ones of a paper. */
+const FIBERS = 2.5
 const WALL = 1.1
 const CORNER = 2.5
 const FLOOR = 0.7
@@ -87,6 +89,10 @@ export function buildPad(): Record<'tin' | 'felt' | 'ink', BufferGeometry> {
     const wet = Math.max(...SPOTS.map((spot) => 1 - Math.hypot((x - spot.x) / spot.radius, (y - spot.y) / (spot.radius * 0.8)) * 0.75))
     return (0.94 + hash(Math.round(x * 9), Math.round(y * 9), 5) * 0.14) * (1 - 0.45 * Math.max(0, Math.min(1, wet * 1.6)))
   })
+  const cushionForm = felt.build()
+  // The fibers are as long in both directions, and finer than the ones of a paper.
+  const uv = cushionForm.getAttribute('uv')
+  for (let index = 0; index < uv.count; index++) uv.setXY(index, (uv.getX(index) * FIBERS * GRAIN_TILE.length) / GRAIN_TILE.width, uv.getY(index) * FIBERS)
   const ink = new SolidBuilder()
   for (const [index, { x, y, radius }] of SPOTS.entries()) {
     const drop = new CircleGeometry(1, 44)
@@ -101,7 +107,7 @@ export function buildPad(): Record<'tin' | 'felt' | 'ink', BufferGeometry> {
     }
     ink.add(drop, at(place.x, place.y, PAD_MM + 0.04))
   }
-  return { tin: tin.build(), felt: felt.build(), ink: ink.build() }
+  return { tin: tin.build(), felt: cushionForm, ink: ink.build() }
 }
 
 /** The places where the ink stands on the felt, from the middle of the tin. */

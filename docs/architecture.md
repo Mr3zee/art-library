@@ -1709,6 +1709,8 @@ Papers in front of the reader:
   ends, because `isStill` starts the next step, for example the letter that comes out of its envelope.
 - The marks for the keyboard are strokes of a pen, for all papers in `world.css`: two lines below a word, one line below a field, and one stroke in the
   margin of a field with many lines. A selected text has the ink of a marker. A transparent `outline` stays for the high contrast mode of the system.
+- A mark for the focus shows only while the reader moves with the keyboard. `watchKeyboard` (`keyboard.ts`) sets `data-keys` on the root element with a key that moves
+  the focus, and a press of the pointer removes it. The rules of the marks start with `:where(:root[data-keys])`, which doesn't change their priority.
 - The DOM is always above the canvas. While the ribbon card or the stamp is over an open book, the pages show the picture
   of their text, and the elements are transparent. The engine changes both in the frame that it draws (`showText` in
   `PulledBook.ts`).
@@ -1720,13 +1722,16 @@ Papers in front of the reader:
   read. The inks change when the lamp has a quarter of its light.
 - A paper that closes gives the focus back to its object in the same render (`giveBack` in `useFocus.ts`), so the next key
   finds it. An open book does it when it is back on its board.
-- `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
+- `StampTool` presses the stamp on a point of the window. The rating stamp lies on its side beside its pad (`padPlace.ts`). It gets up, takes its ink from the felt in
+  `motion.ink`, and falls on the paper. The ink appears at the contact, `motion.stamp` later. Then the stamp lies down again. `stampForm.ts` has the forms of the stamp and
+  of the tin with the felt. The stamp for the words has no pad and comes from outside of the window.
 - `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
   the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
   the control for the wheel.
 - `FoldedNote` is the private note in the pocket. It isn't one of the `papers`: it is a part of the open book, so it moves with the book.
   `noteShape.ts` gives its places and folds. `PrivateNote` has its text. While the note moves, a picture of its own is on its panels, with the
   same shader as the pages. The picture goes away with the book. The cover of the book waits until the note is in its pocket.
+  A crease is a steep slope at both sides of a fold. The light on a page is even, so `folds` of its material gives the light and the shadow of the creases back.
 - `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
 - `CrossedLine` is a crossed-out line of the card and of the note. `lines.ts` finds the same line again after a change, because its ID changes when the user
   crosses it out or writes it again. Only one line of the open book is open at a time (`crossedLines.ts`).
@@ -1741,6 +1746,8 @@ Papers in front of the reader:
   the wall, the ring in front of the reader, and the spare labels hang in the same way.
 - The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
 - `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
+  The strings go from the knot of the ring over the edge of a label, through its holes, and on to the tag. A torn label has an uneven edge with fibers (`tornLabel.ts`), and its
+  words take the same line (`tearLine.ts`). The halves bend and swing in the air until they are below the window. The empty ring then leaves up, out of the window.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
 - `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
   beside the crate or beside the open book (`slipRect.ts`). It has no time limit: it goes away after "Put away", or when the action works.
