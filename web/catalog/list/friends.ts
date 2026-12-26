@@ -58,7 +58,7 @@ export const FRIENDS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'friends-letter', name: 'Friend request', files: ['world/friends/LetterPaper.tsx', 'world/friends/LetterWords.tsx', 'world/friends/OpenLetter.tsx'], url: HOME, parts: ['paper:.letter'], papers: ['.letter'],
-    states: [{ name: 'In the hand', near: [0.4, 0.3], go: pressed('letters') }, { name: 'The question before "Decline"', go: inTurn(pressed('letters'), word('Decline', '.letter-text')) }],
+    states: [{ name: 'In the hand', near: [0.4, 0.3], go: pressed('letters') }, { name: 'The question before "Decline"', near: [0.4, 0.3], go: inTurn(pressed('letters'), word('Decline', '.letter-text')) }],
     motions: [{ name: 'Comes out of its envelope', how: 'Press the letters.', parts: ['paper:.letter', 'objects.letters'], play: (page) => press(page, 'letters') }, { name: 'Torn', how: 'Press "Decline", and then "Tear the letter".', before: inTurn(pressed('letters'), word('Decline', '.letter-text')), play: word('Tear the letter', '.letter-text') }],
   },
   {

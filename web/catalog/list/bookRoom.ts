@@ -21,24 +21,24 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     states: [{ name: 'Shut', near: [0.5, 0.5] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-label', name: 'Brass label holder on the shelf', room: 'books', zone: 'Bookcase', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/objects/ShelfInstances.ts', 'world/objects/engraving.ts'], url: '/', parts: ['objects.labels'], ground: 'air',
-    states: [{ name: 'With a name', near: [0.12, 0.2] }, { name: 'Under the pointer', near: [0.12, 0.2], go: async (page) => { await hovered(await label(page, 'Classics'))(page) } }],
-    motions: [{ name: 'Dragged to another shelf', how: 'Drag the label to the label of another shelf.', play: async (page, step) => {
+    ...NO_WORDS, id: 'books-label', name: 'Brass label holder on the shelf', room: 'books', zone: 'Bookcase', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/objects/ShelfInstances.ts', 'world/objects/engraving.ts'], url: '/', parts: ['objects.labels[0]'], ground: 'air',
+    states: [{ name: 'With a name' }, { name: 'Under the pointer', go: async (page) => { await hovered(await label(page, 'Other worlds'))(page) } }],
+    motions: [{ name: 'Dragged to another shelf', how: 'Drag the label to the label of another shelf.', parts: ['objects.labels'], play: async (page, step) => {
       const [from, to] = [await objectOf(page, await label(page, 'Classics')), await objectOf(page, await label(page, 'Other worlds'))]
       await drag(page, step, from, to)
     } }],
   },
   {
     ...NO_WORDS, id: 'books-lever', name: 'Brass lever on the side of the bookcase', room: 'books', zone: 'Bookcase', files: ['world/objects/LeverObject.ts', 'world/objects/turned.ts'], url: '/?books=300', parts: ['objects.lever'], ground: 'wall',
-    states: [{ name: 'At rest', near: [0.5, 0.35] }, { name: 'Under the pointer', go: hovered('lever') }, { name: 'With the keyboard', go: focused('lever') }],
+    states: [{ name: 'At rest', near: [0.4, 0.82] }, { name: 'Under the pointer', near: [0.4, 0.82], go: hovered('lever') }, { name: 'With the keyboard', near: [0.4, 0.82], go: focused('lever') }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull the lever down with the pointer, and let it go.', play: (page, step) => pull(page, step, 'lever', { x: 0, y: 60 }) }],
   },
   {
     ...NO_WORDS, id: 'books-drawers', name: 'Card catalog drawers', room: 'books', zone: 'Bookcase', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts'], url: '/', parts: ['objects.drawers'], ground: 'air',
-    states: [{ name: 'Shut', near: [0.18, 0.5] }, { name: 'One is open', near: [0.32, 0.5], go: pressed('drawer-2') }, { name: 'Under the pointer', near: [0.32, 0.5], go: hovered('drawer-2') }],
+    states: [{ name: 'One drawer, shut', parts: ['objects.drawers[2]'], near: [0.5, 0.4] }, { name: 'One drawer, open', parts: ['objects.drawers[2]'], near: [0.5, 0.4], go: pressed('drawer-2') }, { name: 'Under the pointer', parts: ['objects.drawers[2]'], near: [0.5, 0.4], go: hovered('drawer-2') }, { name: 'The complete row', near: [0.18, 0.5] }],
     motions: [
-      { name: 'A drawer opens', how: 'Press a drawer.', play: (page) => press(page, 'drawer-2') },
-      { name: 'A drawer shuts', how: 'Press the open drawer.', before: pressed('drawer-2'), play: (page) => press(page, 'drawer-2') },
+      { name: 'A drawer opens', how: 'Press a drawer.', parts: ['objects.drawers[2]'], play: (page) => press(page, 'drawer-2') },
+      { name: 'A drawer shuts', how: 'Press the open drawer.', parts: ['objects.drawers[2]'], before: pressed('drawer-2'), play: (page) => press(page, 'drawer-2') },
     ],
   },
   {
@@ -64,7 +64,7 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     } }],
   },
   {
-    ...NO_WORDS, id: 'books-cart-lever', name: 'Lever of the cart', room: 'books', zone: 'Cart', files: ['world/objects/LeverObject.ts'], url: '/?books=300', parts: ['objects.cartLever'], ground: 'air', states: [{ name: 'At rest', near: [0.5, 0.35] }],
+    ...NO_WORDS, id: 'books-cart-lever', name: 'Lever of the cart', room: 'books', zone: 'Cart', files: ['world/objects/LeverObject.ts'], url: '/?books=300', parts: ['objects.cartLever'], ground: 'air', states: [{ name: 'At rest', near: [0.4, 0.86] }],
     motions: [{ name: 'Pulled down and let go', how: 'Pull the lever of the cart down, and let it go.', play: (page, step) => pull(page, step, 'cart-lever', { x: 0, y: 45 }) }],
   },
   {
@@ -116,15 +116,16 @@ export const BOOK_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'books-spare-label', name: 'Spare label holders on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/SpareLabel.ts'], url: '/', parts: ['objects.spareLabel'], ground: 'wall',
-    states: [{ name: 'On the nail' }, { name: 'Under the pointer', go: hovered('spare') }], motions: [{ name: 'One goes to the reader', how: 'Press the spare labels.', play: (page) => press(page, 'spare') }],
+    states: [{ name: 'On the nail' }, { name: 'Under the pointer', go: hovered('spare') }], motions: [{ name: 'One goes to the reader', how: 'Press the spare labels.', parts: ['objects.spareLabel', 'paper:.label-editor'], papers: ['.label-editor'], play: (page) => press(page, 'spare') }],
   },
   {
     ...NO_WORDS, id: 'books-old-labels', name: 'Ring with old labels on the wall', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/LabelRing.ts', 'world/objects/ringForm.ts', 'world/objects/ringPlace.ts'], url: '/', parts: ['objects.oldLabels'], ground: 'wall',
     states: [{ name: 'With one old label', go: removeShelf('Ideas') }], motions: [{ name: 'A label comes to the ring', how: 'Remove a shelf with its label.', before: inTurn(openLabel('Ideas'), word('Take the shelf away')), play: chooseShelf }],
   },
   {
-    ...NO_WORDS, id: 'books-way-sign', name: 'Signs to the other rooms', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts', 'world/ways.ts'], url: '/', parts: ['objects.waySign'], ground: 'wall',
-    states: [{ name: 'At rest', near: [0.12, 0.3] }], motions: [],
+    ...NO_WORDS, id: 'books-way-sign', name: 'Signs to the other rooms', room: 'books', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts', 'world/ways.ts'], url: '/', parts: ['objects.waySign.signs.0.board'], ground: 'wall',
+    states: [{ name: 'On the wall' }, { name: 'On the column', parts: ['objects.waySign.group.children.1', 'objects.waySign.papers'] }],
+    motions: [{ name: 'Turns over with a reason', how: 'Press the sign while the floor of the crate is open.', url: '/?crate=4', before: pressed('crate-ring'), ground: 'air', play: (page) => press(page, 'way-right') }],
   },
   {
     ...NO_WORDS, id: 'books-crate', name: 'Wooden crate on the floor', room: 'books', zone: 'Floor', files: ['world/objects/CrateObject.ts', 'world/objects/trapdoor.ts', 'world/objects/crateForm.ts'], url: '/', parts: ['objects.crate'], ground: 'floor',
@@ -138,13 +139,13 @@ export const BOOK_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'books-chair', name: 'Reading chair', room: 'books', zone: 'Floor', files: ['world/rooms/books/readingChair.ts'], url: '/', parts: ['piece:chair'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.3] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-column', name: 'Column between two rooms', room: 'both', zone: 'Walls and floors', files: ['world/objects/column.ts'], url: '/', parts: ['piece:column'], ground: 'floor', states: [{ name: 'At rest' }], motions: [],
+    ...NO_WORDS, id: 'books-column', name: 'Column between two rooms', room: 'both', zone: 'Walls and floors', files: ['world/objects/column.ts'], url: '/', parts: ['piece:column'], ground: 'floor', isWide: true, turn: [-34, 12], states: [{ name: 'At rest', near: [0.65, 0.8] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-wall', name: 'Wall with old paper and painted boards', room: 'books', zone: 'Walls and floors', files: ['world/rooms/books/surfaces.ts', 'world/rooms/books/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:wall'], ground: 'none', states: [{ name: 'At rest', turn: null, near: [0.5, 0.3] }], motions: [],
+    ...NO_WORDS, id: 'books-wall', name: 'Wall with old paper and painted boards', room: 'books', zone: 'Walls and floors', files: ['world/rooms/books/surfaces.ts', 'world/rooms/books/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:wall'], ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.8, 0.9] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:floor'], ground: 'none', states: [{ name: 'At rest', turn: null }], motions: [],
+    ...NO_WORDS, id: 'books-floor', name: 'Floor', room: 'books', zone: 'Walls and floors', files: ['world/objects/furniture.ts', 'world/materials/surfaces.ts'], url: '/', parts: ['piece:floor'], ground: 'none', isWide: true, turn: [20, 40], states: [{ name: 'At rest', near: [0.75, 0.97] }], motions: [],
   },
   {
     id: 'book-standing', name: 'Book that stands', room: 'books', zone: 'Books', files: ['world/books/ItemInstances.ts', 'world/books/caseGeometry.ts', 'world/books/paintSpine.ts', 'world/books/SpineAtlas.ts', 'world/books/ItemField.ts'], url: '/', parts: [], items: [BOOK_ID], papers: [], ground: 'floor',

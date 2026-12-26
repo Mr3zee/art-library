@@ -16,8 +16,8 @@ export const FILM_ROOM: readonly WorldElement[] = [
     context: 'The boards stand in it, because they are its back.', parts: ['piece:bookcase', 'piece:bookcase boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.03, 0.12] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels'], ground: 'air',
-    states: [{ name: 'With a name', near: [0.12, 0.2] }], motions: [],
+    ...NO_WORDS, id: 'films-label', name: 'Embossed tape with the name of a shelf', room: 'films', zone: 'Cabinet', files: ['world/objects/ShelfFittings.ts', 'world/objects/labelForm.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.labels[0]'], ground: 'air',
+    states: [{ name: 'With a name' }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-lever', name: 'Loop of film on the side of the cabinet', room: 'films', zone: 'Cabinet', files: ['world/rooms/films/lever.ts', 'world/objects/LeverObject.ts'], url: '/?room=films&books=300', parts: ['objects.lever'], ground: 'wall',
@@ -26,8 +26,8 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     ...NO_WORDS, id: 'films-drawers', name: 'Card catalog drawers of the films', room: 'films', zone: 'Cabinet', files: ['world/objects/CatalogDrawers.ts', 'world/objects/drawerLetters.ts', 'world/rooms/films/things.ts'], url: ROOM, parts: ['objects.drawers'], ground: 'air',
-    states: [{ name: 'Shut', near: [0.3, 0.5] }, { name: 'The orange one is open', near: [0.85, 0.5], go: pressed('drawer-7') }],
-    motions: [{ name: 'A drawer opens', how: 'Press a drawer.', play: (page) => press(page, 'drawer-3') }],
+    states: [{ name: 'One drawer, shut', parts: ['objects.drawers[3]'] }, { name: 'The orange one is open', parts: ['objects.drawers[7]'], go: pressed('drawer-7') }, { name: 'The complete row', near: [0.3, 0.5] }],
+    motions: [{ name: 'A drawer opens', how: 'Press a drawer.', parts: ['objects.drawers[3]'], play: (page) => press(page, 'drawer-3') }],
   },
   {
     ...NO_WORDS, id: 'films-trolley', name: 'Trolley of the wishlist', room: 'films', zone: 'Trolley', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:cart', 'piece:cart boards'], ground: 'floor', states: [{ name: 'Empty', near: [0.2, 0.1] }], motions: [],
@@ -70,7 +70,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
     states: [{ name: 'With one old label', go: removeShelf('Long evenings') }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign'], ground: 'wall', states: [{ name: 'At rest', near: [0.12, 0.3] }], motions: [],
+    ...NO_WORDS, id: 'films-way-sign', name: 'Sign back to the books', room: 'films', zone: 'Wall and ceiling', files: ['world/objects/WaySigns.ts'], url: ROOM, parts: ['objects.waySign.signs.0.board'], ground: 'wall', states: [{ name: 'On the wall' }], motions: [],
   },
   {
     ...NO_WORDS, id: 'films-crate', name: 'Painted crate on the floor', room: 'films', zone: 'Floor', files: ['world/rooms/films/things.ts', 'world/objects/CrateObject.ts', 'world/objects/trapdoor.ts'], url: ROOM, parts: ['objects.crate'], ground: 'floor',
@@ -81,10 +81,10 @@ export const FILM_ROOM: readonly WorldElement[] = [
     ...NO_WORDS, id: 'films-projector', name: 'Projector beside the cabinet', room: 'films', zone: 'Floor', files: ['world/rooms/films/projector.ts'], url: ROOM, parts: ['piece:projector'], ground: 'floor', states: [{ name: 'At rest', near: [0.5, 0.35] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:wall'], ground: 'none', states: [{ name: 'At rest', turn: null, near: [0.5, 0.3] }], motions: [],
+    ...NO_WORDS, id: 'films-wall', name: 'Sand wall with arches', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/surfaces.ts', 'world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:wall'], ground: 'none', isWide: true, states: [{ name: 'At rest', turn: null, near: [0.3, 0.8] }], motions: [],
   },
   {
-    ...NO_WORDS, id: 'films-floor', name: 'Floor of the film room', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:floor'], ground: 'none', states: [{ name: 'At rest', turn: null }], motions: [],
+    ...NO_WORDS, id: 'films-floor', name: 'Floor of the film room', room: 'films', zone: 'Walls and floors', files: ['world/rooms/films/furniture.ts'], url: ROOM, parts: ['piece:floor'], ground: 'none', isWide: true, turn: [-20, 40], states: [{ name: 'At rest', near: [0.3, 0.97] }], motions: [],
   },
   {
     id: 'can-standing', name: 'Film can that stands', room: 'films', zone: 'Cans', files: ['world/films/canGeometry.ts', 'world/films/canForm.ts', 'world/films/canStyle.ts', 'world/films/canShader.ts', 'world/films/paintBand.ts', 'world/films/films.ts'], url: ROOM, parts: [], items: [FILM_ID], papers: [], ground: 'floor',
@@ -138,7 +138,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
   {
     id: 'can-card', name: 'Print inspection card', room: 'films', zone: 'Open can', files: ['world/films/FilmHead.tsx', 'world/films/FilmPage.tsx', 'world/papers/CardLines.tsx', 'world/papers/StillLines.tsx'], url: ROOM, parts: ['pulled.card'], items: [], papers: ['.film-card'], ground: 'air', turn: null,
     states: [
-      { name: 'With two shows', near: [0.3, 0.3], go: openCan(SEEN) }, { name: 'Not watched', go: openCan(FILM) },
+      { name: 'With two shows', near: [0.3, 0.3], go: openCan(SEEN) }, { name: 'Not watched', near: [0.3, 0.2], go: openCan(FILM) },
       { name: 'A new line', near: [0.4, 0.4], go: inTurn(openCan(FILM), word('Write a line', '.film-page')) },
     ], motions: [],
   },

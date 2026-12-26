@@ -2,7 +2,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { fastClock, SCREEN_FRAME } from '../scale/clock.ts'
 import { rest } from '../scale/room.ts'
 import { prepare } from '../scale/silent.ts'
-import type { Rect, Selection, Stand } from './stand.ts'
+import type { Bounds, Ground, Rect, Selection, Stand } from './stand.ts'
 import type { Drive, Motion, State, WorldElement } from './types.ts'
 import { animate } from './webp.ts'
 
@@ -122,16 +122,23 @@ export const select = (page: Page, element: WorldElement, shown: Partial<Selecti
 
 export const rectOf = (page: Page) => page.evaluate(() => window.stand.rect)
 
-/** The part of the window for a picture with the element in its middle. */
-export function frame({ left, top, right, bottom }: Rect, width: number, [low, high]: readonly [number, number]) {
+/** Puts the ground to the element as it stands now. @returns `false` when the element isn't there */
+export const setGround = (page: Page, ground: Ground) => page.evaluate((ground) => {
+  const { bounds } = window.stand
+  if (bounds) window.stand.setGround(ground, bounds)
+  return bounds !== null
+}, ground)
+
+/** The part of the window for a picture with the element in its middle. @param fill the part of the picture that the element fills */
+export function frame({ left, top, right, bottom }: Rect, width: number, [low, high]: readonly [number, number], fill = FILL) {
   const [wide, tall] = [Math.max(1, right - left), Math.max(1, bottom - top)]
   const height = Math.round(Math.min(high, Math.max(low, (width * tall) / wide)))
-  const zoom = Math.min((width * FILL) / wide, (height * FILL) / tall)
+  const zoom = Math.min((width * fill) / wide, (height * fill) / tall)
   return { left: (left + right) / 2 - width / zoom / 2, top: (top + bottom) / 2 - height / zoom / 2, width, height, zoom }
 }
 
-/** Nobody sees more than the window. */
-const inWindow = ({ left, top, right, bottom }: Rect): Rect => ({ left: Math.max(left, -WINDOW.width * 0.1), top: Math.max(top, -WINDOW.height * 0.1), right: Math.min(right, WINDOW.width * 1.1), bottom: Math.min(bottom, WINDOW.height * 1.1) })
+/** Nobody sees more than the window. @param more the part of the window that the picture has on each side of it */
+const inWindow = ({ left, top, right, bottom }: Rect, more = 0.1): Rect => ({ left: Math.max(left, -WINDOW.width * more), top: Math.max(top, -WINDOW.height * more), right: Math.min(right, WINDOW.width * (1 + more)), bottom: Math.min(bottom, WINDOW.height * (1 + more)) })
 
 type Frame = ReturnType<typeof frame>
 
@@ -223,17 +230,20 @@ async function shootState(browser: Browser, server: string, desk: Page, element:
           if (await page.evaluate(() => window.room.isLampOn)) throw new Error(`${state.name}: the lamp doesn't stay off in this state.`)
         }
       }
-      await page.evaluate((ground) => { window.stand.setGround(ground) }, state.ground ?? element.ground)
+      const ground = state.ground ?? element.ground
+      await setGround(page, ground)
       const whole = await rectOf(page)
       if (!whole) throw new Error(`${state.name}: the element isn't there.`)
-      const rect = element.isWide ? inWindow(whole) : whole
+      // Behind a wall and a floor is nothing, so they fill the picture.
+      const isGround = ground === 'none'
+      const rect = element.isWide ? inWindow(whole, isGround ? 0 : undefined) : whole
       const save = async (view: Still['view'], file: Buffer, width: number, height: number, zoom: number | null) => {
         const name = `${slug(state.name)}-${view}-${light}.webp`
         const size = { width: width * DENSITY, height: height * DENSITY }
         shots.files.set(name, hasPapers && zoom !== null ? await compose(desk, [{ file, x: 0, y: 0, ...size }], size.width, size.height, QUALITY.still) : file)
         shots.stills.push({ state: state.name, light, view, file: name, ...size, zoom })
       }
-      const front = frame(rect, WIDTH, HEIGHTS)
+      const front = frame(rect, WIDTH, HEIGHTS, isGround ? 1 : undefined)
       await save('front', await crop(page, front, DENSITY, hasPapers, QUALITY.still), front.width, front.height, front.zoom)
       const turn = state.turn === undefined ? element.turn : state.turn
       if (turn !== null) {
@@ -286,7 +296,6 @@ async function startMotion(browser: Browser, server: string, element: WorldEleme
   await motion.before?.(page)
   await rest(page)
   await select(page, element, motion)
-  await page.evaluate((ground) => { window.stand.setGround(ground) }, motion.ground ?? element.ground)
   return page
 }
 
@@ -299,12 +308,16 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   const all: Rect = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
   const first = await startMotion(browser, server, element, motion, light)
   let length: number
+  // An element that comes has its ground where it is at the end.
+  let bounds: Bounds | null
   try {
+    bounds = await first.evaluate(() => window.stand.bounds)
     length = await play(first, motion, async () => {
       const rect = await rectOf(first)
       if (!rect) return
       Object.assign(all, { left: Math.min(all.left, rect.left), top: Math.min(all.top, rect.top), right: Math.max(all.right, rect.right), bottom: Math.max(all.bottom, rect.bottom) })
     }, FRAMES_IN_PICTURE)
+    bounds ??= await first.evaluate(() => window.stand.bounds)
   } finally {
     await first.context().close()
   }
@@ -316,6 +329,7 @@ async function record(browser: Browser, server: string, desk: Page, element: Wor
   const pictures: Buffer[] = []
   const page = await startMotion(browser, server, element, motion, light)
   try {
+    if (bounds) await page.evaluate(([ground, bounds]) => { window.stand.setGround(ground, bounds) }, [motion.ground ?? element.ground, bounds] as const)
     await play(page, motion, async () => { pictures.push(await crop(page, view, MOTION.density, hasPapers, QUALITY.still)) }, every)
   } finally {
     await page.context().close()

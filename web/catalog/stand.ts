@@ -15,6 +15,11 @@ export interface Rect {
   bottom: number
 }
 
+export interface Bounds {
+  min: readonly [x: number, y: number, z: number]
+  max: readonly [x: number, y: number, z: number]
+}
+
 /** What stays in the picture. */
 export interface Selection {
   /**
@@ -45,6 +50,8 @@ const GRAY = 0x8d8b88
 const WIDE_MM = 60_000
 /** The depth of the wall in the rooms. */
 const WALL_Z = -262
+/** A deep element has its wall not farther behind it, because the camera sees only the depth of the room. */
+const FAR_WALL_MM = 200
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
 
 /**
@@ -206,18 +213,26 @@ export class Stand {
     return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
   }
 
-  /** Puts the ground to the element as it stands now. It stays there while the element moves. */
-  setGround(ground: Ground) {
-    const box = new Box3().setFromPoints(this.corners)
-    if (box.isEmpty()) box.set(new Vector3(0, 0, 0), new Vector3(1, 1, 1))
-    const { min, max } = box
+  /** The box around the element in millimeters of the room, or `null` when it isn't there. */
+  get bounds(): Bounds | null {
+    const { min, max } = new Box3().setFromPoints(this.corners)
+    return min.x > max.x ? null : { min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] }
+  }
+
+  /**
+   * Puts the ground to the element. It stays there while the element moves.
+   *
+   * @param bounds the element that has the ground, because it can come later than its ground
+   */
+  setGround(ground: Ground, bounds: Bounds) {
+    const [min, max] = [new Vector3(...bounds.min), new Vector3(...bounds.max)]
     const [width, depth] = [max.x - min.x, max.z - min.z]
     const middle = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }
     this.floor.visible = ground === 'floor'
     this.wall.visible = ground !== 'none'
     this.contact.visible = ground === 'floor'
     this.floor.position.set(middle.x, min.y - 0.4, middle.z)
-    this.wall.position.set(middle.x, middle.y, ground === 'wall' ? min.z - 0.4 : Math.min(WALL_Z, min.z - depth))
+    this.wall.position.set(middle.x, middle.y, ground === 'wall' ? min.z - 0.4 : Math.min(WALL_Z, min.z - Math.min(depth, FAR_WALL_MM)))
     this.contact.rotation.set(-Math.PI / 2, 0, 0)
     this.contact.position.set(middle.x, min.y - 0.2, middle.z)
     this.contact.scale.set(width * 1.16 + 6, depth * 1.3 + 6, 1)

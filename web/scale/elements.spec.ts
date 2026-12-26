@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { ELEMENTS } from '../catalog/elements.ts'
-import { addStand, crop, frame, rectOf, select } from '../catalog/shots.ts'
+import { addStand, crop, frame, rectOf, select, setGround } from '../catalog/shots.ts'
 import type { WorldElement } from '../catalog/types.ts'
 import { logDifference, MOST_DIFFERENT, MOST_VALUES, rest, test } from './room.ts'
 
@@ -22,7 +22,7 @@ async function open(page: Page, element: WorldElement) {
 
 /** The picture of the browser, so the words on the papers are in it too. */
 async function take(page: Page, element: WorldElement): Promise<Buffer> {
-  await page.evaluate((ground) => { window.stand.setGround(ground) }, element.ground)
+  await setGround(page, element.ground)
   const rect = await rectOf(page)
   if (!rect) throw new Error(`${element.id} isn't there.`)
   return crop(page, frame(rect, 600, [400, 500]), 1, true, 1)

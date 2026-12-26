@@ -92,7 +92,7 @@ export const PAPERS: readonly WorldElement[] = [
   },
   {
     ...FLAT, id: 'paper-find-card', name: 'Index card: find a book', zone: 'Papers of the catalog', files: ['world/papers/CatalogCard.tsx', 'world/papers/IndexCard.tsx', 'world/papers/CardSheet3D.ts', 'world/papers/CardPile.ts', 'world/papers/FindSide.tsx', 'world/papers/ResultCards.tsx', 'world/papers/GuideCards.tsx'], url: '/', parts: ['paper:.catalog-card', 'paper:.catalog-results', 'paper:.catalog-guide'], papers: ['.catalog-card', '.catalog-results', '.catalog-guide'],
-    states: [{ name: 'Empty', near: [0.4, 0.6], go: pressed('drawer-2') }, { name: 'With found cards', near: [0.4, 0.4], go: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', 'the', '.catalog-card')) }],
+    states: [{ name: 'Empty', near: [0.3, 0.2], go: pressed('drawer-2') }, { name: 'With found cards', near: [0.4, 0.4], go: inTurn(pressed('drawer-2'), filled('ISBN, title, or author', 'the', '.catalog-card')) }],
     motions: [{ name: 'Comes out of the drawer', how: 'Press a drawer.', parts: ['paper:.catalog-card', 'paper:.catalog-guide', 'objects.drawers'], play: (page) => press(page, 'drawer-2') }],
   },
   {

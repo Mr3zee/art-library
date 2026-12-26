@@ -36,7 +36,7 @@ void test('each part of the world has an entry in the catalog', () => {
 void test('each role of a room has an element that shows it', () => {
   const roles = [...readFileSync(new URL('objects/roles.ts', WORLD), 'utf8').matchAll(/^ {2}(\w+)\??: Public</gm)].map(([, role]) => role)
   assert.ok(roles.length > 15)
-  const shown = new Set(ELEMENTS.flatMap(({ parts, states, motions }) => [parts, ...states.map((each) => each.parts ?? []), ...motions.map((each) => each.parts ?? [])]).flat())
+  const shown = new Set(ELEMENTS.flatMap(({ parts, states, motions }) => [parts, ...states.map((each) => each.parts ?? []), ...motions.map((each) => each.parts ?? [])]).flat().map((path) => /^objects\.\w+/.exec(path)?.[0]))
   assert.deepEqual(roles.filter((role) => !shown.has(`objects.${String(role)}`)), [])
 })
 
