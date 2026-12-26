@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { channels, chromaOf, linearChannels } from '../src/design/contrast.ts'
-import { tokens } from '../src/design/design.ts'
+import { parseDesign } from '../src/design/validate.ts'
+import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { PRINTED } from '../src/world/books/SpineAtlas.ts'
 import { colorsOfSpine } from '../src/world/books/spineColors.ts'
 import { turnLampOff } from './contrast.ts'
@@ -355,7 +356,7 @@ const colorsOfPrint = (page: Page, face: 'edge' | 'front', title: string) => pag
     const color = [data[at], data[at + 1], data[at + 2]].join()
     counts[color] = (counts[color] ?? 0) + 1
   }
-  return { look: { spineColor, textColor, binding: String(binding) }, counts: Object.entries(counts).map(([color, count]) => ({ color: color.split(',').map(Number), count })) }
+  return { look: { spineColor, textColor, binding }, counts: Object.entries(counts).map(([color, count]) => ({ color: color.split(',').map(Number), count })) }
 }, { face, title })
 
 /** The hue of a color in one of 12 parts of the circle, or `null` for a gray. */
@@ -371,7 +372,7 @@ for (const face of ['edge', 'front'] as const) {
   test(`an emoji in a title has the colors of the system, and the letters have the ink of the title: ${face}`, async ({ page }) => {
     await open(page, 0)
     const letters = await colorsOfPrint(page, face, 'Sea Stars')
-    const ink = channels(colorsOfSpine(letters.look, tokens).ink)
+    const ink = channels(colorsOfSpine(letters.look, parseDesign(design).tokens).ink)
     const isInk = ({ color }: { color: number[] }) => color.every((value, at) => Math.abs(value - (ink[at] ?? 0)) <= 2)
     expect(letters.counts.length).toBeGreaterThan(0)
     expect(letters.counts.filter((each) => !isInk(each))).toEqual([])
