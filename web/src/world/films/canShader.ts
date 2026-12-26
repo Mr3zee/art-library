@@ -47,7 +47,8 @@ export const canPars = /* glsl */ `
 /**
  * The color of a can.
  *
- * - Tin: the lines of the brush without the spots of the tarnish of the brass, because the texture is the one of brass.
+ * - Tin: the lines of the brush without the spots of the tarnish of the brass, because the texture is the one of brass. Its gloss is the same everywhere: at
+ *   night, single glossy lines of the brush are points of light.
  * - Rim: two rolled lips, and the paper band between them, with a cut edge at both ends. The light alone makes the lips of a can on a board (`vPart` below 0.1).
  * - The texts come from the atlas. On a can that lies on its side, the year and the rating stand upright, each in its own part of the band. The ways to
  *   the pixels beside come from the can and not from the place in the atlas, so no line shows between two parts.
@@ -59,8 +60,8 @@ export const canPars = /* glsl */ `
  */
 export const canColor = /* glsl */ `
     float radius = 0.5 * vBookSize.y;
-    detail.g -= 0.7 * detail.b;
     detail.r += 0.24 * detail.b;
+    detail.g = 1.0;
     vec3 tin = mix(uBand[0], uBand[1], fract(vTraits.x * 13.7)) * (0.72 + 0.56 * detail.r);
     if (vPart < 0.5) {
       float toEnd = min(vInBook.x, vBookSize.x - vInBook.x);

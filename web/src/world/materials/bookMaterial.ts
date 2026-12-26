@@ -449,7 +449,7 @@ const metalReflection = /* glsl */ `
       float share = dot(radiance, SEEN) / max(1e-4, dot(irradiance, SEEN) * RECIPROCAL_PI);
       share *= max(0.2, 1.0 + (detail.r - 0.5) * 3.0);
       float night = clamp(toneMappingExposure - 1.0, 0.0, 1.0);
-      radiance *= mix(1.0, clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night)), foil);
+      radiance = max(radiance * mix(1.0, clamp(pow(share, 0.75), mix(0.25, 0.6, night), mix(1.8, 4.0, night)), foil), irradiance * RECIPROCAL_PI * 0.45 * foil);
     }
   #endif`
 const metalHighlight = /* glsl */ `
@@ -460,7 +460,7 @@ const metalHighlight = /* glsl */ `
   }`
 
 /** The side of a can or of a case at the end of a row has no neighbor. It keeps this part of the light of the room, and its form. */
-const LEAST_ON_SIDE = '0.34'
+const LEAST_ON_SIDE = '0.62'
 
 /** Only cloth has a sheen. Without this branch, each pixel of the other books computes it for nothing. */
 const sheenOnlyOnCloth = ShaderChunk.lights_physical_pars_fragment.replace(
@@ -569,7 +569,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
           bool isCover = uKind == ${String(COVER)} || uKind >= ${String(CAN_KIND)};
           float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vec3(vInBook.x, mix(vInBook.y, 0.5 * uSpace, max(0.0, -vFacing)), vInBook.z * (1.0 - max(0.0, vFacing))), uSpace, uKind == ${String(CASE_KIND)} ? step(vInBook.z, -4.0) : isCover ? step(0.5, vPart) : 0.35);
           if (uKind == ${String(COVER)} && vPart > 0.5 && vArea < 1.5) occlusion = max(occlusion, 0.3 * exp(vInBook.z / 160.0));
-          if (uKind >= ${String(CAN_KIND)} && vArea < 1.5) occlusion = max(occlusion, ${LEAST_ON_SIDE} * exp(vInBook.z / 190.0));
+          if (uKind >= ${String(CAN_KIND)} && vArea < 1.5) occlusion = max(occlusion, ${LEAST_ON_SIDE} * exp(vInBook.z / 400.0));
           // The joint beside the spine is a deep groove.
           float toJoint = -vInBook.z - uCase.x * vBookSize.x - uCase.y;
           if (uKind == ${String(COVER)} && vPart > 0.5 && vPart < 500.0) occlusion *= 1.0 - (uCase.z > 0.5 ? 0.35 : 0.6) * exp(-toJoint * toJoint / (uCase.z > 0.5 ? 0.3 : 2.2));

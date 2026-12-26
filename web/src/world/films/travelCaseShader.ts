@@ -72,7 +72,7 @@ export const casePars = /* glsl */ `
  *
  * - The metal has fine lines of the brush and cloudy tarnish.
  * - `toRight` and `toTop` are the ways in the atlas to the pixels beside. They come before the branches, see `readCell`.
- * - Panel: the poster is 2 wide and 3 high. The picture shows as much of it as fits, and more of its upper part. It goes over into the paper. The frame
+ * - Panel: the poster is 2 wide and 3 high. The picture shows as much of it as fits, and more of its upper part. It ends with a cut edge on the paper. The frame
  *   is a thin round wire.
  * - Leather: the seam where the front wall opens, a round waxed thread beside the edges of the front, and worn edges. One of the three distances is the
  *   one to the face itself, and the next one (`toNext`) is to its nearest edge.
@@ -104,8 +104,9 @@ export const caseColor = /* glsl */ `
         float down = min(1.0, place.y / place.x / 1.5);
         vec2 on = vec2(0.5 + (at.x / place.x - 0.5) * across, (1.0 - down) * 0.3 + at.y / place.y * down);
         vec4 image = coverAt(clamp(on, 0.0, 1.0));
-        float end = isWide ? at.x / place.x : at.y / place.y;
-        float isPicture = 1.0 - smoothstep(0.62, 1.0, end);
+        float toCut = isWide ? place.x - at.x : place.y - at.y;
+        float line = max(0.05, fwidth(toCut) * 0.75);
+        float isPicture = smoothstep(-line, line, toCut);
         paper = mix(paper, toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0)), isPicture * image.a);
       }
       vec2 inAtlas = vAtlas.xy + clamp(at / whole, 0.0, 1.0) * vAtlas.zw;

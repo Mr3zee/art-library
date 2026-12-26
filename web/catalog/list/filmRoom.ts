@@ -143,7 +143,7 @@ export const FILM_ROOM: readonly WorldElement[] = [
   },
   {
     id: 'can-leader', name: 'Film leader with the countdown strip', room: 'films', zone: 'Open can', files: ['world/films/leaderGeometry.ts', 'world/films/leaderPath.ts', 'world/films/leaderPicture.ts', 'world/films/filmScript.ts'], url: ROOM, context: 'The reel stands behind it, because the leader comes out of it.',
-    parts: ['pulled.can.leader', 'pulled.hand.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.93, 0.6], go: openCan(FILM) }, { name: 'Watched', near: [0.93, 0.6], turn: null, go: openCan(SEEN) }],
+    parts: ['pulled.can.leader', 'pulled.hand.reel'], items: [], papers: ['.film-leader'], ground: 'air', states: [{ name: 'Not watched', near: [0.45, 0.62], go: openCan(FILM) }, { name: 'Watched', near: [0.45, 0.62], turn: null, go: openCan(SEEN) }],
     motions: [{ name: 'Pulled, and the card with the statuses comes', how: 'Press the leader.', before: openCan(FILM), parts: ['pulled.can.leader', 'pulled.hand.reel', 'paper:.ribbon-card'], papers: ['.film-leader', '.ribbon-card'], play: (page) => page.locator('.film-leader').click() }],
   },
   {
