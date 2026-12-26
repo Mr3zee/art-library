@@ -56,3 +56,6 @@ function mix(color: string, other: string, share: number): string {
   const mixed = channels(color).map((channel, index) => Math.round(channel * (1 - share) + (second[index] ?? 0) * share))
   return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
 }
+
+/** A color of the design that lets the ground through. @param alpha from 0 to 1 */
+export const fade = (color: string, alpha: number): string => `${color}${Math.round(alpha * 255).toString(16).padStart(2, '0')}`

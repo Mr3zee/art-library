@@ -18,7 +18,7 @@ Usage: pnpm catalog:page [--from DIRECTORY] [--to DIRECTORY]
 The page uses nothing from another host. An element without pictures, or with an error, is red on the page, and the command ends with code 1.
 `
 /** The page must have fewer files and bytes than that. */
-const MOST = { files: 200, bytes: 50 * 1024 * 1024 }
+const MOST = { files: 240, bytes: 60 * 1024 * 1024 }
 const QUALITY = 0.8
 
 /** Puts all pictures of an element on one sheet. */

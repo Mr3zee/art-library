@@ -400,7 +400,7 @@ export default function World() {
   }
   const { isDusterInHand } = ownView
   const crate = useCrate({
-    engine, view: crateView, model: crateModel, announce, focusItem: focus.focusItem,
+    words: description.crateWords, engine, view: crateView, model: crateModel, announce, focusItem: focus.focusItem,
     isElsewhere: isRoomBusy || catalog.isCardOut || isDusterInHand || !!view.heldItemId || isAtDesk || isOut || isVisiting,
     lift: (itemId) => {
       model.pickUp(itemId)

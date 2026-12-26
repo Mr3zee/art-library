@@ -8,7 +8,7 @@ import type { Rect } from '../papers/rect.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useNight } from '../useNight.ts'
 import { arrivedRooms, countLines, EMPTY_CARD, fillRooms, findByLetter, followCards, followPage, isAtRight, lastSpread, layOutPages, LINE, listRooms, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type HiddenPart, type Leaf, type PlacedCard, type Tab } from './addressPages.ts'
-import { BLANK, buildFaces, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
+import { BLANK, buildFace, CALLING_CARD, CARD_WIDTH, CARD_X, facesOf, pagesOn, POCKET, sidesOf } from './bookFaces.ts'
 import { BOOK, planBook, SIDES, TAB, type BookPlan, type Side } from './bookPlan.ts'
 import { CallingCard } from './CallingCard.tsx'
 import { EmptyCard } from './EmptyCard.tsx'
@@ -18,7 +18,9 @@ import { HiddenPage } from './HiddenPage.tsx'
 import { PocketPage } from './PocketPage.tsx'
 import { transformTo } from './quad.ts'
 import { SharingCard, type SharingPart } from './SharingCard.tsx'
+import { STRIPS, TurningLeaf } from './TurningLeaf.ts'
 import type { AddressBookState } from './useAddressBook.ts'
+import { WordStrips } from './wordStrips.ts'
 import '../papers/papers.css'
 import './friends.css'
 
@@ -45,6 +47,9 @@ export interface BookPagesProps {
 /** The sizes of the words on a card in its slits, in CSS pixels. `friends.css` gets them from here, and the layout counts with them. */
 const TEXT = tokens['size.address-text']
 const WORDS = { pad: 6, side: 8, name: TEXT * 1.14, nameRow: Math.round(TEXT * 1.36), line: Math.round(TEXT * 1.07), address: TEXT * 0.93, state: TEXT * 0.89 }
+
+const LEAF_SIDES = ['front', 'back'] as const
+type LeafSide = (typeof LEAF_SIDES)[number]
 
 interface Taken {
   id: string
@@ -199,6 +204,8 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   const { from, to, isForward } = turn ?? { from: spread, to: spread, isForward: true }
   const [low, high] = isForward ? [from, to] : [to, from]
   const old = turn?.old ?? null
+  /** The reader turns leaf after leaf, faster than a leaf lies down. Each press turns a leaf of its own. */
+  const [isLeafByLeaf, setIsLeafByLeaf] = useState(false)
   const [taken, setTaken] = useState<Taken | null>(null)
   const [loose, setLoose] = useState<Loose | null>(null)
   const isCardOut = taken?.isOpen === true || loose?.isOpen === true || arriving !== null
@@ -220,22 +227,35 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   const { left: leftPage } = pagesOfSpread(spread, hasTwoPages)
   const shownPages = [leftPage, pagesOfSpread(spread, hasTwoPages).right]
 
-  // The next turn begins when the leaf lies.
-  if (turn === null && spread !== (engine ? to : spread)) setTurn({ from: to, to: spread, old: null, isForward: spread >= to })
-  const settled = useRef(spread)
+  /** What the reader wants now. A leaf reads it when it lies, because a press during its turn waits until then. */
+  const wish = useRef({ spread, isLeafByLeaf })
+  useLayoutEffect(() => {
+    wish.current = { spread, isLeafByLeaf }
+  })
   const body = engine?.objects.addressBook
   useLayoutEffect(() => {
     body?.setPlan(plan)
   }, [body, plan])
   const turned = useMemo(() => ({ low: old && isForward ? old.laid : laid, high: old && !isForward ? old.laid : laid }), [old, laid, isForward])
+  const elements = useRef<Partial<Record<Side, HTMLDivElement | null>>>({})
+  const strips = useRef<Record<LeafSide, WordStrips | null>>({ front: null, back: null })
+  // The strips show what the page of the leaf shows now, so each new picture of the page makes them again.
   useLayoutEffect(() => {
-    body?.setPages(buildFaces(facesOf(turned, low, high, plan, missing)), to / Math.max(1, last))
-  }, [body, turned, low, high, to, plan, missing, last])
+    for (const side of LEAF_SIDES) strips.current[side]?.fill(turn && body ? (elements.current[side] ?? null) : null, STRIPS)
+  })
+  useLayoutEffect(() => {
+    if (!engine || !body) return
+    const faces = facesOf(turned, low, high, plan, missing)
+    const isTurning = faces.front !== null || faces.back !== null
+    body.setPages({ left: buildFace(faces.left, true), right: buildFace(faces.right, false) }, isTurning ? new TurningLeaf(faces, engine.materials.slip) : null, to / Math.max(1, last))
+  }, [engine, body, turned, low, high, to, plan, missing, last])
   useLayoutEffect(() => {
     if (!body || !turn) return
     body.turnLeaf(turn.isForward, turn.to / Math.max(1, last), () => {
-      settled.current = turn.to
-      setTurn(null)
+      const { to: lying } = turn
+      const { spread: wanted, isLeafByLeaf: isOneByOne } = wish.current
+      // The next leaf begins at once, from the pages that lie open now.
+      setTurn(wanted === lying ? null : { from: lying, to: isOneByOne ? lying + Math.sign(wanted - lying) : wanted, old: null, isForward: wanted > lying })
     })
     // The number of the pages can change during a turn. The leaf goes on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -260,6 +280,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   /** @param aim the page that the reader wants. Without it, it is the next page in the direction of the turn. */
   const goTo = (next: number, aim?: number) => {
     const target = Math.max(0, Math.min(last, next))
+    setIsLeafByLeaf(Math.abs(target - spread) === 1 && (turn === null || isLeafByLeaf || turn.to === spread))
     if (target === spread) return
     const isForward = target > spread
     if (arrived.length > 0 && turn === null) {
@@ -271,7 +292,6 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
     if (engine && turn === null) setTurn({ from: spread, to: target, old: null, isForward })
   }
 
-  const elements = useRef<Partial<Record<Side, HTMLDivElement | null>>>({})
   const { width, height } = plan
   useLayoutEffect(() => {
     if (!body) return
@@ -280,7 +300,9 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
         for (const side of SIDES) {
           const element = elements.current[side]
           if (!element) continue
-          const { quad, isVisible, holes } = places[side]
+          const { quad, strips: flat, isVisible: isShown, holes } = places[side]
+          if (flat && (side === 'front' || side === 'back')) strips.current[side]?.place(isShown ? flat : [], width, height, holes)
+          const isVisible = isShown && !flat
           const visibility = isVisible ? 'visible' : 'hidden'
           if (element.style.visibility !== visibility) element.style.visibility = visibility
           if (!isVisible) continue
@@ -640,6 +662,7 @@ function Pages({ ref, engine, book, plan, isSplit, announce, onSlot }: BookPages
   return (
     <div ref={root} className="address-book" role="group" aria-label={t('friends.book.open.spoken')} data-plain={!engine} data-open={hasOpened && isOpen} style={stylesOf(plan)}>
       {SIDES.map(sideOf)}
+      {engine && LEAF_SIDES.map((side) => <div key={`strips ${side}`} aria-hidden ref={(host) => { strips.current[side] = host && new WordStrips(host) }} />)}
       {isOpen && elsewhere.length > 0 && (
         <ul className="visually-hidden" aria-label={t('friends.book.list.spoken')}>
           {elsewhere.map((card) => <li key={card.id}>{`${nameOnCard(card) ?? card.address}, ${card.address}. ${stateOf(card)}`}</li>)}

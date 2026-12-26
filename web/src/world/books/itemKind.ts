@@ -81,6 +81,8 @@ export interface PartOfItem {
   color?: Color
   /** The first three numbers of the attribute `traits`. For a cloth, only the first one counts: its stiffness. */
   traits: readonly [number, number, number]
+  /** The last two numbers of the attribute `shares`, for a part with pictures or with a print. The default is 0 and 0. */
+  shares?: readonly [number, number]
 }
 
 /** What is printed on the edge. The texts of all items near the view are in one texture. */

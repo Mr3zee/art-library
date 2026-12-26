@@ -1,7 +1,8 @@
-import { Color, type MeshPhysicalMaterial } from 'three'
+import { Color, type BufferGeometry, type MeshPhysicalMaterial } from 'three'
 import { tokens } from '../../src/design/design.ts'
 import { ribbonColor } from '../../src/world/books/bookStyle.ts'
-import { createPages, createRibbon } from '../../src/world/books/caseGeometry.ts'
+import { createPages } from '../../src/world/books/bookGeometry.ts'
+import { PART, toGeometry } from '../../src/world/books/caseGeometry.ts'
 import { createItems } from '../../src/world/books/createItems.ts'
 import type { ItemBox, ItemKind, PartOfItem, PartOfKind } from '../../src/world/books/itemKind.ts'
 import type { ItemField } from '../../src/world/books/ItemField.ts'
@@ -27,6 +28,46 @@ const boxPart = ([low, high]: ItemBox, color: Color): PartOfItem => ({
   traits: [0.5, 0, 0],
 })
 const plate = { createGeometry: createPages, triangles: 10, materialOf: ({ cover }) => cover.PAPER } satisfies Partial<PartOfKind>
+
+/** A cloth that hangs over the edge of the can. Its length is the height of the instance. */
+function createRibbon(): BufferGeometry {
+  const anchors: number[] = []
+  const offsets: number[] = []
+  const normals: number[] = []
+  const parts: number[] = []
+  const indices: number[] = []
+  // From the pages, over the head, and down in front of the spine.
+  const path = [
+    { y: 0, z: -14, offset: -2 },
+    { y: 0, z: -4, offset: 0.8 },
+    { y: 0, z: 0.3, offset: 0.7 },
+    { y: 0, z: 1.6, offset: -1.2 },
+    { y: -0.2, z: 1.5, offset: 0 },
+    { y: -0.4, z: 1.7, offset: 0 },
+    { y: -0.6, z: 1.9, offset: 0 },
+    { y: -0.8, z: 1.8, offset: 0 },
+    { y: -1, z: 1.6, offset: 0 },
+  ]
+  path.forEach(({ y, z, offset }, index) => {
+    const before = path[Math.max(0, index - 1)] ?? path[0]
+    const after = path[Math.min(path.length - 1, index + 1)] ?? path[0]
+    const dy = ((after?.y ?? 0) - (before?.y ?? 0)) * 25 + (after?.offset ?? 0) - (before?.offset ?? 0)
+    const dz = (after?.z ?? 0) - (before?.z ?? 0)
+    const length = Math.hypot(dy, dz) || 1
+    for (const x of [0, 1]) {
+      anchors.push(x, y, 0, 0)
+      // The end has a cut at an angle.
+      offsets.push(0, offset - (index === path.length - 1 ? x * 3 : 0), z)
+      normals.push(0, dz / length, -dy / length)
+      parts.push(PART.edge, 1, 0)
+    }
+    if (index > 0) {
+      const at = index * 2
+      indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1)
+    }
+  })
+  return toGeometry(anchors, offsets, normals, parts, indices)
+}
 
 /** A shader of its own: the tin around the band. A real kind shares the shader of the books, see T-151. The tests need another one. */
 function withOwnShader(material: MeshPhysicalMaterial, name: string, tin: string): MeshPhysicalMaterial {

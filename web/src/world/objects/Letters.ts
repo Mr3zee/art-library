@@ -1,10 +1,14 @@
-import { Box3, Group, Mesh, Shape, ShapeGeometry, Vector3, type BufferGeometry } from 'three'
+import { Box3, Group, Mesh, Vector3, type BufferGeometry } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
+import { hash } from '../../design/noise.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { t } from '../../texts/texts.ts'
 import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { backOf, PAPER_TINT, styleOf } from './envelopeForm.ts'
 import { planRack } from './FriendsRack.ts'
+import { LiveForm } from './LiveForm.ts'
 import { at } from './parts.ts'
 import { ENVELOPE } from './plans.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
@@ -20,11 +24,17 @@ const ASKEW = 0.055
 /** Above this height, a letter is free of the others in the rack. */
 const FREE_MM = ENVELOPE.height + 8
 const FALL = { duration: tokens['motion.arrival'] / 1000, bounce: 0 }
-const LANDING_MM = 90
+/** A letter falls between the sides of its chute, so it doesn't get as fast as a stone. In millimeters and seconds. */
+const GRAVITY = 2100
+/** It jumps up a little from the brass, and it pushes the others. */
+const LANDING = { rebound: 0.13, least: 60, push: 0.0011 }
 const RISE = { duration: tokens['motion.fade'] / 1000, bounce: 0 }
 const SHIFT = { duration: tokens['motion.shelf'].duration / 2, bounce: 0 }
 /** The next letter falls when the one before it is so far down. */
 const NEXT_FALL_MM = 260
+
+/** `SolidBuilder` gives the block of this seed its own brightness. The flaps need the same one. */
+const SEED_TINT = 0.93 + hash(21, 1, 5) * 0.14
 
 export interface WaitingLetter {
   id: string
@@ -52,9 +62,6 @@ export class Letters implements Body {
   private readonly motor: Motor
   private readonly material
   private readonly plan
-  /** Two papers. With them, the edges of the letters behind the front one are easier to see. */
-  private readonly papers = [buildEnvelope(1), buildEnvelope(0.88)] as const
-  private count = 0
   private readonly pile: Mesh
   /** The letters in the rack and the one in the hand, the front one first. */
   private entries: Entry[] = []
@@ -73,7 +80,7 @@ export class Letters implements Body {
     this.motor = motor
     this.material = materials.bellPaper
     this.plan = planRack(room)
-    this.pile = this.add(this.papers[0].clone())
+    this.pile = this.add(new SolidBuilder().build())
     const { letters, floor } = this.plan
     this.hotspot = { order: 1, box: new Box3(new Vector3(letters.left - 1, floor - 3, letters.back - 2), new Vector3(letters.right + 1, floor + ENVELOPE.height + 5, letters.front + 2)) }
   }
@@ -115,7 +122,7 @@ export class Letters implements Body {
     })
     for (const entry of known.values()) {
       if (entry.state === 'taken') {
-        entry.mesh.removeFromParent()
+        remove(entry)
         continue
       }
       entry.state = 'leaving'
@@ -126,7 +133,7 @@ export class Letters implements Body {
   }
 
   private create(id: string, index: number): Entry {
-    return { id, isNew: true, mesh: this.add(this.papers[this.count++ % 2 === 0 ? 0 : 1]), slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), state: 'in' }
+    return { id, isNew: true, mesh: this.add(buildEnvelope(id)), slot: new Spring(index, 0.004, SHIFT), lift: new Spring(this.plan.chute.top, 0.05, FALL), askew: new Spring(0, 0.004, tokens['motion.settle']), state: 'in' }
   }
 
   private start() {
@@ -206,13 +213,10 @@ export class Letters implements Body {
         isMoving = lift.step(seconds) || isMoving || lift.target !== plan.rise
       } else {
         const canFall = Math.abs(slot.value - index) < 0.1 && before < NEXT_FALL_MM && leaving.length === 0
-        // It aims below its place, so it lands with its speed and doesn't float down.
-        if (canFall && lift.value > rest) lift.aim(rest - LANDING_MM)
-        lift.step(seconds)
-        if (lift.value <= rest) lift.jump(rest)
-        isMoving ||= lift.target !== rest
+        if (canFall && (lift.value > rest || lift.velocity !== 0)) this.fall(entry, rest, seconds)
+        isMoving ||= lift.value !== rest || lift.velocity !== 0
         // It stands on its corner only on the tray.
-        askew.aim(isNew && rest === 0 && lift.target === 0 && lift.value < 1 ? 1 : 0)
+        askew.aim(isNew && rest === 0 && lift.value === 0 && lift.velocity === 0 ? 1 : 0)
       }
       isMoving = askew.step(seconds) || isMoving
       before = lift.value
@@ -226,9 +230,9 @@ export class Letters implements Body {
       entry.lift.step(seconds)
       this.place(entry)
     }
-    this.leaving = leaving.filter(({ lift, mesh }) => {
-      if (!lift.isAtRest) return true
-      mesh.removeFromParent()
+    this.leaving = leaving.filter((entry) => {
+      if (!entry.lift.isAtRest) return true
+      remove(entry)
       return false
     })
     isMoving ||= this.leaving.length > 0
@@ -242,6 +246,24 @@ export class Letters implements Body {
     this.show(isMoving)
     this.onMove()
     return isMoving
+  }
+
+  /** One frame of the fall. The letter lands with its speed, and the ones beside it feel it. */
+  private fall({ lift, slot }: Entry, rest: number, seconds: number) {
+    if (prefersReducedMotion()) {
+      lift.jump(rest)
+      return
+    }
+    const velocity = lift.velocity - GRAVITY * seconds
+    // The way in this time, with the middle of the two speeds.
+    const next = lift.value + (lift.velocity + velocity) * 0.5 * seconds
+    if (next > rest) {
+      lift.hold(next, velocity)
+      return
+    }
+    for (const other of this.entries) if (other.state === 'in' && other.lift.value === 0 && other.slot !== slot) other.askew.push(velocity * LANDING.push)
+    if (-velocity * LANDING.rebound < LANDING.least) lift.jump(rest)
+    else lift.hold(rest + 0.01, -velocity * LANDING.rebound)
   }
 
   private place({ mesh, slot, lift, askew }: Entry) {
@@ -263,20 +285,28 @@ export class Letters implements Body {
 
   dispose() {
     this.motor.stop(this.step)
-    for (const paper of this.papers) paper.dispose()
+    for (const { mesh } of [...this.entries, ...this.leaving]) mesh.geometry.dispose()
     this.pile.geometry.dispose()
   }
 }
 
-/** The back of an envelope with its flap. Its lower left back corner is the origin. */
-function buildEnvelope(shade: number): BufferGeometry {
-  const { width, height, thickness, flap } = ENVELOPE
+function remove({ mesh }: Entry) {
+  mesh.geometry.dispose()
+  mesh.removeFromParent()
+}
+
+/** The back of an envelope with its flaps. Its lower left back corner is the origin. */
+function buildEnvelope(id: string): BufferGeometry {
+  const { width, height, thickness } = ENVELOPE
+  const style = styleOf(id)
   const paper = new SolidBuilder()
-  paper.block({ x: 0, y: 0, z: 0, width, height, depth: thickness, bevel: 0.25, grain: 'x', seed: 21, tint: 0.92 * shade })
-  // The dark line below the edge of the flap, and the flap.
-  for (const [out, z, tint] of [[0.9, 0.06, 0.52], [0, 0.14, 0.98]] as const) {
-    paper.add(new ShapeGeometry(new Shape().moveTo(0.4, height - 0.3).lineTo(width / 2, height * (1 - flap) - out).lineTo(width - 0.4, height - 0.3).closePath()), at(0, 0, thickness + z), tint * shade, 22)
-  }
+  paper.block({ x: 0, y: 0, z: 0, width, height, depth: thickness, bevel: 0.4, grain: 'x', seed: 21, tint: PAPER_TINT.body * style.tint / SEED_TINT })
+  // `SolidBuilder.add` makes the pattern of the paper larger.
+  const flaps = new LiveForm(backOf(style, thickness), 8).geometry
+  const tint = flaps.getAttribute('tint')
+  let index = 0
+  paper.add(flaps, at(0, 0, 0), () => tint.getX(index++), 22)
+  flaps.dispose()
   return paper.build()
 }
 

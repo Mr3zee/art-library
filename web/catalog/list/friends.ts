@@ -3,6 +3,18 @@ import type { Drive, WorldElement } from '../types.ts'
 
 const HOME = '/?friends=1'
 const FLAT = { items: [], ground: 'air', turn: null, zone: 'Friends', room: 'both' } as const
+/** The rubber and the ink are motions of the page, so the stand doesn't know when they end. The held clock moves them only with a step. */
+const rubTickOut: WorldElement['motions'][number]['play'] = async (page, step) => {
+  await page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click()
+  const countMoving = () => page.evaluate(() => document.querySelector('.address-book .sharing')?.getAnimations({ subtree: true }).filter(({ playState }) => playState === 'running' || playState === 'paused').length ?? 0)
+  for (let frames = 0, wasMoving = false; frames < 240; frames++) {
+    await step(1)
+    const isMoving = await countMoving() > 0
+    if (wasMoving && !isMoving) return
+    wasMoving ||= isMoving
+  }
+  throw new Error('The tick has no motion, or the motion has no end.')
+}
 const openAddressBook: Drive = async (page) => {
   await press(page, 'address-book')
   await page.waitForFunction(() => window.room.addressBook.isStill)
@@ -34,12 +46,12 @@ export const FRIENDS: readonly WorldElement[] = [
     ],
   },
   {
-    ...FLAT, id: 'friends-pages', name: 'Pages of the address book with the cards of friends', files: ['world/friends/BookPages.tsx', 'world/friends/OpenBook.tsx', 'world/friends/addressPages.ts', 'world/friends/HiddenPage.tsx'], url: HOME, parts: BOOK, papers: ['.address-book'],
-    states: [{ name: 'A page with friends', near: [0.3, 0.3], go: inTurn(openAddressBook, keyed('k')) }, { name: 'With 200 friends', near: [0.7, 0.3], url: '/?friends=200&each=0', go: inTurn(openAddressBook, keyed('m')) }, { name: 'Without friends', near: [0.7, 0.2], url: '/?friends=0', go: openAddressBook }],
-    motions: [{ name: 'A page turns', how: 'Press the right arrow.', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight') }],
+    ...FLAT, id: 'friends-pages', name: 'Pages of the address book with the cards of friends', files: ['world/friends/BookPages.tsx', 'world/friends/TurningLeaf.ts', 'world/friends/wordStrips.ts', 'world/friends/OpenBook.tsx', 'world/friends/addressPages.ts', 'world/friends/HiddenPage.tsx'], url: HOME, parts: BOOK, papers: ['.address-book'],
+    states: [{ name: 'A page with friends', near: [0.3, 0.3], go: inTurn(openAddressBook, keyed('k')) }, { name: 'With 200 friends', near: [0.7, 0.3], url: '/?friends=200&each=0', go: inTurn(openAddressBook, keyed('m')) }, { name: 'Without friends', near: [0.7, 0.2], url: '/?friends=0', go: openAddressBook }, { name: 'Only for you', near: [0.3, 0.25], url: '/?friends=1&hidden=1&wings=VIDEO,BOOKS,GAMES', go: inTurn(openAddressBook, word('It is right', '.address-book'), keyed('Home'), keyed('ArrowRight')) }],
+    motions: [{ name: 'A page turns', how: 'Press the right arrow.', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight') }, { name: 'Three fast presses turn three leaves', how: 'Press the right arrow three times.', url: '/?friends=200&each=0', before: inTurn(openAddressBook, keyed('Home')), play: keyed('ArrowRight', 'ArrowRight', 'ArrowRight') }],
   },
   {
-    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box gets its tick', how: 'Press a box.', before: openAddressBook, play: (page) => page.locator('.address-book').getByRole('switch', { name: 'Your reviews' }).click() }],
+    ...FLAT, id: 'friends-sharing', name: 'Card "What friends see"', files: ['world/friends/SharingCard.tsx', 'world/friends/roomWords.ts'], url: HOME, parts: BOOK, papers: ['.sharing'], states: [{ name: 'The question', near: [0.68, 0.25], go: openAddressBook }], motions: [{ name: 'A box gets its tick', how: 'Press a box.', before: openAddressBook, play: rubTickOut }],
   },
   {
     ...FLAT, id: 'friends-pocket', name: 'Pocket with the calling cards', files: ['world/friends/PocketPage.tsx'], url: HOME, parts: BOOK, papers: ['.pocket', '.book-cover'], states: [{ name: 'With blank cards', near: [0.2, 0.6], go: inTurn(openAddressBook, keyed('Home')) }], motions: [],
