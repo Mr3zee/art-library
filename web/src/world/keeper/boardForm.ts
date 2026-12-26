@@ -67,14 +67,14 @@ const FELT_TILE = 15
 export function buildFittings(): BufferGeometry {
   const brass = new SolidBuilder()
   const rose = [[3.1, 0], [3.1, 0.35], [2.7, 0.7], [1.9, 0.8], [1.5, 1.05], [0, 1.1]] as const
-  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(turned(rose, 40, 4), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
+  for (const { x, y } of [HOOK, { x: TAG.x, y: PIN.y }]) brass.add(turned(rose, 28, 2), facing(x, y, 0), (px, py) => (Math.hypot(px, py) > 1.4 ? 1 : 0.8))
   const { arm, tip } = HOOK
-  brass.add(tube([[0, 0, 0.4], [0, 0, 2.2], [0, 0, 3.4], [0, 0, 4.3], [0, 0.5, 4.87], [0, tip.y, tip.z]], arm, 8, 20), at(HOOK.x, HOOK.y, 0))
-  brass.add(new SphereGeometry(tip.radius, 24, 18), at(HOOK.x, HOOK.y + tip.y, tip.z))
+  brass.add(tube([[0, 0, 0.4], [0, 0, 2.2], [0, 0, 3.4], [0, 0, 4.3], [0, 0.5, 4.87], [0, tip.y, tip.z]], arm, 4, 12), at(HOOK.x, HOOK.y, 0))
+  brass.add(new SphereGeometry(tip.radius, 12, 9), at(HOOK.x, HOOK.y + tip.y, tip.z))
   const { radius, front } = PIN
-  brass.add(turned([[radius, 0], [radius, front - 0.9], [1.25, front - 0.7], [1.35, front - 0.3], [0.9, front], [0, front + 0.1]], 28, 4), facing(TAG.x, PIN.y, 0))
+  brass.add(turned([[radius, 0], [radius, front - 0.9], [1.25, front - 0.7], [1.35, front - 0.3], [0.9, front], [0, front + 0.1]], 18, 2), facing(TAG.x, PIN.y, 0))
   const hole = TAG.hole.radius
-  brass.add(turned([[hole + 1.25, 0], [hole + 1.2, 0.2], [hole + 0.7, 0.55], [hole + 0.1, 0.55], [hole - 0.3, 0.2], [hole - 0.25, -0.4]], 48, 4), facing(TAG.x, TAG.top - TAG.hole.below, TAG.thickness))
+  brass.add(turned([[hole + 1.25, 0], [hole + 1.2, 0.2], [hole + 0.7, 0.55], [hole + 0.1, 0.55], [hole - 0.3, 0.2], [hole - 0.25, -0.4]], 32, 2), facing(TAG.x, TAG.top - TAG.hole.below, TAG.thickness))
   return brass.build()
 }
 
@@ -93,7 +93,7 @@ const RIM = 0.16
 /** The thick paper of the tag. */
 export function buildTag(): BufferGeometry {
   const paper = new SolidBuilder()
-  paper.add(extrude(tagOutline(RIM), TAG.thickness, RIM, 3), at(0, 0, 0))
+  paper.add(extrude(tagOutline(RIM), TAG.thickness, RIM, 1), at(0, 0, 0))
   return paper.build()
 }
 
@@ -113,14 +113,14 @@ const PLY = 0.27
 function addTwine(string: SolidBuilder, points: readonly (readonly [number, number, number])[]) {
   const way: Curve<Vector3> = new CatmullRomCurve3(points.map((point) => new Vector3(...point)), false, 'centripetal')
   const length = way.getLength()
-  const count = Math.ceil(length * 5)
+  const count = Math.ceil(length * 3.5)
   const { normals, binormals } = way.computeFrenetFrames(count)
   for (const side of [0, Math.PI]) {
     const ply = Array.from({ length: count + 1 }, (_, index) => {
       const turn = side + ((index / count) * length * Math.PI * 2) / 2.6
       return way.getPointAt(index / count).addScaledVector(normals[index] ?? new Vector3(), Math.cos(turn) * PLY * 0.8).addScaledVector(binormals[index] ?? new Vector3(), Math.sin(turn) * PLY * 0.8)
     })
-    string.add(new TubeGeometry(new CatmullRomCurve3(ply), count * 2, PLY, 8), at(0, 0, 0), side === 0 ? 1 : 0.86)
+    string.add(new TubeGeometry(new CatmullRomCurve3(ply), count, PLY, 6), at(0, 0, 0), side === 0 ? 1 : 0.86)
   }
 }
 
@@ -134,7 +134,7 @@ export function buildString(): BufferGeometry {
   addTwine(string, [[x, eye + 2.2, 0.2], [x, eye + 0.7, 0.05], [x, eye - 0.1, front - 0.2], [x, eye + 1, front], [x, top - 0.6, front], knot])
   const over = PIN.y + PIN.radius + 0.55
   addTwine(string, [knot, [x - 1.1, top + 4, 1.1], [x - 1.35, PIN.y - 0.6, 1.4], [x - 0.95, over - 0.45, 1.5], [x, over, 1.5], [x + 0.95, over - 0.45, 1.5], [x + 1.35, PIN.y - 0.6, 1.4], [x + 1.1, top + 4, 1.1], knot])
-  string.add(new TorusKnotGeometry(0.72, 0.36, 96, 10, 2, 3), at(...knot))
+  string.add(new TorusKnotGeometry(0.72, 0.36, 56, 7, 2, 3), at(...knot))
   for (const [side, far] of [[-1, 3.1], [1, 2.4]] as const) addTwine(string, [knot, [x + side * 1.3, top + 1.6, 1.15], [x + side * far, top + 0.3, 1.05]])
   return string.build()
 }

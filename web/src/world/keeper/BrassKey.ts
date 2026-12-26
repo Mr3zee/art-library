@@ -61,11 +61,14 @@ export class BrassKey {
     this.group.visible = way > 0
     this.isAtKeeper = share > 0.5
     const rise = smooth(0, 0.42, way)
-    const fly = smooth(0.38, 0.94, way)
-    const open = smooth(0.5, 0.94, way)
+    const fly = smooth(0.38, 0.84, way)
+    const open = smooth(0.5, 0.84, way)
+    const down = smooth(0.74, 0.96, way)
+    // The board is over its place before it goes down, so its strut never touches the pen on the desk.
+    const high = smooth(0.38, 0.58, way) * (1 - down)
     const { group } = this.atCard
     group.position.set(MathUtils.lerp(SLOT.x, KEY_PLACE.atCard, fly), 0, MathUtils.lerp(SLOT.z, KEY_PLACE.z, fly))
-    const height = MathUtils.lerp(MathUtils.lerp(SLOT.hidden, SLOT.out, rise), 0, fly) + ARC * 4 * fly * (1 - fly)
+    const height = MathUtils.lerp(SLOT.hidden, SLOT.out, rise) - SLOT.out * down + ARC * high
     this.atCard.stand(height, open)
     const { up, z, turn } = holdKey(lift)
     // A key in the hand is too far from the felt for a shadow, so the empty board has none.
