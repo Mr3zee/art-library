@@ -114,7 +114,7 @@ export class LampObject implements Body {
   private readonly cone: SpotLight
   private readonly swing = new Spring(0, 0.0012, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
   private readonly pull = new Spring(0, 0.1, tokens['motion.swing'])
-  private readonly filament = new Filament(tokens['motion.light'] / 560)
+  private readonly filament = new Filament(tokens['motion.light'] / 700)
   /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
   private eye = 1
   /** The time until the cord moves the switch. */
@@ -190,15 +190,15 @@ export class LampObject implements Body {
         materials.enamelRim,
       ),
       new Mesh(shape([[radius - 0.4, -height - 2.4], ...inside]), materials.enamelInside),
-      new Mesh(turned(BULB_FORM, 48).translate(0, -drop, 0), materials.bulb),
-      this.glowInside(shape([[radius - 1.2, -height - 2], ...inside.map(([x, y]) => [Math.max(0, x - 0.5), y - 0.5] as const)]), turned(BULB_FORM.map(([x, y]) => [x * 1.02, y - 0.1] as const), 48).translate(0, -drop, 0)),
+      new Mesh(turned(BULB_FORM, 40, 2).translate(0, -drop, 0), materials.bulb),
+      this.glowInside(shape([[radius - 1.2, -height - 2], ...inside.map(([x, y]) => [Math.max(0, x - 0.5), y - 0.5] as const)]), turned(BULB_FORM.map(([x, y]) => [x * 1.02, y - 0.1] as const), 40, 2).translate(0, -drop, 0)),
     )
     const brass = new SolidBuilder()
     // The fitting: a ribbed cap, a gallery with three screws, and the socket.
     brass.add(
       turned(
         [[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.6, 27], [3.3, 30.6], [2.9, GRIP.top], [2.2, GRIP.top], [2, GRIP.top - 0.8], [2, GRIP.hole], [0, GRIP.hole]],
-        64,
+        48,
       ),
       at(0, -drop, 0),
     )
@@ -209,21 +209,17 @@ export class LampObject implements Body {
     brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]], 32), at(0, -drop, 0))
     body.add(new Mesh(brass.build(), materials.brass))
     body.add(new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord))
-    const halo = new Mesh(new PlaneGeometry(300, 300), materials.halo)
-    halo.position.set(0, -drop - height + 4, 14)
-    halo.renderOrder = 3
-    body.add(halo)
 
     const chain = new SolidBuilder()
     const count = Math.round(CORD_MM / 2.7)
-    for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 14, 10), at(0, -index * 2.7, 0))
+    for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 10, 8), at(0, -index * 2.7, 0))
     chain.add(turned([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]], 28), at(0, -CORD_MM, 0))
     this.string.add(new Mesh(chain.build(), materials.hand))
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
   }
 
-  /** The light of the bulb on the white enamel, bright above the bulb and weak at the rim, and the hot wire behind the frosted glass. */
+  /** The halo of the lamp, the light of the bulb on the white enamel, bright above the bulb and weak at the rim, and the hot wire behind the frosted glass. */
   private glowInside(shade: BufferGeometry, glass: BufferGeometry): Mesh {
     const bulb = new Vector3(0, BULB.y - this.drop, 0)
     const [place, normal] = [new Vector3(), new Vector3()]
@@ -242,11 +238,13 @@ export class LampObject implements Body {
       return Math.min(1, (NEAREST / distance) ** 2 * (0.35 + 0.65 * Math.abs(way.dot(normal) / distance)))
     })
     lay(glass, () => Math.max(0, normal.dot(TO_READER)) ** 3)
-    const merged = mergeGeometries([shade, glass])
-    shade.dispose()
-    glass.dispose()
+    // The halo around the lamp has the same material, so all of it is one drawing.
+    const around = new PlaneGeometry(300, 300).translate(0, 4 - this.drop - SHADE.height, 14)
+    const parts = [shade, glass, around]
+    const merged = mergeGeometries(parts)
+    for (const part of parts) part.dispose()
     const mesh = new Mesh(merged, this.materials.halo)
-    mesh.renderOrder = 2
+    mesh.renderOrder = 3
     return mesh
   }
 
@@ -458,13 +456,13 @@ function braid(top: number, bottom: number) {
   const length = top - bottom
   const strand = (phase: number) => {
     const turns = length / 9
-    const steps = Math.ceil(turns * 12)
+    const steps = Math.ceil(turns * 9)
     const path = Array.from({ length: steps + 1 }, (_, index) => {
       const share = index / steps
       const angle = share * turns * Math.PI * 2 + phase
       return new Vector3(Math.cos(angle) * 0.85, top - share * length, Math.sin(angle) * 0.85)
     })
-    return new TubeGeometry(new CatmullRomCurve3(path), steps, 1.05, 9)
+    return new TubeGeometry(new CatmullRomCurve3(path), steps, 1.05, 6)
   }
   const strands = [strand(0), strand(Math.PI)]
   const merged = mergeGeometries(strands)

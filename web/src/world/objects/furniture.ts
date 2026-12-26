@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   CylinderGeometry,
   Matrix4,
   PlaneGeometry,
@@ -136,7 +137,10 @@ export function addOldCards(paper: SolidBuilder, { x, y, width, height }: Drawer
     const high = height - 1.2 + ((card * 37) % 5) * 0.2
     const aside = (((card * 23) % 7) - 3) * 0.12
     const tint = isGuide ? 0.72 : 0.92 + ((card * 29) % 6) * 0.015
-    paper.block({ x: x + 0.4 + aside, y, z, width: width - 0.8, height: high, depth: isGuide ? 0.9 : 1.1, bevel: 0.12, grain: 'x', seed: card, tint })
+    const thick = isGuide ? 0.9 : 1.1
+    if (card === cards - 1) paper.block({ x: x + 0.4 + aside, y, z, width: width - 0.8, height: high, depth: thick, bevel: 0.12, grain: 'x', seed: card, tint })
+    // Only the upper edge of the other cards is in sight, so they are plain boxes.
+    else paper.add(new BoxGeometry(width - 0.8, high, thick), at(x + aside + width / 2, y + high / 2, z + thick / 2), tint, card)
     if (!isGuide) continue
     const tab = (width - 4) / GUIDE.tabs
     paper.block({ x: x + 2 + (Math.floor(card / GUIDE.each) % GUIDE.tabs) * tab, y: y + high - 1, z, width: tab - 1, height: GUIDE.above + height + 1 - high, depth: 0.9, bevel: 0.3, grain: 'x', seed: card, tint })

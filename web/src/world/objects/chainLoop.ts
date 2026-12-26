@@ -38,7 +38,7 @@ export function placeOnLoop({ radius, high }: ChainLoop, distance: number): { x:
 
 export function buildLink(isSmall: boolean): BufferGeometry {
   const link = new SolidBuilder()
-  link.add(isSmall ? new TorusGeometry(HALF_MM, WIRE_MM, 6, 14) : new TorusGeometry(HALF_MM, WIRE_MM, 8, 22), new Matrix4().makeScale(1, LONG, 1))
+  link.add(isSmall ? new TorusGeometry(HALF_MM, WIRE_MM, 4, 10) : new TorusGeometry(HALF_MM, WIRE_MM, 5, 14), new Matrix4().makeScale(1, LONG, 1))
   return link.build()
 }
 

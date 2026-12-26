@@ -83,7 +83,7 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
     const angle = (mark / 2) * MAX_ANGLE
     plate.block({ x: Math.cos(angle) * 25 + 8 - 2, y: Math.sin(angle) * 25 - 0.5, z: -0.4, width: mark === 0 ? 5 : 3, height: 1, depth: 1.4, bevel: 0.3, grain: 'x', seed: 3 })
   }
-  plate.add(new TorusGeometry(25, 1.1, 10, 56, 2 * MAX_ANGLE + 0.3), at(8, 0, 0.4).multiply(at(0, 0, 0).makeRotationZ(-MAX_ANGLE - 0.15)))
+  plate.add(new TorusGeometry(25, 1.1, 8, 40, 2 * MAX_ANGLE + 0.3), at(8, 0, 0.4).multiply(at(0, 0, 0).makeRotationZ(-MAX_ANGLE - 0.15)))
   // The scale: a flat bar with marks beside the chain.
   const long = way - SCALE.below - SCALE.from
   plate.block({ x: SCALE.x, y: SCALE.from - 3, z: -3, width: 4.4, height: long + 6, depth: 2, bevel: 0.8, grain: 'y', seed: 4 })

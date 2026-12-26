@@ -27,10 +27,10 @@ const TAG_OUT_MM = 14
 /** The ring hangs beside the tag, because the way of a pull has no space below it. */
 const RING = { x: 50, y: 50, radius: 15, wire: 2.4, cord: 30 }
 /** The eye around the wire of the ring, and the cord that begins on it. */
-const EYE = { radius: 3.3, wire: 0.9 }
+const EYE = { radius: 2.95, wire: 0.55 }
 const CORD = { foot: 4, radius: 0.7 }
 /** The ring hangs this far in front of the crate. Its eye needs the space. */
-const RING_OUT_MM = 4.6
+const RING_OUT_MM = 3.5
 /** The hole in the front of the crate where the cord goes in. */
 const HOLE_MM = 2.6
 /** The ring stays here after the first pull, and here after the second one. */
@@ -150,13 +150,13 @@ export class CrateObject implements Body {
     // The nail that holds the tag.
     nails.add(new SphereGeometry(1.9, 18, 10), at(TAG.x, height - 14 + 4.6, DEPTH + 2.6))
     // The cord of the ring comes out of a brass eyelet.
-    nails.add(new TorusGeometry(HOLE_MM, 1, 12, 32), at(RING.x, RING.y + RING.cord, DEPTH + 0.8))
+    nails.add(new TorusGeometry(HOLE_MM, 1, 8, 24), at(RING.x, RING.y + RING.cord, DEPTH + 0.8))
     const ring = new SolidBuilder()
-    ring.add(new TorusGeometry(RING.radius, RING.wire, 16, 64), at(0, -RING.radius, 0))
-    ring.add(new TorusGeometry(EYE.radius, EYE.wire, 12, 32), at(0, 0, 0).makeRotationY(Math.PI / 2))
+    ring.add(new TorusGeometry(RING.radius, RING.wire, 12, 48), at(0, -RING.radius, 0))
+    ring.add(new TorusGeometry(EYE.radius, EYE.wire, 8, 24), at(0, 0, 0).makeRotationY(Math.PI / 2))
     // The wire gets longer with the way of the ring. It is a part of the ring, so both are one draw call.
     const { cord } = RING
-    ring.add(tube([[0, CORD.foot, 0], [0, cord * 0.4, 0], [0, cord * 0.7, 0], [0, cord - 3.4, 0], [0, cord - 1.2, -0.7], [0, cord - 0.4, -2.6], [0, cord - 0.4, -RING_OUT_MM - 3]], CORD.radius, 6, 12), at(0, 0, 0))
+    ring.add(tube([[0, CORD.foot, 0], [0, cord * 0.4, 0], [0, cord * 0.7, 0], [0, cord - 3.4, 0], [0, cord - 1.2, -0.7], [0, cord - 0.4, -2.6], [0, cord - 0.4, -RING_OUT_MM - 3]], CORD.radius, 5, 8), at(0, 0, 0))
     this.ringMesh = new Mesh(ring.build(), materials.brass)
     this.ringMesh.userData[SOLID] = true
     const points = this.ringMesh.geometry.getAttribute('position')
