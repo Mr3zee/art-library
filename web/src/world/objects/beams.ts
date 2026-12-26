@@ -1,5 +1,6 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, MathUtils, PerspectiveCamera, RGBAFormat, SpotLight, Vector3, type ColorRepresentation } from 'three'
 import type { Tokens } from '../../design/schema.ts'
+import type { LampLight } from '../rooms/RoomDescription.ts'
 import { isCut, type Room } from '../room.ts'
 
 /** The size of the picture of a beam. A beam has only soft edges. */
@@ -142,12 +143,12 @@ function drawBeam({ position, target, angle }: SpotLight, shape: Beam['shape']):
  * reach the spines. This light comes from a point in front of it, at the height of the rim: the opaque shade keeps
  * the wall above this height dark, at each distance.
  */
-export function lampBeam(room: Room, tokens: Tokens, rim: number): BeamLight {
+export function lampBeam(room: Room, { color, power, distance }: LampLight, rim: number): BeamLight {
   return new BeamLight(room, {
-    position: new Vector3(room.lamp.x, rim, room.width * tokens['light.lamp-distance']),
+    position: new Vector3(room.lamp.x, rim, room.width * distance),
     target: new Vector3(room.width * 0.5, room.height * 0.42, -60),
-    power: tokens['light.lamp'],
-    color: tokens['color.light'],
+    power,
+    color,
     beside: 0.5,
     shape: ({ y }) => MathUtils.lerp(1, BOUNCE_UP, MathUtils.smoothstep(y, -0.05, 0.09)),
   })

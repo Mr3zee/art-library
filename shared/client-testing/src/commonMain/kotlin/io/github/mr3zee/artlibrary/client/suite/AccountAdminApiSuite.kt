@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
@@ -168,6 +169,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
     fun deletesAnAccount() = test {
         befriendBobAndCat()
         val bob = id("bob")
+        accounts.setState(bob, AccountState.OFF)
         assertEquals(listOf("ann", "cat"), accounts.delete(bob).accounts.map { it.userName })
         assertError(404, ApiErrorCode.NOT_FOUND) { accounts.delete(bob) }
         assertNoSignIn("bob")
@@ -180,6 +182,38 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         assertEquals(0, view.friends.size + view.letters.size + view.sentRequests.size)
         // A new request gets the answer that each unknown user gets.
         assertEquals(listOf("bob", "nobody"), friends.sendRequest("bob").let { friends.sendRequest("nobody") }.sentRequests.map { it.address })
+    }
+
+    /** Off is reversible, and a deletion isn't. So a deletion always has a stop before it (P-159). */
+    @Test
+    fun deletesOnlyAnAccountThatIsOff() = test {
+        val before = accounts.getAccounts()
+        val bob = id("bob")
+        assertError(409, ApiErrorCode.CONFLICT) { accounts.delete(bob) }
+        accounts.setState(bob, AccountState.OFF)
+        accounts.setState(bob, AccountState.ACTIVE)
+        assertError(409, ApiErrorCode.CONFLICT) { accounts.delete(bob) }
+        assertEquals(before, accounts.getAccounts())
+        assertEquals("bob", signIn("bob").userName)
+    }
+
+    /** Each registration obeys the new mode at once, and everybody can read it. */
+    @Test
+    fun setsWhoCanRegister() = test {
+        suspend fun register(name: String, code: String? = null) = auth.register(RegisterRequest(name, "correct horse", name, code))
+
+        assertEquals(RegistrationMode.CLOSED, accounts.setRegistrationMode(RegistrationMode.CLOSED).registrationMode)
+        assertError(403, ApiErrorCode.REGISTRATION_CLOSED) { register("dan") }
+        val answer = accounts.setRegistrationMode(RegistrationMode.INVITE)
+        assertEquals(answer, auth.instance())
+        assertError(404, ApiErrorCode.INVALID_INVITE) { register("dan") }
+        register("dan", auth.createInvite().code)
+        // The new reader is signed in now.
+        assertError(403, ApiErrorCode.FORBIDDEN) { accounts.setRegistrationMode(RegistrationMode.OPEN) }
+        assertEquals(RegistrationMode.INVITE, auth.instance().registrationMode)
+        signIn("ann")
+        accounts.setRegistrationMode(RegistrationMode.OPEN)
+        register("eve")
     }
 
     /** Signs in `ann`, and waits until each service deleted the data. */
@@ -284,6 +318,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         assertEquals(null, account("bob").passwordLinkExpiresAt)
         accounts.setState(id("bob"), AccountState.ACTIVE)
         assertBadLink(code)
+        accounts.setState(id("cat"), AccountState.OFF)
         accounts.delete(id("cat"))
         assertBadLink(codeOfCat)
         for (unknown in listOf("", "wrong", "A".repeat(43))) assertBadLink(unknown)

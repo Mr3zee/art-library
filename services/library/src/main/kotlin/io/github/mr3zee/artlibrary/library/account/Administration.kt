@@ -54,7 +54,7 @@ class PasswordLink(val code: String, val expiresAt: Instant)
 class AccountDeletion(val accountId: Uuid, val userName: String)
 
 /**
- * The actions of an administrator on the accounts. `administration.proto` has the rules.
+ * The actions of an administrator on the accounts and on the registration. `administration.proto` has the rules.
  *
  * @param forget deletes the copies of a user name in memory
  */
@@ -100,9 +100,14 @@ class Administration(
         if (isOff) log.info("An administrator turned an account off.") else log.info("An administrator turned an account on.")
     }
 
-    /** All data of this service is gone with the commit. The other services follow, see [deletions]. */
+    /**
+     * Deletes only an account that is off (P-159). Nobody can bring it back, so the reversible step always comes first.
+     *
+     * All data of this service is gone with the commit. The other services follow, see [deletions].
+     */
     suspend fun delete(administratorId: String, accountId: String) {
         val name = change(administratorId, accountId) { account ->
+            if (!account[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This account isn't off. Turn it off first.")
             val id = account[AccountTable.id]
             AccountDeletionTable.insert {
                 it[AccountDeletionTable.accountId] = id
@@ -141,23 +146,34 @@ class Administration(
         if (isCanceled) log.info("An administrator canceled a password link.")
     }
 
-    /**
-     * Runs [action] with the locked account. One change runs at a time: two administrators can't turn each other off, so one of them always
-     * stays active.
-     */
-    private suspend fun <T> change(administratorId: String, accountId: String, action: JdbcTransaction.(ResultRow) -> T): T = database.write {
-        exec("SELECT pg_advisory_xact_lock($ADMINISTRATION_LOCK)", explicitStatementType = StatementType.SELECT)
-        val administrator = requireAdministrator(administratorId)
-        val id = parseId(accountId)
-        if (id == administrator[AccountTable.id]) {
-            fail(ErrorKind.WRONG_STATE, "This is your own account. Another administrator can change it.")
+    /** The registrations obey the new mode from the commit on. The accounts and the open invites stay as they are. */
+    suspend fun setRegistrationMode(administratorId: String, mode: RegistrationMode) {
+        administer(administratorId) { _ -> storeRegistrationMode(mode) }
+        log.info("An administrator changed the registration mode.")
+    }
+
+    /** Runs [action] with the locked account, which is never the own one. */
+    private suspend fun <T> change(administratorId: String, accountId: String, action: JdbcTransaction.(ResultRow) -> T): T =
+        administer(administratorId) { administrator ->
+            val id = parseId(accountId)
+            if (id == administrator[AccountTable.id]) {
+                fail(ErrorKind.WRONG_STATE, "This is your own account. Another administrator can change it.")
+            }
+            action(lockAccount(id))
         }
-        action(lockAccount(id))
+
+    /**
+     * Checks the role in the transaction of the change. One change runs at a time: two administrators can't turn each other off, so one of them
+     * always stays active.
+     */
+    private suspend fun <T> administer(administratorId: String, action: JdbcTransaction.(administrator: ResultRow) -> T): T = database.write {
+        exec("SELECT pg_advisory_xact_lock($ADMINISTRATION_LOCK)", explicitStatementType = StatementType.SELECT)
+        action(requireAdministrator(administratorId))
     }
 
     private fun requireAdministrator(id: String): ResultRow =
         findAccount(id)?.takeIf { it[AccountTable.role] == AccountRole.ADMINISTRATOR && !it[AccountTable.isOff] }
-            ?: fail(ErrorKind.FORBIDDEN, "Only an administrator can manage the accounts.")
+            ?: fail(ErrorKind.FORBIDDEN, "Only an administrator can do this.")
 
     // The work for the other services.
 
@@ -186,7 +202,7 @@ class Administration(
     private companion object {
         val PASSWORD_LINK_LIFETIME = 1.hours
 
-        /** `Accounts` has the lock 1. */
+        /** `lockRegistrations` has the lock 1. */
         const val ADMINISTRATION_LOCK = 2
         val log = LoggerFactory.getLogger(Administration::class.java)
     }

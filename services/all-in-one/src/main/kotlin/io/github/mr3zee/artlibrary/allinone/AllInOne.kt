@@ -56,6 +56,7 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
          * @param runCatalog a test replaces it to use other sources of books
          * @param runLibrary a test replaces it to use another clock
          * @param runFederation a test replaces it to use another clock
+         * @param runGateway a test replaces it to use another clock
          */
         fun start(
             config: AllInOneConfig,
@@ -64,6 +65,7 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
             runLibrary: (LibraryConfig, OpenTelemetry) -> GrpcService = { library, tracing -> startLibrary(library, tracing) },
             runFederation: (FederationConfig, OpenTelemetry) -> Federation =
                 { federation, tracing -> startFederation(federation, tracing, onLostDatabase = ::stopOnly) },
+            runGateway: (GatewayConfig, OpenTelemetry) -> Gateway = { gateway, tracing -> Gateway.start(gateway, tracing) },
         ): AllInOne {
             val started = mutableListOf<AutoCloseable>()
             try {
@@ -88,7 +90,7 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
                     libraryAddress = "$LOOPBACK:${library.port}",
                     federationAddress = "$LOOPBACK:${federation?.port ?: NO_SERVICE_PORT}",
                 )
-                val gateway = Gateway.start(gatewayConfig, telemetry).also { started += it }
+                val gateway = runGateway(gatewayConfig, telemetry).also { started += it }
                 return AllInOne(started, gateway.port)
             } catch (e: Throwable) {
                 try {

@@ -9,9 +9,11 @@ import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.RefusalReason
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.common.grpcServer
+import io.github.mr3zee.artlibrary.common.refusalReason
 import io.github.mr3zee.artlibrary.federation.grpc.withReads
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.remote.INBOX_PLACES_OF_OWNER
@@ -352,6 +354,13 @@ suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String
     val status = assertFailsWith<GrpcStatusException> { call() }.status
     assertEquals(code, status.statusCode, status.description)
     return status.description
+}
+
+/** Checks the reason too, because the app makes its text from it. */
+suspend fun assertRefused(code: GrpcStatusCode, reason: RefusalReason, call: suspend () -> Unit): String? {
+    val exception = assertFailsWith<GrpcStatusException> { call() }
+    assertEquals(code to reason, exception.status.statusCode to exception.refusalReason, exception.status.description)
+    return exception.status.description
 }
 
 class TestClock(private var now: Instant = Instant.parse("2026-12-22T10:00:00Z")) : Clock {

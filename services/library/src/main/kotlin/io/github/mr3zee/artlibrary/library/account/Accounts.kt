@@ -65,7 +65,6 @@ class Accounts(
     private val database: ServiceDatabase,
     private val instanceName: String,
     private val instanceWings: Set<Wing>,
-    private val registrationMode: RegistrationMode,
     private val passwords: PasswordHasher,
     private val signInLimiter: AttemptLimiter,
     private val passwordChangeLimiter: AttemptLimiter,
@@ -73,8 +72,9 @@ class Accounts(
     private val passwordLinkLimiter: AttemptLimiter,
     private val clock: Clock,
 ) {
-    suspend fun instanceInfo(): InstanceInfo =
-        InstanceInfo(instanceName, registrationMode, hasAccounts = database.query { hasAccounts() }, instanceWings)
+    suspend fun instanceInfo(): InstanceInfo = database.query {
+        InstanceInfo(instanceName, readRegistrationMode(), hasAccounts(), instanceWings)
+    }
 
     suspend fun register(
         userName: String,
@@ -96,11 +96,11 @@ class Accounts(
         database.query { checkRegistration(name, codeHash) }
         val passwordHash = passwords.hash(password)
         return database.write {
-            // One registration at a time: only one account is the first one, and an invite works one time.
-            exec("SELECT pg_advisory_xact_lock($REGISTRATION_LOCK)", explicitStatementType = StatementType.SELECT)
+            // Only one account is the first one, an invite works one time, and the registration mode can't change before the commit.
+            lockRegistrations()
             val isFirst = !hasAccounts()
             checkRegistration(name, codeHash)
-            if (!isFirst && registrationMode == RegistrationMode.INVITE) {
+            if (!isFirst && readRegistrationMode() == RegistrationMode.INVITE) {
                 InviteTable.deleteWhere { InviteTable.codeHash eq checkNotNull(codeHash) }
             }
             val role = if (isFirst) AccountRole.ADMINISTRATOR else AccountRole.MEMBER
@@ -111,7 +111,7 @@ class Accounts(
     }
 
     private fun checkRegistration(userName: String, codeHash: ByteArray?) {
-        if (hasAccounts()) when (registrationMode) {
+        if (hasAccounts()) when (readRegistrationMode()) {
             RegistrationMode.OPEN -> Unit
             RegistrationMode.CLOSED -> fail(ErrorKind.FORBIDDEN, "This instance doesn't accept new accounts.")
             RegistrationMode.INVITE -> if (codeHash == null || !isInvite(codeHash)) {
@@ -440,9 +440,6 @@ class Accounts(
         /** A use of a session changes the stored expiry only when the expiry moves by more than this time. */
         val SESSION_RENEWAL_STEP = 5.minutes
         val INVITE_LIFETIME = 7.days
-
-        /** `Administration` has the other advisory lock of the service. */
-        const val REGISTRATION_LOCK = 1
 
         fun hasAccounts(): Boolean = !AccountTable.selectAll().limit(1).empty()
 

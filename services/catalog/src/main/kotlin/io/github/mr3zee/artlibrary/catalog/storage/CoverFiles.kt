@@ -13,6 +13,7 @@ import java.nio.ByteBuffer
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
+import kotlin.io.path.fileSize
 import kotlin.io.path.isWritable
 import kotlin.io.path.readBytes
 
@@ -53,6 +54,9 @@ internal class CoverFiles private constructor(private val directory: Path) {
     suspend fun open(key: String): FileChannel? = withContext(Dispatchers.IO) {
         path(key).takeIf { it.exists() }?.let { FileChannel.open(it, StandardOpenOption.READ) }
     }
+
+    /** Returns `null` when the file doesn't exist. */
+    suspend fun sizeOf(key: String): Long? = withContext(Dispatchers.IO) { path(key).takeIf { it.exists() }?.fileSize() }
 
     suspend fun read(key: String): ByteArray = withContext(Dispatchers.IO) { path(key).readBytes() }
 

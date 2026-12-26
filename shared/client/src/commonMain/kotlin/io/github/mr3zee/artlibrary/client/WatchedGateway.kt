@@ -5,9 +5,11 @@ import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.export.ExportRequest
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
@@ -30,6 +32,7 @@ import io.github.mr3zee.artlibrary.api.records.ManualRecordRequest
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.export.ExportApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
@@ -67,6 +70,7 @@ internal class WatchedGateway(
     override val friends: FriendsApi = WatchedFriends(api.friends)
     override val visits: VisitApi = WatchedVisits(api.visits)
     override val sharing: SharingApi = WatchedSharing(api.sharing)
+    override val export: ExportApi = WatchedExport(api.export)
     override val federation: FederationAdminApi = WatchedFederation(api.federation)
     override val accounts: AccountAdminApi = WatchedAccounts(api.accounts)
 
@@ -236,6 +240,11 @@ internal class WatchedGateway(
         override suspend fun setHidden(itemId: String, hidden: Boolean) = watch { api.setHidden(itemId, hidden) }
     }
 
+    /** No ID in the call names the account, so without the check the user could get the data of the other account. */
+    private inner class WatchedExport(private val api: ExportApi) : ExportApi {
+        override suspend fun export(request: ExportRequest, receive: (ByteArray) -> Unit) = watchVerified { api.export(request, receive) }
+    }
+
     /** The settings belong to the instance, and the gateway checks the role of the account. */
     private inner class WatchedFederation(private val api: FederationAdminApi) : FederationAdminApi {
         override suspend fun getSettings() = watch { api.getSettings() }
@@ -259,5 +268,6 @@ internal class WatchedGateway(
         override suspend fun delete(accountId: String) = watch { api.delete(accountId) }
         override suspend fun createPasswordLink(accountId: String) = watch { api.createPasswordLink(accountId) }
         override suspend fun cancelPasswordLink(accountId: String) = watch { api.cancelPasswordLink(accountId) }
+        override suspend fun setRegistrationMode(mode: RegistrationMode) = watch { api.setRegistrationMode(mode) }
     }
 }

@@ -66,8 +66,11 @@ service InstanceSettingsService {
   // - ABORTED: `key_id` isn't the ID of the current key, for example because another call ended a rotation. Nothing changed.
   // - FAILED_PRECONDITION: the instance has no domain, or the mode is OFF.
   // - FAILED_PRECONDITION: the service can't load the published document, or the document has another key than the current one.
-  //   No other instance could check the new key. The description has the reason, for the administrator. Nothing changed.
+  //   No other instance could check the new key. Nothing changed.
   // - FAILED_PRECONDITION: the key file doesn't have the current key. The service can't write the file.
+  //
+  // Each error of the three calls for the key has a `RefusalReason` of `services/common` in the trailer `art-library-refusal`. The description
+  // is only for the log and for `curl`.
   rpc StartKeyRotation(StartKeyRotationRequest) returns (StartKeyRotationResponse);
 
   // Finishes a rotation that waits, without a check of the published document. The administrator confirms that other instances can

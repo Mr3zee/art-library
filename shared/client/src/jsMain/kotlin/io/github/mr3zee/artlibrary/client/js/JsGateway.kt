@@ -4,6 +4,7 @@ package io.github.mr3zee.artlibrary.client.js
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -72,6 +73,8 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param friendCount the number of more friends, for a large address book. They need a [domain].
  * @param cratedBooks the number of books in the crate. A large number fills the crate.
  * @param openWings the wings that the instance has, for example `BOOKS` and `VIDEO`. The account opened them all.
+ * @param readerCount the number of accounts of the instance, for a long ledger of the administrator
+ * @param selfTestOutcome a value of `SelfTestOutcome` for each check of the self-test, or `null` for a usual instance
  */
 @JsExport
 fun createInMemoryGateway(
@@ -85,6 +88,8 @@ fun createInMemoryGateway(
     friendCount: Int = 0,
     cratedBooks: Int = 0,
     openWings: Array<String> = arrayOf(Wing.BOOKS.name),
+    readerCount: Int = 0,
+    selfTestOutcome: String? = null,
 ): JsGateway = JsGateway(
     InMemoryGateway(
         seed = if (isNew) MemorySeed.EMPTY else MemorySeed.DEMO,
@@ -98,6 +103,8 @@ fun createInMemoryGateway(
         friendCount = friendCount,
         cratedBooks = cratedBooks,
         openWings = openWings.map(Wing::valueOf).toSet(),
+        readerCount = readerCount,
+        selfTestOutcome = selfTestOutcome?.let(SelfTestOutcome::valueOf),
     ),
 )
 

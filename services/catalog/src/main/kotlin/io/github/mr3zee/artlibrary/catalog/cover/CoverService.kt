@@ -26,14 +26,20 @@ internal class CoverService(
 ) {
     suspend fun find(key: String): Cover? = if (KEY.matches(key)) covers.find(key) else null
 
-    suspend fun upload(accountId: String, content: ByteArray, contentType: String): Cover {
+    suspend fun upload(accountId: String, content: ByteArray, contentType: String, copiedFromFriend: Boolean): Cover {
         checkAccount(accountId)
         if (contentType !in BookLimits.COVER_CONTENT_TYPES) invalid("A cover is a JPEG, PNG, or WebP image.")
         if (content.isEmpty()) invalid("The cover is empty.")
         if (content.size > BookLimits.COVER_MAX_BYTES) invalid("The cover is larger than 2 MiB.")
         val image = converter.convert(content, contentType, UPLOAD_TIME)
             ?: throw CatalogException(Kind.BUSY, "The service has too many covers to convert. Try again in a minute.")
-        return store(image, accountId)
+        return store(image, accountId, copiedFromFriend)
+    }
+
+    /** The covers that the account uploaded itself, with the sizes of their files. */
+    suspend fun uploadedBy(accountId: String): List<Pair<String, Long>> {
+        checkAccount(accountId)
+        return covers.uploadedBy(accountId).mapNotNull { key -> files.sizeOf(key)?.let { key to it } }
     }
 
     /**
@@ -66,7 +72,7 @@ internal class CoverService(
         null
     }
 
-    private suspend fun store(image: CoverImage, accountId: String?): Cover {
+    private suspend fun store(image: CoverImage, accountId: String?, copiedFromFriend: Boolean = false): Cover {
         val hash = MessageDigest.getInstance("SHA-256").digest(image.content)
         val cover = Cover(
             key = HexFormat.of().formatHex(hash),
@@ -75,7 +81,7 @@ internal class CoverService(
             height = image.height,
             dominantColors = image.dominantColors,
         )
-        covers.store(cover, accountId) { files.writeNow(cover.key, image.content) }
+        covers.store(cover, accountId, copiedFromFriend) { files.writeNow(cover.key, image.content) }
         return cover
     }
 

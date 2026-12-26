@@ -141,6 +141,8 @@ export const MOTIONS: readonly Motion[] = [
   { name: 'typing', start: (page) => page.keyboard.type('the river', { delay: 90 }) },
   { name: 'drawer in', start: async (page) => { await press(page, 'drawer-2'); await waitFor(page, '.catalog-card', false) } },
   { name: 'desk', start: (page) => press(page, 'desk-call') },
+  { name: 'to the keeper’s side', start: (page) => press(page, 'keeper-key') },
+  { name: 'back to the card', start: (page) => press(page, 'keeper-key') },
   { name: 'desk away', start: (page) => page.keyboard.press('Escape') },
   {
     name: 'address book',

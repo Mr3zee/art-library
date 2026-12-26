@@ -16,6 +16,10 @@ export interface DeskControls {
   /** The server reads the card. */
   isSending: boolean
   isDrawerOpen: boolean
+  /** The account has the role `ADMINISTRATOR`, so the brass key is on the desk. */
+  isKeeper: boolean
+  /** The reader is at the keeper's side of the desk. It is never `true` without the role. */
+  isAtKeeper: boolean
   /** The reader writes on the card. */
   hasForm: boolean
   /** The name on the card isn't saved, because the session ended before. */
@@ -23,13 +27,15 @@ export interface DeskControls {
   cards: Pick<CardsState, 'front' | 'hasOther' | 'isTaken'>
   /** The bell on the bookcase: it calls the desk, and it sends it away. */
   ring: () => void
-  /** Goes one step back: from the drawer, and then from the desk. */
+  /** Goes one step back: from the drawer or the keeper's side, and then from the desk. */
   leave: () => void
   /** Pushes the card into the slot. A card without changes only goes back into the desk. */
   handIn: () => void
   /** Takes the card out of the slot, which ends the session. */
   takeCard: () => void
   setDrawer: (isOpen: boolean) => void
+  /** Goes along the desk to the keeper's side, or back to the card. */
+  setAtKeeper: (isAtKeeper: boolean) => void
   toggleSound: () => void
 }
 
@@ -55,6 +61,7 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
   const [isCalled, setIsCalled] = useState(false)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [isTaken, setIsTaken] = useState(false)
+  const [wantsKeeper, setWantsKeeper] = useState(false)
   const [hasLostName, setHasLostName] = useState(false)
   const isOut = phase === 'SIGNED_OUT' || phase === 'FIRST_RUN'
   const [wasOut, setWasOut] = useState(isOut)
@@ -71,6 +78,10 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
   // The server didn't end the session, so the card comes back.
   if (isTaken && !card.isBusy && card.problem) setIsTaken(false)
 
+  // The role is the only condition for the keeper's side. A sign-out, the end of the session, and an answer 403 all change it, and a later role doesn't bring the reader back.
+  const isKeeper = card.account?.role === 'ADMINISTRATOR'
+  if (wantsKeeper && !isKeeper) setWantsKeeper(false)
+
   // The reader can sign in or out in another tab.
   useEffect(() => {
     const onVisible = () => {
@@ -84,6 +95,7 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
 
   const isHere = (isOut && !isRoomBusy) || (isCalled && !isBookLeaving)
   const view = !isHere ? 'library' : isDrawerOpen ? 'drawer' : 'desk'
+  const isAtKeeper = view === 'desk' && isKeeper && wantsKeeper
   const isSending = form?.isSending === true
   const leaveDesk = () => {
     if (!isCalled || card.isBusy || isSending) return
@@ -91,10 +103,18 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
     cardModel.forgetInvite()
     cardModel.dismissProblem()
     setIsCalled(false)
+    setWantsKeeper(false)
     onHome('desk-call')
   }
+  const setAtKeeper = (isWanted: boolean) => {
+    if (isWanted && (!isKeeper || !isCalled || card.isBusy || isSending || isTaken)) return
+    setIsDrawerOpen(false)
+    setWantsKeeper(isWanted)
+    onHome('keeper-key')
+  }
   const leave = () => {
-    if (isDrawerOpen) {
+    if (isAtKeeper) setAtKeeper(false)
+    else if (isDrawerOpen) {
       setIsDrawerOpen(false)
       onHome('desk-drawer')
     } else leaveDesk()
@@ -119,6 +139,7 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
       cardModel.signOut()
     },
     setDrawer: setIsDrawerOpen,
+    setAtKeeper,
     toggleSound,
   })
   const isNew = form?.kind === 'REGISTER'
@@ -128,9 +149,11 @@ export function useDesk({ isRoomBusy, isBookLeaving, onHome, onPush, toggleSound
     desk: {
       view,
       isOut,
-      isCardUp: view === 'desk' && phase !== 'UNKNOWN',
+      isCardUp: view === 'desk' && !isAtKeeper && phase !== 'UNKNOWN',
       isSending,
       isDrawerOpen,
+      isKeeper,
+      isAtKeeper,
       hasForm: !!form,
       hasLostName,
       cards: { front: isNew ? 'new' : 'reader', hasOther: phase === 'SIGNED_OUT' && !card.registerRefusal, isTaken },

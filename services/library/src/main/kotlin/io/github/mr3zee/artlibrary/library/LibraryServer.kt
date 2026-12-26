@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.library.account.Administration
 import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.InMemoryAttemptLimiter
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
+import io.github.mr3zee.artlibrary.library.account.storeFirstRegistrationMode
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.grpc.AccountAdministrationServiceImpl
 import io.github.mr3zee.artlibrary.library.grpc.AccountServiceImpl
@@ -19,6 +20,7 @@ import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
 import kotlin.time.Clock
 import kotlin.time.TimeSource
+import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.registerService
 
 /** @param time for the limits of attempts. A change of [clock] must not make a block longer. */
@@ -29,11 +31,11 @@ fun startLibrary(
     passwords: PasswordHasher = Argon2PasswordHasher(),
     time: TimeSource = TimeSource.Monotonic,
 ): GrpcService = GrpcService.start("library", config.grpc, telemetry) { database ->
+    runBlocking { storeFirstRegistrationMode(database, config.firstRegistrationMode) }
     val accounts = Accounts(
         database = database,
         instanceName = config.instanceName,
         instanceWings = config.instanceWings,
-        registrationMode = config.registrationMode,
         passwords = passwords,
         signInLimiter = InMemoryAttemptLimiter(config.attemptLimits, time),
         passwordChangeLimiter = InMemoryAttemptLimiter(config.attemptLimits, time),

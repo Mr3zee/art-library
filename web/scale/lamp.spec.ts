@@ -282,9 +282,9 @@ test('on the lowest level, the light around the furniture changes in fewer frame
     const { environment } = engine.materials
     const { mix } = environment
     let moons: number[] = []
-    environment.mix = (light, moon) => {
+    environment.mix = (light, moon, even) => {
       moons.push(moon)
-      mix(light, moon)
+      mix(light, moon, even)
     }
     const run = Reflect.get(window, 'runFor') as (seconds: number) => Promise<void>
     const change = async (frames: number, isOn: boolean) => {

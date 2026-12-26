@@ -6,6 +6,9 @@ object AccountLimits {
     const val DISPLAY_NAME_MAX_LENGTH = 60
     const val PASSWORD_MIN_LENGTH = 10
     const val PASSWORD_MAX_LENGTH = 200
+
+    /** So many accounts can one source of requests make on one day (P-065). */
+    const val REGISTRATIONS_EACH_DAY = 20
 }
 
 /** Accepts `a` to `z`, digits, `_`, and `-`. Doesn't trim the text or change uppercase letters. */
