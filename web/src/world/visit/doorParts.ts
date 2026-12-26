@@ -69,7 +69,7 @@ function addPanel(wood: SolidBuilder, x: number, y: number, width: number, heigh
   wood.block({ ...mold, x: x + MOLD - 1.5, y, width: width - 2 * MOLD + 3, height: MOLD, grain: 'x', seed: seed + 403, tint: 1.03 })
   wood.block({ ...mold, x: x + MOLD - 1.5, y: y + height - MOLD, width: width - 2 * MOLD + 3, height: MOLD, grain: 'x', seed: seed + 404, tint: 0.92 })
   // Each panel is another board: its own brightness, and a grain that leans a little.
-  const own = 0.86 + 0.2 * hash(seed, 4, 5)
+  const own = 0.82 + 0.25 * hash(seed, 4, 5)
   const lean = (hash(seed, 6, 5) - 0.5) * 0.09
   const [left, low, wide, high] = [x + MOLD - 1, y + MOLD - 1, width - 2 * MOLD + 2, height - 2 * MOLD + 2]
   const tint = (px: number, py: number) => {
@@ -153,7 +153,7 @@ export function buildDoorBrass(): BufferGeometry {
   // The plate on the narrow side of the door. The bolt comes out of it.
   const side = { x: -0.9, width: 1.3, height: 64, depth: 17 }
   const middle = -DOOR.thickness / 2
-  brass.block({ ...side, y: BOLT.y - side.height / 2, z: middle - side.depth / 2, bevel: 0.5, grain: 'y', seed: 74 })
+  brass.block({ ...side, y: BOLT.y - side.height / 2, z: middle - side.depth / 2, bevel: 0.5, grain: 'y', seed: 74, crown: 0.5, tint: 1.7 })
   for (const up of [-25, 25]) brass.add(turned([[0, 0], [2.6, 0], [2.4, 0.5], [0, 0.8]], 16), at(side.x, BOLT.y + up, middle).multiply(new Matrix4().makeRotationZ(Math.PI / 2)))
   return fine(brass.build(), 1.5)
 }
@@ -206,7 +206,7 @@ export function buildRail(length: number, hasStop: boolean): BufferGeometry {
   if (hasStop) brass.block({ x: 0, y: bottom - 2, z: z - 1.4, width: 6, height: height + 7, depth: depth + 2.6, bevel: 1.2, grain: 'y', seed: 72 })
   for (let x = ARM.first; x < length - ARM.width; x += ARM.every) {
     // The wheels and their straps go past in front of the arm.
-    brass.block({ x: x - ARM.width / 2, y: bottom + 0.6, z: ARM.z, width: ARM.width, height: TOP + RAIL.drop - bottom, depth: ARM.depth, bevel: 0.7, grain: 'y', seed: 75, crown: 0.24, tint: 0.92 })
+    brass.block({ x: x - ARM.width / 2, y: bottom + 0.6, z: ARM.z, width: ARM.width, height: TOP + RAIL.drop - bottom, depth: ARM.depth, bevel: 0.7, grain: 'y', seed: 75, crown: 0.3, tint: 1.1 })
     brass.add(new CylinderGeometry(4.6, 4.6, z - ARM.z - ARM.depth + 0.4, 20), facing(x, bottom + height / 2, (z + ARM.z + ARM.depth) / 2))
     addScrew(brass, x, bottom + height / 2, z + depth - 0.1, 3.4, x)
   }

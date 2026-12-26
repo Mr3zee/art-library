@@ -92,8 +92,9 @@ export class NameCard implements RoomExtra {
     if (this.front) return
     this.front = new Mesh(createPaper(width, height, [0, 0, 1, 1]), nameCard)
     // It begins where the round fold ends, and it lies on the front of the card.
-    const out = FOLD + 0.06
-    this.front.position.set(0, plan.height * Math.cos(this.lean) - FOLD * Math.sin(this.lean) + out * Math.sin(this.lean) - 0.5, out * Math.cos(this.lean))
+    const [sin, cos] = [Math.sin(this.lean), Math.cos(this.lean)]
+    const [down, out] = [0.5, 0.15]
+    this.front.position.set(0, (plan.height - down) * cos + out * sin, FOLD * cos + down * sin + out * cos)
     this.front.rotation.x = -this.lean
     this.front.receiveShadow = true
     this.group.add(this.front)

@@ -3,6 +3,18 @@ import { BufferAttribute, BufferGeometry } from 'three'
 /** The part of a side of `materials.shade` in which the shadow gets soft, see `createShadeMaterial`. */
 const SOFT = { x: 0.09, y: 0.07 }
 
+/** A round shadow, as the one of the head of a pin. It is soft from its middle to its edge. */
+export interface ShadeDot {
+  x: number
+  y: number
+  z: number
+  radius: number
+  /** From 0 to 1. */
+  strength: number
+}
+
+const AROUND = 20
+
 export interface ShadeBox {
   x: number
   y: number
@@ -17,7 +29,7 @@ export interface ShadeBox {
  * Soft shadows for `materials.shade`, all in one geometry. The light on the door is a part of its shader and throws no shadow, so the things on
  * the door bring their own one.
  */
-export function buildShades(boxes: readonly ShadeBox[]): BufferGeometry {
+export function buildShades(boxes: readonly ShadeBox[], dots: readonly ShadeDot[] = []): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
@@ -36,6 +48,17 @@ export function buildShades(boxes: readonly ShadeBox[]): BufferGeometry {
         const at = start + row * 4 + column
         indices.push(at, at + 1, at + 5, at, at + 5, at + 4)
       }
+    }
+  }
+  for (const { x, y, z, radius, strength } of dots) {
+    const start = positions.length / 3
+    positions.push(x, y, z)
+    uvs.push(SOFT.x * strength, 0.5)
+    for (let index = 0; index < AROUND; index++) {
+      const angle = (index / AROUND) * Math.PI * 2
+      positions.push(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, z)
+      uvs.push(0, 0.5)
+      indices.push(start, start + 1 + index, start + 1 + ((index + 1) % AROUND))
     }
   }
   const geometry = new BufferGeometry()

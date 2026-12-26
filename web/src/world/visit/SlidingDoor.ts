@@ -392,11 +392,10 @@ const noteShade = () => {
     { x: x - 2, y: y - 8, z: 0, width: NOTE.width + 11, height: NOTE.height + 7, soft: 9 },
   ])
 }
-/** The head stands away from the paper, so its shadow does too, and the shadow of the needle goes there. */
+/** The shadow of the needle begins where the needle goes in, and it ends at the one of the head. */
 const pinShade = () => {
   const z = NOTE.thickness / 2 + 0.06
-  return buildShades([
-    { x: 1.4, y: PIN_Y - 9.2, z, width: 8.6, height: 8.6, soft: 3.6 },
-    { x: -0.5, y: PIN_Y - 2.4, z, width: 3.4, height: 2.6, soft: 1.1 },
-  ])
+  const needle = [0, 0.25, 0.5, 0.75].map((share) => ({ x: PIN_SHADE.x * share, y: PIN_Y + PIN_SHADE.y * share, z: z + share * 0.01, radius: 1.1, strength: 0.75 }))
+  return buildShades([], [...needle, { x: PIN_SHADE.x, y: PIN_Y + PIN_SHADE.y, z: z + 0.02, radius: 4.8, strength: 1 }])
 }
+const PIN_SHADE = { x: 2.6, y: -3.4 }
