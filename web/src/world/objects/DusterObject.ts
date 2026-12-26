@@ -1,5 +1,6 @@
 import {
   Box3,
+  Color,
   CylinderGeometry,
   Group,
   MathUtils,
@@ -23,11 +24,13 @@ import { SLIP_Z } from '../papers/slipRect.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildFeatherHead } from './featherHead.ts'
 import { at, lying, WALL_Z } from './parts.ts'
-import { createPaper } from './paperSheet.ts'
 import { hangDuster, putDuster } from './dusterActions.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SOLID } from '../solids.ts'
+import { lightPlace } from './LampObject.ts'
+import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { createTagCard } from './tagCard.ts'
 import { TextSheet } from './TextSheet.ts'
 import { turned } from './turned.ts'
 
@@ -42,6 +45,18 @@ const SORTS = [
 const MOST_TAGS = SORTS.length + 1
 
 const TAG = { width: 62, height: 30, gap: 8, string: 26 }
+/** The brass eye of a tag: its middle is this far below the upper edge of the card. */
+const EYE = { below: 4, radius: 2.1, wire: 0.6 }
+/** The tags lie flat behind the handle with short threads until the rail comes out. In these parts of the way, they swing down. */
+const FOLDED = { from: 0.12, to: 0.94, string: 0.16 }
+/**
+ * The light on the fronts comes from a point in front of the room, see `lampBeam`. A sweep passes near to it, in front of the books that come out.
+ * Nearer than this, the duster keeps its tones, because the lamp that the reader sees isn't there.
+ */
+const TOO_NEAR_MM = 700
+/** The ring of the handle rests on the peg at this height, and the hand lifts it over the ball of the peg. */
+const PEG = { y: 5.9, radius: 1.8, ball: 2.9, front: 6.4, lift: 2.6 }
+const RING = { y: 4, radius: 4.6, wire: 0.9 }
 /** The brass rail of the tags hangs on two cords below the handle. */
 const RAIL = { radius: 1.3, beside: 8, drop: 30 }
 /** The two grooves of the handle with a cord around them, in parts of its length, and the radius of the wood there. */
@@ -52,6 +67,8 @@ const HAND_Z = 84
 /** Over a shelf, the duster is behind its tags. */
 const LAY_Z = 40
 const TAGS_Z = 96
+/** The length of a cord when the rail hangs in front of its shelf. */
+const TWIST_MM = Math.hypot(RAIL.drop, TAGS_Z - LAY_Z)
 const DEGREES = Math.PI / 180
 /** The duster goes to the side only when it is this near to its depth, in front of the furniture and the books. */
 const NEAR_DEPTH_MM = 20
@@ -103,6 +120,10 @@ export class DusterObject implements Body {
   private readonly lifts = Array.from({ length: MOST_TAGS }, () => new Spring(0, 0.02, tokens['motion.settle']))
   private readonly shown = new Spring(0, 0.006, tokens['motion.settle'])
   private readonly papers: Group[] = []
+  private readonly ends: Mesh[]
+  /** The place of the light, and the materials of the duster with their colors in the usual light. */
+  private readonly light: Vector3
+  private readonly paints: readonly { material: Material & { color: Color }; color: Color }[]
   private sheet: TextSheet | null = null
   private state: State = 'hook'
   /** The ID of the shelf, or `true` for the hand and `false` for the hook. */
@@ -127,9 +148,11 @@ export class DusterObject implements Body {
   private depth = LAY_Z
 
   /** @param colors the materials of the handle and of its metal parts */
-  constructor({ materials, room, motor }: BodyParts, colors: { handle: Material; metal: Material } = { handle: materials.wood, metal: materials.brass }) {
+  constructor({ materials, room, look, motor }: BodyParts, colors: { handle: Material; metal: Material } = { handle: materials.toolWood, metal: materials.toolBrass }) {
     this.motor = motor
     this.materials = materials
+    this.light = lightPlace(room, look.light)
+    this.paints = [materials.feather, materials.toolWood, materials.toolBrass].map((material) => ({ material, color: material.color.clone() }))
     this.hook = behind(room, room.duster.x, room.duster.y, WALL_Z + 36)
     this.x = new Spring(this.hook.x, 0.15, tokens['motion.follow'])
     this.y = new Spring(this.hook.y, 0.15, tokens['motion.follow'])
@@ -140,14 +163,17 @@ export class DusterObject implements Body {
     this.feathers.position.y = -handle
     this.body.add(new Mesh(wood, colors.handle), new Mesh(brass, colors.metal), this.feathers)
     this.body.position.copy(this.hook)
-    const peg = new Mesh(buildHook(), colors.metal)
-    peg.position.set(this.hook.x, this.hook.y + 7, this.hook.z)
+    // The peg stays on the wall, so it doesn't get the tones of the duster near the light.
+    const peg = new Mesh(buildHook(), colors.metal === materials.toolBrass ? materials.brass : colors.metal)
+    peg.position.set(this.hook.x, this.hook.y + PEG.y, this.hook.z)
     const { windings, loops } = buildCords(handle)
     this.rails = [buildRail(SORTS.length), buildRail(MOST_TAGS)]
     this.body.add(new Mesh(windings, materials.cord))
     this.rail = new Mesh(this.rails[0], materials.brass)
-    this.tags.add(this.rail, new Mesh(loops, materials.cord))
-    this.cords = GROOVES.map(() => new Mesh(new CylinderGeometry(0.6, 0.6, 1, 8), materials.cord))
+    const ball = new SphereGeometry(RAIL.radius * 2, 24, 16)
+    this.ends = [-1, 1].map(() => new Mesh(ball, materials.brassRing))
+    this.tags.add(this.rail, new Mesh(loops, materials.cord), ...this.ends)
+    this.cords = GROOVES.map(() => new Mesh(buildTwist(), materials.cord))
     for (const cord of this.cords) cord.userData[SOLID] = true
     this.group.add(this.body, peg, this.tags, ...this.cords)
     this.group.traverse((object) => {
@@ -179,13 +205,15 @@ export class DusterObject implements Body {
     for (let index = 0; index < MOST_TAGS; index++) {
       const tag = new Group()
       tag.visible = index < this.count
-      const paper = new Mesh(createPaper(TAG.width, TAG.height, this.sheet.rectOf(index)).translate(0, -TAG.string, 0), this.materials.tag)
-      const string = new Mesh(buildThread(), this.materials.cord)
+      const card = new Group()
+      const paper = new Mesh(createTagCard(TAG.width, TAG.height, this.sheet.rectOf(index), { below: EYE.below, radius: EYE.radius - 0.4 }), this.materials.tag)
+      const string = new Mesh(buildThread(), this.materials.twine)
       string.userData[SOLID] = true
-      const eye = new Mesh(new TorusGeometry(2.1, 0.7, 8, 20).translate(0, -TAG.string - 4, 0.6), this.materials.brassRing)
+      const eye = new Mesh(new TorusGeometry(EYE.radius, EYE.wire, 10, 28).translate(0, -EYE.below, 0), this.materials.brassRing)
       paper.castShadow = true
       paper.receiveShadow = true
-      tag.add(paper, string, eye)
+      card.add(paper, eye)
+      tag.add(string, card)
       this.tags.add(tag)
       this.papers.push(tag)
     }
@@ -464,6 +492,8 @@ export class DusterObject implements Body {
     isMoving = this.trail.step(seconds) || isMoving
     this.body.position.set(this.x.value, this.y.value, this.z.value)
     this.body.rotation.z = this.angle.value
+    this.hangOnPeg()
+    this.dimNearLight()
     // The head turns a little around the ferrule, and the tips stay farther behind.
     this.feathers.rotation.z = this.trail.value * 0.35
     this.materials.featherBend.value = this.trail.value * 1.2
@@ -476,12 +506,38 @@ export class DusterObject implements Body {
       isMoving = lift.step(seconds) || isMoving
       tag.rotation.z = swing.value + (((index * 7) % 5) - 2) * 0.012
       // The loop stays on the rail, and the paper comes to the reader.
-      tag.rotation.x = -lift.value * 0.4
+      const down = MathUtils.smoothstep(this.shown.value, FOLDED.from, FOLDED.to)
+      tag.rotation.x = -lift.value * 0.4 + (1 - down) * (Math.PI / 2)
       tag.position.x = placeOnRail(index, this.count) * this.shown.value
-      tag.scale.setScalar(Math.max(0.001, this.shown.value))
+      const [string, card] = tag.children
+      const length = MathUtils.lerp(FOLDED.string, 1, down)
+      string?.scale.setY(length)
+      // The cards are one on the other at first, each one with its own height.
+      card?.position.set(0, -TAG.string * length + EYE.below * (1 - length), (1 - down) * (index - this.count / 2) * 0.8)
     })
     this.onMove()
     return isMoving
+  }
+
+  /** On the peg, the ring turns around the place where it rests. On the way off, it goes over the ball at the end of the peg. */
+  private hangOnPeg() {
+    const { body, hook } = this
+    const away = body.position.z - hook.z
+    const share = 1 - MathUtils.smoothstep(away, 0, PEG.front + PEG.ball)
+    const rest = PEG.y + PEG.radius
+    body.position.x += Math.sin(body.rotation.z) * rest * share
+    body.position.y += rest * (1 - Math.cos(body.rotation.z)) * share + PEG.lift * Math.sin(MathUtils.clamp(away / (2 * (PEG.front + PEG.ball)), 0, 1) * Math.PI)
+  }
+
+  /** See `TOO_NEAR_MM`. */
+  private dimNearLight() {
+    const { position, rotation } = this.body
+    // The feathers hang far below the ring, and their front half is the part that the reader sees.
+    const middle = (handleLength() + tokens['size.duster']) / 2
+    const head = new Vector3(Math.sin(rotation.z), -Math.cos(rotation.z), 0).multiplyScalar(middle).add(position)
+    const near = Math.max(0, head.distanceTo(this.light) - (tokens['size.duster'] - handleLength()) / 2)
+    const share = Math.min(1, (near / TOO_NEAR_MM) ** 2)
+    for (const { material, color } of this.paints) material.color.copy(color).multiplyScalar(share)
   }
 
   /** The rail hangs below the handle wherever the duster goes. It comes out of the handle, and it gets longer like a telescope. */
@@ -498,7 +554,11 @@ export class DusterObject implements Body {
     const depth = Math.max(TAGS_Z, Math.min(body.position.z + TAGS_Z - LAY_Z, SLIP_Z - BEFORE_SLIP_MM))
     tags.position.z += (depth - tags.position.z) * share
     // At first the rail is inside the handle, and it is never shorter than the way between its two cords.
-    rail.scale.set(Math.max(0.2, share), 1, 1)
+    const long = Math.max(0.2, share)
+    rail.scale.set(long, 1, 1)
+    this.ends.forEach((end, index) => {
+      end.position.x = (index === 0 ? -1 : 1) * halfOfRail(this.count) * long
+    })
     cords.forEach((cord, index) => {
       cord.visible = isVisible
       const groove = GROOVES[index]
@@ -616,23 +676,40 @@ export const duster = defineObject({
 /** The place of a tag, from the middle of the rail. */
 const placeOnRail = (index: number, count: number) => (index - (count - 1) / 2) * (TAG.width + TAG.gap)
 
-/** The thread of a tag: a loop around the rail, a knot below it, and a knot in the eye of the paper. */
+/** The thread of a tag: one loop of twine that goes over the rail and through the eye of the card, with a knot above the card. */
 function buildThread(): BufferGeometry {
+  const over = RAIL.radius + 0.5
+  const eye = -TAG.string - EYE.below + EYE.radius - 0.3
+  const knot = eye + 5
   const thread = new SolidBuilder()
-  const loop = RAIL.radius + 0.9
-  thread.add(new TorusGeometry(loop, 0.5, 8, 20), new Matrix4().makeRotationY(Math.PI / 2))
-  thread.add(new SphereGeometry(1.1, 10, 8), at(0, -loop - 0.4, 0))
-  thread.add(new CylinderGeometry(0.5, 0.5, TAG.string + 4 - loop, 6), at(0, -(TAG.string + 4 + loop) / 2, 0.5))
-  thread.add(new SphereGeometry(1.2, 10, 8), at(0, -TAG.string - 4, 1))
+  const side = (z: number) => [[0.2 * Math.sign(z), knot, z * 0.1], [0.5 * Math.sign(z), knot * 0.62, z * 0.62], [0.3 * Math.sign(z), knot * 0.3, z * 0.95], [0, 0, z]] as const
+  thread.add(tube([...side(over), [0, over * 0.72, over * 0.72], [0, over, 0], [0, over * 0.72, -over * 0.72], ...side(-over).toReversed()], 0.45, 5, 8), new Matrix4())
+  thread.add(tube([[0, knot, 0.2], [0.7, knot - 2.4, 0.9], [0.4, eye, 0.9], [0, eye - 0.7, -0.3], [-0.5, eye, -1.3], [-0.7, knot - 2.4, -0.8], [0, knot, -0.2]], 0.45, 5, 8), new Matrix4())
+  thread.add(new SphereGeometry(1, 14, 10), at(0, knot, 0))
   return thread.build()
 }
 
-/** The rail for the tags with a ball at each end. */
+/** Two strands around each other, from -0.5 to 0.5. `placeRail` gives the cord its length, so the strands are round at the length `TWIST_MM`. */
+function buildTwist(): BufferGeometry {
+  const twist = new SolidBuilder()
+  const [turns, parts] = [11, 88]
+  for (const start of [0, Math.PI]) {
+    const path = Array.from({ length: parts + 1 }, (_, index) => {
+      const share = index / parts
+      const angle = start + share * turns * Math.PI * 2
+      return [Math.cos(angle) * 0.34, (share - 0.5) * TWIST_MM, Math.sin(angle) * 0.34] as const
+    })
+    twist.add(tube(path, 0.4, 1, 7), new Matrix4())
+  }
+  return twist.build().scale(1, 1 / TWIST_MM, 1)
+}
+
+const halfOfRail = (tags: number) => placeOnRail(tags - 1, tags) + RAIL.beside
+
+/** The rail for the tags. The balls at its ends are own things, because the rail gets longer. */
 function buildRail(tags: number): BufferGeometry {
   const rail = new SolidBuilder()
-  const half = placeOnRail(tags - 1, tags) + RAIL.beside
-  rail.add(new CylinderGeometry(RAIL.radius, RAIL.radius, 2 * half, 12), new Matrix4().makeRotationZ(Math.PI / 2))
-  for (const side of [-1, 1]) rail.add(new SphereGeometry(RAIL.radius * 2, 16, 12), at(side * half, 0, 0))
+  rail.add(new CylinderGeometry(RAIL.radius, RAIL.radius, 2 * halfOfRail(tags), 24), new Matrix4().makeRotationZ(Math.PI / 2))
   return rail.build()
 }
 
@@ -651,9 +728,8 @@ function buildCords(handle: number) {
 
 function buildHook(): BufferGeometry {
   const hook = new SolidBuilder()
-  hook.add(turned([[0, 0], [9, 0], [9.5, 0.9], [8.6, 2], [7.4, 2.2], [6.8, 3], [4.6, 3.6], [2.6, 5.4]], 36), at(0, 2, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
-  hook.add(new CylinderGeometry(1.7, 2.4, 32, 14), at(0, 0, -16).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
-  hook.add(new SphereGeometry(3.6, 22, 14), at(0, 0.6, 0))
+  hook.add(turned([[0, 0], [9, 0], [9.5, 0.9], [8.6, 2], [7.4, 2.2], [6.8, 3], [4.6, 3.6], [2.6, 5.4]], 56), at(0, 0, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
+  hook.add(turned([[2.6, 0], [PEG.radius, 4], [PEG.radius, 34 + PEG.front - 3], [PEG.ball * 0.8, 34 + PEG.front - 1.8], [PEG.ball, 34 + PEG.front], [PEG.ball * 0.7, 34 + PEG.front + 2], [0, 34 + PEG.front + 2.8]], 32), at(0, 0, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
   return hook.build()
 }
 
@@ -666,12 +742,12 @@ function buildDuster() {
     [0, 0], [3.2, -0.6], [4.8, -3], [4.9, -5.4], [3.6, -7.8], [2.6, -8.8], [2.6, -9.6], [4.2, -10.2], [4.4, -11.2], [3.4, -12], [3, -14], [3.6, -19], [4.8, -26], [5.3, -33],
     [5, -40], [4, -47], [3.2, -51], [3.2, -52], [4.8, -52.8], [5, -54.2], [4, -55.2], [4, -56], [5.2, -57], [5.2, -58.6], [3.8, -59.8], [3.4, -64],
   ] as const
-  wood.addTurned(turned(profile.map(([x, y]) => [x, (y * handle) / 64] as const).reverse(), 32), new Matrix4(), 23)
+  wood.addTurned(turned(profile.map(([x, y]) => [x, (y * handle) / 64] as const).reverse(), 56), new Matrix4(), 23)
   const brass = new SolidBuilder()
-  brass.add(new TorusGeometry(4.6, 0.9, 12, 36), at(0, 4, 0))
+  brass.add(new TorusGeometry(RING.radius, RING.wire, 14, 56), at(0, RING.y, 0))
   // The ferrule: a rolled rim that holds the feathers, two pressed rings, and a neck around the wood.
   brass.add(
-    turned([[5.2, -11.6], [6.5, -12], [7.3, -11.2], [7.2, -10.2], [6.5, -9.7], [6.4, -8.6], [6.9, -8], [6.8, -7.2], [6.2, -6.8], [6.1, -5.8], [6.5, -5.2], [6.3, -4.4], [5.8, -3.8], [5, -1.6], [4.9, -0.6], [4.4, 0], [3.5, 0.2]], 36),
+    turned([[5.2, -11.6], [6.5, -12], [7.3, -11.2], [7.2, -10.2], [6.5, -9.7], [6.4, -8.6], [6.9, -8], [6.8, -7.2], [6.2, -6.8], [6.1, -5.8], [6.5, -5.2], [6.3, -4.4], [5.8, -3.8], [5, -1.6], [4.9, -0.6], [4.4, 0], [3.5, 0.2]], 56),
     at(0, -handle, 0),
   )
   brass.add(new CylinderGeometry(0.6, 0.6, 4, 8), lying(0, 0.6, 0))

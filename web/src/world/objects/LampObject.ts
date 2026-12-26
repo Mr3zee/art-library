@@ -23,12 +23,13 @@ import type { LampLight } from '../rooms/RoomDescription.ts'
 import type { Room } from '../room.ts'
 import { uniformsOf } from '../picture/reach.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { lampBeam, moonBeam, type BeamLight } from './beams.ts'
+import { beamPlace, lampBeam, moonBeam, type BeamLight } from './beams.ts'
 import { Filament } from './filament.ts'
 import { addScrew, at } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
+
 
 const SHADE = { radius: 60, height: 42 }
 const LAMP_Z = 24
@@ -78,6 +79,12 @@ const INSIDE_AT_NIGHT = 0.3
 const INSIDE_BY_DAY = 0.4
 /** With less light of the lamp than this, the papers have the inks of the night. */
 const NIGHT_INKS = 0.25
+
+/** The height of the rim of the shade. */
+const rimOf = ({ height }: Pick<Room, 'height'>) => height - VISIBLE_MM
+
+/** Where the light of the lamp on the fronts comes from. */
+export const lightPlace = (room: Room, light: LampLight) => beamPlace(room, light, rimOf(room))
 
 /** The distance from the bulb to the nearest enamel. */
 const NEAREST = 23
@@ -143,7 +150,7 @@ export class LampObject implements Body {
     }
     const top = room.lamp.top
     this.drop = top - room.height + VISIBLE_MM - SHADE.height
-    this.key = lampBeam(room, look.light, top - this.drop - SHADE.height)
+    this.key = lampBeam(room, look.light, rimOf(room))
     this.moon = moonBeam(room, tokens)
     for (const each of [this.key, this.moon]) {
       each.shadow.radius = tokens['light.shadow-softness']
