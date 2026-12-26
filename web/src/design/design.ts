@@ -25,13 +25,31 @@ export function applyDesign() {
 const SAMPLE_TEXT = 'Aé ŁőŞ'
 const FONT_TIMEOUT_MS = 2500
 /** Each font has the same weight in the pictures of the texts. */
-export const faces = () => Object.keys(fontFamilies).map((name) => `600 16px "${name}"`)
+const faces = () => Object.keys(fontFamilies).map((name) => `600 16px "${name}"`)
+
+const listeners = new Set<() => void>()
+
+/**
+ * Runs `listener` each time the files of a [loadLetters] are there. WebKit has no `loadingdone` event for the fonts of a style sheet, so the app
+ * tells it itself.
+ *
+ * @returns ends it
+ */
+export function onLetters(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+/** Loads the files of all fonts for these letters. The promise never fails. */
+export async function loadLetters(letters: string): Promise<void> {
+  await Promise.allSettled(faces().map((face) => document.fonts.load(face, letters)))
+  for (const listener of listeners) listener()
+}
 
 /**
  * Loads the fonts for the texts in the pictures. A slow font doesn't stop the app: the texts are drawn again when it
  * arrives.
  */
 export async function loadFonts(): Promise<void> {
-  const fonts = faces().map((face) => document.fonts.load(face, SAMPLE_TEXT))
-  await Promise.race([Promise.allSettled(fonts), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
+  await Promise.race([loadLetters(SAMPLE_TEXT), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
 }

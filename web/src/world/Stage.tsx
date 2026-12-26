@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PCFShadowMap } from 'three'
-import { tokens } from '../design/design.ts'
+import { onLetters, tokens } from '../design/design.ts'
 import { Engine } from './Engine.ts'
 import { frameRoom } from './framing.ts'
 import { EYE_TONE_MAPPING } from './materials/eye.ts'
@@ -70,12 +70,9 @@ function EngineOwner({ description, shape, isSlow, onEngine, onLost }: EngineOwn
     const engine = new Engine(renderer, latest.current, shape, isSlow)
     exposeForTests(engine)
     onEngine(engine)
-    const onFonts = () => {
-      engine.fontsChanged()
-    }
-    document.fonts.addEventListener('loadingdone', onFonts)
+    const stopLetters = onLetters(() => { engine.fontsChanged() })
     return () => {
-      document.fonts.removeEventListener('loadingdone', onFonts)
+      stopLetters()
       onEngine(null)
       engine.dispose()
     }

@@ -62,9 +62,6 @@ export interface FrameWatcher {
   isPending: () => boolean
 }
 
-/** The fonts that the pictures of the texts can have. Only the page of an open book has italic letters. */
-const countFonts = () => [...document.fonts].filter(({ status, style }) => status === 'loaded' && style === 'normal').length
-
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
   onReturned: (itemId: string) => void
@@ -185,8 +182,6 @@ export class Engine {
   /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
   private followed: { target: number; x: number } | null = null
   private watcher: FrameWatcher | null = null
-  /** The number of fonts that were there for the last texts. */
-  private fontCount = 0
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
@@ -872,7 +867,6 @@ export class Engine {
     const density = TEXT_DENSITY * ratio
     if (density === this.density) return
     this.density = density
-    this.fontCount ||= countFonts()
     this.print()
     if (this.whole) this.arrange(this.whole)
   }
@@ -1665,10 +1659,8 @@ export class Engine {
     return index < 0 ? this.plan.sections.length - 1 : index
   }
 
+  /** The files for some letters came, maybe after the texts were drawn. So all pictures of texts are drawn again. */
   fontsChanged() {
-    // The browser also tells about the fonts that the first texts already have, and about the italic ones.
-    if (this.fontCount === countFonts()) return
-    this.fontCount = countFonts()
     this.field.kind.edge.forget()
     this.field.repaint()
     if (this.density > 0) this.print()

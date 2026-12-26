@@ -1,4 +1,4 @@
-import { faces } from './design.ts'
+import { loadLetters } from './design.ts'
 import { takeNewLetters } from './newLetters.ts'
 
 /** A text waits for its fonts for this time at most. With a slow font it shows a font of the system, and the room draws it again when the font arrives. */
@@ -20,7 +20,7 @@ export function bringLetters(text: string): Promise<void> | null {
   const letters = takeNewLetters(text)
   if (letters) {
     // Another text can have the same letters while their files are on the way, so it waits too.
-    const all = Promise.allSettled([loading, ...faces().map((face) => document.fonts.load(face, letters)), document.fonts.load(ITALIC, withoutLatin(letters))])
+    const all = Promise.allSettled([loading, loadLetters(letters), document.fonts.load(ITALIC, withoutLatin(letters))])
     loading = all
     void all.then(() => {
       if (loading === all) loading = null
