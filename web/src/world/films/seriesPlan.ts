@@ -1,10 +1,10 @@
 import type { Rect } from '../papers/rect.ts'
 import type { Disc } from './canPlan.ts'
+import { SLOT_MM } from './canForm.ts'
 import { CASE_WALL_MM, FRONT_WALL_MM } from './travelCaseForm.ts'
 
-/** The can of a season is 19 mm thick, and its place in the case is a little wider. */
+/** The can of a season. Its place in the case is a little wider, see `SLOT_MM`. */
 export const SEASON_CAN = { thickness: 19, height: 184, depth: 184 } as const
-export const SLOT_MM = 19.4
 /** The space in front of the cans and below them. */
 export const CAN_IN_CASE = { front: 12, foot: 8 } as const
 export const slotOf = (index: number) => CASE_WALL_MM + index * SLOT_MM + (SLOT_MM - SEASON_CAN.thickness) / 2

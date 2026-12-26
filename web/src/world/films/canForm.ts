@@ -23,6 +23,8 @@ export const BAND = { title: { from: -80, to: 38 }, rule: 40, year: 48, yearHalf
 export const LYING_BAND = { year: 54, yearHalf: 13.2, rating: 80.6 } as const
 /** The cans of the seasons in one case show one poster over all their rims. It has this place, and it isn't narrower than `least`. */
 export const SEASON_PICTURE = { from: -84, to: 7, least: 78, top: 0.22 } as const
+/** The place of a season's can in its case. It is here and not in `seriesPlan.ts`, because each reader loads the shader of the cans. */
+export const SLOT_MM = 19.4
 /** The two pressed rings of the lid, in parts of its radius. The lid is flat inside of them, and the label lies there. */
 export const RINGS = [0.885, 0.93] as const
 /** The printed label in the middle of the lid, in millimeters. Its corners stay inside of the rings. */

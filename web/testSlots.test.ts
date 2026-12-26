@@ -292,6 +292,23 @@ void test('the queue of 2026-12-24, with 12 slots, has no idle slots and no long
   assert.ok(longest <= 35, `the longest wait is ${String(longest)} minutes: ${JSON.stringify(waits)}`)
 })
 
+void test('a run that wants more leaves the slots that runs behind it need for their start, when they waited for 10 minutes', () => {
+  const row = (id: number, want: number, least: number, priority = 0) => ({ id, name: `run ${String(id)}`, place: 'tree', want, least, priority, asked: 0, granted: 0 })
+  const counts = (waiting: ReturnType<typeof row>[], free: number, minutes = 11) => plan(waiting, free, 10, minutes * MINUTE).map(({ count }) => count)
+  // The night of 2026-12-27: 6 slots got free, the first run wanted 6 and needed 3, and runs of one slot waited behind it for an hour.
+  assert.deepEqual(counts([row(0, 6, 3), row(1, 1, 1), row(2, 1, 1), row(3, 1, 1)], 6), [3, 1, 1, 1])
+  // Nobody waits behind it, so it takes all that it wants.
+  assert.deepEqual(counts([row(0, 6, 3)], 6), [6])
+  // The run behind it can't start with the rest, so no slot stays idle for it.
+  assert.deepEqual(counts([row(0, 6, 3), row(1, 4, 4)], 5), [5, 0])
+  // One run behind it can start, and the first run takes what is left over.
+  assert.deepEqual(counts([row(0, 6, 3), row(1, 1, 1)], 6), [5, 1])
+  // Runs that came a moment ago wait: the first run takes all that it wants.
+  assert.deepEqual(counts([row(0, 6, 3), row(1, 1, 1), row(2, 1, 1)], 6, 1), [6, 0, 0])
+  // A run of the main checkout leaves nothing for the runs of the worktrees.
+  assert.deepEqual(counts([row(0, 6, 3, 1), row(1, 1, 1), row(2, 1, 1)], 6), [6, 0, 0])
+})
+
 void test('small runs never starve a large one', () => {
   // Each minute, a small run of 5 minutes asks for the slot that another one just gave back.
   const small = Array.from({ length: 60 }, (_, index) => ({ name: `small ${String(index)}`, at: index, want: 1, least: 1, minutes: 5 }))

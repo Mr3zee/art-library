@@ -24,7 +24,7 @@ import { TextSheet } from './TextSheet.ts'
 
 const { back: BACK, depth: DEPTH, board: BOARD, post: POST } = CRATE
 /** The tag has space for three lines, and "2 cans and" fits on one of them. It ends before the ring, and above the stripes on the crate of the films. */
-const TAG = { width: 88, height: 50, x: -25, top: 19 }
+const TAG = { width: 92, height: 50, x: -26, top: 19 }
 /** The letters have 11 pixels in a window of 1150 × 650. The name of the crate is larger. */
 const LETTERS = { name: 16, words: 14 }
 /** The tag comes this far to the reader before it turns, so its edges don't touch the boards. */

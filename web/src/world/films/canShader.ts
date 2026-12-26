@@ -1,5 +1,4 @@
-import { BAND, BAND_END, LID, LIP_MM, LYING_BAND, POSTER, RINGS, SEASON_PICTURE, TAPE, TAPE_ON_LID_MM } from './canForm.ts'
-import { SLOT_MM } from './seriesPlan.ts'
+import { BAND, BAND_END, LID, LIP_MM, LYING_BAND, POSTER, RINGS, SEASON_PICTURE, SLOT_MM, TAPE, TAPE_ON_LID_MM } from './canForm.ts'
 
 /** The number of the film can among the parts of an item, see `bookMaterial.ts`. */
 export const CAN_KIND = 3

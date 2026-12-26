@@ -59,7 +59,8 @@ export async function createHeadlessRoom(books: number, crated = 0, change: (fir
   const paper = new Group().add(slip)
   engine.root.add(paper)
   const { papers } = engine
-  Object.defineProperty(papers, 'all', { get: () => [{ element: { className: 'slip' }, group: paper }, ...(card ? [card] : [])] })
+  const added = () => Reflect.get(Object.getPrototypeOf(papers) as object, 'all', papers) as typeof papers.all
+  Object.defineProperty(papers, 'all', { get: () => [{ element: { className: 'slip' }, group: paper }, ...added()] })
   /** The index card. It has no text here. */
   let card: ReturnType<typeof papers.add> | null = null
   let isCardOpen = false
