@@ -17,6 +17,8 @@ const FROM_RIGHT_MM = 78
 const SLOTS = { count: 6, left: -34, pitch: 7.4, width: 4 }
 const KNOB = { x: 25, y: 25 }
 const TURN = 2.2
+/** Under the pointer, the knob turns by this part of its way to the other position. */
+const PEEK = 0.09
 
 /** The loudspeaker of a small cinema on the cabinet: the switch for the sounds. Its knob turns, and a black slide closes the cloth behind the openings when the room is silent. */
 class SpeakerObject implements Body {
@@ -26,8 +28,10 @@ class SpeakerObject implements Body {
   private readonly knob = new Group()
   private readonly slide: Mesh
   private readonly open = new Spring(1, 0.004, tokens['motion.settle'])
+  private readonly peek = new Spring(0, 0.002, tokens['motion.follow'])
   private readonly motor: Motor
   private isFirst = true
+  private isHovered = false
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
@@ -74,7 +78,7 @@ class SpeakerObject implements Body {
     // The small parts lie on this one, so nobody sees their shadows.
     box.castShadow = true
     const { position } = this.group
-    this.hotspot = { order: 1, box: new Box3(position.clone().add(new Vector3(left - 3, 0, -depth)), position.clone().add(new Vector3(-left + 3, height + 4, 10))) }
+    this.hotspot = { order: 1, box: new Box3(position.clone().add(new Vector3(left - 3, 0, -depth)), position.clone().add(new Vector3(-left + 3, height + 4, 10))), onHover: this.answer }
     this.show()
   }
 
@@ -83,7 +87,19 @@ class SpeakerObject implements Body {
     this.open.aim(Number(isOn))
     if (this.isFirst) this.open.jump(this.open.target)
     this.isFirst = false
+    this.lean()
     this.motor.start(this.step)
+  }
+
+  private readonly answer = (isHovered: boolean) => {
+    this.isHovered = isHovered
+    this.lean()
+    this.motor.start(this.step)
+  }
+
+  /** The knob leans to the position that a press gives it. */
+  private lean() {
+    this.peek.aim(this.isHovered ? (this.open.target === 1 ? -PEEK : PEEK) : 0)
   }
 
   /** The hand is at the knob. The knob turns with the change of `setOn`. */
@@ -93,13 +109,14 @@ class SpeakerObject implements Body {
 
   private show() {
     const { value } = this.open
-    this.knob.rotation.z = (0.5 - value) * TURN
+    this.knob.rotation.z = (0.5 - value - this.peek.value) * TURN
     // Open, each part of the slide is behind the bar beside it.
     this.slide.position.x = -value * SLOTS.width * 0.82
   }
 
   private readonly step = (seconds: number): boolean => {
-    const isMoving = this.open.step(seconds)
+    const isTurning = this.open.step(seconds)
+    const isMoving = this.peek.step(seconds) || isTurning
     this.show()
     this.onMove()
     return isMoving

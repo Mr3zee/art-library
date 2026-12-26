@@ -20,6 +20,8 @@ const LABEL = { width: 98, height: 16.6 }
 const FRONT = 30
 /** The receiver rises this far from its forks when the phone rings. */
 const HOP_MM = 5
+/** Under the pointer, the receiver comes off its forks a little. */
+const PEEK_MM = 1.6
 /** The dial on the case. The holes go counter-clockwise from the 1, and the stop for the finger is between the 1 and the 0. */
 const DIAL = { y: -12, radius: 28.4, hole: 4.2, reach: 20.4, first: 60, step: 27, stop: -29 }
 /** The face of the dial. The wheel turns in front of it. */
@@ -113,7 +115,7 @@ class PhoneObject implements Body {
     // The small parts lie on these ones, so nobody sees their shadows.
     for (const object of [plate, body, ear]) object.castShadow = true
     const { position } = this.group
-    this.hotspot = { order: 1, box: new Box3(position.clone().add(new Vector3(-62, -80, 0)), position.clone().add(new Vector3(62, 68, FRONT + 36))) }
+    this.hotspot = { order: 1, box: new Box3(position.clone().add(new Vector3(-62, -80, 0)), position.clone().add(new Vector3(62, 68, FRONT + 36))), onHover: this.answer }
   }
 
   print(density: number) {
@@ -129,6 +131,11 @@ class PhoneObject implements Body {
     this.label.receiveShadow = true
     this.group.add(this.label)
     this.neighbor?.onPrint(this.sheet.rectOf(1))
+  }
+
+  private readonly answer = (isHovered: boolean) => {
+    this.hop.aim(isHovered ? PEEK_MM : 0)
+    this.motor.start(this.step)
   }
 
   /** The receiver hops on its forks, and the dial turns a little. */
