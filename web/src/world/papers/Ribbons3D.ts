@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, RingGeometry, type Material } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { joinGeometries } from '../objects/joinGeometries.ts'
 import { tokens } from '../../design/design.ts'
 import { setItemReach } from '../books/ItemInstances.ts'
 import { createTail } from '../books/caseGeometry.ts'
@@ -229,7 +229,7 @@ function createShades(rolls: readonly { x: number; y: number; radius: number }[]
   })
   const [first] = rings
   if (!first) return new BufferGeometry()
-  const geometry = mergeGeometries(rings)
+  const geometry = joinGeometries(rings)
   for (const ring of rings) ring.dispose()
   return geometry
 }

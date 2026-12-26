@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type Object3D } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
+import { joinGeometries } from '../objects/joinGeometries.ts'
 import { PAPER_MM, SheetCrop } from '../objects/paperSheet.ts'
 import { within, type Point } from '../papers/cutOut.ts'
 import { SOLID } from '../solids.ts'
@@ -65,7 +65,7 @@ export function cutPaper(outline: readonly Point[], width: number, height: numbe
     edge.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6])
     return [tinted(edge, new Float32Array([1, 1, cut.tint, cut.tint, ...Array.from({ length: 4 }, () => cut.tint * 0.8)].map((share) => share * tint)))]
   })
-  const geometry = mergeGeometries([face, ...edges])
+  const geometry = joinGeometries([face, ...edges])
   for (const part of [face, ...edges]) part.dispose()
   return geometry.translate(0, 0, z)
 }
@@ -94,7 +94,7 @@ export class TornCard3D {
         const piece = outline ? within(halfOf(this.line, side), outline) : halfOf(this.line, side)
         return piece.length < 3 ? [] : [cutPaper(piece, width, height, tint, z)]
       })
-      const geometry = mergeGeometries(pieces)
+      const geometry = joinGeometries(pieces)
       for (const piece of pieces) piece.dispose()
       this.crops.push(new SheetCrop(geometry))
       const mesh = new Mesh(geometry, materials.indexCard)

@@ -66,13 +66,16 @@ void test('the audit has one row for each element, with the same name', () => {
   assert.deepEqual([...readAudit().values()].map(({ id, name }) => `${id}: ${name}`), ELEMENTS.map(({ id, name }) => `${id}: ${name}`))
 })
 
+/** An element that the stakeholder sent back has open findings too. */
+const hasOpenFindings = (state: string | undefined) => state === 'Findings open' || state === 'Sent back by the stakeholder'
+
 void test('a shared fault names only elements with open findings', () => {
   const audit = readAudit()
-  assert.deepEqual(readShared().flatMap(({ name, elements }) => elements.filter((id, index) => audit.get(id)?.state !== 'Findings open' || elements.indexOf(id) !== index).map((id) => `${name}: ${id}`)), [],
+  assert.deepEqual(readShared().flatMap(({ name, elements }) => elements.filter((id, index) => !hasOpenFindings(audit.get(id)?.state) || elements.indexOf(id) !== index).map((id) => `${name}: ${id}`)), [],
     'The element is unknown, or its findings are fixed. Remove it from the shared fault in docs/visual-audit.md.')
 })
 
 void test('the state of an element agrees with its findings', () => {
-  const wrong = [...readAudit().values()].filter(({ state, findings }) => (state === 'Findings open' || state === 'Sent back by the stakeholder') !== findings.length > 0)
+  const wrong = [...readAudit().values()].filter(({ state, findings }) => hasOpenFindings(state) !== findings.length > 0)
   assert.deepEqual(wrong.map(({ id, state }) => `${id}: ${state}`), [], 'Only an element with open findings has findings in its row.')
 })

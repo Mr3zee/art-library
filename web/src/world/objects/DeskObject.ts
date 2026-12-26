@@ -177,8 +177,9 @@ export class DeskObject implements Body {
 
   private penHolder(material: MeshStandardMaterial): Mesh {
     const dark = new SolidBuilder()
-    dark.add(new LatheGeometry(points([[0, 0], [16, 0], [17, 1.4], [16.4, 10], [15, 15], [12, 17.6], [0, 17.6]]), 48), at(-156, 0, 34))
-    dark.add(new LatheGeometry(points([[0, -50], [1.8, -49.6], [2.4, -46], [3, 10], [2.8, 43], [0, 43]]), 24), penPose())
+    // The desk top, the brass lid, and the ring of the pen hide the ends of these two, so they are open there.
+    dark.add(new LatheGeometry(points([[16, 0], [17, 1.4], [16.4, 10], [15, 15], [12, 17.6]]), 48), at(-156, 0, 34))
+    dark.add(new LatheGeometry(points([[0, -50], [1.8, -49.6], [2.4, -46], [3, 10], [2.8, 43]]), 24), penPose())
     return new Mesh(dark.build(), material)
   }
 

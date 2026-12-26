@@ -1,9 +1,9 @@
 import { Group, Mesh, PlaneGeometry, type Object3D } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { smooth } from '../books/pose.ts'
 import { PAPER_TINT, pointAt, type EnvelopeStyle } from '../objects/envelopeForm.ts'
+import { joinGeometries } from '../objects/joinGeometries.ts'
 import { LiveForm, type Patch } from '../objects/LiveForm.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
@@ -102,10 +102,10 @@ export class Envelope3D {
     const body = PAPER_TINT.body * style.tint
     // The lining is darker below the mouth, where less light comes in.
     const lining = [piece(WHOLE, body * 0.7, -0.5).scale(1 + 0.3 / size.width, 1 + 0.3 / size.height, 1), piece(WHOLE, TINT.lining * style.tint, -0.4), piece([{ x: 0, y: MOUTH * 0.3 }, { x: 1, y: MOUTH * 0.3 }, { x: 1, y: 1 }, { x: 0, y: 1 }], TINT.lining * style.tint * 0.86, -0.38)]
-    const back = mesh(mergeGeometries(lining))
+    const back = mesh(joinGeometries(lining))
     // The bright cut edge at the opening shows the thickness of the paper, and the sheet goes in behind it.
     const pocket = [piece(pocketOf(-0.004), body * 0.66, 0.38), piece(pocketOf(0), body * 1.08, 0.44), piece(pocketOf(0.006), body, 0.5), ...seamLayers(body).map(({ outline, tint, z }) => piece(outline ?? WHOLE, tint, 0.5 + z))]
-    const front = mesh(mergeGeometries(pocket))
+    const front = mesh(joinGeometries(pocket))
     for (const layer of [...lining, ...pocket]) layer.dispose()
     this.flap = this.buildFlap()
     const flap = mesh(this.flap.geometry)

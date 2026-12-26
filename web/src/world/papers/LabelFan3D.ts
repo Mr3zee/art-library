@@ -1,11 +1,11 @@
 import { BufferGeometry, CircleGeometry, Group, Mesh, RingGeometry, Vector3, type Object3D } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { LENS } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { at } from '../objects/parts.ts'
 import { addKnot, addString, buildLoop, hangOf, KNOT, RING, RING_MIDDLE, STRING_MM } from '../objects/ringForm.ts'
 import { labelPaper } from '../objects/labelForm.ts'
+import { joinGeometries } from '../objects/joinGeometries.ts'
 import { SheetCrop } from '../objects/paperSheet.ts'
 import { SOLID } from '../solids.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
@@ -347,7 +347,7 @@ function createRingShade(): BufferGeometry {
     for (let index = 0; index < point.count; index++) uv.setXY(index, 0.5, Math.abs(Math.hypot(point.getX(index), point.getY(index)) - middle) < 0.1 ? 0.07 : 0)
     return ring.translate(-0.6, RING_MIDDLE - 1.3, -0.6)
   })
-  const geometry = mergeGeometries(rings)
+  const geometry = joinGeometries(rings)
   for (const ring of rings) ring.dispose()
   return geometry
 }

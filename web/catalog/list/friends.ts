@@ -61,7 +61,7 @@ export const FRIENDS: readonly WorldElement[] = [
     states: [{ name: 'Blank', near: [0.4, 0.4], go: takeCalling }, { name: 'With a link', near: [0.4, 0.4], go: inTurn(takeCalling, word('Write a link')) }], motions: [{ name: 'Comes out of the pocket', how: 'Press "Take a calling card".', before: inTurn(openAddressBook, keyed('Home')), play: word('Take a calling card', '.address-book') }],
   },
   {
-    ...FLAT, id: 'friends-card', name: 'Card of a friend', files: ['world/friends/FriendCard.tsx', 'world/friends/CardInHand.tsx', 'world/friends/TornCard3D.ts', 'world/friends/tearLine.ts'], url: HOME, parts: ['paper:.friend-card'], papers: ['.friend-card'],
+    ...FLAT, id: 'friends-card', name: 'Card of a friend', files: ['world/friends/FriendCard.tsx', 'world/friends/CardInHand.tsx', 'world/friends/TornCard3D.ts', 'world/papers/tearLine.ts'], url: HOME, parts: ['paper:.friend-card'], papers: ['.friend-card'],
     states: [{ name: 'A friend', near: [0.4, 0.3], go: KIM }, { name: 'The question before the end', near: [0.4, 0.4], go: inTurn(KIM, word('Remove', '.friend-card')) }, { name: 'A sent request in pencil', near: [0.4, 0.2], go: cardOf('a', 'ada@b.example') }, { name: 'A new lock', go: cardOf('n', 'noor@newlock.example') }],
     motions: [{ name: 'Comes out of its slits', how: 'Press the card.', before: inTurn(openAddressBook, keyed('k')), play: (page) => page.locator('.address-book .book-card').filter({ hasText: 'kim@b.example' }).click() }, { name: 'Torn', how: 'Press "Remove", and then "Tear the card".', before: inTurn(KIM, word('Remove', '.friend-card')), play: word('Tear the card', '.friend-card') }],
   },

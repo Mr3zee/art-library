@@ -411,7 +411,7 @@ export class SceneWatch {
   private lit(light: SpotLight, from: Vector3): Vector3[] {
     const { corners } = this
     const { near } = light.shadow.camera
-    const forward = this.forward.setFromMatrixPosition(light.target.matrixWorld).sub(from).normalize()
+    const forward = light.shadow.camera.getWorldDirection(this.forward)
     const start = forward.dot(from) + near
     const depths = corners.map((corner) => corner.dot(forward) - start)
     if (depths.every((depth) => depth >= 0)) return corners

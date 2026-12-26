@@ -1,5 +1,6 @@
 import { CircleGeometry, CylinderGeometry, MathUtils, Quaternion, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
 import { at, facing } from './parts.ts'
+import { nailHead } from './roundHead.ts'
 import { tube } from './shapes.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
@@ -47,7 +48,7 @@ export function addString(twine: SolidBuilder, from: Vector3, to: Vector3) {
 export function buildPin(): BufferGeometry {
   const pin = new SolidBuilder()
   pin.add(new CylinderGeometry(PIN.radius, PIN.radius, 8, 16), facing(0, 0, 0))
-  pin.add(new SphereGeometry(PIN.head, 24, 12), at(0, 0, PIN.z).scale(new Vector3(1, 1, PIN.flat)))
+  pin.add(nailHead(PIN.head, PIN.flat), facing(0, 0, PIN.z))
   return pin.build()
 }
 
