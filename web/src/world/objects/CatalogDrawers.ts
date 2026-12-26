@@ -17,6 +17,8 @@ const PEEK_MM = 5
 const SLIDE = { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 1000 }
 /** The index card of a drawer stands behind the books that come out of it. */
 const CARD_MM = 8
+/** The letters are small, so their picture has more pixels than the screen. */
+const SHARPNESS = 2
 
 /** How the drawers of a room look, and what they say. */
 export interface DrawerForm {
@@ -111,8 +113,8 @@ export class CatalogDrawers implements Body {
     this.density = density
     this.sheet?.texture.dispose()
     const { count } = this
-    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * 0.9, font: this.tape ? ('font.label' as const) : ('font.typewriter' as const), lines: 1 }))
-    this.sheet = new TextSheet(texts, density)
+    const texts = this.places.map((_, index) => ({ ...this.labels, text: this.isBlank ? '' : this.form.textOf(index, count), tape: this.tape, size: tokens['size.label-text'] * 0.9, font: this.tape ? ('font.label' as const) : ('font.typewriter' as const), lines: 1, isInkCentered: true }))
+    this.sheet = new TextSheet(texts, density * SHARPNESS)
     texts.forEach((_, index) => this.rects.setXYZW(index, ...(this.sheet?.rectOf(index) ?? [0, 0, 1, 1])))
     this.rects.needsUpdate = true
     this.materials.drawerLabel.map = this.sheet.texture

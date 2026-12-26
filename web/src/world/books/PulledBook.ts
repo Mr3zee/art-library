@@ -16,6 +16,7 @@ import { playSound } from '../../sound/player.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { CameraRig } from '../CameraRig.ts'
 import { DRAW_ORDER } from '../drawOrder.ts'
+import { KEPT_TITLE } from '../materials/bookMaterial.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { gutterAt } from './bookForm.ts'
@@ -533,7 +534,7 @@ export class PulledBook {
       const geometry = createCase(binding, part)
       geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
       geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 0, 1, 1]), 4))
-      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([picture.image ? 2 : 1, 1, ...marksOnCase(book)]), 4))
+      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([picture.image ? 2 : this.field.hasShownFront(book.itemId) ? KEPT_TITLE : 1, 1, ...marksOnCase(book)]), 4))
       return single(geometry, material, [thickness, height, width], [variation, wearOf(book), isGilded(book) ? 1 : 0, 2])
     }
     group.add(coverPart('without-front'))

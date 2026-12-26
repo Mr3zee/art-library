@@ -2,6 +2,7 @@ import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies, isFontFamily } from '../../design/fonts.ts'
 import { breakLines, directionOf } from '../books/textFit.ts'
+import { inkMiddle } from '../inkMiddle.ts'
 
 export interface PaperText {
   text: string
@@ -15,6 +16,8 @@ export interface PaperText {
   tape?: { ground: string; ink: string } | null
   /** The largest number of lines. */
   lines: number
+  /** The ink of a text with one line is in the middle of the paper. Without it, the line is, and the letters of some fonts stand high in their line. */
+  isInkCentered?: boolean
   /** The free upper edge of the paper. */
   head?: number
   /** The free lower part of the paper. */
@@ -83,9 +86,13 @@ const EDGE = { width: 1.1, inset: 1.2 }
 /** Letters with this part of their size look the same on the paper. */
 const SMALLER = 0.85
 
-const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number) => {
+const WEIGHT = '600'
+const familyOf = (font: PaperText['font']) => {
   const family = tokens[font]
-  context.font = `600 ${String(size)}px "${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+  return `"${family}", ${isFontFamily(family) ? fontFamilies[family] : 'serif'}`
+}
+const setFont = (context: CanvasRenderingContext2D, font: PaperText['font'], size: number) => {
+  context.font = `${WEIGHT} ${String(size)}px ${familyOf(font)}`
 }
 
 /** The size of a paper that is as small as its text allows, but not wider than `width`. */
@@ -123,7 +130,7 @@ function onTape(context: CanvasRenderingContext2D, line: string, y: number, heig
   return Math.max(above + least, Math.min(height - below - least, y))
 }
 
-function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, below }: PaperText) {
+function paintPaper(context: CanvasRenderingContext2D, { text, width, height, size, font, color = 'color.ink.print', tape, lines, head = 0, foot = 0, edge, cut = 0, below, isInkCentered = false }: PaperText) {
   // The material has the color of the paper, so the picture is white behind the ink.
   context.fillStyle = tape?.ground ?? tokens['color.leather.light']
   context.fillRect(-GAP, -GAP, width + 2 * GAP, height + 2 * GAP)
@@ -165,7 +172,12 @@ function paintPaper(context: CanvasRenderingContext2D, { text, width, height, si
     shown = breakLines(text, room, lines, measure)
     if (!shown.some((line) => line.endsWith('…')) && shown.length * used * LINE <= free + 0.01) break
   }
-  shown.forEach((line, index) => {
+  const [only = ''] = shown
+  if (isInkCentered && shown.length === 1) {
+    const ink = inkMiddle(only, WEIGHT, familyOf(font))
+    context.textBaseline = 'alphabetic'
+    context.fillText(only, width / 2 - ink.x * used, height / 2 - ink.y * used)
+  } else shown.forEach((line, index) => {
     const y = head + rim + free / 2 + (index - (shown.length - 1) / 2) * used * LINE + used * 0.05
     context.fillText(line, width / 2, tape && lines === 1 ? onTape(context, line, y, height) : y)
   })

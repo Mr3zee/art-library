@@ -144,6 +144,37 @@ for (const room of ROOMS) for (const way of ['key', 'right click', 'second finge
   await expect(page.locator('.page')).toHaveCount(0)
 })
 
+for (const room of ROOMS) test(`a cover keeps its print while the item turns its front away: ${room}`, async ({ page }) => {
+  await openRoom(page, room)
+  const { itemId } = (await seek(page, { ...WIDE[room], hasCases: false }))[2] ?? {}
+  if (itemId === undefined) throw new Error('The board is empty.')
+  await turn(page, itemId, 2)
+  expect(await positionOf(page, itemId)).toBe('face-out')
+  // It looks at each frame that the room draws, until the item stands and is at rest.
+  await page.evaluate((itemId) => {
+    const { engine } = window.room
+    const seen: { front: number; edge: number; marks: number }[] = []
+    const draw = engine.draw.bind(engine)
+    engine.draw = () => {
+      draw()
+      const found = engine.field.visible.find(({ place }) => place.book.itemId === itemId)
+      if (found) seen.push({ ...found.prints, marks: Math.max(0, ...found.marksOnFront) })
+    }
+    Object.assign(window, { seen })
+  }, itemId)
+  await turn(page, itemId)
+  expect(await positionOf(page, itemId)).toBe('standing')
+  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as { front: number; edge: number; marks: number }[])
+  expect(seen.length).toBeGreaterThan(10)
+  // More than 1 is a print that doesn't fade with the angle, see `KEPT_TITLE`.
+  expect(Math.min(...seen.map(({ front }) => front)), 'the print on the front').toBeGreaterThan(1)
+  expect(new Set(seen.map(({ front }) => front)).size, 'the print on the front stays the same').toBe(1)
+  expect(Math.min(...seen.map(({ edge }) => edge)), 'the text on the edge').toBe(1)
+  // The ribbon and the sticker fold away one time, and they don't come back at the end.
+  expect(seen.at(-1)?.marks).toBe(0)
+  for (const [index, { marks }] of seen.entries()) if (index > 0) expect(marks).toBeLessThanOrEqual((seen[index - 1]?.marks ?? 1) + 0.001)
+})
+
 /** The items of the board, and where the ones are now that went to another board. */
 async function pushedFrom(page: Page, items: Item[], before: Record<string, string>) {
   const after = await placesOf(page)

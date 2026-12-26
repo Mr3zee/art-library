@@ -4,7 +4,7 @@ import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFaster } from './measure.ts'
-import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, press, rest, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, openBook, press, rest, START_LIMIT, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -693,3 +693,47 @@ const PICTURE = (() => {
   const rows = Buffer.concat(Array.from({ length: height }, () => Buffer.concat([Buffer.alloc(1), Buffer.alloc(width * 3, Buffer.from([40, 80, 160]))])))
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
 })()
+
+for (const room of ['books', 'films'] as const) test(`the letters are in the middle of the label of each drawer: ${room}`, async ({ page }) => {
+  await page.goto(`/?room=${room}`)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  const labels = await page.evaluate(() => {
+    const drawers = window.room.engine.objects.drawers
+    const sheet = Reflect.get(drawers, 'sheet') as { texture: { image: HTMLCanvasElement }; rectOf: (index: number) => readonly [number, number, number, number] }
+    const { image } = sheet.texture
+    const context = image.getContext('2d')
+    if (!context) throw new Error('No canvas')
+    return Array.from({ length: drawers.count }, (_, index) => {
+      const [x, y, w, h] = sheet.rectOf(index)
+      const [left, top, width, height] = [x * image.width, (1 - y - h) * image.height, w * image.width, h * image.height] as const
+      const [firstColumn, firstRow, columns, rows] = [Math.floor(left), Math.floor(top), Math.ceil(width), Math.ceil(height)]
+      const { data } = context.getImageData(firstColumn, firstRow, columns, rows)
+      const at = (column: number, row: number) => [0, 1, 2].map((part) => data[(row * columns + column) * 4 + part] ?? 0)
+      const ground = at(3, 3)
+      // How much of each pixel is ink, seen from the strongest one. So a soft edge gives its place between two pixels.
+      const inks = Array.from({ length: columns * rows }, (_, pixel) => Math.hypot(...at(pixel % columns, Math.floor(pixel / columns)).map((value, part) => value - (ground[part] ?? 0))))
+      const strongest = Math.max(...inks)
+      const line = (count: number, isIn: (pixel: number, index: number) => boolean) => {
+        const shares = Array.from({ length: count }, (_, index) => Math.max(...inks.filter((_, pixel) => isIn(pixel, index))) / strongest)
+        const [first, last] = [shares.findIndex((share) => share > 0.1), shares.findLastIndex((share) => share > 0.1)]
+        return { from: first + 1 - (shares[first] ?? 0), to: last + (shares[last] ?? 0) }
+      }
+      const across = line(columns, (pixel, index) => pixel % columns === index)
+      const down = line(rows, (pixel, index) => Math.floor(pixel / columns) === index)
+      return {
+        across: ((across.from + across.to) / 2 + firstColumn - left) / width - 0.5,
+        up: ((down.from + down.to) / 2 + firstRow - top) / height - 0.5,
+        share: (down.to - down.from) / height,
+      }
+    })
+  })
+  expect(labels.length).toBeGreaterThan(1)
+  // On a failure, the message has the numbers of the drawer in parts of its label.
+  for (const [index, { across, up, share }] of labels.entries()) {
+    expect(share, `drawer ${String(index)} has letters`).toBeGreaterThan(0.2)
+    expect(Math.abs(across), `drawer ${String(index)}, from left to right`).toBeLessThan(0.02)
+    expect(Math.abs(up), `drawer ${String(index)}, from top to bottom`).toBeLessThan(0.02)
+  }
+})

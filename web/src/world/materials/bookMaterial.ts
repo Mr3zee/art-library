@@ -146,6 +146,9 @@ const relief = /* glsl */ `
 
 const glsl = (value: number) => value.toFixed(2)
 
+/** A drawn title that the reader saw on the front. It stays on the cover when the book turns to its side: a print doesn't go away. */
+export const KEPT_TITLE = 1.25
+
 /** The kinds of parts. All of them have one shader, so the browser compiles only one, see `solidMaterial.ts`. */
 const COVER = 0
 const PAGES = 1
@@ -354,8 +357,9 @@ ${caseColor}
     }
     if (((vPart > 0.5 && vPart < 1.5) || vPart > 500.0) && vShares.x > 0.0) {
       vec4 image = readCell(uCover, onCover, coverToRight, coverToTop, coverNeedsWays);
-      // A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge.
-      print = image.a * min(1.0, vShares.x) * (vPart < 1.5 && vShares.x < 1.5 ? smoothstep(0.02, 0.3, vFacing) : 1.0);
+      // A book on its shelf has a plain side, so a drawn title comes while the reader sees the cover almost from its edge. It doesn't
+      // go away again, see KEPT_TITLE.
+      print = image.a * min(1.0, vShares.x) * (vPart < 1.5 && vShares.x < 1.1 ? smoothstep(0.02, 0.3, vFacing) : 1.0);
       vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
       foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
       // A drawn title has few pixels. Its soft edges keep their form only with a mix in the tones that the eye sees.
@@ -395,7 +399,8 @@ ${caseColor}
         float shade = 1.0;
         if (vShares.w > 0.0) shade *= shadeOf(onFront, vec2(-vBookSize.z + uFrontMarks.x, vBookSize.y - 0.5 * vShares.w), vec2(0.5 * uFrontMarks.y, 0.5 * vShares.w), 1.6);
         if (vShares.z >= 100.0) shade *= shadeOf(onFront, vec2(-vBookSize.z + uFrontMarks.x, uFrontMarks.z), vec2(0.5 * uFrontMarks.w), 1.1);
-        diffuseColor.rgb *= mix(1.0, shade, max(0.0, vFacing));
+        // The marks fold away while the front turns to the side, see frontShown, and their shadows go with them.
+        diffuseColor.rgb *= mix(1.0, shade, smoothstep(0.5, 1.0, vFacing));
       }
     }
   } else if (uKind == ${String(PAGES)}) {
@@ -580,7 +585,7 @@ function sharePartShader(material: MeshPhysicalMaterial, kind: number, uniforms:
  * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
  * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
  * the cart, and 2 is free space; 4 more means that the book has the focus, and 8 more that it flies to a hidden board). `coverRect` is the
- * picture on the front cover, and `shares` has the front (0 is none, 1 is a drawn title, and 2 is a real picture), the visible part of the text, and
+ * picture on the front cover, and `shares` has the front (0 is none, 1 is a drawn title, `KEPT_TITLE`, and 2 is a real picture), the visible part of the text, and
  * for a book the place of the ribbon on the spine (100 more with a rating) and its length, for their shadows. On a sticker, the third number is the
  * radius of its corners.
  *

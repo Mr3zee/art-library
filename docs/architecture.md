@@ -1685,6 +1685,10 @@ DOM mirror (T-075):
 
 - Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
   visible, and the scene shows the focus.
+- A mark of the focus shows only while the reader moves with the keyboard (P-215). `keyboard.ts` knows it: Tab, an arrow key, Home, or End
+  starts it, and a press of the pointer ends it. The engine and the bookplate ask `isMovingWithKeyboard`. The styles ask `:root[data-keyboard]`,
+  and a rule in `world.css` takes away each outline without it. `:focus-visible` alone isn't enough: the browser also matches it when a script
+  moves the focus after a click.
 - The mirror and the pointer use the same items, so an object has the same name and action for both.
 - Without WebGL 2, the mirror is a visible list.
 - A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).

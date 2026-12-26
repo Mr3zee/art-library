@@ -13,6 +13,7 @@ import { LinesAhead } from './books/LinesAhead.ts'
 import { CameraRig } from './CameraRig.ts'
 import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
+import { isMovingWithKeyboard } from './keyboard.ts'
 import { createSharedMaterials, type Materials } from './materials/materials.ts'
 import { graphicsDone, PatientCompiler } from './materials/patience.ts'
 import { NO_END } from './materials/solidMaterial.ts'
@@ -1542,13 +1543,14 @@ export class Engine {
     this.field.hover(target?.kind === 'book' ? target.place.book.itemId : null)
   }
 
-  /** Draws a line of light around an object, for the keyboard. */
+  /** Brings the object with the focus into the view. Only a reader who moves with the keyboard sees the line of light around it. */
   focusItem(name: string | null) {
     this.focusedItem = name
     const item = name === null ? undefined : this.itemOf(name)
-    this.field.focus((item?.role === 'button' ? item.bookId : null) ?? null)
+    this.field.focus((item?.role === 'button' && isMovingWithKeyboard() ? item.bookId : null) ?? null)
     if (name !== null) this.itemOf(name)?.onFocus?.()
-    const box = this.placeFocusLine()
+    const box = item?.hotspot()?.box
+    this.placeFocusLine()
     if (box) this.rig.reveal(box.min.x, box.max.x)
     this.motor.redraw()
   }
@@ -1556,7 +1558,7 @@ export class Engine {
   /** The line stays around its object while the boards move. */
   private placeFocusLine() {
     const name = this.focusedItem
-    const hotspot = this.isGapMarked ? this.gapSpot() : this.landing !== null ? this.labelSpot(this.landing) : name === null ? null : this.itemOf(name)?.hotspot()
+    const hotspot = this.isGapMarked ? this.gapSpot() : this.landing !== null ? this.labelSpot(this.landing) : name === null || !isMovingWithKeyboard() ? null : this.itemOf(name)?.hotspot()
     this.focusLine.visible = !!hotspot
     if (hotspot) {
       const { min, max } = hotspot.box
@@ -1567,7 +1569,6 @@ export class Engine {
       const size = this.materials.focus.uniforms['uSize']
       if (size) size.value = [width, height]
     }
-    return hotspot?.box ?? null
   }
 
   /** For the tests: the place of the line around the object with the focus. */

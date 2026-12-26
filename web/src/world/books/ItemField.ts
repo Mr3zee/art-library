@@ -1245,15 +1245,17 @@ export class ItemField {
   private dress(actor: Actor) {
     const { place: { book }, position, picture } = actor
     // The reader sees this front from now on, so it has its picture, or its drawn title when the picture isn't there yet.
-    const isFront = position === 'face-out'
-    if (isFront && !this.covers.isPicture(picture) && !this.covers.isLarge(picture)) {
+    const isShown = position === 'face-out'
+    if (isShown && !this.covers.isPicture(picture) && !this.covers.isLarge(picture)) {
       this.covers.paintNow(book, true)
       this.plain.delete(book.itemId)
       this.covers.drawTitle(book, true)
     }
+    // A book that turns away from its front keeps the print of its front: the reader still sees the cover, and nothing on it may change.
+    const isFront = isShown || this.covers.isLarge(picture)
     const next = this.plain.has(book.itemId) ? this.covers.titleOf(book, isFront) : this.covers.coverOf(book, isFront)
     // The sharper picture of a front that the reader sees can come at rest.
-    if (isFront && picture !== null && next !== picture && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) this.motor.redraw()
+    if (isShown && picture !== null && next !== picture && (actor.mode !== 'shelf' || this.boards.isInView(actor.place))) this.motor.redraw()
     actor.picture = next
   }
 
@@ -1870,6 +1872,11 @@ export class ItemField {
     const actor = this.actors.get(itemId)
     if (actor?.mode === 'shelf') return actor.pose
     return { ...new Actor(this.kind, place, this.floorOf(place), this.row - tokens['size.plank']).pose }
+  }
+
+  /** The reader saw the front of the item on its board. */
+  hasShownFront(itemId: string): boolean {
+    return this.actors.get(itemId)?.hasShownFront === true
   }
 
   /** The board of the item is in the view, or it lies in the crate. */

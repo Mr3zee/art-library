@@ -161,6 +161,8 @@ export class Actor {
   readonly handTip: Spring
   /** The cell of the cover texture that the sides show: a picture, a drawn title, or `null` for the plain cloth. */
   picture: string | null = null
+  /** The item showed its front on a board, so the reader knows what is on its cover. */
+  hasShownFront = false
   /** How much of the text on the spine is visible. */
   readonly text: Spring
   /** The swing of the cloth that shows the status. */
@@ -345,6 +347,7 @@ export class Actor {
     this.pull.jump(this.rest)
     this.level.jump(belowOf(this.place))
     this.stood = this.position
+    this.hasShownFront ||= this.stood === 'face-out'
     this.fold.jump(this.fold.target)
     if (this.measured.size.thickness !== this.fold.value) {
       this.measured = { book: this.measured.book, size: { ...this.measured.size, thickness: this.fold.value } }

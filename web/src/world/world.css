@@ -41,6 +41,15 @@ body,
   white-space: nowrap;
 }
 
+/*
+ * A thing with the focus has a mark only while the reader moves with the keyboard, see `keyboard.ts` (P-215). The browser also shows
+ * `:focus-visible` when a script moves the focus after a click. The mark of the bookplate is on its two prints.
+ */
+:root:not([data-keyboard]) :focus,
+:root:not([data-keyboard]) :focus .plate-side {
+  outline: none !important;
+}
+
 /* The plain lists for a browser without WebGL. */
 .mirror-visible {
   position: absolute;

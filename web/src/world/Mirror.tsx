@@ -1,10 +1,11 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
-import { memo, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useLatest } from '../useLatest.ts'
 import type { ItemKind, Position } from './books/itemKind.ts'
 import { placedPosition } from './books/positions.ts'
 import { t } from '../texts/texts.ts'
 import { isTurnKey } from './useKeys.ts'
+import { isMovingWithKeyboard, onKeyboardChange } from './keyboard.ts'
 import { itemsOf, rowsOf, type Step } from './library.ts'
 import type { GroupItem, Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
@@ -99,9 +100,19 @@ export function Mirror(props: MirrorProps) {
     onStep: props.onStep,
     onFocusBook: props.onFocusBook,
   })
+  const marks = useLatest({ onFocusItem })
+  const root = useRef<HTMLDivElement>(null)
+  // The thing with the focus gets its mark with the first key, and loses it with the next press of the pointer.
+  useEffect(() => onKeyboardChange((isMoving) => {
+    const { activeElement: active } = document
+    if (!(active instanceof HTMLElement) || !root.current?.contains(active)) return
+    const { item, object } = active.dataset
+    if (item !== undefined) actions.onFocusBook(item, isMoving)
+    else if (object !== undefined) marks.onFocusItem(isMoving ? object : null)
+  }), [actions, marks])
   const rows = useRowsInParts(props.isClosed ? NO_ROWS : rowsOf(view).filter((row) => row !== view.cart || view.hasCart), props.isCovered, props.onFill)
   return (
-    <div className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
+    <div ref={root} className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
       {owner && <h2>{`Library of ${owner.name}, ${owner.address}`}</h2>}
       {owner && <p role="status">{owner.status}</p>}
       <p id="book-help">
@@ -136,8 +147,8 @@ interface ItemProps<I> {
 
 function ItemElement({ item, onFocusItem }: ItemProps<Item>) {
   const focus = {
-    onFocus: (event: FocusEvent) => {
-      if (event.currentTarget.matches(':focus-visible')) onFocusItem(item.name)
+    onFocus: () => {
+      if (isMovingWithKeyboard()) onFocusItem(item.name)
     },
     onBlur: () => {
       onFocusItem(null)
@@ -158,7 +169,7 @@ function ItemElement({ item, onFocusItem }: ItemProps<Item>) {
 }
 
 /** The keys of a slider: one step, two steps, and the two ends. */
-function Slider({ item, ...focus }: { item: SliderItem; onFocus: (event: FocusEvent) => void; onBlur: () => void }) {
+function Slider({ item, ...focus }: { item: SliderItem; onFocus: () => void; onBlur: () => void }) {
   const { value, last } = item
   const steps: Record<string, number> = { ArrowDown: value + 1, ArrowRight: value + 1, ArrowUp: value - 1, ArrowLeft: value - 1, PageDown: value + 2, PageUp: value - 2, Home: 0, End: last }
   return (
@@ -212,6 +223,7 @@ function Menu({ menu, onFocusItem }: { menu: MenuItem; onFocusItem: (name: strin
           type="button"
           role="menuitem"
           tabIndex={index === 0 ? 0 : -1}
+          // Also for the pointer: the room brings the item into the view. The engine draws the mark only for the keyboard.
           onFocus={() => {
             onFocusItem(item.name)
           }}
@@ -240,9 +252,9 @@ function Group({ group, onFocusItem }: { group: GroupItem; onFocusItem: (name: s
               data-object={item.name}
               tabIndex={group.hasTabStops || item.name === current ? 0 : -1}
               aria-expanded={item.isExpanded}
-              onFocus={(event) => {
+              onFocus={() => {
                 setStop(item.name)
-                if (event.currentTarget.matches(':focus-visible')) onFocusItem(item.name)
+                if (isMovingWithKeyboard()) onFocusItem(item.name)
               }}
               onBlur={() => {
                 onFocusItem(null)
@@ -342,8 +354,8 @@ const Book = memo(function Book({ placed, placeInStack, position, count, isTabSt
         aria-describedby="book-help"
         aria-hidden={isAway}
         tabIndex={isTabStop ? 0 : -1}
-        onFocus={(event) => {
-          actions.onFocusBook(itemId, event.currentTarget.matches(':focus-visible'))
+        onFocus={() => {
+          actions.onFocusBook(itemId, isMovingWithKeyboard())
         }}
         onBlur={() => {
           actions.onFocusBook(null, false)
