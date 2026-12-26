@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { readAudit } from './audit.ts'
+import { readAudit, readShared } from './audit.ts'
 import { ELEMENTS } from './elements.ts'
 import { ROOMS } from './types.ts'
 
@@ -61,4 +61,15 @@ void test('each element has its own ID, a room, and a state', () => {
 
 void test('the audit has one row for each element, with the same name', () => {
   assert.deepEqual([...readAudit().values()].map(({ id, name }) => `${id}: ${name}`), ELEMENTS.map(({ id, name }) => `${id}: ${name}`))
+})
+
+void test('a shared fault names only elements with open findings', () => {
+  const audit = readAudit()
+  assert.deepEqual(readShared().flatMap(({ name, elements }) => elements.filter((id, index) => audit.get(id)?.state !== 'Findings open' || elements.indexOf(id) !== index).map((id) => `${name}: ${id}`)), [],
+    'The element is unknown, or its findings are fixed. Remove it from the shared fault in docs/visual-audit.md.')
+})
+
+void test('the state of an element agrees with its findings', () => {
+  const wrong = [...readAudit().values()].filter(({ state, findings }) => (state === 'Findings open' || state === 'Sent back by the stakeholder') !== findings.length > 0)
+  assert.deepEqual(wrong.map(({ id, state }) => `${id}: ${state}`), [], 'Only an element with open findings has findings in its row.')
 })

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { launch, prepare } from '../scale/silent.ts'
-import { readAudit } from './audit.ts'
+import { readAudit, readShared } from './audit.ts'
 import { ELEMENTS } from './elements.ts'
 import { writePage, type Build, type Entry } from './html.ts'
 import { currentCommit, OUT, readResult, type Result } from './results.ts'
@@ -89,7 +89,7 @@ async function build(from: string, to: string): Promise<{ red: string[]; files: 
     await browser.close()
   }
   const now: Build = { commit: currentCommit(), date: new Date().toISOString(), files: [], changed: last ? changed : null, before: last && { commit: last.commit, date: last.date } }
-  write('index.html', writePage(entries, now))
+  write('index.html', writePage(entries, readShared(), now))
   // The pictures of an element that is gone stay from the last build. The stamp names the files of the build, so only those go.
   for (const name of last?.files ?? []) if (!written.has(name) && existsSync(`${to}/${name}`)) unlinkSync(`${to}/${name}`)
   writeFileSync(stamp, JSON.stringify({ ...now, files: [...written] }))

@@ -18,14 +18,41 @@ export interface AuditRow {
   commit: string | null
 }
 
+/** A fault that many elements have. One change of a shared material can repair all of them. */
+export interface SharedFault {
+  name: string
+  look: string
+  /** The IDs of the elements. */
+  elements: readonly string[]
+}
+
+/** The heading of the table with the shared faults. */
+const SHARED = '## The same in many elements'
+
 const isState = (text: string): text is AuditState => AUDIT_STATES.some((state) => state === text)
 
-/** Reads the table. A row that nobody can read is an error, so no element silently loses its findings. */
+const cellsOf = (line: string) => line.split('|').slice(1, -1).map((cell) => cell.trim())
+
+/** Reads the table of the faults that many elements have. */
+export function readShared(text = readFileSync(AUDIT_FILE, 'utf8')): SharedFault[] {
+  const section = text.split(`${SHARED}\n`)[1]?.split('\n## ')[0]
+  if (section === undefined) throw new Error(`The audit has no section "${SHARED}".`)
+  // The first two lines of a table are its head.
+  return section.split('\n').filter((line) => line.startsWith('|')).slice(2).map((line) => {
+    const cells = cellsOf(line)
+    const [name = '', look = '', list = ''] = cells
+    const elements = [...list.matchAll(/`([^`]+)`/g)].map(([, id = '']) => id)
+    if (cells.length !== 3 || name === '' || elements.length === 0) throw new Error(`The audit has a shared fault that nobody can read: ${line}`)
+    return { name, look, elements }
+  })
+}
+
+/** Reads the table of the elements. A row that nobody can read is an error, so no element silently loses its findings. */
 export function readAudit(text = readFileSync(AUDIT_FILE, 'utf8')): ReadonlyMap<string, AuditRow> {
   const rows = new Map<string, AuditRow>()
   for (const line of text.split('\n')) {
     if (!line.startsWith('| `')) continue
-    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim())
+    const cells = cellsOf(line)
     const [id = '', name = '', state = '', findings = '', changed = '', commit = ''] = cells
     if (cells.length !== 6) throw new Error(`The audit has a row with ${String(cells.length)} cells: ${line}`)
     if (!isState(state)) throw new Error(`The audit has an unknown state "${state}" at ${id}. The states are: ${AUDIT_STATES.join(', ')}.`)
