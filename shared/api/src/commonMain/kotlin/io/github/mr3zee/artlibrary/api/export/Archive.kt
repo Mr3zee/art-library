@@ -37,9 +37,9 @@ val archiveJson = Json {
  * Makes the files of one export, for the server and for the demo. Call [account], then [room] for each room in its order, then [end]. The caller
  * writes the pictures, and the file [HISTORY_FILE] from [historyStart] and [history].
  *
- * It decides what is in an export. It gets only answers that the owner of the session gets, and the pictures that the owner uploaded.
+ * It decides what is in an export. It gets only answers that the owner of the session gets, and the pictures that the owner uploaded or copied from a friend.
  *
- * @param uploads the uploaded pictures by [RecordCover.key], with the name of the file in the archive. No other picture is in it.
+ * @param uploads these pictures by [RecordCover.key], with the name of the file in the archive. No other picture is in it.
  * @param software the version of the software of the instance
  */
 class Archive(
@@ -124,7 +124,7 @@ account.json                 Your names, what your friends see, and the order of
 rooms/                       One file for each room: the shelves, the wishlist, the crate, your own statuses, the old
                              labels, and each item with its history, ratings, reviews, copies, and crossed-out lines
 records-without-item.json    What you typed by hand, and what is in no room any more
-covers/                      The pictures that you uploaded
+covers/                      The pictures that you uploaded, and the covers of books that you copied from a friend
 csv/                         The same for a spreadsheet: one file for each kind of item, history.csv with each read,
                              showing, and play, and seasons.csv. They don't have the crossed-out lines and the labels.
 schema.json                  The description of the JSON files, as a JSON Schema
@@ -133,7 +133,7 @@ manifest.json                The version of the format, the date, and your optio
 
 What isn't here:
 - Your password and your sessions
-- Your friends, and pictures that you copied from them
+- Your friends
 - Pictures and descriptions from outside catalogs. The files have the keys, so another library can find them again.
 - Your private notes, when you left them out. manifest.json says it.
 

@@ -160,6 +160,16 @@ class ExportStreamTest {
         last
     }
 
+    /** There is only one place. A browser that saw the end of a file can start the next export at once, also when the gateway still ends the call before. */
+    @Test
+    fun thePlaceIsFreeBeforeTheBrowserSeesTheEnd() = withExport({ emit(coverChunk(ByteArray(10))) }) { send ->
+        repeat(TIMES) {
+            val response = send()
+            assertEquals(200, response.statusCode())
+            assertTrue(response.body().readAllBytes().isNotEmpty())
+        }
+    }
+
     /** Ktor ends the answer for such a client in another way. Some proxies send this header with each request. */
     @Test
     fun aFailureNeverSendsTheEndToAClientThatClosesToo() {
