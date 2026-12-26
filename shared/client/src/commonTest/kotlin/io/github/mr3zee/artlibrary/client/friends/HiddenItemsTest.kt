@@ -18,6 +18,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 
 private val ALL = setOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)
@@ -92,6 +93,18 @@ class HiddenItemsTest {
         val library = room.server.library(Wing.BOOKS).getLibrary()
         val item = library.items.first().copy(kind = ItemKind.FILM, hidden = true)
         assertEquals(HiddenItem(item.id, ItemKind.FILM, null, emptyList(), null, null), library.copy(items = listOf(item), editions = emptyList()).hiddenItems().single())
+    }
+
+    /** Friends never see the crate, so a hidden book in it has no line. */
+    @Test
+    fun anItemInTheCrateHasNoLine() = roomTest { room ->
+        room.hideSomeItems()
+        val model = room.sharing()
+        model.refresh()
+        val (first, second) = assertNotNull(model.hiddenIds(Wing.BOOKS))
+        room.server.library(Wing.BOOKS).putInCrate(first, emptyList())
+        room.session.catchUp()
+        assertEquals(listOf(second), model.hiddenIds(Wing.BOOKS))
     }
 
     @Test
@@ -198,8 +211,15 @@ class HiddenItemsTest {
         assertEquals(4, hidden.size)
         room.expire()
         assertEquals(emptyList(), model.state.value.hidden)
-        room.registerOther()
+        // The rooms of the new reader are there before their libraries.
+        val gate = room.api.stop("getLibrary")
+        val arrival = launch { room.registerOther() }
+        runCurrent()
         model.refresh()
+        assertEquals(listOf(HiddenRoom(Wing.BOOKS, items = null)), model.state.value.hidden)
+        gate.complete(Unit)
+        arrival.join()
+        runCurrent()
         assertEquals(listOf(HiddenRoom(Wing.BOOKS, emptyList())), model.state.value.hidden)
         // An ID of the other reader finds nothing.
         model.setHidden(hidden.first(), false)
