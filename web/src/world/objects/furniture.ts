@@ -6,10 +6,10 @@ import {
   SphereGeometry,
   type BufferGeometry,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, isCut, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { layBoard } from './floorBoard.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { FLOOR_MM, SHAFT, trapHoles } from './trapdoor.ts'
 import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
 import { CASTER_HEIGHT, DRAWER_DEPTH, DRAWER_FREE_MM, DRAWER_GAP, NEW_CARDS_MM, type CartPlan, type DrawerPlace } from './plans.ts'
@@ -274,7 +274,7 @@ export function buildFootShades(room: Room, tokens: Tokens) {
   const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
   own.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
   own.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
-  const merged = { flat: mergeGeometries(flat), round: mergeGeometries(round), own: mergeGeometries(own) }
+  const merged = { flat: joinGeometries(flat), round: joinGeometries(round), own: joinGeometries(own) }
   for (const geometry of [...flat, ...round, ...own]) geometry.dispose()
   return merged
 }

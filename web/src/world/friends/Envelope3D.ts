@@ -1,7 +1,7 @@
 import { Group, Mesh, PlaneGeometry, type Object3D } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
+import { joinGeometries } from '../objects/joinGeometries.ts'
 import { ENVELOPE } from '../objects/plans.ts'
 import type { Point } from '../papers/cutOut.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -68,11 +68,11 @@ export class Envelope3D {
     const back = mesh(piece(WHOLE, TINT.inside, -0.4))
     // The dark line at the opening shows where the sheet goes in.
     const pocket = [piece(pocketOf(0), TINT.line, 0.4), piece(pocketOf(0.007), TINT.body, 0.5)]
-    const front = mesh(mergeGeometries(pocket))
+    const front = mesh(joinGeometries(pocket))
     // The hinge is the upper edge. The other side of the flap looks to the reader when it is open.
     const inside = piece(flapOf(0), TINT.inside, 0).rotateY(Math.PI).translate(0, 0, -0.1)
     const layers = [piece(flapOf(0.012), TINT.line, 0), piece(flapOf(0), TINT.flap, 0.1), inside]
-    const flap = mesh(mergeGeometries(layers).translate(0, -size.height / 2, 0))
+    const flap = mesh(joinGeometries(layers).translate(0, -size.height / 2, 0))
     for (const layer of [...pocket, ...layers]) layer.dispose()
     this.flap.add(flap)
     this.flap.position.y = size.height / 2

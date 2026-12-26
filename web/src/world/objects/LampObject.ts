@@ -14,7 +14,6 @@ import {
   type IUniform,
   type Scene,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
@@ -25,6 +24,7 @@ import { uniformsOf } from '../picture/reach.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { beamPlace, lampBeam, moonBeam, type BeamLight } from './beams.ts'
 import { Filament } from './filament.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { addScrew, at } from './parts.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -220,8 +220,6 @@ export class LampObject implements Body {
     const bulb = new Vector3(0, BULB.y - this.drop, 0)
     const [place, normal] = [new Vector3(), new Vector3()]
     const lay = (geometry: BufferGeometry, light: () => number) => {
-      // The halo shows only light, and the pieces of one geometry have the same attributes.
-      geometry.deleteAttribute('shade')
       const [points, normals, uv] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv')]
       for (let index = 0; index < points.count; index++) {
         place.fromBufferAttribute(points, index)
@@ -239,7 +237,7 @@ export class LampObject implements Body {
     // The halo around the lamp has the same material, so all of it is one drawing.
     const around = new PlaneGeometry(300, 300).translate(0, 4 - this.drop - SHADE.height, 14)
     const parts = [shade, glass, around]
-    const merged = mergeGeometries(parts)
+    const merged = joinGeometries(parts)
     for (const part of parts) part.dispose()
     const mesh = new Mesh(merged, this.materials.halo)
     mesh.renderOrder = 3
@@ -463,7 +461,7 @@ function braid(top: number, bottom: number) {
     return new TubeGeometry(new CatmullRomCurve3(path), steps, 1.05, 6)
   }
   const strands = [strand(0), strand(Math.PI)]
-  const merged = mergeGeometries(strands)
+  const merged = joinGeometries(strands)
   for (const each of strands) each.dispose()
   return merged
 }

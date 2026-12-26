@@ -1,5 +1,5 @@
 import { Matrix4, type BufferGeometry } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { joinGeometries } from '../../objects/joinGeometries.ts'
 import { facing } from '../../objects/parts.ts'
 import { SolidBuilder } from '../../objects/SolidBuilder.ts'
 import { turned } from '../../objects/turned.ts'
@@ -168,7 +168,7 @@ function buildLock(side: DoorSide): BufferGeometry {
 function joined(first: BufferGeometry, second: BufferGeometry): BufferGeometry {
   const start = first.getAttribute('position').count
   const parts = [...(first.userData['parts'] as { start: number; end: number }[]), ...(second.userData['parts'] as { start: number; end: number }[]).map((part) => ({ start: part.start + start, end: part.end + start }))]
-  const merged = mergeGeometries([first, second])
+  const merged = joinGeometries([first, second])
   merged.userData['parts'] = parts
   first.dispose()
   second.dispose()

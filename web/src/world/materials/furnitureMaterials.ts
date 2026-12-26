@@ -38,10 +38,10 @@ export function createFurnitureMaterials(renderer: WebGLRenderer, tokens: Tokens
     return Object.assign(brass(), { color: new Color(color), metalness, roughness })
   }
 
-  const paint = ({ color, metalness, roughness, isBrushed = false }: PaintLook, shelf?: ShelfUniforms) =>
+  const paint = ({ color, metalness, roughness, isBrushed = false, isMetal = false }: PaintLook, shelf?: ShelfUniforms) =>
     createSolidMaterial(
       { color, metalness, roughness, ...(isBrushed ? { normalMap: surfaces.brass.normal } : {}) },
-      { ...(isBrushed ? { detail: surfaces.brass.detail, tile: surfaces.brass.tile } : {}), ...(shelf ? { shelf } : {}) },
+      { isMetal, ...(isBrushed ? { detail: surfaces.brass.detail, tile: surfaces.brass.tile } : {}), ...(shelf ? { shelf } : {}) },
     )
   const { tape, metal } = look.label
   /** The words on a label. The picture has the color of the tape, so the material is white. */

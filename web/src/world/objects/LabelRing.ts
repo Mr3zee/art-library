@@ -1,10 +1,10 @@
 import { Box3, BufferGeometry, Group, MathUtils, Mesh, Vector3 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { WALL_Z } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { RING_HANG_MM, ringPlace } from './ringPlace.ts'
@@ -99,7 +99,7 @@ export class LabelRing implements Body {
     const pin = buildPin()
     this.pin = new Mesh(pin, materials.brass)
     // The pin is round, so it can swing with the ring, and both are one drawing.
-    this.rings = { loose: loop.brass, onPin: mergeGeometries([loop.brass, pin]) }
+    this.rings = { loose: loop.brass, onPin: joinGeometries([loop.brass, pin]) }
     this.ring = new Mesh(this.rings.loose, materials.brass)
     this.twine = new Mesh(new BufferGeometry(), materials.twine)
     this.swinging.add(this.ring, this.twine, this.older, this.front)
@@ -197,7 +197,7 @@ export class LabelRing implements Body {
       for (const [mesh, parts] of [[this.front, papers.slice(0, newest)], [this.older, papers.slice(newest)]] as const) {
         mesh.geometry.dispose()
         mesh.visible = parts.length > 0
-        mesh.geometry = parts.length > 0 ? mergeGeometries(parts) : new BufferGeometry()
+        mesh.geometry = parts.length > 0 ? joinGeometries(parts) : new BufferGeometry()
       }
       for (const paper of papers) paper.dispose()
     }

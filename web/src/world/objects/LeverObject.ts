@@ -15,7 +15,6 @@ import {
   type Object3D,
   type BufferGeometry,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -24,6 +23,7 @@ import { Spring, type Motor } from '../springs.ts'
 import { planShelving } from '../sections.ts'
 import type { Travel } from '../Travel.ts'
 import { buildLink, countLinks, layLinks } from './chainLoop.ts'
+import { joinGeometries } from './joinGeometries.ts'
 import { addFrame, addScrew, at, facing } from './parts.ts'
 import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
@@ -150,7 +150,7 @@ const buildBrassLever: LeverBuilder = (materials, way, size) => {
   const number = createPaper(COUNTER.width, COUNTER.height, [0, 0, 0, 0]).translate(COUNTER.width / 2 - 1, -61.6 + COUNTER.height, 0.9)
   return {
     parts: [new Mesh(plate.build(), materials.brass), pulley, gearWheel, turning, chain, arrow],
-    counter: { ...COUNTER, geometry: mergeGeometries([number, ...tags]), ends: END_TAG },
+    counter: { ...COUNTER, geometry: joinGeometries([number, ...tags]), ends: END_TAG },
     box: new Box3(new Vector3(-6, -66, -6 / size), new Vector3(ARM_MM + 14, 48, 18 / size)),
     move: ({ tilt, position, share }) => {
       turning.rotation.z = tilt * MAX_ANGLE
