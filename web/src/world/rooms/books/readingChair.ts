@@ -312,9 +312,10 @@ export const readingChair: Extension = {
     return [
       { geometry: parts.leather.build(), material: paintNamed(materials, 'leather'), name: 'chair' },
       { geometry: parts.wood.build(), material: wood, name: 'chair' },
-      { geometry: parts.brass.build(), material: brass, name: 'chair' },
+      // The nails, the wheels, and the leaves stand in the shadow of the leather and of the cover, so they need none of their own.
+      { geometry: parts.brass.build(), material: brass, name: 'chair', castsShadow: false },
       { geometry: cover.build(), material: paintNamed(materials, 'cover'), name: 'chair' },
-      { geometry: pages.build(), material: paintNamed(materials, 'pages'), name: 'chair' },
+      { geometry: pages.build(), material: paintNamed(materials, 'pages'), name: 'chair', castsShadow: false },
       shade(middle + PLACES.chair.x, PLACES.chair.z, 420, 330),
       shade(middle + PLACES.table.x, PLACES.table.z, 210, 190),
     ]
