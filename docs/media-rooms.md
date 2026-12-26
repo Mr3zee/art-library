@@ -1086,6 +1086,7 @@ It is the bookplate of a book in the style of the inspection card (MF7), see [Bu
 | Press, Enter, or Space | The label rises, turns over around its vertical middle line, and lies down. The motion is `platePose`, and it takes `motion.turn`. A second press turns it back on its way. |
 | Two targets | A press on the label never opens the record, and a press on the head never turns the label. |
 | Call | `OpenItemViewModel.setHidden` |
+| Address book | The page ["Only for you"](friends-room.md#the-page-only-for-you) has the hidden films and series below the name of the room (P-189). |
 | Refused change | It turns back, and the slip says why, with "Try again". |
 | Other papers | The status card, the open note, and a can that shuts wait until the label lies on its card. A can that shuts makes the label turn faster. |
 | Open note in a high window | It lies on a part of the label. The label keeps its print there, and it takes no press. |

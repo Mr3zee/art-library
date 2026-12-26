@@ -1,4 +1,4 @@
-import type { BlockView, HiddenBookView } from 'art-library-client'
+import type { BlockView, HiddenItemView, HiddenRoomView } from 'art-library-client'
 import { TAB } from './bookPlan.ts'
 
 /** What the layout needs to know about a card. */
@@ -17,6 +17,19 @@ export interface PlacedCard {
   height: number
 }
 
+/** The facts of a line. */
+export type HiddenLine = Pick<HiddenItemView, 'itemId' | 'kind' | 'title' | 'people' | 'firstYear' | 'lastYear'>
+
+/**
+ * The hidden items of a room, or a part of them on one page.
+ *
+ * @property items `null` while the room loads and after a failure. Empty: the room came while the reader looked at its place, and it has no hidden item.
+ */
+export interface HiddenPart {
+  wing: string
+  items: readonly HiddenLine[] | null
+}
+
 export type Leaf =
   /** The inner side of the front cover, with the pocket for the calling cards. */
   | { kind: 'cover' }
@@ -24,7 +37,7 @@ export type Leaf =
   | { kind: 'sharing' }
   /** The part of this card about the rooms, when the page is too small for the complete card. */
   | { kind: 'rooms' }
-  | { kind: 'hidden'; books: readonly HiddenBookView[]; isLast: boolean }
+  | { kind: 'hidden'; parts: readonly HiddenPart[] }
   /** @property isNobody the page of a book without friends: only the empty card, below some words */
   | { kind: 'cards'; cards: readonly PlacedCard[]; isNobody?: boolean }
   | { kind: 'blocked'; blocks: readonly BlockView[]; isFirst: boolean }
@@ -50,8 +63,8 @@ export const NOBODY_HEAD = 120
 export const PAGE_HEAD = 30
 export const PAGE_FOOT = 34
 export const CARD_GAP = 5
-/** A line of the list of hidden books, and of the list of blocks, with its word. */
-export const LINE = { hidden: 44, blocked: 46 }
+/** A line of the list of hidden items (a title of two lines and its facts), the name of a room in this list, the words in the place of its items, and a line of the list of blocks. */
+export const LINE = { hidden: 54, room: 30, note: 62, blocked: 46 }
 /** The title and the first sentence of these lists. */
 const LIST_HEAD = 74
 /** A tab isn't lower than this, so its letter has a size for reading. */
@@ -69,12 +82,91 @@ export function initialOf(name: string): string {
 
 interface Contents {
   cards: readonly CardText[]
-  hidden: readonly HiddenBookView[]
+  hidden: readonly HiddenPart[]
   blocks: readonly BlockView[]
   /** The height of the empty card. */
   empty: number
   /** The card "What friends see" needs two pages. */
   isSplit: boolean
+}
+
+type RoomNow = Pick<HiddenRoomView, 'wing'> & { items: readonly HiddenLine[] | null | undefined }
+
+const byRoom = (rooms: readonly RoomNow[]) => new Map(rooms.map(({ wing, items }) => [wing, items]))
+
+/** The lists of an opening book. A room without a hidden item has none. */
+export const listRooms = (rooms: readonly RoomNow[]): HiddenPart[] =>
+  rooms.flatMap(({ wing, items }) => (items?.length === 0 ? [] : [{ wing, items: items ?? null }]))
+
+/** The rooms that came since the book opened: their lists aren't on the pages yet. */
+export function arrivedRooms(hidden: readonly HiddenPart[], rooms: readonly RoomNow[]): string[] {
+  const now = byRoom(rooms)
+  return hidden.flatMap(({ wing, items }) => (items === null && now.get(wing) ? [wing] : []))
+}
+
+/**
+ * The lists with the rooms that came. The lists of the other rooms keep their lines while the book is open.
+ *
+ * @param seen the rooms whose place the reader looks at. Such a room keeps its place, also without a hidden item.
+ */
+export function fillRooms(hidden: readonly HiddenPart[], rooms: readonly RoomNow[], seen: ReadonlySet<string>): HiddenPart[] {
+  const now = byRoom(rooms)
+  return hidden.flatMap(({ wing, items: kept }) => {
+    const items = kept ?? now.get(wing) ?? null
+    return items?.length === 0 && !seen.has(wing) ? [] : [{ wing, items }]
+  })
+}
+
+/** Lays the lists out, one after the other. A list that goes on at the next page has the name of its room there again. */
+function layOutHidden(rooms: readonly HiddenPart[], space: number): Leaf[] {
+  const pages: HiddenPart[][] = []
+  let page: HiddenPart[] = []
+  let left = 0
+  const start = (wing: string, line: number) => {
+    // The name of a room is never the last line of a page.
+    if (pages.length === 0 || left < LINE.room + line) {
+      page = []
+      pages.push(page)
+      left = space
+    }
+    left -= LINE.room
+    const items: HiddenLine[] = []
+    page.push({ wing, items })
+    return items
+  }
+  for (const { wing, items } of rooms) {
+    if (!items || items.length === 0) {
+      start(wing, LINE.note)
+      page[page.length - 1] = { wing, items }
+      left -= LINE.note
+      continue
+    }
+    let lines = start(wing, LINE.hidden)
+    for (const item of items) {
+      if (left < LINE.hidden && lines.length > 0) lines = start(wing, LINE.hidden)
+      lines.push(item)
+      left -= LINE.hidden
+    }
+  }
+  return pages.map((parts) => ({ kind: 'hidden', parts }))
+}
+
+/**
+ * The place of a page after rooms came into the lists of the hidden items. The pages behind these lists have other numbers then.
+ *
+ * @param page the number in `before`
+ */
+export function followPage(page: number, before: readonly Leaf[], after: readonly Leaf[]): number {
+  const leaf = before[page]
+  if (leaf?.kind === 'hidden') {
+    // The first line of the page, or the room whose place is there.
+    const [first] = leaf.parts
+    const line = first?.items?.[0]
+    const at = after.findIndex((each) => each.kind === 'hidden' && (line ? each.parts.some(({ items }) => items?.includes(line)) : each.parts.map(({ wing }) => wing).includes(first?.wing ?? '')))
+    if (at >= 0) return at
+  }
+  const isBehind = before.slice(0, page).some(({ kind }) => kind === 'hidden')
+  return Math.min(after.length - 1, isBehind ? page + after.length - before.length : page)
 }
 
 /**
@@ -87,9 +179,7 @@ export function layOutPages({ cards, hidden, blocks, empty, isSplit }: Contents,
   const isNobody = cards.length === 0
   // Without friends, the empty card is beside the pocket with the calling cards.
   const pages: Leaf[] = [{ kind: 'cover' }, ...(isNobody ? [{ kind: 'cards', cards: [{ id: EMPTY_CARD, top: NOBODY_HEAD, height: empty }], isNobody } as const] : []), { kind: 'sharing' }, ...(isSplit ? [{ kind: 'rooms' } as const] : [])]
-  const linesOf = (line: number) => Math.max(1, Math.floor((height - LIST_HEAD - PAGE_FOOT) / line))
-  const lists = chunks(hidden, linesOf(LINE.hidden))
-  lists.forEach((books, index) => pages.push({ kind: 'hidden', books, isLast: index === lists.length - 1 }))
+  pages.push(...layOutHidden(hidden, height - LIST_HEAD - PAGE_FOOT))
   const tabs: Tab[] = []
   let page: PlacedCard[] = isNobody ? [] : [{ id: EMPTY_CARD, top: PAGE_HEAD, height: empty }]
   let top = isNobody ? PAGE_HEAD : PAGE_HEAD + empty + CARD_GAP
@@ -107,7 +197,7 @@ export function layOutPages({ cards, hidden, blocks, empty, isSplit }: Contents,
     if (!last || compare(last.letter, letter) !== 0) tabs.push({ letter, page: pages.length })
   }
   if (page.length > 0) pages.push({ kind: 'cards', cards: page })
-  const listed = chunks(blocks, linesOf(LINE.blocked))
+  const listed = chunks(blocks, Math.max(1, Math.floor((height - LIST_HEAD - PAGE_FOOT) / LINE.blocked)))
   ;(listed.length > 0 ? listed : [[]]).forEach((blocks, index) => pages.push({ kind: 'blocked', blocks, isFirst: index === 0 }))
   return { pages, tabs: thinOut(tabs, Math.floor(height / LEAST_TAB)), letters: tabs }
 }
