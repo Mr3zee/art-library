@@ -10,6 +10,8 @@ import {
   SpotLight,
   TubeGeometry,
   Vector3,
+  type BufferGeometry,
+  type IUniform,
   type Scene,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -19,6 +21,7 @@ import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { LampLight } from '../rooms/RoomDescription.ts'
 import type { Room } from '../room.ts'
+import { uniformsOf } from '../picture/reach.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { lampBeam, moonBeam, type BeamLight } from './beams.ts'
 import { Filament } from './filament.ts'
@@ -56,6 +59,10 @@ const SWAY = 2.4
 const GLOW = 60_000
 /** The bulb is in the shade, so its light goes down in a wide cone. The angle is from the bulb to the rim. */
 const BULB = { y: -29, radius: 11 }
+/** A frosted bulb with its neck in the socket, from below. The heights are from the fitting. */
+const BULB_FORM = [[0, -40.4], [4.4, -39.6], [8.6, -36.2], [10.8, -31], [10.7, -26.6], [9, -22.4], [6.4, -18.6], [5, -15.6], [4.8, -12]] as const
+/** The cord ends in the grip of the fitting, this far above the lower end of its hole. */
+const GRIP = { top: 31.6, hole: 28 }
 const CONE = Math.atan2(SHADE.radius, SHADE.height + BULB.y)
 /** A page without a shadow is brighter than this, as a color of the screen from 0 to 1. */
 const INK_TONE = { lamp: 0.7, moon: 0.45 }
@@ -67,8 +74,17 @@ const EYE_SECONDS = tokens['motion.light'] / 2000
 const NIGHT_BESIDE_LAMP = 0.4
 /** The opening of the shade looks at the dark floor, so at night its white side gets only this part of the light of the room. */
 const INSIDE_AT_NIGHT = 0.3
+/** The light on the fronts of the furniture doesn't reach the opening. The enamel has the light of the bulb, see `glowInside`. */
+const INSIDE_BY_DAY = 0.4
 /** With less light of the lamp than this, the papers have the inks of the night. */
 const NIGHT_INKS = 0.25
+
+/** The distance from the bulb to the nearest enamel. */
+const NEAREST = 23
+/** The reader looks up to the lamp a little. */
+const TO_READER = new Vector3(0, -0.35, 1).normalize()
+/** The even light on the enamel. The light of the bulb comes on it, see `glowInside`. */
+const EVEN_LIGHT = 0.1
 
 const ENAMEL = new Color(tokens['color.paper.light'])
 
@@ -91,7 +107,7 @@ export class LampObject implements Body {
   private readonly cone: SpotLight
   private readonly swing = new Spring(0, 0.0012, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
   private readonly pull = new Spring(0, 0.1, tokens['motion.swing'])
-  private readonly filament = new Filament(tokens['motion.light'] / 700)
+  private readonly filament = new Filament(tokens['motion.light'] / 560)
   /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
   private eye = 1
   /** The time until the cord moves the switch. */
@@ -167,14 +183,15 @@ export class LampObject implements Body {
         materials.enamelRim,
       ),
       new Mesh(shape([[radius - 0.4, -height - 2.4], ...inside]), materials.enamelInside),
-      new Mesh(new SphereGeometry(BULB.radius, 32, 22).applyMatrix4(at(0, -drop + BULB.y, 0)), materials.bulb),
+      new Mesh(turned(BULB_FORM, 48).translate(0, -drop, 0), materials.bulb),
+      this.glowInside(shape([[radius - 1.2, -height - 2], ...inside.map(([x, y]) => [Math.max(0, x - 0.5), y - 0.5] as const)]), turned(BULB_FORM.map(([x, y]) => [x * 1.02, y - 0.1] as const), 48).translate(0, -drop, 0)),
     )
     const brass = new SolidBuilder()
     // The fitting: a ribbed cap, a gallery with three screws, and the socket.
     brass.add(
       turned(
-        [[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.4, 27], [2.4, 31], [0, 31.4]],
-        48,
+        [[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.6, 27], [3.3, 30.6], [2.9, GRIP.top], [2.2, GRIP.top], [2, GRIP.top - 0.8], [2, GRIP.hole], [0, GRIP.hole]],
+        64,
       ),
       at(0, -drop, 0),
     )
@@ -184,7 +201,7 @@ export class LampObject implements Body {
     }
     brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]], 32), at(0, -drop, 0))
     body.add(new Mesh(brass.build(), materials.brass))
-    body.add(new Mesh(braid(drop - 30), materials.cord))
+    body.add(new Mesh(braid(12, GRIP.hole + 0.4 - drop), materials.cord))
     const halo = new Mesh(new PlaneGeometry(300, 300), materials.halo)
     halo.position.set(0, -drop - height + 4, 14)
     halo.renderOrder = 3
@@ -192,11 +209,38 @@ export class LampObject implements Body {
 
     const chain = new SolidBuilder()
     const count = Math.round(CORD_MM / 2.7)
-    for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 10, 8), at(0, -index * 2.7, 0))
+    for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 14, 10), at(0, -index * 2.7, 0))
     chain.add(turned([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]], 28), at(0, -CORD_MM, 0))
     this.string.add(new Mesh(chain.build(), materials.hand))
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
+  }
+
+  /** The light of the bulb on the white enamel, bright above the bulb and weak at the rim, and the hot wire behind the frosted glass. */
+  private glowInside(shade: BufferGeometry, glass: BufferGeometry): Mesh {
+    const bulb = new Vector3(0, BULB.y - this.drop, 0)
+    const [place, normal] = [new Vector3(), new Vector3()]
+    const lay = (geometry: BufferGeometry, light: () => number) => {
+      const [points, normals, uv] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv')]
+      for (let index = 0; index < points.count; index++) {
+        place.fromBufferAttribute(points, index)
+        normal.fromBufferAttribute(normals, index)
+        uv.setXY(index, 0.5, 0.49 - haloReach(light()) / 2)
+      }
+    }
+    lay(shade, () => {
+      const way = bulb.clone().sub(place)
+      const distance = way.length()
+      // The enamel is white, so a part of the light comes from the other side of the shade.
+      return Math.min(1, (NEAREST / distance) ** 2 * (0.35 + 0.65 * Math.abs(way.dot(normal) / distance)))
+    })
+    lay(glass, () => Math.max(0, normal.dot(TO_READER)) ** 3)
+    const merged = mergeGeometries([shade, glass])
+    shade.dispose()
+    glass.dispose()
+    const mesh = new Mesh(merged, this.materials.halo)
+    mesh.renderOrder = 2
+    return mesh
   }
 
   /** A weak graphics card gets a smaller picture of the shadows. */
@@ -322,12 +366,16 @@ export class LampObject implements Body {
     this.string.position.y = -this.drop - SHADE.height * 0.72 - this.pull.value
     const { enamelInside, enamelRim, bulb, halo } = materials
     for (const each of [enamelInside, enamelRim, bulb]) each.emissive.copy(warm)
-    for (const each of [enamelInside, bulb]) each.color.copy(ENAMEL).multiplyScalar(MathUtils.lerp(INSIDE_AT_NIGHT, 1, light))
-    enamelInside.emissiveIntensity = light * tokens['light.shade-inside']
+    enamelInside.color.copy(ENAMEL).multiplyScalar(MathUtils.lerp(INSIDE_AT_NIGHT, INSIDE_BY_DAY, light))
+    bulb.color.copy(ENAMEL).multiplyScalar(MathUtils.lerp(INSIDE_AT_NIGHT, 1, light))
+    enamelInside.emissiveIntensity = light * tokens['light.shade-inside'] * EVEN_LIGHT
     enamelRim.emissiveIntensity = light * tokens['light.shade-rim']
-    bulb.emissiveIntensity = glow * tokens['light.bulb']
+    bulb.emissiveIntensity = filament.ember * tokens['light.bulb']
+    // The eye that is used to the night still sees the color of the hot wire.
+    for (const each of [enamelInside, bulb]) Object.assign(uniformsOf(each)?.['uOwnLight'] ?? {}, { value: Math.min(1, filament.ember * 12) })
     const strength = halo.uniforms['uStrength']
     if (strength) strength.value = glow * tokens['light.halo']
+    ;(halo.uniforms['uColor'] as IUniform<Color>).value.copy(warm)
     // The last frame of a change always has the right light.
     if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiplyScalar(light * this.look.around), this.nightLight * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye), this.look.fromWalls)
 
@@ -387,17 +435,29 @@ export const lamp = defineObject({
   ],
 })
 
+/** The place in the picture of `createHaloMaterial` with this part of its brightest light, as a part of its radius. */
+export function haloReach(light: number): number {
+  let [near, far] = [0, 1]
+  for (let step = 0; step < 14; step++) {
+    const middle = (near + far) / 2
+    if ((Math.exp(-middle * middle * 7) * 0.55 + Math.exp(-middle * 3.4) * 0.22) / 0.77 > light) near = middle
+    else far = middle
+  }
+  return near
+}
+
 /** Two twisted strands with fabric. */
-function braid(length: number) {
+function braid(top: number, bottom: number) {
+  const length = top - bottom
   const strand = (phase: number) => {
     const turns = length / 9
-    const steps = Math.ceil(turns * 8)
+    const steps = Math.ceil(turns * 12)
     const path = Array.from({ length: steps + 1 }, (_, index) => {
       const share = index / steps
       const angle = share * turns * Math.PI * 2 + phase
-      return new Vector3(Math.cos(angle) * 0.85, 12 - share * length, Math.sin(angle) * 0.85)
+      return new Vector3(Math.cos(angle) * 0.85, top - share * length, Math.sin(angle) * 0.85)
     })
-    return new TubeGeometry(new CatmullRomCurve3(path), steps, 1.05, 7)
+    return new TubeGeometry(new CatmullRomCurve3(path), steps, 1.05, 9)
   }
   const strands = [strand(0), strand(Math.PI)]
   const merged = mergeGeometries(strands)
