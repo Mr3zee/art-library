@@ -97,7 +97,7 @@ export class TornCard3D {
       for (const piece of pieces) piece.dispose()
       this.crops.push(new SheetCrop(geometry))
       const mesh = new Mesh(geometry, materials.indexCard)
-      mesh.castShadow = mesh.receiveShadow = true
+      mesh.receiveShadow = true
       const group = new Group()
       group.add(mesh)
       return group

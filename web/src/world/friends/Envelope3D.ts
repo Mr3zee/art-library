@@ -62,7 +62,7 @@ export class Envelope3D {
     const piece = (outline: readonly Point[], tint: number, z: number) => cutPaper(outline, size.width, size.height, tint, z)
     const mesh = (geometry: Mesh['geometry']) => {
       const made = new Mesh(geometry, materials.indexCard)
-      made.castShadow = made.receiveShadow = true
+      made.receiveShadow = true
       return made
     }
     this.sheet = mesh(cutPaper(WHOLE, width, height, 1))

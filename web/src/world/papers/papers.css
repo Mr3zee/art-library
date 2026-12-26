@@ -362,6 +362,12 @@
   text-align: center;
 }
 
+/* The frame holds the whole label, so the pen marks only the middle of it. */
+.paper.label-editor input:focus-visible {
+  background-position: 50% 94%;
+  background-size: 44% 0.05em;
+}
+
 .label-editor input::placeholder {
   color: var(--color-ink-pencil);
   opacity: 1;
