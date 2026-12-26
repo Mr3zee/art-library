@@ -1655,6 +1655,7 @@ Ways of the books (P-089):
     never in both or in none.
   - The floor has a real hole and a dark shaft (`trapHoles`). `Trapdoor` moves the boards in the same step as the books: a book
     pushes the boards under it down, and they open when it falls.
+  - `layBoard` in `floorBoard.ts` cuts a floor board around the hole. The parts of one board have no edge between them, and their grain goes on.
   - The first pull at the ring opens a gap, and only the second one calls `empty`. The books fall when the view model has
     `lastFall`, so after the answer of the server.
   - The other books in the crate slide only while no book goes in or out and the bottom is shut (`ItemField.shiftCrate`).
@@ -1701,6 +1702,9 @@ Papers in front of the reader:
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `LabelRing` is the ring on the wall. It uses the names and the material of the spare label holder, so it needs no texture. A label that comes back is drawn by the ring until it is in
   front of the furniture, because the labels of the shelves have the light of the bookcase. A label from the hand waits in front of the doors until they are open.
+  The pin of the ring is always in the wall, also without a ring. `ringForm.ts` has the forms of the pin, of the ring, and of all strings, so the ring on
+  the wall, the ring in front of the reader, and the spare labels hang in the same way.
+- The chain of the lever is one closed loop of instances (`chainLoop.ts`). It moves with the gear, and each link goes to the place of the next one.
 - `OldLabels` shows the ring in front of the reader, and `planFan` gives the places of its labels. `LabelFan3D` moves the papers, and the texts follow them.
 - `CardRibbons` draws the ribbons of the ribbon card, also the cut ones with their open threads, and it moves the needle.
 - `ProblemSlip` says why the room couldn't save something. `useProblem.ts` chooses the problem of the open book, of the card catalog, of a shelf, or of the ring. The slip lies
