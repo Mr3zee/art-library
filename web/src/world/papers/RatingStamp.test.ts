@@ -11,12 +11,14 @@ function open(rating: number | null = null, isStill = false) {
   let written = rating
   const stamp = new RatingStamp({
     write: (value) => { written = value },
-    press: (whole) => log.push(`press ${String(whole)}`),
+    press: (whole) => {
+      log.push(`press ${String(whole)}`)
+      return !isStill
+    },
     turn: (face, steps) => { if (steps !== 0) log.push(`turn ${String(steps)} to ${FACES[face]}`) },
     refuse: () => log.push('refuse'),
     erase: () => log.push('erase'),
     isStill: () => isStill,
-    fall: 0,
   })
   stamp.waitFor(WAIT)
   stamp.start('line', rating)
@@ -61,7 +63,25 @@ void test('a turn after the press changes the rating at once, and the stamp fall
   assert.ok(!log.includes('press 8'))
   mock.timers.tick(1)
   assert.deepEqual(log.filter((each) => each.startsWith('press')), ['press 8'])
+  assert.deepEqual(print(), { shown: 35, old: 32, change: 'falls' })
+  stamp.landed()
   assert.deepEqual(print(), { shown: 35, old: 32, change: 'lands' })
+})
+
+void test('a stamp in the air has printed nothing', () => {
+  const { stamp, print } = open(32)
+  stamp.press(9)
+  // The next press comes before the stamp is on the paper, so the paper still has the first print.
+  stamp.press(7)
+  assert.deepEqual(print(), { shown: 28, old: 32, change: 'falls' })
+  stamp.landed()
+  stamp.press(6)
+  assert.deepEqual(print(), { shown: 24, old: 28, change: 'falls' })
+  stamp.landed()
+  stamp.press(6)
+  // The stamp for the format can come after it.
+  stamp.landed()
+  assert.deepEqual(print(), { shown: null, old: 24, change: 'fades' })
 })
 
 void test('the wheel goes round in both directions and never changes the number', () => {
@@ -112,7 +132,7 @@ void test('another line has its own face, and a closed line gets no print', () =
 void test('without motion, the print changes at once', () => {
   const { stamp, print } = open(32, true)
   stamp.turn(1)
-  assert.equal(print().shown, 33)
+  assert.deepEqual(print(), { shown: 33, old: 32, change: 'lands' })
 })
 
 void test('a screen reader hears the complete rating', () => {

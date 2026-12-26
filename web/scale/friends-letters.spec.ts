@@ -61,6 +61,13 @@ const ask = (page: Page, count: number) => page.evaluate((count) => {
   window.room.askForLetters()
 }, count)
 
+/** People up to this number ask, and the room says it. The last announcement can have the same words, and only a new one counts. */
+const askAndHear = async (page: Page, count: number) => {
+  await announced(page).locator('span').evaluate((last) => { last.dataset['heard'] = 'true' })
+  await ask(page, count)
+  await expect(announced(page).locator('span:not([data-heard])')).toHaveText('A letter came.')
+}
+
 const cancel = (page: Page, address: string) => page.evaluate((address) => {
   window.room.simulateFriend('END', address)
   window.room.askForLetters()
@@ -104,12 +111,26 @@ test('letters that wait at the start stand in the rack before the shutter goes u
   expect(await page.evaluate(() => Reflect.get(window, 'falls') as number[])).toEqual([])
 })
 
+test('the letters that wait at the start are no news, also when their answers come one after the other', async ({ page }) => {
+  await page.addInitScript(() => {
+    const said: string[] = []
+    Object.assign(window, { said })
+    new MutationObserver(() => { said.push(document.querySelector('[aria-live]')?.textContent ?? '') }).observe(document, { subtree: true, childList: true, characterData: true })
+  })
+  for (const query of [QUIET, `${QUIET}&delay=300`]) {
+    await openHome(page, query)
+    await page.waitForFunction(() => window.room.letters.standing.length === 1)
+    await rest(page)
+    expect((await page.evaluate(() => Reflect.get(window, 'said') as string[])).filter((text) => text.includes('A letter came.')), query).toEqual([])
+  }
+  await askAndHear(page, 1)
+})
+
 test('a letter falls through the chute into the rack while the room is at rest', async ({ page }) => {
   await openHome(page, QUIET)
   expect(await rack(page)).toHaveLength(1)
   await watchLetters(page)
-  await ask(page, 1)
-  await expect(announced(page)).toHaveText('A letter came.')
+  await askAndHear(page, 1)
   await rest(page)
   const standing = await rack(page)
   expect(standing).toHaveLength(2)
@@ -125,8 +146,7 @@ test('a letter waits for the end of a motion and for a closed paper', async ({ p
   await press(page, 'address-book')
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
-  await ask(page, 1)
-  await expect(announced(page)).toHaveText('A letter came.')
+  await askAndHear(page, 1)
   await rest(page)
   expect(await rack(page)).toHaveLength(1)
   await page.keyboard.press('Escape')
@@ -134,8 +154,7 @@ test('a letter waits for the end of a motion and for a closed paper', async ({ p
   expect(await rack(page)).toHaveLength(2)
   // The second letter comes while the reader reads the first one.
   await openLetter(page)
-  await ask(page, 2)
-  await expect(announced(page)).toHaveText('A letter came.')
+  await askAndHear(page, 2)
   await rest(page)
   expect(await rack(page)).toHaveLength(2)
   await page.keyboard.press('Escape')

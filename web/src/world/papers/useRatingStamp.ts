@@ -1,5 +1,4 @@
 import { useLayoutEffect, useState } from 'react'
-import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { useLatest } from '../../useLatest.ts'
@@ -16,8 +15,8 @@ interface RatingStampOptions {
   model: Pick<CardModel, 'stampRating'>
   /** The line that the user writes, or `null`. */
   entry: CardEntry | null
-  /** The stamp falls on a printed number. */
-  onPress: (whole: number) => void
+  /** The stamp falls on a printed number. Returns `false` when no stamp falls. */
+  onPress: (whole: number) => boolean
 }
 
 /** Connects the stamp for the ratings with the line that is open. */
@@ -42,7 +41,6 @@ export function useRatingStamp({ engine, model, entry, onPress }: RatingStampOpt
           playSound('paper')
         },
         isStill: prefersReducedMotion,
-        fall: tokens['motion.stamp'],
       }),
   )
   const key = entry && (entry.isOpinion ? 'opinion' : (entry.lineId ?? 'new'))

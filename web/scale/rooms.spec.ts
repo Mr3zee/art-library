@@ -23,8 +23,6 @@ async function enter(page: Page, name: 'the test room' | 'the first room') {
 
 const wallOf = (page: Page) => page.evaluate(() => window.room.engine.materials.wall.color.getHexString())
 const booksOf = (page: Page) => page.evaluate(() => window.room.books.map(({ itemId, x, y, z }) => [itemId, ...[x, y, z].map((each) => each.toFixed(1))].join(' ')).sort())
-/** See `MOST_DIFFERENT`. After a jump of the shelves over many rows, more hidden texts come at rest. In six jumps, the largest difference was 4 of 255. */
-const MOST_AFTER_JUMP = 4
 /** The largest difference between the picture on the screen and a complete new one. */
 const difference = async (page: Page) => logDifference(await page.evaluate(() => window.room.engine.comparePicture())).most
 
@@ -108,7 +106,7 @@ test('the things of the new room work, and the lamp stays as it was', { tag: NIG
   await rest(page)
   await enter(page, 'the test room')
   expect(await page.evaluate(() => window.room.engine.objects.lamp.isLampOn)).toBe(false)
-  expect(await difference(page)).toBeLessThanOrEqual(MOST_AFTER_JUMP)
+  expect(await difference(page)).toBeLessThanOrEqual(MOST_DIFFERENT)
   await press(page, 'lamp')
   await rest(page)
   expect(await page.evaluate(() => window.room.engine.objects.lamp.isLampOn)).toBe(true)
@@ -126,7 +124,7 @@ test('the things of the new room work, and the lamp stays as it was', { tag: NIG
   expect(await shelf()).toBeGreaterThan(0)
   await enter(page, 'the first room')
   expect(await shelf()).toBe(6)
-  expect(await difference(page)).toBeLessThanOrEqual(MOST_AFTER_JUMP)
+  expect(await difference(page)).toBeLessThanOrEqual(MOST_DIFFERENT)
 })
 
 test('the room of the films comes in place of the books and leaves nothing behind', { tag: NIGHTLY }, async ({ page }) => {
