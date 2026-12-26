@@ -414,6 +414,37 @@ for (const key of ['ArrowRight', 'ArrowLeft'] as const) {
   })
 }
 
+for (const query of ['friends=40', 'hidden=1&wings=VIDEO,BOOKS,GAMES']) {
+  test(`fast presses turn one leaf each, on every page of the book with ${query}`, async ({ page }) => {
+    test.slow()
+    await openHome(page, query)
+    await openBook(page)
+    const read = async () => (await book(page).locator('.book-side:not([inert])').allInnerTexts()).join('\n')
+    // One slow press after the other shows what each opening says.
+    const openings = [await read()]
+    for (let count = 0; count < 60; count++) {
+      await turnPage(page, 'ArrowRight')
+      const next = await read()
+      if (next === openings.at(-1)) break
+      openings.push(next)
+    }
+    expect(openings.length).toBeGreaterThan(2)
+    await turnPage(page, 'Home')
+    const last = openings.length - 1
+    // The three fast presses begin at each opening, in both directions.
+    for (const [key, step] of [['ArrowRight', 1], ['ArrowLeft', -1]] as const) {
+      for (const start of openings.keys()) {
+        await turnPage(page, step > 0 ? 'Home' : 'End')
+        for (let count = 0; count < start; count++) await turnPage(page, key)
+        for (let count = 0; count < 3; count++) await page.keyboard.press(key)
+        await rest(page)
+        const reached = Math.min(last, start + 3)
+        expect(await read()).toBe(openings[step > 0 ? reached : last - reached])
+      }
+    }
+  })
+}
+
 test('a room that doesn\'t load says why on the page, and "Try again" brings its list', async ({ page }) => {
   await openHome(page, `hidden=1&${WITH_LATE_ROOM}`)
   await page.evaluate(() => { window.room.failRoom('GAMES', true) })
